@@ -1,6 +1,7 @@
 //! The parts of a turn: putting the request into the conversation, the back ends that answer in a model's place, the tools offered, the prompt's per-turn sections, one step's request, and reading its streamed reply.
 
 use super::checkpoint::Checkpoint;
+use super::written::Written;
 use super::*;
 use crate::chat::error::ChatError;
 
@@ -481,6 +482,7 @@ pub(super) async fn read_stream(
     let mut begun = false;
     let mut arrived = 0;
     let mut held = String::new();
+    let mut writing: Option<Written> = None;
     // What has streamed is kept, so closing Cortex does not lose it (see `checkpoint`).
     let mut checkpoint = Checkpoint::new(host.config_dir().ok(), id);
     let cancelled_by_user = loop {
@@ -519,9 +521,18 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.to_string() });
+                        let name = name.to_string();
+                        host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: name.clone(), lines: 1 });
+                        writing = Some(Written::new(name));
                     }
-                    StreamEvent::Arguments { json, .. } => arrived += json.len() as u64,
+                    StreamEvent::Arguments { json, .. } => {
+                        arrived += json.len() as u64;
+                        if let Some(call) = &mut writing {
+                            if let Some(lines) = call.add(&json, std::time::Instant::now()) {
+                                host.emit(ChatEvent::ToolPending { conversation_id: id.into(), name: call.name.clone(), lines });
+                            }
+                        }
+                    }
                     _ => {}
                 }},
             },

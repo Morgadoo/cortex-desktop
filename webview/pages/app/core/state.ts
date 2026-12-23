@@ -44,6 +44,8 @@ export interface LiveTurn {
   parts: Part[];
   /** The tool the model is writing a call to. */
   pending: string | null;
+  /** The lines written so far in that call. */
+  written: number;
   question: { callId: string; question: string; options: string[] } | null;
   error: string | null;
   /** With `error`: the models the turn called and gave up on. */
@@ -66,7 +68,7 @@ export interface LiveTurn {
 }
 
 function fresh(): LiveTurn {
-  return { parts: [], pending: null, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
+  return { parts: [], pending: null, written: 0, question: null, error: null, startedAt: Date.now(), compacting: false, retry: null, starts: [], ends: [], steers: [] };
 }
 
 /** Takes back the last `text` and `reasoning` characters, of a call that broke off: the next one starts over. */
@@ -361,9 +363,12 @@ export function applyEvent(event: ChatEvent): boolean {
       else if (event.text.trim()) begin(turn, { kind: 'reasoning', text: event.text });
       return false;
     }
-    case 'toolPending':
-      ensure().pending = event.name;
+    case 'toolPending': {
+      const turn = ensure();
+      turn.pending = event.name;
+      turn.written = event.lines;
       return false;
+    }
     case 'toolStart': {
       const turn = ensure();
       if (event.name === 'delegate') state.subagents.delete(event.callId);

@@ -5,7 +5,7 @@
  * tested without a window.
  */
 import type { ModelView } from './generated/ipc';
-import { PROFILE_LABEL, profileOf } from './profiles';
+import { AUTO_LABEL, PROFILE_LABEL, profileOf } from './profiles';
 
 /** One row of the list: the version shown, and the others behind its expander. */
 export interface ModelRow {
@@ -95,14 +95,14 @@ export function readableName(model: ModelView): string {
 
 /**
  * A model as one line of a `<select>` (an agent's model, Settings' model choices): a profile by
- * its translated name, Automatic alone, and any other model as "provider · name". The profiles'
- * and Automatic's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
+ * its translated name, Adaptive alone, and any other model as "provider · name". The profiles'
+ * and Adaptive's entries came as "Profiles · Fast" and "Auto · Automatic" in English, built from
  * the backend's labels (change `parallel-work-clarity`).
  */
 export function modelOptionLabel(m: ModelView): string {
   const profile = profileOf(m.reference);
   if (profile) return `${PROFILE_LABEL[profile]} (profile)`;
-  if (m.vendor === 'auto') return 'Automatic';
+  if (m.vendor === 'auto') return AUTO_LABEL;
   return `${groupLabel(m)} · ${readableName(m)}`;
 }
 

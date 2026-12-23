@@ -25,10 +25,16 @@
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
 #               without `media-extra` is skipped
+#
+# The everyday suite, one part each (by name only; suite.sh runs the three side by side):
+#   suite-return  what survives closing Cortex: Private, a chat's file, a reminder and a routine
+#   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
+#   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
 #
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
@@ -85,11 +91,12 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output"
-    "draft-recovery canvas-recovery app-mouse parallel attempt-check"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage"
+    "draft-recovery canvas-recovery parallel attempt-check"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
-outside_ci="animation-card checklist multitask adapt history code perf"
+# suite.sh runs the three suite-* parts, in a step of its own in CI.
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands"
 
 check_shards() {
     local script="$here/run.sh" blocks listed problems=""
@@ -116,7 +123,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|startup) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands) ;;
     ci|ci-[1-3]|check-shards) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
@@ -395,6 +402,15 @@ if wants one-app; then
     python3 "$here/one_app.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver one-app
 fi
+if wants app-storage; then
+    start_mock
+    profile mock-local
+    for visit in save reopen; do
+        start_driver
+        python3 "$here/app_storage.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "app-storage-$visit"
+    done
+fi
 if [ "$which" = animation-card ]; then
     start_mock
     profile mock-local
@@ -524,6 +540,37 @@ if wants projects; then
     start_driver
     python3 "$here/projects.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver projects
+fi
+if [ "$which" = suite-return ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_return.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-return-$phase"
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-knows ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    start_driver
+    python3 "$here/suite_knows.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-knows
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-hands ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-hands
+    unset OPENAI_API_KEY
 fi
 # Last: it measures time.
 if wants startup; then

@@ -404,6 +404,18 @@ jobs:
             ln -s /usr/bin/false "$bin/$tool"
           done
           PATH="$bin:$PATH" e2e/user-journeys/run.sh ci-${{ matrix.shard }}
+      # Fifteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
+      # side by side on the same build, about a minute. They run even when a journey failed, once a
+      # run: in the third of these jobs, the shortest.
+      - name: The everyday suite
+        if: matrix.shard == 3 && (success() || failure())
+        run: |
+          python3 -B -m unittest discover -s e2e/user-journeys -p 'test_*.py'
+          bin=$(mktemp -d "$RUNNER_TEMP/fixture-bin.XXXXXXXX")
+          for tool in podman docker flatpak-spawn distrobox-host-exec; do
+            ln -s /usr/bin/false "$bin/$tool"
+          done
+          PATH="$bin:$PATH" OUT="$OUT/suite" e2e/user-journeys/suite.sh
       - name: Keep the screenshots and logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v4

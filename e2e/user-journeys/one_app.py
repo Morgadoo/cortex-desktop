@@ -10,11 +10,10 @@ import time
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, connect, reply, screenshot, until
+from common import Journey, connect, in_view_from_the_top, reply, screenshot, until
 from mock_model import GAME_REPLY, REPLY
 
 FRAMES = "return [...document.querySelectorAll('iframe.app-frame')].map(f => f.dataset.app)"
-AT_END = "const s = document.querySelector('.chat-scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight <= 2"
 CARDS = "return [...document.querySelectorAll('.app-card[data-canvas]')].map(c => c.dataset.canvas)"
 
 d = connect()
@@ -69,7 +68,8 @@ def _():
     one_frame(second, "only the newer app running")
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     assert js("return document.querySelectorAll('.app-slot:not(.running) .app-run').length") == 1
-    until(lambda: js(AT_END), "the chat still at its end", 10)
+    # The older card folding moves the page: the newer one stays in view, from its title on.
+    in_view_from_the_top(d, ".app-card")
     heights = js("return [...document.querySelectorAll('.app-slot')].map(s => s.offsetHeight)")
     assert heights[0] < 80 and heights[1] == 480, heights
     assert js("return [...document.querySelectorAll('.app-card .app-mouse-hint')].map(h => h.hidden)") == [True, False]
@@ -107,6 +107,8 @@ def _():
     second = js(CARDS)[-1]
     js("location.reload()")
     until(lambda: js("return !!document.querySelector('.sidebar [data-nav=new]')"), "the window", 20)
+    # The list of chats is drawn after the window.
+    until(lambda: js("return !!document.querySelector('.app-card, .sidebar .conv-link[data-chat-id]')"), "the chats", 20)
     if not js("return !!document.querySelector('.app-card')"):
         js("document.querySelector('.sidebar .conv-link[data-chat-id]').click()")
     until(lambda: len(js(CARDS)) == 2, "both cards", 20)
@@ -125,7 +127,9 @@ def _():
 def _():
     js("document.querySelector('.side-panel [title=\"Close\"]').click()")
     send("[mock:change-game] Change the button")
-    until(lambda: len(js(CARDS)) == 3, "the card of the new version", 30)
+    # The call named neither kind nor title: the card is still the app's, not a document's.
+    until(lambda: len(js(CARDS)) == 3, "the app card of the new version", 30)
+    assert js("return [...document.querySelectorAll('.app-card[data-canvas] .canvas-title')].map(t => t.textContent)")[-1] == "Look around"
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     # The change opens in the side panel for review; the chat's apps run once it is closed.
     js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
