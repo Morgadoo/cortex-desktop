@@ -192,23 +192,15 @@ const ASKED: &[&[&str]] = &[
     &["fetch", "--quiet", "here", "work"],
 ];
 
-/// A repository whose settings, and those of its submodule, name a program wherever they can.
-fn naming_programs() -> Folder {
-    let f = Folder::new();
+/// For a commit where nobody is set up.
+const WHO: &[&str] = &["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+
+/// Gives `f` the submodule `sub`.
+fn submodule(f: &Folder) {
     f.plain(&["init", "-q", "../sub"]);
     fs::write(f.at("sub").join("a.txt"), "sub\n").unwrap();
-    let who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
     plain(&f.at("sub"), &["add", "."]);
-    plain(
-        &f.at("sub"),
-        &[&who[..], &["commit", "-qm", "sub"]].concat(),
-    );
-    f.write("a.txt", "one\n");
-    f.write("p.dat", "one\n");
-    f.write(
-        ".gitattributes",
-        "*.txt filter=own diff=own merge=own\n*.dat filter=proc diff=conv\n",
-    );
+    plain(&f.at("sub"), &[WHO, &["commit", "-qm", "sub"]].concat());
     f.plain(&[
         "-c",
         "protocol.file.allow=always",
@@ -218,6 +210,18 @@ fn naming_programs() -> Folder {
         "../sub",
         "sub",
     ]);
+}
+
+/// A repository whose settings, and those of its submodule, name a program wherever they can.
+fn naming_programs() -> Folder {
+    let f = Folder::new();
+    submodule(&f);
+    f.write("a.txt", "one\n");
+    f.write("p.dat", "one\n");
+    f.write(
+        ".gitattributes",
+        "*.txt filter=own diff=own merge=own\n*.dat filter=proc diff=conv\n",
+    );
     f.plain(&["add", "."]);
     f.plain(&["commit", "-qm", "first"]);
     f.plain(&["branch", "other"]);
@@ -226,7 +230,7 @@ fn naming_programs() -> Folder {
     f.write("a.txt", "two\n");
     plain(
         &sub,
-        &[&who[..], &["commit", "-q", "--allow-empty", "-m", "more"]].concat(),
+        &[WHO, &["commit", "-q", "--allow-empty", "-m", "more"]].concat(),
     );
     f.plain(&["add", "."]);
     f.plain(&[
@@ -367,6 +371,45 @@ fn the_app_s_git_starts_no_program_that_only_the_folder_names() {
         }),
         nothing
     );
+}
+
+/// `.gitmodules` can ask for a submodule to be looked into, which has settings of its own.
+#[test]
+fn the_git_of_other_programs_stays_out_of_submodules() {
+    let f = Folder::new();
+    submodule(&f);
+    f.plain(&["commit", "-qm", "first"]);
+    let ignore = ["submodule.sub.ignore", "none"];
+    f.plain(&[&["config", "--file", ".gitmodules"][..], &ignore].concat());
+    let sub = f.app.join("sub");
+    plain(
+        &sub,
+        &["config", "filter.own.clean", &f.program("sub-filter")],
+    );
+    let attributes = f.app.join(".git/modules/sub/info/attributes");
+    fs::create_dir_all(attributes.parent().unwrap()).unwrap();
+    fs::write(attributes, "a.txt filter=own\n").unwrap();
+    // As long as the one it replaces, so only reading it tells them apart.
+    fs::write(sub.join("a.txt"), "SUB\n").unwrap();
+    let edited = fs::File::options().write(true).open(sub.join("a.txt"));
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    edited.unwrap().set_modified(then).unwrap();
+
+    f.plain(&["status", "--porcelain"]);
+    let ran = f.ran();
+    assert!(ran.contains("sub-filter"), "{ran:?}");
+    let mut other = Command::new("env");
+    limit_programs(&mut other, &f.app);
+    let done = other
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["git", "-C"])
+        .arg(&f.app)
+        .args(["status", "--porcelain"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(f.ran(), BTreeSet::new());
 }
 
 #[test]

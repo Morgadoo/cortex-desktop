@@ -43,6 +43,7 @@ import { createLibrary, LibrariesPage, listLibraries } from './libraries';
 import { editSkill, SkillsPage } from './skills';
 import { editWorkflow, WorkflowsPage, workflowsApi } from './workflows';
 import { skeleton } from '../ui/loader';
+import { tabCount } from '../ui/tabs';
 import { NotesPage } from './notes';
 
 /** What a mounted section is: one of the kinds' pages, or the instructions panel. */
@@ -204,7 +205,7 @@ export class LibraryPage {
     const buttons = tabs.map((t, i) => {
       const reserved = t !== 'all' && isReserved(t);
       const active = t === this.tab;
-      const count = t !== 'all' && t !== 'notes' && !reserved && this.loaded && this.scoped(t) ? h('span', { class: 'tab-count' }, String(this.counts[t] ?? 0)) : null;
+      const count = t !== 'all' && t !== 'notes' && !reserved && this.loaded && this.scoped(t) ? tabCount(this.counts[t]) : null;
       const el = h(
         'button',
         {
@@ -379,7 +380,7 @@ export class LibraryPage {
             h('span', { class: 'library-card-icon' }, icon(def.icon, 18)),
             h('strong', {}, def.label),
             h('span', { class: 'spacer' }),
-            reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : this.loaded && scoped && id !== 'notes' ? h('span', { class: 'tab-count' }, String(count)) : null
+            reserved ? h('span', { class: 'tab-soon' }, 'Coming soon') : this.loaded && scoped && id !== 'notes' ? tabCount(count) : null
           ),
           h('p', { class: 'muted' }, def.description),
           !scoped && !reserved && def.unscoped ? h('p', { class: 'library-card-empty' }, def.unscoped) : null,

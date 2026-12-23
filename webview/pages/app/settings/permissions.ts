@@ -1,4 +1,5 @@
 /** Settings cards on what the assistant may reach (files, the computer, secrets) and the tools it may run. */
+import { connectionName } from '../core/connection-names';
 import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -173,7 +174,7 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
               'div',
               { class: 'hook-row' },
               icon('shield', 16),
-              h('div', { class: 'grow' }, h('strong', {}, toolTitle(c, name)), h('small', { class: 'muted', style: 'display:block' }, c.display_name)),
+              h('div', { class: 'grow' }, h('strong', {}, toolTitle(c, name)), h('small', { class: 'muted', style: 'display:block' }, connectionName(c))),
               h(
                 'button',
                 {
@@ -204,7 +205,7 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
       const pick = h(
         'select',
         { class: 'input', 'aria-label': 'Tool' },
-        choices.map(({ c, t }, i) => h('option', { value: String(i) }, `${c.display_name}: ${t.title ?? t.name}`))
+        choices.map(({ c, t }, i) => h('option', { value: String(i) }, `${connectionName(c)}: ${t.title ?? t.name}`))
       ) as HTMLSelectElement;
       const error = h('p', { class: 'error-text' });
       const allow = async () => {

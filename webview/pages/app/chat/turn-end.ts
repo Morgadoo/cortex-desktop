@@ -87,7 +87,7 @@ export function followUpRow(id: string): HTMLElement | null {
           },
         },
         icon('forward', 14),
-        h('span', {}, text)
+        h('span', { dir: 'auto' }, text)
       )
     )
   );

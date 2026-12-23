@@ -20,6 +20,8 @@
 .welcome-choice small, .welcome-switch small { font-size: var(--fs-sm); }
 
 .welcome-panel { margin-top: 6px; }
+.welcome-fields > .welcome-choice { margin-top: 12px; }
+.welcome-choice[hidden] { display: none; }
 .welcome-fields .card { margin-top: 10px; }
 .welcome-status { min-height: 1.4em; margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .welcome-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-input); }

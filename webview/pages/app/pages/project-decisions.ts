@@ -144,7 +144,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   const adder = h('div', { class: 'memory-add' }, input, button({ variant: 'primary', label: 'Add', onClick: () => void add() }));
 
   const replace = async (d: Decision) => {
-    const text = await promptText('Replace this decision with', d.text);
+    const text = await promptText('Replace this decision with', d.text, '', 'Replace');
     if (text?.trim() && text.trim() !== d.text) await run(api.replaceDecision(ctx.projectId, d.id, text));
   };
   const withdraw = async (d: Decision) => {

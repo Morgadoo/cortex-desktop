@@ -12,7 +12,7 @@ import { grouped, listScope, matchesScope, projectLabel } from '../core/project-
 import { plural } from '../core/plural';
 import { activeTasksTitle, confidentialTasks, taskConversation } from '../core/work-state';
 import { json } from '../core/prefs';
-import { changed, navigate, state } from '../core/state';
+import { changed, isWorking, navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -38,7 +38,7 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
   const others = task.conversations.filter((id) => id !== first);
   const title = confidential ? 'A confidential chat' : task.title;
   const open = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
-  const running = task.conversations.some((id) => state.live.has(id) && !state.live.get(id)?.error);
+  const running = task.conversations.some(isWorking);
   const row = h(
     'div',
     {
@@ -46,7 +46,7 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
       title: confidential ? title : `${title}\n${task.branch}`,
       on: { click: () => first && navigate({ kind: 'chat', id: first }) },
     },
-    h('span', { class: `conv-title${confidential ? ' app-text' : ' no-translate'}`, title }, title),
+    h('span', { class: `conv-title${confidential ? ' app-text' : ' no-translate'}`, dir: 'auto', title }, title),
     // The badge already says "Working" with its pulse; a chat of the task running before the
     // status catches up shows the pulse on its own.
     running && state.taskStatus.get(task.id)?.kind !== 'running' ? activity('task') : null,
@@ -74,7 +74,7 @@ function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<
       on: { click: () => toggleFolded(repo.id) },
     },
     projectIcon(label.icon, 15),
-    h('span', { class: 'conv-title no-translate' }, label.name),
+    h('span', { class: 'conv-title no-translate', dir: 'auto' }, label.name),
     h('span', { class: 'code-repo-count app-text', title: activeTasksTitle(count) }, String(count))
   );
   // Beside the header, not in it: a button cannot hold another, and the header's text is the user's.

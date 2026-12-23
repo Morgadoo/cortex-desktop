@@ -23,7 +23,6 @@
 .connector { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
 .connector summary { display: flex; align-items: center; gap: 14px; padding: 14px 16px; cursor: pointer; list-style: none; }
 .connector summary::-webkit-details-marker { display: none; }
-.connector .status-badge.setup-needed { border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 999px; font-weight: var(--fw-semibold); }
 .connector-icon { width: 34px; height: 34px; border-radius: var(--radius-sm); object-fit: contain; flex-shrink: 0; }
 .connector-icon.fallback { display: flex; align-items: center; justify-content: center; background: var(--bg-active); }
 .connector-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }

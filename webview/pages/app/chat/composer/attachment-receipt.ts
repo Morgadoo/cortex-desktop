@@ -16,7 +16,7 @@ export function representation(file: Attachment, search: (length: number) => boo
   const reference = 'Reference to content';
   const pendingText = 'Text read on send; extraction may be partial';
   if (file.ref || file.document) return [reference];
-  if (file.image) return ['Image', file.image.mediaType];
+  if (file.image) return ['Image'];
   if (file.pending) {
     const kind = medium(file.pending);
     if (kind === 'video') return ['Up to 6 frames and a possible transcript', '200 MB maximum'];
@@ -34,4 +34,9 @@ export async function authorizeSpeech(current: () => boolean, destination: () =>
   const recipient = await destination();
   if (!current() || (recipient && !(await confirm(recipient)))) return null;
   return current() ? (recipient ?? '') : null;
+}
+
+/** Who receives an attachment, by the models' names: a reference is not what a person picked. */
+export function recipientNames(recipient: string, name: (reference: string) => string): string {
+  return recipient.split(' · ').map(name).join(' · ');
 }

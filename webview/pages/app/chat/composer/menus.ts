@@ -12,7 +12,8 @@ import { icon } from '../../ui/icons';
 import { navigate, state } from '../../core/state';
 import { skillLine } from '../../core/skill-lines';
 import { openModelPicker } from './pickers';
-import { Composer, RefTag, SLASH_COMMANDS } from './composer';
+import { Composer, RefTag } from './composer';
+import { slashCommands, slashSkills } from './slash-commands';
 import { call, invoke, shown } from '../../core/call';
 import { avatar } from '../../ui/agent-avatar';
 
@@ -109,7 +110,7 @@ const methods = {
       }
     }
     this.slashMenu?.close();
-    const close = popover(this.textarea, list, 'above');
+    const close = popover(this.textarea, list, 'above', { beside: this.textarea.closest('.composer-box') });
     this.slashMenu = { close, items, index, list };
     return true;
   },
@@ -156,7 +157,7 @@ const methods = {
         )
       )
     );
-    const close = popover(this.textarea, list, 'above');
+    const close = popover(this.textarea, list, 'above', { beside: this.textarea.closest('.composer-box') });
     this.slashMenu = { close, items, index, list };
     return true;
   },
@@ -240,7 +241,7 @@ const methods = {
       );
     });
     this.slashMenu?.close();
-    const close = popover(this.textarea, list, 'above');
+    const close = popover(this.textarea, list, 'above', { beside: this.textarea.closest('.composer-box') });
     this.slashMenu = { close, items, index, list };
     return true;
   },
@@ -249,12 +250,10 @@ const methods = {
     if (this.updateFileMenu()) return;
     if (this.updateHashMenu()) return;
     if (this.updateEmojiMenu()) return;
-    const match = this.textarea.value.match(/^([/@])([a-z0-9-]*)$/);
-    // The skills used most come first: the menu learns from use.
-    const uses = skillUses();
-    const skills = match ? state.skills.filter((s) => s.enabled && s.name.startsWith(match[2]!)).sort((a, b) => (uses[b.name] ?? 0) - (uses[a.name] ?? 0)) : [];
+    const match = this.textarea.value.match(/^([/@])([\p{L}\p{N}-]*)$/u);
+    const skills = match ? slashSkills(match[2]!, state.skills, skillUses()) : [];
     // App commands come first after `/` (Open WebUI's built-in slash commands).
-    const commands = match && match[1] === '/' ? SLASH_COMMANDS.filter((c) => c.name.startsWith(match[2]!) && (c.inChat ? Boolean(this.conversationId) : true)) : [];
+    const commands = match && match[1] === '/' ? slashCommands(match[2]!, { inChat: Boolean(this.conversationId), attached: this.attachments.length > 0 }) : [];
     // `@` also switches the model (Open WebUI's @model), matched on its name or id.
     const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '');
     const models = match && match[1] === '@' ? state.models.filter((m) => key(m.name).startsWith(key(match[2]!)) || key(m.id).startsWith(key(match[2]!))).slice(0, 6) : [];
@@ -283,7 +282,7 @@ const methods = {
             },
           },
           icon(c.icon, 17),
-          h('span', {}, h('strong', {}, `/${c.name}`), h('small', {}, c.desc))
+          h('span', {}, h('strong', {}, c.desc), h('small', { dir: 'ltr' }, `/${c.name}`))
         )
       )
     );
@@ -343,12 +342,12 @@ const methods = {
             },
           },
           icon('skill', 17),
-          h('span', {}, h('strong', {}, `/${skill.name}`), h('small', {}, skillLine(skill)))
+          h('span', {}, h('strong', {}, skillLine(skill)), h('small', { dir: 'ltr' }, `/${skill.name}`))
         )
       );
     });
     this.slashMenu?.close();
-    const close = popover(this.textarea, list, 'above');
+    const close = popover(this.textarea, list, 'above', { beside: this.textarea.closest('.composer-box') });
     this.slashMenu = { close, items, index, list };
   },
 

@@ -1,7 +1,7 @@
 /** The composer's pickers: the model menu (profiles first) and a folder to grant. */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
-import { popover, toast } from '../../ui/overlay';
+import { placePopover, popover, toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { newChatFolders, openCompareDialog } from '../send';
 import { reported } from '../../core/call';
@@ -36,6 +36,7 @@ export async function grantFolder() {
   if (!dir) return;
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);
+  await composer.loadGrants();
   toast(`This chat can now read ${dir}.`);
 }
 
@@ -90,7 +91,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
   // The menu opens above the composer: keep its bottom edge where it was when its height changes.
   const reposition = () => {
     const pop = body.closest<HTMLElement>('.popover');
-    if (pop) pop.style.top = `${Math.max(8, anchor.getBoundingClientRect().top - pop.offsetHeight - 6)}px`;
+    if (pop) placePopover(pop, anchor, 'above');
   };
 
   const renderProfiles = () => {
@@ -148,7 +149,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
         'span',
         { class: 'mode-text' },
         h('strong', {}, 'Private (on this computer)'),
-        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : privateOn ? 'Private is on' : 'Privacy')
+        h('small', {}, privateOn && view && !choiceFor(view, 'balanced')?.reference ? 'No model on this computer yet: download the one offered below.' : privateOn ? 'Private is on' : 'Off: models on the internet can answer too')
       ),
       icon('chevronRight', 16)
     );
@@ -347,7 +348,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
           },
         },
         icon('settings', 16),
-        'Manage providers'
+        'Set up another model'
       )
     ),
     'above'

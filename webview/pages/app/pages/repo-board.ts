@@ -11,16 +11,14 @@ import type { CodeTask } from '../core/generated/ipc';
 import { daysAgo, timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { navigate, state } from '../core/state';
-import { notStarted } from '../core/work-state';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { repoLabel } from '../core/repo-label';
-import { button, emptyState, iconButton, pageHeader } from '../ui/ui';
+import { button, emptyState, pageHeader } from '../ui/ui';
 import { activityOf, badge, loadCodeTasks, mergeDetail, taskBadge } from '../chat/code-status';
 import { confidentialTasks, needsYouTitle, taskConversation, WORK_LABEL, WORK_MEANING } from '../core/work-state';
-import { newTask, startTask, taskActions } from '../chat/code-tasks';
-import { openChanges } from '../chat/changes';
+import { newTask, taskButtons } from '../chat/code-tasks';
 import { refreshConversations } from '../chat/send';
 import { ciSummary } from '../chat/task-pr';
 import { archivedCount, boardColumns, type Column, lastActivity, moveFocus, type Spot, visibleColumns } from './repo-board-model';
@@ -150,14 +148,6 @@ export class RepoBoardPage {
     // A run that changed nothing shows no count: "0 files" says less than nothing.
     const changes = task.lastRun?.changes?.files ? task.lastRun.changes : null;
     const open = () => chat && navigate({ kind: 'chat', id: chat });
-    const changesBtn = button({
-      size: 'sm',
-      variant: 'subtle',
-      icon: 'file',
-      label: 'Changes',
-      disabled: !chat || task.state !== 'active',
-      onClick: () => chat && openChanges(chat, title, () => void reload()),
-    });
     const card = h(
       'div',
       {
@@ -206,14 +196,7 @@ export class RepoBoardPage {
           : null
       ),
       activity.kind === 'needsYou' && activity.reason === 'limit' ? h('div', { class: 'board-card-meta muted' }, b.title) : null,
-      h(
-        'div',
-        { class: 'board-card-actions' },
-        task.state === 'active' && notStarted(activity, task) ? button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) }) : null,
-        iconButton({ icon: 'chat', title: 'Open the chat', size: 'sm', onClick: open }),
-        changesBtn,
-        taskActions(task, reload)
-      )
+      h('div', { class: 'board-card-actions' }, taskButtons(task, title, reload))
     );
     return card;
   }

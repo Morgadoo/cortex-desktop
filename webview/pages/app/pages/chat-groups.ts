@@ -110,7 +110,7 @@ export class GroupStrip {
           { class: 'dialog-actions' },
           group ? h('button', { type: 'button', class: 'btn btn-danger', on: { click: remove } }, 'Delete') : null,
           h('button', { type: 'button', class: 'btn btn-secondary', on: { click: close } }, 'Cancel'),
-          h('button', { type: 'submit', class: 'btn btn-primary' }, 'Save')
+          h('button', { type: 'submit', class: 'btn btn-primary' }, group ? 'Save' : 'Create')
         )
       );
     });

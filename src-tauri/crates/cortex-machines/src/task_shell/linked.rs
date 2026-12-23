@@ -86,7 +86,8 @@ fn git_of(dir: &Path, verb: &str) -> Command {
 
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
 pub fn limit_programs(program: &mut Command, dir: &Path) {
-    programs::limit(program, Some("push"), dir, || unlimited(dir));
+    let any = Some(programs::ANY_BY_OTHERS);
+    programs::limit(program, any, dir, || unlimited(dir));
 }
 
 /// Whether the repository at `dir` names a filter for its files that the app's Git leaves out,
@@ -133,7 +134,9 @@ pub fn nested_repositories(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
-    let mut cmd = git_at(dir, args.first().copied());
+    // With `-S`, `commit-tree` starts the signing program, so its settings are looked at.
+    let signs = args.first() == Some(&"commit-tree") && args.contains(&"-S");
+    let mut cmd = git_at(dir, args.first().copied().filter(|_| !signs));
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.
