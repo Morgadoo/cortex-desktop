@@ -331,6 +331,8 @@ pub struct TaskSettings {
     /// How far one turn of a task may go (change `dogfood-fixes-1`).
     #[serde(default)]
     pub turn_limits: TurnLimits,
+    #[serde(default)]
+    pub without_isolation: WithoutIsolation,
 }
 
 /// How interactive turns handle their limits. Unattended runs always stop.
@@ -416,6 +418,19 @@ pub enum ShellNetwork {
     Always,
 }
 
+/// How often Automatic asks when nothing isolates its work (change `automatic-scope`). The owner's
+/// default is one question for each chat; the other answer is an advanced setting, and leaves
+/// every other question as it is.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum WithoutIsolation {
+    #[default]
+    Chat,
+    /// Never, in the folders approved for Code.
+    Never,
+}
+
 /// Whose programs a code task's offline commands use when the only image there is the plain
 /// Fedora, which has no Python, Node.js or compilers. The default runs them with this computer's
 /// own programs under bubblewrap, with the same rules (only the worktree writable, no home, no
@@ -436,6 +451,7 @@ impl Default for TaskSettings {
     fn default() -> Self {
         Self {
             ask_more_often: false,
+            without_isolation: WithoutIsolation::default(),
             max_running: 3,
             shell_network: ShellNetwork::default(),
             shell_image: String::new(),
@@ -483,6 +499,7 @@ pub(crate) fn save_settings(
             .max_running
             .clamp(MAX_RUNNING_RANGE.0, MAX_RUNNING_RANGE.1),
         ask_more_often: settings.ask_more_often,
+        without_isolation: settings.without_isolation,
         shell_network: settings.shell_network,
         shell_image: image,
         shell_programs: settings.shell_programs,

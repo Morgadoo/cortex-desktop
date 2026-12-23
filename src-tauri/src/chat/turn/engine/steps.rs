@@ -42,8 +42,9 @@ pub(super) struct TurnSteps<'a> {
     pub(super) calls: Vec<ToolCall>,
     /// The folders, network and runtime this turn's tools may use.
     pub(super) scope: crate::tools::session_scope::SessionScope,
-    /// Whether this turn already made (or tried) its restore point (see [`restore_point`]).
-    pub(super) checkpointed: bool,
+    /// Whether this turn's restore point was saved ([`super::restore_point`]); `None` until a
+    /// step may change a file.
+    pub(super) restore_point: Option<bool>,
     /// A built-in model keeps its place on the graphics card until the turn ends (R5.5).
     pub(super) gpu: Option<crate::chat::local_models::gpu::Hold>,
     /// What this turn's model may read from artifacts (R5.10).
@@ -74,19 +75,6 @@ pub(super) struct TurnSteps<'a> {
 }
 
 impl TurnSteps<'_> {
-    async fn checkpoint_before_writes(&mut self) {
-        if !self.checkpointed
-            && self.conversation.code_task_id.is_some()
-            && self.request.approval != ApprovalMode::Plan
-            && self.calls.iter().any(|c| edits_files(c, &self.offered))
-        {
-            self.checkpointed = true;
-            if let Err(text) = restore_point(&self.config_dir, &self.conversation).await {
-                note(self.host, self.id, &mut self.conversation, text);
-            }
-        }
-    }
-
     /// Before a model call: the notice at 80% of the cost cap, once, and, with the money gone,
     /// the end of the turn without the call (change `shared-turn-budget`). `true` when it ended.
     fn spend_checked(&mut self, last: bool) -> Result<bool, ChatError> {
@@ -262,14 +250,13 @@ impl TurnSteps<'_> {
 
     /// Runs `calls` as the model's: under the agent's policy, the approval mode, the hooks and
     /// the sandbox, recorded in the activity log. What they noted and spent joins the turn.
-    pub(super) async fn run_batch(&mut self, calls: &[ToolCall]) -> Vec<Option<tools::Outcome>> {
+    /// `quiet`: the app makes them itself, so nobody is asked about them.
+    pub(super) async fn run_batch(
+        &mut self,
+        calls: &[ToolCall],
+        quiet: bool,
+    ) -> Vec<Option<tools::Outcome>> {
         let agent = self.agent.as_ref();
-        // Decided once: an approval given during the step ("Always allow") must not move a call
-        // out of the sequential queue after it was kept out of the concurrent batch.
-        let sequential: Vec<bool> = calls
-            .iter()
-            .map(|call| waits_on_user(call, self.host, self.id, agent, &self.offered, self.request))
-            .collect();
         let shared = self
             .budget
             .for_workers(&self.conversation.usage, self.window);
@@ -289,6 +276,8 @@ impl TurnSteps<'_> {
             agent,
             workdir: self.conversation.workdir.clone(),
             scope: &self.scope,
+            quiet,
+            restore_point: self.restore_point == Some(true),
             gate: &self.gate,
             // A temporary chat leaves no trace, in the page-read log either.
             reads: (!self.conversation.temporary).then(|| crate::chat::page_reads::Session {
@@ -297,6 +286,12 @@ impl TurnSteps<'_> {
                 run: Some(self.run.to_string()),
             }),
         };
+        // Decided once: an approval given during the step ("Always allow") must not move a call
+        // out of the sequential queue after it was kept out of the concurrent batch.
+        let mut sequential = Vec::with_capacity(calls.len());
+        for call in calls {
+            sequential.push(runner.waits_on_user(call).await);
+        }
         let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
@@ -474,7 +469,7 @@ impl Steps for TurnSteps<'_> {
         tools::keep_offered_in(&self.offered, &mut calls);
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
-        let outcomes = self.run_batch(&calls).await;
+        let outcomes = self.run_batch(&calls, false).await;
         let TurnSteps {
             host,
             cancel,
@@ -491,7 +486,7 @@ impl Steps for TurnSteps<'_> {
         let config_dir = config_dir.as_path();
         let (mut stop, mut nudge) = (None, None);
         let mut canvas_stop = None;
-        let writes = |call: &ToolCall| edits_files(call, offered);
+        let writes = |call: &ToolCall| super::restore_point::edits_files(call, offered);
         let mut changed = calls
             .iter()
             .any(writes)
@@ -627,88 +622,6 @@ fn calls_in(message: &Message) -> Option<Vec<ToolCall>> {
             })
             .collect(),
     )
-}
-
-/// Calls that wait on the user run one at a time, after the rest have run at once: questions,
-/// tools the agent asks about first, and connector calls that need approval.
-/// Whether a call may change the files of the chat's folder: a file tool that writes, a shell
-/// command, or a background command started in the Terminal.
-fn edits_files(call: &ToolCall, offered: &[ChatTool]) -> bool {
-    let name = call.function.name.as_str();
-    name == crate::chat::terminal::START
-        || offered.iter().find(|t| t.name == name).is_some_and(|tool| {
-            match tool.connector_id.as_deref() {
-                Some("filesystem") => !tool.read_only,
-                Some("bash") => true,
-                _ => false,
-            }
-        })
-}
-
-/// The turn's number in the conversation: its user messages that are not only tool results.
-fn turn_number(conversation: &Conversation) -> u32 {
-    use rig_core::completion::message::UserContent;
-    conversation
-        .messages
-        .iter()
-        .filter(|m| {
-            matches!(m, Message::User { content }
-                if content.iter().any(|c| !matches!(c, UserContent::ToolResult(_))))
-        })
-        .count() as u32
-}
-
-/// A restore point of the code task's worktree before this turn's first edit (report 08 §5.2).
-/// A missing point must not stop the agent, so the turn goes on, and a failure is what the chat
-/// says about it: the person would otherwise count on going back.
-async fn restore_point(
-    config_dir: &std::path::Path,
-    conversation: &Conversation,
-) -> Result<(), String> {
-    let (config, id, turn) = (
-        config_dir.to_path_buf(),
-        conversation.id.clone(),
-        turn_number(conversation),
-    );
-    let made = tokio::task::spawn_blocking(move || {
-        crate::chat::code::make_point(&config, &id, Some(turn.max(1)))
-    })
-    .await;
-    let failed = match made {
-        Ok(Ok(_)) => return Ok(()),
-        Ok(Err(e)) => String::from(e),
-        Err(e) => e.to_string(),
-    };
-    warn!("no restore point before this turn: {failed}");
-    let ui_text = crate::chat::ui_language::shown_text(config_dir);
-    Err(match cortex_machines::task_shell::missing_filter(&failed) {
-        Some(name) => ui_text("This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.").replace("{0}", name),
-        None => ui_text("This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message."),
-    })
-}
-
-fn waits_on_user(
-    call: &ToolCall,
-    host: &Arc<dyn Host>,
-    id: &str,
-    agent: Option<&agents::Agent>,
-    offered: &[ChatTool],
-    request: &TurnRequest,
-) -> bool {
-    let name = call.function.name.as_str();
-    name == ASK_USER
-        || (agent.is_some_and(|a| agents::asks_first(a, name))
-            && !host
-                .config_dir()
-                .is_ok_and(|dir| crate::chat::grants::allowed(&dir, id, name)))
-        || offered.iter().find(|t| t.name == name).is_some_and(|tool| {
-            tool.connector_id.is_some()
-                && tools::needs_approval(
-                    tool,
-                    &Value::Object(call.function.arguments.clone()),
-                    agents::mode_for(agent, name, request.approval),
-                )
-        })
 }
 
 /// What `find_tools` found joins the conversation's loaded tools; what `unload_tools` names

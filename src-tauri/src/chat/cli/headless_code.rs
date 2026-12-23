@@ -791,12 +791,12 @@ mod tests {
         let mut host = HeadlessHost::new(PathBuf::new());
         let input = serde_json::json!({ "command": "rm -rf build" });
         assert_eq!(
-            host.approve(&tool, &input, None).await,
+            host.approve(&tool, &input, &Default::default()).await,
             crate::tools::registry::ApprovalDecision::Deny
         );
         host.approve_all = true;
         assert_eq!(
-            host.approve(&tool, &input, None).await,
+            host.approve(&tool, &input, &Default::default()).await,
             crate::tools::registry::ApprovalDecision::Once
         );
         let gate = ContainerGate;

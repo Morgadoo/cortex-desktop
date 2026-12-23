@@ -12,6 +12,10 @@ class PlanTests(unittest.TestCase):
         ids = "R6.20 R6.20a R6.20b V1.3 V1.3L G1 W1 X0".split()
         self.assertEqual(check(table(*(f"{key} `item-{i}`" for i, key in enumerate(ids)))), [])
 
+    def test_a_package_split_again_is_read(self):
+        self.assertEqual(check(table("R13.8a `one`", "R13.8a2 `two`", "R13.8a2 `three`")),
+                         ["5: duplicate ID R13.8a2 (first line 4)"])
+
     def test_independent_collisions_across_tables(self):
         plan = table("R8.40 `video`", "R8.46 `recipe`") + "\n" + table(
             "R8.40 `protocol`", "R8.47 `recipe`"

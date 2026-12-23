@@ -8,14 +8,15 @@
 
 use crate::chat::error::ChatError;
 use crate::chat::page_reads;
+use crate::tools::error::ToolError;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
+pub(in crate::chat::turn) use cortex_kernel::approval::decide::Place;
+use cortex_kernel::approval::decide::{Effect, Mode};
 pub use cortex_kernel::approval::{
-    auto_check_prompt, auto_check_verdict, needs_approval, needs_approval_in, reads_only, risk,
-    ApprovalMode,
+    auto_check_prompt, auto_check_verdict, reads_only, ApprovalMode,
 };
-use cortex_kernel::approval::{code_auto::Decision, Effects, Level};
 
 use crate::chat::computer::Target;
 
@@ -36,42 +37,13 @@ pub(in crate::chat::turn) fn protected_places(config_dir: &std::path::Path) -> V
     out
 }
 
-/// [`risk`], and what asks in every mode beyond it ([`always_asks`]).
-pub(in crate::chat::turn) fn risk_here(
-    config_dir: Option<&std::path::Path>,
-    tool: &ChatTool,
-    input: &Value,
-) -> Option<&'static str> {
-    risk(tool, input).or_else(|| always_asks(config_dir, tool, input))
-}
-
-/// Why a call asks in every mode, beyond the kernel's [`risk`]: it names the app's own data
-/// (where its evaluations, permissions and audit log live), which is never changed without the
-/// user; or it sends a message or pays, and the user turned on "always ask" for those
-/// (`settings::always_ask_to_send`, off by default).
-fn always_asks(
-    config_dir: Option<&std::path::Path>,
-    tool: &ChatTool,
-    input: &Value,
-) -> Option<&'static str> {
-    let dir = config_dir?;
-    if cortex_kernel::approval::names_protected(tool, input, &protected_places(dir)) {
-        return Some(cortex_kernel::approval::PROTECTED);
-    }
-    if tool.read_only || tool.connector_id.is_none() {
-        return None;
-    }
-    let outbound = cortex_kernel::approval::sends_or_pays(&tool.tool_name)?;
-    crate::settings::always_ask_to_send(dir).then(|| outbound.why())
-}
 pub use cortex_kernel::tool::{
     normalize_schema, safe_name, value_text, ChatTool, Outcome, ASK_USER,
 };
 
 use crate::chat::host::Host;
 use crate::tools::connector_state::ToolPolicy;
-use crate::tools::connectors::bash::Place;
-use crate::tools::registry::{ApprovalDecision, CallContext, ToolDefinition, ToolRegistry};
+use crate::tools::registry::{CallContext, ToolDefinition, ToolRegistry};
 use crate::tools::session_scope::SessionScope;
 
 fn ask_user_tool() -> ChatTool {
@@ -185,24 +157,6 @@ fn gate_id<'a>(connector_id: &'a str, target: &Target) -> &'a str {
     }
 }
 
-/// Where a call's effects land: inside the agent's machine for its `computer` calls.
-fn effects_of(tool: &ChatTool, target: &Target) -> Effects {
-    if tool.connector_id.as_deref() == Some(crate::chat::computer::CONNECTOR) {
-        target.effects()
-    } else {
-        Effects::Host
-    }
-}
-
-/// Why a call inside the agent's machine asks in every mode, if it does (it sends, pays or does
-/// not say what it does); `None` for reads and for calls on the person's computer.
-fn machine_asks(tool: &ChatTool, input: &Value, effects: Effects) -> Option<&'static str> {
-    if effects != Effects::InsideMachine || reads_only(tool, input) {
-        return None;
-    }
-    cortex_kernel::approval::machine_asks(input)
-}
-
 /// Runs an [external](is_external) tool through the registry's per-tool policy and
 /// untrusted-content gate, then in its own way: a script in the sandbox, the screen, or an HTTP
 /// call.
@@ -214,7 +168,7 @@ async fn execute_external(
     context: CallContext<'_>,
     target: &Target,
     mode: ApprovalMode,
-) -> Outcome {
+) -> Result<Outcome, ToolError> {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
     let conversation_id = context.conversation.unwrap_or_default();
     let definition = external_definition(tool, &input);
@@ -264,7 +218,7 @@ async fn execute_external(
         .await;
         result.map_err(String::from)
     };
-    match host
+    let ran = host
         .registry()
         .dispatch_external(
             gate_id(connector_id, target),
@@ -274,54 +228,91 @@ async fn execute_external(
             context,
             run,
         )
-        .await
-    {
-        Ok(Ok(text)) => Outcome {
-            text,
-            is_error: false,
-        },
-        Ok(Err(text)) => Outcome {
-            text,
-            is_error: true,
-        },
-        Err(e) => Outcome::err(e.to_ipc_string()),
-    }
+        .await?;
+    let is_error = ran.is_err();
+    Ok(Outcome {
+        text: ran.unwrap_or_else(|text| text),
+        is_error,
+    })
 }
 
-/// Runs a connector tool call. `ask_user` is the engine's, not this function's. A page the
-/// `browser` connector read is recorded for `reads` (none in a temporary chat). `asked` says the
-/// user approved this call on a card a moment ago (Auto's check, an agent's policy), so the
-/// Decisor adds no second card for it. `target` is whose screen `computer` reaches: the
-/// turn's agent's machine when it has one.
-#[allow(clippy::too_many_arguments)]
+/// Runs a connector tool call within `turn`'s scope, once the gate lets it ([`admit`]).
+/// `ask_user` is the engine's, not this function's. A page the `browser` connector read is
+/// recorded for `reads` (none in a temporary chat).
 pub(in crate::chat::turn) async fn execute(
-    notes: &code_auto::Notes,
-    host: &dyn Host,
-    tool: &ChatTool,
-    input: Value,
-    mode: ApprovalMode,
-    asked: bool,
-    conversation_id: &str,
-    scope: &SessionScope,
+    call: &Call<'_>,
+    turn: &SessionScope,
+    opinions: Opinions<'_>,
     reads: Option<&page_reads::Session>,
-    target: &Target,
+    frame_always: bool,
 ) -> Outcome {
-    let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), reads.is_some());
-    execute_with(
-        notes,
-        host,
-        decisor,
+    let connector_id = call.tool.connector_id.as_deref();
+    if matches!(call.target, Target::Machine { .. })
+        && matches!(connector_id, Some("browser" | "filesystem"))
+    {
+        return Outcome::err(crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
+    }
+    let Some(connector_id) = connector_id else {
+        return Outcome::err("This tool is handled by the app.");
+    };
+    let fresh = with_fresh_effects(call.host, call.tool);
+    let call = &Call {
+        tool: &fresh,
+        ..*call
+    };
+    let (host, tool) = (call.host, call.tool);
+    let untrusted = |scope: &SessionScope| {
+        let context = CallContext {
+            conversation: Some(call.chat),
+            whole: true,
+            scope: Some(scope),
+            frame_always,
+            ..CallContext::default()
+        };
+        untrusted_reason(host, tool, call.input, &context, call.target)
+    };
+    let admitted = match admit(call, turn, Some(opinions), &untrusted, None).await {
+        Ok(admitted) => admitted,
+        Err(told) => return told,
+    };
+    let place = match call.target {
+        Target::Machine { agent } if connector_id == crate::chat::computer::CONNECTOR => {
+            Some(crate::chat::grants::machine(agent))
+        }
+        _ => page_place(call.input).filter(|_| connector_id == "browser"),
+    };
+    let context = CallContext {
+        conversation: Some(call.chat),
+        whole: true,
+        scope: Some(&admitted.scope),
+        frame_always,
+        confirmed: admitted.confirmed,
+        place: place.as_deref(),
+        ..CallContext::default()
+    };
+    // The registry's per-tool policy still asks about a reading tool the person set to ask,
+    // where the approval mode asks for changes.
+    let reads_only = admitted.facts.effect == Effect::Read && connector_id != "bash";
+    let approved = admitted.asked || !reads_only || admitted.facts.mode == Mode::Auto;
+    // What was decided as isolated runs isolated or not at all.
+    let isolated = admitted.facts.place != Place::Host;
+    let input = task_commands::isolated_only(
+        isolated && connector_id == "bash",
+        host.registry(),
         tool,
-        input,
-        mode,
-        asked,
-        conversation_id,
-        scope,
-        reads,
-        false,
-        target,
-    )
-    .await
+        &admitted.scope,
+        call.input.clone(),
+    );
+    let gated = !admitted.confirmed && untrusted(&admitted.scope).is_some();
+    let done = if is_external(connector_id) {
+        execute_external(host, tool, input, approved, context, call.target, call.mode).await
+    } else {
+        dispatch_connector(host, tool, input, approved, context, reads, Some(call.dir)).await
+    };
+    done.unwrap_or_else(|e| match e {
+        ToolError::ApprovalDenied if gated => admit::declined_after_reading(call),
+        e => Outcome::err(e.to_ipc_string()),
+    })
 }
 
 /// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
@@ -336,269 +327,29 @@ pub(in crate::chat::turn) async fn execute_from_frame(
     if let Some(arguments) = input.as_object_mut() {
         keep_offered(tool, arguments);
     }
-    let decisor = approval_risk::decisor(host.config_dir().ok().as_deref(), false);
-    execute_with(
-        &Default::default(),
+    let dir = match host.config_dir() {
+        Ok(dir) => dir,
+        Err(e) => return Outcome::err(e.to_string()),
+    };
+    let call = Call {
         host,
-        decisor,
+        dir: &dir,
+        chat: scope,
         tool,
-        input,
-        ApprovalMode::Ask,
-        false,
-        scope,
-        &SessionScope::global(),
-        None,
-        frame_always,
-        &Target::Host,
-    )
-    .await
-}
-
-/// [`execute`] with the Decisor it asks, which a test scripts.
-#[allow(clippy::too_many_arguments)]
-pub(in crate::chat::turn) async fn execute_with(
-    notes: &code_auto::Notes,
-    host: &dyn Host,
-    decisor: std::sync::Arc<crate::chat::models::decisor::Decisor>,
-    tool: &ChatTool,
-    input: Value,
-    mode: ApprovalMode,
-    asked: bool,
-    conversation_id: &str,
-    scope: &SessionScope,
-    reads: Option<&page_reads::Session>,
-    frame_always: bool,
-    target: &Target,
-) -> Outcome {
-    if matches!(target, Target::Machine { .. })
-        && matches!(tool.connector_id.as_deref(), Some("browser" | "filesystem"))
-    {
-        return Outcome::err(crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
-    }
-    let fresh = with_fresh_effects(host, tool);
-    let tool: &ChatTool = &fresh;
-    let Some(connector_id) = tool.connector_id.as_deref() else {
-        return Outcome::err("This tool is handled by the app.");
+        input: &input,
+        mode: ApprovalMode::Ask,
+        target: &Target::Host,
+        restore_point: false,
+        isolated: false,
+        quiet: false,
+        confidential: false,
     };
-    // Inside the agent's own machine fewer calls ask (report 07 §6.6); what sends, pays or says
-    // nothing about itself asks everywhere, with its reason on the card.
-    let effects = effects_of(tool, target);
-    let needs_approval =
-        |tool: &ChatTool, input: &Value, mode| needs_approval_in(tool, input, mode, effects);
-    let in_machine = || machine_asks(tool, &input, effects);
-    let config_dir = host.config_dir().ok();
-    let dir = config_dir.as_deref();
-    // Where a command will run; it is then held to that ([`task_commands::isolated_only`]).
-    let placed = Placed::of(tool, &input, scope, dir).await;
-    let (place, sandboxed, reading) = (placed.place, placed.sandboxed, placed.reading);
-    // A scheduled run whose task pauses for approval asks on a card instead of refusing (R6.19);
-    // what is hard to undo is still refused below, as in a run allowed to make changes (R6.4).
-    let waits = mode.unattended() && pauses_for_approval(host, conversation_id);
-    let pauses = waits && mode == ApprovalMode::Unattended;
-    if let Some(text) = refused_unasked(mode, pauses) {
-        if !reading && needs_approval(tool, &input, mode) {
-            return Outcome::err(text);
-        }
-    }
-    let always = always_asks(dir, tool, &input).or_else(in_machine);
-    if mode == ApprovalMode::Autonomous || pauses {
-        if let Some(why) = risk_here(dir, tool, &input).or_else(in_machine) {
-            return nobody_watches(why);
-        }
-    }
-    let Rules {
-        code,
-        always,
-        outside,
-        ruled,
-    } = match folder_rules(
-        notes,
-        host,
-        decisor.clone(),
-        tool,
-        &input,
-        mode,
-        asked,
-        conversation_id,
-        scope,
-        always,
-        placed,
-    )
-    .await
-    {
-        Ok(rules) => rules,
-        Err(blocked) => return blocked,
+    let opinions = Opinions {
+        notes: &Default::default(),
+        decisor: approval_risk::decisor(Some(&dir), false),
+        review: None,
     };
-    // On this computer Automatic and a routine ask, until the person lets this chat work there.
-    let on_computer = task_commands::on_computer(mode, place, tool, &input, scope);
-    let alone = matches!(mode, ApprovalMode::Auto | ApprovalMode::Autonomous) && !asked;
-    let base = Level::asks(
-        always.is_some()
-            || outside.is_some()
-            || (alone && on_computer.is_some())
-            || (code.is_none() && needs_approval(tool, &input, mode)),
-    );
-    let assessed = if asked || code.is_some() || (mode == ApprovalMode::Auto && sandboxed) {
-        approval_risk::Assessed {
-            level: base,
-            decisor: None,
-        }
-    } else {
-        approval_risk::assess(decisor, base, tool, &input, mode).await
-    };
-    let open = always.is_none() && assessed.decisor.is_none() && !(ruled && outside.is_some());
-    let key = task_commands::grant_key(tool, scope, place);
-    // No grant covers what is hard to undo; in a Code folder in Automatic, `code` has said it.
-    let safe = code.is_some() || risk_here(dir, tool, &input).is_none();
-    let granted =
-        open && (reading || (safe && task_commands::granted(dir, conversation_id, key, tool)));
-    let once_only = ruled && (always.is_some() || outside.is_some());
-    let asks = assessed.level == Level::Ask && !granted && !(asked && code.is_some());
-    if let Some(why) = outside
-        .or(on_computer)
-        .filter(|_| asks && mode == ApprovalMode::Autonomous && !waits)
-    {
-        return nobody_watches(why);
-    }
-    let mut context = CallContext {
-        conversation: Some(conversation_id),
-        whole: true,
-        scope: Some(scope),
-        frame_always,
-        ..CallContext::default()
-    };
-    let approved =
-        if asks {
-            // The card says what the untrusted-content gate would ask, since this yes answers it.
-            let shown = untrusted_reason(host, tool, &input, &context, target);
-            let why = crate::chat::approval::Why {
-                note: None,
-                always: always.or(outside).or(on_computer),
-                computer: place == Some(Place::Computer),
-                decisor: assessed.decisor,
-                untrusted: shown.clone(),
-                task: sandboxed && code.is_none(),
-                once_only,
-                ..Default::default()
-            };
-            match host.approve_why(tool, &input, &why).await {
-                ApprovalDecision::Deny => return Outcome::err(
-                    "The user declined this tool call. Do not retry it; ask what they would like \
-                     instead.",
-                ),
-                _ if once_only => (),
-                kept => grant_here(dir, conversation_id, key, kept),
-            }
-            // The user said yes to this call, and to the untrusted-content gate's question as the
-            // card put it. If the chat read more while the card was up, the gate asks on its own.
-            context.confirmed = untrusted_reason(host, tool, &input, &context, target) == shown;
-            true
-        } else {
-            context.confirmed = code == Some(Decision::Run)
-                || task_commands::sends_nothing(sandboxed, tool, &input, mode, scope);
-            granted || mode_approves(tool, mode)
-        };
-    let input = task_commands::isolated_only(place, host.registry(), tool, scope, input);
-    if is_external(connector_id) {
-        return execute_external(host, tool, input, approved, context, target, mode).await;
-    }
-    dispatch_connector(host, tool, input, approved, context, reads, dir).await
-}
-
-/// Where a call's command runs, when it is one, and whether it only reads there.
-#[derive(Clone, Copy)]
-struct Placed {
-    place: Option<Place>,
-    sandboxed: bool,
-    reading: bool,
-}
-
-impl Placed {
-    async fn of(
-        tool: &ChatTool,
-        input: &Value,
-        scope: &SessionScope,
-        dir: Option<&std::path::Path>,
-    ) -> Self {
-        let place = task_commands::place(tool, input, scope, dir).await;
-        let sandboxed = place == Some(Place::Isolated);
-        Self {
-            place,
-            sandboxed,
-            reading: task_commands::reads_only(tool, input, sandboxed),
-        }
-    }
-}
-
-/// What the rules of the chat's folder say about a call.
-struct Rules {
-    /// Automatic's own decision in a Code folder.
-    code: Option<Decision>,
-    /// Why it asks in every mode.
-    always: Option<&'static str>,
-    /// Why it asks here: it leaves the folder, or what isolates it.
-    outside: Option<&'static str>,
-    /// `outside` is one of the folder's rules, which no yes for the chat covers.
-    ruled: bool,
-}
-
-/// The folder's rules for a call, or why the review of Automatic stopped it.
-#[allow(clippy::too_many_arguments)]
-async fn folder_rules(
-    notes: &code_auto::Notes,
-    host: &dyn Host,
-    decisor: std::sync::Arc<crate::chat::models::decisor::Decisor>,
-    tool: &ChatTool,
-    input: &Value,
-    mode: ApprovalMode,
-    asked: bool,
-    conversation_id: &str,
-    scope: &SessionScope,
-    always: Option<&'static str>,
-    placed: Placed,
-) -> Result<Rules, Outcome> {
-    let config_dir = host.config_dir().ok();
-    let dir = config_dir.as_deref();
-    let Placed {
-        place,
-        sandboxed,
-        reading,
-    } = placed;
-    let code = dir
-        .filter(|d| code_auto::enabled(mode, scope, d))
-        .and_then(|d| code_auto::decision(scope, d, conversation_id, tool, input, sandboxed));
-    let always = always.filter(|why| {
-        code.is_none()
-            || *why != cortex_kernel::approval::PROTECTED
-            || dir.is_none_or(|d| code_auto::names_protected(d, conversation_id, tool, input))
-    });
-    let outside = match code {
-        Some(Decision::Ask(reason)) => Some(reason),
-        Some(Decision::Review) if !asked && always.is_none() => {
-            code_auto::review(notes, host, decisor, conversation_id, tool, input).await?;
-            None
-        }
-        None if !asked => task_commands::automatic_asks(mode, tool, input, scope, sandboxed).await,
-        _ => None,
-    };
-    // What a yes for the chat never covers, in the modes where `code` does not say it.
-    let held = dir
-        .filter(|_| code.is_none() && !asked && !reading && !sandboxed && place.is_some())
-        .and_then(|d| code_auto::never_kept(scope, d, conversation_id, tool, input));
-    Ok(Rules {
-        code,
-        always,
-        outside: held.or(outside),
-        ruled: code.is_some() || held.is_some(),
-    })
-}
-
-/// What a scheduled run is told of a call that would ask, when nobody is there to answer.
-fn nobody_watches(why: &str) -> Outcome {
-    Outcome::err(format!(
-        "This call was not made: {why}, and nobody is watching this scheduled run to approve it. \
-         Describe what you would have run instead."
-    ))
+    execute(&call, &SessionScope::global(), opinions, None, frame_always).await
 }
 
 async fn dispatch_connector(
@@ -609,9 +360,9 @@ async fn dispatch_connector(
     context: CallContext<'_>,
     reads: Option<&page_reads::Session>,
     dir: Option<&std::path::Path>,
-) -> Outcome {
+) -> Result<Outcome, ToolError> {
     let connector_id = tool.connector_id.as_deref().unwrap_or_default();
-    match host
+    let value = host
         .registry()
         .dispatch_with_transport(
             connector_id,
@@ -622,23 +373,18 @@ async fn dispatch_connector(
             false,
             context,
         )
-        .await
-    {
-        Ok(value) => {
-            let via = match (connector_id, tool.tool_name.as_str()) {
-                (BROWSER, "fetch") => Some(page_reads::Via::BrowserFetch),
-                (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
-                _ => None,
-            };
-            if let (Some(via), Some(session), Some(dir)) = (via, reads, dir) {
-                if let Some(read) = page_read(via, &value) {
-                    page_reads::record(dir, read.for_session(session));
-                }
-            }
-            Outcome::ok(value_text(&value))
+        .await?;
+    let via = match (connector_id, tool.tool_name.as_str()) {
+        (BROWSER, "fetch") => Some(page_reads::Via::BrowserFetch),
+        (BROWSER, "navigate") => Some(page_reads::Via::BrowserNavigate),
+        _ => None,
+    };
+    if let (Some(via), Some(session), Some(dir)) = (via, reads, dir) {
+        if let Some(read) = page_read(via, &value) {
+            page_reads::record(dir, read.for_session(session));
         }
-        Err(e) => Outcome::err(e.to_ipc_string()),
     }
+    Ok(Outcome::ok(value_text(&value)))
 }
 
 /// `tool` with a written tool's effect read now, not when the turn began: access granted
@@ -656,41 +402,6 @@ fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::C
         }
     }
     std::borrow::Cow::Borrowed(tool)
-}
-
-/// Whether the turn in `conversation` is a scheduled run that pauses for approval (R6.19).
-pub(in crate::chat::turn) fn pauses_for_approval(host: &dyn Host, conversation: &str) -> bool {
-    host.chat_state()
-        .part::<crate::chat::scheduled_runs::ScheduledRuns>()
-        .pauses(conversation)
-        .is_some()
-}
-
-/// Why a call that would ask is refused where nobody can answer it: plan mode, and a scheduled
-/// run that does not pause for approval. `None` where a card can ask.
-fn refused_unasked(mode: ApprovalMode, pauses: bool) -> Option<&'static str> {
-    match mode {
-        ApprovalMode::Plan => Some(
-            "Plan mode: nothing is changed yet. Do not retry; finish your investigation and \
-             present this step in your plan, so the user can approve the plan and switch modes.",
-        ),
-        ApprovalMode::Unattended if !pauses => Some(
-            "This scheduled run may not make changes, so the call was not made. Describe what \
-             you would have done instead; the user can allow changes for this task.",
-        ),
-        _ => None,
-    }
-}
-
-/// Whether the approval mode itself lets a call run without asking, which settles the registry's
-/// per-tool policy (`Ask` for any tool that declares none): Auto and Full auto for every call,
-/// "Edits on its own" for file changes. Without it, that mode still asked before every edit.
-fn mode_approves(tool: &ChatTool, mode: ApprovalMode) -> bool {
-    match mode {
-        ApprovalMode::Autonomous | ApprovalMode::Auto => true,
-        ApprovalMode::AcceptEdits => tool.connector_id.as_deref() == Some("filesystem"),
-        ApprovalMode::Ask | ApprovalMode::Plan | ApprovalMode::Unattended => false,
-    }
 }
 
 /// The connector that fetches web pages for the model.
@@ -739,17 +450,20 @@ pub(crate) fn registry_connectors(
         .collect()
 }
 
+mod admit;
 mod arguments;
 pub(in crate::chat::turn) mod code_auto;
+pub(in crate::chat::turn) mod facts;
 mod on_machine;
 mod task_commands;
+pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;
 pub(in crate::chat::turn) use arguments::keep_offered_in;
+pub(in crate::chat::turn) use facts::{only_reads, page_place, sites_open, Call};
 use on_machine::on_machine;
-use task_commands::grant_here;
-pub(in crate::chat::turn) use task_commands::{
-    asks_for_computer, from_run_code, grant_key, in_task, place, AGENT_GRANT, GRANT as TASK_GRANT,
-};
+#[cfg(test)]
+pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;
+pub(in crate::chat::turn) use task_commands::{from_run_code, in_task};
 
 #[cfg(test)]
 mod isolation_tests;
@@ -762,5 +476,7 @@ mod paused_tests;
 mod read_only_tests;
 #[cfg(test)]
 mod task_tests;
+#[cfg(test)]
+pub(in crate::chat::turn) mod test_calls;
 #[cfg(test)]
 mod tests;

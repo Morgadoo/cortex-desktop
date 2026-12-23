@@ -180,6 +180,28 @@ pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
     SettingValue::Switch { default: true },
 );
 
+pub(super) const ASK_MORE_OFTEN: SettingDef = setting(
+    "code-ask-more",
+    Some(SettingsSection::Tools),
+    SettingLevel::Advanced,
+    "Ask more often",
+    "code automatic approvals sandbox strict",
+    SettingValue::Switch { default: false },
+);
+
+/// The owner's default is one question for each chat (change `automatic-scope`).
+pub(super) const WITHOUT_ISOLATION: SettingDef = setting(
+    "code-without-isolation",
+    Some(SettingsSection::Tools),
+    SettingLevel::Advanced,
+    "When work cannot be isolated",
+    "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
+    SettingValue::Choice {
+        options: &["chat", "never"],
+        default: Some("chat"),
+    },
+);
+
 pub(super) const SUGGEST_ACTIONS: SettingDef = setting(
     "suggest-actions",
     Some(Chat),

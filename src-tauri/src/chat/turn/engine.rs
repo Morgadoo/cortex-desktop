@@ -29,7 +29,6 @@ use crate::chat::{
     agents, builtins, canvas, context, deferred, knowledge, libraries, media, memory, privacy,
     providers, sandbox, skills, subagents, tasks, terminal,
 };
-use crate::tools::registry::ApprovalDecision;
 
 /// Attempts per model call when the failure is transient.
 const MAX_ATTEMPTS: u32 = 3;
@@ -478,7 +477,7 @@ async fn traced_turn(
         run,
         calls: Vec::new(),
         scope,
-        checkpointed: false,
+        restore_point: None,
         gate,
         stuck: Default::default(),
         canvas_failures: Default::default(),
@@ -629,8 +628,6 @@ fn cancelled_outcome() -> tools::Outcome {
     tools::Outcome::err("Cancelled by the user.")
 }
 
-use cortex_kernel::approval::{change_gate, ChangeGate};
-
 /// Attribution: what this run had in front of it: the skills listed, the tools offered, the
 /// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
 /// opened are marked used as they happen, so a good or bad run can be traced to what it had and
@@ -679,6 +676,7 @@ mod prompt;
 #[cfg(feature = "self-improvement")]
 mod reflection;
 mod request;
+mod restore_point;
 mod results;
 mod retry;
 mod review;
@@ -732,6 +730,8 @@ mod decision_tests;
 #[cfg(test)]
 mod finish_tests;
 #[cfg(test)]
+mod folder_chat_tests;
+#[cfg(test)]
 mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
@@ -740,13 +740,23 @@ mod local_model_tests;
 #[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]
+mod opinion_tests;
+#[cfg(test)]
 mod outage_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
 mod places_tests;
 #[cfg(test)]
+mod policy_steps_tests;
+#[cfg(test)]
+mod policy_tests;
+#[cfg(test)]
+mod presence_tests;
+#[cfg(test)]
 mod privado_tests;
+#[cfg(test)]
+mod restore_point_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]
@@ -757,6 +767,8 @@ mod turn_state_tests;
 mod turn_tests;
 #[cfg(test)]
 mod unattended_tests;
+#[cfg(test)]
+mod website_tests;
 
 #[cfg(test)]
 mod tests;

@@ -196,15 +196,19 @@ export function toolLabel(name: string, running = false): { connector: string; a
 
 /**
  * The "Always allow" grants the app keeps for a chat, by plain name (change
- * `sandboxed-background`): the stored name is the tool's (`bash__run`), the chat's one yes
- * for the isolated commands of its folder (`task_commands`), or the permission to work on this
- * computer without that isolation (`without_isolation`).
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), the one yes for the
+ * isolated commands of the chat's folder (`task_commands`; `agent_task_commands` also answers an
+ * agent that asks first), the isolated commands with a network (`network_commands`), or a
+ * permission of `automatic-scope`: to work without isolation, on one website (`site:<host>`) or on
+ * websites from an agent's machine (`machine:<agent>`).
  */
 const GRANTS: Record<string, string> = {
   task_commands: 'Isolated commands in the chat’s folder',
   agent_task_commands: 'Isolated commands in the chat’s folder',
   network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
+  site: 'Act on a website',
+  machine: 'Act on websites from the agent’s machine',
   bash__run: 'Run commands',
   terminal__start: 'Start commands',
   filesystem__fs_write: 'Write files',
@@ -227,6 +231,9 @@ const GRANTS: Record<string, string> = {
 export function grantLabel(name: string): { name: string; connection: string } {
   const known = GRANTS[name];
   if (known) return { name: known, connection: '' };
+  // An agent's stored id says nothing to a person; the row names the chat.
+  const [kind = '', what = ''] = name.split(/:(.*)/s);
+  if (what && GRANTS[kind]) return { name: GRANTS[kind], connection: kind === 'site' ? what : '' };
   const [connector = '', tool = name] = name.includes('__') ? name.split(/__(.*)/s) : ['', name];
   return { name: humanize(tool), connection: connector ? (CONNECTOR_LABELS[connector] ?? humanize(connector.replace(/^mcp-/, ''))) : '' };
 }

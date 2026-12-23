@@ -1,5 +1,5 @@
 //! Bind the kernel's interactive Code policy to the session's admitted folder and local guard.
-use super::{approval_risk, ApprovalMode, ChatTool, Host, Outcome, SessionScope, Value};
+use super::{approval_risk, ApprovalMode, ChatTool, Host, SessionScope, Value};
 use crate::chat::events::ChatEvent;
 use crate::chat::models::decisor::{self, Decisor, Tier};
 use cortex_kernel::approval::{
@@ -79,63 +79,87 @@ pub(in crate::chat::turn) fn decision(
     sandboxed: bool,
 ) -> Option<Decision> {
     let root = crate::chat::scope::shell_folder(scope)?.to_path_buf();
-    let scratch = crate::chat::sandbox::workspace(dir, chat)
+    let scratch = scratch(dir, chat);
+    let roots = [root];
+    let at = |path: &Path| locate(&roots, scratch.as_deref(), sandboxed, path);
+    code_auto::classify(tool, input, at, || on_main(&roots[0]), curl_is_direct)
+}
+
+/// Whether `curl` on this computer goes to the address it is given: no proxy in its environment
+/// and no file of settings of its own.
+pub(in crate::chat::turn) fn curl_is_direct() -> bool {
+    const CHANGED_BY: [&str; 7] = [
+        "http_proxy",
+        "https_proxy",
+        "HTTPS_PROXY",
+        "all_proxy",
+        "ALL_PROXY",
+        "CURL_HOME",
+        "XDG_CONFIG_HOME",
+    ];
+    let set = |name: &&str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let settings = |home: PathBuf| {
+        [".curlrc", ".config/curlrc", ".config/.curlrc"]
+            .iter()
+            .any(|file| home.join(file).symlink_metadata().is_ok())
+    };
+    !CHANGED_BY.iter().any(set) && dirs::home_dir().is_some_and(|home| !settings(home))
+}
+
+/// The conversation's private scratch folder, when it is where the app keeps it.
+pub(super) fn scratch(dir: &Path, chat: &str) -> Option<PathBuf> {
+    crate::chat::sandbox::workspace(dir, chat)
         .ok()
         .and_then(|p| resolved(&p))
-        .filter(|p| resolved(dir).is_some_and(|d| *p == d.join("chat").join("sandbox").join(chat)));
-    let locate = |path: &Path| {
-        // These are private tmpfs mounts only when execution is pinned to the sandbox.
-        if sandboxed && !path.components().any(|c| c == Component::ParentDir) {
-            for tmp in [Path::new("/tmp"), Path::new("/var/tmp")] {
-                if path == tmp {
-                    return Location::Root;
-                }
-                if path.starts_with(tmp) && !path.starts_with(&root) {
-                    return Location::Inside;
-                }
-            }
-        }
-        let Some(full) = resolved(&root.join(path)) else {
-            return Location::Outside;
-        };
-        if code_auto::secret(&full.to_string_lossy()) {
-            return Location::Secret;
-        }
-        for base in std::iter::once(&root).chain(scratch.iter()) {
-            if full == *base {
+        .filter(|p| resolved(dir).is_some_and(|d| *p == d.join("chat").join("sandbox").join(chat)))
+}
+
+/// Whether `root` is on its main branch, or on none git can name.
+pub(super) fn on_main(root: &Path) -> bool {
+    crate::chat::code::git(root, &["branch", "--show-current"])
+        .is_none_or(|s| matches!(s.trim(), "main" | "master" | ""))
+}
+
+/// Where `path` is among the folders a call may reach, the first being where it starts.
+pub(super) fn locate(
+    roots: &[PathBuf],
+    scratch: Option<&Path>,
+    sandboxed: bool,
+    path: &Path,
+) -> Location {
+    // These are private tmpfs mounts only when execution is pinned to the sandbox.
+    if sandboxed && !path.components().any(|c| c == Component::ParentDir) {
+        for tmp in [Path::new("/tmp"), Path::new("/var/tmp")] {
+            if path == tmp {
                 return Location::Root;
             }
-            if full.starts_with(base) {
+            if path.starts_with(tmp) && !roots.iter().any(|root| path.starts_with(root)) {
                 return Location::Inside;
             }
         }
-        Location::Outside
-    };
-    code_auto::classify(tool, input, locate, || {
-        crate::chat::code::git(&root, &["branch", "--show-current"])
-            .is_none_or(|s| matches!(s.trim(), "main" | "master" | ""))
-    })
-}
-
-/// Why a command that is not isolated asks each time in the chat's folder, in every mode: the rules
-/// of Automatic (a push, a change outside the folder, credentials), which "Always allow" never
-/// covers. `None` outside a Code folder.
-pub(in crate::chat::turn) fn never_kept(
-    scope: &SessionScope,
-    dir: &Path,
-    chat: &str,
-    tool: &ChatTool,
-    input: &Value,
-) -> Option<&'static str> {
-    match decision(scope, dir, chat, tool, input, false)? {
-        Decision::Ask(why) => Some(why),
-        Decision::Run | Decision::Review => None,
     }
+    let Some(full) = roots.first().and_then(|root| resolved(&root.join(path))) else {
+        return Location::Outside;
+    };
+    if code_auto::secret(&full.to_string_lossy()) {
+        return Location::Secret;
+    }
+    for base in roots.iter().map(PathBuf::as_path).chain(scratch) {
+        if full == base {
+            return Location::Root;
+        }
+        if full.starts_with(base) {
+            return Location::Inside;
+        }
+    }
+    Location::Outside
 }
 
 pub(in crate::chat::turn) type Notes = std::sync::Mutex<Vec<String>>;
 
-/// Do not promote uncertainty to a card or send tool arguments to a remote model.
+/// The local Decisor's word on a command whose effect the reader cannot place: a level when it is
+/// sure the command is hard to undo, which adds a card, or a line in the timeline that says it
+/// went ahead. The arguments never go to a remote model.
 pub(in crate::chat::turn) async fn review(
     notes: &Notes,
     host: &dyn Host,
@@ -143,7 +167,7 @@ pub(in crate::chat::turn) async fn review(
     chat: &str,
     tool: &ChatTool,
     input: &Value,
-) -> Result<(), Outcome> {
+) -> Option<RiskLevel> {
     let state = decisor::risk::state(&tool.name, input);
     let task = tokio::spawn(async move { guard.ask::<RiskLevel>(&state).await });
     let abort = task.abort_handle();
@@ -155,35 +179,23 @@ pub(in crate::chat::turn) async fn review(
         }
         _ => None,
     };
-    let block = answer
-        .as_ref()
-        .is_some_and(|a| a.confident && a.choice >= RiskLevel::HardToUndo);
     // Keep tool arguments and model prose out of persisted notices. These fixed reasons
     // use the same translations as approval cards.
     let reason = match answer {
-        Some(a) if block && a.reason == "it deletes files" => "it deletes something",
-        Some(_) if block => "it is hard to undo",
+        Some(a) if a.confident && a.choice >= RiskLevel::HardToUndo => return Some(a.choice),
         Some(a) if a.confident && a.choice == RiskLevel::Beyond => {
             "this goes beyond what you asked"
         }
         _ => "No explicit risk detected",
     };
-    let text = if block {
-        format!("Blocked automatically: {reason}")
-    } else {
-        format!("Allowed automatically: {reason}")
-    };
+    let text = format!("Allowed automatically: {reason}");
     notes
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(text.clone());
     host.emit(ChatEvent::Notice {
         conversation_id: chat.into(),
-        text: text.clone(),
+        text,
     });
-    if block {
-        Err(Outcome::err(text))
-    } else {
-        Ok(())
-    }
+    None
 }

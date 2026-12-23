@@ -62,6 +62,7 @@ export type SettingId =
   | "terminal"
   | "code-tasks-at-once"
   | "code-ask-more"
+  | "code-without-isolation"
   | "task-commands-network"
   | "task-commands-image"
   | "task-commands-programs"
@@ -832,6 +833,21 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       value: {
         type: "switch",
         default: false
+      }
+    },
+    {
+      id: "code-without-isolation",
+      section: "tools",
+      level: "advanced",
+      label: "When work cannot be isolated",
+      keywords: "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
+      value: {
+        type: "choice",
+        options: [
+          "chat",
+          "never"
+        ],
+        default: "chat"
       }
     },
     {

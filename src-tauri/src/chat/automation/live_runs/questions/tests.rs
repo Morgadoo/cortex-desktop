@@ -106,7 +106,8 @@ async fn confidential_terminal_denials_keep_only_digests_even_before_the_chat_is
         );
         let why = Why {
             confidential: !saved,
-            ..Why::note(Some("private explanation"))
+            reasons: vec!["private explanation"],
+            ..Why::default()
         };
         let tool = ChatTool {
             name: "memory_search".into(),
@@ -213,7 +214,8 @@ async fn always_is_local_and_never_skips_a_mandatory_card() {
         ApprovalDecision::Once
     );
     let mandatory = Why {
-        always: Some("always ask"),
+        reasons: vec!["always ask"],
+        lasting: true,
         ..Why::default()
     };
     let decline = async {

@@ -59,6 +59,9 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   automatic   Automatic in a code task against the test model: twenty steps with no card, one card
+#               where nothing isolates the work, a push declined, a website allowed until the chat
+#               reads from somewhere else, a permission taken back
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
@@ -108,7 +111,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
-    "draft-recovery canvas-recovery parallel attempt-check allowed-folders first-use"
+    "draft-recovery canvas-recovery parallel attempt-check automatic allowed-folders first-use"
     "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -139,7 +142,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -620,6 +623,25 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants automatic; then
+    start_mock
+    usual_path=$PATH
+    for place in isolated open; do
+        profile mock
+        python3 "$here/code_fixture.py" > /dev/null
+        if [ "$place" = open ]; then
+            # What the app would isolate with is found first here, and does not work.
+            for program in bwrap podman flatpak-spawn distrobox-host-exec; do
+                printf '#!/bin/sh\nexit 1\n' > "$HOME/bin/$program"
+                chmod +x "$HOME/bin/$program"
+            done
+        fi
+        # The website's cards come before a browser starts, and this one opens nothing.
+        OPENAI_API_KEY=sk-test-model CORTEX_BROWSER=/bin/true PATH="$HOME/bin:$usual_path" start_driver
+        python3 "$here/automatic.py" "$OUT" "$place" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "automatic-$place"
+    done
 fi
 if wants allowed-folders; then
     start_mock

@@ -17,6 +17,7 @@ use rig_core::DynModel;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
+use crate::chat::approval::Why;
 use crate::chat::engine::ChatEvent;
 use crate::chat::tools::ChatTool;
 use crate::chat::ChatState;
@@ -37,22 +38,25 @@ pub trait Host: Send + Sync {
     fn registry(&self) -> &ToolRegistry;
     /// The model a reference such as `anthropic/claude-haiku-5-5` names.
     async fn connect_model(&self, reference: &str) -> Result<DynModel<Completion>, ChatError>;
-    /// Asks the user whether a call may run. `reason` is shown on the card.
-    async fn approve(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        reason: Option<&str>,
-    ) -> ApprovalDecision;
-    /// [`Host::approve`] with every reason the card can show: the Decisor's, and the untrusted
-    /// content the chat has read. A host without a card gets them as one English line.
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        why: &crate::chat::approval::Why,
-    ) -> ApprovalDecision {
-        self.approve(tool, input, why.summary().as_deref()).await
+    /// Asks the user whether a call may run; `why` is what the card says.
+    async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision;
+    /// Whether somebody can answer a card this host shows.
+    fn can_answer(&self) -> bool {
+        true
+    }
+    /// Whether `chat` is a scheduled run that waits for the person's approval (R6.19). A
+    /// `delegate` worker waits when its parent does.
+    fn waits_for_approval(&self, chat: &str) -> bool {
+        self.chat_state()
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+            .pauses(chat)
+            .is_some()
+    }
+    /// `chat` did not do `step`, as nobody could approve it. A scheduled run's result says so.
+    fn leaves_out(&self, chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {
+        self.chat_state()
+            .part::<crate::chat::scheduled_runs::ScheduledRuns>()
+            .leave_out(chat, step);
     }
     /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
     fn act_as(&self, _agent: Option<&str>) {}
@@ -200,22 +204,7 @@ impl Host for TauriHost {
             .map_err(ChatError::Invalid)
     }
 
-    async fn approve(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        reason: Option<&str>,
-    ) -> ApprovalDecision {
-        let why = crate::chat::approval::Why::note(reason);
-        self.approve_why(tool, input, &why).await
-    }
-
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
-        why: &crate::chat::approval::Why,
-    ) -> ApprovalDecision {
+    async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
         self.tell_paused();
@@ -223,7 +212,7 @@ impl Host for TauriHost {
         if why.agent.is_none() {
             why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
         }
-        let decision = crate::chat::approval::request_approval_why(
+        let decision = crate::chat::approval::request_approval(
             &self.app,
             tool,
             input,
@@ -284,6 +273,8 @@ pub(crate) mod testing {
         /// Each approval as the window gets it ([`crate::chat::approval::shown`]).
         pub shown: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
+        /// When set, nobody can answer a card ([`Host::can_answer`]).
+        pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
         pub code_folders: Mutex<Vec<AllowedFolder>>,
         /// Each wait the turn reported, in order ([`Host::waiting`]).
@@ -307,6 +298,7 @@ pub(crate) mod testing {
                 cards: Mutex::new(Vec::new()),
                 shown: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
+                nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
                 webhook: Default::default(),
@@ -326,12 +318,7 @@ pub(crate) mod testing {
         }
 
         /// Answers a card, and keeps it as the window and a host with no card have it.
-        fn answered(
-            &self,
-            tool: &ChatTool,
-            input: &Value,
-            why: &crate::chat::approval::Why,
-        ) -> ApprovalDecision {
+        fn answered(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
             // As the app's host: the turn waits while the card is up.
             self.waiting(Some(crate::chat::code::Waiting::Approval));
             self.approvals.lock().unwrap().push(tool.name.clone());
@@ -388,35 +375,21 @@ pub(crate) mod testing {
                 .map_err(ChatError::Invalid)
         }
 
-        async fn approve(
-            &self,
-            tool: &ChatTool,
-            input: &Value,
-            reason: Option<&str>,
-        ) -> ApprovalDecision {
-            self.answered(tool, input, &crate::chat::approval::Why::note(reason))
-        }
-
-        async fn approve_why(
-            &self,
-            tool: &ChatTool,
-            input: &Value,
-            why: &crate::chat::approval::Why,
-        ) -> ApprovalDecision {
+        async fn approve(&self, tool: &ChatTool, input: &Value, why: &Why) -> ApprovalDecision {
             use crate::chat::approval::{Receipt, Who};
             let receipt = self.audit_approvals_for.as_deref().map(|id| {
                 Receipt::prepare(Some(self.dir.path()), "test", tool, input, why, Some(id)).1
             });
-            let decision = self.answered(tool, input, why);
+            let answer = self.answered(tool, input, why);
             if let Some(receipt) = receipt {
-                receipt.record(
-                    self.dir.path(),
-                    decision,
-                    Who::Person,
-                    std::time::Duration::ZERO,
-                );
+                let waited = std::time::Duration::ZERO;
+                receipt.record(self.dir.path(), answer, Who::Person, waited);
             }
-            decision
+            answer
+        }
+
+        fn can_answer(&self) -> bool {
+            !self.nobody.load(std::sync::atomic::Ordering::SeqCst)
         }
 
         fn waiting(&self, why: Option<crate::chat::code::Waiting>) {

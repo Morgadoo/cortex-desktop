@@ -9,6 +9,7 @@ import { chooseFolder, folderList } from './allowed-folders';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
+import { askMoreRow, saveTaskSettings, withoutIsolationRow } from './task-approvals';
 import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
 import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
@@ -522,12 +523,6 @@ async function codeTasksRow(): Promise<HTMLElement> {
   return row('Code tasks running at once', 'More tasks wait in a queue and start when a running one finishes.', input);
 }
 
-/** Saves one change to the code tasks' settings, read fresh so the other fields are kept. */
-async function saveTaskSettings(change: Partial<TaskSettings>): Promise<TaskSettings | undefined> {
-  const current = await invoke<TaskSettings>('chat_task_settings');
-  return call<TaskSettings>('chat_task_set_settings', { settings: { ...current, ...change } }).catch(shown);
-}
-
 /** Task network access follows the agent by default (R6.9). */
 async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
@@ -623,15 +618,6 @@ async function taskBackgroundRow(): Promise<HTMLElement> {
   );
 }
 
-async function askMoreRow(): Promise<HTMLElement> {
-  const saved = await invoke<TaskSettings>('chat_task_settings');
-  return row(
-    'Ask more often',
-    'In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.',
-    switchInput(saved.askMoreOften, (askMoreOften) => void saveTaskSettings({ askMoreOften }).then((now) => now && toast('Saved.')))
-  );
-}
-
 /** The cards of this module and of `tools.ts`, by the schema's setting id (see `cards.ts`). */
 export const permissionCards = {
   files: filesCard,
@@ -645,6 +631,7 @@ export const permissionCards = {
   'task-commands-image': taskCommandsImageRow,
   'task-commands-programs': taskCommandsProgramsRow,
   'code-ask-more': askMoreRow,
+  'code-without-isolation': withoutIsolationRow,
   'task-background-commands': taskBackgroundRow,
   'task-turn-limits': taskTurnLimitsRow,
   'always-ask-to-send': alwaysAskToSendRow,

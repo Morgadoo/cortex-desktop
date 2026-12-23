@@ -112,7 +112,10 @@ async fn a_declined_skill_leaves_nothing_behind() {
 #[tokio::test]
 async fn an_approved_tool_is_not_rewritten_where_nobody_can_approve() {
     use crate::chat::script_tools;
-    for mode in [ApprovalMode::Plan, ApprovalMode::Unattended] {
+    for (mode, why) in [
+        (ApprovalMode::Plan, "Plan mode"),
+        (ApprovalMode::Unattended, "which the user approves"),
+    ] {
         let (host, _) = host_with(vec![
             calls(
                 script_tools::CREATE_TOOL,
@@ -137,7 +140,7 @@ async fn an_approved_tool_is_not_rewritten_where_nobody_can_approve() {
             .await
             .unwrap();
         let ends = tool_ends(&host);
-        assert!(ends[0].1 && ends[0].0.contains("approved tool"), "{ends:?}");
+        assert!(ends[0].1 && ends[0].0.contains(why), "{ends:?}");
         assert_eq!(
             script_tools::load(d, "counter").unwrap().status,
             script_tools::Status::Active

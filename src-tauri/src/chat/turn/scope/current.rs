@@ -1,0 +1,132 @@
+//! What a chat may use at this moment, read again for each call (change `automatic-scope`): the
+//! folders, the agent and its rules, the network and the "Always allow" grants. The turn's own
+//! scope, worked out once, may only narrow it, so taking something back counts at the next call.
+
+use std::path::Path;
+
+use cortex_tools::exposure::outside::Outside;
+
+use super::scope_of;
+use crate::chat::agents::Agent;
+use crate::chat::code::{self, TaskSettings};
+use crate::chat::host::Host;
+use crate::chat::turn::state_cache::TurnStateCache;
+use crate::chat::{grants, store};
+use crate::tools::allowed_folder::AllowedFolder;
+use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
+
+pub(in crate::chat::turn) struct Current {
+    pub scope: SessionScope,
+    /// The agent the call's own chat runs as.
+    pub agent: Option<Agent>,
+    /// A routine's "Allow changes"; `None` for a chat that no routine started.
+    pub allow_changes: Option<bool>,
+    /// How the person set up code to run.
+    pub code: TaskSettings,
+    /// The folders open to every chat, and whether commands may start in them.
+    pub open: (Vec<AllowedFolder>, bool),
+    /// What the chat and its workers read from outside, and what the person allowed knowing it.
+    pub outside: Outside,
+    grants: Vec<grants::Grant>,
+}
+
+impl Current {
+    /// Whether the chat holds the grant `key`: a tool's name or one of the keys in `grants`.
+    pub(in crate::chat::turn) fn granted(&self, key: &str) -> bool {
+        self.grants.iter().any(|g| g.tool == key)
+    }
+
+    /// The same, given with "Always allow", which counts in every mode.
+    pub(in crate::chat::turn) fn granted_always(&self, key: &str) -> bool {
+        self.grants.iter().any(|g| g.tool == key && !g.automatic)
+    }
+}
+
+/// What `chat` may use now, within `turn`'s scope. A worker has its parent's folders, routine and
+/// grants, and its own agent. A chat that cannot be read has no folders. Every call reads this, so
+/// no program is started for it and a file that did not change is not parsed again.
+pub(in crate::chat::turn) fn current(
+    host: &dyn Host,
+    dir: &Path,
+    chat: &str,
+    turn: &SessionScope,
+) -> Current {
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
+    let owner = store::owner_chat(chat);
+    let parent = state.workplace(owner);
+    let agent_of = |chat: &store::Workplace| {
+        let id = chat.agent_id.as_deref()?;
+        state.agents().iter().find(|a| a.id == id).cloned()
+    };
+    let parents_agent = parent.as_ref().as_ref().and_then(agent_of);
+    let task = parent.as_ref().as_ref().and_then(|c| {
+        let id = c.task_id.as_deref()?;
+        state.tasks().iter().find(|t| t.id == id).cloned()
+    });
+    let scope = match parent.as_ref() {
+        Some(chat) => narrowed(
+            turn,
+            &scope_of(
+                chat,
+                parents_agent.as_ref(),
+                task.as_ref(),
+                &host.code_folders(),
+                turn.runtime,
+                turn.hidden.clone(),
+            ),
+        ),
+        None => SessionScope {
+            roots: Vec::new(),
+            network: Network::Off,
+            ..turn.clone()
+        },
+    };
+    Current {
+        scope,
+        agent: if owner == chat {
+            parents_agent
+        } else {
+            state.workplace(chat).as_ref().as_ref().and_then(agent_of)
+        },
+        allow_changes: task.map(|t| t.allow_changes),
+        code: code::load_settings(dir),
+        open: crate::settings::open_folders(dir),
+        outside: host.registry().outside(owner),
+        grants: grants::list(dir)
+            .into_iter()
+            .filter(|g| g.conversation == owner)
+            .collect(),
+    }
+}
+
+/// What both allow: a folder the turn had and the chat still has, with the lesser access. The
+/// chat's own folder that is off, or replaced, since the turn began stays its folder and is refused:
+/// without one, its commands would follow the rules of an ordinary chat.
+fn narrowed(turn: &SessionScope, now: &SessionScope) -> SessionScope {
+    let still = |root: &ScopedRoot| {
+        let same = |n: &&ScopedRoot| n.folder.path == root.folder.path && n.origin == root.origin;
+        let off = |n: &&ScopedRoot| root.shell && n.shell && n.folder.check().is_err();
+        let mut roots = now.roots.iter();
+        let same = roots.find(same).or_else(|| now.roots.iter().find(off))?;
+        Some(ScopedRoot {
+            write: root.write && same.write,
+            shell: root.shell && same.shell,
+            origin: root.origin,
+            folder: AllowedFolder {
+                path: root.folder.path.clone(),
+                ..same.folder.clone()
+            },
+        })
+    };
+    SessionScope {
+        roots: turn.roots.iter().filter_map(still).collect(),
+        global_roots: turn.global_roots && now.global_roots,
+        network: if turn.network == Network::Open && now.network == Network::Open {
+            Network::Open
+        } else {
+            Network::Off
+        },
+        ..turn.clone()
+    }
+}

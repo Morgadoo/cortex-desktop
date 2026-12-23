@@ -40,6 +40,8 @@ pub struct FakeConnector {
     pub invoke_result: Mutex<Vec<Result<Value, ToolError>>>,
     /// Listed alongside `probe`; any other name is unknown to the registry.
     pub listed: Vec<String>,
+    /// The arguments every tool says it takes; none for a tool that describes nothing.
+    pub takes: Vec<String>,
     pub vetted: bool,
     /// Whether every tool declares itself read-only.
     pub read_only: bool,
@@ -67,6 +69,7 @@ impl FakeConnector {
             ensure_result: Mutex::new(Vec::new()),
             invoke_result: Mutex::new(Vec::new()),
             listed: Vec::new(),
+            takes: Vec::new(),
             vetted: true,
             read_only: false,
             declared: ToolPolicy::AutoApprove,
@@ -108,6 +111,11 @@ impl FakeConnector {
 
     pub fn listing(mut self, tools: &[&str]) -> Self {
         self.listed = tools.iter().map(|name| (*name).to_string()).collect();
+        self
+    }
+
+    pub fn taking(mut self, arguments: &[&str]) -> Self {
+        self.takes = arguments.iter().map(|name| (*name).to_string()).collect();
         self
     }
 
@@ -164,6 +172,15 @@ impl Connector for FakeConnector {
     }
 
     fn tools(&self) -> Vec<ToolDefinition> {
+        let takes: serde_json::Map<_, _> = self
+            .takes
+            .iter()
+            .map(|name| (name.clone(), serde_json::json!({ "type": "string" })))
+            .collect();
+        let input_schema = match takes.is_empty() {
+            true => Value::Null,
+            false => serde_json::json!({ "type": "object", "properties": takes }),
+        };
         std::iter::once("probe")
             .chain(self.listed.iter().map(String::as_str))
             .map(|name| ToolDefinition {
@@ -172,6 +189,7 @@ impl Connector for FakeConnector {
                 policy: self.declared,
                 read_only: self.read_only.then_some(true),
                 ui: self.ui.get(name).cloned(),
+                input_schema: input_schema.clone(),
                 ..Default::default()
             })
             .collect()

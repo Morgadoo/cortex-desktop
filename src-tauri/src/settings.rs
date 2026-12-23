@@ -174,6 +174,18 @@ pub fn answer_widgets(config_dir: &std::path::Path) -> bool {
     local_account(config_dir).is_none_or(|settings| !settings.answer_widgets_off)
 }
 
+/// The folders open to every chat, and whether shell commands may start in them, as
+/// [`always_ask_to_send`] reads its file. None when the file is missing or unreadable.
+pub fn open_folders(config_dir: &std::path::Path) -> (Vec<AllowedFolder>, bool) {
+    local_account(config_dir).map_or_else(Default::default, |mut settings| {
+        settings.settle_folders();
+        (
+            settings.folders(FolderUse::EveryChat),
+            settings.bash_enabled,
+        )
+    })
+}
+
 /// The local account's settings, read from under `config_dir`.
 fn local_account(config_dir: &std::path::Path) -> Option<AccountSettings> {
     let path = config_dir
