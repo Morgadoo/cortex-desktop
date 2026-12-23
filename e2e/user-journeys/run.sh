@@ -3,6 +3,8 @@
 #
 # Against the test model (mock_model.py: a local stand-in for a cloud service, no network, no
 # cost). These are the journeys CI runs, `run.sh ci`:
+#   first-use   the first minutes in Portuguese: a gateway's model list in setup, a continued reply
+#               with a failed search, nothing left in English, a code task that starts
 #   first-run   the welcome a new person sees, in words without jargon; choosing "on this computer"
 #               or a service; connecting the service; the first chat, sent and answered
 #   compatible  choose an OpenAI-compatible server in setup and use it again after restarting
@@ -88,7 +90,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -463,6 +465,15 @@ for variant in code code-offline; do
         stop_driver "$variant"
     fi
 done
+if wants first-use; then
+    start_mock
+    profile mock-new
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/first_use.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver first-use
+fi
 if wants parallel; then
     start_mock
     profile mock
