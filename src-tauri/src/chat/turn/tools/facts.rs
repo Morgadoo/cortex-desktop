@@ -365,11 +365,11 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     // Any folder the person gave the chat is one where it may edit files.
     let files = connector == Some("filesystem");
     let approved = now.scope.roots.iter().any(|r| r.shell || files);
+    let alone = presence == Presence::Nobody;
     // A task's command left running on this computer asks each time outside Automatic, and a run
-    // nobody watches leaves none there (`permissions/session-scope`).
+    // where nobody answers leaves none there (`permissions/session-scope`).
     let left_running = connector == Some("terminal");
-    let automatic = call.mode == ApprovalMode::Auto;
-    let each_time = left_running && (presence != Presence::Watching || (in_task && !automatic));
+    let each_time = left_running && (alone || (in_task && call.mode != ApprovalMode::Auto));
     // `run_code` of a chat without a Code folder works in no folder the person allowed.
     let loose = connector.is_none() && !approved;
     let folder = !each_time
@@ -381,7 +381,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
             .allow_changes
             .unwrap_or(call.mode == ApprovalMode::Autonomous);
     // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
-    let counts = presence != Presence::Nobody || call.quiet || routine;
+    let counts = !alone || call.quiet || routine;
     let granted = |key: &str| counts && now.granted(key);
     // A command left running that asks for a network of its own asks each time.
     let network = (now.scope.network == Network::Open
@@ -392,7 +392,9 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     Held {
         folder,
         network,
-        without_isolation: folder && (routine || granted(grants::WITHOUT_ISOLATION)),
+        // "Allow changes" is for the commands of the run, not for one left running after it.
+        without_isolation: folder
+            && ((routine && !left_running) || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
             && (kept(call.tool, now, place)
                 || (is_native_code(call.tool)

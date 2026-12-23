@@ -107,14 +107,14 @@ impl StepLeftOut {
     #[rustfmt::skip]
     pub(crate) fn text(self, ui_text: &impl Fn(&str) -> String) -> String {
         match self {
-            Self::Publish => ui_text("It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
-            Self::Pay => ui_text("It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
-            Self::Send => ui_text("It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it."),
+            Self::Publish => ui_text("It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Pay => ui_text("It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Send => ui_text("It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::SendWithoutChanges => ui_text("It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
             Self::Service => ui_text("It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
-            Self::Delete => ui_text("It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."),
-            Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it."),
-            Self::Protected => ui_text("It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it."),
+            Self::Delete => ui_text("It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::Protected => ui_text("It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Website => ui_text("It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
             Self::Isolation => ui_text("It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Changes => ui_text("It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),

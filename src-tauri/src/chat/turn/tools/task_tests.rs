@@ -161,7 +161,7 @@ async fn run_code_and_the_tests_run_in_the_worktree_and_write_nowhere_else() {
 /// A scheduled run of a code task set to pause for approval (U2-01, `ux-unattended-trust`):
 /// its first sandboxed command waits on a card instead of being refused, the yes is the task's
 /// grant, and later test runs go on without a card. Set to refuse, it refuses without one, and
-/// what is hard to undo is refused even when it pauses (R6.4).
+/// what is hard to undo asks each time where it pauses.
 #[tokio::test]
 async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
     use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
@@ -213,7 +213,7 @@ async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
             json!({ "command": "rm -rf build" }),
         )
         .await;
-        assert_eq!(asked(host), 1, "no card for what is hard to undo");
-        assert!(risky.is_error && risky.text.contains("nobody is watching"));
+        assert_eq!(asked(host), 2, "a card of its own for what is hard to undo");
+        assert!(!risky.text.contains("nobody is watching"), "{}", risky.text);
     }
 }

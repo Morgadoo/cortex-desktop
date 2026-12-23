@@ -4963,12 +4963,12 @@
  "it sends or pays, or it does not say what it does": "envía o paga, o no dice qué hace",
  "the reviewer model you chose wants you to look at it": "el modelo revisor que elegiste quiere que lo mires",
  "Isolated commands that can use the network": "Comandos aislados que pueden usar la red",
+ "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "No publicó tu trabajo: una rutina no puede hacerlo por sí sola. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "No pagó ni compró nada: una rutina no puede hacerlo por sí sola. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.": "No envió algo: elegiste que te preguntara siempre. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "No eliminó algo: una rutina no puede hacerlo por sí sola. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.": "No hizo un paso que pregunta antes cuando la ejecución ya ha leído contenido externo. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
+ "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "No hizo un paso que siempre pregunta antes. Elige «Pausar y avisarme» en la rutina para aprobarlo mientras se ejecuta.",
  "Asks before every change or command": "Pregunta antes de cada cambio o comando",
- "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "No eliminó algo: una rutina no puede hacerlo por sí sola. Pídelo en el chat de esta ejecución, donde puedes aprobarlo.",
- "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.": "No hizo un paso que pregunta antes cuando la ejecución ya ha leído contenido externo. Pídelo en el chat de esta ejecución, donde puedes aprobarlo.",
- "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.": "No hizo un paso que siempre pregunta antes. Pídelo en el chat de esta ejecución, donde puedes aprobarlo.",
- "Changes files without asking; asks before commands and other actions": "Cambia archivos sin preguntar; pregunta antes de comandos y otras acciones",
- "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "No publicó tu trabajo: una rutina no puede hacerlo por sí sola. Pídelo en el chat de esta ejecución, donde puedes aprobarlo.",
- "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "No pagó ni compró nada: una rutina no puede hacerlo por sí sola. Pídelo en el chat de esta ejecución, donde puedes aprobarlo.",
- "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.": "No envió algo: elegiste que te preguntara siempre. Pídelo en el chat de esta ejecución, donde puedes aprobarlo."
+ "Changes files without asking; asks before commands and other actions": "Cambia archivos sin preguntar; pregunta antes de comandos y otras acciones"
 }

@@ -1,7 +1,6 @@
 //! U2-01: a scheduled run whose task says "pause and tell me" asks on a card wherever it used to
 //! refuse: an agent's "ask first" tools and running code (`background_tests.rs` has background
-//! commands). A run set to
-//! refuse keeps refusing, and what is hard to undo is still refused (R6.4).
+//! commands). A run set to refuse keeps refusing.
 
 use std::sync::Arc;
 

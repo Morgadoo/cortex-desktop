@@ -4963,12 +4963,12 @@
  "it sends or pays, or it does not say what it does": "يرسل أو يدفع، أو لا يذكر ما يفعله",
  "the reviewer model you chose wants you to look at it": "نموذج المراجعة الذي اخترته يريد منك أن تلقي نظرة",
  "Isolated commands that can use the network": "أوامر معزولة يمكنها استخدام الشبكة",
+ "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينشر عملك: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يدفع ولم يشترِ شيئًا: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يرسل شيئًا كان عليه إرساله: اخترتَ أن تُسأل في كل مرة. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يحذف شيئًا كان عليه حذفه: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينفّذ خطوة تتطلّب السؤال أولًا بعد أن قرأ التشغيل محتوى من الخارج. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
+ "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينفّذ خطوة تتطلّب السؤال أولًا دائمًا. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
  "Asks before every change or command": "يسأل قبل كل تغيير أو أمر",
- "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم يحذف شيئًا كان عليه حذفه: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
- "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.": "لم ينفّذ خطوة تتطلّب السؤال أولًا بعد أن قرأ التشغيل محتوى من الخارج. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
- "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.": "لم ينفّذ خطوة تتطلّب السؤال أولًا دائمًا. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
- "Changes files without asking; asks before commands and other actions": "يغيّر الملفات دون سؤال؛ يسأل قبل الأوامر والإجراءات الأخرى",
- "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم ينشر عملك: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
- "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.": "لم يدفع ولم يشترِ شيئًا: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه.",
- "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.": "لم يرسل شيئًا كان عليه إرساله: اخترتَ أن تُسأل في كل مرة. اطلب ذلك في محادثة هذا التشغيل، حيث يمكنك الموافقة عليه."
+ "Changes files without asking; asks before commands and other actions": "يغيّر الملفات دون سؤال؛ يسأل قبل الأوامر والإجراءات الأخرى"
 }

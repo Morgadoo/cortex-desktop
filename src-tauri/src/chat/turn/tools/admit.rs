@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use cortex_kernel::approval::code_auto::{self as reader, Decision};
 use cortex_kernel::approval::decide::{
-    decide, still_covered, Effect, Facts, Keep, Mode, Outward, Place, Raised, Reason, Refusal,
-    Verdict,
+    decide, still_covered, Effect, Facts, Keep, Mode, Outward, Place, Presence, Raised, Reason,
+    Refusal, Verdict,
 };
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::ApprovalReason;
@@ -92,7 +92,7 @@ pub(in crate::chat::turn) async fn admit(
 ) -> Result<Admitted, Outcome> {
     let (mut now, mut facts) = read(call, turn, None).await;
     let mut verdict = decide(&facts);
-    let local = locality(call, &now);
+    let local = locality(call, &now, &facts);
     let mut heard = Heard::default();
     // Heard also where the agent asks first, so that its card shows every reason.
     let rules = decide(&Facts {
@@ -106,28 +106,44 @@ pub(in crate::chat::turn) async fn admit(
             verdict = decide(&facts);
         }
     }
-    let (reason, keep) = match verdict {
+    let (why, keep, shown) = match verdict {
+        Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
+        Verdict::Ask { reason, keep } => {
+            let shown = untrusted(&now.scope);
+            let why = heard.why(call, &now, &facts, reason, keep, shown.clone());
+            (why, keep, shown)
+        }
         Verdict::Run => {
             let confirmed = stays_local(call, &facts, local);
-            if call.quiet && !confirmed {
-                // The registry's gate would ask, and nobody is asked about this call.
-                if untrusted(&now.scope).is_some() {
+            let shown = untrusted(&now.scope).filter(|_| !confirmed);
+            // No gate stands behind this one for what the app runs itself.
+            let last = call.tool.connector_id.is_none();
+            match (&shown, facts.presence) {
+                (Some(_), _) if call.quiet => {
                     return Err(not_asked("the chat has read content from outside"));
                 }
+                (Some(_), Presence::Nobody) if last => return Err(declined_after_reading(call)),
+                // A routine's card waits as long as its others, which the registry's does not.
+                (Some(_), presence) if last || presence == Presence::Pausing => {}
+                _ => {
+                    return Ok(Admitted {
+                        scope: now.scope,
+                        confirmed,
+                        facts,
+                        asked: false,
+                        shown: Value::Null,
+                    })
+                }
             }
-            return Ok(Admitted {
-                scope: now.scope,
-                confirmed,
-                facts,
-                asked: false,
-                shown: Value::Null,
-            });
+            let why = Why {
+                confidential: call.confidential,
+                untrusted: shown.clone(),
+                once_only: true,
+                ..Why::default()
+            };
+            (why, Keep::Never, shown)
         }
-        Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
-        Verdict::Ask { reason, keep } => (reason, keep),
     };
-    let shown = untrusted(&now.scope);
-    let why = heard.why(call, &now, &facts, reason, keep, shown.clone());
     let content = match made {
         Some(made) => made.await?,
         None => call.input.clone(),
@@ -157,9 +173,17 @@ pub(in crate::chat::turn) async fn admit(
     })
 }
 
-/// How the Code folder's reader sees a call of an interactive Automatic chat; `None` elsewhere.
-fn locality(call: &Call<'_>, now: &Current) -> Option<Decision> {
-    if !code_auto::enabled(call.mode, &now.scope, call.dir) {
+/// The mode the call is read in: a routine that waits for the person is a chat of theirs.
+fn mode(call: &Call<'_>, facts: &Facts) -> ApprovalMode {
+    match (facts.mode, facts.presence) {
+        (Mode::Auto, Presence::Pausing) => ApprovalMode::Auto,
+        _ => call.mode,
+    }
+}
+
+/// How the Code folder's reader sees a call in Automatic where someone answers; `None` elsewhere.
+fn locality(call: &Call<'_>, now: &Current, facts: &Facts) -> Option<Decision> {
+    if !code_auto::enabled(mode(call, facts), &now.scope, call.dir) {
         return None;
     }
     let isolated = facts::place(call, now) == Place::Isolated;
@@ -187,7 +211,7 @@ fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool 
     local == Some(Decision::Run)
         || kept
         || sandboxed
-        || (facts.task && edit && call.mode == ApprovalMode::Auto)
+        || (facts.task && edit && mode(call, facts) == ApprovalMode::Auto)
         || task_commands::reads_only(call.tool, call.input, sandboxed)
 }
 

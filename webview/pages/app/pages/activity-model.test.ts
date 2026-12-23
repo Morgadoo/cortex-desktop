@@ -392,7 +392,7 @@ test('a routine says what it did not do because nobody could approve it, failed 
   const done = activityList(input({ conversations, tasks: [task('t1', { runs })] }), NOW).done;
   const said = done.map((r) => [r.kind, problemText(r.problem!)]);
   assert.deepEqual(said, [
-    ['failed', "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it."],
+    ['failed', 'It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.'],
     ['finished', 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.'],
   ]);
 });

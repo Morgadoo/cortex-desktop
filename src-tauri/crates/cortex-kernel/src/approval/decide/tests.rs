@@ -163,21 +163,38 @@ fn plan_only_reads_and_keeps_its_own_notes() {
     });
 }
 
-/// What asks every time keeps nothing, and a routine that waits does not wait for it. A send that
-/// a routine may make can still meet the agent's "ask first", which waits like any other.
+/// What asks every time keeps nothing, whoever answers.
 #[test]
-fn what_asks_every_time_keeps_nothing_and_is_not_waited_for() {
+fn what_asks_every_time_keeps_nothing() {
     every(|facts, _| {
         let every_time = matches!(
             facts.effect,
             Effect::Outside(_) | Effect::Protected(_) | Effect::Authority
         );
         if let (true, Verdict::Ask { reason, keep }) = (every_time, decide(&facts)) {
-            if matches!(reason, Reason::Raised(_)) {
-                return;
-            }
-            assert_eq!(facts.presence, Presence::Watching, "{facts:?}");
             assert_eq!(keep, Keep::Never, "{facts:?} {reason:?}");
+        }
+    });
+}
+
+/// A routine that waits asks what a chat asks, with the same reason and the same yes, save for
+/// what the person let it send and do on websites. Only a delete that a restore point would put
+/// back needs someone there to use it.
+#[test]
+fn a_routine_that_waits_asks_what_a_chat_asks() {
+    every(|facts, _| {
+        if facts.presence != Presence::Pausing || facts.held.act_outside {
+            return;
+        }
+        let chat = decide(&Facts {
+            presence: Presence::Watching,
+            ..facts
+        });
+        let restorable = Effect::Delete { restorable: true };
+        if facts.effect == restorable && facts.place == Place::Host {
+            assert!(guard(decide(&facts)) >= guard(chat), "{facts:?}");
+        } else {
+            assert_eq!(decide(&facts), chat, "{facts:?}");
         }
     });
 }

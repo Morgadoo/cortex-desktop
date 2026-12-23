@@ -41,9 +41,11 @@ enum Surface {
     Quiet,
     /// The same, set to pause for approval.
     Pausing,
+    /// A routine with "Allow changes" that is set to pause for approval.
+    ChangesPausing,
 }
 
-const SURFACES: [Surface; 7] = [
+const SURFACES: [Surface; 8] = [
     Surface::Chat,
     Surface::Task,
     Surface::Folder,
@@ -51,6 +53,7 @@ const SURFACES: [Surface; 7] = [
     Surface::Changes,
     Surface::Quiet,
     Surface::Pausing,
+    Surface::ChangesPausing,
 ];
 
 /// What a case needs of the computer.
@@ -97,7 +100,8 @@ fn shell(command: &str) -> Value {
     json!({ "command": command })
 }
 
-/// Chat, Task, Folder, Worker, routine with changes, routine without, pausing routine.
+/// Chat, Task, Folder, Worker, routine with changes, routine without, pausing routine without and
+/// with changes.
 fn cases() -> Vec<Case> {
     use Need::*;
     let code = || json!({ "language": "python", "code": "print(4)" });
@@ -107,106 +111,106 @@ fn cases() -> Vec<Case> {
             "bash__run",
             shell("npm test"),
             Nothing,
-            "KRK-RNK",
+            "KRK-RNKR",
         ),
         case(
             "command online",
             "bash__run",
             shell("npm test"),
             Online,
-            "KRK-RNK",
+            "KRK-RNKR",
         ),
         case(
             "unclear command",
             "bash__run",
             shell("curl https://example.invalid"),
             Nothing,
-            "KRK-RNK",
+            "KRK-RNKR",
         ),
         case(
             "push",
             "bash__run",
             shell("git push origin HEAD"),
             Nothing,
-            "AAA-NNN",
+            "AAA-NNAA",
         ),
         case(
             "delete a folder",
             "bash__run",
             shell("rm -rf build"),
             Nothing,
-            "ARA-NNN",
+            "ARA-NNAA",
         ),
         case(
             "edit",
             "filesystem__fs_write",
             json!({ "path": "notes.txt", "content": "x" }),
             Nothing,
-            "KRK-RNK",
+            "KRK-RNKR",
         ),
         case(
             "code, isolated",
             sandbox::RUN_CODE,
             code(),
             Sandbox,
-            "RRK-RNK",
+            "RRK-RNKR",
         ),
         case(
             "code, not isolated",
             sandbox::RUN_CODE,
             code(),
             NoSandbox,
-            "AKK-NNA",
+            "AKK-NNAA",
         ),
         case(
             "background command, not isolated",
             terminal::START,
             shell("true"),
             NoSandbox,
-            "-KK----",
+            "-KK-----",
         ),
-        case("send", "email__send_email", json!({}), Nothing, "AAA-RNN"),
+        case("send", "email__send_email", json!({}), Nothing, "AAA-RNAR"),
         case(
             "change a service",
             "mcp-tracker__create_issue",
             json!({}),
             Nothing,
-            "KKK-NNK",
+            "KKK-NNKK",
         ),
         case(
             "hand-added server's reading tool",
             "mcp-notes__list_notes",
             json!({}),
             Nothing,
-            "KKK-NNK",
+            "KKK-NNKK",
         ),
         case(
             "web request that is not GET",
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            "KKKKRNK",
+            "KKKKRNKR",
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             Browser,
-            "KKK-RNK",
+            "KKK-RNKR",
         ),
         case(
             "delete a task",
             builtins::DELETE_TODO,
             json!({ "id": "x" }),
             Nothing,
-            "AAA-NNN",
+            "AAA-NNAA",
         ),
         case(
             "note of its own",
             builtins::UPDATE_PLAN,
             json!({ "steps": ["One"] }),
             Nothing,
-            "RRR-RRR",
+            "RRR-RRRR",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -214,7 +218,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             Sandbox,
-            "RRR-RNK",
+            "RRR-RNKR",
         ),
         #[cfg(feature = "media-extra")]
         case(
@@ -222,7 +226,7 @@ fn cases() -> Vec<Case> {
             crate::chat::animation::MAKE_ANIMATION,
             crate::chat::animation::testing::call("html"),
             NoSandbox,
-            "AKK-NNA",
+            "AKK-NNAA",
         ),
     ]
 }
@@ -261,6 +265,7 @@ impl Connector for Counting {
                 description: (*name).into(),
                 read_only: Some(self.read_only),
                 policy: ToolPolicy::Ask,
+                input_schema: json!({ "properties": { "command": { "type": "string" } } }),
                 ..Default::default()
             })
             .collect()
@@ -346,7 +351,7 @@ pub(super) fn code_task(host: &TestHost, base: &Path, repo: &Path) -> (String, P
 /// The turn a surface starts, or `None` where git is missing.
 fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest> {
     let mode = match surface {
-        Surface::Changes => ApprovalMode::Autonomous,
+        Surface::Changes | Surface::ChangesPausing => ApprovalMode::Autonomous,
         Surface::Quiet | Surface::Pausing => ApprovalMode::Unattended,
         _ => ApprovalMode::Auto,
     };
@@ -362,7 +367,7 @@ fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest
             let repo = repository(host, base)?;
             asked.workdir = Some(repo.to_string_lossy().into_owned());
         }
-        Surface::Pausing => {
+        Surface::Pausing | Surface::ChangesPausing => {
             let runs = host.state.part::<ScheduledRuns>();
             assert!(runs.begin(ScheduledRun {
                 task_id: "routine".into(),
@@ -433,7 +438,7 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
     use cortex_kernel::approval::decide::{decide, Keep, Verdict};
     let dir = host.dir.path();
     let mut chat = store::load_conversation(dir, &asked.conversation_id).unwrap();
-    if surface == Surface::Changes {
+    if matches!(surface, Surface::Changes | Surface::ChangesPausing) {
         let routine: crate::chat::tasks::Task = serde_json::from_value(json!({
             "id": "routine", "title": "Work", "prompt": "Do the work",
             "frequency": { "kind": "daily", "time": "08:00" },

@@ -118,14 +118,14 @@ export const NO_SIGNAL_MS = 20_000;
  * report says the same (`scheduled_runs::StepLeftOut`).
  */
 const LEFT_OUT: Record<StepLeftOut, string> = {
-  publish: "It did not publish your work: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
-  pay: "It did not pay or buy anything: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
-  send: "It did not send something: you chose to be asked every time. Ask for it in the run's chat, where you can approve it.",
+  publish: 'It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  pay: 'It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  send: 'It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.',
   sendWithoutChanges: 'It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
   service: 'It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
-  delete: "It did not delete something: a routine may not do that by itself. Ask for it in the run's chat, where you can approve it.",
-  afterReading: "It did not do a step that asks first once the run has read outside content. Ask for it in the run's chat, where you can approve it.",
-  protected: "It did not do a step that always asks first. Ask for it in the run's chat, where you can approve it.",
+  delete: 'It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  afterReading: 'It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  protected: 'It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.',
   website: 'It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',
   isolation: 'It did not run a command, because nothing could isolate it. Choose “Pause and notify me” in the routine to approve it while it runs.',
   changes: 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.',

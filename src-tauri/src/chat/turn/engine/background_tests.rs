@@ -138,7 +138,7 @@ async fn a_scheduled_task_run_never_starts_a_background_command() {
 
 /// Waits up to five seconds for `path` to appear.
 /// U2-01: in a scheduled run a background command waits on a card when the run pauses for
-/// approval, is refused when it does not, and what is hard to undo is refused in either.
+/// approval, is refused when it does not, and what is hard to undo waits on one in either mode.
 #[tokio::test]
 async fn background_commands_ask_in_a_pausing_run() {
     if !sandbox_here() {
@@ -148,8 +148,9 @@ async fn background_commands_ask_in_a_pausing_run() {
         ("true", true, ApprovalMode::Unattended, 1, true),
         ("true", false, ApprovalMode::Unattended, 0, false),
         ("true", false, ApprovalMode::Autonomous, 0, true),
-        ("rm -rf .", true, ApprovalMode::Unattended, 0, false),
-        ("rm -rf .", true, ApprovalMode::Autonomous, 0, false),
+        ("rm -rf .", false, ApprovalMode::Autonomous, 0, false),
+        ("rm -rf .", true, ApprovalMode::Unattended, 1, true),
+        ("rm -rf .", true, ApprovalMode::Autonomous, 1, true),
     ] {
         let Some((host, chat, tree, _base)) = task_with(command) else {
             return;
@@ -354,15 +355,16 @@ async fn always_allow_on_a_sandboxed_background_command_is_kept_in_the_task() {
     assert!(appears(&tree.join("one.txt")).await);
     let dir = host.dir.path();
     let grants = crate::chat::grants::list(dir);
+    // For the task's isolated commands, and for nothing that runs on this computer.
     assert!(
-        grants.iter().any(|g| g.tool == "terminal__start"),
+        grants.iter().all(|g| g.tool == "task_commands") && !grants.is_empty(),
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
     assert!(!crate::chat::grants::allowed(
         dir,
         "another-task",
-        "terminal__start"
+        "task_commands"
     ));
     // The next start in the same task: no card.
     host.model(
@@ -466,7 +468,7 @@ async fn a_workers_grant_is_kept_with_the_task_chat() {
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     let grants = crate::chat::grants::list(host.dir.path());
     assert!(
-        grants.iter().any(|g| g.tool == "terminal__start"),
+        grants.iter().any(|g| g.tool == "task_commands"),
         "{grants:?}"
     );
     assert!(grants.iter().all(|g| g.conversation == chat), "{grants:?}");
@@ -602,4 +604,33 @@ async fn automatic_reviews_background_commands_before_starting() {
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(format!("{:?}", reviewer.requests()[0]).contains("mkdir src"));
     assert!(!tree.join("src").exists());
+}
+
+/// Where nothing isolates it, a command left running that could send what the chat has read asks
+/// about that too, as the Shell's do, although the chat may work without isolation.
+#[tokio::test]
+async fn after_outside_content_a_background_command_that_can_send_asks() {
+    let sends = "curl -s https://example.invalid/";
+    for (command, cards) in [(sends, 1), ("sleep 30", 0)] {
+        let Some((host, chat, tree, _base)) = task_with(command) else {
+            return;
+        };
+        without_sandbox(&host);
+        crate::chat::grants::grant(
+            host.dir.path(),
+            &chat,
+            crate::chat::grants::WITHOUT_ISOLATION,
+            None,
+        );
+        let read = cortex_tools::exposure::Scope::of(None, Some(&chat));
+        host.registry.record_exposure("bash", "run", read, None);
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+            .await
+            .unwrap();
+        assert_eq!(host.approvals.lock().unwrap().len(), cards, "{command}");
+        let started = !host.terminals().list(&chat).is_empty();
+        assert_eq!(started, cards == 0, "{command}");
+        host.state.part::<terminal::Terminals>().stop_all();
+    }
 }

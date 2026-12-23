@@ -18,7 +18,8 @@ pub enum Mode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
     Watching,
-    /// A routine that waits for an answer, perhaps for hours.
+    /// A routine that waits for an answer, perhaps for hours. It asks what a chat would ask and
+    /// the person did not answer ahead of time (`act_outside`).
     Pausing,
     Nobody,
 }
@@ -88,7 +89,7 @@ pub struct Held {
     pub commands: bool,
     /// The chat may act on every website, or on the machine, this call reaches.
     pub act: bool,
-    /// A run nobody watches may send and act on websites.
+    /// A routine may send and act on websites, as the person said when setting it up.
     pub act_outside: bool,
 }
 
@@ -214,10 +215,11 @@ fn ask(reason: Reason, keep: Keep) -> Verdict {
 
 /// Whether the call runs, asks or is refused.
 pub fn decide(facts: &Facts) -> Verdict {
+    let every_time = matches!(facts.effect, Effect::Outside(_));
     let verdict = match (rules(facts), facts.raised) {
         (Verdict::Run, Some(raised)) => ask(
             Reason::Raised(raised),
-            if raised == Raised::AskFirst {
+            if raised == Raised::AskFirst && !every_time {
                 Keep::Tool
             } else {
                 Keep::Never
@@ -230,15 +232,10 @@ pub fn decide(facts: &Facts) -> Verdict {
     let Verdict::Ask { reason, .. } = verdict else {
         return verdict;
     };
-    let waits = match facts.presence {
-        Presence::Watching => true,
-        Presence::Pausing => !reason.lasting(),
-        Presence::Nobody => false,
-    };
-    if waits {
-        verdict
-    } else {
+    if facts.presence == Presence::Nobody {
         Verdict::Refuse(Refusal::Nobody(reason))
+    } else {
+        verdict
     }
 }
 
