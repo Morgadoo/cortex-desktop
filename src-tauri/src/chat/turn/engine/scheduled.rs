@@ -289,13 +289,7 @@ async fn run_registered(
     let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
     if let Some(problem) = missing_connection(&prompt, machine, |c| connected(&app, &config_dir, c))
     {
-        let text = tasks::report_status(
-            Some(&problem),
-            &crate::chat::ui_language::shown_text(&config_dir),
-        );
-        tasks::record_end(&config_dir, &task.id, "", Some(problem));
-        logged("", crate::chat::audit::Outcome::Failed, None);
-        notify(&app, &task.title, &text);
+        not_connected(&app, &config_dir, &task, problem, &logged);
         return;
     }
     let providers_file = providers::load(&config_dir);
@@ -511,6 +505,23 @@ fn run_request(
         fold_at: None,
         review: false,
     }
+}
+
+/// A run that lacks a connection its prompt needs: failed with why, and the person told.
+fn not_connected(
+    app: &AppHandle,
+    config_dir: &std::path::Path,
+    task: &tasks::Task,
+    problem: tasks::RunProblem,
+    logged: &impl Fn(&str, crate::chat::audit::Outcome, Option<String>),
+) {
+    let text = tasks::report_status(
+        Some(&problem),
+        &crate::chat::ui_language::shown_text(config_dir),
+    );
+    tasks::record_end(config_dir, &task.id, "", Some(problem));
+    logged("", crate::chat::audit::Outcome::Failed, None);
+    notify(app, &task.title, &text);
 }
 
 /// A run that stopped before its turn (R6.23): failed as not started, with no chat, in its task
