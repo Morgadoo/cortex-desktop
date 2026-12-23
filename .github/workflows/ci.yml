@@ -284,6 +284,14 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev \
             xvfb xauth dbus webkit2gtk-driver gnome-keyring imagemagick xdotool fonts-dejavu-core \
             python3-venv
+      # As in the Rust job. Commands run isolated here too, as on a person's Linux: without it the app
+      # offers other tools, and the journeys would check something else.
+      - name: Bubblewrap and user namespaces (hosted runner)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
       - uses: dtolnay/rust-toolchain@stable
       # Its own cache: a plain debug build of the app, not the Rust job's test build.
       - uses: Swatinem/rust-cache@v2
