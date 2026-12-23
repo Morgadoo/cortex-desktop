@@ -597,7 +597,8 @@ pub(in crate::chat) fn make_point(
     } else {
         CheckpointKind::Manual
     };
-    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))?;
+    let made = create(&dir, &task.id, kind, turn, Some(conversation_id))
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -608,7 +609,7 @@ pub(in crate::chat) fn go_back(
     n: u32,
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
-    let made = restore(&dir, &task.id, n)?;
+    let made = restore(&dir, &task.id, n).map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -630,7 +631,8 @@ pub(in crate::chat) fn revert_file_to(
 ) -> Result<Made, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let left = left_side(&dir, &task, to)?;
-    let made = revert_file(&dir, &task.id, path, &left)?;
+    let made = revert_file(&dir, &task.id, path, &left)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -652,11 +654,12 @@ pub(in crate::chat) fn revert_hunk_to(
             vec![&range]
         }
         RevertTo::Point { .. } => {
-            now = capture(&dir)?;
+            now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
             vec![&left, &now]
         }
     };
-    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)?;
+    let made = revert_hunk(&dir, &task.id, path, &diff, hunk)
+        .map_err(|e| super::in_their_words(config_dir, e))?;
     pruned(config_dir, &dir, &task.id, made)
 }
 
@@ -668,7 +671,7 @@ pub(in crate::chat) fn changes_since(
 ) -> Result<super::Changes, ChatError> {
     let (task, dir) = task_folder(config_dir, conversation_id)?;
     let point = find(&dir, &task.id, n)?;
-    let now = capture(&dir)?;
+    let now = capture(&dir).map_err(|e| super::in_their_words(config_dir, e))?;
     super::workspace::diff_trees(&task.worktree, &point.commit, &now)
 }
 

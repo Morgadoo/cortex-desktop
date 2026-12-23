@@ -10,6 +10,8 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chat::error::ChatError;
+
 /// Files a project keeps its instructions for coding agents in, read in this order.
 const INSTRUCTION_FILES: &[&str] = &[
     "AGENTS.md",
@@ -59,8 +61,33 @@ pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String)
     let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
         return said;
     };
+    format!("{said}\n{}", filter_note(name, ui_text))
+}
+
+fn filter_note(name: &str, ui_text: &dyn Fn(&str) -> String) -> String {
     let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
-    format!("{said}\n{}", note.replace("{0}", name))
+    note.replace("{0}", name)
+}
+
+/// `error` with the advice of [`git_said`] in the person's language, for what runs Git far
+/// from where the language is known: task creation, restore points and merge.
+pub(in crate::chat) fn in_their_words(config_dir: &Path, error: ChatError) -> ChatError {
+    let ChatError::Invalid(said) = error else {
+        return error;
+    };
+    let english = |text: &str| text.to_string();
+    let note = filter_note("\0", &english);
+    let name = note.split_once('\0').and_then(|(head, tail)| {
+        let (_, rest) = said.split_once(head)?;
+        Some(rest.split_once(tail)?.0)
+    });
+    ChatError::Invalid(match name {
+        Some(name) => {
+            let ui_text = crate::chat::ui_language::shown_text(config_dir);
+            said.replace(&filter_note(name, &english), &filter_note(name, &ui_text))
+        }
+        None => said,
+    })
 }
 
 fn git_output(mut command: Command) -> Option<String> {
