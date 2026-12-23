@@ -17,7 +17,7 @@ pub const APP_DATA: &str = "app-data.json";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppData {
     #[serde(rename = "formatVersion", default = "format_version")]
-    format_version: u32,
+    pub format_version: u32,
     pub revision: u64,
     /// The copy that made the latest save: it may go on saving without loading again.
     #[serde(default)]
