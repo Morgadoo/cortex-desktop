@@ -119,6 +119,10 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the app a turn made throws an error as it starts
 - **THEN** the model reads the error with its line before the turn ends, and can change the app
 
+#### Scenario: The model uses the app before it answers the comparison
+- **WHEN** the model calls a tool after it was asked what is missing
+- **THEN** every later request of the turn still carries that question once, and the saved chat never does
+
 #### Scenario: The model changed the app after the comparison
 - **WHEN** the app opens without errors after the changes
 - **THEN** the turn ends without another reply of the model
