@@ -70,6 +70,17 @@ pub(in crate::chat) async fn run_turn(
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
+/// Turns what the person chose (a profile, Automático, a model) into the model that answers, and
+/// keeps the choice where the two differ.
+async fn choose_model(host: &dyn Host, request: TurnRequest) -> Result<TurnRequest, ChatError> {
+    let chosen = request.model.clone();
+    let request = auto_route(host, request).await?;
+    let request = profile_route(host, request).await?;
+    let mut request = classification_route(host, request).await?;
+    request.chosen_model = (request.model != chosen).then_some(chosen);
+    Ok(request)
+}
+
 /// [`run_turn`] on any [`Host`].
 pub(crate) async fn run_turn_on(
     host: Arc<dyn Host>,
@@ -80,15 +91,7 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let chosen = request.model.clone();
-    let routed = async {
-        let request = auto_route(host.as_ref(), request).await?;
-        let request = profile_route(host.as_ref(), request).await?;
-        let mut request = classification_route(host.as_ref(), request).await?;
-        request.chosen_model = (request.model != chosen).then_some(chosen);
-        Ok::<_, ChatError>(request)
-    };
-    let request = match routed.await {
+    let request = match choose_model(host.as_ref(), request).await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
