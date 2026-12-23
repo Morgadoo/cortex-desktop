@@ -40,4 +40,4 @@ The proposal was accepted on 23 December. One commit per group. The branch start
 - [x] 7.1 Update `docs/network.md`, `docs/architecture.md`, the changelog, `track.md` and the plan (R13.8a2, R13.8a4 and what R13.8b needs). Correct the sentence in `docs/reports/DECISOES.md` that lets R13.8a2 be read as also allowing to publish.
 - [x] 7.2 Compare the table of 1.1 with the new answers. Every row that asks less has its requirement.
 - [ ] 7.3 Request a security review of the whole diff by someone who did not write it.
-- [ ] 7.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", with the `automatic`, `automatic-routines`, `everyday` and `live-runs` journeys.
+- [x] 7.4 Run `scripts/openspec.sh validate --all --strict` and the checks in CONTRIBUTING.md under "Before you push", with the `automatic`, `automatic-routines`, `everyday` and `live-runs` journeys.
