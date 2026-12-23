@@ -5220,6 +5220,11 @@
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "O Cortex não consegue incluir no commit a alteração a {0}. Faz esse commit com o Git. Nada foi alterado.",
  "Another Git command is at work in this folder. Try again when it has finished.": "Há outro comando Git a trabalhar nesta pasta. Tenta de novo quando terminar.",
  "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Este projeto envia os ficheiros do Git LFS para “{0}”, que não é o servidor do envio nem é um endereço normal, por isso nada foi enviado.",
+ "Cancel reset": "Cancelar a reposição",
+ "Retry later": "Tentar mais tarde",
+ "Reset failed": "A reposição falhou",
+ "Could not cancel the reset": "Não foi possível cancelar a reposição",
+ "Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.": "O Cortex não conseguiu terminar a reposição. “Tentar mais tarde” fecha o Cortex e tenta de novo no próximo arranque. “Cancelar a reposição” abre o Cortex sem tentar de novo; o que já foi removido continua removido.",
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "A chave que está no porta-chaves do sistema não abre os teus dados encriptados. Repõe o porta-chaves que usavas antes e tenta novamente.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "A chave que abre os teus dados encriptados não está no porta-chaves do sistema. Desbloqueia o teu gestor de palavras-passe, ou repõe o porta-chaves a partir de uma cópia de segurança, e tenta novamente."
 }

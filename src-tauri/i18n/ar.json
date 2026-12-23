@@ -5220,6 +5220,11 @@
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "لا يستطيع Cortex إيداع التغيير في {0}. أودعه باستخدام Git. لم يتغيّر شيء.",
  "Another Git command is at work in this folder. Try again when it has finished.": "هناك أمر Git آخر يعمل في هذا المجلد. حاول مرة أخرى عند انتهائه.",
  "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "يرسل هذا المشروع ملفات Git LFS إلى «{0}»، وهو ليس خادم الدفع ولا عنوانًا عاديًا، لذلك لم يُدفع أي شيء.",
+ "Cancel reset": "إلغاء إعادة الضبط",
+ "Retry later": "إعادة المحاولة لاحقًا",
+ "Reset failed": "فشلت إعادة الضبط",
+ "Could not cancel the reset": "تعذّر إلغاء إعادة الضبط",
+ "Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.": "تعذّر على Cortex إكمال إعادة الضبط. «إعادة المحاولة لاحقًا» يغلق Cortex ويحاول مجددًا عند التشغيل التالي. «إلغاء إعادة الضبط» يفتح Cortex دون محاولة أخرى، وما أُزيل بالفعل يبقى محذوفًا.",
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "المفتاح الموجود في سلسلة مفاتيح النظام لا يفتح بياناتك المشفّرة. استعد سلسلة المفاتيح التي كنت تستخدمها من قبل ثم حاول مجددًا.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "المفتاح الذي يفتح بياناتك المشفّرة غير موجود في سلسلة مفاتيح النظام. افتح قفل مدير كلمات المرور، أو استعد سلسلة المفاتيح من نسخة احتياطية، ثم حاول مجددًا."
 }

@@ -5220,6 +5220,11 @@
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "Cortex no puede incluir en el commit el cambio de {0}. Haz ese commit con Git. No se ha cambiado nada.",
  "Another Git command is at work in this folder. Try again when it has finished.": "Otro comando Git está trabajando en esta carpeta. Vuelve a intentarlo cuando termine.",
  "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Este proyecto envía sus archivos de Git LFS a “{0}”, que no es el servidor del envío ni es una dirección normal, así que no se ha enviado nada.",
+ "Cancel reset": "Cancelar el restablecimiento",
+ "Retry later": "Reintentar más tarde",
+ "Reset failed": "El restablecimiento ha fallado",
+ "Could not cancel the reset": "No se ha podido cancelar el restablecimiento",
+ "Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.": "Cortex no ha podido terminar el restablecimiento. «Reintentar más tarde» cierra Cortex y lo intenta de nuevo en el próximo inicio. «Cancelar el restablecimiento» abre Cortex sin volver a intentarlo; lo que ya se eliminó sigue eliminado.",
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "La clave del llavero del sistema no abre tus datos cifrados. Restaura el llavero que usabas antes y vuelve a intentarlo.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "La clave que abre tus datos cifrados no está en el llavero del sistema. Desbloquea tu gestor de contraseñas, o restaura el llavero desde una copia de seguridad, y vuelve a intentarlo."
 }

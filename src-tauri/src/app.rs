@@ -278,13 +278,19 @@ fn named(
 fn report_failed_reset(app: &App, message: String) {
     error!("local configuration reset failed: {message}");
     let handle = app.handle().clone();
+    let config = settings::get_config_dir(&handle).unwrap_or_default();
+    let ui_text = chat::ui_language::shown_text(&config);
+    // One line: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let what = ui_text("Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.");
+    let not_cancelled = ui_text("Could not cancel the reset");
     app.dialog()
-        .message(format!("Could not reset local configuration: {message}\n\nRetry later closes Cortex and retries the reset on the next launch. Cancel reset reopens Cortex without retrying. Changes already made will remain."))
-        .title("Reset failed")
+        .message(format!("{what}\n\n{message}"))
+        .title(ui_text("Reset failed"))
         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
-            "Retry later".into(),
-            "Cancel reset".into(),
+            ui_text("Retry later"),
+            ui_text("Cancel reset"),
         ))
         .show(move |retry_later| {
             if retry_later {
@@ -299,7 +305,7 @@ fn report_failed_reset(app: &App, message: String) {
                     handle
                         .dialog()
                         .message(message)
-                        .title("Could not cancel reset")
+                        .title(not_cancelled)
                         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                         .show(move |_| exit_handle.exit(1));
                 }

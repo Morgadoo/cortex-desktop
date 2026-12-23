@@ -5220,6 +5220,11 @@
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "Cortex ne peut pas valider la modification de {0}. Validez-la avec Git. Rien n’a été modifié.",
  "Another Git command is at work in this folder. Try again when it has finished.": "Une autre commande Git est en cours dans ce dossier. Réessayez quand elle sera terminée.",
  "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Ce projet envoie ses fichiers Git LFS vers “{0}”, qui n’est pas le serveur de l’envoi et n’est pas une adresse ordinaire : rien n’a donc été envoyé.",
+ "Cancel reset": "Annuler la réinitialisation",
+ "Retry later": "Réessayer plus tard",
+ "Reset failed": "La réinitialisation a échoué",
+ "Could not cancel the reset": "Impossible d’annuler la réinitialisation",
+ "Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.": "Cortex n’a pas pu terminer la réinitialisation. « Réessayer plus tard » ferme Cortex et réessaie au prochain démarrage. « Annuler la réinitialisation » ouvre Cortex sans réessayer ; ce qui a déjà été supprimé le reste.",
  "The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.": "La clé du trousseau du système n’ouvre pas vos données chiffrées. Restaurez le trousseau que vous utilisiez avant, puis réessayez.",
  "The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.": "La clé qui ouvre vos données chiffrées n’est pas dans le trousseau du système. Déverrouillez votre gestionnaire de mots de passe, ou restaurez le trousseau à partir d’une sauvegarde, puis réessayez."
 }
