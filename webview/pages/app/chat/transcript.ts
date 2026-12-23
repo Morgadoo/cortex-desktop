@@ -665,7 +665,12 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
   const titled = members.every((p) => p.kind === 'reasoning') || asksNow(members[members.length - 1]);
   const open = choice && choice.running === isTail ? choice.open : isTail && !titled;
   const details = h('details', { class: 'activity', open });
-  details.addEventListener('toggle', () => groupOpen.set(groupKey, { open: details.open, running: isTail }));
+  // The first event of a group drawn open is the app's own, and is no choice of the person.
+  let drawn = open;
+  details.addEventListener('toggle', () => {
+    if (!drawn || !details.open) groupOpen.set(groupKey, { open: details.open, running: isTail });
+    drawn = false;
+  });
   const timeline = h('div', { class: 'timeline' });
   // Consecutive calls to the same tool read as one step with a table, not a repeated label.
   for (let j = 0; j < members.length; ) {
