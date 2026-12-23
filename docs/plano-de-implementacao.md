@@ -102,13 +102,13 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11; 11 bloqueadas |
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
-| V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 7 | `[~]` 3 de 7; 3 em curso |
+| V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 8 | `[~]` 3 de 8; 3 em curso |
 | R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 49 | `[~]` 12 de 49; 6 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 391 pacotes e 3 linhas de preparação. Das 394 linhas, 198 feitas, 44 em curso, 13 bloqueadas e 139 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 392 pacotes e 3 linhas de preparação. Das 395 linhas, 198 feitas, 44 em curso, 13 bloqueadas e 140 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -730,7 +730,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 
 **Feito quando:**
 - A CI do `master` passa, incluindo as jornadas de V1.1.
-- AppImage e Flatpak passam V1.3L. Os certificados de outras plataformas não bloqueiam Linux.
+- O AppImage passa V1.3L e é o que a v1 entrega. O Flatpak entra depois de V1.3F, porque ainda não isola comandos nem traz o Git. Os certificados de outras plataformas não bloqueiam Linux.
 - A instalação distribuída inclui o motor. Com pesos locais, o Privado responde sem rede.
 - Uma pessoa sem conhecimentos técnicos percorre a app num perfil novo sem ficar presa.
 
@@ -739,7 +739,8 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | V1.1 `e2e-in-ci` | As jornadas de `e2e/user-journeys/` correm no CI, num ecrã virtual, com um perfil de teste; uma jornada partida faz falhar o CI | `.github/workflows/ci.yml`, `e2e/` | auditoria independente 18/12 (R5, recomendação 9) | — | M | Partir um passo de propósito faz o CI falhar | `[x]` |
 | V1.2 `data-migrations` | Versão de formato em cada ficheiro e base de dados guardados; passos de migração com teste; uma pasta de antes da v1 (beta `v0.6.0-beta.3`) vai para uma cópia ao lado e a app começa limpa, com aviso; última revisão dos campos do envelope v1 | `src-tauri/crates/cortex-store/`, `src-tauri/src/settings/`, `CONTRIBUTING.md` regra 9 | DECISOES F2; risco 3 e 4 deste plano | R8.9, R8.9b | M | Teste com uma pasta de dados da beta e outra da v1; nada se perde Rever o formato final após R8.9b. Registar a origem por versão em R6.20a. | `[x]` |
 | V1.3 `release-smoke-windows-macos` | Infraestrutura de construção e arranque dos instaladores, sem publicação. | `.github/workflows/smoke.yml`, `e2e/release-smoke/`, `docs/releasing.md` | auditoria independente 18/12 (F4) | R5.12 | M | Fluxo de CI e guiões de arranque disponíveis. A execução Linux fica em V1.3L. | `[x]` |
-| V1.3L `linux-package-smoke` | Provar a instalação que se vai entregar. | CI e pacotes Linux | Revisão de 19/12 §5, 22 | V1.1, V1.2, V1.3, R5.12, R8.9b, R6.20a, R6.20b, R4.5b | M | AppImage e Flatpak da revisão candidata, perfil limpo. Sem pesos, instrução honesta. Depois de obter o modelo, desligar rede, reiniciar e obter resposta real. Pasta beta preservada, formato futuro recusado, recuperação ensaiada. Repetir na versão construída os percursos essenciais, incluindo uma aplicação feita no chat, um diagrama e o arranque sem ícone na barra. Guardar resultados por pacote. | `[~]` Procedimento provado num AppImage local. Falta o Flatpak e os pacotes finais da CI. |
+| V1.3L `linux-package-smoke` | Provar a instalação que se vai entregar. | CI e pacotes Linux | Revisão de 19/12 §5, 22 | V1.1, V1.2, V1.3, R5.12, R8.9b, R6.20a, R6.20b, R4.5b | M | AppImage e Flatpak da revisão candidata, perfil limpo. Sem pesos, instrução honesta. Depois de obter o modelo, desligar rede, reiniciar e obter resposta real. Pasta beta preservada, formato futuro recusado, recuperação ensaiada. Repetir na versão construída os percursos essenciais, incluindo uma aplicação feita no chat, um diagrama e o arranque sem ícone na barra. Guardar resultados por pacote. | `[~]` Procedimento provado num AppImage local e no Flatpak da CI. O Flatpak não isola comandos nem tem `git`: recomenda-se o AppImage. Faltam os pacotes finais da CI. |
+| V1.3F `flatpak-isolation` | O Flatpak isola os comandos como o AppImage: cada execução corre numa caixa à parte, pedida ao portal do Flatpak, sem pasta pessoal, rede nem porta-chaves. O pacote traz o Git e o Node, para o Código funcionar. Não bloqueia a v1. | `task_shell`, `bash/place.rs` e pacote Flatpak | [prova do Flatpak, 23/12](../openspec/changes/linux-package-smoke/evidence/flatpak-result.md) | V1.3L | L | `run.sh package-isolation` dá no Flatpak o mesmo que no AppImage; a suite do dia a dia passa inteira; uma tarefa de Código corre do princípio ao fim. | `[ ]` |
 | V1.4 `v1-walkthrough` | Percurso de uma pessoa não técnica num perfil novo (ou guião equivalente), as correções que dele saírem, `changelog.md` e as notas da versão | `docs/`, `changelog.md` | auditoria independente 18/12 (F7); princípio do dono 18/12 | V1.1, V1.2, V1.3L, R1.4, R6.22, R6.20b, R13.2 | S | Pessoa sem orientação técnica, perfil novo, pt-PT, modo simples. Repetir o percurso, incluindo rotina falhada e reinício. De Hoje até ao quinto resultado certo em menos de dez minutos, só com teclado. Registar dúvidas, corrigir, repetir, conferir notas, CI e assinatura. | `[~]` #184: [percurso anterior](v1-percurso.md) com modelos de teste. Falta repetir na candidata, incluindo o ensaio Orca. |
 | V1.5 `owner-test-build` | Versão de teste para o dono: construir, experimentar à parte, usar uma cópia dos seus dados e voltar atrás. Inclui o arranque sem ícone na barra e as aplicações do chat na versão construída. | `webview.rs`, arranque e guiões de teste | pedido do dono, 22/12 | R2.41, R13.8a | S | Percorrer o guião inteiro na versão construída. Os dados do dono ficam intactos depois de voltar atrás. O dono usa-a e diz o que falha. | `[~]` guiões prontos e duas falhas em correção. Espera pela parte das pastas de R13.8a. |
 | V1.6 `new-computer` | Passar o projeto, os ramos em curso, as ferramentas e os dados do dono para um computador com mais recursos. | Guiões de migração | pedido do dono, 22/12 | V1.5 | S | No computador novo, a CI local passa e a aplicação abre com os dados do dono. O antigo fica intacto até o dono confirmar. | `[ ]` guiões preparados. Faz-se em conjunto com o dono. |
@@ -973,12 +974,12 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
-| V1 | 3 | 4 | 0 | 3 | 3 | 0 | 1 | 7 |
+| V1 | 3 | 4 | 1 | 3 | 3 | 0 | 2 | 8 |
 | R13 | 5 | 38 | 5 | 12 | 6 | 0 | 31 | 49 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 94 | 236 | 59 | 198 | 44 | 13 | 139 | 394 |
+| Total | 94 | 236 | 60 | 198 | 44 | 13 | 140 | 395 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
