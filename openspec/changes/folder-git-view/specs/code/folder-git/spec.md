@@ -1,0 +1,62 @@
+## ADDED Requirements
+
+### Requirement: Git sees the repository and nothing else
+On Linux, where bubblewrap works, a Git command of the app that opens files of a folder SHALL see the files of that repository, the system's programs and the repository's Git folder, and no other file of the computer. It SHALL have no network and nothing of the app's environment. A command that only reads files SHALL NOT be able to change them, and none SHALL be able to change the repository's settings or hooks.
+
+#### Scenario: Files change while a restore point is made
+- **WHEN** a command moves and replaces folders of a task while the app makes restore points and goes back to them
+- **THEN** every point holds only files of the task, and no file outside the task's folder is read into it or written
+
+#### Scenario: Looking for the Git folder
+- **WHEN** a name in the folder leads to where the repository's Git folder is
+- **THEN** a Git command that opens files finds nothing there
+
+### Requirement: Every kind of repository keeps working
+Showing changes, making restore points, going back, reverting and committing SHALL give the same result as Git without the view in a main checkout, a linked worktree, a repository with submodules, a sparse checkout, a repository that borrows objects from another and one without a commit. The person's own list of ignored files SHALL count, and another repository inside the folder SHALL stay out.
+
+#### Scenario: A restore point in a repository with a submodule
+- **WHEN** a restore point is made in a repository with a submodule that is checked out
+- **THEN** the point has the submodule at its commit and every other file as it is in the folder
+
+### Requirement: A submodule is stored as its commit
+Of a submodule, the app SHALL store the commit it is at, in a restore point as in a commit, without reading its files or using its settings.
+
+#### Scenario: A submodule with settings of its own
+- **WHEN** a submodule's own settings name a filter and the app makes a restore point of the folder around it
+- **THEN** the point has the submodule at its commit, and the filter does not run
+
+### Requirement: A commit is the person's own
+The commit button SHALL commit what was staged, with the person's identity and signature, and SHALL NOT open files of the folder to do so.
+
+#### Scenario: Signed commits
+- **WHEN** the person's Git signs commits and they commit from the Changes panel
+- **THEN** the commit is signed with their key
+
+#### Scenario: A file changes after it was staged
+- **WHEN** a file is changed again just after the app staged it
+- **THEN** the commit has the file as it was staged, and the panel shows the later change
+
+### Requirement: A filter does its part or nothing is stored
+The filters of the person's own Git settings SHALL run in the same view. When one fails, the command SHALL fail before a file is stored without it or any file of the folder is written, and the message SHALL say how to let Git use the whole computer for that repository.
+
+#### Scenario: A filter that needs a key
+- **WHEN** a filter of the person reads a key in their home folder and the app makes a restore point
+- **THEN** no point is made, and the message has the command that sets `cortex.unconfined` for the repository
+
+#### Scenario: A filter that is not installed
+- **WHEN** the person's settings name a filter whose program is not on this computer, and do not say it is required
+- **THEN** the file is taken as it is, as Git does
+
+### Requirement: Only the person lets Git use the whole computer
+`cortex.unconfined` SHALL count only in the person's own Git settings or the computer's, for the repository whose path it names. A repository that has its files, or parts of its Git folder, in another place SHALL be refused with a message that says so and names that setting.
+
+#### Scenario: The repository names itself
+- **WHEN** a repository's own settings have `cortex.unconfined`
+- **THEN** its Git commands still see only the repository
+
+### Requirement: Without bubblewrap the app says so
+Where bubblewrap does not work, these commands SHALL run as the person's Git does. When the folder's commands run in a container there, the first result in that folder SHALL say that the app's own Git runs directly on the computer.
+
+#### Scenario: Podman without bubblewrap
+- **WHEN** a command of a task runs in a container on a computer without bubblewrap
+- **THEN** its result says once that restore points, changes and commits run directly on this computer
