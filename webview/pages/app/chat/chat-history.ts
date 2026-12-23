@@ -44,6 +44,14 @@ export class ChatHistory {
     return this.history.anchor();
   }
 
+  /** What the last reply made to look at or open, unless it is open in the side panel. */
+  lastMade(): HTMLElement | null {
+    const last = this.conversation?.turns[this.conversation.turns.length - 1];
+    if (last?.role !== 'assistant' || state.live.has(this.id)) return null;
+    const made = this.transcript.querySelectorAll<HTMLElement>(`.turn[data-index="${last.index}"] .canvas-step:has(> .canvas-card:not(.compact), > .image-card)`);
+    return made[made.length - 1] ?? null;
+  }
+
   async loadHistory(reached: (c: Conversation) => boolean = () => false): Promise<boolean> {
     while (this.loading) if (!(await this.loading)) return false;
     const c = this.conversation;

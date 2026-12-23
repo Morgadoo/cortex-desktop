@@ -14,8 +14,8 @@ import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
 import { usageMeter } from './usage-meter';
-import { latestPlan, planProgress, planState } from './plan-state';
-import { renderChecklist, textOf } from './transcript';
+import { PlanPanel } from './plan-panel';
+import { textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
@@ -76,7 +76,8 @@ export class ChatView {
   /** The prompt of the part being read, pinned at the top once it scrolls away (Vibe's sticky prompt). */
   private sticky = h('button', { class: 'sticky-prompt' });
   private stickyTarget: HTMLElement | null = null;
-  private planPanel = h('details', { class: 'plan-panel' });
+  private readonly plan = new PlanPanel();
+  private readonly planPanel = this.plan.el;
   private sidePanel = h('aside', { class: 'side-panel' });
   /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
@@ -89,7 +90,6 @@ export class ChatView {
   /** The streaming reply's view, kept across frames so only what changed is redrawn. */
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
-  private planKey = '';
   /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
   private used: ContextInUse | null = null;
   private usedKey = '';
@@ -120,7 +120,7 @@ export class ChatView {
     this.follow = new FollowBottom(
       this.scroller,
       (distance) => this.jump.classList.toggle('visible', distance > 300),
-      () => this.lastMade()
+      () => this.history.lastMade()
     );
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
@@ -658,19 +658,7 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // The plan stays one line above the transcript; it opens on the same list.
-    const at = live && !live.error ? latestPlan(live.parts) : -1;
-    const plan = live && at >= 0 ? planState(live.parts, at, true) : null;
-    const planKey = plan ? JSON.stringify(plan) : '';
-    if (planKey !== this.planKey) {
-      this.planKey = planKey;
-      const step = plan && plan.current !== null ? plan.steps[plan.current]!.text : '';
-      clear(
-        this.planPanel,
-        plan && [h('summary', { class: 'plan-head' }, h('span', {}, 'Plan'), h('span', { class: 'muted' }, planProgress(plan)), step ? h('span', { class: 'plan-current no-translate', dir: 'auto' }, step) : null), renderChecklist(plan)]
-      );
-      this.planPanel.classList.toggle('visible', Boolean(plan));
-    }
+    this.plan.update(live);
     return live;
   }
 
@@ -683,7 +671,7 @@ export class ChatView {
     const next = current ? prompts[prompts.indexOf(current) + 1] : undefined;
     const answerVisible = !next || next.getBoundingClientRect().top > top;
     // The running reply's plan already stands above the text: one line there is enough.
-    const planned = !next && this.planPanel.classList.contains('visible');
+    const planned = !next && this.plan.shown;
     const show = Boolean(current && answerVisible && !planned);
     this.sticky.classList.toggle('visible', show);
     if (show && current !== this.stickyTarget) {
@@ -776,14 +764,6 @@ ${body.innerHTML}
     // The paced text shows its last words first (live-turn.ts `settle`).
     await this.liveView?.settle();
     return this.refresh(false);
-  }
-
-  /** What the last reply made to look at or open, unless it is open in the side panel. */
-  private lastMade(): HTMLElement | null {
-    const last = this.conversation?.turns[this.conversation.turns.length - 1];
-    if (last?.role !== 'assistant' || state.live.has(this.id)) return null;
-    const made = this.transcript.querySelectorAll<HTMLElement>(`.turn[data-index="${last.index}"] .canvas-step:has(> .canvas-card:not(.compact), > .image-card)`);
-    return made[made.length - 1] ?? null;
   }
 
   /** The reply ended well: what it made is in view, unless the person scrolled away. */
