@@ -176,6 +176,7 @@ button.question-option:hover .icon { opacity: 1; }
 .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); font-size: var(--fs-sm); color: var(--text-secondary); flex-shrink: 0; }
 .question-input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--fs-lg); color: inherit; resize: none; max-height: 40vh; overflow-y: auto; }
 .approval-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.approval-card .dialog-actions small { margin-right: auto; align-self: center; }
 .approval-head { display: flex; align-items: center; gap: 10px; }
 .approval-code { display: flex; flex-direction: column-reverse; gap: 4px; }
 .approval-code details[open] + pre { display: none; }

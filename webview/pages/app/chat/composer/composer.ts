@@ -1,4 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
+import { focusApprovalCard, goesToCard } from '../approval-focus';
 import { MODELS_LOADING, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
@@ -172,6 +173,11 @@ export class Composer {
       if (this.suggestion && e.key === 'Escape') {
         e.preventDefault();
         this.clearSuggestion();
+        return;
+      }
+      // With a card waiting and nothing typed, Shift+Tab goes to its answers.
+      if (goesToCard(e, this.textarea.value) && focusApprovalCard()) {
+        e.preventDefault();
         return;
       }
       // Shift+Tab cycles the modes, as in Claude, where the pill shows. GTK names it
