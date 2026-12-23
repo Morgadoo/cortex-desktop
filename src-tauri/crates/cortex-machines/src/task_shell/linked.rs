@@ -134,7 +134,10 @@ pub fn worktree_git_knowing(
     base: &str,
     settings: Option<&[Setting]>,
 ) -> Command {
-    let mut cmd = git_at(dir, args.first().copied(), settings);
+    // With `-S`, `commit-tree` starts the signing program, so its settings are looked at.
+    let signs = args.first() == Some(&"commit-tree") && args.contains(&"-S");
+    let verb = args.first().copied().filter(|_| !signs);
+    let mut cmd = git_at(dir, verb, settings);
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.

@@ -17,89 +17,94 @@ export const CONNECTOR_ICONS: Record<string, string> = {
   sandbox: 'terminal',
   terminal: 'terminal',
   browser: 'globe',
+  email: 'send',
   computer: 'monitor',
   // A domain the agent machine's proxy refused (R6.12).
   machine: 'globe',
 };
 
-/** Past-tense labels for the built-in tools, as a timeline reads them. */
-const ACTIONS: Record<string, string> = {
-  machine__allow_domain: 'Asked about a blocked domain',
-  find_tools: 'Found tools',
-  filesystem__fs_search: 'Searched files',
-  filesystem__fs_read: 'Read a file',
-  filesystem__fs_write: 'Wrote a file',
-  filesystem__fs_edit: 'Edited a file',
-  bash__run: 'Ran a command',
-  browser__fetch: 'Fetched a page',
-  browser__navigate: 'Browsed a page',
-  tool_results__read: 'Read saved output',
-  web_search: 'Searched the web',
-  remember: 'Saved to knowledge',
-  forget: 'Removed from knowledge',
-  use_skill: 'Used a skill',
-  video_evidence: 'Video analysis',
-  update_plan: 'Updated the plan',
-  show: 'Showed a widget',
-  knowledge_write: 'Saved to knowledge',
-  terminal_start: 'Started a background command',
-  terminal_read: 'Read command output',
-  terminal_stop: 'Stopped a command',
-  knowledge_read: 'Read a knowledge page',
-  knowledge_search: 'Searched knowledge',
-  save_skill: 'Saved a skill',
-  canvas: 'Wrote a canvas',
-  delegate: 'Ran sub-agents',
-  manage_agents: 'Managed agents',
-  schedule_task: 'Created a routine',
-  search_library: 'Searched your libraries',
-  search_project: 'Searched the project',
-  feeds_read: 'Read feeds',
-  computer: 'Used the screen',
-  computer__computer: 'Used the screen',
-  run_code: 'Ran code',
-  run_script: 'Ran a script',
-  browser_view: 'Looked at a page',
-  browser_act: 'Used a page',
-  generate_image: 'Made an image',
-  generate_video: 'Made a video',
-  make_animation: 'Made an animation',
-  read_document: 'Read a document',
-  search_chats: 'Searched chats',
-  read_chat: 'Read a chat',
-  propose_decision: 'Proposed a decision',
-  list_todos: 'Read the tasks',
-  add_todo: 'Added a task',
-  complete_todo: 'Completed a task',
-  update_todo: 'Changed a task',
-  propose_todos: 'Suggested tasks',
-  delete_todo: 'Deleted a task',
-  notify: 'Sent a notification',
-  calendar_events: 'Read the calendar',
-  find_contact: 'Looked up a contact',
-  memory_search: 'Searched memory',
-  recall: 'Searched memory',
-  query_traces: 'Read run traces',
-  get_run: 'Read a run',
-  usage_stats: 'Read usage',
-  failure_summary: 'Summarized failures',
-  context_status: 'Checked the context',
-  read_tool_output: 'Read saved output',
-  unload_tools: 'Put tools away',
-  create_tool: 'Made a tool',
-  promote_tool: 'Kept a tool',
-  retire_tool: 'Retired a tool',
-  propose_change: 'Proposed a change',
-  request_capability: 'Asked for a capability',
-  fold_context: 'Summarized the earlier steps',
-  message_agent: 'Wrote to another agent',
-  update_notebook: 'Updated the agent’s notebook',
-  notes_search: 'Searched your notes',
-  notes_read: 'Read a note',
-  notes_create: 'Created a note',
-  notes_append: 'Added to a note',
-  notes_patch: 'Changed a note',
-  rules_check: 'Checked the project’s rules',
+/** What each of the app's own tools did, and what it is doing while it runs: a step never says it did what it has not done. */
+const STEPS: Record<string, readonly [did: string, doing: string]> = {
+  machine__allow_domain: ['Asked about a blocked site', 'Asking about a blocked site'],
+  find_tools: ['Found tools', 'Looking for tools'],
+  filesystem__fs_search: ['Searched files', 'Searching files'],
+  filesystem__fs_read: ['Read a file', 'Reading a file'],
+  filesystem__fs_write: ['Wrote a file', 'Writing a file'],
+  filesystem__fs_edit: ['Edited a file', 'Editing a file'],
+  bash__run: ['Ran a command', 'Running a command'],
+  browser__fetch: ['Read a web page', 'Reading a web page'],
+  browser__navigate: ['Opened a web page', 'Opening a web page'],
+  email__list_messages: ['Looked at your email', 'Looking at your email'],
+  email__search_messages: ['Searched your email', 'Searching your email'],
+  email__read_message: ['Read an email', 'Reading an email'],
+  email__send_email: ['Sent an email', 'Sending an email'],
+  tool_results__read: ['Read saved output', 'Reading saved output'],
+  web_search: ['Searched the web', 'Searching the web'],
+  remember: ['Saved to knowledge', 'Saving to knowledge'],
+  forget: ['Removed from knowledge', 'Removing from knowledge'],
+  use_skill: ['Used a skill', 'Using a skill'],
+  video_evidence: ['Analyzed a video', 'Analyzing a video'],
+  update_plan: ['Updated the plan', 'Updating the plan'],
+  show: ['Showed a visual', 'Preparing a visual'],
+  knowledge_write: ['Saved to knowledge', 'Saving to knowledge'],
+  terminal_start: ['Started a command', 'Starting a command'],
+  terminal_read: ['Checked a running command', 'Checking a running command'],
+  terminal_stop: ['Stopped a command', 'Stopping a command'],
+  knowledge_read: ['Read a knowledge page', 'Reading a knowledge page'],
+  knowledge_search: ['Searched knowledge', 'Searching knowledge'],
+  save_skill: ['Saved a skill', 'Saving a skill'],
+  canvas: ['Made a document or an app', 'Making a document or an app'],
+  delegate: ['Ran sub-agents', 'Running sub-agents'],
+  manage_agents: ['Managed your agents', 'Managing your agents'],
+  schedule_task: ['Created a routine', 'Creating a routine'],
+  search_library: ['Searched your libraries', 'Searching your libraries'],
+  search_project: ['Searched the project', 'Searching the project'],
+  feeds_read: ['Read your news feeds', 'Reading your news feeds'],
+  computer: ['Used the screen', 'Using the screen'],
+  computer__computer: ['Used the screen', 'Using the screen'],
+  run_code: ['Ran code', 'Running code'],
+  run_script: ['Ran a script', 'Running a script'],
+  browser_view: ['Looked at a page', 'Looking at a page'],
+  browser_act: ['Used a page', 'Using a page'],
+  generate_image: ['Made an image', 'Making an image'],
+  generate_video: ['Made a video', 'Making a video'],
+  make_animation: ['Made an animation', 'Making an animation'],
+  read_document: ['Read a document', 'Reading a document'],
+  search_chats: ['Searched your chats', 'Searching your chats'],
+  read_chat: ['Read a chat', 'Reading a chat'],
+  propose_decision: ['Proposed a decision', 'Proposing a decision'],
+  list_todos: ['Read the tasks', 'Reading the tasks'],
+  add_todo: ['Added a task', 'Adding a task'],
+  complete_todo: ['Completed a task', 'Completing a task'],
+  update_todo: ['Changed a task', 'Changing a task'],
+  propose_todos: ['Suggested tasks', 'Suggesting tasks'],
+  delete_todo: ['Deleted a task', 'Deleting a task'],
+  notify: ['Sent a notification', 'Sending a notification'],
+  calendar_events: ['Read the calendar', 'Reading the calendar'],
+  find_contact: ['Looked up a contact', 'Looking up a contact'],
+  memory_search: ['Searched memory', 'Searching memory'],
+  recall: ['Searched memory', 'Searching memory'],
+  query_traces: ['Looked at past runs', 'Looking at past runs'],
+  get_run: ['Looked at a past run', 'Looking at a past run'],
+  usage_stats: ['Checked your usage', 'Checking your usage'],
+  failure_summary: ['Looked at what failed', 'Looking at what failed'],
+  context_status: ['Checked the context', 'Checking the context'],
+  read_tool_output: ['Read saved output', 'Reading saved output'],
+  unload_tools: ['Put tools away', 'Putting tools away'],
+  create_tool: ['Made a tool', 'Making a tool'],
+  promote_tool: ['Kept a tool', 'Keeping a tool'],
+  retire_tool: ['Retired a tool', 'Retiring a tool'],
+  propose_change: ['Proposed a change', 'Proposing a change'],
+  request_capability: ['Asked for a new permission', 'Asking for a new permission'],
+  fold_context: ['Summarized the earlier steps', 'Summarizing the earlier steps'],
+  message_agent: ['Wrote to another agent', 'Writing to another agent'],
+  update_notebook: ['Updated the agent’s notebook', 'Updating the agent’s notebook'],
+  notes_search: ['Searched your notes', 'Searching your notes'],
+  notes_read: ['Read a note', 'Reading a note'],
+  notes_create: ['Created a note', 'Creating a note'],
+  notes_append: ['Added to a note', 'Adding to a note'],
+  notes_patch: ['Changed a note', 'Changing a note'],
+  rules_check: ['Checked the project’s rules', 'Checking the project’s rules'],
 };
 
 const BUILTIN_ICONS: Record<string, string> = {
@@ -176,12 +181,13 @@ export function humanize(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function toolLabel(name: string): { connector: string; action: string; icon: string } {
-  if (name === 'ask_user') return { connector: '', action: 'Asked you', icon: 'chat' };
-  if (BUILTIN_ICONS[name]) return { connector: '', action: ACTIONS[name] ?? humanize(name), icon: BUILTIN_ICONS[name]! };
+/** A step's name, its connection when the tool is not the app's own, and its icon. `running` while its result is awaited. */
+export function toolLabel(name: string, running = false): { connector: string; action: string; icon: string } {
+  if (name === 'ask_user') return { connector: '', action: running ? 'Asking you' : 'Asked you', icon: 'chat' };
+  const known = STEPS[name]?.[running ? 1 : 0];
+  if (BUILTIN_ICONS[name]) return { connector: '', action: known ?? humanize(name), icon: BUILTIN_ICONS[name]! };
   const [connector = '', tool = name] = name.includes('__') ? name.split(/__(.*)/s) : ['', name];
   const label = CONNECTOR_LABELS[connector] ?? humanize(connector.replace(/^mcp-/, ''));
-  const known = ACTIONS[name];
   return { connector: known ? '' : label, action: known ?? humanize(tool), icon: CONNECTOR_ICONS[connector] ?? 'tool' };
 }
 
@@ -197,17 +203,17 @@ const GRANTS: Record<string, string> = {
   network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
   bash__run: 'Run commands',
-  terminal__start: 'Start background commands',
+  terminal__start: 'Start commands',
   filesystem__fs_write: 'Write files',
   filesystem__fs_edit: 'Edit files',
   filesystem__fs_delete: 'Delete files',
   run_code: 'Run code',
   make_animation: 'Run the code of animations',
   run_script: 'Run scripts',
-  terminal_start: 'Start background commands',
+  terminal_start: 'Start commands',
   terminal_stop: 'Stop background commands',
   browser_act: 'Use web pages',
-  email__send: 'Send emails',
+  email__send_email: 'Send emails',
   schedule_task: 'Create routines',
   manage_agents: 'Change your agents',
   remember: 'Save to knowledge',
@@ -249,10 +255,10 @@ export const WANTS: Record<string, string> = {
   run_code: 'Wants to run code',
   make_animation: 'Wants to run an animation’s code',
   run_script: 'Wants to run a script',
-  terminal_start: 'Wants to start a background command',
+  terminal_start: 'Wants to run a command',
   terminal_stop: 'Wants to stop a command',
   browser_act: 'Wants to use a page',
-  email__send: 'Wants to send an email',
+  email__send_email: 'Wants to send an email',
   schedule_task: 'Wants to create a routine',
   manage_agents: 'Wants to change your agents',
   remember: 'Wants to save to knowledge',
@@ -260,8 +266,8 @@ export const WANTS: Record<string, string> = {
 };
 
 /**
- * What a call is while the model still writes it. Only the calls that carry a text worth waiting
- * for: a program, a page, a file (change `calm-long-runs`).
+ * What a call is while the model still writes it: the calls that carry a text worth waiting for (a
+ * program, a page, a file; change `calm-long-runs`), and those that may ask before they run.
  */
 const WRITES: Record<string, string> = {
   run_code: 'Writing code',
@@ -271,15 +277,22 @@ const WRITES: Record<string, string> = {
   canvas: 'Writing',
   filesystem__fs_write: 'Writing a file',
   filesystem__fs_edit: 'Editing a file',
+  bash__run: 'Preparing a command',
+  terminal_start: 'Preparing a command',
+  email__send_email: 'Writing an email',
+  schedule_task: 'Preparing a routine',
 };
 
 /** With fewer lines than this the call is written before the count can be read. */
 const COUNTED_FROM = 5;
 
-/** The words for a call being written, and whether to count its lines; null for the other calls. */
-export function writingLabel(name: string, lines: number): { action: string; counted: boolean } | null {
-  const action = WRITES[name];
-  return action ? { action, counted: lines >= COUNTED_FROM } : null;
+/** What the line under the reply says while a call is written, its connection apart, and whether to count its lines. */
+export function pendingLabel(name: string, lines: number): { connector: string; action: string; counted: boolean } {
+  const writing = WRITES[name];
+  if (writing) return { connector: '', action: writing, counted: lines >= COUNTED_FROM };
+  // Nothing ran yet, and a call that asks first may never run.
+  const { connector, action } = WANTS[name] ? { connector: '', action: WANTS[name] } : toolLabel(name, true);
+  return { connector, action, counted: false };
 }
 
 /** The label of a call that waits for approval: what it wants to do, or that it waits. */

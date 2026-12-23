@@ -6,9 +6,9 @@
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
-import { outdated } from './app-storage';
+import { reloadApp } from './app-storage';
 import { APP_WINDOW_OPENED, appFrame } from './app-view';
-import { type Card, cardKey, type Choice, choose } from './live-app-choice';
+import { type Card, cardKey, type Choice, choose, earlierVersions } from './live-app-choice';
 
 interface Running {
   key: string;
@@ -122,13 +122,15 @@ class AppStage {
   }
 
   /**
-   * Gives the chosen card its height and takes it from the others, without moving what the person
-   * looks at: the end of the chat when they are there, the card they pressed, else the first
+   * Gives the chosen card its height and takes it from the others, and folds an app's earlier
+   * versions to one row each (`.earlier`), without moving what the person looks at: the end of the chat when they are there, the card they pressed, else the first
    * block in view.
    */
   private size(pressed?: HTMLElement) {
-    const { slots, at } = this.slots();
-    if (slots.every((slot, i) => slot.classList.contains('chosen') === (i === at))) return;
+    const { slots, cards, at } = this.slots();
+    const earlier = earlierVersions(cards, this.choice.latest);
+    const card = (slot: HTMLElement) => slot.closest('.app-card')?.classList;
+    if (slots.every((slot, i) => slot.classList.contains('chosen') === (i === at) && !!card(slot)?.contains('earlier') === earlier.has(i))) return;
     const view = this.scroller;
     const atEnd = !pressed && view.scrollHeight - view.scrollTop - view.clientHeight <= 2;
     const from = view.getBoundingClientRect().top;
@@ -137,6 +139,7 @@ class AppStage {
     const before = anchor?.getBoundingClientRect().top ?? 0;
     slots.forEach((slot, i) => {
       slot.classList.toggle('chosen', i === at);
+      card(slot)?.toggle('earlier', earlier.has(i));
       const hint = slot.previousElementSibling;
       if (hint?.classList.contains('app-mouse-hint')) (hint as HTMLElement).hidden = i !== at;
     });
@@ -173,11 +176,8 @@ class AppStage {
     const visible = slot !== undefined && !elsewhere && shown(slot);
     if (!this.running && visible && this.inView(slot)) this.start(cards[at]!);
     // A copy kept out of sight that missed a save starts again with what is saved now.
-    const hidden = this.running?.host.querySelector('iframe');
-    if (hidden && this.running?.host.hidden && visible && outdated(hidden)) {
-      this.stop();
-      this.start(cards[at]!);
-    }
+    const copy = this.running?.host.querySelector('iframe');
+    if (copy?.dataset.stale && visible) reloadApp(copy);
     const running = this.running;
     if (running) {
       // Hidden rather than removed: its state stays, and a hidden frame draws no animation.

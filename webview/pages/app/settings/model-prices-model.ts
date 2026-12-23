@@ -1,7 +1,8 @@
 /** The words of a model's price in Settings → Models → Model prices, without the page. */
 import type { ModelPriceView } from '../core/generated/ipc';
+import { money as amount } from '../core/locale';
 
-const money = (n: number) => `$${n.toFixed(n < 1 ? 2 : n % 1 ? 2 : 0)}`;
+const money = (n: number) => amount(n, true);
 
 /** One line: where the price comes from and what it is, per million tokens. */
 export function priceLine(view: ModelPriceView): string {

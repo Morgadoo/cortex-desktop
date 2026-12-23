@@ -189,7 +189,14 @@ export function openWelcome(from: Step = 'place') {
     const model = h('select', { class: 'input', dir: 'ltr', name: 'model' });
     const modelField = h('label', { hidden: true }, h('span', { class: 'field-label' }, 'Model'), model);
     const replace = h('input', { type: 'checkbox' });
-    const confirm = h('label', { hidden: true }, replace, ' Replace my current OpenAI server and key');
+    // Cortex keeps one server of this kind: say which one goes, instead of asking to "replace the current one".
+    const replaced = serverAddress(openai?.settings.baseUrl ?? '')?.host || openai?.label;
+    const confirm = h(
+      'label',
+      { class: 'welcome-choice', hidden: true },
+      replace,
+      h('span', {}, h('strong', {}, 'Use this server from now on'), h('small', { class: 'muted' }, `It takes the place of ${replaced}, and its key takes the place of the one saved.`))
+    );
     const key = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: 'Paste your API key', 'aria-label': 'API key' });
     const status = h('p', { class: 'welcome-status', 'aria-live': 'polite' });
     const keyLink = h('a', { class: 'link', target: '_blank' }, 'Where do I get a key?');
@@ -305,7 +312,7 @@ export function openWelcome(from: Step = 'place') {
         if (!current() || result === 'stale') return;
         check.disabled = select.disabled = address.disabled = false;
         model.disabled = key.disabled = replace.disabled = server.saved;
-        if (result === 'confirm') return fail('Confirm the change of server first.', replace);
+        if (result === 'confirm') return fail('Choose “Use this server from now on” first, or go back and keep the server you have.', replace);
         if (result === 'changed') {
           reset(true);
           return fail('Server settings changed. Go back and reopen this step.', address);

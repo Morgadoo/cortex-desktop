@@ -315,6 +315,10 @@ fn with_a_filter(w: &World, clean: &str, smudge: &str) -> String {
         "*.txt filter=own\n",
         "attributes",
     );
+    the_filter(clean, smudge)
+}
+
+fn the_filter(clean: &str, smudge: &str) -> String {
     format!("[filter \"own\"]\n\tclean = {clean}\n\tsmudge = {smudge}\n")
 }
 
@@ -372,7 +376,7 @@ fn a_filter_that_needs_more_says_what_to_do() {
     assert_eq!(stored, format!("{OUTSIDE}text"));
 
     // Files are not half written either.
-    person(&w, &with_a_filter(&w, "cat", &with_key));
+    person(&w, &the_filter("cat", &with_key));
     let before = std::fs::read_to_string(folder.join("a.txt")).unwrap();
     std::fs::write(folder.join("new.md"), "new\n").unwrap();
     let back = checkpoints::apply_tree(folder, &tree, "HEAD");

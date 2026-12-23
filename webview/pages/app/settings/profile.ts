@@ -19,6 +19,7 @@ import { dateLabel } from '../core/clock';
 import { interfaceLanguage } from '../core/i18n';
 import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
+import { dateTime, formatWhen } from '../core/locale';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
@@ -111,7 +112,7 @@ export function importCodingSessions() {
             ? found.map((s) => {
                 const box = h('input', { type: 'checkbox', checked: false });
                 box.addEventListener('change', () => (box.checked ? picked.add(s.path) : picked.delete(s.path)));
-                const when = s.updatedAt ? new Date(s.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+                const when = s.updatedAt ? formatWhen(s.updatedAt, { dateStyle: 'medium' }) : '';
                 return h(
                   'label',
                   { class: 'hook-row import-row' },
@@ -396,7 +397,7 @@ function syncCard(): HTMLElement {
       icon: 'folder',
       label: folder ? 'Change' : 'Choose folder',
       onClick: async () => {
-        const dir = await api.pickDirectory();
+        const dir = (await api.pickDirectory())?.path;
         if (dir) {
           folder = dir;
           folderLabel.textContent = dir;
@@ -421,7 +422,7 @@ function syncCard(): HTMLElement {
         [60, 'Every hour'],
       ].map(([v, label]) => h('option', { value: String(v), selected: view.everyMinutes === v }, String(label)))
     );
-    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${new Date(view.lastSync).toLocaleString()}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
+    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${dateTime(view.lastSync)}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
     const save = async () => {
       if (!folder) return toast('Choose the folder your sync service mirrors.', 'error');
       try {

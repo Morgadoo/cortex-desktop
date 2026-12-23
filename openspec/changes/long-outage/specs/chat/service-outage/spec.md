@@ -17,6 +17,20 @@ When a turn that has run a tool cannot reach its model's service, or the service
 - **WHEN** the service does not answer within the limit
 - **THEN** the reply fails with its reason, and Continue picks up from the work done
 
+### Requirement: The wait a service asks for is waited
+When a refusal carries `Retry-After`, in seconds or as a date, the next call SHALL NOT be made sooner, up to 60 seconds for a quick attempt and five minutes in the long wait, and the waiting line SHALL count to that moment. An errand outside a turn SHALL NOT call again a model that asks for more than 30 seconds.
+
+#### Scenario: A busy service asks for forty seconds
+- **WHEN** a service refuses a call with `Retry-After: 40`
+- **THEN** the line counts from forty seconds, and the call is made then
+
+### Requirement: Only reaching the service has a time limit
+A model call SHALL be given up when the connection, TLS included, is not made within 12 seconds. A reply that is slow to come, from a model that is thinking or a local server loading one, SHALL NOT be cut by that limit.
+
+#### Scenario: A model that takes its time
+- **WHEN** the service is reached and answers a minute later
+- **THEN** the answer is used
+
 ### Requirement: A reply that breaks off is not paid for again and again
 A call that fails after its reply had begun (text, thinking or a tool call) SHALL be started again at most twice in one step, whatever the model, counted apart from calls nobody answered, and SHALL NOT start a long wait. After that the reply SHALL fail with Continue and "Use another model", and its details SHALL say how many times the connection broke off.
 

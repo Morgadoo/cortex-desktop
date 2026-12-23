@@ -17,6 +17,7 @@ import { awaitsApproval, wantsLabel } from './tool-labels';
 import { imageFailureNotice, imageResult } from './image-request';
 import { openSettings } from '../settings/index';
 import { activity } from '../ui/activity';
+import { formatNumber } from '../core/locale';
 
 /** An image being made, by how many were asked for. */
 const CREATING = { one: 'Creating an image…', other: 'Creating {0} images…' };
@@ -182,19 +183,23 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
     void navigator.clipboard.writeText(code);
     toast('Code copied.');
   });
-  const title = running ? (awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : `Running ${name}…`) : stopped ? 'Stopped before it finished' : `Ran ${name}`;
-  const meta = report ? [`${report.seconds.toFixed(1)}s`, ...(report.isolated ? [' · ', h('span', {}, 'sandboxed')] : [])] : [];
+  // What it did in words anyone reads; the language is a detail beside it, and a shell's name an advanced one.
+  const advanced = showAdvanced.get();
+  const commands = name === LANGUAGE_NAMES.bash;
+  const doing = awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : commands ? 'Running commands…' : 'Running code…';
+  const title = running ? doing : stopped ? 'Stopped before it finished' : commands ? 'Ran commands' : 'Ran code';
+  const meta = report ? [`${formatNumber(report.seconds, 1, true)}s`, ...(report.isolated && advanced ? [' · ', h('span', {}, 'sandboxed')] : [])] : [];
   // The code opens on a click; with advanced options on it is open while it runs.
   const codeBlock = runRow(
     part.callId,
     code,
-    running && showAdvanced.get(),
+    running && advanced,
     [
       icon('terminal', 15),
       h('strong', {}, title),
-      h('span', { class: 'muted run-lines' }, plural(code.split('\n').length, { one: '{0} line', other: '{0} lines' })),
+      h('span', { class: 'muted run-lines' }, ...(commands && !advanced ? [] : [h('span', { class: 'no-translate' }, name), ' · ']), h('span', {}, plural(code.split('\n').length, { one: '{0} line', other: '{0} lines' }))),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'muted run-time' }, meta),
+      h('span', { class: 'muted run-time', title: report?.isolated ? 'sandboxed' : undefined }, meta),
       runStatus(part, report, running),
       copy,
     ],
@@ -250,7 +255,7 @@ export function renderPageView(part: Extract<Part, { kind: 'tool' }>, live: bool
     shot = img;
   }
   const text = out.text
-    ? h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, 'What the page says'), h('small', { class: 'muted' }, `${out.text.length.toLocaleString()} characters`)), h('pre', {}, out.text))
+    ? h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, 'What the page says'), h('small', { class: 'muted' }, `${formatNumber(out.text.length)} characters`)), h('pre', {}, out.text))
     : null;
   return h(
     'div',

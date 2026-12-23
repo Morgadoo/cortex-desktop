@@ -12,6 +12,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import click_text, invoke, text_of, until
+from mock_model import SAVER_REPLY
 from suite import Part, Ui, chat_file, config_dir, requests_with, saved_chat, turn_request
 
 PROJECT = {"id": "move", "name": "House move", "instructions": "", "tone": "", "icon": "",
@@ -158,6 +159,42 @@ def trash_and_back(case):
     case.check(after == before, "the restored chat with the same messages", {"before": before, "after": after})
 
 
+def counter(script):
+    """Runs `script` inside the app's frame: sandboxed, so only reached by switching into it."""
+    d.switch_to.frame(until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat", 20))
+    try:
+        return d.execute_script(script)
+    finally:
+        d.switch_to.default_content()
+
+
+def shows(n):
+    until(lambda: counter("return document.getElementById('count')?.textContent") == f"count {n}", f"the app to show count {n}", 20)
+
+
+def add():
+    # By script: WebDriver's own click does not reach into the sandboxed frame.
+    counter("document.getElementById('add').click()")
+
+
+def app_before(case):
+    ui.new_chat()
+    ui.send("[mock:save] A counter. APP-1", SAVER_REPLY)
+    chat_id, _ = saved_chat("APP-1")
+    shows(0)
+    add()
+    add()
+    shows(2)
+    invoke(d, "chat_set_conversation", {"update": {"id": chat_id, "title": "The counter"}})
+
+
+def app_after(case, _):
+    ui.open_chat("The counter", "APP-1")
+    shows(2)
+    add()
+    shows(3)
+
+
 def private_before(case):
     ui.new_chat()
     ui.private()
@@ -180,12 +217,14 @@ def private_after(case, _):
 
 if phase == "before":
     part.arrange("attachment-after-restart", attach)
+    part.arrange("app-keeps-progress", app_before)
     part.arrange("routine-missed-fails", routines)
     part.arrange("reminder-missed", reminder)
 elif phase == "after":
     part.judge("reminder-missed", reminder_after)
     part.judge("routine-missed-fails", routines_after)
     part.judge("attachment-after-restart", attachment_after)
+    part.judge("app-keeps-progress", app_after)
     part.case("trash-and-back", trash_and_back)
     part.arrange("private-after-restart", private_before)
 else:

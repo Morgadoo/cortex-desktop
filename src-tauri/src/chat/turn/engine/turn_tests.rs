@@ -17,9 +17,14 @@ pub(super) const BACKUP: &str = "mock/backup";
 
 /// A separate model reviews: `reviewer` answers every review.
 pub(super) fn with_reviewer(host: &TestHost, verdict: &str) -> MockCompletionModel {
-    let reviewer = MockCompletionModel::from_turns(
-        (0..4).map(|_| rig_core::test_utils::MockTurn::text(verdict)),
-    );
+    with_reviewer_saying(host, &[verdict; 4])
+}
+
+/// [`with_reviewer`] with one answer for each time it is asked.
+pub(super) fn with_reviewer_saying(host: &TestHost, answers: &[&str]) -> MockCompletionModel {
+    let answers = answers.iter().copied();
+    let reviewer =
+        MockCompletionModel::from_turns(answers.map(rig_core::test_utils::MockTurn::text));
     host.model("mock/review", reviewer.clone().erase());
     let mut providers = crate::chat::providers::load(host.dir.path());
     providers.review_model = Some("mock/review".into());

@@ -10,6 +10,15 @@ pub(in crate::chat::turn::engine) async fn independent_review(
     r: &Runner<'_>,
     prompt: &str,
 ) -> String {
+    first_line(independent_answer(r, prompt).await)
+}
+
+/// [`independent_review`] with the reviewer's whole answer, which may be empty. `None` when the
+/// reviewer could not be reached.
+pub(in crate::chat::turn::engine) async fn independent_answer(
+    r: &Runner<'_>,
+    prompt: &str,
+) -> Option<String> {
     // After a confidential read here, a reviewer elsewhere is not handed the draft (R5.10).
     let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
         .filter(|reference| r.gate.fallback_allowed(reference))
@@ -36,7 +45,7 @@ pub(in crate::chat::turn::engine) async fn independent_review(
         &review_request(prompt),
         Vec::new(),
     );
-    review_with(reviewer.as_ref().map_or(r.model, |(m, _)| m), prompt).await
+    answer_from(reviewer.as_ref().map_or(r.model, |(m, _)| m), prompt).await
 }
 
 /// The Reviewer model from Settings, when one is set and it is not the chat's own model; else
@@ -53,30 +62,37 @@ pub(in crate::chat::turn::engine) fn reviewer_reference(
         .filter(|m| !private || crate::chat::profiles::runs_here(m))
 }
 
+/// What a review may take, thinking included: about twice the most that one took in 87 checks of a
+/// call (518). With 200, a quarter of them ended before their first word.
+const REVIEW_TOKENS: u64 = 1_000;
+
 /// The review's request: only `prompt`, none of the chat.
 fn review_request(prompt: &str) -> rig_core::completion::CompletionRequest {
     rig_core::completion::CompletionRequest::new(rig_core::completion::Message::user(
         prompt.to_string(),
     ))
-    .max_tokens(200u64)
+    .max_tokens(REVIEW_TOKENS)
 }
 
 /// One review: a fresh request holding only `prompt`, none of the chat, answered in one line.
+#[cfg(test)]
 pub(in crate::chat::turn::engine) async fn review_with(
     model: &DynModel<Completion>,
     prompt: &str,
 ) -> String {
-    let review = review_request(prompt);
-    match tokio::time::timeout(std::time::Duration::from_secs(60), model.call(review)).await {
-        Ok(Ok(response)) if !response.text().trim().is_empty() => response
-            .text()
-            .trim()
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_string(),
-        _ => "The reviewer could not be reached; judge it yourself.".to_string(),
-    }
+    first_line(answer_from(model, prompt).await)
+}
+
+async fn answer_from(model: &DynModel<Completion>, prompt: &str) -> Option<String> {
+    let review = model.call(review_request(prompt));
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(60), review).await;
+    Some(answer.ok()?.ok()?.text().trim().to_string())
+}
+
+fn first_line(answer: Option<String>) -> String {
+    let answer = answer.unwrap_or_default();
+    let unreached = "The reviewer could not be reached; judge it yourself.";
+    answer.lines().next().unwrap_or(unreached).to_string()
 }
 
 /// `retire_tool`: hiding a tool the assistant wrote is a change, under the approval mode.

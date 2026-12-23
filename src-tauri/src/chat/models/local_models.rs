@@ -264,6 +264,28 @@ pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelV
         .collect()
 }
 
+/// Whether `reference` names a built-in model of this computer.
+pub(in crate::chat) fn is_built_in(reference: &str) -> bool {
+    reference
+        .strip_prefix(VENDOR)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The tokens one request to a built-in model may hold: the context its server is started with.
+pub(in crate::chat) fn built_in_window() -> u64 {
+    let window = match root() {
+        Ok(root) if runtime::locate(&root).is_some() => chat_context(&root),
+        Ok(_) => candle_context(),
+        Err(_) => 0,
+    };
+    // With nothing here to run one yet, what it will have once there is.
+    u64::from(if window == 0 {
+        sidecar::CONTEXT
+    } else {
+        window
+    })
+}
+
 /// The context of a chat model on candle.
 #[cfg(feature = "local-models")]
 fn candle_context() -> u32 {

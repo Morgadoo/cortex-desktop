@@ -412,7 +412,7 @@ fn only_a_code_task_s_chat_has_points() {
     let config = w.main.parent().unwrap().join("config");
     let worktrees = w.main.parent().unwrap().join("worktrees");
     std::fs::create_dir_all(&config).unwrap();
-    let approved = vec![w.main.clone()];
+    let approved = vec![w.main.clone().into()];
     let repo = add_repo(
         &config,
         &approved,

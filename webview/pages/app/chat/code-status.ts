@@ -15,6 +15,7 @@ import { changed, state } from '../core/state';
 import { h } from '../ui/h';
 import { blocks, codeTaskState, limitText, queueLine, UNVERIFIED, WORK_LABEL, WORK_MEANING, type WorkState } from '../core/work-state';
 import { activity } from '../ui/activity';
+import { shortDate } from '../core/locale';
 
 /** What the grouping reads of a conversation. */
 type CodeChat = Pick<ConversationSummary, 'id' | 'archived' | 'projectId' | 'agentId' | 'workdir' | 'codeTaskId'>;
@@ -77,6 +78,10 @@ function prBadge(ci: CiState): { label: string; title: string; tone: BadgeTone }
   }
 }
 
+const NO_MODEL = 'Not started yet: a model is missing. Choose one, then press Start.';
+/** As sending would find it: an outside agent in the list is not a model Cortex answers with. */
+export const noModel = () => state.modelsLoaded && !state.model && !state.defaultModel;
+
 /** Each state's colour. */
 const TONE: Record<WorkState, BadgeTone> = { queued: 'queued', working: 'running', needsYou: 'needs', toReview: 'review', done: 'merged', interrupted: 'needs' };
 
@@ -92,7 +97,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'queued':
       return { label: `Queued · ${activity.position}`, title: queueLine(activity.position, limit), tone: 'queued' };
     case 'idle':
-      return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : { label: 'Not started', title: queueLine(null, limit), tone: 'queued' };
+      return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : { label: 'Not started', title: noModel() ? NO_MODEL : queueLine(null, limit), tone: 'queued' };
     case 'needsYou':
       if (activity.reason === 'unverified') return plain(task.lastRun?.unverified ? UNVERIFIED[task.lastRun.unverified] : 'Needs you');
       if (activity.reason === 'limit') return plain(limitText(task.lastRun?.limit));
@@ -117,7 +122,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
 
 /** The recorded integration date and the task commit, shared by list and board. */
 export function mergeDetail(merge: NonNullable<CodeTask['merged']>): string {
-  return `${new Date(merge.at).toLocaleDateString()} · ${merge.commit.slice(0, 7)}`;
+  return `${shortDate(merge.at)} · ${merge.commit.slice(0, 7)}`;
 }
 
 /** The badge element for a task. */
@@ -212,6 +217,10 @@ export function refreshBadges(taskId: string) {
 export function queueNotice(conversationId: string): HTMLElement | null {
   const task = state.codeTasks.find((t) => t.conversations.includes(conversationId));
   const activity = task ? state.taskStatus.get(task.id) : undefined;
+  if (task && !task.lastRun && (!activity || activity.kind === 'idle') && noModel()) {
+    const choose = () => void import('../settings/index').then((s) => s.openSettings('model', 'providers-and-api-keys'));
+    return h('div', { class: 'task-queued', role: 'status' }, h('span', { class: 'grow' }, NO_MODEL), h('button', { class: 'link-btn', on: { click: choose } }, 'Choose a model'));
+  }
   if (activity?.kind !== 'queued') return null;
   return h(
     'div',

@@ -29,5 +29,5 @@ commands.allow = ["always_allow_tool"]
 
 [[permission]]
 identifier = "allow-app-window"
-description = "A mini app's own window: keep what the app it shows saved."
-commands.allow = ["chat_app_window_save"]
+description = "A mini app's own window: keep what the app it shows saved, and save a file it offers where the person picks."
+commands.allow = ["chat_app_window_save", "chat_app_window_download"]

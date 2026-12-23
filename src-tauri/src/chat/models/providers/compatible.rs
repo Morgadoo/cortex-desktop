@@ -53,6 +53,23 @@ const OTHER_WORK: &[&str] = &[
     "bge",
 ];
 
+/// A gateway lists a model under its own name and again under "maker/name": keep the first.
+fn once_each(entries: &mut Vec<Entry>) {
+    let plain: std::collections::HashSet<String> = entries
+        .iter()
+        .filter(|e| !e.id.contains('/'))
+        .map(|e| e.id.to_ascii_lowercase())
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    entries.retain(|e| {
+        let id = e.id.to_ascii_lowercase();
+        let repeated = id
+            .rsplit_once('/')
+            .is_some_and(|(_, name)| plain.contains(name));
+        !repeated && seen.insert(id)
+    });
+}
+
 fn holds_a_chat(entry: &Entry) -> bool {
     if let Some(chat) = entry
         .capabilities
@@ -78,6 +95,19 @@ fn holds_a_chat(entry: &Entry) -> bool {
         .any(|word| OTHER_WORK.contains(&word) || word.starts_with("embed"))
 }
 
+/// Whether the name says the model is for writing code. It can chat, so it stays in the list, but
+/// it is not what a person should start with.
+fn for_code(id: &str) -> bool {
+    let name = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| {
+            matches!(
+                word,
+                "codestral" | "devstral" | "codex" | "code" | "coder" | "fim"
+            )
+        })
+}
+
 /// Whether the bundled catalog has the model, by its name without the service's prefix.
 fn well_known(id: &str) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id);
@@ -93,6 +123,7 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
     if entries.iter().any(holds_a_chat) {
         entries.retain(holds_a_chat);
     }
+    once_each(&mut entries);
     let date = |e: &Entry| e.created.as_ref().and_then(serde_json::Value::as_i64);
     // Gateways often give every model one made-up date, which says nothing.
     let dated = entries
@@ -107,9 +138,17 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
     };
     entries.sort_by_cached_key(|e| {
         let newest = if dated { date(e).unwrap_or(0) } else { 0 };
-        (!well_known(&e.id), std::cmp::Reverse(newest), name(e))
+        (
+            for_code(&e.id),
+            !well_known(&e.id),
+            std::cmp::Reverse(newest),
+            name(e),
+        )
     });
-    let known = entries.iter().filter(|e| well_known(&e.id)).count();
+    let known = entries
+        .iter()
+        .filter(|e| well_known(&e.id) && !for_code(&e.id))
+        .count();
     let clear = entries.len() == 1 || known == 1 || (known > 1 && dated);
     CompatibleModels {
         suggested: clear
@@ -157,6 +196,28 @@ mod tests {
     }
 
     #[test]
+    fn a_model_listed_under_its_name_and_under_its_maker_is_offered_once() {
+        let got = offer(entries(serde_json::json!([
+            {"id": "codestral-2508"},
+            {"id": "mistral/codestral-2508"},
+            {"id": "plain-chat"},
+            {"id": "maker/plain-chat"},
+            {"id": "maker/only-here"},
+            {"id": "other/only-here"},
+        ])));
+        // Two makers with no listing under the model's own name may be two different models.
+        assert_eq!(
+            got.models,
+            [
+                "maker/only-here",
+                "other/only-here",
+                "plain-chat",
+                "codestral-2508"
+            ]
+        );
+    }
+
+    #[test]
     fn dates_that_differ_put_the_newest_first_and_nothing_is_guessed_without_a_reason() {
         let dated = offer(entries(serde_json::json!([
             {"id": "a-old", "created": 1}, {"id": "b-new", "created": 2}
@@ -166,5 +227,23 @@ mod tests {
         let only = offer(entries(serde_json::json!([{"id": "whisper-1"}])));
         assert_eq!(only.models, ["whisper-1"]);
         assert_eq!(only.suggested.as_deref(), Some("whisper-1"));
+    }
+
+    #[test]
+    fn a_model_for_writing_code_is_never_the_first_one_offered() {
+        let chat = known();
+        let got = offer(entries(serde_json::json!([
+            {"id": "codestral-2508", "created": 9},
+            {"id": "maker/qwen3-coder", "created": 8},
+            {"id": "maker/some-codex", "created": 7},
+            {"id": chat, "created": 1},
+            {"id": "other-chat", "created": 2},
+        ])));
+        assert_eq!(got.models[..2], [chat.clone(), "other-chat".to_string()]);
+        assert_eq!(got.suggested.as_deref(), Some(chat.as_str()));
+        let only_code = offer(entries(serde_json::json!([
+            {"id": "codestral-2508", "created": 2}, {"id": "maker/qwen3-coder", "created": 1}
+        ])));
+        assert_eq!(only_code.suggested, None);
     }
 }

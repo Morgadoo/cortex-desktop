@@ -45,7 +45,7 @@ export const KERNEL_REASONS = [
   'this computer has no sandbox for code tasks',
   "it publishes the task's work",
   'it does not say what it does',
-  'this goes beyond what you asked',
+  'it got no clear answer from its check',
 ] as const;
 
 /** The Decisor's reason for raising an ask. */
@@ -82,6 +82,9 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'computer'
   if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
   return lines;
 }
+
+/** What the local Code guard says of a call that it lets run (`tools/code_auto.rs`), beside reasons listed above. */
+export const GUARD_REASON = 'this goes beyond what you asked';
 
 /** Dynamic timeline notices from the local Code guard. */
 export const codeDecisionNotices = (reason: string) => [`Allowed automatically: ${reason}`, `Blocked automatically: ${reason}`, 'No explicit risk detected'];

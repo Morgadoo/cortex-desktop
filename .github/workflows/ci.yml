@@ -6,6 +6,11 @@ name: CI
 # models that no unit test can stand in for: Qdrant and Apache Tika as service containers, and
 # the built-in chat, speech and embedding models downloaded from Hugging Face.
 #
+# The Rust checks and the journeys each run as three jobs side by side, on the same conditions.
+# A journey belongs to one job by the lists in e2e/user-journeys/run.sh, which checks them itself.
+# Rust caches, the journeys' one and the system packages are saved by master runs only
+# (SAVE_CACHES), so pull requests restore them and do not push them out of the repository's 10 GB.
+#
 # Only what a change can affect runs. The `changes` job (on a hosted runner, so it never waits in
 # the self-hosted runner's queue) sorts the changed files: a pull request that only touches
 # documentation, plans or specs runs nothing on `cortex-desktop-ci`; one that only touches the
@@ -38,6 +43,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  SAVE_CACHES: ${{ github.ref == 'refs/heads/master' }}
 
 jobs:
   changes:
@@ -75,10 +81,10 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              # The workflow itself, and what both jobs install or run.
+              # The workflow itself, and what the jobs install or run.
               .github/workflows/ci.yml|package.json|package-lock.json|scripts/*)
                 webview=true rust=true live=true ;;
-              # Generated from the Rust types (the Rust job checks they still match), and a logo
+              # Generated from the Rust types (a Rust job checks they still match), and a logo
               # the Rust code embeds.
               webview/pages/app/core/generated/*|webview/static/images/*)
                 webview=true rust=true ;;
@@ -99,7 +105,7 @@ jobs:
                 rust=true media=true ;;
               src-tauri/*)
                 rust=true ;;
-              # Plans whose cited tests and measures the Rust job checks.
+              # Plans whose cited tests and measures a Rust job checks.
               docs/agent-kernel-plan.md|docs/codebase-improvements-plan.md)
                 rust=true ;;
               # The user journeys themselves (their README is documentation).
@@ -149,33 +155,65 @@ jobs:
         run: npm test
 
   rust:
-    name: Rust (format, lints, tests)
+    name: Rust (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: checks
+            label: format, lints, generated types, checks
+          - part: tests
+            label: unit and integration tests
+          - part: features
+            label: self-improvement and optional features
     env:
       CORTEX_REQUIRE_BWRAP: '1'
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
-    # Cold builds can take an hour before generated types, kernel evidence and
-    # the cache upload finish. Keep a bound without cancelling those final steps.
+    # Cold builds can take an hour before the last steps and the cache upload
+    # finish. Keep a bound without cancelling those final steps.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      # The debug build, its test binaries and the saved cache outgrow the hosted runner's free
-      # disk; toolkits this job never uses make room.
+      # The debug build, its test binaries and the saved cache can outgrow a runner's free disk;
+      # toolkits this job never uses make room.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          # Removing these folders takes minutes, so only a runner short of room does it.
+          if [ "$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)" -lt 60 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
           df -h /
+      # The package mirror has taken five minutes for these: the archives are kept between runs,
+      # and apt downloads only what has changed since.
+      - name: Saved system packages (hosted runner)
+        if: runner.environment == 'github-hosted'
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-archives
+          key: apt-build-${{ runner.os }}-v1
       - name: System libraries
         run: |
           # A third-party mirror (for example a PPA) that is briefly down should not fail the run: retry,
           # then go on with the package lists already on the runner. The install below still fails
           # if a package it needs cannot be found.
           for try in 1 2 3; do sudo apt-get update -o Acquire::Retries=3 && break; sleep 20; done || true
-          sudo apt-get install -y --no-install-recommends \
+          if compgen -G "$HOME/apt-archives/*.deb" > /dev/null; then sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/; fi
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends \
             build-essential pkg-config cmake libssl-dev bubblewrap \
             libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev ffmpeg
+      - name: Keep the system packages (hosted runner)
+        if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.part == 'tests'
+        run: mkdir -p "$HOME/apt-archives" && cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
+      - name: Save the system packages (hosted runner)
+        if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.part == 'tests'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-archives
+          key: apt-build-${{ runner.os }}-v1
       # Ubuntu 24.04 lets AppArmor refuse unprivileged user namespaces, which bubblewrap needs: on
       # a hosted runner the sandbox tests would otherwise find bubblewrap and see it fail.
       - name: Bubblewrap and user namespaces (hosted runner)
@@ -190,7 +228,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+          # The self-improvement job restores the tests' cache and saves none: three Rust caches
+          # beside the others do not fit in the repository's 10 GB.
+          shared-key: cortex-${{ matrix.part == 'checks' && 'checks' || 'tests' }}${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+          save-if: ${{ env.SAVE_CACHES == 'true' && matrix.part != 'features' }}
       # sherpa-onnx-sys records an absolute link path and treats any existing lib/
       # as complete. Refresh that path and allow re-extraction from the cached tarball.
       - name: Refresh Sherpa native libraries after cache restore
@@ -211,48 +252,64 @@ jobs:
       # The app embeds the built webview, so it is built first.
       - run: npm ci && npm run build:webview
       - name: Format
+        if: matrix.part == 'checks'
         working-directory: src-tauri
         run: cargo fmt --all --check
       - name: Lints
+        if: matrix.part == 'checks'
         working-directory: src-tauri
         run: cargo clippy --workspace --features cortex/test-utils --all-targets -- -D warnings
       # Lint the optional features together. Exercise self-improvement on every Rust run;
       # media-extra and local-models have separate tests when their files change.
       - name: Lints with the optional features
+        if: matrix.part == 'checks'
         working-directory: src-tauri
         run: cargo clippy -p cortex --features cortex/test-utils,cortex/media-extra,cortex/local-models,cortex/self-improvement --all-targets -- -D warnings
       - name: Unit and integration tests
+        if: matrix.part == 'tests'
         working-directory: src-tauri
         run: cargo test --workspace --features cortex/test-utils
       - name: Tests with self-improvement
+        if: matrix.part == 'features'
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/self-improvement --lib
       - name: Tests of the media-extra feature
-        if: needs.changes.outputs.media == 'true'
+        if: matrix.part == 'features' && needs.changes.outputs.media == 'true'
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features
       - name: Tests of the local-models feature
-        if: needs.changes.outputs.local == 'true'
+        if: matrix.part == 'features' && needs.changes.outputs.local == 'true'
         working-directory: src-tauri
         run: cargo test -p cortex --features cortex/test-utils,cortex/local-models --lib -- local_models embeddings build_features
       - name: The interface's generated types match the Rust types
+        if: matrix.part == 'checks'
         run: bash scripts/generate-types.sh --check
       - name: The command list and permissions match the code
+        if: matrix.part == 'checks'
         run: python3 scripts/generate-commands.py --check
       - name: Dependencies point down the chat engine's layers
+        if: matrix.part == 'checks'
         run: python3 scripts/check-layers.py
       - name: State lives in the app, not in process-wide statics
+        if: matrix.part == 'checks'
         run: python3 scripts/check-statics.py
       - name: Every network destination is in docs/network.md
+        if: matrix.part == 'checks'
         run: python3 scripts/check-network.py
       - name: The plan's measures meet their targets
+        if: matrix.part == 'checks'
         run: python3 scripts/measure-plan.py --check
-      - name: The plan's totals are what its rows say
-        run: python3 scripts/check_plan.py
+      - name: The plan's totals are what its rows say, and no progress entry is both done and open
+        if: matrix.part == 'checks'
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/check_plan.py
       # Every test docs/agent-kernel-plan.md cites as evidence must exist and pass.
       - name: The kernel plan's evidence
+        if: matrix.part == 'checks'
         run: python3 scripts/check-kernel-plan.py
       - name: The repository evaluation runner, with a fake agent
+        if: matrix.part == 'checks'
         run: python3 -B -m unittest discover -s e2e/harness-bench -p 'test_*.py'
 
   e2e:
@@ -260,31 +317,62 @@ jobs:
     # tauri-driver on a virtual display, with a Secret Service on the run's own session bus
     # (gnome-keyring in a throwaway folder) and e2e/user-journeys/mock_model.py standing in for
     # the cloud service. A broken journey fails this job; its screenshots and logs are kept.
-    name: User journeys (Linux, test model)
+    name: User journeys (Linux, test model, ${{ matrix.shard }} of 3)
+    strategy:
+      fail-fast: false
+      matrix:
+        # The driver's port differs so that two of these can share a self-hosted machine.
+        include:
+          - { shard: 1, port: 4444 }
+          - { shard: 2, port: 4446 }
+          - { shard: 3, port: 4448 }
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 45
     env:
       OUT: ${{ github.workspace }}/e2e/user-journeys/out
+      CORTEX_DRIVER_PORT: ${{ matrix.port }}
     steps:
       - uses: actions/checkout@v4
-      # The debug build and its cache outgrow the runner's free disk, as in the Rust job.
+      # The debug build and its cache can outgrow a runner's free disk, as in the Rust jobs.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          # Removing these folders takes minutes, so only a runner short of room does it.
+          if [ "$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)" -lt 60 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
           df -h /
+      # The package mirror has taken five minutes for these: the archives are kept between runs,
+      # and apt downloads only what has changed since.
+      - name: Saved system packages (hosted runner)
+        if: runner.environment == 'github-hosted'
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-archives
+          key: apt-journeys-${{ runner.os }}-v1
       - name: System libraries, the virtual display, WebKit's WebDriver and a keyring
         run: |
-          # As in the Rust job: a mirror that is briefly down should not fail the run.
+          # As in the Rust jobs: a mirror that is briefly down should not fail the run.
           for try in 1 2 3; do sudo apt-get update -o Acquire::Retries=3 && break; sleep 20; done || true
-          sudo apt-get install -y --no-install-recommends \
+          if compgen -G "$HOME/apt-archives/*.deb" > /dev/null; then sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/; fi
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends \
             build-essential pkg-config cmake libssl-dev \
             libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev \
             xvfb xauth dbus webkit2gtk-driver gnome-keyring imagemagick xdotool fonts-dejavu-core \
             python3-venv
-      # As in the Rust job. Commands run isolated here too, as on a person's Linux: without it the app
+      - name: Keep the system packages (hosted runner)
+        if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.shard == 1
+        run: mkdir -p "$HOME/apt-archives" && cp /var/cache/apt/archives/*.deb "$HOME/apt-archives/"
+      - name: Save the system packages (hosted runner)
+        if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.shard == 1
+        uses: actions/cache/save@v4
+        with:
+          path: ~/apt-archives
+          key: apt-journeys-${{ runner.os }}-v1
+      # As in the Rust jobs. Commands run isolated here too, as on a person's Linux: without it the app
       # offers other tools, and the journeys would check something else.
       - name: Bubblewrap and user namespaces (hosted runner)
         if: runner.environment == 'github-hosted'
@@ -293,11 +381,12 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --unshare-user true && echo 'bubblewrap works'
       - uses: dtolnay/rust-toolchain@stable
-      # Its own cache: a plain debug build of the app, not the Rust job's test build.
+      # Its own cache: a plain debug build of the app, not a test build of the Rust jobs.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
           shared-key: cortex-e2e${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+          save-if: ${{ env.SAVE_CACHES == 'true' && matrix.shard == 1 }}
       - name: tauri-driver
         uses: actions/cache@v4
         id: driver
@@ -326,11 +415,12 @@ jobs:
           for tool in podman docker flatpak-spawn distrobox-host-exec; do
             ln -s /usr/bin/false "$bin/$tool"
           done
-          PATH="$bin:$PATH" e2e/user-journeys/run.sh ci
-      # Fifteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
-      # side by side on the same build, about a minute. They run even when a journey failed.
+          PATH="$bin:$PATH" e2e/user-journeys/run.sh ci-${{ matrix.shard }}
+      # Sixteen everyday cases judged by saved state (change eval-suite-everyday), in three parts
+      # side by side on the same build, about a minute. They run even when a journey failed, once a
+      # run: in the third of these jobs, the shortest.
       - name: The everyday suite
-        if: success() || failure()
+        if: matrix.shard == 3 && (success() || failure())
         run: |
           python3 -B -m unittest discover -s e2e/user-journeys -p 'test_*.py'
           bin=$(mktemp -d "$RUNNER_TEMP/fixture-bin.XXXXXXXX")
@@ -342,7 +432,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: user-journeys-${{ github.run_id }}-${{ github.run_attempt }}
+          name: user-journeys-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: e2e/user-journeys/out
           retention-days: 14
           if-no-files-found: ignore
@@ -374,6 +464,7 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: cortex-${{ matrix.os }}${{ runner.os == 'Windows' && '-native-whisper' || '' }}
+          save-if: ${{ env.SAVE_CACHES }}
       # The bundled bindings assume 64-bit C longs. MSVC uses 32-bit longs even on x64.
       # whisper-rs-sys tests for presence, so setting the switch to 0 still skips bindgen.
       - name: Generate native Whisper bindings on Windows
@@ -394,7 +485,8 @@ jobs:
 
   live:
     name: Live (Qdrant, Tika, built-in models)
-    needs: [changes, rust]
+    # It does not wait for the Rust jobs, or their time and this one would add up.
+    needs: changes
     if: needs.changes.outputs.live == 'true'
     runs-on: ${{ vars.CI_RUNNER || 'cortex-desktop-ci' }}
     timeout-minutes: 60
@@ -419,19 +511,32 @@ jobs:
           echo "CORTEX_TEST_WAV=$HOME/jfk.wav" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       # The build with `local-models`, the restored cache and the models outgrow a hosted runner's
-      # free disk, as in the Rust job.
+      # free disk, as in the Rust jobs.
       - name: Free disk space (hosted runner)
         if: runner.environment == 'github-hosted'
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          # Removing these folders takes minutes, so only a runner short of room does it.
+          if [ "$(df --output=avail -BG / | tail -n 1 | tr -dc 0-9)" -lt 60 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          fi
           df -h /
+      # The package mirror has taken five minutes for these: the archives are kept between runs,
+      # and apt downloads only what has changed since.
+      - name: Saved system packages (hosted runner)
+        if: runner.environment == 'github-hosted'
+        id: packages
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/apt-archives
+          key: apt-build-${{ runner.os }}-v1
       - name: System libraries
         run: |
           # A third-party mirror (for example a PPA) that is briefly down should not fail the run: retry,
           # then go on with the package lists already on the runner. The install below still fails
           # if a package it needs cannot be found.
           for try in 1 2 3; do sudo apt-get update -o Acquire::Retries=3 && break; sleep 20; done || true
-          sudo apt-get install -y --no-install-recommends \
+          if compgen -G "$HOME/apt-archives/*.deb" > /dev/null; then sudo cp "$HOME"/apt-archives/*.deb /var/cache/apt/archives/; fi
+          sudo apt-get -o APT::Keep-Downloaded-Packages=true install -y --no-install-recommends \
             build-essential pkg-config cmake libssl-dev \
             libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev ffmpeg
@@ -439,7 +544,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+          shared-key: cortex-tests${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: false
       - uses: actions/setup-node@v4
         with:
@@ -456,7 +561,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
-        run: curl -sSfL -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+        run: curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika
         run: |
           for i in $(seq 1 60); do

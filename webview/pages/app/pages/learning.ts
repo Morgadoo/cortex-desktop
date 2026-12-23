@@ -7,6 +7,7 @@ import { button, modalHeader, switchInput } from '../ui/ui';
 import { call, invoke, shown } from '../core/call';
 import { hasFeature } from '../core/features';
 import { plural } from '../core/plural';
+import { formatNumber, shortDate } from '../core/locale';
 
 export function learningRows(): HTMLElement {
   return h(
@@ -49,7 +50,7 @@ function learningSwitches(): HTMLElement {
             { class: 'muted' },
             h('span', {}, 'Once a week, a background review looks for duplicates, contradictions, stale and sensitive facts, and leaves its proposals in an unread chat. Nothing changes until you answer there.'),
             // Its own sentence, so each is translated whole.
-            l.lastReview ? h('span', {}, ` Last review: ${new Date(l.lastReview).toLocaleDateString()}.`) : null
+            l.lastReview ? h('span', {}, ` Last review: ${shortDate(l.lastReview)}.`) : null
           ),
           switchInput(l.reviewKnowledge, (v) => void change({ reviewKnowledge: v }))
         ),
@@ -64,7 +65,7 @@ function learningSwitches(): HTMLElement {
             'small',
             { class: 'muted' },
             h('span', {}, 'Once a day, the suites in the evals folder run on your default model, and you are told when a score drops. Each case costs a model call.'),
-            l.lastEvals ? h('span', {}, ` Last run: ${new Date(l.lastEvals).toLocaleDateString()}.`) : null
+            l.lastEvals ? h('span', {}, ` Last run: ${shortDate(l.lastEvals)}.`) : null
           ),
           switchInput(l.nightlyEvals, (v) => void change({ nightlyEvals: v }))
         )
@@ -147,7 +148,9 @@ function editEvalCases(): void {
       const newSuite = h('input', { class: 'input', placeholder: 'new-suite-name' }) as HTMLInputElement;
       clear(
         body,
-        ...suites.map((s) => h('div', {}, h('h4', {}, s.suite, s.lastScore != null ? h('small', { class: 'muted' }, ` · last score ${s.lastScore.toFixed(2)}`) : null), ...s.cases.map((c) => caseForm(s.suite, c)), caseForm(s.suite, null))),
+        ...suites.map((s) =>
+          h('div', {}, h('h4', {}, s.suite, s.lastScore != null ? h('small', { class: 'muted' }, ` · last score ${formatNumber(s.lastScore, 2, true)}`) : null), ...s.cases.map((c) => caseForm(s.suite, c)), caseForm(s.suite, null))
+        ),
         h(
           'div',
           {},

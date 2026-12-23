@@ -11,6 +11,7 @@ import { plural } from '../core/plural';
 import { h } from '../ui/h';
 import { elapsedText } from '../ui/loader';
 import { badge, button } from '../ui/ui';
+import { dateTime } from '../core/locale';
 
 export interface CheckWords {
   badge: string;
@@ -90,7 +91,7 @@ function details(taskId: string, check: AttemptCheck, open: boolean): HTMLElemen
     h(
       'p',
       { class: 'attempt-check-facts muted' },
-      h('time', { class: 'no-translate', datetime: check.at }, new Date(check.at).toLocaleString()),
+      h('time', { class: 'no-translate', datetime: check.at }, dateTime(check.at)),
       h('span', {}, sentence('Ran for {0}', elapsedText(check.seconds * 1000))),
       check.exitCode === null ? null : h('span', {}, sentence('Exit code {0}', String(check.exitCode)))
     ),

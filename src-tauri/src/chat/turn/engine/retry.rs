@@ -127,6 +127,13 @@ pub(super) fn gave_up(
     error.to_string()
 }
 
+/// How long the service asked to be left alone (`Retry-After`, in seconds or as a date), or no
+/// time when it did not. Each wait holds it to its own longest.
+pub(super) fn asked_wait(error: &rig_core::ProviderError) -> Duration {
+    let asked = error.report().retry_after(std::time::SystemTime::now());
+    asked.unwrap_or_default()
+}
+
 /// Tells the window of the retries of one model call, and takes the notice back.
 pub(super) struct RetryNotice<'a> {
     pub(super) host: &'a Arc<dyn Host>,
@@ -177,7 +184,8 @@ impl<'a> RetryNotice<'a> {
         cancel: &mut watch::Receiver<bool>,
     ) -> bool {
         self.away.get_or_insert_with(Outage::began);
-        let wait = Duration::from_secs(2u64.pow(attempt).min(60));
+        let backoff = Duration::from_secs(2u64.pow(attempt));
+        let wait = backoff.max(asked_wait(error)).min(Duration::from_secs(60));
         self.tell(error, attempt, attempts, wait, None);
         self.pause(wait, cancel).await == Ended::Stopped
     }
@@ -241,8 +249,10 @@ impl<'a> RetryNotice<'a> {
             wait.as_secs()
         );
         self.told = true;
-        self.withdraw();
+        // The notice first: the words must not go from the screen with nothing said about it.
+        self.forget_saved();
         self.next_at(error, attempt, attempts, wait, since);
+        self.withdraw();
     }
 
     /// Tells the window that the call after `attempt` is made in `wait`.
@@ -266,19 +276,23 @@ impl<'a> RetryNotice<'a> {
 
     /// Has the window drop the words of a call that broke off: the next one starts over.
     pub(super) fn withdraw(&mut self) {
+        self.forget_saved();
         let Shown { text, reasoning } = std::mem::take(&mut self.shown);
-        if text > 0 {
-            // Nor does a chat closed meanwhile go on from them.
-            if let Ok(dir) = self.host.config_dir() {
-                crate::chat::partials::clear(&dir, self.id);
-            }
-        }
         if text + reasoning > 0 {
             self.host.emit(ChatEvent::Withdrawn {
                 conversation_id: self.id.into(),
                 text,
                 reasoning,
             });
+        }
+    }
+
+    /// Takes those words off the disk, so that a chat closed now does not go on from them.
+    fn forget_saved(&self) {
+        if self.shown.text > 0 {
+            if let Ok(dir) = self.host.config_dir() {
+                crate::chat::partials::clear(&dir, self.id);
+            }
         }
     }
 

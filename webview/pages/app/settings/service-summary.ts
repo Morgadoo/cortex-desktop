@@ -15,7 +15,9 @@ import { connectionDestinations } from '../pages/connections/destinations';
 import { row } from './row';
 
 export function modelSummary(openPrivacy: () => void) {
-  const current = h('div', {}, 'Current model');
+  // The name is known at once; which of the local models answers may take a moment to ask.
+  const known = currentModel();
+  const current = h('div', {}, known ? h('strong', {}, known.name) : 'Checking…');
   void api
     .modelProfiles()
     .then((view) => {
@@ -84,7 +86,9 @@ async function destinations(body: HTMLElement) {
   for (const t of state.scheduledTasks) add(remoteHost(t.webhook), 'Task results');
   clear(
     body,
-    ...[...items].sort(([a], [b]) => a.localeCompare(b)).map(([name, values]) => h('div', { class: 'setting-row' }, icon('globe', 16), h('strong', {}, name), h('div', { class: 'muted small' }, ...[...values].map((v) => h('div', {}, v))))),
+    ...[...items]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, values]) => h('div', { class: 'setting-row destination' }, icon('globe', 16), h('strong', {}, name), h('div', { class: 'muted small' }, ...[...values].map((v) => h('div', {}, v))))),
     reads.some((r) => r.status === 'rejected') ? h('p', { class: 'muted' }, 'Some services could not be listed.') : null
   );
 }

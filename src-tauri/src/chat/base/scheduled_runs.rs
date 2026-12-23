@@ -130,6 +130,11 @@ impl ScheduledRuns {
         }
     }
 
+    /// Whether the run of `task` timed out waiting for an answer, leaving it going.
+    pub(crate) fn timed_out(&self, task: &str) -> bool {
+        self.lock().get(task).is_some_and(|a| a.timed_out)
+    }
+
     /// Whether a run of `task` is going (paused or not).
     pub(crate) fn is_running(&self, task: &str) -> bool {
         self.lock().contains_key(task)

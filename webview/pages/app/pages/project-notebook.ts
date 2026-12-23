@@ -20,13 +20,14 @@ import { scrollBehavior } from '../ui/motion';
 import { toast } from '../ui/overlay';
 import { button, emptyState } from '../ui/ui';
 import type { PanelContext, ProjectPanel } from './project-panels';
+import { dateTime } from '../core/locale';
 
 /** What the tab shows. */
 type Mode = { kind: 'read' } | { kind: 'edit' } | { kind: 'history' } | { kind: 'version'; number: number; text: string };
 
 /** A version's time, as the user reads dates and times. */
 function when(at: string): string {
-  return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return dateTime(at);
 }
 
 function byline(view: NotebookView): string {

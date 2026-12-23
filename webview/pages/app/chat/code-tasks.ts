@@ -21,15 +21,16 @@ import { plural } from '../core/plural';
 import { confidentialTasks, taskConversation, WORK_LABEL } from '../core/work-state';
 import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
-import { interfaceLanguage } from '../core/i18n';
 import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
-import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
+import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-status';
 import { drafts, saveDraft } from './drafts';
 import { notStarted } from '../core/work-state';
 import { repositoryMap } from './repo-graph';
 import { cleanupTask } from './task-pr';
+import { askForCode } from '../settings/allowed-folders';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
+import { dateTime, localeOf } from '../core/locale';
 
 /** The folder's last name, as a list shows it. */
 const lastName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -155,7 +156,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
           toast(`Task created on the branch ${task.branch}.`);
           // Writing what is wanted is asking for it. Its chat opens before the lists refresh,
           // which can take seconds.
-          void startTask(task, context ? `${title}\n\n${context}` : title);
+          void startTask(task, context ? `${title}\n\n${context}` : title, true);
           await refresh();
         } catch {
           // The command already showed the error.
@@ -177,14 +178,21 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
   );
 }
 
+/** Whether a new task already sent the person to Settings for the model that is missing. */
+let askedForModel = false;
+
 /**
  * Opens a task's chat and sends what it is for, so it starts. Should the message not go (no
- * model, say), it stays written in that chat and the task reads Not started.
+ * model, say), it stays written in that chat and the task reads Not started. With no model,
+ * sending opens Settings: tasks `created` after the first only say that one is missing.
  */
-export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title) {
+export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title, created = false) {
   const chat = task.conversations[0];
   if (!chat) return;
-  saveDraft(chat, '');
+  const missing = noModel();
+  const wait = created && missing && askedForModel;
+  askedForModel ||= missing;
+  saveDraft(chat, wait ? text : '');
   openCreatedTask(task);
   const box = () => document.querySelector<HTMLTextAreaElement>('textarea.composer-input');
   const fill = (value: string) => {
@@ -193,6 +201,7 @@ export async function startTask(task: CodeTask, text = drafts()[task.conversatio
     input.value = value;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  if (wait) return;
   if (box()?.value === text) fill('');
   const { send } = await import('./send');
   if (await send(text, chat)) return;
@@ -289,7 +298,7 @@ const ROW_LABEL = { ...GROUP_LABEL, failed: WORK_LABEL.interrupted, merged: 'Mer
 
 function relativeTime(at: number) {
   const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
-  const format = new Intl.RelativeTimeFormat(interfaceLanguage(), { style: 'narrow', numeric: 'auto' });
+  const format = new Intl.RelativeTimeFormat(localeOf(), { style: 'short', numeric: 'auto' });
   if (!minutes) return format.format(0, 'second');
   if (minutes < 60) return format.format(-minutes, 'minute');
   if (minutes < 1440) return format.format(-Math.floor(minutes / 60), 'hour');
@@ -303,19 +312,6 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
   const status = homeState(activity, task);
   const detail = badge(activity, task);
   const at = lastActivity(task, state.taskSeen);
-  const open = button({ size: 'sm', variant: 'subtle', label: 'Open', disabled: !chat, onClick: () => chat && navigate({ kind: 'chat', id: chat }) });
-  const actions = taskActions(task, refresh);
-  let primary = open;
-  if (task.state === 'active' && notStarted(activity, task)) {
-    primary = button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) });
-    actions.unshift(open);
-  } else if (task.state === 'active' && task.merged) {
-    primary = actions.shift()!;
-    actions.unshift(open);
-  } else if (status === 'toReview' && chat && task.state === 'active') {
-    primary = button({ size: 'sm', label: 'Review', onClick: async () => (await import('./changes')).openChanges(chat, title, () => void refresh()) });
-    actions.unshift(open);
-  }
   return h(
     'div',
     { class: `code-task ${task.state}`, 'data-task-id': task.id, 'data-return-row': task.id, tabindex: -1 },
@@ -336,8 +332,7 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
           icon(notStarted(activity, task) ? ROW_ICON.queued : ROW_ICON[status], 16)
         ),
         h('span', { class: `code-task-name${confidential ? '' : ' no-translate'}`, dir: 'auto', title }, title),
-        icon('chevronRight', 13),
-        at ? h('time', { class: 'muted', title: new Date(at).toLocaleString(interfaceLanguage()) }, relativeTime(at)) : null
+        at ? h('time', { class: 'muted', title: dateTime(at) }, relativeTime(at)) : null
       ),
       h(
         'div',
@@ -349,13 +344,29 @@ function taskRow(task: CodeTask, refresh: () => Promise<void>, expanded: boolean
         agentLine(task)
       )
     ),
-    primary,
-    moreActions(actions)
+    taskButtons(task, title, refresh)
   );
 }
 
-/** A task's actions for its state: Restore and Forget (orphan), Restore (archived), Clean up (merged), Archive. Shared with the board. */
-export function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonElement[] {
+/** The one thing to do next with a task, and the rest under "…": the same in the lists and on the board. */
+export function taskButtons(task: CodeTask, title: string, refresh: () => Promise<void>): HTMLElement[] {
+  const activity = activityOf(task, state.taskStatus);
+  const chat = taskConversation(task, activity);
+  const rest = taskActions(task, refresh);
+  const open = (icon?: string) => button({ size: 'sm', variant: 'subtle', icon, label: 'Open', disabled: !chat, onClick: () => chat && navigate({ kind: 'chat', id: chat }) });
+  if (task.state !== 'active') return [open(), moreActions(rest)];
+  const review = (label: string, icon?: string) => button({ size: 'sm', icon, label, onClick: async () => chat && (await import('./changes')).openChanges(chat, title, () => void refresh()) });
+  let next: HTMLButtonElement | null = null;
+  if (notStarted(activity, task)) next = button({ size: 'sm', icon: 'play', label: 'Start', onClick: () => void startTask(task) });
+  else if (task.merged) next = rest.shift()!;
+  else if (chat && homeState(activity, task) === 'toReview') next = review('Review');
+  else if (chat) rest.unshift(review('Changes', 'file'));
+  if (next) rest.unshift(open('chat'));
+  return [next ?? open(), moreActions(rest)];
+}
+
+/** A task's actions for its state: Restore and Forget (orphan), Restore (archived), Clean up (merged), Archive. */
+function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonElement[] {
   const restore = button({
     size: 'sm',
     variant: 'subtle',
@@ -422,16 +433,8 @@ async function addRepository(dir: string, refresh: (repo: Repo) => Promise<void>
 export async function pickRepository(refresh: (repo: Repo) => Promise<void>) {
   const picked = await reported(api.pickDirectory()).catch(shown);
   if (!picked) return;
-  const dir = repositoryOf(picked) ?? picked;
+  const dir = repositoryOf(picked.path) ?? picked.path;
   const settings = await api.appSettings().catch(() => null);
-  if (!settings?.code_folders.includes(dir)) {
-    const allowed = await confirmDialog(
-      'Use this folder for Code chats?',
-      `A Code chat you start in ${dir} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`,
-      'Allow',
-      false
-    );
-    if (!allowed) return;
-  }
+  if (!settings?.code_folders.includes(dir) && !(await askForCode({ ...picked, path: dir }))) return;
   await addRepository(dir, refresh);
 }

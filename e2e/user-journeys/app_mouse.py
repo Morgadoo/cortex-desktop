@@ -1,6 +1,7 @@
-"""A first-person game made in a chat: it captures the mouse only after a click, moving the mouse
-turns, Esc gives the mouse back without doing anything else in Cortex, and the game cannot take it
-again by itself. Leaving the chat releases it, and the app's own window behaves the same.
+"""A first-person game made in a chat: it captures the mouse only after a click or a
+keyboard start (Enter, Space), moving the mouse turns, Esc gives the mouse back without doing
+anything else in Cortex, and the game cannot take it again by itself. Leaving the chat releases it,
+and the app's own window behaves the same.
 
     python3 app_mouse.py OUT
 
@@ -129,6 +130,19 @@ def _():
     assert streaming(), "the Esc that released the mouse stopped the reply"
     js("document.querySelector('.send-btn.stop').click()")
     until(lambda: not streaming(), "the reply stopped", 20)
+
+
+@j.step("a game started from the keyboard, with Enter or Space, captures it too")
+def _():
+    for key in ("Return", "space"):
+        js("document.querySelector(arguments[0]).focus()", CARD)
+        in_frame(CARD, "play.focus()")
+        xdo("key", key)
+        until(lambda: state() == "captured", f"the mouse captured after {key}", 10)
+        refused = number("refused")
+        xdo("key", "Escape")
+        until(lambda: number("refused") > refused, "the capture after Esc refused", 10)
+        assert state() == "free", state()
 
 
 @j.step("the expanded view captures it too, and Esc leaves the view open")

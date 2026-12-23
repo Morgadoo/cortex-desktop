@@ -1,6 +1,6 @@
 /**
  * Guards the rule that only Settings → Permissions changes what every chat can reach: the list of
- * folders open to every chat and the account-wide write and shell switches. A Code folder, a
+ * folders open to every chat (`allowFolder`) and the account-wide write and shell switches. A Code folder, a
  * worktree, a composer folder or a task's watched folder belongs to one chat (or task) and must
  * never be added there as a side effect.
  */
@@ -35,6 +35,12 @@ test('the scan finds a write when there is one', () => {
   assert.equal(writes("s['filesystem_write_enabled'] = v;").length, 1);
   assert.equal(writes('if (s.bash_enabled === true) {}').length, 0);
   assert.equal(writes('const roots = settings.filesystem_allowed_roots;').length, 0);
+});
+
+test('only Settings lets every chat read a folder', () => {
+  const callers = (call: RegExp) => sources().filter((file) => call.test(readFileSync(join(APP, file), 'utf8')));
+  assert.deepEqual(callers(/api\.allowFolder\(/), ['settings/allowed-folders.ts']);
+  assert.deepEqual(callers(/chooseFolder\('every-chat'\)/), ALLOWED);
 });
 
 test('only the permissions page writes the global folder list', () => {

@@ -155,9 +155,12 @@ def invoke(d, command, args=None):
 
 
 def mock_requests():
-    """What the test model (mock_model.py) was asked so far."""
+    """What the test model (mock_model.py) was asked so far, or the real one behind local_server.py."""
     import json
     import urllib.request
+    if os.environ.get("CORTEX_REAL_LOG"):
+        from real_model import lines
+        return [r for r in lines() if "method" in r]
     with urllib.request.urlopen(os.environ["CORTEX_MOCK_URL"] + "/__mock/requests", timeout=5) as r:
         return json.load(r)
 

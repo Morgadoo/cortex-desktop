@@ -27,7 +27,11 @@
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
+#             drawn, an old data folder kept, a newer one refused; only by name
+#   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
+#   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -38,6 +42,12 @@
 #   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
 #   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
 #
+# Against a real local model, by name only (suite.sh --real runs the first three times). A running
+# llama-server at CORTEX_REAL_URL serves CORTEX_REAL_MODEL, an id of the app's catalogue;
+# local_server.py stands between the two and keeps what was asked:
+#   suite-real     the everyday cases where the model makes a difference, judged also by its answer
+#   requests-real  a dozen ordinary requests in Portuguese, measured; what they made is kept to be looked at
+#
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
 #               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
@@ -47,6 +57,8 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   allowed-folders  the folders kept by an earlier version: one question about a folder that was
+#               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -64,6 +76,8 @@
 #               PR, merge and cleanup (through a fake `gh`), and archiving
 #
 #   e2e/user-journeys/run.sh ci                       # what CI runs; no key, no network
+#   e2e/user-journeys/run.sh ci-2                     # one of its three jobs (ci_shards below)
+#   e2e/user-journeys/run.sh check-shards             # every journey is in one job's list
 #   e2e/user-journeys/run.sh first-run                # or any one journey
 #   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh checklist
 #
@@ -84,15 +98,55 @@
 # debug build (npm run build:webview && (cd src-tauri && cargo build)).
 set -euo pipefail
 
+which="${1:-all}"
+
+# CI runs these journeys in three jobs side by side: `ci` is all of them, `ci-1` to `ci-3` one list
+# each. Every journey of this file is in exactly one of these lists or in `outside_ci`, which
+# check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
+# below, not of this list; startup measures time, so its block is the last and it ends its job.
+ci_shards=(
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage app-downloads"
+    "draft-recovery canvas-recovery parallel attempt-check allowed-folders first-use"
+    "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
+)
+# suite.sh runs the three suite-* parts, in a step of its own in CI.
+outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
+
+check_shards() {
+    local script="$here/run.sh" blocks listed problems=""
+    blocks=$({
+        sed -n 's/^if wants \([a-z-]*\);.*/\1/p; s/^if \[ "$which" = \([a-z-]*\) \];.*/\1/p' "$script"
+        sed -n 's/^for variant in \(.*\); do$/\1/p' "$script" | tr ' ' '\n'
+    } | sort)
+    listed=$(printf '%s ' "${ci_shards[@]}" "$outside_ci" | tr -s ' ' '\n' | sed '/^$/d' | sort)
+    if [ "$blocks" != "$listed" ]; then
+        problems=$(diff <(printf '%s\n' "$blocks") <(printf '%s\n' "$listed") | grep '^[<>]' || true)
+        echo "run.sh: each journey must be in exactly one list of ci_shards, or in outside_ci." >&2
+        echo "Lines with < have a block and no list; with > are listed twice or have no block:" >&2
+        echo "$problems" >&2
+        return 1
+    fi
+    if [ "$(sed -n 's/^if wants \([a-z-]*\);.*/\1/p' "$script" | tail -n 1)" != startup ]; then
+        echo "run.sh: the block of startup must stay the last one, so that it ends its job." >&2
+        return 1
+    fi
+}
+
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|first-use|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    ci|ci-[1-3]|check-shards) ;;
+    suite-real|requests-real)
+        : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
+case "$which" in
+    ci*|check-shards) check_shards || exit 1 ;;
+esac
+[ "$which" = check-shards ] && exit 0
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
 OUT="${OUT:-$here/out}"
 mkdir -p "$OUT"
@@ -204,6 +258,13 @@ profile() {
         mock)
             printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
+        local)
+            # As if downloaded: local_server.py reads no file, the server behind it has the model.
+            local model="$XDG_DATA_HOME/io.github.morgadoo.cortex-desktop/models/$CORTEX_REAL_MODEL"
+            mkdir -p "$model"
+            touch "$model/model.gguf" "$model/mmproj.gguf" "$model/.complete"
+            printf '{"providers":{},"defaultModel":"local/%s"}\n' "$CORTEX_REAL_MODEL" > "$dir/chat/providers.json"
+            export CORTEX_LLAMA_SERVER="$here/local_server.py" CORTEX_REAL_LOG="$OUT/model.jsonl" ;;
         real)
             cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
@@ -220,9 +281,10 @@ start_driver() {
     setsid tauri-driver --port "$CORTEX_DRIVER_PORT" --native-port "$((CORTEX_DRIVER_PORT + 1))" \
         --native-driver "$(command -v WebKitWebDriver)" >> "$OUT/driver.log" 2>&1 &
     driver=$!
-    # Ready once it accepts connections.
-    for _ in $(seq 1 50); do
-        python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" "$CORTEX_DRIVER_PORT" 2>/dev/null && return
+    # Ready once both accept connections: tauri-driver passes a session on to the native driver,
+    # which may start after it.
+    for _ in $(seq 1 150); do
+        python3 -c "import socket,sys; [socket.create_connection(('127.0.0.1', int(p)), 1) for p in sys.argv[1:]]" "$CORTEX_DRIVER_PORT" "$((CORTEX_DRIVER_PORT + 1))" 2>/dev/null && return
         sleep 0.2
     done
 }
@@ -244,11 +306,12 @@ stop_driver() {
 # Whether journey `$1` is in this run.
 wants() {
     [ "$which" = "$1" ] && return 0
-    case "$which:$1" in
-        all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:one-app|ci:app-storage|ci:startup|ci:first-use) return 0 ;;
+    case "$which" in
+        all) [ "$1" != code-offline ] ;;
+        ci) [[ " ${ci_shards[*]} " == *" $1 "* ]] ;;
+        ci-*) [[ " ${ci_shards[${which#ci-} - 1]} " == *" $1 "* ]] ;;
+        *) return 1 ;;
     esac
-    return 1
 }
 
 # Define stop_driver before any setup failure can trigger the EXIT trap.
@@ -372,12 +435,56 @@ if wants app-storage; then
         stop_driver "app-storage-$visit"
     done
 fi
+if wants app-downloads; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_downloads.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-downloads
+fi
 if [ "$which" = animation-card ]; then
     start_mock
     profile mock-local
     start_driver
     python3 "$here/animation_card.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver animation-card
+fi
+if [ "$which" = package ]; then
+    # What only a packaged build can show (../package-smoke); CORTEX_PRE_V1 is for a debug build,
+    # which leaves an old folder alone, and a release build ignores it.
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for visit in draw older newer back; do
+        [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
+        [ "$visit" = newer ] || start_driver
+        python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        [ "$visit" = newer ] || stop_driver "package-$visit"
+        unset CORTEX_PRE_V1
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-isolation ]; then
+    # What a package's commands can reach (../package-smoke/isolation.py).
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/../package-smoke/isolation.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver package-isolation
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = package-local ]; then
+    # smoke.py on a throwaway profile: no model, then a real local one. package-smoke/run.sh
+    # starts this with the network cut off.
+    : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
+    start_mock
+    profile mock
+    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+        --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
+        --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
 if wants live-runs; then
     start_mock
@@ -408,6 +515,9 @@ fi
 if wants open-run-output; then
     start_mock
     profile mock-local
+    mkdir -p "$HOME/Garden" "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local"
+    printf '{"filesystem_allowed_roots":["%s/Garden"]}\n' "$HOME" \
+        > "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local/settings.json"
     for phase in run restart; do
         start_driver
         python3 "$here/open_run_output.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
@@ -441,12 +551,6 @@ if [ "$which" = history ]; then
     start_driver
     HISTORY_DRIVER="$driver" python3 "$here/history.py" | tee -a "$OUT/summary.txt" || status=1
     stop_driver history
-fi
-if wants startup; then
-    profile
-    start_driver
-    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
-    stop_driver startup
 fi
 if wants perf; then
     profile
@@ -495,6 +599,14 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants allowed-folders; then
+    start_mock
+    profile mock
+    python3 "$here/allowed_folders.py" "$OUT" prepare
+    OPENAI_API_KEY=sk-test-model start_driver
+    python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver allowed-folders
 fi
 if wants turn-limit; then
     start_mock
@@ -547,6 +659,32 @@ if [ "$which" = suite-hands ]; then
     python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-hands
     unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-real ]; then
+    rm -f "$OUT/model.jsonl" "$OUT/carried.json"
+    profile local
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_real.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-real-$phase"
+    done
+fi
+if [ "$which" = requests-real ]; then
+    rm -f "$OUT/model.jsonl"
+    profile local
+    export LANG=pt_PT.UTF-8 LANGUAGE=pt
+    start_driver
+    python3 "$here/requests_real.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver requests-real
+fi
+# Last: it measures time.
+if wants startup; then
+    profile
+    start_driver
+    python3 "$here/startup.py" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver startup
 fi
 # A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi

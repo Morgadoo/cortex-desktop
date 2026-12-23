@@ -10,6 +10,7 @@ import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '
 import { call, callQuiet, invoke, reported, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
+import { dateTime } from '../core/locale';
 
 // ---------------------------------------------------------------------------------------------
 // Skills
@@ -68,7 +69,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
                   if (!versions.length) return void toast('Each time you save, Cortex keeps the previous version.');
                   const when = (id: string) => {
                     const m = id.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/);
-                    return m ? new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)).toLocaleString() : id;
+                    return m ? dateTime(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)) : id;
                   };
                   void modal((closeHistory) =>
                     h(
@@ -178,7 +179,7 @@ export function editSkill(skill: Skill | null, onSaved: (skills: Skill[]) => voi
             icon: 'pencil',
             label: 'New text file',
             onClick: async () => {
-              const path = await promptText('New file', '', 'Path inside the skill, e.g. templates/report.md');
+              const path = await promptText('New file', '', 'Path inside the skill, e.g. templates/report.md', 'Create');
               if (!path) return;
               try {
                 const all = await call<Skill[]>('chat_skill_write_file', { name: skill!.name, path, text: '' });
@@ -314,7 +315,7 @@ export class SkillsPage {
               on: {
                 click: async () => {
                   close();
-                  const url = await promptText('Import a skill from a link', '', 'https://github.com/owner/repo/tree/main/skills/name');
+                  const url = await promptText('Import a skill from a link', '', 'https://github.com/owner/repo/tree/main/skills/name', 'Import');
                   if (!url) return;
                   toast('Downloading the skill…');
                   await call<string>('chat_import_skill_url', { url })

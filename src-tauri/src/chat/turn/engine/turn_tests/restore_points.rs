@@ -35,7 +35,7 @@ fn task_chat(
     git(&["add", "."]);
     git(&["commit", "-qm", "first"]);
     let config = host.dir.path();
-    let approved = vec![repo.clone()];
+    let approved = vec![repo.clone().into()];
     *host.code_folders.lock().unwrap() = approved.clone();
     let added = crate::chat::code::add_repo(
         config,

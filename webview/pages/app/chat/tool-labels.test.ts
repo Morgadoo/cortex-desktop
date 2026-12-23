@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdirSync, readFileSync } from 'node:fs';
-import { argumentHint, awaitsApproval, grantLabel, humanize, toolLabel, WANTS, wantsLabel, writingLabel } from './tool-labels';
+import { argumentHint, awaitsApproval, grantLabel, humanize, pendingLabel, toolLabel, WANTS, wantsLabel } from './tool-labels';
 import catalog from '../../../../src-tauri/i18n/catalog.json';
 
 test('tool names read as words', () => {
@@ -54,9 +54,19 @@ test('a call waiting for approval says what it wants to do, not that it did it (
 });
 
 test('a long call says what is being written, and counts from five lines on', () => {
-  assert.deepEqual(writingLabel('run_code', 4), { action: 'Writing code', counted: false });
-  assert.deepEqual(writingLabel('canvas', 312), { action: 'Writing', counted: true });
-  assert.equal(writingLabel('web_search', 1), null);
+  assert.deepEqual(pendingLabel('run_code', 4), { connector: '', action: 'Writing code', counted: false });
+  assert.deepEqual(pendingLabel('canvas', 312), { connector: '', action: 'Writing', counted: true });
+});
+
+test('a step under way never says it is done, and one that asks first never says it runs', () => {
+  assert.equal(toolLabel('web_search').action, 'Searched the web');
+  assert.equal(toolLabel('web_search', true).action, 'Searching the web');
+  assert.equal(toolLabel('ask_user', true).action, 'Asking you');
+  assert.deepEqual(pendingLabel('filesystem__fs_read', 0), { connector: '', action: 'Reading a file', counted: false });
+  assert.equal(pendingLabel('bash__run', 1).action, 'Preparing a command');
+  assert.equal(pendingLabel('browser_act', 1).action, 'Wants to use a page');
+  // A connection's tool has only the name the connection gave it.
+  assert.deepEqual(pendingLabel('mcp-notion__search_pages', 0), { connector: 'Notion', action: 'Search pages', counted: false });
 });
 
 /** The tools the engine answers itself, by the names a call carries, read from its own table. */
@@ -82,6 +92,8 @@ test('every tool of the app has a name of its own, which is translated', () => {
   for (const name of tools) {
     const { action } = toolLabel(name);
     assert.ok(action !== humanize(name) && inCatalog.has(action), `${name}: "${action}"`);
+    const doing = toolLabel(name, true).action;
+    assert.ok(doing !== action && inCatalog.has(doing), `${name} while it runs: "${doing}"`);
   }
   // So does what the person always allows (Settings).
   for (const name of Object.keys(WANTS)) assert.ok(inCatalog.has(grantLabel(name).name) && !grantLabel(name).connection, name);
@@ -91,7 +103,7 @@ test('grants read as plain names, never as their stored ones (R3.18)', () => {
   assert.deepEqual(grantLabel('task_commands'), { name: 'Isolated commands in the chat’s folder', connection: '' });
   assert.deepEqual(grantLabel('without_isolation'), { name: 'Edit files and run commands without isolation', connection: '' });
   assert.deepEqual(grantLabel('bash__run'), { name: 'Run commands', connection: '' });
-  assert.deepEqual(grantLabel('terminal__start'), { name: 'Start background commands', connection: '' });
+  assert.deepEqual(grantLabel('terminal__start'), { name: 'Start commands', connection: '' });
   // Any other tool: its action in words, with its connection.
   assert.deepEqual(grantLabel('mcp-github__create_issue'), { name: 'Create issue', connection: 'Github' });
   assert.deepEqual(grantLabel('browser__fetch'), { name: 'Fetch', connection: 'Web' });

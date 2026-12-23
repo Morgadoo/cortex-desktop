@@ -22,6 +22,9 @@ pub struct AppData {
     /// The copy that made the latest save: it may go on saving without loading again.
     #[serde(default)]
     pub writer: String,
+    /// The writer's count of its saves, which may arrive out of order.
+    #[serde(default)]
+    pub sequence: u64,
     #[serde(default)]
     pub values: BTreeMap<String, String>,
 }
@@ -36,6 +39,7 @@ impl Default for AppData {
             format_version: format_version(),
             revision: 0,
             writer: String::new(),
+            sequence: 0,
             values: BTreeMap::new(),
         }
     }
@@ -51,12 +55,24 @@ impl AppData {
     }
 
     /// Takes `values` from `copy`, which loaded `revision`; false when another save came between.
-    pub fn replace(&mut self, copy: &str, revision: u64, values: BTreeMap<String, String>) -> bool {
-        if self.revision != revision && self.writer != copy {
+    /// A save older than the writer's latest changes nothing.
+    pub fn replace(
+        &mut self,
+        copy: &str,
+        revision: u64,
+        sequence: u64,
+        values: BTreeMap<String, String>,
+    ) -> bool {
+        if self.writer == copy {
+            if sequence <= self.sequence {
+                return true;
+            }
+        } else if self.revision != revision {
             return false;
         }
         self.revision += 1;
         self.writer = copy.to_string();
+        self.sequence = sequence;
         self.values = values;
         true
     }
@@ -65,6 +81,7 @@ impl AppData {
     pub fn clear(&mut self) {
         self.revision += 1;
         self.writer.clear();
+        self.sequence = 0;
         self.values.clear();
     }
 }

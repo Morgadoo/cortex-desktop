@@ -217,7 +217,7 @@ async fn two_chats_with_different_folders_do_not_see_each_other() {
             Vec::new(),
             false,
         ));
-    *host.code_folders.lock().unwrap() = vec![x.path().to_path_buf(), y.path().to_path_buf()];
+    *host.code_folders.lock().unwrap() = vec![x.path().into(), y.path().into()];
     for (id, dir) in [("chat-a", &x), ("chat-b", &y)] {
         let mut chat = request("Read the files", ApprovalMode::Auto);
         chat.conversation_id = id.into();
@@ -517,7 +517,6 @@ async fn automatico_routes_and_the_reply_keeps_the_reason() {
     let routed = auto_route(host.as_ref(), temporary).await.unwrap();
     assert!(routed.route.unwrap().decision.is_none());
 }
-
 #[tokio::test]
 async fn a_project_chat_searches_its_project_and_only_it() {
     let (host, model) = host_with(vec![

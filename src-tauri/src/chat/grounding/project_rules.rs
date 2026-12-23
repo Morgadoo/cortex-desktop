@@ -52,7 +52,7 @@ pub(crate) fn terms(dir: &Path, id: &str, query: &str) -> Vec<String> {
 pub(crate) async fn check(
     dir: PathBuf,
     id: String,
-    approved: Vec<PathBuf>,
+    approved: Vec<crate::tools::allowed_folder::AllowedFolder>,
 ) -> Result<Vec<rules::Finding>, ChatError> {
     tokio::task::spawn_blocking(move || {
         let project = project(&dir, &id)?;

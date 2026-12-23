@@ -13,6 +13,7 @@ import { plural } from '../core/plural';
 import { classificationBadge, classificationItems } from '../canvas/classification';
 import type { Classification } from '../core/generated/ipc';
 import { selfTestSection } from './library-self-test';
+import { shortDate } from '../core/locale';
 
 interface Doc {
   id: string;
@@ -125,7 +126,7 @@ export function sortDocs<T extends { id: string; name: string; chars: number; ad
 
 /** Asks for a name and creates an empty library; its id, or null when cancelled or failed (shown). */
 export async function createLibrary(): Promise<string | null> {
-  const name = await promptText('New library', '', 'e.g. Energy regulation');
+  const name = await promptText('New library', '', 'e.g. Energy regulation', 'Create');
   if (!name) return null;
   try {
     return (await reported(api.create(name, ''))).id;
@@ -245,7 +246,7 @@ export class LibrariesPage {
     };
     const addPage = h('button', { class: 'btn btn-secondary' }, icon('globe', 15), 'Add a web page');
     addPage.addEventListener('click', async () => {
-      const url = await promptText('Add a web page', '', 'https://example.com/article');
+      const url = await promptText('Add a web page', '', 'https://example.com/article', 'Add');
       if (!url) return;
       toast('Fetching the page…');
       await call('chat_add_web_page', { libraryId: lib.id, url }).then(() => toast('Page added.'), shown);
@@ -546,7 +547,7 @@ export class LibrariesPage {
               icon('file', 16),
               h('button', { class: 'doc-name link-like', title: 'Preview its text', on: { click: () => previewDocument(lib.id, d.id, d.name) } }, d.name),
               h('span', { class: 'muted' }, characterCount(d.chars)),
-              h('span', { class: 'muted' }, new Date(d.addedAt).toLocaleDateString()),
+              h('span', { class: 'muted' }, shortDate(d.addedAt)),
               h('button', { class: 'icon-btn small', title: 'Move to another library', on: { click: (e: MouseEvent) => void this.moveDocs(e.currentTarget as HTMLElement, lib.id, [d.id]) } }, icon('forward', 15)),
               h(
                 'button',

@@ -1,9 +1,9 @@
 /** The failed card's "Use another model": the picker, then the same reply goes on with the choice. */
-import { api, type Model } from '../core/api';
-import type { ProfilesView } from '../core/generated/ipc';
-import { callQuiet, reported, shown } from '../core/call';
+import { api } from '../core/api';
+import { reported, shown } from '../core/call';
 import { keepChatModel } from './composer/answering';
 import { openModelPicker } from './composer/pickers';
+import { privateView, readProfiles } from './composer/private-badge';
 import { openSettings } from '../settings/index';
 import { approvalNow, changed, state } from '../core/state';
 import { h } from '../ui/h';
@@ -11,26 +11,34 @@ import { button } from '../ui/ui';
 import { recoveryModels, type Recovery } from './recovery-models';
 
 export function anotherModelButton(conversationId: string, failedModels: readonly string[]): HTMLElement {
-  const label = h('span', {}, 'Use another model');
-  const control = button({ variant: 'primary', icon: 'apps' });
-  control.append(label);
-  const find = async (): Promise<Recovery> => {
-    // Quiet: this only labels a button, and the card already says what went wrong.
-    const view = (await callQuiet<ProfilesView>('chat_model_profiles')) ?? null;
+  /** What can answer instead, as the window knows it now. */
+  const models = (): Recovery => {
     const chat = state.conversations.find((c) => c.id === conversationId);
     const failed = failedModels.length ? failedModels : chat?.model ? [chat.model] : [];
-    // A chat opened as Cortex starts is drawn before the list of models arrives.
-    const listed = state.models.length ? { models: state.models, defaultModel: state.defaultModel } : await callQuiet<{ models: Model[]; defaultModel: string | null }>('chat_list_models');
-    return recoveryModels({ models: listed?.models ?? [], view, confidential: chat?.confidential ?? false, failed, defaultModel: listed?.defaultModel ?? null });
+    return recoveryModels({ models: state.models, view: privateView(), confidential: chat?.confidential ?? false, failed, defaultModel: state.defaultModel });
   };
-  const none = (r: Recovery) => !r.yours.length && !r.more.length;
-  // With nothing else to offer, the button leads to where a model is added.
-  void find().then(
-    (r) => {
-      if (none(r)) label.textContent = 'Add another model';
+  // Known only once both the models and who answers on this computer are.
+  const none = () => {
+    if (!state.models.length || !privateView()) return false;
+    const { yours, more } = models();
+    return !yours.length && !more.length;
+  };
+  const label = h('span', {});
+  const control = button({
+    variant: 'primary',
+    icon: 'apps',
+    onClick: () => {
+      // With nothing else to offer, the button leads to where a model is added.
+      if (none()) return void openSettings('model', 'providers-and-api-keys');
+      openModelPicker(control, () => undefined, { models, choose });
     },
-    () => undefined
-  );
+  });
+  const name = () => {
+    label.textContent = none() ? 'Add another model' : 'Use another model';
+  };
+  name();
+  control.append(label);
+  if (!privateView()) void readProfiles().then(name, () => undefined);
   const choose = (model: string) => {
     // The chat's own model from now on; the default for new chats stays.
     state.model = model;
@@ -38,10 +46,5 @@ export function anotherModelButton(conversationId: string, failedModels: readonl
     changed();
     void reported(api.send({ conversationId, text: '', model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   };
-  control.addEventListener('click', async () => {
-    const recovery = await find();
-    if (none(recovery)) return void openSettings('model', 'providers-and-api-keys');
-    void reported(openModelPicker(control, () => undefined, { ...recovery, choose }));
-  });
   return control;
 }

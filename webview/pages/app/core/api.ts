@@ -4,7 +4,7 @@
  * the Rust types themselves are in `generated/ipc.ts`.
  */
 import { tauriInvoke } from '../../../shared/tauri';
-import type { ChatAssignment, ChatGroups, GroupEdit } from './generated/ipc';
+import type { ChatAssignment, ChatGroups, FolderUse, FolderView, GroupEdit, PickedFolder } from './generated/ipc';
 import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
@@ -295,7 +295,7 @@ export const api = {
   deleteAgent: (id: string, keepTasks = false) => call<Agent[]>('chat_delete_agent', { id, keepTasks }),
 
   tasks: () => call<Task[]>('chat_list_tasks'),
-  saveTask: (task: Omit<Task, 'schedule' | 'needsYou'>) => call<Task[]>('chat_save_task', { task }),
+  saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 
@@ -314,11 +314,18 @@ export const api = {
   /** Removes an MCP server the user added, with its secrets and cached tools. */
   removeMcpServer: (serverId: string) => call<void>('remove_mcp_server', { serverId }),
 
-  pickDirectory: () => call<string | null>('pick_directory'),
+  /** The folder the person chooses in the system's dialog, at its real place. */
+  pickDirectory: () => call<PickedFolder | null>('pick_directory'),
   /** Approves a folder just chosen in the picker for Code chats; returns it as stored. */
   approveCodeFolder: (dir: string) => call<string>('chat_approve_code_folder', { dir }),
   /** Lets one chat read a folder just chosen in the picker; returns the chat's folders. */
   addChatFolder: (conversationId: string, dir: string) => call<string[]>('chat_add_chat_folder', { conversationId, dir }),
+  removeChatFolder: (conversationId: string, dir: string) => call<string[]>('chat_remove_chat_folder', { conversationId, dir }),
+  /** Lets every chat read a folder just chosen in the picker. This and the next two answer the settings as they are then. */
+  allowFolder: (dir: string) => call<AppSettings>('allow_folder', { dir }),
+  /** The person's answer about a folder that is off, shown to them as `path`. */
+  confirmFolder: (folderUse: FolderUse, path: string, allow: boolean) => call<AppSettings>('confirm_folder', { folderUse, path, allow }),
+  forgetFolder: (folderUse: FolderUse, path: string) => call<AppSettings>('forget_folder', { folderUse, path }),
   appSettings: () => call<AppSettings>('get_app_settings'),
   saveAppSettings: (settings: AppSettings) => call<void>('save_app_settings', { settings }),
 };
@@ -327,11 +334,14 @@ export interface AppSettings {
   /** Empty turns quick ask off. */
   search_shortcut: string;
   launch_at_startup: boolean;
+  /** The folders every chat can read now. Saving settings never changes it, nor the other two lists. */
   filesystem_allowed_roots: string[];
   filesystem_write_enabled: boolean;
   bash_enabled: boolean;
-  /** Folders approved for Code chats. Saving settings never changes it; `approveCodeFolder` does. */
+  /** The folders approved for Code chats that can be used now. */
   code_folders: string[];
+  /** Every folder the person allowed, also the ones that are off, with its real place. */
+  folders: FolderView[];
   /** Sending messages and paying ask in every approval mode, scheduled runs included. */
   always_ask_to_send: boolean;
   /** Every built-in tool with each request; off, the occasional ones load on demand (audit M4). */

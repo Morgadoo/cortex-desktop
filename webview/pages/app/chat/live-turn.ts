@@ -8,12 +8,15 @@ import type { Part } from '../core/api';
 import { api } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { button } from '../ui/ui';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { plural } from '../core/plural';
-import { awaitsApproval, toolLabel, wantsLabel, writingLabel } from './tool-labels';
+import { awaitsApproval, pendingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
+import { hidesStep, lastShown } from './simple-mode';
+import { showAdvanced } from '../core/prefs';
 import { planKey } from './plan-state';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
@@ -42,28 +45,30 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
   if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
-  if (live.pending) {
-    const writing = writingLabel(live.pending, live.written);
-    if (writing) return { kind: 'pending', text: writing.action, hint: '', pieces: [writing.action, '…'], counted: writing.counted };
-    // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
-    const label = toolLabel(live.pending);
-    const wants = wantsLabel(live.pending);
-    // In pieces, so the interface translates the action on its own ("Searched the web", then "…").
-    const pieces = wants === 'Waiting for your approval' ? [...(label.connector ? [label.connector, ' · '] : []), label.action, '…'] : [wants, '…'];
-    return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
+  // The model is writing a call, unless it is one the transcript leaves out.
+  const preparing = !!live.pending && hidesStep(live.pending, showAdvanced.get());
+  if (live.pending && !preparing) {
+    const { connector, action, counted } = pendingLabel(live.pending, live.written);
+    // In pieces, so the interface translates the action on its own ("Searching the web", then "…").
+    const pieces = [...(connector ? [connector, ' · '] : []), action, '…'];
+    return { kind: 'pending', text: pieces.join(''), hint: '', pieces, counted };
   }
   if (live.error) return null;
   // Only routing notes so far: the first words are still awaited, in their own disclosure.
   if (awaitingWords(live)) return null;
-  const last = live.parts[live.parts.length - 1];
-  // The first wait and an active step have their own title. Show the footer only between steps.
-  if (last!.kind === 'text' || last!.kind === 'reasoning' || (last!.kind === 'tool' && last!.output === null)) return null;
+  const at = lastShown(live.parts, showAdvanced.get());
+  const last = live.parts[at]!;
+  // The first wait and an active step have their own title. Show the footer only between steps, and
+  // while a step that is left out follows the words.
+  if (last.kind === 'text' && !preparing && at === live.parts.length - 1) return null;
+  if (last.kind === 'reasoning' || (last.kind === 'tool' && last.output === null)) return null;
   return { kind: 'busy', text: 'Working', hint: '' };
 }
 
 /** Nothing of the reply itself yet. A routing note says where it was sent, not that it began. */
 function awaitingWords(live: LiveTurn): boolean {
-  return live.parts.every((p) => p.kind === 'notice');
+  const at = lastShown(live.parts, showAdvanced.get());
+  return at < 0 || live.parts.slice(0, at + 1).every((p) => p.kind === 'notice');
 }
 
 /** How much of a call is written. */
@@ -108,11 +113,12 @@ export class LiveTurnView {
     let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
+    const newest = lastShown(parts, showAdvanced.get());
     const status = statusOf(live);
     const stepKey = (i: number) => {
       const p = parts[i]!;
       // The text of a thought after tool calls is patched inside its nested disclosure below.
-      if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
+      if (p.kind === 'reasoning' && running && i === newest) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
       const name = p.kind === 'tool' ? p.name : '';
@@ -155,7 +161,7 @@ export class LiveTurnView {
         const index = groups++;
         const last = segment.indices[segment.indices.length - 1]!;
         const part = parts[last]!;
-        const tail = running && last === parts.length - 1;
+        const tail = running && last === newest;
         if (segment.indices.length === 1 && part.kind === 'reasoning') {
           this.thinkingAt(n).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
           return;
@@ -289,20 +295,21 @@ function renderError(conversationId: string, live: LiveTurn): HTMLElement[] {
   }
   if (!live.error) return [];
   if (isPrivateRefusal(live.error)) return [privateCard(conversationId, live.error)];
-  const resume = h('button', { class: 'btn btn-secondary' }, icon('retry', 15), 'Continue');
+  // A run started outside the window is only read here.
+  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
+  // One main action: going on with the same model, unless it is the model that failed.
+  const resume = button({ variant: another ? 'secondary' : 'primary', icon: 'retry', label: 'Continue' });
   resume.addEventListener('click', () => {
     if (!state.model) return void toast('Choose a model first.', 'error');
     void reported(api.send({ conversationId, text: '', model: state.model, speed: state.speed, approval: approvalNow(conversationId), resume: true })).catch(shown);
   });
-  // A run started outside the window is only read here.
-  const another = offersAnotherModel(live.error) && !conversationId.startsWith('run:') ? anotherModelButton(conversationId, live.failedModels ?? []) : null;
-  return [failedCard(live.error, [copyErrorButton(live.error, conversationId), ...(another ? [another] : []), resume])];
+  return [failedCard(live.error, [...(another ? [another] : []), resume], copyErrorButton(live.error, conversationId))];
 }
 
 /** Copies what a bug report needs: the error, the model, the app version and the platform. */
 function copyErrorButton(error: string, conversationId: string): HTMLElement {
-  const button = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
-  button.addEventListener('click', async () => {
+  const copy = h('button', { class: 'btn btn-ghost btn-sm', title: 'Copy the error with the model, app version and platform, for a bug report' }, icon('copy', 14), 'Copy details');
+  copy.addEventListener('click', async () => {
     let version = '';
     try {
       version = await invoke<string>('plugin:app|version');
@@ -321,5 +328,5 @@ function copyErrorButton(error: string, conversationId: string): HTMLElement {
     await navigator.clipboard.writeText(details);
     toast('Error details copied.');
   });
-  return button;
+  return copy;
 }

@@ -121,7 +121,7 @@ pub(super) fn create_task(
     lock: &Ownership,
     made: &Path,
     worktrees: &Path,
-    code_folders: &[std::path::PathBuf],
+    code_folders: &[crate::tools::allowed_folder::AllowedFolder],
     (repo_id, title): (&str, &str),
     agent: Option<String>,
     (project_id, role_id): (Option<String>, Option<String>),

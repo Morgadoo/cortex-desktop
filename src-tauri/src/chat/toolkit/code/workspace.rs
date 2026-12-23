@@ -543,6 +543,19 @@ pub(crate) fn commit_at(
         .to_string())
 }
 
+/// Deletes `branch`, which Git keeps when only the files of its worktree could not be written. Not
+/// one that holds more than `base`: it is not the one just made.
+pub(super) fn take_back_branch(repo: &Path, branch: &str, base: &str) {
+    let at = |name: &str| {
+        let commit = format!("{name}^{{commit}}");
+        super::worktrees::run(repo, &["rev-parse", "--verify", "--quiet", &commit], &[]).ok()
+    };
+    let tip = at(&format!("refs/heads/{branch}"));
+    if tip.is_some() && tip == at(base) {
+        let _ = super::worktrees::run(repo, &["branch", "-D", branch], &[]);
+    }
+}
+
 /// A task's own copy of a repository (Vibe's worktrees): a git worktree in `parent`, on a new
 /// branch `cortex/<slug>` from `base`, so its changes stay apart from the main checkout and from
 /// every other task. `-2`, `-3`… are added while the folder or the branch exists. Returns the
@@ -586,6 +599,7 @@ pub(in crate::chat) fn create_worktree(
         .output()
         .map_err(ChatError::internal)?;
     if !out.status.success() {
+        take_back_branch(repo, &branch, base);
         return Err(ChatError::Invalid(format!(
             "The worktree could not be made: {}",
             super::git_said(repo, &["worktree"], &out.stderr, &str::to_string)

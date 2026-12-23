@@ -10,6 +10,8 @@ use std::fs::{File, FileType, Metadata, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use crate::tools::allowed_folder::{AllowedFolder, Refused};
+
 /// A folder, open.
 pub(crate) struct Folder {
     real: PathBuf,
@@ -60,6 +62,23 @@ impl Folder {
             real: real.to_path_buf(),
             held,
         })
+    }
+
+    /// Opens the folder a person allowed, when it is still there and still that one.
+    pub fn allowed(folder: &AllowedFolder) -> Result<Self, Refused> {
+        folder.check()?;
+        let open = Self::open(&folder.path).map_err(|e| match is_link(&e) {
+            true => Refused::Replaced,
+            false => Refused::Missing,
+        })?;
+        let meta = open.held.metadata().map_err(|_| Refused::Missing)?;
+        folder.is_it(&meta)?;
+        Ok(open)
+    }
+
+    /// Its path, to name it.
+    pub fn path(&self) -> &Path {
+        &self.real
     }
 
     /// The path of `relative`, to name it; never to open it.
@@ -213,6 +232,11 @@ impl Held {
     /// Of the file itself.
     pub fn metadata(&self) -> io::Result<Metadata> {
         std::fs::metadata(&self.at)
+    }
+
+    /// Where the system reaches it for as long as this is kept: for a command to start in.
+    pub fn at(&self) -> &Path {
+        &self.at
     }
 
     pub fn is_dir(&self) -> bool {

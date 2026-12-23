@@ -37,9 +37,9 @@ impl TurnSteps<'_> {
                 trace_nudge(&self.config_dir, chat);
                 text
             }
-            Verdict::Fine => "Continue.".into(),
+            Verdict::Fine => "Go on with the step you announced.".into(),
         };
-        self.continuation = Some(prompt);
+        self.note = Some(prompt);
         Reply::Announced
     }
 }
@@ -60,8 +60,9 @@ pub(super) fn guard_call(
     dir: &std::path::Path,
     chat: &Conversation,
     call: &ToolCall,
-    outcome: &mut tools::Outcome,
+    outcome: &tools::Outcome,
     changed: Option<bool>,
+    nudge: &mut Option<String>,
 ) -> Option<Signal> {
     let args = Value::Object(call.function.arguments.clone());
     match guard.record(
@@ -74,7 +75,7 @@ pub(super) fn guard_call(
         Verdict::Fine => None,
         Verdict::Nudge(text) => {
             trace_nudge(dir, chat);
-            outcome.text.push_str(&text);
+            *nudge = Some(text);
             None
         }
         Verdict::Stop(signal) => Some(signal),

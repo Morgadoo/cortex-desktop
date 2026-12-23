@@ -6,6 +6,7 @@
  *
  * No DOM here: the tests import it.
  */
+import type { Part } from '../core/api';
 import type { Segment } from './transcript';
 
 /** The surfaces that differ between the modes. */
@@ -46,6 +47,29 @@ export function visible<S extends Surface>(surface: S, advanced: boolean): reado
 export function moreOf<S extends Surface>(surface: S): EntryId<S>[] {
   const shown = new Set<string>(SIMPLE[surface]);
   return (ADVANCED[surface] as readonly EntryId<S>[]).filter((id) => !shown.has(id));
+}
+
+/**
+ * Steps with which Cortex only gets itself ready: finding its own tools, making room, reading back
+ * what it kept. They say nothing about what the person asked for, so only advanced options show them.
+ */
+const PREPARATION: ReadonlySet<string> = new Set(['find_tools', 'unload_tools', 'context_status', 'fold_context', 'read_tool_output', 'tool_results__read']);
+
+/** Whether a call to the tool `name` is left out of the transcript. */
+export function hidesStep(name: string, advanced: boolean): boolean {
+  return !advanced && PREPARATION.has(name);
+}
+
+/** The position of the newest part of a reply that is drawn, or -1. */
+export function lastShown(parts: readonly Part[], advanced: boolean): number {
+  let at = parts.length - 1;
+  while (at >= 0 && leavesOut(parts[at]!, advanced)) at -= 1;
+  return at;
+}
+
+/** Whether `part` is a step that the transcript leaves out. */
+export function leavesOut(part: Part, advanced: boolean): boolean {
+  return part.kind === 'tool' && hidesStep(part.name, advanced);
 }
 
 /**

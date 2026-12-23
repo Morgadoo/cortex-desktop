@@ -148,3 +148,72 @@ fn storing_a_folder_leaves_its_submodules_alone() {
     sh(&top, &["add", "-A"]);
     assert!(ran.exists());
 }
+
+#[test]
+fn a_task_refused_for_a_filter_leaves_no_branch() {
+    let Some(w) = World::new(false) else { return };
+    with_a_filter(&w);
+    let repo = w.add();
+    let error = create_task(
+        &w.config,
+        &w.worktrees,
+        &w.approved,
+        &repo.id,
+        "Better lines",
+    )
+    .unwrap_err();
+    assert!(String::from(error).contains(LEFT_OUT));
+    assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_merge_is_signed_when_the_settings_ask_for_it() {
+    let Some(w) = World::new(false) else { return };
+    let key = w.base.path().join("key");
+    let made = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status();
+    let Ok(true) = made.map(|s| s.success()) else {
+        return;
+    };
+    let ran = w.base.path().join("ran");
+    let other = w.script("sign", &format!("echo ran >> {}; exit 1", ran.display()));
+    for (name, value) in [
+        ("commit.gpgSign", "true"),
+        ("gpg.format", "ssh"),
+        ("user.signingKey", key.to_str().unwrap()),
+        // Named by the repository only, so not started.
+        ("gpg.ssh.program", other.to_str().unwrap()),
+    ] {
+        sh(&w.repo, &["config", name, value]);
+    }
+    let repo = w.add();
+    for (title, method) in [("one", MergeMethod::Merge), ("two", MergeMethod::Squash)] {
+        let task = w.task(&repo, title);
+        let file = format!("{title}.md");
+        std::fs::write(Path::new(&task.worktree).join(&file), "new\n").unwrap();
+        commit_at(&task.worktree, "work", "HEAD", &str::to_string).unwrap();
+        integration::merge_locally(&w.config, &task.id, method).unwrap();
+        let commit = out(&w.repo, &["cat-file", "commit", "HEAD"]);
+        assert!(commit.contains("gpgsig "), "{title}: {commit}");
+    }
+    assert!(!ran.exists());
+}
+
+/// A branch that holds more than the task's base is somebody's work.
+#[test]
+fn only_a_branch_with_nothing_of_its_own_is_taken_back() {
+    let Some(w) = World::new(false) else { return };
+    let main = out(&w.repo, &["branch", "--show-current"]);
+    sh(&w.repo, &["branch", "cortex/empty"]);
+    sh(&w.repo, &["switch", "-qc", "cortex/kept"]);
+    w.commit(&w.repo, "b.txt", "b\n", "work");
+    sh(&w.repo, &["switch", "-q", &main]);
+    for branch in ["cortex/empty", "cortex/kept", "cortex/absent"] {
+        workspace::take_back_branch(&w.repo, branch, &main);
+    }
+    let left = ["branch", "--list", "--format=%(refname:short)", "cortex/*"];
+    assert_eq!(out(&w.repo, &left), "cortex/kept");
+}

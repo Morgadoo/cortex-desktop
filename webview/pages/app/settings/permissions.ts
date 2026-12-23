@@ -1,9 +1,11 @@
 /** Settings cards on what the assistant may reach (files, the computer, secrets) and the tools it may run. */
+import { connectionName } from '../core/connection-names';
 import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { changed, state } from '../core/state';
+import { chooseFolder, folderList } from './allowed-folders';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
 import { hooksCard, scriptToolsCard } from './tools';
@@ -172,7 +174,7 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
               'div',
               { class: 'hook-row' },
               icon('shield', 16),
-              h('div', { class: 'grow' }, h('strong', {}, toolTitle(c, name)), h('small', { class: 'muted', style: 'display:block' }, c.display_name)),
+              h('div', { class: 'grow' }, h('strong', {}, toolTitle(c, name)), h('small', { class: 'muted', style: 'display:block' }, connectionName(c))),
               h(
                 'button',
                 {
@@ -203,7 +205,7 @@ async function alwaysAllowedCard(): Promise<HTMLElement> {
       const pick = h(
         'select',
         { class: 'input', 'aria-label': 'Tool' },
-        choices.map(({ c, t }, i) => h('option', { value: String(i) }, `${c.display_name}: ${t.title ?? t.name}`))
+        choices.map(({ c, t }, i) => h('option', { value: String(i) }, `${connectionName(c)}: ${t.title ?? t.name}`))
       ) as HTMLSelectElement;
       const error = h('p', { class: 'error-text' });
       const allow = async () => {
@@ -369,54 +371,31 @@ async function appSettings(ctx: CardContext) {
 
 async function filesCard(ctx: CardContext): Promise<HTMLElement> {
   const { settings, persist } = await appSettings(ctx);
-  const roots = h('div', { class: 'root-list' });
-  const renderRoots = () =>
-    clear(
-      roots,
-      settings.filesystem_allowed_roots.length
-        ? settings.filesystem_allowed_roots.map((root) =>
-            h(
-              'div',
-              { class: 'root-row' },
-              icon('folder', 16),
-              h('span', { class: 'root-path' }, root),
-              h(
-                'button',
-                {
-                  class: 'icon-btn small',
-                  title: 'Remove',
-                  on: {
-                    click: async () => {
-                      settings.filesystem_allowed_roots = settings.filesystem_allowed_roots.filter((r) => r !== root);
-                      renderRoots();
-                      await persist(settings);
-                    },
-                  },
-                },
-                icon('close', 14)
-              )
-            )
-          )
-        : h('p', { class: 'muted' }, 'The assistant cannot see your files until you share a folder.')
-    );
-  renderRoots();
-  const add = h('button', { class: 'btn btn-secondary' }, icon('plus', 16), 'Add folder');
-  add.addEventListener('click', async () => {
-    const dir = await api.pickDirectory();
-    if (dir && !settings.filesystem_allowed_roots.includes(dir)) {
-      settings.filesystem_allowed_roots.push(dir);
-      renderRoots();
-      await persist(settings);
-    }
-  });
+  const everyChat = h('div', { class: 'root-list' });
+  const codeFolders = h('div', { class: 'root-list' });
+  const code = h('div', {}, h('p', { class: 'muted' }, 'Folders for Code chats'), h('p', { class: 'muted small' }, 'A Code chat started in one of them can change its files and run commands there.'), codeFolders);
+  const render = () => {
+    clear(everyChat, folderList(settings, 'every-chat', 'The assistant cannot see your files until you share a folder.', change));
+    clear(codeFolders, folderList(settings, 'code', 'None yet. You choose one when you start a Code chat.', change));
+    // Code is one of the advanced options: without it, only what was allowed before is worth a list.
+    code.hidden = !showAdvanced.get() && !settings.folders.some((folder) => folder.use === 'code');
+  };
+  const change = (action: () => Promise<AppSettings | null>) =>
+    void action()
+      .then((next) => {
+        if (next) Object.assign(settings, next);
+        render();
+      })
+      .catch(shown);
+  render();
 
   return card(
     h('h3', {}, 'Files'),
     // The only place the list every chat shares is changed; a chat's own folders are its own.
     h('p', { class: 'muted' }, 'Folders every chat can read'),
     h('p', { class: 'muted small' }, 'To give one chat a folder, use + → Add a folder… in that chat.'),
-    roots,
-    h('div', { class: 'card-actions start' }, add),
+    everyChat,
+    h('div', { class: 'card-actions start' }, button({ icon: 'plus', label: 'Add folder', onClick: () => change(() => chooseFolder('every-chat')) })),
     row(
       'Allow editing files',
       'Lets the assistant create and change files in these folders. Each change still follows the composer’s approval mode.',
@@ -424,7 +403,8 @@ async function filesCard(ctx: CardContext): Promise<HTMLElement> {
         settings.filesystem_write_enabled = v;
         void persist(settings);
       })
-    )
+    ),
+    code
   );
 }
 

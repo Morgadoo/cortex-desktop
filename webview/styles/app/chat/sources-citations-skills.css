@@ -2,6 +2,9 @@
 
 .markdown a.cite { display: inline-flex; align-items: center; padding: 0 7px; margin: 0 1px; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: var(--lh-relaxed); vertical-align: 1px; }
 .markdown a.cite:hover { text-decoration: none; background: color-mix(in srgb, var(--accent) 24%, transparent); }
+/* A source keeps the marks that touch it on its line (ui/cite-wrap.ts); its own words may wrap. */
+.cite-keep { white-space: nowrap; }
+.cite-keep > .cite { white-space: normal; }
 .sources-row { display: flex; }
 .sources-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); font-weight: var(--fw-semibold); font-size: var(--fs-md); }
 .sources-chip:hover { background: var(--bg-hover); }
@@ -13,6 +16,7 @@
 .source-item > span:last-child { display: flex; flex-direction: column; min-width: 0; }
 .source-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
 .slash-menu { width: 460px; max-height: 50vh; overflow-y: auto; }
+.slash-menu strong { font-weight: var(--fw-medium); }
 .skill-list, .memory-list { display: flex; flex-direction: column; }
 .skill-row { display: flex; align-items: center; gap: 12px; padding: 14px 6px; border-bottom: 1px solid var(--border); cursor: pointer; border-radius: var(--radius-sm); }
 .skill-row:hover { background: var(--bg-hover); }

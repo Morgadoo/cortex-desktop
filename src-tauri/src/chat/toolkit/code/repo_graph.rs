@@ -3,7 +3,7 @@ use crate::chat::error::ChatError;
 use regex::Regex;
 use serde::Serialize;
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     process::Stdio,
     time::{Duration, Instant},
 };
@@ -200,7 +200,7 @@ fn extract(root: &Path, files: Vec<String>, mut truncated: bool, end: Instant) -
 
 pub(in crate::chat) async fn repo_graph(
     config: &Path,
-    folders: &[PathBuf],
+    folders: &[crate::tools::allowed_folder::AllowedFolder],
     id: &str,
 ) -> Result<RepoGraph, ChatError> {
     let end = Instant::now() + LIMIT;

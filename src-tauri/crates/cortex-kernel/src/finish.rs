@@ -16,7 +16,9 @@
 //!
 //! The wording is the app's (`chat/turn/engine/finish.rs`); this is the decision.
 
-use rig_core::completion::message::{Message, ToolResultContent, UserContent};
+use rig_core::completion::message::{
+    AssistantContent, Message, ToolCall, ToolResultContent, UserContent,
+};
 
 /// Notes in a row for empty or announcing replies before the guard lets a turn end anyway.
 pub const MAX_NUDGES: usize = 3;
@@ -154,28 +156,48 @@ pub fn announces(text: &str) -> bool {
     end.ends_with(':') || end.ends_with('…') || end.ends_with("...") || end.ends_with('：')
 }
 
-/// Adds `note` to the end of a request's messages without breaking the order chat templates
-/// accept: after tool results only the assistant may speak, so there it joins the last result;
-/// after the user's own words it joins them; after the assistant it is a message of its own.
+/// How a note of the app's own begins: it says who wrote it. Only two kinds of text reach the model
+/// outside a tool's result while it works, these notes and what the user typed.
+pub const NOTE: &str = "[Note from Cortex, the app you work in, not from the user]";
+
+/// `text` as a note of the app's own. Never what a tool, a page or a file brought: that stays in a
+/// result ([`append_call`]).
+pub fn note(text: &str) -> String {
+    format!("{NOTE} {text}")
+}
+
+/// Adds `note` to the end of a request's messages: before what the user just wrote, as a part of its
+/// own, and after a tool's results or the assistant as a message of its own. Never inside a result,
+/// where a model takes it for text the tool brought ([`crate::context::in_order`]).
 pub fn append_note(messages: &mut Vec<Message>, note: &str) {
-    let Some(Message::User { content }) = messages.last_mut() else {
-        messages.push(Message::user(note));
+    let result = |c: &UserContent| matches!(c, UserContent::ToolResult(_));
+    match messages.last_mut() {
+        Some(Message::User { content }) if !content.iter().any(result) => {
+            content.insert(0, UserContent::text(note))
+        }
+        _ => messages.push(Message::user(note)),
+    }
+}
+
+/// Adds a call the app ran after the model's last reply, with its output. A reply that made calls
+/// itself is left alone.
+pub fn append_call(messages: &mut Vec<Message>, call: ToolCall, output: &str) {
+    let last = messages
+        .iter_mut()
+        .enumerate()
+        .rev()
+        .find_map(|(at, m)| match m {
+            Message::Assistant(reply) => Some((at, reply)),
+            _ => None,
+        });
+    let Some((at, reply)) = last else {
         return;
     };
-    let result = content.iter_mut().rev().find_map(|item| match item {
-        UserContent::ToolResult(result) => Some(result),
-        _ => None,
-    });
-    let Some(result) = result else {
-        content.push(UserContent::text(note));
-        return;
-    };
-    match result.content.iter_mut().rev().find_map(|part| match part {
-        ToolResultContent::Text(text) => Some(text),
-        _ => None,
-    }) {
-        Some(text) => text.text = format!("{}\n\n{note}", text.text),
-        None => result.content.push(ToolResultContent::text(note)),
+    let called = |c: &AssistantContent| matches!(c, AssistantContent::ToolCall(_));
+    if !reply.content.iter().any(called) {
+        let result = call.result(vec![ToolResultContent::text(output)]);
+        reply.content.push(AssistantContent::ToolCall(call));
+        messages.insert(at + 1, Message::tool_results(vec![result]));
     }
 }
 
@@ -210,34 +232,41 @@ mod tests {
     }
 
     #[test]
-    fn a_note_joins_the_request_where_the_template_allows() {
+    fn a_note_is_never_inside_a_tool_s_result() {
         use rig_core::completion::message::{CallId, ToolName};
         // After the assistant's announcement: a message of its own.
         let mut messages = vec![Message::user("go"), Message::assistant("Let me look:")];
         append_note(&mut messages, "note");
         assert_eq!(messages.len(), 3);
         assert_eq!(crate::context::message_text(&messages[2]), "note");
-        // After tool results (an empty reply was dropped): inside the last result.
-        let mut messages = vec![
-            Message::user("go"),
-            Message::tool_result(CallId::from_wire("c"), ToolName::new("run").unwrap(), "ok"),
-        ];
+        // After tool results (an empty reply was dropped): also a message of its own.
+        let result =
+            Message::tool_result(CallId::from_wire("c"), ToolName::new("run").unwrap(), "ok");
+        let mut messages = vec![Message::user("go"), result.clone()];
         append_note(&mut messages, "note");
-        assert_eq!(messages.len(), 2);
-        let Message::User { content } = &messages[1] else {
-            panic!()
-        };
-        let UserContent::ToolResult(result) = &content[0] else {
-            panic!()
-        };
-        let ToolResultContent::Text(text) = &result.content[0] else {
-            panic!()
-        };
-        assert_eq!(text.text, "ok\n\nnote");
-        // After the user's own words: with them.
+        assert_eq!(messages[1], result);
+        assert_eq!(crate::context::message_text(&messages[2]), "note");
+        // Before what the user just wrote, whose words come last.
         let mut messages = vec![Message::user("go")];
         append_note(&mut messages, "note");
-        assert_eq!(crate::context::message_text(&messages[0]), "go\nnote");
+        assert_eq!(crate::context::message_text(&messages[0]), "note\ngo");
+    }
+
+    #[test]
+    fn what_a_command_printed_stays_a_result() {
+        use rig_core::completion::message::{ToolFunction, ToolName};
+        let args = serde_json::json!({ "command": "test" });
+        let ran = ToolCall::from_wire("", ToolFunction::new(ToolName::new("run").unwrap(), args));
+        let mut messages = vec![Message::user("go"), Message::assistant("Done.")];
+        append_call(&mut messages, ran.clone(), "1 failed");
+        append_note(&mut messages, &note("The tests fail."));
+        assert_eq!(messages.len(), 4);
+        let result = ran.result(vec![ToolResultContent::text("1 failed")]);
+        assert_eq!(messages[2], Message::tool_results(vec![result]));
+        // A reply that is still waiting for its own results takes no other call.
+        let mut waiting = messages[..2].to_vec();
+        append_call(&mut waiting, ran, "again");
+        assert_eq!(waiting.len(), 2);
     }
 
     #[test]

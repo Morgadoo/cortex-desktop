@@ -113,7 +113,7 @@ export function projectPicker(scope: Scope, pick: (value: Scope) => void) {
   return h(
     'div',
     { class: 'chat-scope' },
-    h('button', { class: 'btn btn-secondary', on: { click: () => chooseProject('Projects', pick, true, scope) } }, h('span', { class: scope ? 'conv-title' : '' }, projectName(scope))),
+    h('button', { class: 'chat-scope-pick', title: 'Show the chats of one project', on: { click: () => chooseProject('Projects', pick, true, scope) } }, h('span', { class: scope ? 'conv-title' : '' }, projectName(scope))),
     scope !== undefined ? h('button', { class: 'link-btn', on: { click: () => pick(undefined) } }, 'Clear') : null
   );
 }

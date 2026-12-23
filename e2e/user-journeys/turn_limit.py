@@ -54,14 +54,17 @@ def first(ui, shot):
     limits(ui.d, 100, 20)
     ui.new_task(TITLE)
     ui.open_task(TITLE)
+    # Creating the task started it: its description was answered before the message that stops.
+    start = until(lambda: ui.task(TITLE).get("lastRun"), "the answer to the task's description", 35)
+    assert start["runId"] and not start.get("limit"), "the description did not end as an ordinary run"
     original = identity(ui.task(TITLE))
     ui.send("[mock:cost] Review the checklist before making any changes.")
-    until(lambda: ui.task(TITLE).get("lastRun"), "the first task result", 35)
+    until(lambda: ui.task(TITLE)["lastRun"]["runId"] != start["runId"], "the stopped task result", 35)
     last = stopped(ui, original)
     shot("before")
     # Change both settings before relaunch. Only the next turn should pick them up.
     limits(ui.d, 0, 30)
-    RECORD.write_text(json.dumps({"original": original, "runId": last.get("runId"),
+    RECORD.write_text(json.dumps({"original": original, "startId": start["runId"], "runId": last.get("runId"),
                                   "conversationId": last.get("conversationId")}))
 
 
@@ -82,10 +85,16 @@ def overviews(ui, shot):
     rows = ui.js("""return [...document.querySelectorAll('.activity-page .activity-row')].map(r => [
         r.closest('.activity-group').querySelector('.activity-heading span').textContent,
         r.querySelector('.activity-title strong').textContent, r.innerText]);""")
-    # This profile has only one task and one attempt. A duplicate may use the prompt as its title.
-    assert len(rows) == 1, f"expected one Activity row; groups: {[r[0] for r in rows]}"
-    group, title, activity = rows[0]
-    assert (group, title) == ("Needs you", TITLE) and "Completed" not in activity
+    # This profile has one task with two attempts: the stop, and its description, which ended. The task
+    # is one row and the earlier attempt is inside it. A duplicate may use the prompt as its title.
+    assert [r[:2] for r in rows] == [["Needs you", TITLE]], f"rows: {[r[:2] for r in rows]}"
+    activity = rows[0][2]
+    assert "Completed" not in activity and "1 earlier reply" in activity, activity
+    ui.js("document.querySelector('.activity-page .activity-earlier summary').click()")
+    earlier = until(lambda: ui.js("return [...document.querySelectorAll('.activity-page .activity-earlier-row')].filter(r => r.offsetHeight).map(r => r.innerText)"),
+                    "the earlier attempt", 5)
+    assert len(earlier) == 1 and "Completed" in earlier[0], earlier
+    shot("activity-earlier")
     assert columns.get("needsYou") == [TITLE] and sum(c.count(TITLE) for c in columns.values()) == 1
     for surface, text in (("Today", today), ("board", board), ("Activity", activity)):
         assert "cost" in text.lower(), f"{surface} did not explain the cost stop"
@@ -102,7 +111,7 @@ def attempts(chat):
 
 def reopened(ui, shot):
     record = json.loads(RECORD.read_text())
-    original, first_id = record["original"], record["runId"]
+    original, start_id, first_id = record["original"], record["startId"], record["runId"]
     chat = original["chat"]
     overviews(ui, shot)
     ui.open_code_home()
@@ -112,7 +121,8 @@ def reopened(ui, shot):
     shot("reopened")
     assert first_id and last["runId"] == first_id, "the stopped attempt changed on restart"
     assert record["conversationId"] == last["conversationId"] == chat, "wrong saved conversation"
-    assert attempts(chat) == [(first_id, "stopped")], "expected only the original stopped app run"
+    before = [(start_id, "done"), (first_id, "stopped")]
+    assert sorted(attempts(chat)) == sorted(before), "expected only the description's run and the stopped one"
 
     click_text(ui.d, "Continue", ".error-card")
     until(lambda: COST_REPLY in text_of(ui.d, ".turn-assistant .markdown") and
@@ -128,8 +138,8 @@ def reopened(ui, shot):
     until(lambda: COST_FOLLOW_UP in text_of(ui.d, ".follow-ups"), "a separate follow-up suggestion", 10)
     assert text_of(ui.d, "body").count(COST_REPLY) == 1, "expected one visible answer"
     assert last["conversationId"] == chat and last["runId"] and last["runId"] != first_id
-    expected = [(first_id, "stopped"), (last["runId"], "done")]
-    until(lambda: sorted(attempts(chat)) == sorted(expected), "one stopped and one new completed app run", 10)
+    expected = [*before, (last["runId"], "done")]
+    until(lambda: sorted(attempts(chat)) == sorted(expected), "one new completed app run beside the earlier two", 10)
     shot("continued")
 
 
