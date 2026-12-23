@@ -220,6 +220,7 @@ fn scheduled_tool(out: &mut Vec<ChatTool>) {
                 "day_of_month": { "type": "integer", "minimum": 1, "maximum": 31 },
                 "date": { "type": "string", "description": "Once: YYYY-MM-DD." },
                 "agent": { "type": "string", "description": "Name of an agent to run it as, if the user named one." },
+                "connections": { "type": "array", "items": { "type": "string", "enum": ["email", "calendar", "files", "web"] }, "description": "Only what a run cannot do anything at all without: it will not start while one is not connected. Leave out for a service the work merely mentions, or must not use." },
                 "in_this_chat": { "type": "boolean", "description": "Run in this conversation, with its context, instead of a new one: for follow-ups on what is being discussed here (\"check this again tomorrow\")." }
             },
             "required": ["title", "prompt", "frequency", "time"]

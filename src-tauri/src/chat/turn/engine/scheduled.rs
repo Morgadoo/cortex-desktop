@@ -194,16 +194,17 @@ pub(in crate::chat) async fn run_task(
     let _ = tauri::Emitter::emit(&app, crate::chat::scheduled_runs::CHANGED, ());
 }
 
-/// A tool permission alone does not mean every task needs that connection.
+/// Only what was chosen as a need of the routine stops it. Neither a word in its text nor a tool
+/// its agent may use says that a run cannot do without that connection.
 fn missing_connection(
-    prompt: &str,
+    needs: &[agents::Connection],
     machine: bool,
     ready: impl Fn(agents::Connection) -> bool,
 ) -> Option<tasks::RunProblem> {
     use agents::Connection;
-    agents::detect(prompt, &[])
-        .sure
-        .into_iter()
+    needs
+        .iter()
+        .copied()
         .filter(|c| !(matches!(c, Connection::Web) || machine && *c == Connection::Files))
         .find(|c| !ready(*c))
         .map(|connection| tasks::RunProblem::MissingConnection { connection })
@@ -315,8 +316,9 @@ async fn run_registered(
     let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
     let prompt = tasks::run_prompt(&task);
     let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
-    if let Some(problem) = missing_connection(&prompt, machine, |c| connected(&app, &config_dir, c))
-    {
+    if let Some(problem) = missing_connection(&task.connections, machine, |c| {
+        connected(&app, &config_dir, c)
+    }) {
         not_connected(&app, &config_dir, &task, problem, &logged);
         return;
     }
@@ -868,15 +870,29 @@ mod tests {
 
     #[test]
     fn routine_requires_its_connection_before_a_turn() {
+        use agents::Connection::{Email, Files, Web};
         assert_eq!(
-            missing_connection("Resume os meus emails", false, |_| false),
-            Some(tasks::RunProblem::MissingConnection {
-                connection: agents::Connection::Email
-            })
+            missing_connection(&[Email], false, |_| false),
+            Some(tasks::RunProblem::MissingConnection { connection: Email })
         );
-        assert_eq!(missing_connection("Read my inbox", false, |_| true), None);
-        assert_eq!(missing_connection("Read my files", true, |_| false), None);
-        assert_eq!(missing_connection("List my tasks", false, |_| false), None);
+        assert_eq!(missing_connection(&[Email], false, |_| true), None);
+        // The web needs no setting up, and an agent with its own computer has its own files.
+        assert_eq!(missing_connection(&[Web], false, |_| false), None);
+        assert_eq!(missing_connection(&[Files], true, |_| false), None);
+    }
+
+    #[test]
+    fn a_word_in_a_routine_never_stops_it() {
+        // A routine saved before needs were chosen, or one that only names a service.
+        let task: tasks::Task = serde_json::from_value(serde_json::json!({
+            "id": "t1", "title": "Day", "prompt": "Summarise the day. Do not send emails.",
+            "frequency": { "kind": "daily", "time": "08:00" }, "createdAt": "2026-12-17T08:00:00Z"
+        }))
+        .unwrap();
+        assert_eq!(
+            missing_connection(&task.connections, false, |_| false),
+            None
+        );
     }
 
     #[test]

@@ -5504,5 +5504,6 @@
  "Searched with a server on this computer.": "Buscó con un servidor en este ordenador.",
  "For specialists": "Para especialistas",
  "The usual choices suit almost everyone.": "Las opciones habituales sirven para casi todo el mundo.",
- "A server on this computer searched for “{0}”.": "Un servidor en este ordenador buscó «{0}»."
+ "A server on this computer searched for “{0}”.": "Un servidor en este ordenador buscó «{0}».",
+ "A run does not start while this is not connected.": "Una ejecución no empieza mientras esto no esté conectado."
 }

@@ -74,12 +74,14 @@ export interface WizardPreset {
 }
 
 /** The task that runs `prompt` as `agent` on `when`, as the wizard and the full form save it. */
-export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: string, now: string): Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'> {
+export function scheduleTask(agent: Agent, when: Frequency, prompt: string, id: string, now: string, connections: Connection[] = []): Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'> {
   return {
     id,
     title: agent.name,
     prompt,
     frequency: when,
+    // Only what the person chose: a run does not start while one of these is not connected.
+    ...(connections.length ? { connections } : {}),
     agentId: agent.id,
     model: null,
     enabled: true,
@@ -101,6 +103,8 @@ export class AgentWizard {
   needs: AgentNeeds['needs'] = [];
   /** The connections the agent will be given. */
   ticked = new Set<Connection>();
+  /** Those the person ticked or connected, as opposed to a guess from the description's words. */
+  private chosen = new Set<Connection>();
   ready: Record<Connection, boolean> = { email: false, calendar: false, web: true, files: false };
   /** What the text implied, offered first on step 3. */
   suggested: When = null;
@@ -136,6 +140,7 @@ export class AgentWizard {
       this.needs = [];
       this.suggested = null;
       this.ticked.clear();
+      this.chosen.clear();
       this.when = null;
     }
     this.text = text;
@@ -161,6 +166,7 @@ export class AgentWizard {
       if (revision !== this.revision) return;
       this.needs = found.needs;
       this.ticked = new Set(found.needs.filter((n) => n.sure).map((n) => n.connection));
+      this.chosen.clear();
       this.suggested = found.schedule ?? null;
       this.when = this.suggested;
       if (!this.template && text !== this.draftText) {
@@ -187,8 +193,11 @@ export class AgentWizard {
   }
 
   toggle(connection: Connection) {
-    if (this.ticked.has(connection)) this.ticked.delete(connection);
-    else this.ticked.add(connection);
+    if (this.ticked.delete(connection)) this.chosen.delete(connection);
+    else {
+      this.ticked.add(connection);
+      this.chosen.add(connection);
+    }
   }
 
   /** Whether a connection is offered on step 2: needed, suggested or ticked by hand. */
@@ -210,7 +219,10 @@ export class AgentWizard {
     const at = this.step;
     await this.deps.connect(connection);
     this.ready = await this.deps.ready();
-    if (this.ready[connection]) this.ticked.add(connection);
+    if (this.ready[connection]) {
+      this.ticked.add(connection);
+      this.chosen.add(connection);
+    }
     this.step = at;
   }
 
@@ -265,7 +277,17 @@ export class AgentWizard {
     if (this.step !== 3 || this.saved) throw new Error('The agent is saved on the last step.');
     const agent = await this.agent();
     await this.deps.saveAgent(agent);
-    if (this.when) await this.deps.saveTask(scheduleTask(agent, this.when, this.taskPrompt.trim() || this.text.trim(), this.deps.newId(), this.deps.now()));
+    if (this.when)
+      await this.deps.saveTask(
+        scheduleTask(
+          agent,
+          this.when,
+          this.taskPrompt.trim() || this.text.trim(),
+          this.deps.newId(),
+          this.deps.now(),
+          CONNECTIONS.filter((c) => this.chosen.has(c) && this.available(c))
+        )
+      );
     this.saved = true;
     if (this.machine && this.podmanReady) this.deps.createMachine?.(agent.id);
     return agent;

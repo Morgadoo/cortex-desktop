@@ -5504,5 +5504,6 @@
  "Searched with a server on this computer.": "بحث باستخدام خادم على هذا الحاسوب.",
  "For specialists": "للمتخصصين",
  "The usual choices suit almost everyone.": "الخيارات المعتادة تناسب الجميع تقريبًا.",
- "A server on this computer searched for “{0}”.": "بحث خادم على هذا الحاسوب عن «{0}»."
+ "A server on this computer searched for “{0}”.": "بحث خادم على هذا الحاسوب عن «{0}».",
+ "A run does not start while this is not connected.": "لا يبدأ التشغيل ما دام هذا غير متصل."
 }
