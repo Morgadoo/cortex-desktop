@@ -300,8 +300,8 @@ impl Runner<'_> {
         }
     }
 
-    /// What the assistant is told of the command `id`, once it had a moment for its first lines (a
-    /// server's address, an early error).
+    /// What the assistant is told of the command `id`, once it ended or had a moment for its first
+    /// lines (a server's address, an early error).
     async fn started(
         &self,
         id: &str,
@@ -310,7 +310,8 @@ impl Runner<'_> {
         note: Option<&str>,
     ) -> tools::Outcome {
         self.read_from_shell();
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        let moment = std::time::Duration::from_millis(1500);
+        self.terminals().settled(id, moment).await;
         let view = self.terminals().get(id);
         let place = match (sandboxed, in_task) {
             (true, true) => {
