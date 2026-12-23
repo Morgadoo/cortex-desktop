@@ -111,7 +111,13 @@ enum Notice {
     NotIsolated,
     ComputerPrograms,
     CargoTarget,
+    GitOutside,
 }
+
+/// The app's own Git over the folder is isolated by bubblewrap only (`chat::code`'s `folder_git`).
+const GIT_OUTSIDE: &str = "The commands of this folder run in a container, but the app's own Git \
+     (restore points, changes, commits) runs directly on this computer, because bubblewrap does \
+     not work here.";
 
 #[derive(Debug, Default)]
 pub(crate) struct Told(Mutex<HashSet<(PathBuf, Notice)>>);
@@ -368,6 +374,9 @@ pub(crate) async fn prepare(
             Ok((command, container, chosen)) => {
                 for (notice, text) in image_notices(&chosen) {
                     told.once(tree, notice, text, &mut notices);
+                }
+                if backends.bwrap.is_none() {
+                    told.once(tree, Notice::GitOutside, GIT_OUTSIDE.into(), &mut notices);
                 }
                 return Ok(Prepared {
                     linked: None,
