@@ -243,6 +243,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_refresh_openapi_server,
         crate::chat::commands::chat_refresh_project_notebook,
         crate::chat::commands::chat_remember_files,
+        crate::chat::commands::chat_remove_chat_folder,
         crate::chat::commands::chat_remove_feed,
         crate::chat::commands::chat_remove_task,
         crate::chat::commands::chat_replace_decision,

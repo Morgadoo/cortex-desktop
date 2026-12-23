@@ -192,6 +192,18 @@ pub(crate) fn add_to_chat(
     Ok(conversation.folders)
 }
 
+/// Takes a folder off a chat's own folders: it can no longer be read there.
+pub(crate) fn remove_from_chat(
+    config_dir: &Path,
+    conversation_id: &str,
+    dir: &str,
+) -> Result<Vec<String>, ChatError> {
+    let mut conversation = crate::chat::store::load_conversation(config_dir, conversation_id)?;
+    conversation.folders.retain(|kept| kept != dir);
+    crate::chat::store::save_conversation(config_dir, &conversation)?;
+    Ok(conversation.folders)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,5 +258,12 @@ mod tests {
         let load = |id| crate::chat::store::load_conversation(config.path(), id).unwrap();
         assert_eq!(load("a").folders, folders);
         assert!(load("b").folders.is_empty());
+        // Taken off again, it is no longer readable there.
+        let other = remove_from_chat(config.path(), "a", "not one of them").unwrap();
+        assert_eq!(other, folders);
+        assert!(remove_from_chat(config.path(), "a", &folders[0])
+            .unwrap()
+            .is_empty());
+        assert!(load("a").folders.is_empty());
     }
 }

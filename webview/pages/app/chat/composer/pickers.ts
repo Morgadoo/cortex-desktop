@@ -36,6 +36,7 @@ export async function grantFolder() {
   if (!dir) return;
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);
+  await composer.loadGrants();
   toast(`This chat can now read ${dir}.`);
 }
 

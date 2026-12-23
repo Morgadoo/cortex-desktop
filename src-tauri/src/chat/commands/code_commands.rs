@@ -568,6 +568,17 @@ pub fn chat_add_chat_folder(
     .map_err(String::from)
 }
 
+/// Takes a folder added to a chat off it again.
+#[tauri::command]
+pub fn chat_remove_chat_folder(
+    app: AppHandle,
+    conversation_id: String,
+    dir: String,
+) -> Result<Vec<String>, String> {
+    crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
+        .map_err(String::from)
+}
+
 /// Saves bytes the page made (a code block, a diagram) to a file the user picks.
 #[tauri::command]
 pub async fn chat_save_file(app: AppHandle, name: String, data: String) -> Result<bool, String> {
