@@ -198,7 +198,7 @@ mod tests {
         let commands = save.lines().find(|l| l.starts_with("commands.")).unwrap();
         assert_eq!(
             commands,
-            "commands.allow = [\"chat_app_window_save\", \"chat_app_window_download\"]"
+            "commands.allow = [\"chat_app_window_save\", \"chat_app_window_saved\", \"chat_app_window_download\"]"
         );
     }
 }

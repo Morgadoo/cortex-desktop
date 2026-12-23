@@ -78,6 +78,12 @@
     if (wait > 0) setTimeout(send, wait)
     else queueMicrotask(send)
   }
+  // The app's own window is closing and asks for what has not left: it arrives before the answer.
+  addEventListener('message', function (event) {
+    if (event.source !== parent || !event.data || event.data.method !== 'cortex/flush') return
+    send()
+    parent.postMessage({ jsonrpc: '2.0', method: 'cortex/flushed' }, '*')
+  })
   addEventListener('pagehide', send)
   addEventListener('visibilitychange', send)
   Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, value: make(saved.values, changed) })

@@ -16,3 +16,8 @@
 
 - [x] 4.1 Journey: save, restart, another app, clear
 - [x] 4.2 The checks in CONTRIBUTING.md under "Before you push"
+
+## 5. Closing the app's own window
+
+- [x] 5.1 Hold the close until the saves are written, within a limit; reopen, other copies and quit; unit tests
+- [x] 5.2 Journey: the close button keeps the last click
