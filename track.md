@@ -2,6 +2,7 @@
 
 ## Agora — 22/12/2026
 
+- **Correção `activity-log-says-its-gaps`** `[~]`: o registo de atividade diz quando não está a registar (sem porta-chaves, disco cheio, registo danificado) e o que fazer; quando volta a registar, uma entrada diz entre que horas faltou atividade e quantas ações, se se souber. Uma parte ilegível é indicada pelos dias, uma limpeza de entradas antigas que falhe já não custa a entrada nova, e um registo danificado pode ser limpo. O que não é enviado por falta de registo diz porquê. Percurso `activity-gaps`. Falta fundir; o ditado não foi experimentado na app com um microfone.
 - **Correção `steady-fast-tests`** `[~]`: quando o assistente inicia um comando em segundo plano que acaba logo, a resposta segue logo; antes esperava sempre um segundo e meio. Os testes não precisam de rede: o programa de testes para e diz para onde ia se um deles tentar sair deste computador. Um teste que falhava às vezes com o computador muito ocupado deixou de depender dessa ordem. Os testes que correm ferramentas guardam o motor já preparado em vez de o prepararem de cada vez.
 - **Erros com detalhes** (`feat/errors-with-details`) `[~]`: quando uma ação em Code falha, o Cortex diz por palavras suas o que não aconteceu e o que fazer; o que o Git ou o `gh` disseram fica em «Detalhes», com botão para copiar, e a mensagem já não desaparece sozinha. Falta a integração no master.
 

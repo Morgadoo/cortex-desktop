@@ -91,14 +91,59 @@ impl Operation {
         }
         let saved = audit::receipt(dir, entry);
         decision?;
-        if saved.is_err() || outcome == Outcome::Denied {
+        if let Err(e) = saved {
+            log::warn!("could not add a required entry to the activity log: {e}");
+            return Err(ChatError::Invalid(refusal(dir, audit::why(dir, &e))));
+        }
+        if outcome == Outcome::Denied {
             let ui_text = crate::chat::ui_language::shown_text(dir);
-            return Err(ChatError::Invalid(if saved.is_err() {
-                ui_text("The activity log is unavailable. Nothing was sent.")
-            } else {
-                ui_text("The service address is invalid. Nothing was sent.")
-            }));
+            #[rustfmt::skip]
+            let said = ui_text("The service address is invalid. Nothing was sent.");
+            return Err(ChatError::Invalid(said));
         }
         Ok(())
+    }
+}
+
+/// Why something is not sent when its entry cannot be written, and what to do. The window knows
+/// these sentences (`core/record.ts`) and shows them as they are.
+fn refusal(dir: &Path, why: audit::Reason) -> String {
+    use audit::Reason;
+    let ui_text = crate::chat::ui_language::shown_text(dir);
+    // One line each: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+    #[rustfmt::skip]
+    let text = match why {
+        Reason::NoKey => ui_text("Cortex keeps an activity log of each time it sends sound, pictures or documents to a service, and cannot write to it now: this computer gives it no keychain. Nothing was sent. Set up or unlock a keychain (password manager) and restart Cortex, or use a model on this computer."),
+        Reason::DiskFull => ui_text("Cortex keeps an activity log of each time it sends sound, pictures or documents to a service, and cannot write to it now: the disk is full. Nothing was sent. Free some space and try again, or use a model on this computer."),
+        Reason::Damaged => ui_text("Cortex keeps an activity log of each time it sends sound, pictures or documents to a service, and cannot write to it now: it is damaged. Nothing was sent. Clear the activity log and try again, or use a model on this computer."),
+        Reason::CannotWrite => ui_text("Cortex keeps an activity log of each time it sends sound, pictures or documents to a service, and cannot write to it now: it cannot be saved. Nothing was sent. Check that the disk is not full or read-only and try again, or use a model on this computer."),
+    };
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Operation;
+
+    #[test]
+    fn a_refusal_for_want_of_a_record_says_why_and_leaves_this_computer_alone() {
+        const NAME: &str = "a_refusal_for_want_of_a_record_says_why_and_leaves_this_computer_alone";
+        if !crate::chat::audit::isolated(NAME) {
+            return;
+        }
+        let profile = tempfile::tempdir().unwrap();
+        let root = profile.path();
+        crate::chat::at_rest::unlock(root.to_path_buf(), None);
+        let said = Operation::Transcribe
+            .check(root, "https://speech.example.com")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            said.contains("keeps an activity log") && said.contains("keychain"),
+            "{said}"
+        );
+        Operation::Transcribe
+            .check(root, "http://localhost:9000")
+            .unwrap();
     }
 }

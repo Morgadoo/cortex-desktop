@@ -1,6 +1,7 @@
 /** Audio: speech-to-text for voice input and text-to-speech for reading answers aloud. */
 import { invoke } from '../core/call';
 import { interfaceLanguage } from '../core/i18n';
+import { recordRefusal } from '../core/record';
 
 export interface SttSettings {
   loadAtStart?: boolean;
@@ -131,7 +132,7 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     if (!fallbackNoticeShown) {
       fallbackNoticeShown = true;
       const { toast } = await import('../ui/overlay');
-      toast(`The voice service failed (${shortError(e)}); using the system voice. Settings → Voice changes it.`, 'error');
+      toast(recordRefusal(e) ?? `The voice service failed (${shortError(e)}); using the system voice. Settings → Voice changes it.`, 'error');
     }
     out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '' };
   }

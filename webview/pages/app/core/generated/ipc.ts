@@ -2,7 +2,7 @@
 
 export type Access = "view" | "comment" | "edit" | "manage";
 
-export type ActivityKind = "message" | "routine" | "request" | "service";
+export type ActivityKind = "message" | "routine" | "request" | "service" | "gap";
 
 export type ActivityLine = { at: string, kind: ActivityKind, 
 /**
@@ -21,6 +21,10 @@ about: string | null, to: Array<ActivityRecipient>, files: Array<string>,
  * Sent before file names were recorded.
  */
 filesUnrecorded: boolean, images: number, searches: Array<ActivitySearch>, 
+/**
+ * For a gap: the first and the last action not recorded, and how many, when known.
+ */
+since: string | null, until: string | null, missed: number | null, 
 /**
  * Sites a page was asked from.
  */

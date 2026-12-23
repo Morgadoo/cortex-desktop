@@ -31,6 +31,7 @@
 - Archiving a code task or cleaning it up no longer loses commits made on a detached HEAD: they get a branch first, and the question names it. If the branch cannot be made, nothing is deleted. A task folder you deleted yourself leaves its commits the same way.
 - The question before archiving names the branch that your commits are really on, which may not be the task's.
 - An app you are using in a chat is no longer replaced by a newer version when the part you clicked takes no typing.
+- The activity log says when it cannot record (no keychain, a full disk, a damaged log) and what to do, and once it can again, one entry says between which times activity is missing. A part that cannot be read is named by its days, an old file that will not go no longer costs a new entry, and a damaged log can be cleared. What cannot be sent for want of a record now says why.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A window to save a file now opens in the last folder you saved to, or in Documents.
 - The tabs of a project page move to a second line instead of being cut off.

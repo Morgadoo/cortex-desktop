@@ -894,6 +894,8 @@ Começar pela travessia entre duas regiões, com o dono a orientar o ensaio loca
 
 **Ordem:** R8.10 → X1 → X2. X3 requer W1. W2 não bloqueia a instalação. Atualizar `docs/extensoes.md` para X0–X11.
 
+**Ideia em espera (registo de atividade, 23/12):** num computador sem porta-chaves, poder escolher registar só quem recebeu, quando e quanto, sem conteúdo; por agora nada é registado e a app di-lo.
+
 ---
 
 ## Trilhos transversais
