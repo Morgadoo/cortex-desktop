@@ -294,6 +294,14 @@ def click_text(d, text, scope="body", tag="button"):
     assert ok, f"no {tag} {text!r} in {scope}"
 
 
+def reply_ends(d, timeout=60):
+    """Waits until the reply on the screen is over. Its words can be there before that: an app it
+    made is still being tried, and the chat takes the time of its end. Says how long it took."""
+    began = time.time()
+    until(lambda: not d.find_elements("css selector", ".send-btn.stop"), "the reply to end", timeout)
+    return f"{time.time() - began:.1f}s"
+
+
 def text_of(d, css):
     """The visible text of the last element matching `css`, or ''."""
     return d.execute_script(
