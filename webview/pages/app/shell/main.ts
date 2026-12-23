@@ -19,6 +19,7 @@ import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
+import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
@@ -545,6 +546,8 @@ async function start() {
     state.approvals = state.approvals.filter((a) => a.request_id !== request_id);
     changed();
   });
+  // Every window with a chat shows app cards, and they ask again when an app's window comes or goes.
+  void listen('chat://app-window', () => window.dispatchEvent(new CustomEvent(APP_WINDOW_CHANGED)));
   // App-wide duties stay with the main window (see SOLO_CHAT).
   if (!SOLO_CHAT) {
     // The app menu's Settings item (Ctrl+,) and the tray route here.

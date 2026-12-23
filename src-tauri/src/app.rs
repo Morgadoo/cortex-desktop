@@ -460,7 +460,7 @@ fn on_event(app: &AppHandle, event: tauri::RunEvent) {
             label,
             event: tauri::WindowEvent::Destroyed,
             ..
-        } => app.state::<crate::app_windows::Closing>().destroyed(label),
+        } => crate::app_windows::destroyed(app, label),
         _ => {}
     }
     if matches!(event, tauri::RunEvent::Exit) {

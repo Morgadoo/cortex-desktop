@@ -84,6 +84,7 @@ commands.allow = [
   "chat_app_storage_save",
   "chat_app_storage_size",
   "chat_app_window_download",
+  "chat_app_window_open",
   "chat_app_window_settled",
   "chat_artifact_opened",
   "chat_create_from_template",

@@ -103,12 +103,12 @@ export function mcpViewFrame(session: ViewSession): HTMLIFrameElement {
   return frame;
 }
 
-/** Told to the page when an app got a window of its own, with the app's id (`live-app.ts`). */
-export const APP_WINDOW_OPENED = 'cortex:app-window';
+/** Told to the page when an app got a window of its own or lost it (`live-app.ts`). */
+export const APP_WINDOW_CHANGED = 'cortex:app-window';
 
 /** Opens an app in a window of its own, beside the main one. */
 export function openAppWindow(id: string) {
-  writes.after(id, () => void call('chat_open_app_window', { id }).then(() => window.dispatchEvent(new CustomEvent(APP_WINDOW_OPENED, { detail: id })), shown));
+  writes.after(id, () => void call('chat_open_app_window', { id }).catch(shown));
 }
 
 /** A sandboxed frame running a mini app, registered with the bridge. */

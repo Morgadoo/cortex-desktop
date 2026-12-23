@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use log::warn;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tokio::sync::{watch, Notify};
 use tokio::time::timeout;
 
@@ -17,6 +17,9 @@ pub const LIMIT: Duration = Duration::from_secs(2);
 
 /// What every app window's label starts with (`chat/toolkit/canvas/window.rs`).
 pub const PREFIX: &str = "app-";
+
+/// Told to the pages when an app got a window of its own or lost it, so that they ask again.
+const CHANGED: &str = "chat://app-window";
 
 struct Pending {
     saved: Arc<Notify>,
@@ -89,6 +92,11 @@ impl Closing {
         self.windows().remove(label);
     }
 
+    /// Closed by the person, so it no longer shows its app, though it may still be saving.
+    pub fn is_closing(&self, label: &str) -> bool {
+        self.windows().contains_key(label)
+    }
+
     fn gone(&self, label: &str) -> Option<watch::Receiver<()>> {
         self.windows().get(label).map(|p| p.gone.subscribe())
     }
@@ -118,6 +126,20 @@ impl Closing {
     }
 }
 
+pub fn changed(app: &AppHandle) {
+    if let Err(e) = app.emit(CHANGED, ()) {
+        warn!("could not say that an app's window changed: {e}");
+    }
+}
+
+/// A window of any kind is gone; an app's window may go without being closed, by a crash.
+pub fn destroyed(app: &AppHandle, label: &str) {
+    app.state::<Closing>().destroyed(label);
+    if label.starts_with(PREFIX) {
+        changed(app);
+    }
+}
+
 /// Takes an app window off the screen and destroys it once its app's saves are written.
 pub fn close(window: &WebviewWindow) {
     let app = window.app_handle().clone();
@@ -127,6 +149,7 @@ pub fn close(window: &WebviewWindow) {
     if let Err(e) = window.hide() {
         warn!("could not hide an app's window: {e}");
     }
+    changed(&app);
     // A page that crashed or never loaded does not answer, and the limit closes it.
     let _ = window.eval("window.cortexClosing?.()");
     let window = window.clone();
@@ -212,9 +235,11 @@ mod tests {
         let closing = Closing::default();
         let ticket = closing.begin(APP).unwrap();
         assert!(closing.begin(APP).is_none());
+        assert!(closing.is_closing(APP));
         closing.saved(APP);
         assert!(closing.wait(APP, ticket, LONG).await);
         closing.destroyed(APP);
+        assert!(!closing.is_closing(APP));
 
         // A page that never answers.
         let ticket = closing.begin(APP).unwrap();
