@@ -13,7 +13,30 @@ use std::time::Duration;
 mod checked;
 pub use checked::{Checked, Place};
 mod empty_git;
-pub use empty_git::{remove_left, Ended, KeptGit};
+pub use empty_git::{remove_left, KeptGit};
+#[cfg(target_os = "linux")]
+mod keeper;
+#[cfg(target_os = "linux")]
+pub use keeper::{ForContainer, ForSandbox, Keeper};
+
+/// Commands are isolated on Linux only: elsewhere there is none to end.
+#[cfg(not(target_os = "linux"))]
+pub struct Keeper(std::convert::Infallible);
+
+#[cfg(not(target_os = "linux"))]
+impl Keeper {
+    pub fn stop(&self) {
+        match self.0 {}
+    }
+
+    pub fn ended(&self) {
+        match self.0 {}
+    }
+
+    pub fn wait(&self, _limit: Duration) {
+        match self.0 {}
+    }
+}
 mod linked;
 mod programs;
 #[cfg(any(test, feature = "test-utils"))]
@@ -77,6 +100,25 @@ pub fn home_probe(home: &Path) -> String {
           echo x > \"$HOME/x\" || echo home-write-fails)"
     )
 }
+
+/// The processes with `tag` among their words, for a test that nothing of a command is left.
+#[cfg(all(any(test, feature = "test-utils"), target_os = "linux"))]
+pub fn processes_with(tag: &str) -> Vec<(i32, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse().ok()) else {
+            continue;
+        };
+        // One that has ended and is not collected yet has no words.
+        let words = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+        let words = String::from_utf8_lossy(&words).replace('\0', " ");
+        if words.contains(tag) && pid != std::process::id() as i32 {
+            found.push((pid, words.chars().take(120).collect()));
+        }
+    }
+    found
+}
+
 const PIDS_LIMIT: &str = "4096";
 /// How long `podman pull` of the image may take, once.
 pub const PULL_LIMIT: Duration = Duration::from_secs(600);
@@ -473,6 +515,12 @@ impl Runner for PrefixRunner<'_> {
             },
         })
     }
+}
+
+/// Whether the container `name` is not there, removing it if it is.
+pub fn remove_container(runner: &dyn Runner, name: &str) -> bool {
+    let args = ["rm", "--force", "--ignore", "--time", "0", name];
+    runner.podman(&args, EXISTS_LIMIT).is_ok_and(|ran| ran.ok)
 }
 
 /// How the image was found.

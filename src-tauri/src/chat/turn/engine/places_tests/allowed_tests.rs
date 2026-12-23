@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::tools::allowed_folder::{AllowedFolder, Refused};
+use crate::tools::connectors::bash::Isolated;
 use crate::tools::connectors::FilesystemConnector;
 use crate::tools::registry::Connector;
 use crate::tools::session_scope::{Runtime, SessionScope};
@@ -55,7 +56,7 @@ impl Nested {
         crate::chat::scope::scope_for(&chat, None, None, &allowed, Runtime::Sandbox, none)
     }
 
-    fn background(&self, dir: &Path, line: &str) -> Result<tokio::process::Command, String> {
+    fn background(&self, dir: &Path, line: &str) -> Result<Isolated, String> {
         let (scope, data) = (self.scope(dir), self.s.host.dir.path());
         let cache = self.s._cache.path();
         crate::tools::connectors::bash::in_task_sandbox(&scope, data, cache, line, &[])
@@ -85,7 +86,7 @@ async fn a_chat_works_only_in_the_folder_that_was_allowed() {
     n.command(&outer, &trade).await.unwrap();
     assert!(inner.is_symlink());
     let mut said = vec![n.command(&inner, TRY).await.unwrap_err()];
-    said.push(n.background(&inner, TRY).unwrap_err());
+    said.push(n.background(&inner, TRY).err().unwrap());
     let files = FilesystemConnector::headless(Vec::new(), Vec::new(), false);
     let scope = n.scope(&inner);
     assert!(scope.roots[0].shell, "it stays the chat's folder");
@@ -135,12 +136,8 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
                    libc.renameat2(-100, b'part', -100, b'link', 2)\n    \
                    time.sleep(random.random() * 0.03)\n";
     std::fs::write(n.outer.join("trade.py"), program).unwrap();
-    let mut trade = n
-        .background(&n.outer, "exec python3 trade.py")
-        .unwrap()
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let mut trade = n.background(&n.outer, "exec python3 trade.py").unwrap();
+    trade.process.spawn().unwrap();
     let inner = n.inner.clone();
     let (mut ran, mut refused) = (0, 0);
     let until = Instant::now() + Duration::from_secs(12);
@@ -155,6 +152,6 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
         }
         assert!(!n.other_changed());
     }
-    trade.kill().await.unwrap();
+    trade.keeper.stop();
     assert!(refused > 0, "{ran} ran");
 }

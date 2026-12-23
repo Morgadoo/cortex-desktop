@@ -37,7 +37,7 @@ export async function grantFolder() {
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);
   await composer.loadGrants();
-  toast(`This chat can now read ${dir}.`);
+  toast(composer.running() ? `This chat can read ${dir} from your next message.` : `This chat can now read ${dir}.`);
 }
 
 /** After a failed reply: which models to offer, as known when it is drawn, and what a choice does. */

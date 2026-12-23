@@ -4552,6 +4552,7 @@
  "This cannot be undone: open the app to approve it.",
  "This chat",
  "This chat can now read {0}.",
+ "This chat can read {0} from your next message.",
  "This chat has read content from {0}, so the call needs your approval.",
  "This chat is already open.",
  "This chat is no longer available.",

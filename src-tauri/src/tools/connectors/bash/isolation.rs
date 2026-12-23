@@ -8,15 +8,14 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use cortex_machines::task_shell::{
-    self, Checked, ChosenImage, Ended, ImageKind, KeptGit, PrefixRunner, Program, TaskShell,
+    self, Checked, ChosenImage, ImageKind, Keeper, KeptGit, PrefixRunner, Program, TaskShell,
 };
 
 use crate::chat::code::{ShellPrograms, TaskSettings};
-use crate::support::child::without_open_files;
+use crate::support::child::{keep_container, keep_sandbox};
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
@@ -50,90 +49,9 @@ pub(super) fn notes_dir(cache_dir: &Path) -> PathBuf {
 /// Blocks.
 pub(crate) fn remove_left(cache_dir: &Path) {
     task_shell::remove_left(&notes_dir(cache_dir), &|container| {
-        crate::chat::workbench::podman_prefix().is_some_and(|prefix| gone(prefix, container))
+        crate::chat::workbench::podman_prefix()
+            .is_some_and(|prefix| task_shell::remove_container(&PrefixRunner(prefix), container))
     });
-}
-
-/// Whether the container `name` is not there, removing it if it is. Blocks.
-fn gone(prefix: &[OsString], name: &str) -> bool {
-    use cortex_machines::task_shell::Runner;
-    PrefixRunner(prefix)
-        .podman(
-            &["rm", "--force", "--ignore", "--time", "0", name],
-            std::time::Duration::from_secs(30),
-        )
-        .is_ok_and(|ran| ran.ok)
-}
-
-/// Has `git` stay until the sandbox that `command`, a bubblewrap without its arguments yet, will
-/// start has ended. `None` when nothing has to go then.
-pub(super) fn keep_until_end(
-    command: &mut tokio::process::Command,
-    git: Option<KeptGit>,
-) -> Option<Ended> {
-    let git = git.filter(KeptGit::is_empty_one)?;
-    #[cfg(target_os = "linux")]
-    if let Ok((info, said)) = std::io::pipe() {
-        use std::os::fd::AsRawFd;
-        command.args(["--info-fd", &said.as_raw_fd().to_string()]);
-        crate::support::child::with_open_file(command, said.into());
-        return Some(git.until_sandbox_ends(info));
-    }
-    let _ = command;
-    git.leave();
-    None
-}
-
-/// The folder's `.git` while a container has it.
-pub(crate) struct KeptByContainer {
-    prefix: Vec<OsString>,
-    name: String,
-    git: Option<KeptGit>,
-}
-
-impl KeptByContainer {
-    fn end(prefix: &[OsString], name: &str, git: KeptGit) {
-        match gone(prefix, name) {
-            true => drop(git),
-            false => git.leave(),
-        }
-    }
-
-    pub(crate) async fn finish(mut self) {
-        if let Some(git) = self.git.take() {
-            let (prefix, name) = (self.prefix.clone(), self.name.clone());
-            let _ = tokio::task::spawn_blocking(move || Self::end(&prefix, &name, git)).await;
-        }
-    }
-}
-
-/// A turn the person stops drops the command: its container may go on.
-impl Drop for KeptByContainer {
-    fn drop(&mut self) {
-        if let Some(git) = self.git.take() {
-            let (prefix, name) = (self.prefix.clone(), self.name.clone());
-            std::thread::spawn(move || Self::end(&prefix, &name, git));
-        }
-    }
-}
-
-/// What still has to happen to the folder's `.git` once the command has ended.
-pub(crate) enum After {
-    Sandbox(Ended),
-    Container(KeptByContainer),
-}
-
-impl After {
-    /// To be called when the command itself has ended; what it left running ends with it.
-    pub(crate) async fn finish(self) {
-        match self {
-            After::Sandbox(ended) => {
-                let wait = move || ended.wait(std::time::Duration::from_secs(2));
-                let _ = tokio::task::spawn_blocking(wait).await;
-            }
-            After::Container(kept) => kept.finish().await,
-        }
-    }
 }
 
 /// How a command ran, reported in its result.
@@ -232,30 +150,6 @@ impl Told {
     }
 }
 
-/// A container to remove, with its environment file, once the command ends or times out.
-pub(crate) struct Container {
-    prefix: Vec<OsString>,
-    name: String,
-    env_file: PathBuf,
-}
-
-impl Container {
-    /// Removes the container if it is still there (a timeout) and the environment file.
-    pub(crate) async fn finish(&self, stop: bool) {
-        let _ = std::fs::remove_file(&self.env_file);
-        if stop {
-            let mut c = tokio::process::Command::new(&self.prefix[0]);
-            without_open_files(&mut c);
-            c.args(&self.prefix[1..])
-                .args(["rm", "--force", "--ignore", "--time", "0", &self.name])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            let _ = c.status().await;
-        }
-    }
-}
-
 /// A command ready to run.
 pub(crate) struct Prepared {
     pub(crate) linked: Option<task_shell::Linked>,
@@ -263,10 +157,12 @@ pub(crate) struct Prepared {
     pub(crate) command: Option<tokio::process::Command>,
     pub(crate) isolation: Isolation,
     pub(crate) notices: Vec<String>,
-    pub(crate) container: Option<Container>,
     /// The container's image, for the hint when a command is not found.
     pub(crate) image: Option<ChosenImage>,
-    pub(crate) after: Option<After>,
+    /// What ends it; `None` for one on the host.
+    pub(crate) keeper: Option<Arc<Keeper>>,
+    /// The container's environment, for Podman to read: gone when this is.
+    pub(crate) _env_file: Option<tempfile::TempPath>,
 }
 
 /// Where to build or name an image with more tools: one place for the notice and the hint.
@@ -520,15 +416,9 @@ pub(crate) async fn prepare(
     if let Some(prefix) = &backends.podman {
         let mount = git.as_ref().map(KeptGit::path);
         match podman(places, prefix, &settings, &spec, mount, &vars).await {
-            Ok((command, container, chosen)) => {
-                let kept = git.filter(KeptGit::is_empty_one).map(|git| {
-                    git.in_container(&container.name);
-                    After::Container(KeptByContainer {
-                        prefix: prefix.clone(),
-                        name: container.name.clone(),
-                        git: Some(git),
-                    })
-                });
+            Ok((name, args, env_file, chosen)) => {
+                let (command, keeper) =
+                    keep_container(prefix, &name, args, git).map_err(not_started)?;
                 for (notice, text) in image_notices(&chosen) {
                     told.once(tree, notice, text, &mut notices);
                 }
@@ -540,9 +430,9 @@ pub(crate) async fn prepare(
                     command: Some(command),
                     isolation: Isolation::Container,
                     notices,
-                    container: Some(container),
                     image: Some(chosen),
-                    after: kept,
+                    keeper: Some(keeper),
+                    _env_file: Some(env_file),
                 });
             }
             Err(reason) => fallback = Some(reason),
@@ -582,9 +472,9 @@ pub(crate) async fn prepare(
         command: None,
         isolation: Isolation::None,
         notices,
-        container: None,
         image: None,
-        after: None,
+        keeper: None,
+        _env_file: None,
     })
 }
 
@@ -668,24 +558,27 @@ fn bubblewrap(
         task_shell::add_mounts(&mut args, view.mounts());
     }
     let mut command = tokio::process::Command::new(bwrap);
-    without_open_files(&mut command);
-    let after = keep_until_end(&mut command, git).map(After::Sandbox);
+    let keeper = keep_sandbox(&mut command, git).map_err(not_started)?;
     command.args(args).env_clear().envs(vars);
     Ok(Prepared {
         linked,
         command: Some(command),
         isolation: Isolation::Bubblewrap,
         notices,
-        container: None,
         image: None,
-        after,
+        keeper: Some(keeper),
+        _env_file: None,
     })
 }
 
-/// The Podman command: the image chosen (the user's, else the workbench's when built, else the
-/// plain one, pulled once when missing), the environment
-/// file written owner-only, the container named so it can be removed. Err: why Podman cannot
-/// be used now, said when falling back.
+/// Why a command could not be made ready to run.
+pub(super) fn not_started(why: std::io::Error) -> ToolError {
+    ToolError::ExecutionFailed(format!("Could not start the command: {why}"))
+}
+
+/// What Podman is started with: the container's name, the arguments, the environment file, written
+/// owner-only, and the image chosen (the user's, else the workbench's when built, else the plain
+/// one, pulled once when missing). Err: why Podman cannot be used now, said when falling back.
 async fn podman(
     places: &Places,
     prefix: &[OsString],
@@ -693,7 +586,7 @@ async fn podman(
     spec: &TaskShell<'_>,
     git: Option<&Path>,
     vars: &[(String, String)],
-) -> Result<(tokio::process::Command, Container, ChosenImage), String> {
+) -> Result<(String, Vec<OsString>, tempfile::TempPath, ChosenImage), String> {
     let configured = settings.configured_image().map(str::to_string);
     let workbench = crate::chat::workbench::image_tag();
     let runner_prefix = prefix.to_vec();
@@ -708,27 +601,16 @@ async fn podman(
     .map_err(|e| e.to_string())??;
     let dir = places.shell_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not prepare the command: {e}"))?;
-    let name = format!("cortex-task-{}", uuid::Uuid::new_v4().simple());
-    let env_file = dir.join(format!("{name}.env"));
+    let env_file = tempfile::Builder::new()
+        .prefix("cortex-task-")
+        .suffix(".env")
+        .tempfile_in(&dir)
+        .map_err(|e| format!("Could not prepare the command: {e}"))?
+        .into_temp_path();
     crate::chat::workbench::write_env_file(&env_file, vars).map_err(String::from)?;
-    let mut command = tokio::process::Command::new(&prefix[0]);
-    command.args(&prefix[1..]).args(task_shell::podman_args(
-        spec,
-        git,
-        &chosen.image,
-        &name,
-        &env_file,
-    ));
-    without_open_files(&mut command);
-    Ok((
-        command,
-        Container {
-            prefix: prefix.to_vec(),
-            name,
-            env_file,
-        },
-        chosen,
-    ))
+    let name = format!("cortex-task-{}", uuid::Uuid::new_v4().simple());
+    let args = task_shell::podman_args(spec, git, &chosen.image, &name, &env_file);
+    Ok((name, args, env_file, chosen))
 }
 
 #[cfg(test)]

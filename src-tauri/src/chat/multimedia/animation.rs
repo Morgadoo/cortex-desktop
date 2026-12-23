@@ -22,6 +22,7 @@
 //! it; the video goes to `videos/`, where the chat plays it.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -30,7 +31,9 @@ use crate::chat::egress;
 use crate::chat::error::ChatError;
 use crate::chat::sandbox::render::{self, Render};
 use crate::chat::sandbox::Workspace;
+use crate::support::child::gone;
 use cortex_kernel::tool::{ChatTool, Outcome};
+use cortex_machines::task_shell::Keeper;
 
 mod hyperframes;
 mod programs;
@@ -284,9 +287,9 @@ async fn run(config_dir: &Path, conversation_id: &str, job: &Job) -> Result<Stri
         .tempdir_in(cache.canonicalize().map_err(ChatError::internal)?)
         .map_err(ChatError::internal)?;
     let drawn = scratch.path().join(format!("out.{}", job.format));
-    let command = command(config_dir, job, &folder, scratch.path()).await?;
+    let (command, keeper) = command(config_dir, job, &folder, scratch.path()).await?;
     let started = std::time::Instant::now();
-    let output = finish(command).await?;
+    let output = finish(command, keeper).await?;
     // Only a file the render itself wrote: a link could name any file of the user's.
     let whole = std::fs::symlink_metadata(&drawn).is_ok_and(|m| m.is_file() && m.len() > 0);
     if !output.status.success() || !whole {
@@ -325,7 +328,7 @@ async fn command(
     job: &Job,
     folder: &Path,
     scratch: &Path,
-) -> Result<tokio::process::Command, ChatError> {
+) -> Result<(tokio::process::Command, Option<Arc<Keeper>>), ChatError> {
     let seen = render::scratch_seen(job.isolated, scratch);
     let text = |p: &Path| p.to_string_lossy().into_owned();
     let out = text(&seen.join(format!("out.{}", job.format)));
@@ -403,9 +406,17 @@ async fn command(
     )
 }
 
-async fn finish(mut command: tokio::process::Command) -> Result<std::process::Output, ChatError> {
-    tokio::time::timeout(RENDER_LIMIT, command.output())
-        .await
+async fn finish(
+    mut command: tokio::process::Command,
+    keeper: Option<Arc<Keeper>>,
+) -> Result<std::process::Output, ChatError> {
+    let output = tokio::time::timeout(RENDER_LIMIT, command.output()).await;
+    drop(command);
+    if let Some(keeper) = &keeper {
+        keeper.stop();
+        gone(keeper).await;
+    }
+    output
         .map_err(|_| {
             ChatError::Invalid(
                 "The render took longer than 20 minutes and was stopped; make it shorter or simpler."
