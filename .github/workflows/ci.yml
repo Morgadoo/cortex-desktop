@@ -43,7 +43,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  SAVE_CACHES: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ci/parallel-jobs' }}
+  SAVE_CACHES: ${{ github.ref == 'refs/heads/master' }}
 
 jobs:
   changes:
@@ -446,7 +446,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.rust == 'true' &&
-      (vars.CI_ALL_PLATFORMS == 'true')
+      (vars.CI_ALL_PLATFORMS == 'true' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
