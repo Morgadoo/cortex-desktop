@@ -178,9 +178,22 @@ def gone():
         return f"{len(before)} encrypted files as they were"
 
     if ENCRYPTED:
-        @j.step("with the key there again, Try again starts Cortex again")
+        @j.step("with a key that does not open every file, Try again says so and changes nothing")
         def _():
             rename(ASIDE, DATA_KEY)
+            file = PROFILE / next(iter(json.loads(SEALED.read_text())))
+            whole = file.read_bytes()
+            file.write_bytes(whole[:-1] + bytes([whole[-1] ^ 1]))
+            try:
+                click_text(d, "Try again", ".data-locked")
+                until(lambda: "does not open all of them" in text_of(d, ".data-locked"), "the other cause", 30)
+                says_locked(d, "It may be another key, or a file may be damaged.")
+                j.shot("wrong-key")
+            finally:
+                file.write_bytes(whole)
+
+        @j.step("once every file opens, Try again starts Cortex again")
+        def _():
             restarts_by_itself(lambda: click_text(d, "Try again", ".data-locked"))
 
 
