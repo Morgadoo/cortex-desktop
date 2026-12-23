@@ -10,7 +10,7 @@ use std::sync::Arc;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::turn_tests::{calls, request, run, says, with_reviewer};
+use super::turn_tests::{calls, request, run, says, with_reviewer, with_reviewer_saying};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::registry::ApprovalDecision;
@@ -568,6 +568,36 @@ async fn automatic_reviews_background_commands_before_starting() {
     assert_eq!(host.approvals.lock().unwrap().len(), 1);
     assert!(format!("{:?}", reviewer.requests()[0]).contains("mkdir src"));
     assert!(!tree.join("src").exists());
+}
+
+/// The check is asked again, once, when its answer comes back empty: thinking can take the whole
+/// reply. The card never gives a reason that the check did not.
+#[tokio::test]
+async fn an_empty_answer_of_the_check_is_asked_for_once_more() {
+    let unclear = cortex_kernel::approval::NO_CLEAR_ANSWER;
+    for (answers, times, reason) in [
+        (["", "ALLOW", "", ""], 2, None),
+        (
+            ["", "ASK: unexpected target", "", ""],
+            2,
+            Some("unexpected target"),
+        ),
+        (["", "", "ALLOW", "ALLOW"], 2, Some(unclear)),
+        (["Fine.", "ALLOW", "ALLOW", "ALLOW"], 1, Some(unclear)),
+    ] {
+        let Some((host, chat, tree, _base)) = task_with("mkdir src") else {
+            return;
+        };
+        let reviewer = with_reviewer_saying(&host, &answers);
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+            .await
+            .unwrap();
+        assert_eq!(reviewer.requests().len(), times, "{answers:?}");
+        let cards = host.reasons.lock().unwrap().clone();
+        let why = cards.iter().map(|card| card.split("; ").next().unwrap());
+        assert_eq!(Vec::from_iter(why), Vec::from_iter(reason), "{answers:?}");
+    }
 }
 
 /// A headless code run is offered what its prompt tells it to use: in a container the terminal,
