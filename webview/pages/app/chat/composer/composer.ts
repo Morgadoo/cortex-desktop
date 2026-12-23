@@ -1,5 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
-import { MODELS_LOADING, reloadModels } from '../../core/models';
+import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
 import { pickWorkdir } from '../pick-workdir';
@@ -684,19 +684,18 @@ export class Composer {
 
     // An agent with a model of its own answers with it: the button names that model (U2-03).
     const fixed = agentModel({ conversationId: this.conversationId, agentId: state.view.kind === 'home' ? state.view.agentId : null }, state.conversations, state.agents);
-    const fixedModel = fixed ? state.models.find((m) => m.reference === fixed.model) : undefined;
     // With Privado on, the button names the model here that answers, or says there is none (C9).
     const view = privateView();
     const privateBtn = !fixed && privateKnown() && view ? privateModelButton(privateAnswer(view, state.model), (anchor) => openModelPicker(anchor, () => this.renderBar())) : null;
     // As Cortex starts, the chat's saved model is all that is known: its name, or nothing.
     const saved = loading ? state.conversations.find((c) => c.id === this.conversationId)?.model : undefined;
-    const label = loading ? saved?.split('/').pop() : profile ? PROFILE_LABEL[profile] : model ? model.name : state.models.length ? 'Choose model' : 'Add a provider';
+    const label = loading ? saved && modelName(saved) : profile ? PROFILE_LABEL[profile] : model ? readableName(model) : state.models.length ? 'Choose model' : 'Add a provider';
     const modelBtn =
       privateBtn ??
       (fixed
-        ? trigger({ label: fixedModel ? readableName(fixedModel) : (fixed.model.split('/').pop() ?? fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
+        ? trigger({ label: modelName(fixed.model), title: `${fixed.agent.name} always answers with this model; change it in the agent’s settings.`, class: 'model-btn' })
         : label
-          ? trigger({ label, title: 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
+          ? trigger({ label, title: model && !profile && showAdvanced.get() ? `Model: ${model.id}` : 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
           : null);
     if (!privateBtn)
       modelBtn?.addEventListener('click', () =>

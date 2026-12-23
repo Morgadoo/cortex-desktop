@@ -2,7 +2,6 @@
 import { api } from '../core/api';
 import { changed, navigate, state } from '../core/state';
 import { approveFromActivity, approveOutsideRuns, showOutsideRuns } from '../core/prefs';
-import { readableName } from '../core/model-list';
 import { continueStopped } from '../chat/resume-card';
 import { activityOf } from '../chat/code-status';
 import { MISSING_RESULT, openRecordedReport } from './recorded-navigation';
@@ -89,12 +88,6 @@ export const STATUS: Record<RowKind, string> = {
   queued: 'Queued',
   finished: 'Finished',
 };
-
-/** A model's readable name, else the last part of its reference. */
-export function modelName(ref: string): string {
-  const model = state.models.find((m) => m.reference === ref);
-  return model ? readableName(model) : (ref.split('/').pop() ?? ref);
-}
 
 /** Opens what a row is about: its chat (where the card or the review is), or the scheduled tasks for a run that had none. */
 export function openRow(row: ActivityRow) {

@@ -195,11 +195,11 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
     const list = h('div', { class: 'model-list' });
     // Expanders the user opened or closed, kept while the search changes.
     const toggled = new Map<string, boolean>();
-    const item = (m: (typeof state.models)[number], label: string, cls: string, title?: string) =>
+    const item = (m: (typeof state.models)[number], label: string, cls: string, title?: string, id?: string) =>
       h(
         'button',
         { class: `menu-item ${cls}${m.reference === state.model ? ' selected' : ''}`, title, on: { click: () => pick(m.reference) } },
-        h('span', { class: 'model-name' }, label),
+        h('span', { class: 'model-name' }, label, id ? h('small', { class: 'muted' }, id) : null),
         m.reasoning ? h('span', { class: 'tag' }, 'reasoning') : null,
         m.reference === state.model ? icon('check', 15) : null
       );
@@ -211,7 +211,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
       for (const group of groups) {
         list.append(h('div', { class: 'menu-heading' }, group.label));
         for (const row of group.rows) {
-          list.append(item(row.primary, row.title, 'model-item', row.primary.id));
+          list.append(item(row.primary, row.title, 'model-item', row.primary.id, row.id));
           if (!row.versions.length) continue;
           const key = row.primary.reference;
           const open = toggled.get(key) ?? row.open;
