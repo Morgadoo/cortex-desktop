@@ -101,15 +101,15 @@ pub struct Turn {
     pub index: usize,
     pub time: Option<DateTime<Utc>>,
     pub rating: i8,
-    /// The message each part is from: a reply that went on after a failure is one turn, and the
-    /// window tells what was there before from what is new.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<usize>>"))]
-    pub at: Vec<usize>,
     /// How Automático chose this reply's model.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub route: Option<RouteNote>,
+    // The message each part is from: a reply that went on after a failure is one turn, and the
+    // window tells what was there before from what is new.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<usize>>"))]
+    pub at: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
