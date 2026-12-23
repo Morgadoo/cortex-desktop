@@ -5521,5 +5521,12 @@
  "This task has files that are not saved elsewhere": "في هذه المهمة ملفات غير محفوظة في أي مكان آخر",
  "Delete them and clean up": "احذفها ونظّف",
  "and one other": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}",
- "and {0} others": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}"
+ "and {0} others": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}",
+ "One commit is on no branch. Cortex first makes the branch {1} for it, on this computer only.": "{0, plural, zero {لا توجد إيداعات خارج الفروع.} one {إيداع واحد ليس في أي فرع. ينشئ Cortex أولًا الفرع {1} له، على هذا الحاسوب فقط.} two {إيداعان ليسا في أي فرع. ينشئ Cortex أولًا الفرع {1} لهما، على هذا الحاسوب فقط.} few {# إيداعات ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.} many {# إيداعًا ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.} other {# إيداع ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.}}",
+ "{0} commits are on no branch. Cortex first makes the branch {1} for them, on this computer only.": "{0, plural, zero {لا توجد إيداعات خارج الفروع.} one {إيداع واحد ليس في أي فرع. ينشئ Cortex أولًا الفرع {1} له، على هذا الحاسوب فقط.} two {إيداعان ليسا في أي فرع. ينشئ Cortex أولًا الفرع {1} لهما، على هذا الحاسوب فقط.} few {# إيداعات ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.} many {# إيداعًا ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.} other {# إيداع ليست في أي فرع. ينشئ Cortex أولًا الفرع {1} لها، على هذا الحاسوب فقط.}}",
+ "Keep them and clean up": "الاحتفاظ بها والتنظيف",
+ "Task folder removed. Its commits are on the branch {0}, and its uncommitted changes in {1}.": "أُزيل مجلد المهمة. إيداعاتها في الفرع {0}، وتغييراتها غير المُودَعة في {1}.",
+ "Task folder removed. Its commits are on the branch {0}.": "أُزيل مجلد المهمة. إيداعاتها في الفرع {0}.",
+ "Task folder restored, without its uncommitted changes. They are still in {0}.": "تمت استعادة مجلد المهمة من دون تغييراتها غير المُودَعة. ما زالت محفوظة في {0}.",
+ "This task has commits that are on no branch": "في هذه المهمة إيداعات ليست في أي فرع"
 }

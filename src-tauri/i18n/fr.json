@@ -5521,5 +5521,12 @@
  "This task has files that are not saved elsewhere": "Cette tâche contient des fichiers qui ne sont enregistrés nulle part ailleurs",
  "Delete them and clean up": "Supprimer et nettoyer",
  "and one other": "{0, plural, one {et un autre} many {et # autres} other {et # autres}}",
- "and {0} others": "{0, plural, one {et un autre} many {et # autres} other {et # autres}}"
+ "and {0} others": "{0, plural, one {et un autre} many {et # autres} other {et # autres}}",
+ "One commit is on no branch. Cortex first makes the branch {1} for it, on this computer only.": "{0, plural, one {Un commit n’est sur aucune branche. Cortex crée d’abord la branche {1} pour lui, uniquement sur cet ordinateur.} many {# de commits ne sont sur aucune branche. Cortex crée d’abord la branche {1} pour eux, uniquement sur cet ordinateur.} other {# commits ne sont sur aucune branche. Cortex crée d’abord la branche {1} pour eux, uniquement sur cet ordinateur.}}",
+ "{0} commits are on no branch. Cortex first makes the branch {1} for them, on this computer only.": "{0, plural, one {Un commit n’est sur aucune branche. Cortex crée d’abord la branche {1} pour lui, uniquement sur cet ordinateur.} many {# de commits ne sont sur aucune branche. Cortex crée d’abord la branche {1} pour eux, uniquement sur cet ordinateur.} other {# commits ne sont sur aucune branche. Cortex crée d’abord la branche {1} pour eux, uniquement sur cet ordinateur.}}",
+ "Keep them and clean up": "Les garder et nettoyer",
+ "Task folder removed. Its commits are on the branch {0}, and its uncommitted changes in {1}.": "Dossier de la tâche supprimé. Ses commits sont sur la branche {0} et ses modifications non validées dans {1}.",
+ "Task folder removed. Its commits are on the branch {0}.": "Dossier de la tâche supprimé. Ses commits sont sur la branche {0}.",
+ "Task folder restored, without its uncommitted changes. They are still in {0}.": "Dossier de la tâche restauré, sans ses modifications non validées. Elles sont toujours gardées dans {0}.",
+ "This task has commits that are on no branch": "Cette tâche a des commits qui ne sont sur aucune branche"
 }

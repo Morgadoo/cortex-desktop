@@ -621,10 +621,16 @@ pub(in crate::chat) fn archive_task(
         remove_worktree(&task.worktree, &record, confirmed)
             .map_err(|e| super::in_their_words(config_dir, e))?
     } else {
-        prune(Path::new(&repo.path))?;
-        Removal::Removed { snapshot: None }
+        let kept = prune(Path::new(&repo.path))?;
+        let folder = Path::new(&task.worktree);
+        Removal::Removed {
+            snapshot: None,
+            kept: kept
+                .into_iter()
+                .find_map(|(f, b)| (f == folder).then_some(b)),
+        }
     };
-    if let Removal::Removed { snapshot } = &removal {
+    if let Removal::Removed { snapshot, .. } = &removal {
         task.state = TaskState::Archived;
         task.snapshot.clone_from(snapshot);
         // Its ports are free for other tasks, and its copied files go.

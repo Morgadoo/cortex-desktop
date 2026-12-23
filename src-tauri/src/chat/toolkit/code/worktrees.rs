@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use super::head::{count, head_of, keep_vanished};
 use super::{unsaved, Lost, Worktree};
 use crate::chat::error::ChatError;
 
@@ -19,13 +20,20 @@ const ARCHIVE_REFS: &str = "refs/cortex/archive";
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Removal {
     /// The folder is gone and pruned from git. `snapshot` is the ref holding the uncommitted
-    /// changes, when there were any.
-    Removed { snapshot: Option<String> },
+    /// changes, when there were any, and `kept` the branch made for commits that were on none.
+    Removed {
+        snapshot: Option<String>,
+        kept: Option<String>,
+    },
     /// Nothing was removed: this much work exists only in the worktree or only on this
     /// computer, and of `lost` no copy is kept. Removing again with `confirmed` goes ahead.
     AtRisk {
         uncommitted: u32,
         unpushed: u32,
+        /// The branch that the commits stay on, which may be another than the task's.
+        branch: String,
+        /// How many of them are on no branch: then `branch` is made for them first.
+        loose: u32,
         lost: Lost,
     },
 }
@@ -115,12 +123,12 @@ pub(super) fn listed(repo: &Path) -> Result<Vec<PathBuf>, ChatError> {
 
 /// How many commits the branch in `dir` has since `base` that no remote has.
 fn unpushed(dir: &Path, base: &str) -> Result<u32, ChatError> {
-    let count = run(
+    let commits = run(
         dir,
         &["rev-list", "--count", "HEAD", "--not", base, "--remotes"],
         &[],
     )?;
-    Ok(count.trim().parse().unwrap_or(0))
+    count(&commits)
 }
 
 /// Commits everything uncommitted in `dir` (untracked files included) without touching its
@@ -146,7 +154,8 @@ fn snapshot(dir: &Path, branch: &str) -> Result<String, ChatError> {
 /// Removes the worktree at `dir`, recorded as `record`, and prunes it from git. The branch is
 /// never deleted. With uncommitted changes, unpushed commits or files of which no copy is kept
 /// ([`unsaved`]) it removes nothing unless `confirmed`, and then keeps the uncommitted changes in
-/// a [`snapshot`] first. Refuses a folder that is not one of the repository's linked worktrees,
+/// a [`snapshot`] first. Commits that are on no branch get one ([`head_of`]); without it, nothing
+/// is removed. Refuses a folder that is not one of the repository's linked worktrees,
 /// the main checkout above all.
 pub(crate) fn remove_worktree(
     dir: &str,
@@ -166,20 +175,25 @@ pub(crate) fn remove_worktree(
     }
     let work = unsaved(&path, &repo)?;
     let unpushed = unpushed(&path, &record.base_commit)?;
-    if (work.uncommitted > 0 || unpushed > 0 || !work.lost.is_empty()) && !confirmed {
+    let head = head_of(&path, &record.branch)?;
+    let nothing = work.uncommitted == 0 && unpushed == 0 && head.loose == 0 && work.lost.is_empty();
+    if !nothing && !confirmed {
         return Ok(Removal::AtRisk {
             uncommitted: work.uncommitted,
             unpushed,
+            branch: head.branch,
+            loose: head.loose,
             lost: work.lost,
         });
     }
+    let kept = head.keep(&path)?;
     let snapshot = if work.uncommitted > 0 {
         Some(snapshot(&path, &record.branch)?)
     } else {
         None
     };
     delete_worktree(&repo, &path, work.refused)?;
-    Ok(Removal::Removed { snapshot })
+    Ok(Removal::Removed { snapshot, kept })
 }
 
 fn not_a_worktree() -> ChatError {
@@ -218,7 +232,7 @@ pub(in crate::chat) fn delete_worktree(
     }
     std::fs::remove_dir_all(dir)
         .map_err(|e| ChatError::Invalid(format!("The worktree could not be removed: {e}")))?;
-    prune(repo)
+    prune(repo).map(drop)
 }
 
 /// Removes a worktree and branch made a moment ago, when the task they were for could not be
@@ -230,9 +244,12 @@ pub(crate) fn discard_new_worktree(repo: &Path, dir: &Path, branch: &str) {
 }
 
 /// Forgets worktrees whose folders are gone (deleted by hand), so their branches can be checked
-/// out again.
-pub(crate) fn prune(repo: &Path) -> Result<(), ChatError> {
-    run(repo, &["worktree", "prune"], &[]).map(drop)
+/// out again. Commits that only such a folder's HEAD had get a branch first; returns the folders
+/// and those branches.
+pub(crate) fn prune(repo: &Path) -> Result<Vec<(PathBuf, String)>, ChatError> {
+    let kept = keep_vanished(repo)?;
+    run(repo, &["worktree", "prune"], &[])?;
+    Ok(kept)
 }
 
 /// Makes a worktree at `dir` on the existing `branch` again, and puts back the uncommitted

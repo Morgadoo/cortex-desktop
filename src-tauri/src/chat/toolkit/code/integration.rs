@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::Serialize;
 
+use super::head::head_of;
 use super::worktrees::{listed, prune, run};
 use super::{
     archive_task, delete_task, exists, find_repo, list_tasks, load_task, save_task, target_branch,
@@ -29,17 +30,23 @@ use crate::chat::store;
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum Cleanup {
     /// The task is archived. `snapshot` holds its uncommitted changes, and then its branch was
-    /// kept so restoring puts them back.
+    /// kept so restoring puts them back. `kept` is the branch made for commits that were on none.
     Cleaned {
         snapshot: Option<String>,
+        kept: Option<String>,
         branch_deleted: bool,
         remote_branch_deleted: bool,
         points_deleted: u32,
     },
     /// Nothing changed: the branch has this many commits that are not merged.
     Unmerged { commits: u32 },
-    /// Nothing changed: no copy of these is kept. Cleaning up again with `confirmed` goes ahead.
-    AtRisk { lost: Lost },
+    /// Nothing changed: no copy of `lost` is kept, and `loose` commits are on no branch, so
+    /// `branch` is made for them first. Cleaning up again with `confirmed` goes ahead.
+    AtRisk {
+        lost: Lost,
+        loose: u32,
+        branch: String,
+    },
 }
 
 /// What putting the records right changed for a task.
@@ -346,8 +353,8 @@ pub(in crate::chat) fn merge_task(
 /// Cleans up a merged task: refused, changing nothing, while its branch has commits that are
 /// not merged; otherwise archived (uncommitted changes kept in a snapshot first), its branch
 /// deleted here and on `origin` when everything on it is merged there too and no snapshot was
-/// needed, and its restore points deleted. Files of which no copy is kept need `confirmed`. The
-/// caller has stopped what ran in the worktree.
+/// needed, and its restore points deleted. Files of which no copy is kept, and commits that are
+/// on no branch, need `confirmed`. The caller has stopped what ran in the worktree.
 pub(in crate::chat) fn cleanup_task(
     config_dir: &Path,
     task_id: &str,
@@ -370,12 +377,17 @@ pub(in crate::chat) fn cleanup_task(
     let folder = Path::new(&task.worktree);
     if !confirmed && folder.exists() {
         let lost = unsaved(folder, &top)?.lost;
-        if !lost.is_empty() {
-            return Ok(Cleanup::AtRisk { lost });
+        let head = head_of(folder, &task.branch)?;
+        if !lost.is_empty() || head.loose > 0 {
+            return Ok(Cleanup::AtRisk {
+                lost,
+                loose: head.loose,
+                branch: head.branch,
+            });
         }
     }
-    let snapshot = match archive_task(config_dir, task_id, true)? {
-        Removal::Removed { snapshot } => snapshot,
+    let (snapshot, kept) = match archive_task(config_dir, task_id, true)? {
+        Removal::Removed { snapshot, kept } => (snapshot, kept),
         Removal::AtRisk { .. } => {
             return Err(ChatError::Invalid("The worktree was not removed.".into()))
         }
@@ -400,6 +412,7 @@ pub(in crate::chat) fn cleanup_task(
     let points_deleted = super::delete_points(&top, &task.id)?;
     Ok(Cleanup::Cleaned {
         snapshot,
+        kept,
         branch_deleted,
         remote_branch_deleted,
         points_deleted,

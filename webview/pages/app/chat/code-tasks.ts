@@ -27,7 +27,7 @@ import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-st
 import { drafts, saveDraft } from './drafts';
 import { notStarted } from '../core/work-state';
 import { repositoryMap } from './repo-graph';
-import { cleanupTask, lostLines } from './task-pr';
+import { cleanupTask, keptMessage, looseLine, lostLines } from './task-pr';
 import { askForCode } from '../settings/allowed-folders';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
@@ -58,21 +58,24 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
               other: '{0} files have uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
             })
           : null,
-        removal.unpushed
+        ...looseLine(removal.loose, removal.branch),
+        // A new branch has these too.
+        removal.unpushed && !removal.loose
           ? plural(
               removal.unpushed,
               {
                 one: 'One commit is not on any remote. It stays on the branch {1}, on this computer only.',
                 other: '{0} commits are not on any remote. They stay on the branch {1}, on this computer only.',
               },
-              task.branch
+              removal.branch
             )
           : null,
       ].filter((line) => line !== null);
       if (!(await confirmDialog('This task has work that is not saved elsewhere', risks, 'Archive anyway'))) return false;
       removal = await attempted(invoke<Removal>('chat_task_archive', { taskId: task.id, confirmed: true }), CODE_FAILURES.archiveTask);
     }
-    toast(removal.kind === 'removed' && removal.snapshot ? `Task archived. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Task archived. Its branch stays in the repository.');
+    if (removal.kind === 'removed' && removal.kept) toast(keptMessage(removal.kept, removal.snapshot));
+    else toast(removal.kind === 'removed' && removal.snapshot ? `Task archived. Its uncommitted changes are kept in ${removal.snapshot}.` : 'Task archived. Its branch stays in the repository.');
     return true;
   } catch {
     // Already shown.
@@ -376,8 +379,9 @@ function taskActions(task: CodeTask, refresh: () => Promise<void>): HTMLButtonEl
     label: 'Restore',
     onClick: async () => {
       try {
-        await attempted(invoke<CodeTask>('chat_task_restore', { taskId: task.id }), CODE_FAILURES.restoreTask);
-        toast('Task folder restored.');
+        const restored = await attempted(invoke<CodeTask>('chat_task_restore', { taskId: task.id }), CODE_FAILURES.restoreTask);
+        // They were made on other commits than those of the task's branch.
+        toast(restored.snapshot ? `Task folder restored, without its uncommitted changes. They are still in ${restored.snapshot}.` : 'Task folder restored.');
         await refresh();
       } catch {
         // Already shown.
