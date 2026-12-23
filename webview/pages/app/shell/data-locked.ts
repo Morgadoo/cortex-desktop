@@ -65,6 +65,7 @@ function draw(page: HTMLElement, lock: DataLock, tried: boolean, error: string |
     }
   }
   const { why, todo, orElse } = CAUSE[lock.reason];
+  const status = h('span', { class: 'muted', role: 'status' });
   // Without the key itself, all that is left is the backup of it.
   const lost = lock.reason === 'keyMissing' || lock.reason === 'wrongKey';
   clear(
@@ -79,11 +80,13 @@ function draw(page: HTMLElement, lock: DataLock, tried: boolean, error: string |
       h('h2', {}, 'What to do'),
       h('ol', {}, h('li', {}, todo), orElse ? h('li', {}, orElse) : null, h('li', {}, 'Press “Try again”.')),
       h('p', {}, h('strong', {}, 'Do not delete Cortex’s folder: your chats are in it.'), ' ', lost ? h('span', {}, 'Without the key nobody can open them, not even Cortex.') : null),
-      h('div', { class: 'data-locked-actions' }, retry, h('span', { class: 'muted', role: 'status' }, tried ? 'Still locked.' : null)),
+      h('div', { class: 'data-locked-actions' }, retry, status),
       details(lock, error)
     )
   );
   retry.focus();
+  // Once it is on the page, so that a screen reader says it.
+  if (tried) requestAnimationFrame(() => status.append('Still locked.'));
 }
 
 /** Takes the place of the whole interface; Cortex starts again to leave it. */

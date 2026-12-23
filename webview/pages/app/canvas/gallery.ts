@@ -331,7 +331,7 @@ export class GalleryPage {
     this.typeSelect.hidden = !types.length;
     // In a project's Files tab, an empty gallery shows no controls: the empty state says it all.
     const controls = this.el.querySelector<HTMLElement>('.gallery-controls');
-    if (controls) controls.hidden = !!this.options.embedded && !this.items.length;
+    if (controls) controls.hidden = (!!this.options.embedded || !!this.lock) && !this.items.length;
     if (!this.items.length) {
       this.originSelect.hidden = true;
       clear(this.typeSelect);
