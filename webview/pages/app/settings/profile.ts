@@ -14,6 +14,7 @@ import { uploadsCard } from '../chat/uploads';
 import { sharedLinksCard } from '../canvas/share';
 import type { Cards } from './card';
 import { codeLinkCard } from './code-link';
+import { deleteAllButton, recentlyDeletedCard } from './delete-chats';
 import { plural } from '../core/plural';
 import { dateLabel } from '../core/clock';
 import { interfaceLanguage } from '../core/i18n';
@@ -211,75 +212,6 @@ function storageCard(): HTMLElement {
   return dataCard;
 }
 
-/**
- * Recently deleted (basic, UX audit U1-05): the delete dialog sends people here, so it shows in
- * simple mode. Restore, delete one for good, or empty the bin after asking.
- */
-function recentlyDeletedCard(): HTMLElement {
-  const box = card();
-  const render = async () => {
-    const [health, trash] = await Promise.all([api.storageHealth(), api.trash()]);
-    clear(
-      box,
-      h('h3', {}, 'Recently deleted'),
-      trash.length
-        ? h(
-            'div',
-            { class: 'data-list' },
-            trash.map((t) =>
-              h(
-                'div',
-                { class: 'data-row' },
-                h('span', { class: 'grow no-translate', dir: 'auto' }, t.title),
-                h('span', { class: 'muted' }, plural(t.daysLeft, { one: '{0} day left', other: '{0} days left' })),
-                button({
-                  variant: 'secondary',
-                  size: 'sm',
-                  label: 'Restore',
-                  onClick: async () => {
-                    try {
-                      await reported(api.restoreConversation(t.id));
-                      toast('Chat restored.');
-                      window.dispatchEvent(new Event('chat:conversations-changed'));
-                      void render();
-                    } catch {
-                      // Already shown.
-                    }
-                  },
-                }),
-                button({
-                  variant: 'subtle',
-                  size: 'sm',
-                  label: 'Delete now',
-                  onClick: async () => {
-                    await api.deleteForever(t.id);
-                    void render();
-                  },
-                })
-              )
-            ),
-            h(
-              'div',
-              { class: 'card-actions' },
-              button({
-                variant: 'danger',
-                size: 'sm',
-                label: 'Empty the bin',
-                onClick: async () => {
-                  if (!(await confirmDialog('Empty the bin?', 'The chats here are deleted for good.', 'Empty the bin'))) return;
-                  await api.deleteForever(null);
-                  void render();
-                },
-              })
-            )
-          )
-        : h('p', { class: 'muted' }, `Nothing. Deleted chats wait here for ${health.keepDays} days.`)
-    );
-  };
-  void render();
-  return box;
-}
-
 function yourProfileCard(): HTMLElement {
   const name = h('input', { class: 'input', value: state.instructions.name, placeholder: 'Your name' });
   const save = h('button', { class: 'btn btn-primary' }, 'Save');
@@ -345,7 +277,8 @@ function yourDataCard(): HTMLElement {
         },
       }),
       // What the assistant did, for everyone: the log itself is an advanced setting (R6.11).
-      button({ variant: 'secondary', icon: 'list', label: 'Activity log', title: 'What the assistant did: tools, approvals, models and what was sent to the cloud', onClick: () => void openActivityLog() })
+      button({ variant: 'secondary', icon: 'list', label: 'Activity log', title: 'What the assistant did: tools, approvals, models and what was sent to the cloud', onClick: () => void openActivityLog() }),
+      deleteAllButton()
     )
   );
 }

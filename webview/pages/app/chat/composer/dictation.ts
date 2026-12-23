@@ -146,7 +146,7 @@ const methods = {
   /** Starts a hands-free voice conversation in this chat. */
   startVoice(this: Composer) {
     if (audioSettings?.stt.engine === 'off') {
-      toast('Voice input is off. Choose a speech-to-text engine in Settings → Voice.', 'error');
+      toast('Voice input is off. Turn it on in Settings → Voice.', 'error');
       return void openSettings('voice', 'speech-to-text');
     }
     startVoiceConversation({
@@ -179,7 +179,7 @@ const methods = {
       const { engine, baseUrl } = view.settings.stt;
       if (this.dictated !== draft) return;
       if (engine === 'off') {
-        toast('Voice input is off. Choose a speech-to-text engine in Settings → Voice.', 'error');
+        toast('Voice input is off. Turn it on in Settings → Voice.', 'error');
         return void openSettings('voice', 'speech-to-text');
       }
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
@@ -223,7 +223,9 @@ const methods = {
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
       toast(
-        openingMicrophone ? 'Allow microphone access or choose another microphone in Settings → Voice.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.',
+        openingMicrophone
+          ? 'Allow microphone access or choose another microphone in Settings → Voice.'
+          : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.',
         'error'
       );
     } finally {

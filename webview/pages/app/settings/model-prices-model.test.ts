@@ -1,4 +1,4 @@
-/** The price line of Settings → Models → Model prices (agent-computer-ux). */
+/** The price line of Settings → Model → Model prices (agent-computer-ux). */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { priceLine } from './model-prices-model';

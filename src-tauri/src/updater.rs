@@ -17,7 +17,7 @@ const RELEASES_REPO: &str = match option_env!("CORTEX_RELEASES_REPO") {
     None => "Morgadoo/cortex-desktop",
 };
 
-/// Which releases this installation follows (Settings → General).
+/// Which releases this installation follows (Settings → Updates).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UpdateChannel {

@@ -8,7 +8,7 @@ import { invoke } from '../core/call';
 import { api } from '../core/api';
 import type { Provider } from '../core/api';
 import type { ActivityLine } from '../core/generated/ipc';
-import { loggedRecipient } from '../core/remote-services';
+import { isThisComputer, loggedRecipient } from '../core/remote-services';
 import { dateTime } from '../core/locale';
 import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
@@ -59,12 +59,19 @@ function title(line: ActivityLine): string | HTMLElement {
 function recipients(line: ActivityLine, providers: Provider[]): string[] {
   if (line.kind === 'service') {
     const host = line.pages[0] ?? '';
+    // A person does not know these addresses; the full list, with advanced options, has them.
+    if (isThisComputer(host)) return [line.refused ? 'Nothing was sent to the server on this computer: Private is on, or the address is not valid.' : 'Sent to a server on this computer.'];
     return [line.refused ? `Nothing was sent to ${host}: Private is on, or the address is not valid.` : `Sent to ${host}.`];
   }
   if (!line.to.length) {
     return line.kind === 'message' && !line.searches.length && !line.pages.length && !line.connections.length ? ['Nothing was sent to another computer: the model is on this one.'] : [];
   }
   return line.to.map((to) => {
+    if (isThisComputer(to.host)) {
+      if (line.kind === 'routine') return 'Sent to a server on this computer: the routine’s instructions and what was said in it.';
+      if (line.kind === 'request') return 'Sent to a server on this computer: the text for this request.';
+      return 'Sent to a server on this computer: your message and what was said before it in the chat.';
+    }
     const name = loggedRecipient(to, providers);
     if (name === null) return 'Sent to a compatible service. Its address was not recorded.';
     if (line.kind === 'routine') return `Sent to ${name}: the routine’s instructions and what was said in it.`;
@@ -75,6 +82,13 @@ function recipients(line: ActivityLine, providers: Provider[]): string[] {
 
 function searched(search: ActivityLine['searches'][number], temporary: boolean): string[] {
   const services = search.services.join(', ');
+  // SearXNG run here: the address says nothing to a person.
+  if (search.services.length && search.services.every(isThisComputer)) {
+    const facts: string[] = [];
+    if (search.words !== null) facts.push(`A server on this computer searched for “${search.words}”.`);
+    else facts.push('Searched with a server on this computer.', temporary ? 'The words of a temporary chat are not kept.' : 'The words are not shown for this entry.');
+    return facts;
+  }
   if (search.words !== null) return [services ? `Searched ${services} for “${search.words}”.` : `Searched the web for “${search.words}”.`];
   return [services ? `Searched ${services}.` : 'Searched the web.', temporary ? 'The words of a temporary chat are not kept.' : 'The words are not shown for this entry.'];
 }

@@ -66,9 +66,9 @@ const shown = (detail: string | undefined): string => KERNEL_REASONS.find((reaso
 
 /** The Decisor's reason for raising an ask. */
 export function decisorSentence(level: RiskLevel | undefined): string {
-  if (level === 'destructive') return 'The Decisor asks first: this may be destructive or irreversible.';
-  if (level === 'hard_to_undo') return 'The Decisor asks first: this may be hard to undo.';
-  return 'The Decisor asks first: this may go beyond what you asked.';
+  if (level === 'destructive') return 'Cortex asks first: this may be destructive or irreversible.';
+  if (level === 'hard_to_undo') return 'Cortex asks first: this may be hard to undo.';
+  return 'Cortex asks first: this may go beyond what you asked.';
 }
 
 /** An isolated command of the chat's folder (`Why::task`): one yes covers the next ones. */

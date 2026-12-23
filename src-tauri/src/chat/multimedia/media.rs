@@ -336,7 +336,7 @@ fn client(
     let key = key
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
-        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Providers."))
+        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)?;
     let mut config = OpenAIConfig::with_key(dialect, key);
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
@@ -408,7 +408,7 @@ async fn speak_realtime(
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
         .ok_or_else(|| {
-            ChatError::Invalid("Add an API key for openai in Settings → Providers.".into())
+            ChatError::Invalid("Add an API key for openai in Settings → Model.".into())
         })?;
     let base_url = settings
         .base_url
@@ -653,7 +653,7 @@ pub(in crate::chat::multimedia) async fn speak(
 ) -> Result<(Vec<u8>, String), ChatError> {
     let reference = voice_model(&providers::load(config_dir)).ok_or_else(|| {
         ChatError::Invalid(
-            "Read aloud needs a provider with text-to-speech (OpenAI or xAI) in Settings → Providers."
+            "Read aloud needs a provider with text-to-speech (OpenAI or xAI) in Settings → Model."
                 .into(),
         )
     })?;
@@ -700,7 +700,7 @@ pub(in crate::chat::multimedia) async fn transcribe(
     providers: &ProvidersFile,
 ) -> Result<String, ChatError> {
     let reference = speech_model(providers)
-        .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
+        .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Model.".into()))?;
     let (client, model) =
         connect_from(config_dir, &reference, Operation::Transcribe, providers).await?;
     let request = TranscriptionRequestBuilder::new(audio)

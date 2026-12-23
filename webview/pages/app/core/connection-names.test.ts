@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { byConnection, connectionName, connectionPurpose, connectionSearchText } from './connection-names';
+import { byConnection, connectionName, connectionPurpose, connectionSearchText, notReady } from './connection-names';
 import { load } from './i18n';
 
 test("the app's own connections have everyday names, and the others keep theirs", () => {
@@ -25,4 +25,9 @@ test('a connection is found by the name on screen and by its original one', () =
   const text = connectionSearchText({ id: 'bash', display_name: 'Shell' });
   assert.ok(text.includes('comandos') && text.includes('shell'), text);
   load({}, 'en');
+});
+
+test('what is missing is said in the words of the page, and an unknown reason as it came', () => {
+  assert.equal(notReady('Add folders first'), 'Share a folder first.');
+  assert.equal(notReady('Secure storage is unavailable'), 'Secure storage is unavailable');
 });

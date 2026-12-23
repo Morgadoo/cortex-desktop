@@ -50,6 +50,11 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - A menu opens on the side where it fits and never over what opened it. A menu of a larger control passes it as `beside` to `popover`.
 - A setting is in the section that its subject names, once. A link to it passes its id, and the dialog opens the section that the schema gives. When it moves or is renamed, keep its old words as search words: `settings/kept-settings.test.ts` compares the list with the one of 23 December 2026.
 - What two places say about the same thing comes from one function. How a model does on this computer is judged in Rust (`local_models/fit.rs`) and said with `verdictWords`: in words for everyone, tokens per second with advanced options. An estimate says that it is one.
+- Call a setting by what it does for the person, and put the technical name in its sentence only when it helps to look it up. The old name stays among the search words, in every language.
+- What needs knowledge of how Cortex works inside goes in “For specialists” (`settings/specialists.ts`), closed at the end of its section or card. In the schema, mark it with `specialist`. Its default must suit everyone else.
+- “Set up” opens only what is needed to start. If a whole section is the way to one switch, use a small dialog with that switch (`openCommandsSetup`).
+- No two lines of a list are alike. `modelOptions` from [model-list.ts](../webview/pages/app/core/model-list.ts) adds the version, or the id, to the models that share a name.
+- Call this computer “this computer”, not by its address (`isThisComputer` in `core/remote-services.ts`). The address is for advanced options.
 - A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 

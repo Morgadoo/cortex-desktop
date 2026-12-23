@@ -199,7 +199,7 @@ async function audioForm() {
         ? h(
             'p',
             { class: 'muted small' },
-            view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another engine.'
+            view.providerSpeechModel ? `Uses ${view.providerSpeechModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers speech-to-text (OpenAI or Groq). Choose another option.'
           )
         : null,
       s.stt.engine === 'openai'
@@ -300,7 +300,7 @@ async function audioForm() {
         ? h(
             'p',
             { class: 'muted small' },
-            view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another engine.'
+            view.providerVoiceModel ? `Uses ${view.providerVoiceModel}. Choose another under Voice models, in the advanced options.` : 'None of your providers offers text-to-speech (OpenAI or xAI). Choose another option.'
           )
         : null,
       s.tts.engine === 'browser' ? h('p', { class: 'muted small' }, 'Uses the voices installed on this computer. Nothing leaves the device.') : null,
@@ -369,7 +369,7 @@ async function audioForm() {
     },
   });
   return {
-    intro: h('p', { class: 'muted intro' }, 'The built-in engine and the system voice work on this computer, and nothing you say leaves it. The other choices send your voice, or the text to read, to the service or server you pick.'),
+    intro: h('p', { class: 'muted intro' }, 'The built-in option and the system voice work on this computer, and nothing you say leaves it. The other choices send your voice, or the text to read, to the service or server you pick.'),
     stt: card(h('h3', {}, 'Dictation'), h('p', { class: 'muted' }, 'Speak instead of typing, with the microphone in the message box.'), sttBody, h('div', { class: 'card-actions' }, save())),
     tts: card(h('h3', {}, 'Reading aloud'), h('p', { class: 'muted' }, 'Hear an answer, with the speaker under it.'), ttsBody, h('div', { class: 'card-actions' }, test, save())),
     instructions: instructionsCard(s, persist),
@@ -473,7 +473,7 @@ function wakeWordCard(): HTMLElement {
       'Listen for the wake word',
       local
         ? 'Short phrases go to your local speech-to-text, so nothing leaves this computer.'
-        : 'Every short phrase said near the microphone goes to the dictation service above to be checked. Use the Built-in engine (or a Whisper server of your own) to keep it on this computer.',
+        : 'Every short phrase said near the microphone goes to the dictation service above to be checked. Use the Built-in option (or a Whisper server of your own) to keep it on this computer.',
       switchInput(prefs.enabled, (v) => {
         changed({ enabled: v });
         toast(v ? `Listening for “${prefs.phrase}”.` : 'Wake word off.');

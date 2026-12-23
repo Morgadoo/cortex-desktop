@@ -62,7 +62,7 @@ interface Entry {
   /** Where an approval was decided (R6.21), and which messenger chat decided it. */
   channel?: 'app' | 'telegram' | 'terminal';
   by?: string;
-  model?: { model: string; provider: string; local: boolean; profile?: string; reason?: string; decision?: string };
+  model?: { model: string; provider: string; host?: string | null; local: boolean; profile?: string; reason?: string; decision?: string };
   messages?: number;
   bytes?: number;
   artifacts?: { id: string; sha256?: string }[];
@@ -217,7 +217,7 @@ function chatName(id: string): string {
 function what(e: Entry): string {
   switch (e.kind) {
     case 'egress':
-      return [e.model?.model, e.tool, e.model ? '' : e.arguments, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
+      return [e.model?.model, e.model?.host, e.tool, e.model ? '' : e.arguments, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
     case 'machine_network':
@@ -427,7 +427,11 @@ function grantsCard(): HTMLElement {
 
 /** The cards of this module, by the schema's setting id (see `cards.ts`). */
 export const activityLogCards = {
-  'activity-log': activityLogCard,
+  'activity-log': async () => {
+    const log = activityLogCard();
+    log.querySelector('.card-actions')?.before(await retentionRow());
+    return log;
+  },
   'allowed-in-chats': grantsCard,
-  'activity-log-retention': retentionRow,
+  'activity-log-retention': { within: 'activity-log' },
 } satisfies Cards;

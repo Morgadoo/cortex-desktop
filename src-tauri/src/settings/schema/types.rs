@@ -5,8 +5,8 @@
 
 use serde::Serialize;
 use SettingsSection::{
-    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
-    Updates, Voice,
+    Agents, Appearance, Chat, Code, Developer, Model, Privacy, Profile, Search, Shortcuts, Updates,
+    Voice,
 };
 
 /// A section of the settings dialog, in the navigation's order: the basic ones of the
@@ -24,11 +24,13 @@ pub enum SettingsSection {
     /// "Modelo" (change `settings-in-order`).
     Voice,
     Privacy,
-    Tools,
+    /// The version, and whether Cortex looks for a newer one.
+    Updates,
+    /// How code tasks run. What Cortex may do on this computer is in Privacy.
+    Code,
     Search,
     Agents,
     Shortcuts,
-    Updates,
     Developer,
 }
 
@@ -93,6 +95,9 @@ pub struct SettingDef {
     /// of the navigation).
     pub section: Option<SettingsSection>,
     pub level: SettingLevel,
+    /// Only for people who know how Cortex works inside: drawn in a closed group, "For
+    /// specialists", at the end of its section.
+    pub specialist: bool,
     /// The English text of its card heading or row, which is also its key in the translation
     /// catalogue; the search opens the section at the heading that starts with it.
     pub label: &'static str,
@@ -145,11 +150,11 @@ pub(super) const SECTIONS: &[SectionDef] = &[
     basic(Model, "Model", "sparkle"),
     basic(Voice, "Voice", "mic"),
     basic(Privacy, "Privacy & permissions", "shield"),
-    advanced(Tools, "Tools and access", "tool", "Advanced"),
+    basic(Updates, "Updates", "download"),
+    advanced(Code, "Code tasks", "terminal", "Advanced"),
     advanced(Search, "Search and documents", "search", "Advanced"),
     advanced(Agents, "Agents and automation", "workflow", "Advanced"),
     advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
-    advanced(Updates, "Updates", "download", "Advanced"),
     advanced(Developer, "Developer", "code", "Advanced"),
 ];
 
@@ -166,11 +171,22 @@ pub(super) const fn setting(
         id,
         section,
         level,
+        specialist: false,
         label,
         keywords,
         value,
     }
 }
+
+/// `def`, folded away: choosing it well needs knowledge of how Cortex works inside, and its
+/// default suits everyone else (change `settings-plain-words`, D6).
+pub(super) const fn specialist(def: SettingDef) -> SettingDef {
+    SettingDef {
+        specialist: true,
+        ..def
+    }
+}
+
 pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
     "approve-outside-runs",
     Some(SettingsSection::Agents),
@@ -182,7 +198,7 @@ pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
 
 pub(super) const ASK_MORE_OFTEN: SettingDef = setting(
     "code-ask-more",
-    Some(SettingsSection::Tools),
+    Some(SettingsSection::Code),
     SettingLevel::Advanced,
     "Ask more often",
     "code automatic approvals sandbox strict",
@@ -192,7 +208,7 @@ pub(super) const ASK_MORE_OFTEN: SettingDef = setting(
 /// The owner's default is one question for each chat (change `automatic-scope`).
 pub(super) const WITHOUT_ISOLATION: SettingDef = setting(
     "code-without-isolation",
-    Some(SettingsSection::Tools),
+    Some(SettingsSection::Code),
     SettingLevel::Advanced,
     "When work cannot be isolated",
     "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",

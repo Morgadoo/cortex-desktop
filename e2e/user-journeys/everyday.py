@@ -210,6 +210,25 @@ def _():
     return f"Not sent; off: {next(x for x in waiting.splitlines() if 'not left' in x)}; sent on {sent_to!r}"
 
 
+@j.step("the activity log says that the message went to a server on this computer, without its address")
+def _():
+    js("localStorage.setItem('cortex.showAdvanced', 'off')")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+    until(lambda: d.find_elements(By.CSS_SELECTOR, ".settings-nav"), "Settings", 10)
+    click_text(d, "Privacy & permissions", ".settings-nav")
+    until(lambda: "Activity log" in text_of(d, ".settings-content"), "the section", 10)
+    click_text(d, "Activity log", ".settings-content")
+    said = until(lambda: text_of(d, ".activity-line .activity-main"), "the log's lines", 10)
+    assert "Sent to a server on this computer: your message" in said, said
+    assert "127.0.0.1" not in text_of(d, ".activity-list"), text_of(d, ".activity-list")
+    j.shot("activity-log")
+    for _ in range(2):
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+        time.sleep(0.4)
+    until(lambda: not d.find_elements(By.CSS_SELECTOR, ".settings-nav"), "Settings to close", 10)
+    return said.splitlines()[1]
+
+
 @j.step("a task added to a project shows in Hoje")
 def _():
     nav("projects")

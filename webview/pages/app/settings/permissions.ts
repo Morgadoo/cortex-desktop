@@ -4,7 +4,7 @@ import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
-import { changed, state } from '../core/state';
+import { changed } from '../core/state';
 import { chooseFolder, folderList } from './allowed-folders';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
 import { plural } from '../core/plural';
@@ -12,6 +12,7 @@ import { hooksCard, scriptToolsCard } from './tools';
 import { askMoreRow, saveTaskSettings, withoutIsolationRow } from './task-approvals';
 import { taskTurnLimitsRow } from './task-limits';
 import { row } from './row';
+import { vaultCard } from './vault';
 import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
@@ -19,6 +20,9 @@ import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskS
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
+/** What `workbench.rs` answers without Podman; said whole here so that it is translated. */
+const NO_PODMAN = 'Podman is not installed or cannot be reached.';
+
 /**
  * The agent workbench (workbench.rs): code from the assistant and agents runs in a container with
  * Python, Node.js, media tools and Blender, seeing only its workspace and the agent's own home.
@@ -34,16 +38,18 @@ export async function workbenchCard(): Promise<HTMLElement> {
     const s = info.status;
     const line =
       s.state === 'unavailable'
-        ? `Not available here: ${s.reason} Code runs in the basic sandbox.`
+        ? s.reason === NO_PODMAN
+          ? 'Not available here: Podman is not installed or cannot be reached. Code runs in the basic sandbox.'
+          : `Not available here: ${s.reason} Code runs in the basic sandbox.`
         : s.state === 'missing'
-          ? 'Not built yet. Building downloads Fedora and the tools (about 2 GB) and takes several minutes; until then code runs in the basic sandbox.'
+          ? 'Not prepared yet. Preparing it downloads Fedora and the tools (about 2 GB) and takes several minutes; until then code runs in the basic sandbox.'
           : s.state === 'building'
-            ? 'Building… this takes several minutes. You can keep working.'
+            ? 'Preparing… this takes several minutes. You can keep working.'
             : s.state === 'ready'
               ? s.gpu
                 ? 'Ready. Runs can use the NVIDIA GPU.'
                 : 'Ready. Runs use the CPU: the GPU is not reachable from containers (the host needs a current NVIDIA CDI spec).'
-              : 'The build failed.';
+              : 'It could not be prepared.';
     clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, s.error) : null);
     const canBuild = s.state === 'missing' || s.state === 'failed';
     clear(
@@ -52,14 +58,14 @@ export async function workbenchCard(): Promise<HTMLElement> {
         ? button({
             variant: 'secondary',
             icon: 'download',
-            label: s.state === 'building' ? 'Building…' : 'Build the workbench',
+            label: s.state === 'building' ? 'Preparing…' : 'Prepare the space',
             disabled: s.state === 'building',
             onClick: async () => {
               info.status = { state: 'building' };
               render();
               try {
                 info.status = await invoke<Status>('chat_workbench_build');
-                toast(info.status.state === 'ready' ? 'The agent workbench is ready.' : 'The workbench could not be built.', info.status.state === 'ready' ? 'info' : 'error');
+                toast(info.status.state === 'ready' ? 'The isolated space for code is ready.' : 'The isolated space for code could not be prepared.', info.status.state === 'ready' ? 'info' : 'error');
               } catch (e) {
                 info.status = { state: 'failed', error: String(e) };
               }
@@ -71,19 +77,19 @@ export async function workbenchCard(): Promise<HTMLElement> {
   };
   render();
   return card(
-    h('h3', {}, 'Agent workbench'),
+    h('h3', {}, 'Isolated space for code'),
     h(
       'p',
       { class: 'muted' },
       'Code from the assistant and your agents runs in a container of its own: Python with its data libraries, Node.js, ffmpeg, ImageMagick and Blender for 3D. It sees only the chat’s own folder and the agent’s own home, never your files; the network is on only for agents you allow. Needs Podman.'
     ),
     row(
-      'Run code in the workbench',
-      'When it is built. Off, code runs in the basic sandbox with this computer’s programs.',
+      'Run code in this space',
+      'Once it is prepared. Off, code runs in the basic sandbox with this computer’s programs.',
       switchInput(info.enabled, (v) => {
         info.enabled = v;
         void call('chat_workbench_set_enabled', { enabled: v })
-          .then(() => toast(v ? 'Code runs in the workbench.' : 'Code runs in the basic sandbox.'))
+          .then(() => toast(v ? 'Code runs in the isolated space.' : 'Code runs in the basic sandbox.'))
           .catch(shown);
       })
     ),
@@ -427,19 +433,54 @@ async function restorePointsCard(): Promise<HTMLElement> {
   return card(h('h3', {}, 'Restore points'), row('Restore points kept per task', 'A code task gets a restore point before each turn in which the agent edits files, and before going back or reverting. Older ones are deleted.', select));
 }
 
+function terminalRow(settings: AppSettings, persist: (next: AppSettings) => Promise<void>): HTMLElement {
+  return row(
+    'Allow commands on this computer',
+    'Lets the assistant run commands (the terminal). Every command asks first unless you allow it.',
+    switchInput(settings.bash_enabled, (v) => {
+      settings.bash_enabled = v;
+      void persist(settings);
+    })
+  );
+}
+
 async function terminalCard(ctx: CardContext): Promise<HTMLElement> {
   const { settings, persist } = await appSettings(ctx);
-  return card(
-    h('h3', {}, 'Terminal'),
-    row(
-      'Allow shell commands',
-      'Lets the assistant run commands on this computer. Every command asks first unless you allow it.',
-      switchInput(settings.bash_enabled, (v) => {
-        settings.bash_enabled = v;
-        void persist(settings);
+  return card(h('h3', {}, 'Terminal'), terminalRow(settings, persist));
+}
+
+/** "Set up" on the connection Commands: its one switch and the folders it needs, not the page they are on. */
+export async function openCommandsSetup(): Promise<void> {
+  const settings = await api.appSettings();
+  // What the page reads after the dialog closes is what was saved.
+  let saved: Promise<unknown> = Promise.resolve();
+  const control = terminalRow(settings, (next) => {
+    const run = reported(api.saveAppSettings(next)).then(() => undefined, shown);
+    saved = run;
+    return run;
+  });
+  const folders = h('div', { class: 'root-list' });
+  const change = (action: () => Promise<AppSettings | null>) =>
+    void action()
+      .then((next) => {
+        if (next) settings.folders = next.folders;
+        render();
       })
+      .catch(shown);
+  const render = () => clear(folders, folderList(settings, 'every-chat', 'None yet. Commands need a folder to work in.', change));
+  render();
+  await modal((close) =>
+    h(
+      'div',
+      { class: 'dialog-small' },
+      modalHeader('Commands', close, { flush: true }),
+      control,
+      h('div', { class: 'field-label' }, 'They run in the folders every chat can read'),
+      folders,
+      h('div', { class: 'dialog-actions' }, button({ icon: 'plus', label: 'Add folder', onClick: () => change(() => chooseFolder('every-chat')) }), button({ variant: 'primary', label: 'Done', onClick: close }))
     )
   );
+  await saved;
 }
 
 /**
@@ -564,7 +605,7 @@ async function taskCommandsImageRow(): Promise<HTMLElement> {
   });
   return row(
     'Container image for code task commands',
-    'Leave empty to use the agent workbench’s image when it is built, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.',
+    'Leave empty to use the image of the isolated space for code when it is prepared, or else a small Fedora image without build tools. Name another to have compilers or other tools; it is downloaded on first use.',
     input
   );
 }
@@ -590,7 +631,7 @@ async function taskCommandsProgramsRow(): Promise<HTMLElement> {
   });
   return row(
     'Programs for code task commands',
-    'Without the agent workbench or an image you named, the container has no Python, Node.js or compilers. By default, offline commands then use this computer’s programs, still isolated: only the task’s folder can change, with no home folder and no network.',
+    'Without the isolated space for code or an image you named, the container has no Python, Node.js or compilers. By default, offline commands then use this computer’s programs, still isolated: only the task’s folder can change, with no home folder and no network.',
     select
   );
 }
@@ -649,115 +690,3 @@ export const permissionCards = {
   'your-tools': scriptToolsCard,
   hooks: hooksCard,
 } satisfies Cards;
-
-interface VaultSecret {
-  name: string;
-  description: string;
-  everywhere: boolean;
-}
-
-/**
- * The vault (OpenBot): API tokens and passwords in the OS keychain, given to the agents that may
- * use them as environment variables. The model only ever sees the names.
- */
-async function vaultCard(): Promise<HTMLElement> {
-  let secrets = await invoke<VaultSecret[]>('chat_vault_list').catch(() => [] as VaultSecret[]);
-  const list = h('div', { class: 'hook-list' });
-  const users = (name: string) => state.agents.filter((a) => a.secrets?.includes(name)).map((a) => a.name);
-  const render = () =>
-    clear(
-      list,
-      secrets.length
-        ? secrets.map((s) =>
-            h(
-              'div',
-              { class: 'hook-row' },
-              icon('key', 16),
-              h(
-                'div',
-                { class: 'grow' },
-                h('strong', {}, s.name),
-                h(
-                  'small',
-                  { class: 'muted', style: 'display:block' },
-                  [s.description, s.everywhere ? 'Every chat and agent' : users(s.name).length ? `Agents: ${users(s.name).join(', ')}` : 'No agent has access yet. Allow access in the agent’s settings.'].filter(Boolean).join(' · ')
-                )
-              ),
-              h('button', { class: 'link-btn', on: { click: () => edit(s) } }, 'Edit'),
-              h(
-                'button',
-                {
-                  class: 'icon-btn small',
-                  title: 'Delete',
-                  on: {
-                    click: async () => {
-                      if (!(await confirmDialog(`Delete ${s.name}?`, 'Its value is removed from the keychain and no agent can use it any more.'))) return;
-                      try {
-                        secrets = await call<VaultSecret[]>('chat_vault_delete', { name: s.name });
-                        state.agents = await reported(api.agents());
-                        render();
-                      } catch {
-                        // Already shown.
-                      }
-                    },
-                  },
-                },
-                icon('trash', 14)
-              )
-            )
-          )
-        : h('p', { class: 'muted' }, 'Nothing stored yet.')
-    );
-  const edit = (existing?: VaultSecret) =>
-    void modal((close) => {
-      const name = h('input', { class: 'input', value: existing?.name ?? '', placeholder: 'GITHUB_TOKEN', disabled: !!existing, 'aria-label': 'Name' });
-      const description = h('input', { class: 'input', value: existing?.description ?? '', placeholder: 'GitHub token for the work repositories', 'aria-label': 'What it is for (the model sees this)' });
-      const value = h('input', { class: 'input', type: 'password', autocomplete: 'off', placeholder: existing ? 'Leave empty to keep the stored value' : 'The token or password', 'aria-label': 'Value' });
-      let everywhere = existing?.everywhere ?? false;
-      const error = h('p', { class: 'error-text' });
-      const save = async () => {
-        try {
-          secrets = await invoke<VaultSecret[]>('chat_vault_save', {
-            secret: { name: name.value.trim().toUpperCase(), description: description.value.trim(), everywhere },
-            value: value.value || null,
-          });
-          render();
-          toast(existing ? 'Secret saved.' : `${name.value.trim().toUpperCase()} is in the vault. Pick it in an agent’s settings to let it use it.`);
-          close();
-        } catch (e) {
-          error.textContent = String(e);
-        }
-      };
-      return h(
-        'div',
-        { class: 'dialog-small' },
-        modalHeader(existing ? `Edit ${existing.name}` : 'Add a secret', close, { flush: true }),
-        h('label', { class: 'field-label' }, 'Name (the environment variable)'),
-        name,
-        h('label', { class: 'field-label' }, 'What it is for (the model sees this)'),
-        description,
-        h('label', { class: 'field-label' }, 'Value (stored in the keychain)'),
-        value,
-        row(
-          'Every chat and agent',
-          'Off: only the agents you pick can use it.',
-          switchInput(everywhere, (v) => {
-            everywhere = v;
-          })
-        ),
-        error,
-        h('div', { class: 'dialog-actions' }, button({ variant: 'secondary', label: 'Cancel', onClick: close }), button({ variant: 'primary', label: 'Save', onClick: () => void save() }))
-      );
-    });
-  render();
-  return card(
-    h('h3', {}, 'Vault'),
-    h(
-      'p',
-      { class: 'muted' },
-      'API tokens and passwords for agents, kept in the OS keychain. An agent you allow gets them as environment variables in its shell commands, code and your own tools; the model only sees the names, and any value that shows up in a tool’s output is masked.'
-    ),
-    list,
-    h('div', { class: 'card-actions start' }, button({ variant: 'secondary', icon: 'plus', label: 'Add a secret', onClick: () => edit() }))
-  );
-}
