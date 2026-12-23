@@ -265,7 +265,7 @@ impl<'a> RetryNotice<'a> {
     }
 
     /// Has the window drop the words of a call that broke off: the next one starts over.
-    fn withdraw(&mut self) {
+    pub(super) fn withdraw(&mut self) {
         let Shown { text, reasoning } = std::mem::take(&mut self.shown);
         if text > 0 {
             // Nor does a chat closed meanwhile go on from them.

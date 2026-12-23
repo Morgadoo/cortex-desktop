@@ -221,6 +221,8 @@ export class ChatView {
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
     this.conversation?.turns.push({ role: 'user', parts: userParts(text, images), index: -1, time: new Date().toISOString(), rating: 0 });
     this.renderTranscript();
+    // A failed reply is in the transcript now, and leaves the live slot with it.
+    this.patchLive();
     this.scrollToBottom(true);
   }
 

@@ -188,7 +188,11 @@ export class ChatHistory {
         if (!row.parentElement) this.transcript.insertBefore(row, rows[i + 1] ?? this.transcript.firstChild);
       }
     } else {
-      clear(this.transcript, rows, renderUnanswered(c, running), !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
+      const unanswered = renderUnanswered(c, running);
+      // Above a message just sent, as the engine saves them.
+      if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
+      else if (unanswered) rows.push(unanswered);
+      clear(this.transcript, rows, !running && turns[last]?.role === 'assistant' && !c.interrupted ? followUpRow(c.id) : null);
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();

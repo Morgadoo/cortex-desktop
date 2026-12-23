@@ -299,6 +299,9 @@ pub(super) fn add_turn_sections(
     }
 }
 
+/// What a reply that ended in the middle of its text is asked for once the person presses Continue.
+pub(super) const GO_ON: &str = "Continue.";
+
 /// Puts the request into the conversation: an edited prompt (the old one kept as a branch), a
 /// nudge to continue, a rewind to regenerate, or the new message.
 pub(super) fn apply_request(
@@ -338,7 +341,7 @@ pub(super) fn apply_request(
         if request.stop_key.is_none()
             && matches!(conversation.messages.last(), Some(Message::Assistant(_)))
         {
-            conversation.messages.push(Message::user("Continue."));
+            conversation.messages.push(Message::user(GO_ON));
         }
     } else if !request.has_prompt() {
         if !rewind_to_last_prompt(conversation) {

@@ -123,6 +123,11 @@ export async function send(text: string, conversationId: string | null, images: 
   if (conversationId) followUps.delete(conversationId);
   // Until the turn's `started` event, the message reads as being answered, not as unanswered.
   state.awaiting.add(id);
+  // What a failed reply had done is in the saved chat, above the new message.
+  if (state.live.get(id)?.ended) {
+    state.live.delete(id);
+    changed();
+  }
   if (!conversationId) {
     if (!createTask) onProvisional?.(id);
     pendingUser.set(id, { text, images });

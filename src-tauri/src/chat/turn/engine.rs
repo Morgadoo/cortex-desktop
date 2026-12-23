@@ -499,7 +499,7 @@ async fn traced_turn(
 }
 
 /// The conversation with the user's message in it, saved before the answer starts: what the
-/// user's message hooks made of the message, the partial answer a restart left (kept when continuing),
+/// user's message hooks made of the message, the partial answer a restart left,
 /// and, for a new chat, its first message standing in as the title. Also whether it already had a
 /// title of its own and the agent whose settings apply to this turn.
 async fn prepare_conversation(
@@ -542,10 +542,10 @@ async fn prepare_conversation(
         }
     }
 
-    // An answer the app closed in the middle of: continuing keeps what it had said; anything
-    // else starts afresh.
+    // An answer the app closed in the middle of: what it had said stays in the chat, unless the
+    // request writes that answer, or the message before it, again.
     if let Some(partial) = crate::chat::partials::take(&config_dir, id) {
-        if request.resume {
+        if request.resume || (request.has_prompt() && request.edit_index.is_none()) {
             conversation.messages.push(Message::assistant(partial));
             conversation
                 .times
