@@ -53,7 +53,7 @@ impl RetryReason {
             Self::Unreachable => ui_text("The model’s service isn’t answering."),
             Self::Busy => ui_text("The model’s service is busy."),
             Self::Failing => ui_text("The model’s service had a problem."),
-            Self::OnThisComputer => ui_text("The model on this computer isn’t answering."),
+            Self::OnThisComputer => ui_text(cortex_kernel::provider_error::HERE_QUIET),
         };
         if let Some(since) = since {
             let at = |ms: i64| {

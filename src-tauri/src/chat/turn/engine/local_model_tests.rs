@@ -135,6 +135,35 @@ mod words {
         assert_eq!(retries(CLOUD).await, [Unreachable, Failing]);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_backup_takes_over_from_this_computer_without_naming_a_provider() {
+        for (model, why) in [
+            (HERE, "The model on this computer"),
+            (CLOUD, "The provider"),
+        ] {
+            let host = Arc::new(TestHost::new());
+            let failing = MockCompletionModel::from_stream_turns(vec![refused(500); 12]);
+            host.model(model, failing.erase());
+            let backup = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+            host.model("mock/spare", backup.erase());
+            let mut file = providers::load(host.dir.path());
+            file.backup_model = Some("mock/spare".into());
+            providers::save(host.dir.path(), &file).unwrap();
+            let request = TurnRequest {
+                model: model.into(),
+                ..request("Hi", ApprovalMode::Ask)
+            };
+            run(&host, &request).await.unwrap();
+            let notice = host.events().into_iter().find_map(|e| match e {
+                ChatEvent::Notice { text, .. } => Some(text),
+                _ => None,
+            });
+            let notice = notice.expect("the change of model is said");
+            assert!(notice.starts_with(why), "{notice}");
+            assert!(notice.ends_with(". The reply is continuing with spare."));
+        }
+    }
+
     #[test]
     fn only_a_server_on_this_computer_is_here() {
         let dir = tempfile::tempdir().unwrap();

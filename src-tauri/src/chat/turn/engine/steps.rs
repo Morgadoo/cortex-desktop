@@ -369,10 +369,10 @@ impl Steps for TurnSteps<'_> {
                             gate.switch_reader(&backup);
                             scheduled::watch_gate(host, gate);
                             *model = next;
-                            model_ref.clone_from(&backup);
                             failed.unanswered = 0;
                             notice.moved_to(&backup);
-                            note_fallback(host, id, conversation, &e, &backup);
+                            note_fallback(host, id, conversation, (model_ref, &e), &backup);
+                            model_ref.clone_from(&backup);
                         }
                         // Once more with the model there is, and then the long wait.
                         Err(_) if retries.work_done => notice.withdraw(),
@@ -559,19 +559,23 @@ impl Steps for TurnSteps<'_> {
     }
 }
 
-/// Says, in the conversation and to the window, that the turn moved to the backup model.
+/// Says, in the conversation and to the window, that the turn moved to the backup model, and why
+/// the one before it `failed` (its name and its error).
 fn note_fallback(
     host: &Arc<dyn Host>,
     id: &str,
     conversation: &mut store::Conversation,
-    error: &str,
+    (failed, error): (&str, &str),
     backup: &str,
 ) {
+    use cortex_kernel::provider_error::{brief_error, brief_here};
     let label = backup.rsplit('/').next().unwrap_or(backup);
-    let text = format!(
-        "{}. The reply is continuing with {label}.",
-        crate::chat::context::brief_error(error)
-    );
+    let here = host.config_dir().ok();
+    let why = match here.and_then(|dir| super::runs_here(&dir, failed)) {
+        Some(here) => brief_here(error, here),
+        None => brief_error(error),
+    };
+    let text = format!("{why}. The reply is continuing with {label}.");
     note(host, id, conversation, text);
 }
 

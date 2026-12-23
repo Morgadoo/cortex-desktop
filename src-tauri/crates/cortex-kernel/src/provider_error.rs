@@ -33,6 +33,8 @@ pub const HERE_NOT_STARTED: &str = "The model on this computer did not start. Pr
 pub const HERE_SILENT: &str = "The model server on this computer is not answering. Check that it is running, then press Continue.";
 pub const HERE_KEY: &str =
     "The model server on this computer refused the key; check it in Settings → Model.";
+/// Where nothing has to be pressed: the model is asked again, or another one goes on.
+pub const HERE_QUIET: &str = "The model on this computer isn’t answering.";
 pub const HERE_COULD_NOT: &str = "The model on this computer could not answer this request. Press Continue to try again, or pick another model.";
 
 /// Every sentence, for the check that each one is translated.
@@ -241,13 +243,16 @@ pub enum Here {
     OwnServer,
 }
 
-/// [`answer_error`] for a model on this computer; `None` when the failure is not the model's
-/// (a full disk, a missing file).
-pub fn here_error(text: &str, here: Here) -> Option<String> {
-    let (status, reason, detail) = read(text);
+/// Whether the server answered, with an error, instead of ending or keeping silent.
+fn answered(text: &str) -> bool {
+    read(text).0 > 0 || text.contains("ProviderResponseError")
+}
+
+/// What a failure of a model on this computer means; `None` when it is not the model's (a full
+/// disk, a missing file).
+fn here_sentence(text: &str, here: Here) -> Option<&'static str> {
     let lower = text.to_lowercase();
-    let answered = status > 0 || text.contains("ProviderResponseError");
-    let sentence = match reason {
+    Some(match read(text).1 {
         Some(TOO_LONG) => TOO_LONG,
         // The server may be a gateway, which passes on what the service behind it said.
         Some(
@@ -255,7 +260,7 @@ pub fn here_error(text: &str, here: Here) -> Option<String> {
             | REGION_NOT_ALLOWED | BLOCKED),
         ) if here == Here::OwnServer => of_a_service,
         Some(KEY_REFUSED) if here == Here::OwnServer => HERE_KEY,
-        _ if answered => HERE_COULD_NOT,
+        _ if answered(text) => HERE_COULD_NOT,
         _ if has(
             &lower,
             &[
@@ -291,9 +296,15 @@ pub fn here_error(text: &str, here: Here) -> Option<String> {
             }
         }
         _ => return None,
-    };
+    })
+}
+
+/// [`answer_error`] for a model on this computer; `None` when the failure is not the model's.
+pub fn here_error(text: &str, here: Here) -> Option<String> {
+    let sentence = here_sentence(text, here)?;
+    let (status, _, detail) = read(text);
     // What the server wrote before it stopped takes several lines.
-    let detail = match answered {
+    let detail = match answered(text) {
         true => detail,
         false => scrub(text.trim()),
     };
@@ -333,6 +344,20 @@ pub fn brief_error(text: &str) -> String {
         .unwrap_or(UNKNOWN)
         .trim_end_matches('.')
         .to_string()
+}
+
+/// [`brief_error`] for a model on this computer, when another one goes on.
+pub fn brief_here(text: &str, here: Here) -> String {
+    let sentence = match here_sentence(text, here) {
+        Some(TOO_LONG) => TOO_LONG,
+        // Only a server that is a gateway says these.
+        Some(
+            of_a_service @ (OUT_OF_CREDIT | LIMITING | NO_ACCESS | MODEL_NOT_ALLOWED
+            | REGION_NOT_ALLOWED | BLOCKED),
+        ) => of_a_service,
+        _ => HERE_QUIET,
+    };
+    sentence.trim_end_matches('.').to_string()
 }
 
 #[cfg(test)]
@@ -426,6 +451,17 @@ mod tests {
                 }
             }
         }
+        let quiet = HERE_QUIET.trim_end_matches('.');
+        for raw in [
+            "HttpError: Stream ended",
+            "ProviderResponseError: status 500: {}",
+        ] {
+            assert_eq!(brief_here(raw, BuiltIn), quiet);
+            assert_eq!(brief_here(raw, OwnServer), quiet);
+        }
+        let unpaid = "ProviderResponseError: status 402: {}";
+        assert_eq!(brief_here(unpaid, BuiltIn), quiet);
+        assert_eq!(brief_here(unpaid, OwnServer), brief_error(unpaid));
         for sentence in SENTENCES.iter().filter(|s| s.contains("this computer")) {
             assert!(!sentence.contains("provider") && !sentence.contains("service"));
         }

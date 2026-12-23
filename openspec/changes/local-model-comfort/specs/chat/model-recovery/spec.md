@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The card of a model on this computer speaks of this computer
-When a reply fails on a built-in model or on a model server on this computer, the card, and the line shown while the reply is tried again, SHALL NOT mention a provider or a service. The card SHALL say that the model on this computer stopped or could not answer, and what to do about it.
+When a reply fails on a built-in model or on a model server on this computer, the card, the line shown while the reply is tried again and the notice that a backup model goes on SHALL NOT mention a provider or a service. The card SHALL say that the model on this computer stopped or could not answer, and what to do about it.
 
 #### Scenario: The built-in server stops
 - **WHEN** the built-in model's server ends during a reply
