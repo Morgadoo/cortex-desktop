@@ -173,7 +173,7 @@ fn admitted_folders(
 /// reads what it will start with (R5.20). What [`chat_send`] would refuse is not read, and
 /// nothing is said about it: the message itself will be.
 #[tauri::command]
-pub async fn chat_read_ahead(
+pub(crate) async fn chat_read_ahead(
     app: AppHandle,
     state: State<'_, ChatState>,
     mut request: TurnRequest,
