@@ -21,7 +21,7 @@
 //! The source is kept in the chat's workspace (`animations/<name>/`), so a later call can change
 //! it; the video goes to `videos/`, where the chat plays it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{json, Value};
