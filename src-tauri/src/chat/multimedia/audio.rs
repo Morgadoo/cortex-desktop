@@ -96,6 +96,10 @@ pub struct TtsSettings {
     /// For realtime voices: replaces the accent part of the app's instructions (advanced
     /// setting); empty keeps the app's (pt-PT for a Portuguese interface).
     pub instructions: String,
+    /// The provider's model the person agreed to send answers to, when asked.
+    pub send_to: String,
+    /// The one they were asked about and declined.
+    pub not_to: String,
 }
 
 impl Default for TtsSettings {
@@ -109,6 +113,8 @@ impl Default for TtsSettings {
             auto_play: false,
             has_key: false,
             instructions: String::new(),
+            send_to: String::new(),
+            not_to: String::new(),
         }
     }
 }
@@ -308,6 +314,18 @@ fn speech_gate(
     }
 }
 
+/// The provider's voice that would get an answer's text although the person never chose it:
+/// neither as the voice model of their providers nor when asked. Nothing is sent to it.
+pub(in crate::chat) fn unasked_voice(config_dir: &Path, settings: &TtsSettings) -> Option<String> {
+    if settings.engine != "provider" {
+        return None;
+    }
+    let file = crate::chat::providers::load(config_dir);
+    let reference = crate::chat::media::voice_model(&file)?;
+    (!crate::chat::media::chose_voice_model(&file) && settings.send_to != reference)
+        .then_some(reference)
+}
+
 fn http() -> reqwest::Client {
     crate::support::http::client(std::time::Duration::from_secs(120)).unwrap_or_default()
 }
@@ -337,6 +355,11 @@ pub(in crate::chat) async fn speak(
         }
         "browser" => return Ok(None),
         "provider" => {
+            if let Some(to) = unasked_voice(config_dir, settings) {
+                return Err(ChatError::Invalid(format!(
+                    "{to} was not chosen to read aloud. Choose a voice in Settings → Voice."
+                )));
+            }
             return crate::chat::media::speak(
                 config_dir,
                 text,
@@ -345,7 +368,7 @@ pub(in crate::chat) async fn speak(
                 &instructions,
             )
             .await
-            .map(Some)
+            .map(Some);
         }
         "openai" | "xai" => {
             let key = secret(TTS_SECRET).await?.unwrap_or_default();

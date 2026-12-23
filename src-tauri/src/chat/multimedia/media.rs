@@ -261,6 +261,11 @@ pub(in crate::chat) fn voice_model(file: &ProvidersFile) -> Option<String> {
     pick(file, saved_voice_model(file).as_ref(), VOICE_DEFAULTS)
 }
 
+/// Whether the voice model in use is one the person saved, not the app's own pick.
+pub(in crate::chat) fn chose_voice_model(file: &ProvidersFile) -> bool {
+    saved_voice_model(file).is_some_and(|saved| voice_model(file).as_ref() == Some(&saved))
+}
+
 /// A saved OpenAI voice model that OpenAI retires on 2027-01-06 read as its successor, so the
 /// next save writes the new name (not a migration: the value is replaced where it is read).
 fn current_voice_model(reference: &str) -> String {
@@ -717,6 +722,37 @@ pub(in crate::chat::multimedia) async fn transcribe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_answer_is_not_read_by_a_service_nobody_chose_for_voice() {
+        use crate::chat::audio;
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let mut file = providers::load(dir);
+        file.providers.insert(
+            "openai".into(),
+            ProviderSettings {
+                enabled: true,
+                has_key: true,
+                base_url: Some("http://127.0.0.1:9/v1".into()),
+                ..Default::default()
+            },
+        );
+        providers::save(dir, &file).unwrap();
+        let mut tts = audio::TtsSettings::default();
+        let asked = audio::unasked_voice(dir, &tts).expect("a voice to ask about");
+        let refused = audio::speak(dir, "private words", &tts, None).await;
+        assert!(refused.unwrap_err().to_string().contains("was not chosen"));
+        // Agreeing when asked, or saving it as the voice model, is choosing it.
+        tts.send_to = asked.clone();
+        assert_eq!(audio::unasked_voice(dir, &tts), None);
+        file.voice_model = Some(asked);
+        providers::save(dir, &file).unwrap();
+        assert_eq!(
+            audio::unasked_voice(dir, &audio::TtsSettings::default()),
+            None
+        );
+    }
 
     #[tokio::test]
     async fn private_image_turn_logs_only_the_selected_destination() {
