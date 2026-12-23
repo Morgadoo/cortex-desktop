@@ -2,7 +2,7 @@
 //! under an agent also leaves its report in the artifact store (R6.8, `run_results`).
 
 use super::*;
-use crate::chat::scheduled_runs::{Ended, ScheduledRun, ScheduledRuns};
+use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 /// What a routine's webhook may be told about the turn that just ran.
@@ -352,14 +352,12 @@ async fn run_registered(
     let answered = messages
         .last()
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
-    let timed_out = runs.end(&task.id) == Ended::TimedOut;
+    let timed_out = runs.timed_out(&task.id);
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
     let problem = tasks::problem_of(messages, answered, timed_out).or(match finish {
         Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
         _ => None,
     });
-    let status =
-        tasks::record_invocation_end(&config_dir, &task.id, &id, Some(&run_id), problem.clone());
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
     let skipped = app
@@ -367,31 +365,38 @@ async fn run_registered(
         .part::<crate::chat::machines::Machines>()
         .net
         .take_skipped(&id);
-    let report = match (agent.as_ref(), finished.as_ref(), start) {
-        (Some(agent), Some(chat), Some(start)) => crate::chat::run_results::publish(
-            &config_dir,
-            &crate::chat::run_results::Run {
-                id: run_id.clone(),
-                start,
-                agent,
-                task: &task,
-                trigger,
-                chat_id: &id,
-                started,
-                ended: Utc::now(),
-                messages,
-                finished: answered,
-                problem: problem.as_ref(),
-                confidential: chat.confidential,
-                skipped_sites: &skipped,
-            },
-        ),
+    let results = match (agent.as_ref(), finished.as_ref(), start) {
+        (Some(agent), Some(chat), Some(start)) => Some(crate::chat::run_results::Run {
+            id: run_id.clone(),
+            start,
+            agent,
+            task: &task,
+            trigger,
+            chat_id: &id,
+            started,
+            ended: Utc::now(),
+            messages,
+            finished: answered,
+            problem: problem.as_ref(),
+            confidential: chat.confidential,
+            skipped_sites: &skipped,
+        }),
         (Some(_), None, _) => {
             crate::chat::automation::activity_days::forget_pending(&config_dir, &run_id);
             None
         }
         _ => None,
     };
+    let (status, report) = crate::chat::run_results::publish_and_end(
+        &config_dir,
+        &task.id,
+        &id,
+        &run_id,
+        problem.as_ref(),
+        results.as_ref(),
+    );
+    // Over only now, so another start of this task waits for its end to be written.
+    runs.end(&task.id);
     let outcome = if timed_out {
         crate::chat::audit::Outcome::TimedOut
     } else {
