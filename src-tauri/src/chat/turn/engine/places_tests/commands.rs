@@ -210,7 +210,7 @@ async fn a_background_command_asks_after_untrusted_content() {
     assert_eq!(s.cards(), 0);
     let said = s.command(terminal::START, "touch two", true).await;
     assert!(said.contains("declined"), "{said}");
-    assert!(s.last_reason().contains("read content from shell"));
+    assert!(s.last_reason().contains("read what its commands printed"));
     assert!(!s.folder.join("two").exists());
     if !sandbox_here() {
         return;

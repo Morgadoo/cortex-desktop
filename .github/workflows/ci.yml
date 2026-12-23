@@ -276,7 +276,7 @@ jobs:
       - name: Tests of the media-extra feature
         if: matrix.part == 'features' && needs.changes.outputs.media == 'true'
         working-directory: src-tauri
-        run: cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features
+        run: cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- videogen animation media_extra build_features every_built_in_tool
       - name: Tests of the local-models feature
         if: matrix.part == 'features' && needs.changes.outputs.local == 'true'
         working-directory: src-tauri
