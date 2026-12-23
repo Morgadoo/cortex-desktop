@@ -24,12 +24,11 @@ const account = (imap_host: string, smtp_host: string): EmailAccount => ({
   smtp_security: 'tls',
 });
 
-test('a new setup starts on the open IMAP/SMTP form, with no server filled in', () => {
-  const preset = presetFor(undefined);
-  assert.equal(preset, OTHER_SERVER);
+test('a new setup starts on Gmail, and the other servers on the open form with none filled in', () => {
+  assert.equal(presetFor(undefined).id, 'gmail');
   assert.equal(EMAIL_PRESETS[0], OTHER_SERVER);
-  assert.deepEqual(preset.imap, ['', 993, 'tls']);
-  assert.deepEqual(preset.smtp, ['', 465, 'tls']);
+  assert.deepEqual(OTHER_SERVER.imap, ['', 993, 'tls']);
+  assert.deepEqual(OTHER_SERVER.smtp, ['', 465, 'tls']);
 });
 
 test('one-click providers offer app password help on their own sites only', () => {

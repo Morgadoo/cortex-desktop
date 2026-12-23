@@ -37,6 +37,24 @@ export function connectionsView(group?: ConnectionGroup): View {
   return group ? { kind: 'page', page: 'connections', group } : { kind: 'page', page: 'connections' };
 }
 
+/** Whether someone asked for the container engine's card here since the app opened. */
+let engineAsked = false;
+
+/** Opens Ligações at the card of Podman and Docker: for what needs an engine and finds none. */
+export function openContainerEngine(): void {
+  engineAsked = true;
+  openConnections('apps');
+}
+
+/**
+ * Whether Ligações shows the card of Podman and Docker (change `settings-in-order`, D5): with
+ * advanced options, when someone was sent to it, or when an agent has a machine of its own. To
+ * anyone else it is a program they never heard of, before their own calendars.
+ */
+export function showsContainerEngine(advanced: boolean, agents: readonly { machine?: unknown }[], asked = engineAsked): boolean {
+  return advanced || asked || agents.some((a) => a.machine);
+}
+
 /** Opens Ligações, at `group` when given: what every entry point to a connection calls. */
 export function openConnections(group?: ConnectionGroup): void {
   navigate(connectionsView(group));
@@ -54,6 +72,11 @@ export const GROUP_WORDS: Record<ConnectionGroup, string> = {
   custom: 'custom mcp context protocol servers openapi swagger rest api tool',
 };
 
+/** Whether a settings search is about the container engine, by its names: those of the products. */
+export function aboutContainerEngine(query: string): boolean {
+  return /^(podman|docker|containers?)$/.test(fold(query).trim());
+}
+
 /**
  * The group of Ligações a settings search is about, when every word typed is one of a group's
  * words (or the start of one), in English or in the interface language, with or without its
@@ -62,6 +85,7 @@ export const GROUP_WORDS: Record<ConnectionGroup, string> = {
 export function connectionGroupFor(query: string, translated: (text: string) => string | null = translate): ConnectionGroup | null {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return null;
+  if (aboutContainerEngine(query)) return 'apps';
   for (const group of ['custom', 'messengers', 'web-search', 'apps'] as const) {
     const known = fold(`${GROUP_WORDS[group]} ${translated(GROUP_WORDS[group]) ?? ''}`).split(/\s+/);
     if (words.every((w) => known.some((k) => k.startsWith(w)) && w.length >= 3)) return group;

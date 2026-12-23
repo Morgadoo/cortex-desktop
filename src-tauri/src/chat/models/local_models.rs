@@ -1,6 +1,6 @@
 //! The built-in model runtime (Osaurus's and LM Studio's local models, OpenBot's on-device
 //! dictation): chat models and Whisper speech-to-text run on this computer. Nothing to install:
-//! a model is downloaded once from Hugging Face (Settings → Providers → Built-in models) and
+//! a model is downloaded once from Hugging Face (Settings → Model → Models on this computer) and
 //! works offline after that.
 //!
 //! - Chat models (GGUF, 4-bit, `catalog.rs`): the profile models of the hardware table (R5.4:
@@ -226,7 +226,7 @@ fn list_with_device(root: &Path, stored: &device::Stored) -> Vec<View> {
                 .hardware
                 .as_ref()
                 .zip(device.as_ref())
-                .and_then(|(hw, d)| fit::evaluate(e, hw, d)),
+                .and_then(|(hw, d)| fit::evaluate(e, hw, d, stored.test.as_ref())),
             speech_device: LOCAL_MODELS
                 .speech_devices
                 .lock()

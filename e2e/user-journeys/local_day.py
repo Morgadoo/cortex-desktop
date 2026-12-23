@@ -34,7 +34,7 @@ def _():
 def _():
     js("document.querySelector('.sidebar [data-nav=settings]').click()")
     sections = until(lambda: js("return [...document.querySelectorAll('.settings-nav-list button')].map(b => b.innerText.trim())"), "settings")
-    assert sections == ["Profile", "Chat", "Appearance", "Model", "Privacy & permissions"], sections
+    assert sections == ["Profile", "Chat", "Appearance", "Model", "Voice", "Privacy & permissions"], sections
     for name in sections:
         click_text(d, name, ".settings-nav-list")
         until(lambda: text_of(d, ".settings-body .modal-head h2") == name and text_of(d, ".settings-content"), name, 10)
@@ -60,7 +60,7 @@ def _():
             js("arguments[0].click()", box)
             assert js("return document.querySelector('.provider-form details input').value") == "test-model"
             until(lambda: js("return document.querySelector('.local-models')"), "catalogue", 10)
-            assert js("""const search = document.querySelector('.local-models').previousElementSibling;
+            assert js("""const search = document.querySelector('.local-models input[type=search]');
                 search.value = 'whisper'; search.dispatchEvent(new Event('input'));
                 const rows = [...document.querySelectorAll('.local-models details[open] .local-model')];
                 return rows.length && rows.every(row => row.dataset.model.includes('whisper'))""")

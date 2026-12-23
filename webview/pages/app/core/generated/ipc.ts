@@ -1717,9 +1717,13 @@ vision: boolean,
  */
 installed: boolean, verdict: Verdict, 
 /**
- * Measured or estimated generation speed, after a test.
+ * The generation speed the verdict comes from.
  */
 tokensPerSecond: number | null, 
+/**
+ * That speed comes from the short test on this device; false for an estimate.
+ */
+measured: boolean, 
 /**
  * The free memory the model needs, when it is not available for lack of it.
  */
@@ -2180,7 +2184,7 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * A section of the settings dialog, in the navigation's order: the basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voice" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
 
 /**
  * Where a task's setup commands stand.
@@ -2782,9 +2786,9 @@ export type VaultTarget = { path: string, image: string | null, };
 export type VaultTree = { id: string, paths: Array<string>, tags: Array<string>, };
 
 /**
- * How a profile does here.
+ * How a model does here, for a profile and in the catalogue alike (`fit::judge`).
  */
-export type Verdict = "runs" | "slower" | "fits" | "notAvailable";
+export type Verdict = "runs" | "slower" | "notAvailable";
 
 /**
  * One content version. `parents` are its `prov:wasRevisionOf`.

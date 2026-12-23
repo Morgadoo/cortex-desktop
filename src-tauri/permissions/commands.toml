@@ -108,6 +108,7 @@ commands.allow = [
   "chat_set_artifact_classification",
   "chat_set_image_server",
   "chat_set_media_models",
+  "chat_set_voice_models",
   "chat_video_poster",
   "list_agent_run_outputs",
   "list_run_outputs",

@@ -13,9 +13,9 @@ import { showAdvanced } from '../core/prefs';
 import { translate } from '../core/i18n';
 import { button, modalHeader } from '../ui/ui';
 import { cardContext, drawCard, drawSettings } from './cards';
-import { hasAdvanced, searchSettings, sectionDef, sectionSettings, settingDef, similarSettings, visibleSections, type SettingId } from './schema';
+import { hasAdvanced, openAt, searchSettings, sectionDef, sectionSettings, settingDef, similarSettings, visibleSections, type SettingId } from './schema';
 import type { SettingsSection } from '../core/generated/ipc';
-import { CONNECTION_GROUPS, connectionGroupFor, openConnections } from '../core/connections';
+import { aboutContainerEngine, CONNECTION_GROUPS, connectionGroupFor, openConnections, openContainerEngine } from '../core/connections';
 import { userAvatar } from '../ui/user-avatar';
 import { modelSummary, privacySummary } from './service-summary';
 
@@ -27,11 +27,11 @@ export type Section = SettingsSection;
  * advanced and the switch is off.
  */
 export function openSettings(section: Section = 'profile', focus?: SettingId): Promise<void> {
-  let current = section;
+  let current = openAt(section, focus);
   let focusId: SettingId | null = focus ?? null;
   // Sections whose advanced settings show for this visit while the switch is off.
   const revealed = new Set<Section>();
-  if (focus && settingDef(focus).level === 'advanced') revealed.add(section);
+  if (focus && settingDef(focus).level === 'advanced') revealed.add(current);
   return modal((close) => {
     const nav = h('nav', { class: 'settings-nav' });
     const body = h('div', { class: 'settings-body' });
@@ -120,7 +120,8 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
                 on: {
                   click: () => {
                     close();
-                    openConnections(group.id);
+                    if (aboutContainerEngine(query)) openContainerEngine();
+                    else openConnections(group.id);
                   },
                 },
               },
