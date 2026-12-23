@@ -869,10 +869,58 @@ export type FailedCheck = { name: string, url: string,
  */
 log: string | null, };
 
+export type FolderChange = "restored" | "returned" | "removed" | "renamed" | "movedAway" | "lost";
+
 /**
  * What choosing a folder did.
  */
 export type FolderChoice = { "kind": "chosen", path: string, copied: number, failed: number, } | { "kind": "cancelled" } | { "kind": "refused", reason: FolderRefusal, };
+
+export type FolderDoubt = { "kind": "changed" } | { "kind": "otherChat", chat: string, } | { "kind": "notKnown" };
+
+export type FolderLine = { 
+/**
+ * Names the path to the app again; a name that is not text looks strange in it.
+ */
+path: Place, change: FolderChange, 
+/**
+ * The name that the file has now, or gets, when it was only renamed.
+ */
+otherName: string | null, 
+/**
+ * Why it is not picked by itself.
+ */
+doubt: FolderDoubt | null, 
+/**
+ * What is at the path now, to be given back with a pick.
+ */
+seen: string, };
+
+/**
+ * A path that the person picked, as it was in the plan they saw.
+ */
+export type FolderPick = { path: Place, seen: string, };
+
+/**
+ * What going back would do.
+ */
+export type FolderPlan = { lines: Array<FolderLine>, 
+/**
+ * A copy that is needed is missing or cut short, so nothing can be put back.
+ */
+damaged: boolean, 
+/**
+ * Commands ran without a picture of the folder: what they did is not among the lines.
+ */
+unseen: boolean, 
+/**
+ * Folders that were too big to save.
+ */
+leftOut: Array<string>, 
+/**
+ * Sockets, pipes and devices, which are never saved.
+ */
+notFiles: Array<string>, };
 
 /**
  * Why a folder was not taken; the page says each in the person's language.
@@ -1552,6 +1600,11 @@ export type Permission = { who: GranteeId, can: Access, };
  * and `chosen` what they picked, when that is another path.
  */
 export type PickedFolder = { path: string, chosen: string | null, };
+
+/**
+ * A path inside the person's folder, or what a link says.
+ */
+export type Place = string;
 
 /**
  * What creating a restore point did, as the window hears it.
@@ -2834,6 +2887,15 @@ export type Visibility = "private" | "project" | "organization";
  * Why a task needs the user.
  */
 export type Waiting = "approval" | "question" | "unverified" | "limit" | "failed";
+
+/**
+ * What going back did.
+ */
+export type WentBack = { paths: number, 
+/**
+ * What stayed as it was.
+ */
+notDone: Array<string>, };
 
 /**
  * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in
