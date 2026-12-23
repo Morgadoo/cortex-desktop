@@ -11,6 +11,7 @@ use serde_json::json;
 use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
 use crate::chat::host::testing::TestHost;
+use crate::chat::scheduled_runs::ScheduledRuns;
 use crate::chat::webpage::{act_definition, BROWSER_ACT, BROWSER_VIEW};
 use crate::tools::connectors::browser::BrowserConnector;
 use crate::tools::registry::ApprovalDecision;
@@ -155,17 +156,27 @@ async fn a_website_asks_once_more_after_the_chat_read_from_somewhere_else() {
 }
 
 #[tokio::test]
-async fn a_routine_sends_only_with_allow_changes() {
+async fn a_run_nobody_watches_sends_only_with_its_own_switch() {
     let (site, got) = website().await;
-    for (mode, sent) in [(ApprovalMode::Unattended, 0), (ApprovalMode::Autonomous, 1)] {
+    for (mode, act_outside, sent) in [
+        (ApprovalMode::Unattended, false, 0),
+        (ApprovalMode::Autonomous, false, 0),
+        (ApprovalMode::Unattended, true, 1),
+        (ApprovalMode::Autonomous, true, 2),
+    ] {
         let host = Arc::new(TestHost::new());
+        let runs = host.state.part::<ScheduledRuns>();
+        runs.begin_message(
+            "chat-1",
+            crate::chat::scheduled_runs::Message { act_outside },
+        );
         host.registry.register(BrowserConnector::new());
         let input = json!({ "url": site, "method": "POST" });
         turn(&host, mode, "browser__fetch", input).await;
         assert_eq!(
             (cards(&host), got.load(Ordering::SeqCst)),
             (0, sent),
-            "{mode:?}"
+            "{mode:?} {act_outside}"
         );
     }
 }

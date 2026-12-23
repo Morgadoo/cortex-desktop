@@ -31,9 +31,21 @@ pub struct Settings {
     /// Slack channel (or DM) id → Cortex conversation id.
     pub chats: Vec<(String, String)>,
     pub allow_changes: bool,
+    /// "Send messages and act on websites", whatever `allow_changes` says.
+    pub act_outside: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub team: Option<String>,
     pub has_tokens: bool,
+}
+
+impl Settings {
+    fn rules(&self) -> crate::chat::telegram::Rules {
+        crate::chat::telegram::Rules {
+            agent_id: self.agent_id.clone(),
+            allow_changes: self.allow_changes,
+            act_outside: self.act_outside,
+        }
+    }
 }
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -296,8 +308,7 @@ async fn session(
                 let (id, answer) = crate::chat::telegram::run_message(
                     app,
                     config_dir,
-                    settings.agent_id.clone(),
-                    settings.allow_changes,
+                    settings.rules(),
                     existing,
                     "Slack",
                     &question,

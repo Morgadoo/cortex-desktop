@@ -100,7 +100,7 @@ fn each_mode_asks_about_what_it_says() {
         (command("git diff"), "RRRRRR"),
         (fetch(json!({ "url": site })), "RRRRRR"),
         (fetch(json!({ "url": site, "method": "get" })), "RRRRRR"),
-        (fetch(json!({ "url": site, "method": "POST" })), "AANANR"),
+        (fetch(json!({ "url": site, "method": "POST" })), "AANANN"),
         (own(SCHEDULE_TASK, json!({ "title": "News" })), "AANRNR"),
         (own(DELETE_TODO, json!({ "id": "x" })), "AANANN"),
         (own(REMEMBER, json!({ "fact": "x" })), "RRRRRR"),

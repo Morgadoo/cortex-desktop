@@ -69,6 +69,7 @@ pub(in crate::chat::automation) fn review_task(config_dir: &Path) -> crate::chat
         model: None,
         enabled: true,
         allow_changes: false,
+        act_outside: None,
         created_at: Utc::now(),
         last_run: None,
         last_conversation: None,
@@ -195,6 +196,8 @@ mod tests {
         crate::chat::traces::tool_call(dir.path(), "r1", "script__flaky", 5, false);
         let task = review_task(dir.path());
         assert_eq!(task.title, "Weekly knowledge review");
+        // It changes and sends nothing by itself.
+        assert!(!task.allow_changes && task.act_outside.is_none());
         // Diagnose: the week's failures are in front of the review.
         assert!(task.prompt.contains("script__flaky"), "{}", task.prompt);
     }

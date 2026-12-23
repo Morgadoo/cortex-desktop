@@ -11,7 +11,7 @@ use cortex_kernel::approval::decide::{
     Refusal, Verdict,
 };
 use cortex_kernel::approval::{Level, RiskLevel};
-use cortex_tools::exposure::outside::COMPUTER;
+use cortex_tools::exposure::outside::{COMPUTER, SEND};
 use cortex_tools::exposure::ApprovalReason;
 use futures::future::BoxFuture;
 use serde_json::Value;
@@ -161,7 +161,16 @@ pub(in crate::chat::turn) async fn admit(
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
     }
-    remember(call, &now, &facts, verdict, said);
+    if !matches!(
+        verdict,
+        Verdict::Ask {
+            keep: Keep::ReadOutside,
+            ..
+        }
+    ) || !why.once_only
+    {
+        remember(call, &now, &facts, verdict, said);
+    }
     // The card may have waited for hours: what the chat may use is read again. The person saw this
     // very call, so what a worker read meanwhile is for the next one.
     let (now, facts) = read(call, turn, heard.raised()).await;
@@ -274,6 +283,9 @@ impl Heard {
         }
         // Whatever else asks, the card says that a command runs on this computer.
         let command = facts::runs_code(call.tool);
+        // Where the untrusted-content gate asks each time, a yes keeps nothing for the next one.
+        let each_time =
+            matches!(reason, Reason::ReadElsewhere | Reason::ReadThenActs) && untrusted.is_some();
         let here = matches!(reason, Reason::NoIsolation | Reason::OnComputer);
         if command && facts.place == Place::Host && !here {
             reasons.extend(Reason::OnComputer.why());
@@ -290,7 +302,7 @@ impl Heard {
                 .then(|| crate::chat::webpage::sites(call.input))
                 .flatten()
                 .unwrap_or_default(),
-            once_only: keep == Keep::Never,
+            once_only: keep == Keep::Never || each_time,
             ..Why::default()
         }
     }
@@ -381,7 +393,11 @@ fn remember(
     {
         knows(COMPUTER);
     }
-    if reason == Reason::ReadElsewhere || (always && keep == Keep::Website) {
+    if reason == Reason::ReadThenActs && facts.effect != Effect::Act {
+        knows(SEND);
+    }
+    let acts = matches!(reason, Reason::ReadElsewhere | Reason::ReadThenActs);
+    if acts || (always && keep == Keep::Website) {
         facts::act_keys(call)
             .iter()
             .flatten()
@@ -493,7 +509,9 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
         Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,
-        Reason::ReadOutside | Reason::ReadElsewhere => StepLeftOut::AfterReading,
+        Reason::ReadOutside | Reason::ReadElsewhere | Reason::ReadThenActs => {
+            StepLeftOut::AfterReading
+        }
         Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,

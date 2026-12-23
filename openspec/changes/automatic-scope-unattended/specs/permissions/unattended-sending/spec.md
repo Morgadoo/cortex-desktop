@@ -58,7 +58,7 @@ Before a click or Enter that a run makes under this switch, the app SHALL look a
 - **THEN** the form is sent
 
 ### Requirement: Content from outside comes before the switch
-After a run reads content from outside, its next message or web request that sends SHALL ask once more, whatever the switch says, with a card that says why. Where nobody can answer, the step SHALL be left out and the result SHALL say so. The same SHALL hold for a step on a website or an agent's machine, except that what that website or machine itself shows SHALL NOT count. What starts a feed routine SHALL count as read.
+After a run reads content from outside, its next message or web request that sends SHALL ask once more, whatever the switch says, with a card that says why. A yes SHALL cover what was read until then, unless the chat also read private data: then each message SHALL ask. Where nobody can answer, the step SHALL be left out and the result SHALL say so. The same SHALL hold for a step on a website or an agent's machine, except that what that website or machine itself shows SHALL NOT count. What starts a feed routine SHALL count as read.
 
 #### Scenario: Mail, then a message
 - **WHEN** a routine with the switch on that is set to refuse and continue reads mail and then wants to send a message
@@ -67,6 +67,10 @@ After a run reads content from outside, its next message or web request that sen
 #### Scenario: In a routine that pauses
 - **WHEN** the same routine pauses instead
 - **THEN** one card asks and says why, and after a yes its next messages go without another until it reads from outside again
+
+#### Scenario: It also read private data
+- **WHEN** that routine has read private data as well as content from outside, and wants to send two messages
+- **THEN** each message has its own card, as in any chat, and a yes to the first says nothing about the second
 
 #### Scenario: One website
 - **WHEN** a routine with the switch on opens a website, reads its pages and fills in a form there

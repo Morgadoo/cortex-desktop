@@ -10,7 +10,7 @@ use cortex_kernel::approval::decide::{
     Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
 };
 use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
-use cortex_tools::exposure::outside::COMPUTER;
+use cortex_tools::exposure::outside::{COMPUTER, SEND};
 use serde_json::Value;
 
 use super::{code_auto, reads_only, task_commands, ApprovalMode, ChatTool};
@@ -69,6 +69,7 @@ pub(in crate::chat::turn) fn gather(
         leaves: place == Place::Host && leaves(call, now),
         read_outside: match effect {
             Effect::Act => read_elsewhere(call, now),
+            Effect::Outside(Outward::Send) => now.outside.since(SEND),
             _ => place == Place::Host && read_outside(call, now, presence),
         },
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
@@ -429,6 +430,14 @@ fn is_routine(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
             .unwrap_or(call.mode == ApprovalMode::Autonomous)
 }
 
+/// Whether nobody watches and the person let this routine or messenger send messages and act on
+/// websites, as its switch is now. "Always ask before sending messages and paying" wins.
+fn by_itself(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    presence != Presence::Watching
+        && now.act_outside
+        && !crate::settings::always_ask_to_send(call.dir)
+}
+
 /// Whether a routine's "Allow changes" is about this call: its edits and commands, but not a
 /// command left running after it, nor one on this computer in a Code folder
 /// (`folder-chat-isolation`).
@@ -510,7 +519,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
                     && sandbox::always_allowed(call.dir))),
         commands: granted(task_commands::GRANT),
         act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
-        act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
+        act_outside: by_itself(call, now, presence),
     }
 }
 
@@ -535,7 +544,8 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
     let stated = effect == Effect::Act
         && matches!(place, Place::Machine { .. })
-        && stated(call.tool, call.input).is_some();
+        && stated(call.tool, call.input).is_some()
+        && !(only_sends(call) && by_itself(call, now, who(call, now).1));
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
@@ -565,6 +575,15 @@ fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
 fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
     let tool = as_connector(tool);
     now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
+}
+
+/// Whether all that an action in a machine says of itself is that it sends: neither that it cannot
+/// be undone, nor a destructive command.
+fn only_sends(call: &Call<'_>) -> bool {
+    use cortex_kernel::approval::{machine_outbound, risk};
+    machine_outbound(call.input) == Some(Outbound::Sends)
+        && call.input.get("irreversible") != Some(&Value::Bool(true))
+        && risk(call.tool, call.input).is_none()
 }
 
 /// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does

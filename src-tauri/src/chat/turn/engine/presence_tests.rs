@@ -289,7 +289,11 @@ async fn an_allowed_call_is_still_refused_by_the_other_checks() {
     other.messages = vec![Message::user("Question"), Message::assistant("Private")];
     other.confidential = true;
     store::save_conversation(dir, &other).unwrap();
-    routine(&host, false);
+    let runs = host.state.part::<ScheduledRuns>();
+    runs.begin_message(
+        "chat-1",
+        crate::chat::scheduled_runs::Message { act_outside: true },
+    );
     let mut asked = request("Send the news", ApprovalMode::Autonomous);
     asked.model = HERE.into();
     run(&host, &asked).await.unwrap();

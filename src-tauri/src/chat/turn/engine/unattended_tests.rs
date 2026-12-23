@@ -170,7 +170,10 @@ async fn feed_run(
         called.push(connector.state());
         host.registry.register(connector);
     }
-    let task = started_by_new_items(host.dir.path(), "Tell me what is new.").await;
+    let mut task = started_by_new_items(host.dir.path(), "Tell me what is new.").await;
+    // It has both switches on, so only what it read is left to stop it.
+    (task.allow_changes, task.act_outside) = (true, Some(true));
+    crate::chat::tasks::save(host.dir.path(), task.clone()).unwrap();
     super::scheduled::note_feed(&host.registry, &task, trigger, "chat-1");
     run(&host, &request(&task.prompt, mode)).await.unwrap();
     let called = called.iter().flat_map(|c| c.invoked()).collect();

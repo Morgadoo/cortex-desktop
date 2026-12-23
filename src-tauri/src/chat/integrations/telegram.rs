@@ -41,6 +41,8 @@ pub struct Settings {
     pub chats: Vec<(i64, String)>,
     /// Let runs make changes (send email, write files) without asking.
     pub allow_changes: bool,
+    /// "Send messages and act on websites", whatever `allow_changes` says.
+    pub act_outside: bool,
     /// Send approval cards to the paired accounts, to answer from the phone (R6.21).
     pub approvals: bool,
     /// Let irreversible and always-asking calls be approved from the phone too.
@@ -48,6 +50,16 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bot_name: Option<String>,
     pub has_token: bool,
+}
+
+impl Settings {
+    fn rules(&self) -> Rules {
+        Rules {
+            agent_id: self.agent_id.clone(),
+            allow_changes: self.allow_changes,
+            act_outside: self.act_outside,
+        }
+    }
 }
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -207,8 +219,7 @@ async fn ask(
     let (id, answer) = run_message(
         app,
         config_dir,
-        settings.agent_id.clone(),
-        settings.allow_changes,
+        settings.rules(),
         existing,
         "Telegram",
         text,
@@ -228,19 +239,31 @@ async fn ask(
     answer
 }
 
+/// Who answers a messenger's messages, and what the person lets that do by itself.
+pub(in crate::chat::integrations) struct Rules {
+    pub agent_id: Option<String>,
+    pub allow_changes: bool,
+    pub act_outside: bool,
+}
+
 /// Runs a message from a channel (Telegram, Slack) as a turn in a Cortex chat: the chat
 /// `existing` when it still exists, else a new one titled `title`. Returns the chat's id and the
-/// answer. Unattended unless `allow_changes`: nobody can approve from the channel.
+/// answer. Nobody can approve from the channel, so what `rules` do not allow is left out.
 pub(in crate::chat::integrations) async fn run_message(
     app: &AppHandle,
     config_dir: &Path,
-    agent_id: Option<String>,
-    allow_changes: bool,
+    rules: Rules,
     existing: Option<String>,
     title: &str,
     text: &str,
 ) -> (Option<String>, Result<String, String>) {
     use crate::chat::engine::{run_turn, TurnRequest};
+    use crate::chat::scheduled_runs::{Message, ScheduledRuns};
+    let Rules {
+        agent_id,
+        allow_changes,
+        act_outside,
+    } = rules;
     let agent = agent_id
         .as_deref()
         .and_then(|a| crate::chat::agents::find(config_dir, a));
@@ -322,7 +345,12 @@ pub(in crate::chat::integrations) async fn run_message(
         fold_at: None,
         review: false,
     };
+    let runs = app
+        .state::<crate::chat::ChatState>()
+        .part::<ScheduledRuns>();
+    runs.begin_message(&id, Message { act_outside });
     run_turn(app.clone(), request, cancel).await;
+    runs.end_message(&id);
     let answer = match crate::chat::store::load_conversation(config_dir, &id) {
         Ok(c) => answer_in(&c),
         Err(e) => Err(e.to_string()),

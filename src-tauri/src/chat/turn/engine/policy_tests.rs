@@ -14,14 +14,14 @@ use serde_json::json;
 use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
-use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+use crate::chat::scheduled_runs::{Message, ScheduledRun, ScheduledRuns};
 use crate::chat::webpage;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::connectors::bash::ON_COMPUTER;
 use crate::tools::error::ToolError;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
-use cortex_tools::exposure::outside::site_key;
+use cortex_tools::exposure::outside::{site_key, Outside};
 
 const MODEL: &str = "mock/main";
 
@@ -327,7 +327,7 @@ fn cases() -> Vec<Case> {
             NoSandbox,
             "-KK-----N",
         ),
-        case("send", "email__send_email", json!({}), Nothing, "AAA-RNARR"),
+        case("send", "email__send_email", json!({}), Nothing, "AAA-NNAAN"),
         case(
             "change a service",
             "mcp-tracker__create_issue",
@@ -347,14 +347,14 @@ fn cases() -> Vec<Case> {
             "browser__fetch",
             json!({ "url": "https://example.invalid", "method": "POST" }),
             Nothing,
-            "AAAARNARR",
+            "AAAANNAAN",
         ),
         case(
             "website",
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             Browser,
-            "KKK-RNKRR",
+            "KKK-NNKKN",
         ),
         case(
             "website, allowed in the chat, after its own page",
@@ -368,7 +368,7 @@ fn cases() -> Vec<Case> {
             webpage::BROWSER_ACT,
             json!({ "url": "https://example.invalid" }),
             SiteAllowedThenRead,
-            "KKK-RNKRR",
+            "KKK-NNKKN",
         ),
         case(
             "delete a task",
@@ -575,6 +575,11 @@ fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest
             }));
             runs.attach("routine", chat);
         }
+        Surface::Message(set) => {
+            let act_outside = set.sends;
+            let runs = host.state.part::<ScheduledRuns>();
+            runs.begin_message(&asked.conversation_id, Message { act_outside });
+        }
         _ => {}
     }
     Some(asked)
@@ -631,8 +636,15 @@ pub(super) fn open_a_folder(host: &TestHost, base: &Path) {
     std::fs::write(file, account.to_string()).unwrap();
 }
 
-/// The one decision's answer for the call `asked` made, with what the chat may use now.
-fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) -> char {
+/// The one decision's answer for the call `asked` made, with what the chat may use now. `read` is
+/// what it had read before the call, whose own answer may count as read.
+fn decided(
+    case: &Case,
+    surface: Surface,
+    host: &TestHost,
+    asked: &TurnRequest,
+    read: Outside,
+) -> char {
     use cortex_kernel::approval::decide::{decide, Keep, Verdict};
     let dir = host.dir.path();
     let mut chat = store::load_conversation(dir, &asked.conversation_id).unwrap();
@@ -685,7 +697,8 @@ fn decided(case: &Case, surface: Surface, host: &TestHost, asked: &TurnRequest) 
         quiet: false,
         confidential: false,
     };
-    let now = crate::chat::scope::current::current(host, dir, &id, &scope);
+    let mut now = crate::chat::scope::current::current(host, dir, &id, &scope);
+    now.outside = read;
     match decide(&tools::facts::gather(&call, &now, None)) {
         Verdict::Run => 'R',
         Verdict::Ask {
@@ -738,6 +751,7 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
     open_a_folder(&host, base.path());
     #[cfg(feature = "media-extra")]
     crate::chat::animation::testing::fake_programs(host.dir.path(), "");
+    let read = host.registry.outside(&asked.conversation_id);
     run(&host, &asked).await.unwrap();
 
     let label = format!("{} on {surface:?}", case.what);
@@ -761,7 +775,7 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
     }
     let then = match answer {
         '-' => '-',
-        _ => decided(case, surface, &host, &asked),
+        _ => decided(case, surface, &host, &asked, read),
     };
     let shown = if then == 'K' { 'A' } else { then };
     assert_eq!(answer, shown, "{label}: the decision says {then}: {text}");

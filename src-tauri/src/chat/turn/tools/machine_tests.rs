@@ -244,12 +244,12 @@ async fn a_routines_action_in_a_networked_machine_needs_its_own_switch() {
     marked["irreversible"] = json!(true);
     let mut wrong = Vec::new();
     for (what, input, read, expected) in [
-        ("ordinary", action("click the name field"), None, "NRNR"),
+        ("ordinary", action("click the name field"), None, "NNRR"),
         (
             "says that it sends",
             action("send the message"),
             None,
-            "NNNN",
+            "NNRR",
         ),
         ("says that it pays", action("buy the ticket"), None, "NNNN"),
         (
@@ -260,16 +260,22 @@ async fn a_routines_action_in_a_networked_machine_needs_its_own_switch() {
         ),
         ("marked irreversible", marked, None, "NNNN"),
         (
+            "says that it sends, and types a destructive command",
+            json!({ "action": "type", "text": "rm -rf ~", "intent": "send the command" }),
+            None,
+            "NNNN",
+        ),
+        (
             "ordinary, after its own screen",
             action("click the name field"),
             Some(Some("machine:r64-test-agent-without-container")),
-            "NRNR",
+            "NNRR",
         ),
         (
             "ordinary, after content from somewhere else",
             action("click the name field"),
             Some(None),
-            "NRNR",
+            "NNNN",
         ),
     ] {
         let mut row = String::new();

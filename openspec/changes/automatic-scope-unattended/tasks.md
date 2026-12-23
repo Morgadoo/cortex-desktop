@@ -2,10 +2,10 @@ The proposal was accepted on 23 December. One commit per group. The branch start
 
 ## 1. The rule
 
-- [ ] 1.1 Add the rows of `design.md` D2 to `turn/engine/policy_tests.rs`, with today's answers: routine and messenger, both switches off, each alone, both; then after content from outside, after the website's own pages, and for an action in a machine that says it sends, that it pays, or nothing.
-- [ ] 1.2 `approval/decide.rs`: `Send` and `Act` under `act_outside` ask once more after content from outside. Extend the property test: with nobody there, no value of the switch lets `Publish`, `Pay`, `Delete`, `Protected`, `Authority` or `Unknown` run, and content from outside never loosens an answer.
-- [ ] 1.3 `Task.act_outside`, read before each call; the messengers' setting, carried with the turn. `facts.rs`: "Allow changes" leaves `act_outside`, and a stated "sends" does not raise under it. Test a worker, a change of the switch during a run, Plan, and "always ask" on.
-- [ ] 1.4 Test that `schedule_task`, the wizard, an import and the learning review leave it off, and that no built-in tool, connector or mini app can write it.
+- [x] 1.1 Add the rows of `design.md` D2 to `turn/engine/policy_tests.rs`, with today's answers: routine and messenger, both switches off, each alone, both; then after content from outside, after the website's own pages, and for an action in a machine that says it sends, that it pays, or nothing.
+- [x] 1.2 `approval/decide.rs`: `Send` and `Act` under `act_outside` ask once more after content from outside. Extend the property test: with nobody there, no value of the switch lets `Publish`, `Pay`, `Delete`, `Protected`, `Authority` or `Unknown` run, and content from outside never loosens an answer.
+- [x] 1.3 `Task.act_outside`, read before each call; the messengers' setting, carried with the turn. `facts.rs`: "Allow changes" leaves `act_outside`, and a stated "sends" does not raise under it. Test a worker, a change of the switch during a run, Plan, and "always ask" on.
+- [x] 1.4 Test that `schedule_task`, the wizard, an import and the learning review leave it off, and that no built-in tool, connector or mini app can write it.
 
 ## 2. Content from outside
 

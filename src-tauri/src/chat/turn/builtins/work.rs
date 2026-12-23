@@ -344,6 +344,7 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         model: None,
         enabled: true,
         allow_changes: false,
+        act_outside: None,
         created_at: chrono::Utc::now(),
         last_run: None,
         last_conversation: None,

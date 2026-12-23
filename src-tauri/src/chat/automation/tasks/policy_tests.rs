@@ -19,6 +19,7 @@ fn task(frequency: Frequency) -> Task {
         model: None,
         enabled: true,
         allow_changes: false,
+        act_outside: None,
         created_at: Utc::now(),
         last_run: None,
         last_conversation: None,

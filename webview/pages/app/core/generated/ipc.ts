@@ -2269,7 +2269,12 @@ model: string | null, enabled: boolean,
 /**
  * Let the run make changes (write files, run commands) without asking.
  */
-allowChanges: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
+allowChanges: boolean, 
+/**
+ * Let the run send messages and act on websites without asking, whatever `allow_changes` says.
+ * `None`: its person has not answered, which counts as no. Only the routine's editor sets it.
+ */
+actOutside?: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
 /**
  * `ok`, `failed` or `running`.
  */

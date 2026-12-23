@@ -101,6 +101,11 @@ pub struct Task {
     /// Let the run make changes (write files, run commands) without asking.
     #[serde(default)]
     pub allow_changes: bool,
+    /// Let the run send messages and act on websites without asking, whatever `allow_changes` says.
+    /// `None`: its person has not answered, which counts as no. Only the routine's editor sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub act_outside: Option<bool>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub last_run: Option<DateTime<Utc>>,

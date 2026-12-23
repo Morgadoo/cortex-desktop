@@ -10,6 +10,7 @@ use super::scope_of;
 use crate::chat::agents::Agent;
 use crate::chat::code::{self, TaskSettings};
 use crate::chat::host::Host;
+use crate::chat::scheduled_runs::ScheduledRuns;
 use crate::chat::turn::state_cache::TurnStateCache;
 use crate::chat::{grants, store};
 use crate::tools::allowed_folder::AllowedFolder;
@@ -21,6 +22,8 @@ pub(in crate::chat::turn) struct Current {
     pub agent: Option<Agent>,
     /// A routine's "Allow changes"; `None` for a chat that no routine started.
     pub allow_changes: Option<bool>,
+    /// "Send messages and act on websites" of the routine or messenger whose turn this is.
+    pub act_outside: bool,
     /// How the person set up code to run.
     pub code: TaskSettings,
     /// The folders open to every chat, and whether commands may start in them.
@@ -52,6 +55,7 @@ pub(in crate::chat::turn) fn current(
     turn: &SessionScope,
 ) -> Current {
     let cache = host.chat_state().part::<TurnStateCache>();
+    let runs = host.chat_state().part::<ScheduledRuns>();
     let state = cache.at(dir);
     let owner = store::owner_chat(chat);
     let parent = state.workplace(owner);
@@ -60,10 +64,13 @@ pub(in crate::chat::turn) fn current(
         state.agents().iter().find(|a| a.id == id).cloned()
     };
     let parents_agent = parent.as_ref().as_ref().and_then(agent_of);
-    let task = parent.as_ref().as_ref().and_then(|c| {
-        let id = c.task_id.as_deref()?;
-        state.tasks().iter().find(|t| t.id == id).cloned()
-    });
+    let task_of = |id: &str| state.tasks().iter().find(|t| t.id == id).cloned();
+    let task = (parent.as_ref().as_ref()).and_then(|c| task_of(c.task_id.as_deref()?));
+    // A follow-up works in a chat that is not its routine's own.
+    let running = match runs.task_in(owner) {
+        Some(id) => task_of(&id),
+        None => task.clone(),
+    };
     let scope = match parent.as_ref() {
         Some(chat) => narrowed(
             turn,
@@ -89,7 +96,11 @@ pub(in crate::chat::turn) fn current(
         } else {
             state.workplace(chat).as_ref().as_ref().and_then(agent_of)
         },
-        allow_changes: task.map(|t| t.allow_changes),
+        act_outside: match runs.message(owner) {
+            Some(messenger) => messenger.act_outside,
+            None => (running.as_ref()).is_some_and(|t| t.act_outside == Some(true)),
+        },
+        allow_changes: running.map(|t| t.allow_changes),
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),
         outside: host.registry().outside(owner),

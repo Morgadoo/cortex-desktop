@@ -281,6 +281,7 @@ pub(super) fn note_feed(
         let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
         let items = tasks::new_items(task).map(Value::from);
         registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+        registry.record_outside(chat, None);
     }
 }
 

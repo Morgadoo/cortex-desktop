@@ -32,28 +32,28 @@ fn cases() -> Vec<Case> {
     let request = |what, needs, expected| case(what, "browser__fetch", post(), needs, expected);
     let act = |what, needs, expected| case(what, webpage::BROWSER_ACT, site(), needs, expected);
     vec![
-        send("send", Need::Nothing, "NRNRARARNRNR"),
+        send("send", Need::Nothing, "NNRRAARRNNRR"),
         send(
             "send, after content from outside",
             Need::Read,
-            "NRNRARARNRNR",
+            "NNNNAAKKNNNN",
         ),
-        request("web request that sends", Need::Nothing, "NRNRARARNRNR"),
+        request("web request that sends", Need::Nothing, "NNRRAARRNNRR"),
         request(
             "the same, after content from outside",
             Need::Read,
-            "NRNRARARNRNR",
+            "NNNNAAKKNNNN",
         ),
-        act("website", Need::Browser, "NRNRKRKRNRNR"),
+        act("website", Need::Browser, "NNRRKKRRNNRR"),
         act(
             "website, after its own pages",
             Need::OwnPages,
-            "NRNRKRKRNRNR",
+            "NNRRKKRRNNRR",
         ),
         act(
             "website, after content from somewhere else",
             Need::PagesThenRead,
-            "NRNRKRKRNRNR",
+            "NNNNKKKKNNNN",
         ),
         case(
             "push",

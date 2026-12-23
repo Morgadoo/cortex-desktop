@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE, READ_SINCE, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE, READ_SINCE, READ_THEN_ACTS, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -92,6 +92,7 @@ test('a card shows only the reasons in the list, in every language', () => {
     GUARD_REASON,
     READ_SINCE,
     READ_ELSEWHERE,
+    READ_THEN_ACTS,
     TASK_SANDBOX,
     WITHOUT_ISOLATION,
     'Also: {0}.',
@@ -155,6 +156,18 @@ test("a website's card names the sites that a kept yes would cover", () => {
   const again = { reason: { ...website, detail: 'this chat has read content from somewhere else since you let it act there' }, untrusted: { kind: 'untrusted_content', sources: ['web'] } };
   assert.ok(askedAgain(again));
   assert.deepEqual(reasonLines(again), [{ style: 'risk', text: READ_ELSEWHERE }]);
+});
+
+test('a run that may send by itself says why it asks, and promises nothing where each message asks', () => {
+  const detail = 'this chat has read content from outside since you let it send messages and act on websites by itself';
+  const request = { reason: { kind: 'risky', sources: [], detail } };
+  assert.ok(askedAgain(request));
+  assert.deepEqual(reasonLines(request), [{ style: 'risk', text: READ_THEN_ACTS }]);
+  const mail = { ...request, once_only: true, untrusted: { kind: 'untrusted_content', sources: ['mail'] } };
+  assert.deepEqual(
+    reasonLines(mail).map((l) => l.text),
+    [`This asks even in the current mode: ${detail}.`, READ_BEFORE.mail]
+  );
 });
 
 test('a command on this computer says so whatever else the card says', () => {

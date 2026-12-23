@@ -160,6 +160,8 @@ test('a routine saves its editable work separately from the creation request', a
   wizard.taskPrompt = 'Resume o correio de hoje.';
   await wizard.create();
   assert.equal(savedTasks[0]?.prompt, wizard.taskPrompt);
+  // What it may do by itself is for its own page.
+  assert.ok(!savedTasks[0]?.allowChanges && !savedTasks[0]?.actOutside);
 });
 
 test('the ux-47 journey: Email and the morning schedule are offered, then saved together', async () => {

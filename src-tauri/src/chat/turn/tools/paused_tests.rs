@@ -5,7 +5,7 @@ use super::test_calls::{execute_with, open_folder};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
-use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+use crate::chat::scheduled_runs::{Message, ScheduledRun, ScheduledRuns};
 use crate::tools::registry::ApprovalDecision;
 
 fn tool(connector: &str, name: &str) -> ChatTool {
@@ -103,24 +103,115 @@ async fn a_pausing_run_asks_each_time_about_what_is_hard_to_undo() {
     }
 }
 
-/// A run that may make changes sends on its own, until it has read outside content: then each
-/// message waits for the person, and "Always" keeps nothing.
+/// The routine whose run `scheduled` starts, as its person saved it.
+fn saved_routine(host: &TestHost, act_outside: bool) {
+    let routine = serde_json::from_value(json!({
+        "id": "t1", "title": "Brief", "prompt": "Brief me",
+        "frequency": { "kind": "daily", "time": "08:00" },
+        "actOutside": act_outside, "createdAt": "2026-12-23T08:00:00Z",
+    }))
+    .unwrap();
+    crate::chat::tasks::save(host.dir.path(), routine).unwrap();
+}
+
+/// Sends one message in `chat`; returns what the model is told and how many cards there were in all.
+async fn send_in(host: &TestHost, chat: &str) -> (String, usize) {
+    let out = execute_with(
+        host,
+        std::sync::Arc::new(Decisor::new()),
+        &tool("email", "send_email"),
+        json!({"to": "a@b.invalid"}),
+        ApprovalMode::Unattended,
+        chat,
+        &SessionScope::global(),
+        &crate::chat::computer::Target::Host,
+    )
+    .await;
+    (out.text, host.approvals.lock().unwrap().len())
+}
+
+/// A run that may send by itself does, until it has read private data and content from outside:
+/// then each message waits for the person, and "Always" keeps nothing.
 #[tokio::test]
 async fn after_outside_content_a_pausing_run_asks_before_each_message() {
-    let send = tool("email", "send_email");
-    let input = json!({"to": "a@b.invalid"});
     let host = TestHost::new();
+    open_folder(&host, "c1");
+    saved_routine(&host, true);
     scheduled(&host, true);
     *host.answer.lock().unwrap() = ApprovalDecision::Always;
-    call_in(&host, &send, input.clone(), ApprovalMode::Autonomous).await;
-    assert!(host.approvals.lock().unwrap().is_empty());
+    assert_eq!(send_in(&host, "c1").await.1, 0);
     let read = cortex_tools::exposure::Scope::of(None, Some("c1"));
     host.registry.record_exposure("bash", "run", read, None);
+    host.registry.record_outside("c1", None);
     for cards in 1..=2 {
-        call_in(&host, &send, input.clone(), ApprovalMode::Autonomous).await;
-        assert_eq!(host.approvals.lock().unwrap().len(), cards);
+        assert_eq!(send_in(&host, "c1").await.1, cards);
+        // The card says that this yes is for this message alone.
+        assert_eq!(host.shown.lock().unwrap()[cards - 1]["once_only"], true);
     }
     assert!(crate::chat::grants::list(host.dir.path()).is_empty());
+}
+
+/// With nothing private read, one yes covers the next messages until the run reads more.
+#[tokio::test]
+async fn a_yes_after_reading_holds_until_the_run_reads_again() {
+    let host = TestHost::new();
+    open_folder(&host, "c1");
+    saved_routine(&host, true);
+    scheduled(&host, true);
+    host.registry.record_outside("c1", None);
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    assert_eq!(send_in(&host, "c1").await.1, 1);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    assert_eq!(host.shown.lock().unwrap()[0]["once_only"], false);
+    // A no keeps nothing, and a yes covers the message after it.
+    for cards in [2, 2] {
+        assert_eq!(send_in(&host, "c1").await.1, cards);
+    }
+    host.registry.record_outside("c1", None);
+    assert_eq!(send_in(&host, "c1").await.1, 3);
+}
+
+/// The switch is read before each message, a worker has its routine's, and "Always ask before
+/// sending messages and paying" wins over it.
+#[tokio::test]
+async fn the_switch_to_send_counts_as_it_is_now_and_for_workers() {
+    let host = TestHost::new();
+    open_folder(&host, "c1");
+    saved_routine(&host, true);
+    scheduled(&host, false);
+    let worker = crate::chat::store::worker_id("c1");
+    let refused = |text: &str| text.contains("may not make changes");
+    for chat in ["c1", worker.as_str()] {
+        let (told, _) = send_in(&host, chat).await;
+        assert!(!told.contains("nobody") && !refused(&told), "{told}");
+    }
+    saved_routine(&host, false);
+    for chat in ["c1", worker.as_str()] {
+        let (told, _) = send_in(&host, chat).await;
+        assert!(refused(&told), "{told}");
+    }
+    saved_routine(&host, true);
+    let account = host.dir.path().join("accounts/local/settings.json");
+    std::fs::write(account, r#"{"always_ask_to_send": true}"#).unwrap();
+    let (told, cards) = send_in(&host, "c1").await;
+    assert!(refused(&told) && cards == 0, "{told}");
+}
+
+/// What an earlier message of a messenger was allowed is over with its turn.
+#[tokio::test]
+async fn a_messengers_switch_counts_for_the_turn_of_its_message() {
+    let host = TestHost::new();
+    open_folder(&host, "c1");
+    let runs = host.state.part::<ScheduledRuns>();
+    for (message, sends) in [(Some(true), true), (Some(false), false), (None, false)] {
+        if let Some(act_outside) = message {
+            runs.begin_message("c1", Message { act_outside });
+        }
+        let (told, cards) = send_in(&host, "c1").await;
+        runs.end_message("c1");
+        assert_eq!(told.contains("may not make changes"), !sends, "{told}");
+        assert_eq!(cards, 0);
+    }
 }
 
 #[tokio::test]

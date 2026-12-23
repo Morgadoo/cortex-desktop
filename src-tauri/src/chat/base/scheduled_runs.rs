@@ -9,6 +9,9 @@
 //! the window as [`CHANGED`]. Nothing here survives the app closing: a paused turn ends with the
 //! process.
 //!
+//! The turn that a message from Telegram, Slack or Discord starts is kept here too while it goes
+//! ([`ScheduledRuns::begin_message`]): nobody watches it either. It is no task's run.
+//!
 //! In the bottom layer because the approval card consults it; it holds data only, plus the
 //! sleep inhibitor a run may ask for (`support::keep_awake`).
 
@@ -133,6 +136,20 @@ struct Active {
     timed_out: bool,
     left_out: BTreeSet<StepLeftOut>,
     awake: Option<KeepAwake>,
+    /// Set when a messenger's message started it: what the person let that messenger do.
+    message: Option<Message>,
+}
+
+/// What the person lets a messenger's messages do, as it was when this one arrived.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Message {
+    /// "Send messages and act on websites".
+    pub act_outside: bool,
+}
+
+/// The key of a messenger's turn among the tasks.
+fn message_key(conversation: &str) -> String {
+    format!("messenger:{conversation}")
 }
 
 /// The scheduled runs going on now, by task.
@@ -172,10 +189,38 @@ impl ScheduledRuns {
         }
     }
 
-    pub(crate) fn attached(&self, conversation: &str) -> bool {
+    /// The turn of `conversation` answers a message from a messenger.
+    pub(crate) fn begin_message(&self, conversation: &str, message: Message) {
+        self.lock().insert(
+            message_key(conversation),
+            Active {
+                conversation: Some(conversation.to_string()),
+                message: Some(message),
+                ..Active::default()
+            },
+        );
+    }
+
+    /// That turn ended.
+    pub(crate) fn end_message(&self, conversation: &str) {
+        self.lock().remove(&message_key(conversation));
+    }
+
+    /// What the messenger whose message `conversation` answers may do, when it does.
+    pub(crate) fn message(&self, conversation: &str) -> Option<Message> {
+        self.lock().get(&message_key(conversation))?.message
+    }
+
+    /// The task whose run works in `conversation`.
+    pub(crate) fn task_in(&self, conversation: &str) -> Option<String> {
         self.lock()
-            .values()
-            .any(|r| r.conversation.as_deref() == Some(conversation))
+            .iter()
+            .find(|(_, r)| r.message.is_none() && r.conversation.as_deref() == Some(conversation))
+            .map(|(task, _)| task.clone())
+    }
+
+    pub(crate) fn attached(&self, conversation: &str) -> bool {
+        self.task_in(conversation).is_some()
     }
 
     /// The run in `conversation`, when it is one, did not do `step`.
@@ -399,6 +444,16 @@ mod tests {
         runs.end("t1");
         assert!(runs.left_out("t1").is_empty());
         assert!(StepLeftOut::AfterReading.outward() && !StepLeftOut::Delete.outward());
+    }
+
+    #[test]
+    fn a_messengers_turn_is_no_tasks_run() {
+        let runs = ScheduledRuns::default();
+        runs.begin_message("c1", Message { act_outside: true });
+        assert!(runs.message("c1").is_some_and(|m| m.act_outside));
+        assert!(!runs.attached("c1") && runs.pauses("c1").is_none());
+        runs.end_message("c1");
+        assert!(runs.message("c1").is_none());
     }
 
     #[test]
