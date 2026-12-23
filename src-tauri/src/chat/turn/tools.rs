@@ -51,7 +51,9 @@ fn ask_user_tool() -> ChatTool {
         name: ASK_USER.into(),
         description: "Ask the user a short clarifying question with 2 to 5 suggested answers, \
             when the request is ambiguous and a wrong guess would waste their time. The user can \
-            also type their own answer. Do not use it for questions you can answer yourself."
+            also type their own answer. Do not use it for questions you can answer yourself. How \
+            to build something (the technology, the format, the file layout) is yours to choose: \
+            say the choice in one line and go on."
             .into(),
         parameters: json!({
             "type": "object",
