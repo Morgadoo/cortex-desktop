@@ -53,19 +53,6 @@ const OTHER_WORK: &[&str] = &[
     "bge",
 ];
 
-/// Words in a model's name that say it is made for code: it can chat, but it is not the one to
-/// choose for a person.
-const CODE_WORK: &[&str] = &["code", "coder", "codex", "codestral", "devstral", "fim"];
-
-fn words(id: &str) -> impl Iterator<Item = String> + '_ {
-    id.split(|c: char| !c.is_ascii_alphanumeric())
-        .map(str::to_ascii_lowercase)
-}
-
-fn for_code(entry: &Entry) -> bool {
-    words(&entry.id).any(|word| CODE_WORK.contains(&word.as_str()))
-}
-
 /// A gateway lists a model under its own name and again under "maker/name": keep the first.
 fn once_each(entries: &mut Vec<Entry>) {
     let plain: std::collections::HashSet<String> = entries
@@ -108,6 +95,19 @@ fn holds_a_chat(entry: &Entry) -> bool {
         .any(|word| OTHER_WORK.contains(&word) || word.starts_with("embed"))
 }
 
+/// Whether the name says the model is for writing code. It can chat, so it stays in the list, but
+/// it is not what a person should start with.
+fn for_code(id: &str) -> bool {
+    let name = id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| {
+            matches!(
+                word,
+                "codestral" | "devstral" | "codex" | "code" | "coder" | "fim"
+            )
+        })
+}
+
 /// Whether the bundled catalog has the model, by its name without the service's prefix.
 fn well_known(id: &str) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id);
@@ -138,22 +138,22 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
     };
     entries.sort_by_cached_key(|e| {
         let newest = if dated { date(e).unwrap_or(0) } else { 0 };
-        (!well_known(&e.id), std::cmp::Reverse(newest), name(e))
+        (
+            for_code(&e.id),
+            !well_known(&e.id),
+            std::cmp::Reverse(newest),
+            name(e),
+        )
     });
-    let general: Vec<&Entry> = entries.iter().filter(|e| !for_code(e)).collect();
-    let known = general.iter().filter(|e| well_known(&e.id)).count();
-    // A list of one needs no choosing. Else only a general model, and only for a reason.
-    let suggested = if entries.len() == 1 {
-        entries.first()
-    } else {
-        general
-            .first()
-            .copied()
-            .filter(|_| general.len() == 1 || known == 1 || (known > 1 && dated))
-    }
-    .map(|e| e.id.clone());
+    let known = entries
+        .iter()
+        .filter(|e| well_known(&e.id) && !for_code(&e.id))
+        .count();
+    let clear = entries.len() == 1 || known == 1 || (known > 1 && dated);
     CompatibleModels {
-        suggested,
+        suggested: clear
+            .then(|| entries.first().map(|e| e.id.clone()))
+            .flatten(),
         models: entries.into_iter().map(|e| e.id).collect(),
     }
 }
@@ -196,29 +196,25 @@ mod tests {
     }
 
     #[test]
-    fn each_model_is_offered_once_and_a_model_for_code_is_never_chosen_for_a_person() {
+    fn a_model_listed_under_its_name_and_under_its_maker_is_offered_once() {
         let got = offer(entries(serde_json::json!([
             {"id": "codestral-2508"},
             {"id": "mistral/codestral-2508"},
             {"id": "plain-chat"},
             {"id": "maker/plain-chat"},
             {"id": "maker/only-here"},
+            {"id": "other/only-here"},
         ])));
+        // Two makers with no listing under the model's own name may be two different models.
         assert_eq!(
             got.models,
-            ["codestral-2508", "maker/only-here", "plain-chat"]
+            [
+                "maker/only-here",
+                "other/only-here",
+                "plain-chat",
+                "codestral-2508"
+            ]
         );
-        assert_eq!(got.suggested, None);
-        // Beside a model for code, the one general model is the one to choose.
-        let one = offer(entries(serde_json::json!([
-            {"id": "devstral-latest"}, {"id": "plain-chat"}
-        ])));
-        assert_eq!(one.suggested.as_deref(), Some("plain-chat"));
-        // Several for code and nothing else: the person chooses.
-        let code = offer(entries(serde_json::json!([
-            {"id": "maker/a-coder"}, {"id": "b-code-fim"}
-        ])));
-        assert_eq!(code.suggested, None);
     }
 
     #[test]
@@ -231,5 +227,23 @@ mod tests {
         let only = offer(entries(serde_json::json!([{"id": "whisper-1"}])));
         assert_eq!(only.models, ["whisper-1"]);
         assert_eq!(only.suggested.as_deref(), Some("whisper-1"));
+    }
+
+    #[test]
+    fn a_model_for_writing_code_is_never_the_first_one_offered() {
+        let chat = known();
+        let got = offer(entries(serde_json::json!([
+            {"id": "codestral-2508", "created": 9},
+            {"id": "maker/qwen3-coder", "created": 8},
+            {"id": "maker/some-codex", "created": 7},
+            {"id": chat, "created": 1},
+            {"id": "other-chat", "created": 2},
+        ])));
+        assert_eq!(got.models[..2], [chat.clone(), "other-chat".to_string()]);
+        assert_eq!(got.suggested.as_deref(), Some(chat.as_str()));
+        let only_code = offer(entries(serde_json::json!([
+            {"id": "codestral-2508", "created": 2}, {"id": "maker/qwen3-coder", "created": 1}
+        ])));
+        assert_eq!(only_code.suggested, None);
     }
 }
