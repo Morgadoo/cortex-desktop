@@ -74,6 +74,24 @@ release whose version did not change is one no installed copy would take.
 
 Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
 
+## Proving a Linux package (V1.3L)
+
+`e2e/package-smoke/run.sh PACKAGE OUT` proves one built package on throwaway profiles: the essential
+journeys, the everyday suite, what a chat makes drawn on screen, a data folder from before v1 kept
+and one from a newer version refused. It writes `OUT/result.md` with the file, its SHA-256, the
+commit, how it was built (`CORTEX_SMOKE_BUILT`) and every step, and it installs nothing. It needs
+what the user journeys need.
+
+A local AppImage is linked against this computer's (or the container's) glibc, newer than the oldest
+system supported, so it proves the procedure only; the file to hand over comes from the release
+workflow's Linux job:
+
+```sh
+node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
+APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json
+CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
+```
+
 ## The release smoke test (before v1)
 
 `.github/workflows/smoke.yml` ("Release smoke") builds the installers the way the release
