@@ -65,6 +65,12 @@ export function releaseFocusFor(frame: HTMLIFrameElement) {
   const typing = active.matches('input, textarea, [contenteditable="true"]') && performance.now() - typedAt < 2000;
   if (typing || !frame.matches(':hover')) return;
   active.blur();
+  // WebKitGTK 2.52 (Ubuntu 22.04 and 24.04) can leave `activeElement` on the control; focusing this
+  // window first makes the blur stick. Never for a window in the background, which it could raise.
+  if (document.activeElement === active && document.hasFocus()) {
+    window.focus();
+    active.blur();
+  }
   frame.addEventListener(
     'pointerleave',
     () => {
