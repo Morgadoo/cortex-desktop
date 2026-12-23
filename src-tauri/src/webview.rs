@@ -64,12 +64,22 @@ fn blur_renders_on_linux(dmabuf_off: bool, compositing_off: bool, render_node: b
 ///
 /// `tauri://localhost` on macOS, `http://tauri.localhost` on Windows, and a loopback dev server
 /// under `tauri dev`. Loopback is accepted only in debug builds.
-fn is_bundled_page(url: &url::Url) -> bool {
+fn is_bundled_page(url: &url::Url, development: bool) -> bool {
     if url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") {
         return true;
     }
+    // The app's own protocol serves the sandboxed frames: apps, diagrams and the files of code
+    // runs. The handler sees their navigation too, so refusing it leaves them blank. It cannot
+    // tell a frame from the window itself; no frame may move the window, as none has
+    // `allow-top-navigation`. Windows spells the protocol as a `.localhost` host, which
+    // elsewhere would be a loopback address.
+    if url.scheme() == "cortexapp"
+        || (cfg!(windows) && url.host_str() == Some("cortexapp.localhost"))
+    {
+        return true;
+    }
 
-    cfg!(debug_assertions)
+    development
         && matches!(
             url.host_str(),
             Some("127.0.0.1") | Some("localhost") | Some("[::1]")
@@ -84,7 +94,7 @@ enum Navigation {
 }
 
 fn classify(url: &url::Url) -> Navigation {
-    if is_bundled_page(url) {
+    if is_bundled_page(url, cfg!(debug_assertions)) {
         Navigation::Follow
     } else if matches!(url.scheme(), "http" | "https") {
         Navigation::Browser
@@ -207,6 +217,23 @@ mod tests {
 
     fn classify_str(url: &str) -> Navigation {
         classify(&url.parse().unwrap())
+    }
+
+    #[test]
+    fn a_release_follows_the_apps_own_frames_and_no_loopback() {
+        let follows = |address: &str| is_bundled_page(&address.parse().unwrap(), false);
+        assert!(follows("cortexapp://localhost/0199/?v=1"));
+        assert_eq!(
+            follows("http://cortexapp.localhost/_diagram"),
+            cfg!(windows)
+        );
+        for loopback in [
+            "http://localhost:8000/",
+            "http://127.0.0.1/",
+            "http://[::1]/",
+        ] {
+            assert!(!follows(loopback), "{loopback}");
+        }
     }
 
     #[test]
