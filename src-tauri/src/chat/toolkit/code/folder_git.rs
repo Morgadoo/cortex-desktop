@@ -112,12 +112,23 @@ pub(super) fn committing(
     base: &str,
     nowhere: &Path,
 ) -> Result<Command, ChatError> {
-    let own = run(dir, &["rev-parse", "--absolute-git-dir"], &[])?;
     let mut command = task_shell::worktree_git_at(dir, args, base);
+    without_files(&mut command, dir, nowhere)?;
+    Ok(command)
+}
+
+/// Gives `command`, a program that works with the repository of `dir`, its Git folder and
+/// `nowhere`, an empty folder, in place of its files.
+pub(super) fn without_files(
+    command: &mut Command,
+    dir: &Path,
+    nowhere: &Path,
+) -> Result<(), ChatError> {
+    let own = run(dir, &["rev-parse", "--absolute-git-dir"], &[])?;
     command
         .env("GIT_DIR", own.trim_end_matches('\n'))
         .env("GIT_WORK_TREE", nowhere);
-    Ok(command)
+    Ok(())
 }
 
 /// The files of `dir` that Git neither tracks nor ignores. A folder that is a repository of its
