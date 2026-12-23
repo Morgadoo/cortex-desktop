@@ -37,6 +37,8 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   allowed-folders  the folders kept by an earlier version: one question about a folder that was
+#               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -79,7 +81,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -217,7 +219,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:allowed-folders|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:app-mouse|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -363,6 +365,9 @@ fi
 if wants open-run-output; then
     start_mock
     profile mock-local
+    mkdir -p "$HOME/Garden" "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local"
+    printf '{"filesystem_allowed_roots":["%s/Garden"]}\n' "$HOME" \
+        > "$XDG_CONFIG_HOME/io.github.morgadoo.cortex-desktop/accounts/local/settings.json"
     for phase in run restart; do
         start_driver
         python3 "$here/open_run_output.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
@@ -441,6 +446,14 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants allowed-folders; then
+    start_mock
+    profile mock
+    python3 "$here/allowed_folders.py" "$OUT" prepare
+    OPENAI_API_KEY=sk-test-model start_driver
+    python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver allowed-folders
 fi
 if wants turn-limit; then
     start_mock

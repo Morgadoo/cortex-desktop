@@ -20,5 +20,6 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Look at the questions and the list in the app: themes, a narrow window and right to left.
-- [ ] 4.2 Run the checks in CONTRIBUTING.md under "Before you push".
+- [x] 4.1 Look at the questions and the list in the app: themes, a narrow window and right to left.
+- [x] 4.2 Add the journey `allowed-folders`: the question, the list, a chat in a confirmed folder and a link in a folder's place.
+- [ ] 4.3 Run the checks in CONTRIBUTING.md under "Before you push".
