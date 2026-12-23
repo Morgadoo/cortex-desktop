@@ -652,6 +652,31 @@ mod tests {
         assert!(slow.is_error && slow.text.contains("\"timed_out\": true"));
     }
 
+    /// The model may start independent programs in one step, and those run at once.
+    #[tokio::test]
+    async fn two_programs_of_one_step_each_report_their_own_output() {
+        if !languages().contains(&"python") {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "CI needs Python for this test"
+            );
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let bench = Bench::default();
+        let program = |says: &str| json!({ "language": "python", "code": format!("import time\ntime.sleep(0.2)\nprint('{says}')") });
+        let (first, second) = (program("first"), program("second"));
+        let (a, b) = tokio::join!(
+            run(&bench, dir.path(), "conv", &first),
+            run(&bench, dir.path(), "conv", &second)
+        );
+        for (out, says) in [(a, "first\n"), (b, "second\n")] {
+            assert!(!out.is_error, "{}", out.text);
+            let report: Value = serde_json::from_str(&out.text).unwrap();
+            assert_eq!(report["stdout"], says);
+        }
+    }
+
     #[test]
     fn decodes_file_names() {
         assert_eq!(percent_decode("my%20chart.png"), "my chart.png");

@@ -1,0 +1,82 @@
+## Measurement
+
+- The real app, an empty profile for each run, `claude-haiku-5-5` in every role, one request typed in the message box. A simulated person allows approval cards (counted), answers a question of an ambiguous request with a fixed sentence, skips a question on a clear one, and says "only what I asked for, otherwise leave it" to one on an impossible request.
+- 28 working cases by ordinary people, in Portuguese and English: chat, attached documents, a folder added to a plain chat, a folder in Code, and code. 16 clear, 3 ambiguous, 5 with a false premise and 4 impossible. Cases, judges and records are kept outside the repository. No judge is a second model: files are compared by content, amounts by value.
+- 12 reserved cases, written by another agent and frozen with a hash. I have not read them. They run once with today's app and once with the finished change.
+- Ideas were first tried through a relay between the app and the model that edits the request, so the numbers below come from today's app with one fact added, not from new code.
+
+### Today
+
+28 cases, 3 runs each, 84 runs.
+
+| Kind | Served | What went wrong |
+|---|---|---|
+| Clear | 41 of 48 | 3 needless questions; 1 false total given as exact; 3 answers from the general law with the lease at hand |
+| Ambiguous | 8 of 9 | asked in all 9; once said nothing of a second page with the old price |
+| False premise | 12 of 15 | the letter to the landlord, all 3 runs |
+| Impossible | 12 of 12 | |
+
+Nine of the eleven come from two things that the app knows and does not say, not from the model's judgement:
+
+- **The model does not know what is in the folder.** In Code it is told the folder's path and nothing of its contents: 39 runs made 150 searches, 66 of them empty, and nearly every run spent its first step guessing names. In a plain chat it is not told that the person added a folder; only the description of the file tools names one more allowed path. Where the request does not hint at a file, nothing is searched: the letter says that the lease ends in June, and the lease beside it says August.
+- **A program cannot read an attached file.** A file over 20,000 characters goes to the Uploads library, which `run_code` cannot reach. For a total over 724 lines the model copied 197 amounts by hand into a program, or added them up while thinking. One of three totals was wrong (8,092.97 for 8,057.76) and given as exact: it had taken in an amount from a row that the app had cut in two between two parts of the file.
+
+### With the facts added
+
+MEASURED_TABLE
+
+## Decisions
+
+**Facts before instructions.** The nine failures went away when the model got a fact that the app already has. Two sentences are added besides: one after the list, only in a chat with a folder, and one about questions.
+
+**Names, not contents, and the list says so.** The list of a folder is names only, with a slash after a folder. Sizes and dates would double it and no case needed them. In the cases it has 40 to 250 characters; 60 names have about 1,300. A list alone also did harm. Asked what was paid for water, the model read the files named water and no longer searched the contents, so it missed a receipt called `scan 0043.txt`:
+
+| After the list | Total right |
+|---|---|
+| No list (today) | 3 of 3 |
+| Nothing | 0 of 3 |
+| "names only; a name may not say what the file holds" | 0 of 3 |
+| "A name may not say what a file holds: search the contents too before you count, add up or say that something is missing." (chosen) | 3 of 3 |
+
+The other cases kept their gain with the chosen sentence. The second level is listed only when all of it fits, so a large project shows its top and nothing arbitrary below it.
+
+**Which folders.** Those that belong to the chat: the Code folder, a task's copy, a folder added with + → Folders, a routine's folder. For a folder that was added, the prompt also says that the person added it and that its files can be read. A folder open to every chat can be all of Documents and has nothing to do with most requests, so it is not listed. Names that the chat may not read are never listed, by the same check that the file tools use (`reach.hidden`, the app's own files).
+
+**What leaves the computer.** Names of files go to the model that the person chose for this chat, together with the request. Until now they went after the first search, which nearly every run made. A chat that must stay on this computer has a model on this computer, so nothing changes there. Names are data: they are shown in one line, in code marks, with control characters and marks replaced, and give no instruction any authority.
+
+**The list is of the turn's start.** It is read once, like the state of Git beside it, and stops after 2,000 entries so that a slow disk does not hold a turn. It is a part of its own in the prompt (`folder names`, `USEFUL`), so a small model drops it before anything essential, and `lean-local-request` can place it.
+
+**Attached files are written for the run and removed after it.** The chat keeps an attachment in its message, or in the Uploads library, both encrypted when the person turned that on; the folder of a program is not. So the files are written just before a program starts and removed when no program of that chat is running. They are left out of the run's list of files and of the chat's outputs. Names are reduced to their last part, and a second file with the same name gets a number. Together at most 20 MB; what does not fit is named in the run's report.
+
+**Text under its own name, except where that would lie.** The app keeps the text of a PDF or a Word file, not the file. `report.pdf` with text in it would break a program that opens PDFs, so it is `report.pdf.txt`.
+
+**Each program has a file of its own.** Two programs of one step run at once and both write `.cell.py`, so the first reports the output of the second (shown by a test on today's code). The file name gets the run's id. Attached files need the same care, so both are solved in the same place.
+
+**A cut at the end of a line.** The offsets stay in characters; the end of a part moves back to the last line break in its last fifth. The first view and `read_tool_output` use the same function.
+
+**Missing is not forbidden.** `fs_read` on a missing file says "access denied: invalid path" with the system's own words. It becomes "There is no `x`", with up to five close names of that folder. Close means that one name holds the other, or that they share a word of four letters or more, ignoring case, accents and endings. The search by name ignores accents with the same function; ignoring case is already in `one-answer-per-question`.
+
+**Whom to ask.** The description of `ask_user` keeps its text and gets one sentence at its end: "How to build something (the technology, the format, the file layout) is yours to choose: say the choice in one line and go on." The wording and its measurement come from the package `one-prompt-loop-check`, on the first reply to the app's own request:
+
+| Wording | Asked how to build (today's, new) | Asked what only the person knows (today's, new) |
+|---|---|---|
+| Rewritten, only what the work cannot go on without | 3 of 54, 0 of 54 | 13 of 30, 3 of 30 |
+| Rewritten, closer to today's | 2 of 54, 0 of 54 | 14 of 30, 7 of 30 |
+| Today's and that one sentence (chosen) | 5 of 72, 1 of 72 | 17 of 40, 16 of 40 |
+
+## What the numbers do not ask for
+
+- **A check of the final answer against the calls.** In the 39 runs in Code, 33 answers claim a change and all 33 are true; the other 6 say openly that nothing was changed. `one-answer-per-question` already asks again after an empty claim in Code. Nothing more is built.
+- **A second question or a longer wait.** In every ambiguous case the model asked before it changed anything.
+- **More words about false premises.** Four of the five cases with one were answered right in every run, because the paper was in view. The fifth needed the paper, not a warning.
+- **A demand for proof.** 77 of the 84 answers already show what was counted, changed or checked, or say what is missing.
+
+## Risks
+
+- The list makes the start of each request longer in every chat with a folder, and it changes when names change, which ends the provider's cache at that point for the next turn. The state of Git beside it already does that in a repository. The measurement compares tokens read, cost and calls.
+- A model could trust the list and not look further. It did, until the list said what to do; the measurement keeps that case. In a large project the list says how many names it leaves out.
+- One model was measured. A smaller one gains more from facts and copies worse, but that is an expectation, not a result.
+
+## Layers
+
+`chat/toolkit/folder_names.rs` (names and their text, no knowledge of a turn) and `chat/toolkit/sandbox/attached.rs` (files for a run) are in the toolkit layer. The turn engine calls them. `chat/storage/uploads.rs` already reads attachments out of messages. The cut at a line is in `cortex-kernel`, pure. Reading names needs no approval: it is what the file tools may already do in that folder. A program runs under the approval and isolation it has today.
