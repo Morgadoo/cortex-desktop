@@ -25,6 +25,10 @@
 
 ### Fixed
 
+- A routine is no longer stopped because its text names a service, such as one that says not to send emails: only a connection chosen as needed by the routine stops it.
+- Sending an edited message takes the old question and answer off the screen at once.
+- A reply that was interrupted, continued and finished no longer shows in Activity as interrupted.
+- A chat whose first answer was stopped gets its real name after the first answer that finishes.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A window to save a file now opens in the last folder you saved to, or in Documents.
 - The tabs of a project page move to a second line instead of being cut off.
