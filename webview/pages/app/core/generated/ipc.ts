@@ -2223,7 +2223,7 @@ export type State = "ready" | "notRunning" | "notInstalled";
  * What a run did not do because it would have asked and nobody could answer: once in the run's
  * result, in the app's words. What cannot be done another way comes first.
  */
-export type StepLeftOut = "publish" | "pay" | "send" | "sendWithoutChanges" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
+export type StepLeftOut = "publish" | "pay" | "websitePayment" | "send" | "sendNotAllowed" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
 
 /**
  * How the stored data is doing, for Settings.

@@ -169,6 +169,9 @@ impl ApprovalGate for InteractiveApprovalGate {
             &why,
             conversation,
         );
+        let chat = self.app_handle.state::<crate::chat::ChatState>();
+        let runs = chat.part::<crate::chat::scheduled_runs::ScheduledRuns>();
+        let card = card.asked_in(&runs, conversation, input, &why);
         remote.offer(conversation, || card);
         let asked = std::time::Instant::now();
         // The asking chat's code task needs the user while the card is open ("Precisa de ti"),

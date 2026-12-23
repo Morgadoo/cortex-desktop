@@ -218,6 +218,22 @@ pub enum TaskStatus {
     Unknown,
 }
 
+/// What stands between a task's own prompt and the input that a program gave its run.
+const GIVEN: &str = "\n\nThis run was started from outside the app with this input:\n";
+
+impl Task {
+    /// Adds the `input` with which a program starts this run through the local API.
+    pub(in crate::chat) fn add_input(&mut self, input: &str) {
+        self.prompt.push_str(GIVEN);
+        self.prompt.push_str(input);
+    }
+
+    /// Whether [`add_input`](Self::add_input) gave this run anything.
+    pub(in crate::chat) fn has_input(&self) -> bool {
+        self.prompt.contains(GIVEN)
+    }
+}
+
 impl TaskStatus {
     pub fn as_str(self) -> &'static str {
         match self {

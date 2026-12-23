@@ -47,6 +47,9 @@ impl Settings {
             agent_id: self.agent_id.clone(),
             allow_changes: self.allow_changes,
             act_outside: self.act_outside,
+            fresh: "new",
+            // There are no buttons there to answer with.
+            ask_in: None,
         }
     }
 }

@@ -476,16 +476,21 @@ fn refused(call: &Call<'_>, refusal: Refusal) -> Outcome {
     }
     let step = left_out(call, reason);
     call.host.leaves_out(call.chat, step);
-    let changes = [
-        StepLeftOut::Changes,
-        StepLeftOut::Website,
-        StepLeftOut::SendWithoutChanges,
-    ];
-    if changes.contains(&step) {
-        return Outcome::err(
-            "This scheduled run may not make changes, so the call was not made. Describe what \
-             you would have done instead; the user can allow changes for this task.",
-        );
+    match step {
+        StepLeftOut::Changes => {
+            return Outcome::err(
+                "This scheduled run may not make changes, so the call was not made. Describe \
+                 what you would have done instead; the user can allow changes for this task.",
+            )
+        }
+        StepLeftOut::SendNotAllowed | StepLeftOut::Website => {
+            return Outcome::err(
+                "This run may not send messages or act on websites by itself, so the call was \
+                 not made. Describe what you would have done instead; the user can allow it where \
+                 the run was set up.",
+            )
+        }
+        _ => {}
     }
     Outcome::err(format!(
         "This call was not made: {why}, and nobody is watching this run to approve it. Describe \
@@ -500,10 +505,12 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
     match reason {
         Reason::Outside(Outward::Publish) => StepLeftOut::Publish,
         Reason::Outside(Outward::Pay) => StepLeftOut::Pay,
-        Reason::Outside(Outward::Send) if call.mode == ApprovalMode::Unattended => {
-            StepLeftOut::SendWithoutChanges
+        Reason::Outside(Outward::Send) | Reason::Website
+            if crate::settings::always_ask_to_send(call.dir) =>
+        {
+            StepLeftOut::Send
         }
-        Reason::Outside(Outward::Send) => StepLeftOut::Send,
+        Reason::Outside(Outward::Send) => StepLeftOut::SendNotAllowed,
         Reason::Deletes => StepLeftOut::Delete,
         Reason::Protected(_) | Reason::Authority => StepLeftOut::Protected,
         Reason::Website => StepLeftOut::Website,

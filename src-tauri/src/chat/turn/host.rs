@@ -163,7 +163,9 @@ impl TauriHost {
         let runs = self
             .chat_state()
             .part::<crate::chat::scheduled_runs::ScheduledRuns>();
-        let Some(pause) = self.turn.as_deref().and_then(|id| runs.pauses(id)) else {
+        // Who wrote from a messenger is asked there.
+        let routine = self.turn.as_deref().filter(|id| runs.attached(id));
+        let Some(pause) = routine.and_then(|id| runs.pauses(id)) else {
             return;
         };
         let Ok(dir) = self.config_dir() else {

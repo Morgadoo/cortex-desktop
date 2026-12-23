@@ -412,7 +412,13 @@ async fn with_the_setting_off_sending_follows_today_s_rules() {
     for act_outside in [true, false] {
         let host = TestHost::new();
         let runs = host.state.part::<ScheduledRuns>();
-        runs.begin_message("conversation-1", Message { act_outside });
+        runs.begin_message(
+            "conversation-1",
+            Message {
+                act_outside,
+                ..Default::default()
+            },
+        );
         let out = run(
             &host,
             Arc::new(Decisor::new()),
@@ -422,7 +428,7 @@ async fn with_the_setting_off_sending_follows_today_s_rules() {
         )
         .await;
         assert!(host.approvals.lock().unwrap().is_empty());
-        let refused = out.text.contains("nobody is watching");
+        let refused = out.text.contains("may not send messages");
         assert_eq!(refused, !act_outside, "{}", out.text);
     }
 }

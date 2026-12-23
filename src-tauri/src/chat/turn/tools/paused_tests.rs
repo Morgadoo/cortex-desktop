@@ -5,7 +5,7 @@ use super::test_calls::{execute_with, open_folder};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
-use crate::chat::scheduled_runs::{Message, ScheduledRun, ScheduledRuns};
+use crate::chat::scheduled_runs::{Message, ScheduledRun, ScheduledRuns, StepLeftOut};
 use crate::tools::registry::ApprovalDecision;
 
 fn tool(connector: &str, name: &str) -> ChatTool {
@@ -180,7 +180,7 @@ async fn the_switch_to_send_counts_as_it_is_now_and_for_workers() {
     saved_routine(&host, true);
     scheduled(&host, false);
     let worker = crate::chat::store::worker_id("c1");
-    let refused = |text: &str| text.contains("may not make changes");
+    let refused = |text: &str| text.contains("may not send messages");
     for chat in ["c1", worker.as_str()] {
         let (told, _) = send_in(&host, chat).await;
         assert!(!told.contains("nobody") && !refused(&told), "{told}");
@@ -194,7 +194,34 @@ async fn the_switch_to_send_counts_as_it_is_now_and_for_workers() {
     let account = host.dir.path().join("accounts/local/settings.json");
     std::fs::write(account, r#"{"always_ask_to_send": true}"#).unwrap();
     let (told, cards) = send_in(&host, "c1").await;
-    assert!(refused(&told) && cards == 0, "{told}");
+    // The switch is on, so the run's result does not say to turn it on.
+    assert!(told.contains("nobody is watching") && cards == 0, "{told}");
+    let runs = host.state.part::<ScheduledRuns>();
+    let steps = [StepLeftOut::Send, StepLeftOut::SendNotAllowed];
+    assert_eq!(runs.left_out("t1"), steps);
+}
+
+/// Where a messenger can carry the answer, a step that asks waits for it instead of being left
+/// out, whatever the switches say.
+#[tokio::test]
+async fn a_message_that_may_ask_waits_for_the_answer() {
+    for answer in [ApprovalDecision::Once, ApprovalDecision::Deny] {
+        let host = TestHost::new();
+        open_folder(&host, "c1");
+        *host.answer.lock().unwrap() = answer;
+        let runs = host.state.part::<ScheduledRuns>();
+        let ask_in = Some("7".into());
+        let message = Message {
+            ask_in,
+            ..Default::default()
+        };
+        runs.begin_message("c1", message);
+        let (told, asked) = send_in(&host, "c1").await;
+        assert_eq!(asked, 1);
+        let declined = told.contains("declined");
+        assert_eq!(declined, answer == ApprovalDecision::Deny, "{told}");
+        assert!(runs.end_message("c1").left_out.is_empty());
+    }
 }
 
 /// What an earlier message of a messenger was allowed is over with its turn.
@@ -205,11 +232,17 @@ async fn a_messengers_switch_counts_for_the_turn_of_its_message() {
     let runs = host.state.part::<ScheduledRuns>();
     for (message, sends) in [(Some(true), true), (Some(false), false), (None, false)] {
         if let Some(act_outside) = message {
-            runs.begin_message("c1", Message { act_outside });
+            runs.begin_message(
+                "c1",
+                Message {
+                    act_outside,
+                    ..Default::default()
+                },
+            );
         }
         let (told, cards) = send_in(&host, "c1").await;
         runs.end_message("c1");
-        assert_eq!(told.contains("may not make changes"), !sends, "{told}");
+        assert_eq!(told.contains("may not send messages"), !sends, "{told}");
         assert_eq!(cards, 0);
     }
 }

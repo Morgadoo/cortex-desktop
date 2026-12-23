@@ -63,7 +63,7 @@ The number of the last reading, in `exposure::outside`, already answers "has it 
 - After that, a routine that pauses asks once, the card says why, and a yes covers what was read until then. One that cannot ask leaves the step out (`StepLeftOut::AfterReading`).
 - Where the chat has read private data as well as content from outside, the check that stands behind the decision asks about each message, as in any chat, so a yes there keeps nothing and the card does not promise more.
 - The answer of a web request that sends is content from outside too, so a second request in the same run asks.
-- What counts is what counts in R13.8a, D4a. In addition, the titles and links of the new items that start a feed routine are in its first message, so its run starts as having read them.
+- What counts is what counts in R13.8a, D4a. In addition, the titles and links of the new items that start a feed routine are in its first message, so its run starts as having read them. So does a run that a program starts through the local API with an input of its own: the program is the person's, but what it passes on may be a form or a message that anyone wrote.
 - The path of a new file that starts a folder routine, and the files of its folder, do not count, as in R13.8a.
 - A follow-up that continues a chat has read what that chat read.
 

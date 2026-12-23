@@ -11,7 +11,7 @@ use serde_json::json;
 use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
 use crate::chat::host::testing::TestHost;
-use crate::chat::scheduled_runs::ScheduledRuns;
+use crate::chat::scheduled_runs::{Message, ScheduledRuns};
 use crate::chat::webpage::{act_definition, BROWSER_ACT, BROWSER_VIEW};
 use crate::tools::connectors::browser::BrowserConnector;
 use crate::tools::registry::ApprovalDecision;
@@ -47,6 +47,10 @@ async fn turn(
 /// Whether the chat may act on the website of `input`, asked as before the browser is opened: this
 /// computer may have none.
 async fn step(host: &TestHost, chat: &str, input: &Value) -> bool {
+    step_in(host, chat, input, ApprovalMode::Auto).await
+}
+
+async fn step_in(host: &TestHost, chat: &str, input: &Value, mode: ApprovalMode) -> bool {
     let tool = ChatTool {
         name: BROWSER_ACT.into(),
         description: String::new(),
@@ -61,7 +65,7 @@ async fn step(host: &TestHost, chat: &str, input: &Value) -> bool {
         chat,
         tool: &tool,
         input,
-        mode: ApprovalMode::Auto,
+        mode,
         target: &crate::chat::computer::Target::Host,
         restore_point: false,
         isolated: false,
@@ -168,7 +172,10 @@ async fn a_run_nobody_watches_sends_only_with_its_own_switch() {
         let runs = host.state.part::<ScheduledRuns>();
         runs.begin_message(
             "chat-1",
-            crate::chat::scheduled_runs::Message { act_outside },
+            Message {
+                act_outside,
+                ..Default::default()
+            },
         );
         host.registry.register(BrowserConnector::new());
         let input = json!({ "url": site, "method": "POST" });
@@ -178,6 +185,53 @@ async fn a_run_nobody_watches_sends_only_with_its_own_switch() {
             (0, sent),
             "{mode:?} {act_outside}"
         );
+    }
+}
+
+/// A run that may act on websites by itself uses one from start to end with no card. What another
+/// website shows, one that the first led to included, stops the next step.
+#[tokio::test]
+async fn a_run_nobody_watches_works_on_one_website() {
+    let at =
+        |site: &str| json!({ "url": format!("https://{site}/"), "steps": [{ "click": "#a" }] });
+    for (pages, next, done) in [
+        (
+            vec!["shop.example", "www.shop.example"],
+            "shop.example",
+            true,
+        ),
+        (vec!["shop.example", "other.example"], "shop.example", false),
+        (vec!["shop.example"], "other.example", false),
+        (vec![], "other.example", true),
+    ] {
+        let host = TestHost::new();
+        let runs = host.state.part::<ScheduledRuns>();
+        runs.begin_message(
+            "chat-1",
+            Message {
+                act_outside: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            step_in(
+                &host,
+                "chat-1",
+                &at("shop.example"),
+                ApprovalMode::Unattended
+            )
+            .await
+        );
+        for page in &pages {
+            // Where the page ended up, whatever address the call named.
+            let (named, ended) = ("https://shop.example/", format!("https://{page}/"));
+            let page = json!({ "url": named, "final_url": ended, "text": "Hello" });
+            let registry = &host.registry;
+            registry.record_page(BROWSER_VIEW, "chat-1", Some(&page), None);
+        }
+        let went_on = step_in(&host, "chat-1", &at(next), ApprovalMode::Unattended).await;
+        assert_eq!(went_on, done, "{pages:?} {next}");
+        assert_eq!(cards(&host), 0);
     }
 }
 

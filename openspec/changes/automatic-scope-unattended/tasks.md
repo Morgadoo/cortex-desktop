@@ -9,17 +9,17 @@ The proposal was accepted on 23 December. One commit per group. The branch start
 
 ## 2. Content from outside
 
-- [ ] 2.1 `exposure::outside`: a key for sending, which starts at zero. The first message of a feed routine counts as read. Test mail, page, feed, connector, library document and a worker's reading before a send, each with a counting fake that receives nothing.
-- [ ] 2.2 Test one website from start to end without a card, two websites, a redirect to another one, and the machine's own screen.
+- [x] 2.1 `exposure::outside`: a key for sending, which starts at zero. The first message of a feed routine counts as read. Test mail, page, feed, connector, library document and a worker's reading before a send, each with a counting fake that receives nothing.
+- [x] 2.2 Test one website from start to end without a card, two websites, a redirect to another one, and the machine's own screen.
 
 ## 3. Payments on a website
 
-- [ ] 3.1 `toolkit/webpage.rs`: before a click or Enter under this switch, read the element's label and its form in the page, and stop at a payment. Test with a local page in each of the six languages, a card field, a payment frame, Enter in a card form, and a contact form that is sent. Check that a person's own chat keeps its card and is not stopped.
+- [x] 3.1 `toolkit/webpage.rs`: before a click or Enter under this switch, read the element's label and its form in the page, and stop at a payment. Test with a local page in each of the six languages, a card field, a payment frame, Enter in a card form, and a contact form that is sent. Check that a person's own chat keeps its card and is not stopped.
 
 ## 4. Saying it
 
-- [ ] 4.1 `StepLeftOut`: the sentences name the new switch; a new one for the payment stop. The report, the notification, Activity and `activity-model.ts` say the same.
-- [ ] 4.2 Messengers: record what a turn left out and add the sentences to the reply, with `/new` where content from outside is the reason. Test Telegram, Slack and Discord with the stand-in services.
+- [x] 4.1 `StepLeftOut`: the sentences name the new switch; a new one for the payment stop. The report, the notification, Activity and `activity-model.ts` say the same.
+- [x] 4.2 Messengers: record what a turn left out and add the sentences to the reply, with `/new` where content from outside is the reason. Test Telegram, Slack and Discord with the stand-in services.
 
 - [ ] 4.3 Asking in the messenger (D8): Telegram's messages go to one task in order, a turn it started waits for its card where the setting allows it, and the card goes to that chat with every argument. Test with the stand-in API: a send approved and refused, no answer, a second paired account that gets nothing, a secret, hidden characters, a text that does not fit, a confidential chat, Privado, and the setting off.
 

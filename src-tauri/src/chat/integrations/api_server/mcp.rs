@@ -284,10 +284,7 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
             };
             let input: String = text("input").chars().take(20_000).collect();
             if !input.is_empty() {
-                task.prompt = format!(
-                    "{}\n\nThis run was started from outside the app with this input:\n{input}",
-                    task.prompt
-                );
+                task.add_input(&input);
             }
             crate::chat::tasks::record(
                 &ctx.config_dir,

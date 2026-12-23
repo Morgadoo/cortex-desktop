@@ -38,13 +38,22 @@ pub(super) fn on_browser_act<'a>(
         if let Err(why) = crate::chat::webpage::checked(r.config_dir, &arguments) {
             return tools::Outcome::err(why.to_string());
         }
-        if let Err(told) = r.admitted(name, &arguments, false).await {
-            return told;
-        }
+        let by_itself = match r.admitted(name, &arguments, false).await {
+            Ok(admitted) => admitted.facts.held.act_outside,
+            Err(told) => return told,
+        };
+        let tell = || {
+            r.host.leaves_out(
+                r.id,
+                crate::chat::scheduled_runs::StepLeftOut::WebsitePayment,
+            )
+        };
+        let on_payment = by_itself.then_some(&tell as &(dyn Fn() + Sync));
         let sites = tools::sites_open(r.config_dir, r.id, &arguments);
         let agent = r.agent.map(|a| a.id.as_str());
         let outcome =
-            crate::chat::webpage::act(r.config_dir, r.id, agent, &arguments, &sites).await;
+            crate::chat::webpage::act(r.config_dir, r.id, agent, &arguments, &sites, on_payment)
+                .await;
         record_page(r, name, &arguments, &outcome);
         outcome
     })

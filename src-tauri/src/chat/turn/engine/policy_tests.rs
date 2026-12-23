@@ -578,7 +578,13 @@ fn turn_of(surface: Surface, host: &TestHost, base: &Path) -> Option<TurnRequest
         Surface::Message(set) => {
             let act_outside = set.sends;
             let runs = host.state.part::<ScheduledRuns>();
-            runs.begin_message(&asked.conversation_id, Message { act_outside });
+            runs.begin_message(
+                &asked.conversation_id,
+                Message {
+                    act_outside,
+                    ..Default::default()
+                },
+            );
         }
         _ => {}
     }
@@ -622,6 +628,7 @@ const REFUSALS: &[&str] = &[
     "nobody is watching",
     "Nobody is watching",
     "may not make changes",
+    "may not send messages or act on websites",
     "may not run code",
     "may not start commands",
 ];

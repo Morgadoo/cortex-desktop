@@ -83,10 +83,13 @@ pub(crate) struct Pause {
 pub enum StepLeftOut {
     Publish,
     Pay,
-    /// Send, in a run that may make changes.
+    /// A payment on a website, before which a run that acts there by itself stops.
+    WebsitePayment,
+    /// Send or act on a website, where the person chose to be asked every time.
     Send,
-    /// Send, in a run that may make none.
-    SendWithoutChanges,
+    /// Send, where the person did not let the run do that by itself.
+    #[serde(alias = "sendWithoutChanges")]
+    SendNotAllowed,
     Service,
     /// A step that could send what the run had read from outside.
     AfterReading,
@@ -112,17 +115,33 @@ impl StepLeftOut {
         match self {
             Self::Publish => ui_text("It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Pay => ui_text("It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
-            Self::Send => ui_text("It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs."),
-            Self::SendWithoutChanges => ui_text("It did not send something: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
+            Self::WebsitePayment => ui_text("It stopped before a payment on a website. Do that step yourself."),
+            Self::Send => ui_text("It did not send something or act on a website: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::SendNotAllowed => ui_text("It did not send something: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it."),
             Self::Service => ui_text("It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Delete => ui_text("It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Protected => ui_text("It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs."),
-            Self::Website => ui_text("It did not act on a website: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
+            Self::Website => ui_text("It did not act on a website: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it."),
             Self::Isolation => ui_text("It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Changes => ui_text("It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it."),
             Self::AskFirst => ui_text("It did not use a tool that its agent asks about first. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Unclear => ui_text("It did not use a tool, because Cortex cannot tell what it does. Choose “Pause and notify me” in the routine to approve it while it runs."),
+        }
+    }
+
+    /// The same, in the reply to a message from a messenger. `fresh`: what the person sends there
+    /// to start a new chat.
+    #[rustfmt::skip]
+    pub(crate) fn reply(self, fresh: &str, ui_text: &impl Fn(&str) -> String) -> String {
+        match self {
+            Self::SendNotAllowed => ui_text("Cortex did not send something: you did not allow that from here. In Cortex, open Connections and turn on “Send messages and act on websites” for this messenger."),
+            Self::Website => ui_text("Cortex did not act on a website: you did not allow that from here. In Cortex, open Connections and turn on “Send messages and act on websites” for this messenger."),
+            Self::Changes => ui_text("Cortex did not change files or run a command: you did not allow that from here. In Cortex, open Connections and turn on “Allow changes” for this messenger."),
+            Self::AfterReading => ui_text("Cortex did not do a step, because this chat has read content from outside, such as a web page or a message. Send {0} to start a chat that has read nothing, or ask for it in Cortex.").replace("{0}", fresh),
+            Self::Send => ui_text("Cortex did not send something or act on a website: you chose to be asked every time. Ask for it in Cortex, where you can approve it."),
+            Self::WebsitePayment => ui_text("Cortex stopped before a payment on a website. Do that step yourself."),
+            Self::Publish | Self::Pay | Self::Service | Self::Delete | Self::Protected | Self::Isolation | Self::AskFirst | Self::Unclear => ui_text("Cortex did not do a step that asks you first. Ask for it in Cortex, where you can approve it."),
         }
     }
 }
@@ -141,10 +160,22 @@ struct Active {
 }
 
 /// What the person lets a messenger's messages do, as it was when this one arrived.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Message {
     /// "Send messages and act on websites".
     pub act_outside: bool,
+    /// The messenger's chat it came from, where a step that asks may wait for the person's answer;
+    /// `None` leaves such a step out.
+    pub ask_in: Option<String>,
+}
+
+/// How a messenger's turn ended.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct MessageEnd {
+    /// What it left out, each once.
+    pub left_out: Vec<StepLeftOut>,
+    /// It asked, and nobody answered in time.
+    pub timed_out: bool,
 }
 
 /// The key of a messenger's turn among the tasks.
@@ -202,13 +233,17 @@ impl ScheduledRuns {
     }
 
     /// That turn ended.
-    pub(crate) fn end_message(&self, conversation: &str) {
-        self.lock().remove(&message_key(conversation));
+    pub(crate) fn end_message(&self, conversation: &str) -> MessageEnd {
+        let ended = self.lock().remove(&message_key(conversation));
+        ended.map_or_else(MessageEnd::default, |turn| MessageEnd {
+            left_out: turn.left_out.into_iter().collect(),
+            timed_out: turn.timed_out,
+        })
     }
 
     /// What the messenger whose message `conversation` answers may do, when it does.
     pub(crate) fn message(&self, conversation: &str) -> Option<Message> {
-        self.lock().get(&message_key(conversation))?.message
+        self.lock().get(&message_key(conversation))?.message.clone()
     }
 
     /// The task whose run works in `conversation`.
@@ -259,12 +294,20 @@ impl ScheduledRuns {
         self.lock().contains_key(task)
     }
 
-    /// The run in `conversation`, when it pauses for approval: its title and wait.
+    /// The run in `conversation`, when it pauses for approval: its title and wait. A messenger's
+    /// turn that may ask there waits as long as a card in the app.
     pub(crate) fn pauses(&self, conversation: &str) -> Option<Pause> {
         let runs = self.lock();
         let active = runs
             .values()
             .find(|a| a.conversation.as_deref() == Some(conversation))?;
+        if let Some(message) = &active.message {
+            message.ask_in.as_ref()?;
+            return Some(Pause {
+                title: String::new(),
+                wait: crate::chat::approval::APPROVAL_WAIT,
+            });
+        }
         let run = active.run.as_ref()?;
         Some(Pause {
             title: run.title.clone(),
@@ -449,11 +492,25 @@ mod tests {
     #[test]
     fn a_messengers_turn_is_no_tasks_run() {
         let runs = ScheduledRuns::default();
-        runs.begin_message("c1", Message { act_outside: true });
+        let message = Message {
+            act_outside: true,
+            ..Message::default()
+        };
+        runs.begin_message("c1", message.clone());
         assert!(runs.message("c1").is_some_and(|m| m.act_outside));
         assert!(!runs.attached("c1") && runs.pauses("c1").is_none());
-        runs.end_message("c1");
+        runs.leave_out("c1", StepLeftOut::Website);
+        assert_eq!(runs.end_message("c1").left_out, [StepLeftOut::Website]);
         assert!(runs.message("c1").is_none());
+        assert_eq!(runs.end_message("c1"), MessageEnd::default());
+        // One that may ask where it came from waits there, and says when nobody answered.
+        let ask_in = Some("7".into());
+        runs.begin_message("c1", Message { ask_in, ..message });
+        let pause = runs.pauses("c1").unwrap();
+        runs.pause("c1", "r1", "send_email", Utc::now(), pause.wait);
+        assert!(!runs.attached("c1") && runs.paused().len() == 1);
+        runs.resume("c1", "r1", true, None);
+        assert!(runs.end_message("c1").timed_out && runs.paused().is_empty());
     }
 
     #[test]

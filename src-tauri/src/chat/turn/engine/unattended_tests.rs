@@ -174,7 +174,7 @@ async fn feed_run(
     // It has both switches on, so only what it read is left to stop it.
     (task.allow_changes, task.act_outside) = (true, Some(true));
     crate::chat::tasks::save(host.dir.path(), task.clone()).unwrap();
-    super::scheduled::note_feed(&host.registry, &task, trigger, "chat-1");
+    super::scheduled::note_outside(&host.registry, &task, trigger, "chat-1");
     run(&host, &request(&task.prompt, mode)).await.unwrap();
     let called = called.iter().flat_map(|c| c.invoked()).collect();
     (called, tool_results(&host))

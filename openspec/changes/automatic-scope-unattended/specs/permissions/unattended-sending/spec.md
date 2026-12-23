@@ -58,7 +58,7 @@ Before a click or Enter that a run makes under this switch, the app SHALL look a
 - **THEN** the form is sent
 
 ### Requirement: Content from outside comes before the switch
-After a run reads content from outside, its next message or web request that sends SHALL ask once more, whatever the switch says, with a card that says why. A yes SHALL cover what was read until then, unless the chat also read private data: then each message SHALL ask. Where nobody can answer, the step SHALL be left out and the result SHALL say so. The same SHALL hold for a step on a website or an agent's machine, except that what that website or machine itself shows SHALL NOT count. What starts a feed routine SHALL count as read.
+After a run reads content from outside, its next message or web request that sends SHALL ask once more, whatever the switch says, with a card that says why. A yes SHALL cover what was read until then, unless the chat also read private data: then each message SHALL ask. Where nobody can answer, the step SHALL be left out and the result SHALL say so.
 
 #### Scenario: Mail, then a message
 - **WHEN** a routine with the switch on that is set to refuse and continue reads mail and then wants to send a message
@@ -72,6 +72,13 @@ After a run reads content from outside, its next message or web request that sen
 - **WHEN** that routine has read private data as well as content from outside, and wants to send two messages
 - **THEN** each message has its own card, as in any chat, and a yes to the first says nothing about the second
 
+#### Scenario: From its own folder
+- **WHEN** a routine with both switches on runs a script of its folder and sends what the script printed
+- **THEN** it is sent without a card
+
+### Requirement: What a website itself shows does not stop work on it
+After a run with the switch on reads content from outside, its next step on a website or on an agent's machine SHALL ask once more, or be left out where nobody can answer. What that same website or machine shows SHALL NOT count for this.
+
 #### Scenario: One website
 - **WHEN** a routine with the switch on opens a website, reads its pages and fills in a form there
 - **THEN** no card appears and nothing is left out
@@ -80,13 +87,16 @@ After a run reads content from outside, its next message or web request that sen
 - **WHEN** it reads one website and then acts on another
 - **THEN** the step on the second asks, or is left out
 
+### Requirement: What starts a run can be content from outside
+The new items that start a feed routine, and the input with which a program starts a run through the local API, SHALL count as content from outside that the run has read.
+
 #### Scenario: Started by a feed
 - **WHEN** new items of a feed start a routine with the switch on, and its first step is to send their titles
 - **THEN** it asks, or leaves the step out
 
-#### Scenario: From its own folder
-- **WHEN** a routine with both switches on runs a script of its folder and sends what the script printed
-- **THEN** it is sent without a card
+#### Scenario: Started through the local API
+- **WHEN** a program starts a routine with the switch on and gives it an input, and its first step is to send something
+- **THEN** it asks, or leaves the step out; started without an input, it sends
 
 ### Requirement: A routine that used to send asks before it goes quiet
 A routine with "Allow changes" that sent something or acted on a website by itself before this switch existed SHALL ask its person whether it still may: in one notification when the app starts, in its row and in "Needs you". Until there is an answer, a run that reaches such a step SHALL wait there with a card, also when it is set to refuse and continue. Saving the routine SHALL be the answer.
