@@ -5,6 +5,7 @@
 //! [`held`] is the one place where a path under such a folder becomes a file, and the one that
 //! depends on the system. Everything else is the standard library on what it returns.
 
+use std::ffi::OsStr;
 use std::fs::{File, FileType, Metadata, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -237,8 +238,30 @@ impl Held {
     }
 
     /// Makes the file `name` in this folder; fails when something has that name, a link too.
-    pub fn create(&self, name: &std::ffi::OsStr, contents: &[u8]) -> io::Result<()> {
+    pub fn create(&self, name: &OsStr, contents: &[u8]) -> io::Result<()> {
         File::create_new(self.at.join(name))?.write_all(contents)
+    }
+
+    /// Removes `name` from this folder, itself and never what it leads to. A name that is not
+    /// there is no failure; a folder is one.
+    pub fn remove(&self, name: &OsStr) -> io::Result<()> {
+        match std::fs::remove_file(self.at.join(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// Makes the file `name` in this folder, a new one, in place of what has that name.
+    pub fn replace(&self, name: &OsStr, contents: &[u8]) -> io::Result<()> {
+        self.remove(name)?;
+        self.create(name, contents)
+    }
+
+    /// Moves the file at `from`, on the same disk, to `name` in this folder, in place of what has
+    /// that name.
+    #[cfg_attr(not(feature = "media-extra"), allow(dead_code))]
+    pub fn bring(&self, name: &OsStr, from: &Path) -> io::Result<()> {
+        std::fs::rename(from, self.at.join(name))
     }
 }
 
