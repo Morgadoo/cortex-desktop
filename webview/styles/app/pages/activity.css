@@ -69,9 +69,8 @@
 .activity-earlier > summary::-webkit-details-marker { display: none; }
 .activity-earlier > summary:hover { background: var(--bg-active); color: var(--text); }
 .activity-earlier > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.activity-earlier > summary svg { transition: transform var(--dur-fast) var(--ease); }
-.activity-earlier[open] > summary svg { transform: rotate(90deg); }
-.activity-earlier-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 2px; padding: 4px 6px; border-radius: var(--radius-sm); font-size: inherit; color: inherit; text-align: start; }
+.activity-row:has(.activity-earlier[open]) { align-items: flex-start; }
+.activity-earlier-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; margin-top: 2px; padding: 4px 6px; border-radius: var(--radius-sm); font-size: inherit; color: inherit; text-align: start; }
 .activity-earlier-row:hover { background: var(--bg-active); color: var(--text); }
 .activity-row.failed .activity-icon { color: var(--danger); }
 .activity-row.review .activity-icon { color: var(--success); }

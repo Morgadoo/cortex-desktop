@@ -88,7 +88,7 @@ function earlierReplies(row: WorkRow): HTMLElement | null {
     'details',
     // The row around it opens the task: a press in here does not.
     { class: 'activity-earlier', open: openEarlier.has(row.key), on: { click: (e: Event) => e.stopPropagation() } },
-    h('summary', {}, icon('chevronRight', 12), h('span', {}, plural(rows.length, { one: '{0} earlier reply', other: '{0} earlier replies' }))),
+    h('summary', {}, h('span', {}, plural(rows.length, { one: '{0} earlier reply', other: '{0} earlier replies' }))),
     rows.map((r) => h('button', { type: 'button', class: 'activity-earlier-row', on: { click: () => openRow(r) } }, stateBadge(r), h('span', {}, h('span', {}, daysAgo(r.at, now)), ' ', h('span', {}, timeLabel(r.at)))))
   );
   fold.addEventListener('toggle', () => (fold.open ? openEarlier.add(row.key) : openEarlier.delete(row.key)));
