@@ -62,6 +62,7 @@ const provider = (over: { vendor?: string; local?: boolean; ready?: boolean; has
   settings: { enabled: over.enabled ?? false, hasKey: over.hasKey ?? false, baseUrl: null, customModels: [] },
   ready: over.ready ?? false,
   checksKey: true,
+  lastCall: null,
 });
 
 test('the steps come in order: place, service, profile, ready', () => {

@@ -1,10 +1,19 @@
 //! Model providers, models, local models and usage.
 
 use super::*;
+use crate::chat::last_calls::LastCalls;
 
 #[tauri::command]
-pub fn chat_list_providers(app: AppHandle) -> Result<Vec<ProviderView>, String> {
-    Ok(providers::views(&providers::load(&config_dir(&app)?)))
+pub fn chat_list_providers(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+) -> Result<Vec<ProviderView>, String> {
+    let calls = state.part::<LastCalls>();
+    let mut views = providers::views(&providers::load(&config_dir(&app)?));
+    for view in &mut views {
+        view.last_call = calls.of(&view.vendor);
+    }
+    Ok(views)
 }
 
 #[tauri::command]
@@ -73,6 +82,9 @@ pub async fn chat_save_provider(
     entry.custom_models = models;
     file.set_provider_address(&provider.vendor, address);
     providers::save(&dir, &file)?;
+    app.state::<ChatState>()
+        .part::<LastCalls>()
+        .forget(&provider.vendor);
     providers::views(&file)
         .into_iter()
         .find(|v| v.vendor == provider.vendor)
@@ -187,9 +199,12 @@ pub async fn chat_test_model(app: AppHandle, reference: String) -> Result<String
     .max_tokens(16u64);
     let response = tokio::time::timeout(std::time::Duration::from_secs(30), model.call(request))
         .await
-        .map_err(|_| "The provider did not answer within 30 seconds.".to_string())?
-        .map_err(|e| e.to_string())?;
-    Ok(response.text())
+        .map_err(|_| "The provider did not answer within 30 seconds.".to_string())
+        .and_then(|answered| answered.map_err(|e| e.to_string()));
+    app.state::<ChatState>()
+        .part::<LastCalls>()
+        .ended(&reference, response.as_ref().err());
+    Ok(response?.text())
 }
 
 /// The model replies switch to when theirs fails.
