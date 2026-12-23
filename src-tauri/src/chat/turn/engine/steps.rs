@@ -314,7 +314,8 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
         let response = loop {
-            sent_out(config_dir, id, run, model_ref, &call, gate);
+            let names = folder_names::sent(&conversation.prompt_parts);
+            sent_out(config_dir, id, run, model_ref, &call, gate, names);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
                 .stream(prompt_cache(ordered, model_ref))

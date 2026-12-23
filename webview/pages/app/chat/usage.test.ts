@@ -29,6 +29,7 @@ test('a reply that broke off is counted at its price and marked, unlike a reserv
 
 test('kernel labels map to whole interface strings', () => {
   assert.equal(contextLabel('Prompt: how to use tools'), 'Tool instructions');
+  assert.equal(contextLabel('Prompt: folder names'), 'Names of files');
   assert.equal(contextLabel('Tool results'), 'Tool results');
   assert.equal(contextLabel('Prompt: future section'), 'Other instructions');
 });

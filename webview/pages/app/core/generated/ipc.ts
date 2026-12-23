@@ -20,7 +20,11 @@ about: string | null, to: Array<ActivityRecipient>, files: Array<string>,
 /**
  * Sent before file names were recorded.
  */
-filesUnrecorded: boolean, images: number, searches: Array<ActivitySearch>, 
+filesUnrecorded: boolean, images: number, 
+/**
+ * The names of the files in the chat's folder went too.
+ */
+folderNames: boolean, searches: Array<ActivitySearch>, 
 /**
  * Sites a page was asked from.
  */

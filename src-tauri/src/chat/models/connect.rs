@@ -35,7 +35,7 @@ pub async fn connect_model(
 
 /// Records in the activity log that `request` is about to leave for `reference` for `purpose`,
 /// when that model is not on this computer (the gate's own test, `artifact_gate::reader_of`):
-/// provider, size, hash and the ids of the `artifacts` it carries, never its text (R6.11).
+/// provider, size, hash and what it `carries`, never its text (R6.11).
 pub(crate) fn record_egress(
     config_dir: &std::path::Path,
     purpose: &str,
@@ -43,7 +43,7 @@ pub(crate) fn record_egress(
     run: Option<&str>,
     reference: &str,
     request: &CompletionRequest,
-    artifacts: Vec<String>,
+    carries: impl Into<crate::chat::audit::Carries>,
 ) {
     use crate::chat::artifact_gate::{reader_of, Reader};
     if reader_of(reference) == Reader::Cloud {
@@ -54,7 +54,7 @@ pub(crate) fn record_egress(
             run,
             (reference, other_server(config_dir, reference)),
             request,
-            artifacts,
+            carries,
         );
     }
 }

@@ -445,6 +445,7 @@ async fn traced_turn(
                 agent.as_ref(),
                 &scope,
             );
+            let names = folder_names::read(host.registry(), &scope, &offered);
             let (system, window) = system_prompt(
                 &state,
                 Some(run),
@@ -454,9 +455,13 @@ async fn traced_turn(
                 &mut offered,
                 defer,
                 &gate,
+                names.as_deref(),
             );
             (scope, offered, defer, system, window, note_source)
         });
+    if folder_names::sent(&conversation.prompt_parts) {
+        folder_names::note(host.registry(), id);
+    }
     debug!(
         "turn prepared in {:.2} ms ({reads} reads, {} prompt chars, {} tools)",
         started.elapsed().as_secs_f64() * 1000.0,
@@ -693,6 +698,7 @@ mod compaction;
 mod cut_call;
 mod finish;
 mod fold;
+pub(in crate::chat) mod folder_names;
 mod handlers;
 mod limits;
 mod read_ahead;
@@ -763,6 +769,8 @@ mod decision_tests;
 mod finish_tests;
 #[cfg(test)]
 mod folder_chat_tests;
+#[cfg(test)]
+mod folder_names_tests;
 #[cfg(test)]
 mod language_tests;
 #[cfg(test)]

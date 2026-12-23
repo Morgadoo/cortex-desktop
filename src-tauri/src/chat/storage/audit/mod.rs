@@ -213,6 +213,9 @@ pub(crate) struct Entry {
     /// How many pictures a request carried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<u32>,
+    /// Whether the request had the names of the files in the chat's folder. Never the names.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder_names: bool,
     /// A search's services each have an entry of their own: an entry without this is older.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub services_logged: bool,
@@ -251,6 +254,7 @@ impl Entry {
             report: None,
             files: None,
             images: None,
+            folder_names: false,
             services_logged: false,
             about: None,
             temporary: false,
@@ -546,6 +550,24 @@ pub(crate) fn agent_run(
     );
 }
 
+/// What a request takes along that its text does not say as such.
+#[derive(Default)]
+pub(crate) struct Carries {
+    /// The ids of the artifacts whose content it has.
+    pub artifacts: Vec<String>,
+    /// Whether it has the names of the files in the chat's folder.
+    pub folder_names: bool,
+}
+
+impl From<Vec<String>> for Carries {
+    fn from(artifacts: Vec<String>) -> Self {
+        Self {
+            artifacts,
+            ..Self::default()
+        }
+    }
+}
+
 /// A request is about to leave for `reference`, a model not on this computer, for `purpose` (a
 /// turn's step, an errand): who gets it, how big it is, its hash, the artifacts whose content it
 /// carries and the names of its files. Never its text. An errand that no turn or chat was given
@@ -557,8 +579,12 @@ pub(crate) fn egress(
     run: Option<&str>,
     (reference, server): (&str, Option<String>),
     request: &rig_core::completion::CompletionRequest,
-    artifacts: Vec<String>,
+    carries: impl Into<Carries>,
 ) {
+    let Carries {
+        artifacts,
+        folder_names,
+    } = carries.into();
     let body = serde_json::to_vec(request).unwrap_or_default();
     let origin = origin::origin().filter(|_| conversation.is_empty());
     let conversation = origin
@@ -584,6 +610,7 @@ pub(crate) fn egress(
             run,
             files: Some(files),
             images: Some(images),
+            folder_names,
             about: origin.map(|o| o.about.to_string()),
             ..Entry::new(Kind::Egress, Outcome::Sent, &conversation, purpose)
         },

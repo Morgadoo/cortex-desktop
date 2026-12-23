@@ -80,6 +80,7 @@ pub(super) fn opening(
         agent.as_ref(),
         &scope,
     );
+    let names = folder_names::read(host.registry(), &scope, &offered);
     let (system, window) = system_prompt(
         &state,
         None,
@@ -89,6 +90,7 @@ pub(super) fn opening(
         &mut offered,
         defer,
         &gate,
+        names.as_deref(),
     );
     if compaction::due(&conversation, window, request, 0).is_some() {
         return Ok(None);
