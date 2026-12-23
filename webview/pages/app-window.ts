@@ -31,12 +31,11 @@ document.addEventListener('DOMContentLoaded', () => {
     problem.hidden = false;
   };
   frame.before(problem);
-  // One save at a time, so an older one never lands after a newer one.
-  let saving: Promise<void> = Promise.resolve();
   window.addEventListener('message', (event) => {
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
     const data = event.data as { method?: unknown; params?: unknown } | null;
     const save = data?.method === STORAGE_METHOD ? saveOf(data.params) : null;
-    if (save) saving = saving.then(() => tauriInvoke<Saved>('chat_app_window_save', { ...save })).then(told, () => undefined);
+    // Sent as it comes, so none is waiting when the window closes.
+    if (save) void tauriInvoke<Saved>('chat_app_window_save', { ...save }).then(told, () => undefined);
   });
 });

@@ -152,6 +152,7 @@ pub(in crate::chat) fn save(
     id: &str,
     copy: &str,
     revision: u64,
+    sequence: u64,
     values: BTreeMap<String, String>,
 ) -> Result<SaveOutcome, ChatError> {
     let store = ArtifactStore::local(config_dir);
@@ -177,7 +178,7 @@ pub(in crate::chat) fn save(
         let start = current(config_dir, memory, &store, uuid)?;
         let mut held = memory.lock();
         let data = held.entry(key).or_insert(start);
-        return Ok(outcome(data.replace(copy, revision, values)));
+        return Ok(outcome(data.replace(copy, revision, sequence, values)));
     }
     let bytes: usize = values.iter().map(|(k, v)| k.len() + v.len()).sum();
     if store.app_data_bytes(&uuid) + bytes as u64 > TOTAL_LIMIT {
@@ -189,7 +190,7 @@ pub(in crate::chat) fn save(
         if let Some(kept) = kept {
             *data = kept;
         }
-        data.replace(copy, revision, values)
+        data.replace(copy, revision, sequence, values)
     })?;
     Ok(outcome(written.is_some()))
 }

@@ -154,9 +154,10 @@ pub async fn chat_app_storage_save(
     id: String,
     copy: String,
     revision: u64,
+    sequence: u64,
     values: std::collections::BTreeMap<String, String>,
 ) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
-    save_storage(&app, id, copy, revision, values).await
+    save_storage(&app, id, copy, revision, sequence, values).await
 }
 
 /// The same for an app's own window, which says nothing about which app it is: its label does.
@@ -167,11 +168,12 @@ pub async fn chat_app_window_save(
     window: tauri::WebviewWindow,
     copy: String,
     revision: u64,
+    sequence: u64,
     values: std::collections::BTreeMap<String, String>,
 ) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
     let id = crate::chat::canvas::window::window_app(window.label())
         .ok_or("This window shows no app.")?;
-    save_storage(&app, id, copy, revision, values).await
+    save_storage(&app, id, copy, revision, sequence, values).await
 }
 
 /// What apps of temporary chats keep, in memory only.
@@ -184,14 +186,17 @@ async fn save_storage(
     id: String,
     copy: String,
     revision: u64,
+    sequence: u64,
     values: std::collections::BTreeMap<String, String>,
 ) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
     use crate::chat::canvas::storage;
     let (dir, memory) = (config_dir(app)?, app_memory(app));
-    tokio::task::spawn_blocking(move || storage::save(&dir, &memory, &id, &copy, revision, values))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(String::from)
+    tokio::task::spawn_blocking(move || {
+        storage::save(&dir, &memory, &id, &copy, revision, sequence, values)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(String::from)
 }
 
 /// How many characters a mini app keeps.
