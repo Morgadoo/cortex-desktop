@@ -121,12 +121,16 @@ pub(super) async fn refresh_with(
     else {
         return false;
     };
-    propose_decisions(host, config_dir, conversation, &decisions, model);
     // The chat may have moved on while the card was written: only the card changes, and a newer
     // card another refresh saved meanwhile stays.
     let Ok(mut latest) = store::load_conversation(config_dir, &conversation.id) else {
         return false;
     };
+    // Sharing turned off meanwhile: what was just summarised goes nowhere.
+    if !keeps_card(config_dir, &latest) {
+        return false;
+    }
+    propose_decisions(host, config_dir, conversation, &decisions, model);
     if latest
         .card
         .as_ref()
