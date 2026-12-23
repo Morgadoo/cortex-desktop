@@ -3576,6 +3576,7 @@
  "Use the local model": "استخدام النموذج المحلي",
  "Turn off Private": "إيقاف الوضع الخاص",
  "Private is on and this model is not on this computer. Use the local model, or turn off Private.": "الوضع الخاص مفعّل وهذا النموذج ليس على هذا الحاسوب. استخدم النموذج المحلي، أو أوقف الوضع الخاص.",
+ "Private is on, and this message was not sent.": "الوضع الخاص مفعّل ولم تُرسَل هذه الرسالة.",
  "Control of the machine": "التحكم في الجهاز",
  "Give back": "إعادة التحكم",
  "Take control": "تولَّ التحكم",
