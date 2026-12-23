@@ -523,6 +523,7 @@ mod task_pr;
 mod task_runs;
 mod task_status;
 mod tasks;
+mod unsaved;
 mod workspace;
 mod worktrees;
 pub(in crate::chat) use agent_runs::{
@@ -548,6 +549,8 @@ pub use task_pr::*;
 pub use task_runs::*;
 pub(in crate::chat) use task_status::{remember_tip, TaskRefresh};
 pub use tasks::*;
+pub(in crate::chat) use unsaved::unsaved;
+pub use unsaved::Lost;
 pub use workspace::*;
 pub use worktrees::*;
 
@@ -561,3 +564,5 @@ mod submodule_tests;
 mod testing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unsaved_tests;

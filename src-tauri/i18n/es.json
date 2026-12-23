@@ -5515,5 +5515,11 @@
  "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "La respuesta está incompleta: se cortó varias veces en la longitud máxima que este modelo puede escribir de una vez. Pide una parte cada vez.",
  "Writing…": "Escribiendo…",
  "Trying the app": "Probando la aplicación",
- "Reading an artifact": "Leyendo un artefacto"
+ "Reading an artifact": "Leyendo un artefacto",
+ "No copy of these is kept. They are deleted for good:": "No se guarda ninguna copia de estos elementos. Se eliminan para siempre:",
+ "To keep them, copy them from {0} first.": "Para conservarlos, cópialos antes de {0}.",
+ "This task has files that are not saved elsewhere": "Esta tarea tiene archivos que no están guardados en ningún otro sitio",
+ "Delete them and clean up": "Eliminar y limpiar",
+ "and one other": "{0, plural, one {y uno más} many {y # más} other {y # más}}",
+ "and {0} others": "{0, plural, one {y uno más} many {y # más} other {y # más}}"
 }

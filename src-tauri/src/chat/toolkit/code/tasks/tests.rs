@@ -1,7 +1,7 @@
 //! Repositories and code tasks against real, temporary git repositories.
 
 use super::*;
-use crate::chat::code::{admitted, changes};
+use crate::chat::code::{admitted, changes, Lost};
 use crate::tools::session_scope::RootOrigin;
 use std::process::Command;
 
@@ -366,7 +366,8 @@ fn archiving_keeps_the_branch_and_restoring_brings_the_work_back() {
         archive_task(&w.config, &task.id, false).unwrap(),
         Removal::AtRisk {
             uncommitted: 2,
-            unpushed: 1
+            unpushed: 1,
+            lost: Lost::default(),
         }
     );
     assert!(tree.join("draft.txt").exists());

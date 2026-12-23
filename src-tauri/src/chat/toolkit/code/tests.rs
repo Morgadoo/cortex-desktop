@@ -699,6 +699,17 @@ fn nested_repository_cannot_be_committed_as_a_link() {
     sh(&tree, &["config", "user.email", "fixture"]);
     assert!(commit(tree.to_str().unwrap(), "nested").is_err());
     assert!(out(&tree, &["ls-files", "--stage", "child"]).is_empty());
+    // The snapshot leaves it out, so the question says that no copy of it is kept.
+    std::fs::write(tree.join("draft"), "mine").unwrap();
+    let Removal::AtRisk {
+        uncommitted: 1,
+        lost,
+        ..
+    } = remove_worktree(tree.to_str().unwrap(), &record, false).unwrap()
+    else {
+        panic!("expected a question")
+    };
+    assert_eq!(lost.names, ["child/"]);
     let Removal::Removed {
         snapshot: Some(snapshot),
     } = remove_worktree(tree.to_str().unwrap(), &record, true).unwrap()
@@ -707,6 +718,7 @@ fn nested_repository_cannot_be_committed_as_a_link() {
     };
     assert!(!tree.exists());
     assert!(out(&repo, &["ls-tree", &snapshot, "child"]).is_empty());
+    assert!(!out(&repo, &["ls-tree", &snapshot, "draft"]).is_empty());
 }
 
 #[test]
@@ -749,7 +761,8 @@ fn removal_is_refused_with_work_that_exists_nowhere_else() {
         remove_worktree(dir, &record, false).unwrap(),
         Removal::AtRisk {
             uncommitted: 2,
-            unpushed: 0
+            unpushed: 0,
+            lost: Lost::default(),
         }
     );
     assert!(tree.join("new.txt").exists());
@@ -760,7 +773,8 @@ fn removal_is_refused_with_work_that_exists_nowhere_else() {
         remove_worktree(dir, &record, false).unwrap(),
         Removal::AtRisk {
             uncommitted: 0,
-            unpushed: 1
+            unpushed: 1,
+            lost: Lost::default(),
         }
     );
     assert!(tree.join("new.txt").exists());

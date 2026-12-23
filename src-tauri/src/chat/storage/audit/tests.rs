@@ -195,6 +195,23 @@ fn a_full_segment_rotates_and_writing_never_stops() {
     assert_eq!(v.entries as usize, chain_segment_entries() + 3);
 }
 
+/// A key is held by the whole test process. One held for another test's profile, however briefly,
+/// used to make the writes of every unsealed profile fail, and `record` only logs that.
+#[test]
+fn a_key_held_for_another_profile_drops_no_entry() {
+    if !isolated("a_key_held_for_another_profile_drops_no_entry") {
+        return;
+    }
+    let (profile, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = profile.path();
+    record(root, entry("before", Outcome::Ok));
+    crate::chat::at_rest::hold(other.path(), crate::chat::at_rest::new_key());
+    record(root, entry("meanwhile", Outcome::Ok));
+    let tools: Vec<_> = entries(root, None).into_iter().map(|e| e.tool).collect();
+    assert_eq!(tools, ["before", "meanwhile"]);
+    assert!(verify(root).ok);
+}
+
 #[test]
 fn a_writer_recovers_an_interrupted_head_promotion() {
     if !isolated("a_writer_recovers_an_interrupted_head_promotion") {

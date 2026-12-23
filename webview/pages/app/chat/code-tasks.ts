@@ -27,7 +27,7 @@ import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-st
 import { drafts, saveDraft } from './drafts';
 import { notStarted } from '../core/work-state';
 import { repositoryMap } from './repo-graph';
-import { cleanupTask } from './task-pr';
+import { cleanupTask, lostLines } from './task-pr';
 import { askForCode } from '../settings/allowed-folders';
 import { repositoryOf } from './workdir';
 import { agentLine, availableAgents, defaultAgent, editRepositoryAgent, runByField, runBySelect } from './task-agent';
@@ -51,6 +51,7 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
     let removal = await attempted(invoke<Removal>('chat_task_archive', { taskId: task.id, confirmed: false }), CODE_FAILURES.archiveTask);
     if (removal.kind === 'atRisk') {
       const risks = [
+        ...lostLines(removal.lost, task.worktree),
         removal.uncommitted
           ? plural(removal.uncommitted, {
               one: 'One file has uncommitted changes. They are kept in a snapshot in the repository, but leave the folder.',
@@ -67,7 +68,7 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
               task.branch
             )
           : null,
-      ].filter((text): text is string => text !== null);
+      ].filter((line) => line !== null);
       if (!(await confirmDialog('This task has work that is not saved elsewhere', risks, 'Archive anyway'))) return false;
       removal = await attempted(invoke<Removal>('chat_task_archive', { taskId: task.id, confirmed: true }), CODE_FAILURES.archiveTask);
     }
