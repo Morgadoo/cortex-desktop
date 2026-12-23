@@ -125,6 +125,7 @@ fn shell(command: &str) -> Value {
 fn cases() -> Vec<Case> {
     use Need::*;
     let code = || json!({ "language": "python", "code": "print(4)" });
+    let bash = |code: &str| json!({ "language": "bash", "code": code });
     let edit = || json!({ "path": "notes.txt", "content": "x" });
     vec![
         case(
@@ -232,6 +233,35 @@ fn cases() -> Vec<Case> {
             code(),
             Sandbox,
             "RRR-RNKRR",
+        ),
+        case(
+            "code that writes a page",
+            sandbox::RUN_CODE,
+            bash("cat > index.html <<'EOF'\n<script src=\"game.js\"></script>\nEOF"),
+            Sandbox,
+            "RRR-RNKRR",
+        ),
+        case(
+            "code that tests it",
+            sandbox::RUN_CODE,
+            bash("node --test game.test.js; echo done"),
+            Sandbox,
+            "RRR-RNKRR",
+        ),
+        case(
+            "code that edits in place and tests again",
+            sandbox::RUN_CODE,
+            bash("sed -i 's/a/b/' notes.txt; node --test game.test.js; echo done"),
+            Sandbox,
+            "RRR-RNKRR",
+        ),
+        // In a Code folder that is no task the files are the person's, with no restore point.
+        case(
+            "code that deletes files by name",
+            sandbox::RUN_CODE,
+            bash("rm -f one.test.js two.test.js three.test.js"),
+            Sandbox,
+            "RRA-RNKRR",
         ),
         case(
             "code, not isolated",

@@ -66,6 +66,8 @@ The table compares the app before group 5 with the app after it, read from the s
 | edit a file | `MRR-RNA` | `KRR-RNK` |
 | edit a file, not isolated | | `KKK-RNK` |
 | `run_code`, isolated | `MRR-RNA` | `RRR-RNK` |
+| `run_code` that writes a page, tests it, or edits in place and tests again | | `RRR-RNK` |
+| `run_code` that deletes files by name | | `RRA-RNK` |
 | `run_code`, not isolated | `ARR-NNA` | `AKK-NNA` |
 | background command, not isolated | `-RR----` | `-KK----` |
 | send a message | `AAA-RNA` | `AAA-RNA` |
@@ -176,7 +178,7 @@ First match wins. "Asks" becomes a refusal when nobody can answer (D6).
 
 **Reversible** means that the app itself can put things back: the task's restore point, or an undo in the app. A model's assurance does not count. A restore point leaves out files Git ignores. Deleting those in a task's worktree is accepted because the worktree is a separate copy and the person's checkout is untouched.
 
-In a Code folder that is not a task there is no restore point, so a delete asks every time. Its commands run isolated (`folder-chat-isolation`), and an edit of the folder's own files counts as isolated with them: what the file tool writes there is no more than what an isolated command may. Where nothing isolates commands, rule 8 covers both with one card.
+In a Code folder that is not a task there is no restore point, so a delete asks every time. The folder is the person's own copy, and the app keeps no record of which files the chat itself made, so it cannot tell those from the person's. In a chat's own work folder only the chat's programs write, and there a program that deletes by name runs. Its commands run isolated (`folder-chat-isolation`), and an edit of the folder's own files counts as isolated with them: what the file tool writes there is no more than what an isolated command may. Where nothing isolates commands, rule 8 covers both with one card.
 
 ### D4. Opinions can only raise
 

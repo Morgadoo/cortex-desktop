@@ -47,10 +47,11 @@ fn isolated(host: &TestHost) -> bool {
     found
 }
 
-/// Making a game: the files, a check of the code in Node, and an edit tried in a temporary
-/// folder. All of it is what was asked and stays in the chat's own folder, so nothing asks.
+/// Making a game: the files, a check of the code in Node, an edit tried in a temporary folder, one
+/// in place, and the test files deleted. All of it is what was asked and stays in the chat's own
+/// folder, so nothing asks.
 #[tokio::test]
-async fn writing_testing_and_editing_a_game_in_the_chats_folder_takes_no_card() {
+async fn writing_testing_editing_and_tidying_a_game_in_the_chats_folder_takes_no_card() {
     let host = host(ApprovalDecision::Deny);
     if !isolated(&host) {
         return;
@@ -69,6 +70,9 @@ async fn writing_testing_and_editing_a_game_in_the_chats_folder_takes_no_card() 
         cat > /tmp/part.js <<'EOF'\nfunction remove(x, y) { world.delete(`${x},${y}`); }\nEOF\n\
         cat /tmp/part.js >> game.js\ncp game.js /tmp/game.js\n\
         echo 'console.log(\"ok\")' > /tmp/test.js\nif command -v node >/dev/null; then node /tmp/test.js; fi";
+    let replace = "cd blocks && sed -i 's/place(0, 1)/place(2, 3)/' game.js\n\
+        for n in 1 2 3; do cp game.js t$n.js; done; ls t3.js\n\
+        if command -v node >/dev/null; then node --check t1.js && echo OK; fi";
     let code = |language: &str, code: &str, timeout: u32| {
         let input = json!({ "language": language, "code": code, "timeout": timeout });
         (sandbox::RUN_CODE, input)
@@ -77,15 +81,22 @@ async fn writing_testing_and_editing_a_game_in_the_chats_folder_takes_no_card() 
         code("bash", write, 60),
         code("javascript", test, 120),
         code("bash", edit, 300),
+        code("bash", replace, 60),
+        code("bash", "rm -f blocks/t1.js blocks/t2.js blocks/t3.js", 60),
     ];
     turn(&host, ApprovalMode::Auto, steps).await;
     assert!(reasons(&host).is_empty(), "{:?}", reasons(&host));
     let ends = tool_ends(&host);
-    assert_eq!(ends.len(), 3);
-    assert!(!ends[0].1 && !ends[2].1, "{ends:?}");
+    assert_eq!(ends.len(), 5);
+    let failed = |n: usize| ends[n].1;
+    assert!(![0, 2, 3, 4].into_iter().any(failed), "{ends:?}");
     let folder = sandbox::workspace(host.dir.path(), "chat-1").unwrap();
     let game = std::fs::read_to_string(folder.join("blocks/game.js")).unwrap();
-    assert!(game.contains("function remove"), "{game}");
+    assert!(
+        game.contains("function remove") && game.contains("place(2, 3)"),
+        "{game}"
+    );
+    assert!(!folder.join("blocks/t3.js").exists());
 }
 
 /// The reviewer model the person chose can add a card, which says so in the app's own words.
