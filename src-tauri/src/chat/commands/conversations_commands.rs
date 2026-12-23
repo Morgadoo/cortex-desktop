@@ -334,7 +334,10 @@ pub fn chat_keep_conversation(app: AppHandle, id: String) -> Result<(), String> 
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
-fn follow_up_request_prompt(conversation: &store::Conversation) -> Option<String> {
+fn follow_up_request_prompt(
+    conversation: &store::Conversation,
+    interface: Option<&str>,
+) -> Option<String> {
     if conversation.limit_stop.is_some() {
         return None;
     }
@@ -364,7 +367,7 @@ fn follow_up_request_prompt(conversation: &store::Conversation) -> Option<String
         .find(|t| t.role == "user")
         .map(text_of)
         .unwrap_or_default();
-    Some(follow_up_prompt(&question, &answer))
+    Some(follow_up_prompt(&question, &answer, interface))
 }
 
 /// Three short messages the user might send next, from the latest exchange (Open WebUI's
@@ -377,7 +380,9 @@ pub async fn chat_follow_ups(
 ) -> Result<Vec<String>, String> {
     let dir = config_dir(&app)?;
     let conversation = store::load_conversation(&dir, &id)?;
-    let Some(prompt) = follow_up_request_prompt(&conversation) else {
+    let interface =
+        crate::chat::engine::title_language(&crate::chat::ui_language::shown_code(&dir));
+    let Some(prompt) = follow_up_request_prompt(&conversation, interface) else {
         return Ok(Vec::new());
     };
     let request = rig_core::completion::CompletionRequest::new(
@@ -757,10 +762,10 @@ fn a_limit_stop_suppresses_the_follow_up_prompt() {
 
     let mut chat = store::Conversation::new("chat".into(), None, None);
     chat.messages = vec![Message::user("question"), Message::assistant("answer")];
-    assert!(follow_up_request_prompt(&chat).is_some());
+    assert!(follow_up_request_prompt(&chat, None).is_some());
     chat.limit_stop = Some(store::LimitStop {
         limit: store::TurnLimit::Monthly,
         at: 1,
     });
-    assert_eq!(follow_up_request_prompt(&chat), None);
+    assert_eq!(follow_up_request_prompt(&chat, None), None);
 }

@@ -207,11 +207,16 @@ pub struct AudioView {
     pub provider_voice_model: Option<String>,
 }
 
-fn follow_up_prompt(question: &str, answer: &str) -> String {
+/// `interface` is the language the window is shown in, when it is not English: "the user's
+/// language" alone gave a person in European Portuguese suggestions in the Brazilian variety.
+fn follow_up_prompt(question: &str, answer: &str, interface: Option<&str>) -> String {
     let cut = |t: &str, n: usize| crate::support::text::clip(t, n);
+    let variety = interface.map_or_else(String::new, |language| {
+        format!(" The app is shown in {language}: when the user writes in that language, use that variety of it.")
+    });
     format!(
         "Suggest three short follow-up messages the user might send next in this conversation, \
-         written as the user, in the user's language. Each under 12 words, each a different \
+         written as the user, in the user's language.{variety} Each under 12 words, each a different \
          direction (go deeper, apply it, an alternative). Name no programming language or \
          technology that the conversation does not name. One per line, no numbering, no quotes.\n\n\
          User: {}\n\nAssistant: {}",
@@ -396,7 +401,12 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> 
     Ok(())
 }
 
-fn conversation_markdown(conversation: &store::Conversation) -> String {
+/// The speakers are named in the window's language (`ui_text`), and the marks that only tell the
+/// chat how to draw a text are left out.
+fn conversation_markdown(
+    conversation: &store::Conversation,
+    ui_text: &dyn Fn(&str) -> String,
+) -> String {
     let title = if conversation.title.is_empty() {
         engine::fallback_title(conversation)
     } else {
@@ -408,14 +418,18 @@ fn conversation_markdown(conversation: &store::Conversation) -> String {
         if turn.parts.iter().all(thought) {
             continue;
         }
-        text.push_str(if turn.role == "user" {
-            "## You\n\n"
+        // One line each: `scripts/ui-strings.mjs` reads the literal for the translation catalog.
+        let speaker = if turn.role == "user" {
+            ui_text("You")
         } else {
-            "## Assistant\n\n"
-        });
+            ui_text("Assistant")
+        };
+        text.push_str(&format!("## {speaker}\n\n"));
         for part in turn.parts {
             match part {
-                store::Part::Text { text: t } => text.push_str(&format!("{t}\n\n")),
+                store::Part::Text { text: t } => {
+                    text.push_str(&format!("{}\n\n", store::without_writing_marks(&t)))
+                }
                 // An answer widget reads as the facts it shows (change `answer-widgets-core`).
                 store::Part::Tool {
                     name,
@@ -555,13 +569,36 @@ mod tests {
     }
 
     #[test]
+    fn an_export_names_the_speakers_in_the_interface_language_without_writing_marks() {
+        let mut chat = store::Conversation::new("c".into(), None, None);
+        chat.title = "Festa".into();
+        chat.messages = vec![
+            rig_core::completion::message::Message::user("Uma mensagem"),
+            rig_core::completion::message::Message::assistant(
+                "Aqui vai:\n:::writing\nOlá a todos.\n:::\nAté já.",
+            ),
+        ];
+        let text = conversation_markdown(&chat, &|english| match english {
+            "You" => "Tu".into(),
+            _ => "Assistente".into(),
+        });
+        assert_eq!(
+            text,
+            "# Festa\n\n## Tu\n\nUma mensagem\n\n## Assistente\n\nAqui vai:\nOlá a todos.\nAté já.\n\n"
+        );
+    }
+
+    #[test]
     fn follow_ups_are_clean_lines() {
         let got = parse_follow_ups("1. How do I start?\n- \"Show an example\"\n\nHere are some:\nWhat about costs?\nA fourth one");
         assert_eq!(
             got,
             vec!["How do I start?", "Show an example", "What about costs?"]
         );
-        assert!(follow_up_prompt("q", "a").contains("three short follow-up"));
+        let english = follow_up_prompt("q", "a", None);
+        assert!(english.contains("three short follow-up") && !english.contains("variety"));
+        assert!(follow_up_prompt("q", "a", Some("European Portuguese"))
+            .contains("shown in European Portuguese"));
     }
 
     #[test]

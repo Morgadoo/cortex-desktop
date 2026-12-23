@@ -171,6 +171,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         time: time_of(index),
                         rating: 0,
                         route: None,
+                        model: None,
                     });
                 }
             }
@@ -213,12 +214,14 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                     .iter()
                     .find(|(k, _)| *k == index)
                     .map(|(_, r)| r.clone());
+                let model = assistant.origin.as_ref().map(|o| o.model.clone());
                 match out.last_mut() {
                     Some(turn) if turn.role == "assistant" => {
                         turn.parts.extend(parts);
                         turn.at.extend(at);
                         turn.index = index;
                         turn.route = turn.route.take().or(route);
+                        turn.model = model.or(turn.model.take());
                     }
                     _ => out.push(Turn {
                         role: "assistant",
@@ -228,6 +231,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         time: None,
                         rating: 0,
                         route,
+                        model,
                     }),
                 }
             }
@@ -240,6 +244,28 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
         turn.rating = rating_of(turn.index);
     }
     out
+}
+
+/// `text` without the two lines around a text the reply set apart (`:::writing` to `:::`). A
+/// `:::` that closes nothing is the person's or the model's own and stays.
+pub fn without_writing_marks(text: &str) -> String {
+    let mut open = false;
+    let kept: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            let line = line.trim();
+            if !open && line.starts_with(":::writing") {
+                open = true;
+                false
+            } else if open && line == ":::" {
+                open = false;
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
+    kept.join("\n")
 }
 
 /// Tag the exact bytes parsed, including edits that leave message counts and timestamps intact.
@@ -347,4 +373,15 @@ Date: {}
         }
     }
     text
+}
+
+#[cfg(test)]
+mod writing_marks_tests {
+    #[test]
+    fn only_the_marks_of_a_set_apart_text_are_left_out() {
+        assert_eq!(
+            super::without_writing_marks("Here:\n:::writing\nDear all\n:::\nBye\n:::"),
+            "Here:\nDear all\nBye\n:::"
+        );
+    }
 }

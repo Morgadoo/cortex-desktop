@@ -554,7 +554,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     void callQuiet('chat_signal', { id: conversation.id, index: turn.index, kind: 'copied' });
     showCopied(copy, 16);
   });
-  const model = turn.route?.model ?? conversation.model;
+  const model = turn.route?.model ?? turn.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
   // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
   const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();

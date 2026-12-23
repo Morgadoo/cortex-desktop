@@ -100,7 +100,8 @@ export function readableName(model: ModelView): string {
  * gateway is "GPT-5 mini". The id itself belongs in the full list, and in a tooltip with advanced options.
  */
 export function nameOf(reference: string, models: readonly ModelView[]): string {
-  const model = models.find((m) => m.reference === reference);
+  // A reply records its model without the service's name before it.
+  const model = models.find((m) => m.reference === reference) ?? models.find((m) => m.reference.endsWith(`/${reference}`));
   return model ? readableName(model) : nameFromId(reference);
 }
 

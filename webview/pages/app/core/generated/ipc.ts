@@ -2666,7 +2666,11 @@ index: number, time: string | null, rating: number,
 /**
  * How Automático chose this reply's model.
  */
-route?: RouteNote, at?: Array<number>, };
+route?: RouteNote, 
+/**
+ * The model that wrote the reply, as its request named it; the chat's may have changed since.
+ */
+model?: string, at?: Array<number>, };
 
 export type TurnLimit = "steps" | "cost" | "time" | "monthly" | "loop" | "storage";
 
