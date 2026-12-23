@@ -33,6 +33,7 @@ pub fn load_secret_blocking(account: &str) -> Result<Option<String>, String> {
 }
 
 pub fn delete_secret_blocking(account: &str) -> Result<(), String> {
+    super::keep_data_key(account)?;
     let entry = Entry::new(KEYCHAIN_SERVICE, account)
         .map_err(|e| describe_keychain_error("open secure storage", &e))?;
     match entry.delete_credential() {
@@ -42,12 +43,15 @@ pub fn delete_secret_blocking(account: &str) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> Result<(), String> {
-    delete_service_account_secrets(KEYCHAIN_SERVICE, account)
+pub fn delete_connector_secrets_blocking(
+    account: &crate::account::AccountId,
+    _known: &[String],
+) -> Result<(), String> {
+    delete_service_connector_secrets(KEYCHAIN_SERVICE, account)
 }
 
 #[cfg(target_os = "macos")]
-fn delete_service_account_secrets(
+fn delete_service_connector_secrets(
     service: &str,
     account: &crate::account::AccountId,
 ) -> Result<(), String> {
@@ -61,7 +65,7 @@ fn delete_service_account_secrets(
     {
         Ok(items) => items,
         Err(e) if e.code() == -25300 => return Ok(()), // errSecItemNotFound
-        Err(e) => return Err(format!("could not find account credentials: {e}")),
+        Err(e) => return Err(format!("could not find connector credentials: {e}")),
     };
     for item in items {
         let attributes = item
@@ -71,7 +75,7 @@ fn delete_service_account_secrets(
         let key = attributes
             .get("acct")
             .ok_or("credential has no account attribute")?;
-        if !crate::tools::auth::secret_belongs_to_account(key, account) {
+        if !crate::tools::auth::is_connector_secret(key, account) {
             continue;
         }
         match ItemSearchOptions::new()
@@ -84,14 +88,17 @@ fn delete_service_account_secrets(
         {
             Ok(()) => {}
             Err(e) if e.code() == -25300 => {}
-            Err(e) => return Err(format!("could not delete account credentials: {e}")),
+            Err(e) => return Err(format!("could not delete connector credentials: {e}")),
         }
     }
     Ok(())
 }
 
 #[cfg(target_os = "linux")]
-pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> Result<(), String> {
+pub fn delete_connector_secrets_blocking(
+    account: &crate::account::AccountId,
+    _known: &[String],
+) -> Result<(), String> {
     use dbus_secret_service::{EncryptionType, SecretService};
     let delete = || -> Result<(), dbus_secret_service::Error> {
         let service = SecretService::connect(EncryptionType::Dh)?;
@@ -103,7 +110,7 @@ pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> R
             let attributes = item.get_attributes()?;
             if attributes
                 .get("username")
-                .is_some_and(|key| crate::tools::auth::secret_belongs_to_account(key, account))
+                .is_some_and(|key| crate::tools::auth::is_connector_secret(key, account))
             {
                 item.unlock()?;
                 item.delete()?;
@@ -111,7 +118,7 @@ pub fn delete_account_secrets_blocking(account: &crate::account::AccountId) -> R
         }
         Ok(())
     };
-    delete().map_err(|e| format!("could not delete account credentials: {e}"))
+    delete().map_err(|e| format!("could not delete connector credentials: {e}"))
 }
 
 const PROBE_ACCOUNT: &str = "__storage_probe__";

@@ -52,8 +52,11 @@ pub(crate) fn in_task_sandbox(
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
     };
+    let held = folder
+        .hold(Path::new(""))
+        .map_err(super::isolation::not_started)?;
     let git = spec
-        .check(&super::isolation::notes_dir(cache_dir))
+        .check(held.at(), &super::isolation::notes_dir(cache_dir))
         .map_err(|why| super::isolation::refused(why, spec.made_here))?;
     let mounted = super::isolation::mounted(&folder, git.as_ref())?;
     let otherwise = Refused::Replaced.to_string();
