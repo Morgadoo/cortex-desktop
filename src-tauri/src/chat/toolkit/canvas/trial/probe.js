@@ -70,7 +70,16 @@
 
   // The element that captured the mouse (page.js): it gets every press and move, whatever is drawn over it.
   let captured = null;
-  addEventListener('cortex-mouse', (e) => (captured = e.target === document ? null : e.target), true);
+  let again = 0;
+  addEventListener(
+    'cortex-mouse',
+    (e) => {
+      const to = e.target === document ? null : e.target;
+      if (to && to === captured) again++;
+      captured = to;
+    },
+    true
+  );
   const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
   const STEPS = {
     async click(name) {
@@ -181,6 +190,6 @@
     }
     if (m.cortex === 'faint') say({ faint: faint() });
     if (m.cortex === 'read')
-      say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, wide: document.documentElement.scrollWidth > innerWidth + 1 });
+      say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, again, wide: document.documentElement.scrollWidth > innerWidth + 1 });
   });
 })();

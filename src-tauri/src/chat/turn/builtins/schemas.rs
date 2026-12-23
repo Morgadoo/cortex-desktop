@@ -172,7 +172,7 @@ fn canvas_tool() -> ChatTool {
                 },
                 "try": {
                     "type": "array",
-                    "description": "kind app, alone with `id`: opens the app you made in this turn out of sight, anew each time, as the user gets it, makes these steps and returns its errors, what the page shows and pictures. Steps, at most 20, in order: {\"click\":\"the button's text\"}, {\"key\":\"w\",\"seconds\":2} (held, at most 8), {\"press\":\"left\",\"seconds\":1} (the mouse in the middle, which the app can capture), {\"move\":[200,0]} (the mouse, in points), {\"wait\":3} (seconds), {\"type\":\"12\",\"into\":\"the field's label\"}, {\"run\":\"return score\"} (JavaScript in the page, to read its state or to bring about a state that takes long to reach, such as the end). [] only opens it.",
+                    "description": "kind app, alone with `id`: opens the app you made in this turn out of sight, anew each time, as the user gets it, makes these steps and returns its errors, what the page shows and pictures. Steps, at most 30, in order: {\"click\":\"the button's text\"}, {\"key\":\"w\",\"seconds\":2} (held, at most 8), {\"press\":\"left\",\"seconds\":1} (the mouse in the middle, which the app can capture), {\"move\":[200,0]} (the mouse, in points), {\"wait\":3} (seconds), {\"type\":\"12\",\"into\":\"the field's label\"}, {\"run\":\"return score\"} (JavaScript in the page, to read its state or to bring about a state that takes long to reach, such as the end). [] only opens it.",
                     "items": { "type": "object" }
                 },
                 "edits": {

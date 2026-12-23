@@ -121,10 +121,18 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
 - **THEN** it reads what each step did, the errors that followed and a second picture
 
+#### Scenario: A step that does nothing
+- **WHEN** a step is made and neither the words nor the picture of the app change with it
+- **THEN** the report says so for that step, and otherwise says which words came or how much of the picture changed
+
 #### Scenario: The app gives a file
 - **WHEN** a step of the trial makes the app give a file
 - **THEN** that step names the file, its size and how it begins, no dialog opens and nothing is saved
 - **AND** a file the app offers while nobody did anything is told as refused, as the real frame refuses it
+
+#### Scenario: An app that asks for the mouse without end
+- **WHEN** the app asks for the mouse again and again while it has it
+- **THEN** the report says how often, and that its handler runs again each time
 
 #### Scenario: A button the person cannot reach
 - **WHEN** the app keeps the mouse captured and a step clicks a button by its name

@@ -21,8 +21,8 @@ use webkit2gtk::{
 
 use super::Look;
 
-/// Longest one opening may take beyond the time its steps hold a key; past it the page is ended
-/// where it is.
+/// Longest one opening may take beyond a second for each step and the time its steps hold a key;
+/// past it the page is ended where it is.
 const LIMIT: Duration = Duration::from_secs(40);
 /// Longest all steps of one opening may hold a key.
 const HOLDING: f64 = 40.0;
@@ -42,7 +42,7 @@ const SCHEME: &str = "cortexapp";
 const WINDOW: &str = "window";
 const WORLD: &str = "cortex";
 /// Reports kept of one opening.
-const REPORTS: usize = 80;
+const REPORTS: usize = 120;
 /// What WebKit says of an error in a frame with no origin of its own, instead of its text.
 const HIDDEN: &str = "Script error.";
 
@@ -138,6 +138,10 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
             } else {
                 "step"
             };
+            // `run` reads, and `type` writes in a field, whose value the model can read.
+            let used = kind == "step" && step.get("type").is_none();
+            let before = if used { seen(&view).await } else { None };
+            let mut share = 0.0_f64;
             look.borrow_mut().reports.push(json!({ "begun": n }));
             tell(
                 &view,
@@ -151,9 +155,15 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
                     .any(|r| r["step"].as_u64() == Some(n as u64))
             };
             while !answered(&look.borrow()) && Instant::now() < until {
-                glib::timeout_future(Duration::from_millis(50)).await;
+                glib::timeout_future(Duration::from_millis(if used { 150 } else { 50 })).await;
+                share = share.max(differs(&view, &before).await);
             }
             glib::timeout_future(REACT).await;
+            if used {
+                // What a step does may be over before it ends, or come a little later.
+                share = share.max(differs(&view, &before).await);
+                look.borrow_mut().changed.push((n, share));
+            }
         }
         tell(&view, how, &json!({ "cortex": "read" }));
         glib::timeout_future(REACT).await;
@@ -183,7 +193,7 @@ fn held(step: &Value) -> f64 {
 /// Longest one opening with `steps` may take.
 fn limit(steps: &[Value]) -> Duration {
     let holding: f64 = steps.iter().map(held).sum();
-    LIMIT + Duration::from_secs_f64(holding.min(HOLDING))
+    LIMIT + Duration::from_secs_f64(steps.len() as f64 + holding.min(HOLDING))
 }
 
 fn tell(view: &WebView, how: As, message: &Value) {
@@ -207,6 +217,45 @@ async fn picture(view: &WebView, look: &Rc<RefCell<Look>>) {
     let mut look = look.borrow_mut();
     look.blank |= look.pictures.is_empty() && blank;
     look.pictures.push(jpeg);
+}
+
+/// What the view shows now.
+async fn seen(view: &WebView) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+    let shot = view.snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
+    gtk::gdk::pixbuf_get_from_surface(&shot.await.ok()?, 0, 0, WIDTH, HEIGHT)
+}
+
+/// The share of the picture that is no longer as in `before`.
+async fn differs(view: &WebView, before: &Option<gtk::gdk_pixbuf::Pixbuf>) -> f64 {
+    let Some(before) = before else { return 0.0 };
+    match seen(view).await {
+        Some(now) => changed(before, &now),
+        None => 0.0,
+    }
+}
+
+/// The share of the points that have another colour in `after`, of every second one in every second
+/// row: this runs often, beside the interface.
+fn changed(before: &gtk::gdk_pixbuf::Pixbuf, after: &gtk::gdk_pixbuf::Pixbuf) -> f64 {
+    let (row, step) = (before.rowstride() as usize, before.n_channels() as usize);
+    let (was, is) = (before.read_pixel_bytes(), after.read_pixel_bytes());
+    if (row, step) != (after.rowstride() as usize, after.n_channels() as usize) {
+        return 1.0;
+    }
+    let (mut points, mut other) = (0_usize, 0_usize);
+    for (was, is) in was.chunks(row).zip(is.chunks(row)).step_by(2) {
+        points += was.len() / (2 * step);
+        if was == is {
+            continue;
+        }
+        let pairs = was.chunks(step).zip(is.chunks(step)).step_by(2);
+        let differ = |(a, b): &(&[u8], &[u8])| {
+            let mut colours = a.iter().zip(*b).take(3);
+            colours.any(|(a, b)| a.abs_diff(*b) > 8)
+        };
+        other += pairs.filter(differ).count();
+    }
+    other as f64 / points.max(1) as f64
 }
 
 fn pixels(picture: &gtk::gdk_pixbuf::Pixbuf) -> image::RgbImage {
@@ -386,7 +435,7 @@ mod tests {
 <body style="margin:0;background:#fff"><script src="/_vendor/chart.js"></script><h1>Counter</h1><p id="n">0</p><p id="held"></p>
 <button style="background:#fff;color:#fafafa">Pale</button>
 <label>Level <select style="background:#111;color:#eee"><option>Easy<option>Hard</select></label>
-<div style="background:#d00;width:300px;height:200px"></div>
+<div id="box" style="background:#d00;width:300px;height:200px"></div>
 <div style="position:fixed;left:50%;top:50%;width:9px;height:9px;margin:-5px;background:#000"></div>
 <button onclick="n.textContent = ++count; notThere()">Add</button><button onclick="give()">Export</button>
 <script>
@@ -403,6 +452,7 @@ addEventListener('keyup', () => held.textContent = '');
 const hits = [];
 addEventListener('mousedown', (e) => hits.push(e.target.tagName));
 addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey} `; if (e.key === ' ') setTimeout(() => held.textContent = 'Landed', 700) });
+addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = '40px'; setTimeout(() => box.style.marginTop = 0, 400) } });
 </script></body></html>"#;
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
@@ -441,6 +491,8 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
             json!({ "run": "return hits" }),
             json!({ "key": "escape" }),
             json!({ "run": "return document.pointerLockElement" }),
+            json!({ "key": "m" }),
+            json!({ "key": "j" }),
             json!({ "click": "Export" }),
             json!({ "run": "return localStorage.a" }),
         ];
@@ -483,9 +535,13 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
         }
         // Only the number of a line changed.
         assert!(
-            text.contains("Step 1: {\"click\":\"Add\"}: done\n"),
+            text.contains("Step 1: {\"click\":\"Add\"}: done, and the picture hardly changed (0."),
             "{text}"
         );
+        // A key the page does not know, and one whose effect is over at once.
+        let nothing = "Step 20: {\"key\":\"m\"}: done, and nothing in the picture changed\n";
+        assert!(text.contains(nothing), "{text}");
+        assert!(text.contains("Step 21: {\"key\":\"j\"}: done; "), "{text}");
         assert!(!look.blank && !look.timed_out, "{text}");
         assert_eq!(look.pictures.len(), 2);
         let first = image::load_from_memory(&look.pictures[0])

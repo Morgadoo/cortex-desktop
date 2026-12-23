@@ -19,9 +19,13 @@ use crate::chat::error::ChatError;
 mod webkit;
 
 /// Steps one trial makes at most.
-pub(in crate::chat) const MAX_STEPS: usize = 20;
+pub(in crate::chat) const MAX_STEPS: usize = 30;
+/// Under this share of the picture, the report says that a step hardly changed it.
+const LITTLE: f64 = 0.01;
 /// Characters of a `run` step.
 const MAX_CODE: usize = 4_000;
+/// Requests for the mouse by an app that has it, past which the report says so.
+const AGAIN: u64 = 5;
 /// Different errors listed.
 const ERRORS: usize = 8;
 
@@ -37,6 +41,8 @@ pub(crate) struct Look {
     pub reports: Vec<Value>,
     /// JPEG pictures: once opened, and after the steps.
     pub pictures: Vec<Vec<u8>>,
+    /// The largest share of the picture that differed while a step was made, by step.
+    pub changed: Vec<(usize, f64)>,
     /// All of the first picture has one colour.
     pub blank: bool,
     /// The page did not answer within the limit.
@@ -272,7 +278,19 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
                 Some(words) if !words.is_empty() => {
                     format!("done, and this came onto the page: {}", json!(words))
                 }
-                _ => "done".into(),
+                _ => match look.changed.iter().find(|(step, _)| *step == n) {
+                    Some((_, share)) if *share == 0.0 => {
+                        "done, and nothing in the picture changed".into()
+                    }
+                    Some((_, share)) if *share < LITTLE => {
+                        let share = (share * 100.0).max(0.01);
+                        format!("done, and the picture hardly changed ({share:.2} %)")
+                    }
+                    Some((_, share)) => {
+                        format!("done; {:.0} % of the picture changed", share * 100.0)
+                    }
+                    None => "done".into(),
+                },
             },
         };
         let gave: String = files
@@ -294,6 +312,11 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             "On the page now: {}",
             json!({ "title": page["title"], "text": page["text"], "controls": controls })
         ));
+        if let Some(again) = page["again"].as_u64().filter(|n| *n > AGAIN) {
+            out.push(format!(
+                "The app asked for the mouse {again} times more while it had it. Asked from its own `pointerlockchange`, that never ends, and all that the handler does is done again each time, such as clearing the keys that are held."
+            ));
+        }
         if page["held"] == true && !controls.is_empty() {
             out.push(
                 "The app has the mouse captured, so the user has no pointer for these controls."
@@ -325,6 +348,11 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
                 _ => "The pictures show it after it opened and after the steps.",
             }
             .into(),
+        );
+    }
+    if !steps.is_empty() {
+        out.push(
+            "The next trial starts again from the opening, with nothing of these steps.".into(),
         );
     }
     out.join("\n")
@@ -377,7 +405,13 @@ mod tests {
 
     #[test]
     fn the_report_says_what_the_person_would_find() {
-        let steps = [json!({ "click": "Start" }), json!({ "run": "return 1" })];
+        let steps = [
+            json!({ "click": "Start" }),
+            json!({ "run": "return 1" }),
+            json!({ "key": "Space" }),
+            json!({ "key": "w" }),
+            json!({ "key": "a" }),
+        ];
         let look = Look {
             reports: vec![
                 json!({ "error": "x is not defined", "line": 12 }),
@@ -386,10 +420,14 @@ mod tests {
                 json!({ "blocked": "https://example.org/a.js", "kind": "script-src" }),
                 json!({ "step": 0, "failed": "nothing on the page is called \"Start\"" }),
                 json!({ "step": 1, "value": "1" }),
+                json!({ "step": 2, "done": true, "came": "" }),
+                json!({ "step": 3, "done": true, "came": "" }),
+                json!({ "step": 4, "done": true, "came": "" }),
                 json!({ "faint": ["Easy"] }),
-                json!({ "title": "T", "text": "Hello", "controls": ["Go", ""], "held": true, "wide": true, "faint": ["Easy", "Hard"] }),
+                json!({ "title": "T", "text": "Hello", "controls": ["Go", ""], "held": true, "again": 90, "wide": true, "faint": ["Easy", "Hard"] }),
             ],
             pictures: vec![vec![0], vec![0]],
+            changed: vec![(2, 0.0), (3, 0.0004), (4, 0.3)],
             blank: true,
             timed_out: false,
         };
@@ -400,8 +438,12 @@ mod tests {
             "https://example.org/a.js",
             "nothing on the page is called",
             "gave 1",
+            "{\"key\":\"Space\"}: done, and nothing in the picture changed\n",
+            "{\"key\":\"w\"}: done, and the picture hardly changed (0.04 %)\n",
+            "{\"key\":\"a\"}: done; 30 % of the picture changed\n",
             "\"controls\":[\"Go\"]",
             "has the mouse captured",
+            "asked for the mouse 90 times more",
             "wider",
             "behind it: [\"Easy\",\"Hard\"]",
             "after the steps",
