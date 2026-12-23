@@ -512,7 +512,7 @@ pub(in crate::chat) async fn stop_background(
 
 /// Why the file and shell tools would not be given `dir`, if so: the engine grants them only to a
 /// folder it admits, and a `.git` folder is never one.
-fn no_folder_tools(code_folders: &[PathBuf], dir: &str) -> Option<String> {
+fn no_folder_tools(code_folders: &[AllowedFolder], dir: &str) -> Option<String> {
     if crate::chat::code::admitted(code_folders, dir).is_some() {
         return None;
     }
@@ -697,7 +697,7 @@ mod tests {
         for tree in [&ordinary, &inside_git] {
             std::fs::create_dir_all(tree).unwrap();
         }
-        let check = |tree: &Path| no_folder_tools(&[tree.to_path_buf()], &tree.to_string_lossy());
+        let check = |tree: &Path| no_folder_tools(&[tree.into()], &tree.to_string_lossy());
         assert_eq!(check(&ordinary), None);
         let why = check(&inside_git).unwrap();
         assert!(why.contains("no file or shell tools"), "{why}");

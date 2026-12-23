@@ -411,7 +411,7 @@ async fn a_search_reads_a_file_as_far_as_the_limit() {
     let maps = PathBuf::from(format!("/proc/{}/maps", std::process::id()));
     let text = fs::read_to_string(&maps).unwrap();
     assert!(text.find("[stack]").unwrap() > 4096);
-    let mut core = FilesystemCore::new(vec![maps.clone()], vec![], false);
+    let mut core = FilesystemCore::new(vec![maps.clone().into()], vec![], false);
     for (limit, found) in [(u64::MAX, 1), (4096, 0)] {
         core.max_file_size_bytes = limit;
         let said = core

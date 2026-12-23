@@ -213,7 +213,6 @@ pub(crate) fn admission(code_folders: &[AllowedFolder], dir: &str) -> Admission 
 }
 
 /// Whether a Code chat may work in `dir`, and as what. `None` when it may not.
-#[cfg(test)]
 pub(crate) fn admitted(code_folders: &[AllowedFolder], dir: &str) -> Option<RootOrigin> {
     match admission(code_folders, dir) {
         Admission::Admitted(_, origin) => Some(origin),
