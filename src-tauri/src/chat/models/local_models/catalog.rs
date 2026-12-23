@@ -5,7 +5,7 @@
 //! `/tree/<revision>?expand=1` for the size and the large-file SHA-256), never from memory and
 //! without downloading the file. A download fetches that revision and keeps the file only if its
 //! SHA-256 matches. Which of these models a profile uses on this computer is the hardware table's
-//! choice (`device/table.rs`); the rest stay in "Ver todos" (the Built-in models list).
+//! choice (`device/table.rs`); the rest stay in "Ver todos" (the list "Models on this computer").
 
 use super::Kind;
 

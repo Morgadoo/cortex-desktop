@@ -23,7 +23,7 @@ import { avatar, reloadAgents } from './agent-list';
 import { localTemplate } from './agent-templates';
 import { AgentWizard, CONNECTIONS, MACHINE_BOUNDARY, type Connection, type When, type WizardPreset } from './agent-wizard-model';
 import { invoke } from '../core/call';
-import { openConnections } from '../core/connections';
+import { openContainerEngine } from '../core/connections';
 import type { ContainersStatus } from '../core/generated/ipc';
 import { createMachineWhenShown } from './agent-machine';
 import { activity } from '../ui/activity';
@@ -223,7 +223,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset, saved: () => vo
             label: 'Connect Podman',
             onClick: () => {
               close();
-              openConnections('apps');
+              openContainerEngine();
             },
           })
         );

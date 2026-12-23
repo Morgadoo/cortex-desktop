@@ -17,7 +17,12 @@
   .markdown pre, .markdown code, .code-block { background: var(--print-code) !important; color: var(--print-ink) !important; }
   .muted, .turn-time, .step-label, .thought-toggle { color: var(--print-muted) !important; }
 }
-.print-title, .print-meta { display: none; }
+/* A document from its Export menu: the document alone. */
+@media print {
+  body.printing-document > :not(.print-document) { display: none !important; }
+  .print-document { display: block !important; }
+}
+.print-title, .print-meta, .print-document { display: none; }
 .source-site { display: flex; align-items: center; gap: 6px; }
 .source-site .grow { flex: 1; }
 .source-save { opacity: .6; }

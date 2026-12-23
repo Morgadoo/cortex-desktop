@@ -4,6 +4,7 @@
  * one sentence with the download the Privado card offers (UX audit U1-01) and "Turn off Private".
  */
 import { shown } from '../../core/call';
+import { modelName } from '../../core/models';
 import { downloadSize } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 import { h } from '../../ui/h';
@@ -16,7 +17,7 @@ import { PRIVATE_CHANGED, setPrivate } from './private-badge';
 /** The button for `answer`; `pick` opens the model picker, as the button does with Privado off. */
 export function privateModelButton(answer: PrivateAnswer, pick: (anchor: HTMLElement) => void): HTMLButtonElement {
   if (answer.kind === 'here') {
-    const btn = trigger({ label: answer.name, title: 'Private is on: this model, on this computer, answers.', icon: 'shield', popup: 'menu', class: 'model-btn' });
+    const btn = trigger({ label: modelName(answer.reference), title: 'Private is on: this model, on this computer, answers.', icon: 'shield', popup: 'menu', class: 'model-btn' });
     btn.addEventListener('click', () => pick(btn));
     return btn;
   }

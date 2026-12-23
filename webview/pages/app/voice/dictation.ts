@@ -45,7 +45,7 @@ export interface Listening {
   segment?: boolean;
 }
 
-/** How long a pause ends a turn in a voice conversation (Settings → Model), in milliseconds. */
+/** How long a pause ends a turn in a voice conversation (Settings → Voice), in milliseconds. */
 const defaultPause = 700;
 const pauseMs = number('cortex.voicePauseMs', defaultPause);
 

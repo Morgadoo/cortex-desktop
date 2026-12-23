@@ -54,18 +54,28 @@ fn repository_top(
     git_output(lookup)
 }
 
-/// What Git with `args` said in `dir` when it failed and what the person can do, if that is known.
+/// A program's own words, marked as such: the window shows them under Details, below its own
+/// sentence for the action (`ui/failure.ts` reads the mark). `advice` is the app's part, above it.
+pub(in crate::chat) fn said(program: &str, words: &[u8], advice: Option<&str>) -> String {
+    let words = String::from_utf8_lossy(words);
+    let marked = format!("[said:{program}]\n{}", words.trim());
+    match advice {
+        Some(advice) => format!("{advice}\n{marked}"),
+        None => marked,
+    }
+}
+
+/// What Git with `args` said in `dir` when it failed, marked, under what the person can do, if
+/// that is known.
 pub(in crate::chat) fn git_said(
     dir: &Path,
     args: &[&str],
     stderr: &[u8],
     ui_text: &dyn Fn(&str) -> String,
 ) -> String {
-    let said = String::from_utf8_lossy(stderr).trim().to_string();
-    match what_to_do(dir, args, &said, ui_text) {
-        Some(note) => format!("{said}\n{note}"),
-        None => said,
-    }
+    let words = String::from_utf8_lossy(stderr);
+    let advice = what_to_do(dir, args, words.trim(), ui_text);
+    said("git", stderr, advice.as_deref())
 }
 
 /// What the person can do when Git with `args` failed in `dir`, from what it `said`: a filter did
@@ -211,7 +221,7 @@ pub(crate) fn session_prompt(dir: &str, task: bool) -> String {
         let (current, base) = checkout_branches(path);
         let state = current.map_or_else(|| "detached HEAD".into(), |b| format!("on branch `{b}`"));
         out.push_str(&format!(
-            "\n\nGit: repository root `{}`, {state}, base/default branch `{}`. Do not assume `main` exists. Work in this checkout. If no edits are necessary, say 'No change needed:' and explain why.",
+            "\n\nGit: repository root `{}`, {state}, base/default branch `{}`. Do not assume `main` exists. Work in this checkout.",
             root.trim_end(), base.as_deref().unwrap_or("unknown")
         ));
         let status = git(path, &["status", "--porcelain=v1"]).unwrap_or_default();
@@ -377,6 +387,14 @@ pub(crate) fn work_rules(has_run: bool) -> String {
     );
     rules
 }
+
+/// What a chat that somebody reads is told of the two things a person writes there (change
+/// `one-answer-per-question`): told only to do the work, a model changed the file it was asked
+/// about, and ended the answer to a question with a report of what it had not changed.
+pub(crate) const QUESTION_OR_CHANGE: &str = "\n\nA question gets its answer and changes no file: \
+     offer the change, and make it when the user says so. The answer needs no summary, nor a word \
+     about files left as they were. A request for a change gets the change, made with the tools and \
+     not only described.";
 
 /// The test command `cortex.json` in `dir` names (R3.5's Testes), when the file is a valid plain
 /// file; its first line, as the model is told it.

@@ -10,7 +10,7 @@ import { h } from '../ui/h';
 import { button } from '../ui/ui';
 import { recoveryModels, type Recovery } from './recovery-models';
 
-export function anotherModelButton(conversationId: string, failedModels: readonly string[]): HTMLElement {
+export function anotherModelButton(conversationId: string, failedModels: readonly string[], variant: 'primary' | 'secondary' = 'primary'): HTMLElement {
   /** What can answer instead, as the window knows it now. */
   const models = (): Recovery => {
     const chat = state.conversations.find((c) => c.id === conversationId);
@@ -25,7 +25,7 @@ export function anotherModelButton(conversationId: string, failedModels: readonl
   };
   const label = h('span', {});
   const control = button({
-    variant: 'primary',
+    variant,
     icon: 'apps',
     onClick: () => {
       // With nothing else to offer, the button leads to where a model is added.

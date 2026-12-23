@@ -4,6 +4,7 @@
  * is flattened to its text; code keeps a monospace face.
  */
 import { dateTime } from '../core/locale';
+import { translate } from '../core/i18n';
 
 export interface ImageMessage {
   role: 'user' | 'assistant';
@@ -111,7 +112,7 @@ export async function conversationPng(title: string, messages: ImageMessage[]): 
   ctx.textBaseline = 'top';
   ctx.fillStyle = colors.text;
   ctx.font = `700 24px ${font}`;
-  ctx.fillText(wrap(ctx, title || 'Conversation', width - pad * 2)[0]!, pad, 36);
+  ctx.fillText(wrap(ctx, title || (translate('Chat') ?? 'Chat'), width - pad * 2)[0]!, pad, 36);
   ctx.fillStyle = colors.muted;
   ctx.font = `13px ${font}`;
   ctx.fillText(`Cortex · ${dateTime(new Date())}`, pad, 70);

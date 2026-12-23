@@ -388,9 +388,7 @@ fn new_files_diff(dir: &Path, files: &[&str]) -> Result<String, ChatError> {
         if matches!(out.status.code(), Some(0 | 1)) {
             diff.push_str(&String::from_utf8_lossy(&out.stdout));
         } else if !gone {
-            return Err(ChatError::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            ));
+            return Err(ChatError::Invalid(super::said("git", &out.stderr, None)));
         }
     }
     Ok(diff)
@@ -743,9 +741,11 @@ pub(in crate::chat) fn create_worktree(
         .map_err(ChatError::internal)?;
     if !out.status.success() {
         take_back_branch(repo, &branch, base);
-        return Err(ChatError::Invalid(format!(
-            "The worktree could not be made: {}",
-            super::git_said(repo, &["worktree"], &out.stderr, &str::to_string)
+        return Err(ChatError::Invalid(super::git_said(
+            repo,
+            &["worktree"],
+            &out.stderr,
+            &str::to_string,
         )));
     }
     Ok((folder, branch))

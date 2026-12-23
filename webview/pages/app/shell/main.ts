@@ -19,6 +19,7 @@ import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
+import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
@@ -341,7 +342,7 @@ function notifyFinished(id: string, failed: boolean) {
     .trim();
   // Never the raw error: a desktop notification has no Details to keep it under.
   const why = live?.error ? errorText(live.error) : 'The reply could not finish.';
-  const body = failed ? (translate(why) ?? why) : plain || 'Your answer is ready.';
+  const body = failed ? (translate(why) ?? why) : plain || (translate('Your answer is ready.') ?? 'Your answer is ready.');
   void callQuiet('chat_notify', { title: summary?.title || 'Cortex', body });
   if (finishSoundOn()) playChime();
 }
@@ -554,6 +555,8 @@ async function start() {
     state.approvals = state.approvals.filter((a) => a.request_id !== request_id);
     changed();
   });
+  // Every window with a chat shows app cards, and they ask again when an app's window comes or goes.
+  void listen('chat://app-window', () => window.dispatchEvent(new CustomEvent(APP_WINDOW_CHANGED)));
   // App-wide duties stay with the main window (see SOLO_CHAT).
   if (!SOLO_CHAT) {
     // The app menu's Settings item (Ctrl+,) and the tray route here.

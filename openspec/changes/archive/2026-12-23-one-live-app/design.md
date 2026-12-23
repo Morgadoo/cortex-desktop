@@ -10,6 +10,8 @@ A card created its frame as it was drawn, and the transcript is drawn again ofte
 
 **D3. Start late, stop early only when nothing is lost.** The copy starts when its slot is first visible. A panel, dialog or own window showing the same app stops a copy the person never used; a used one is kept, hidden, so coming back finds the game. A hidden frame draws no animation frames.
 
+A card drawn later cannot see that a window exists, so it asks the app side (`chat_app_window_open`) and starts nothing until the answer is there; the app side says when a window opens or goes (`chat://app-window`) and the cards ask again. Alternative: a list of open windows kept in the page, rejected because a crash or another main window leaves it wrong. A window that is closing no longer counts: the card starts after its saves (`app-storage`).
+
 **D4. A version is what runs.** "Run this version" and the panel's history ask for `/<id>@<n>/`: the version is in the path because a multi-file app's relative links drop the query. Before, `?v=` only defeated the cache and the current version ran under an older version's name. Without a number the current version is served; a number with no version is 404. The bridge and the app's permissions keep to the artifact id.
 
 ## Losing state
@@ -20,4 +22,4 @@ A used copy that is visible beside the app's own window is still running: the pe
 
 ## Layers
 
-Interface only (`canvas/live-app.ts`). The frame's sandbox and policy do not change.
+The interface (`canvas/live-app.ts`), and one command and one event about app windows (`app_windows.rs`). The frame's sandbox and policy do not change.

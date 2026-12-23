@@ -40,7 +40,7 @@ const WHATS_NEW: { title: string; items: string[] }[] = [
   },
   {
     title: 'Safety and data',
-    items: ['Commands that are hard to undo always ask, even in Full auto.', 'Deleted chats stay 30 days in Recently deleted; daily copies protect against damage.', 'Settings → Model: choose speech-to-text and text-to-speech providers.'],
+    items: ['Commands that are hard to undo always ask, even in Full auto.', 'Deleted chats stay 30 days in Recently deleted; daily copies protect against damage.', 'Settings → Voice: choose speech-to-text and text-to-speech providers.'],
   },
 ];
 

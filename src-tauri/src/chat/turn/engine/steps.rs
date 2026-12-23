@@ -6,11 +6,13 @@ use crate::chat::error::ChatError;
 mod call;
 use call::{
     count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
-    tell_usage,
+    tell_usage, window_after,
 };
 mod loops;
 mod pages;
+mod request;
 use loops::{guard_call, stopped_stuck};
+pub(super) use request::{carried, remind, with_summary};
 
 /// A turn's state across its steps, for the kernel's loop ([`cortex_kernel::agent_loop`]): each
 /// step streams one model call, then runs the tools it called.
@@ -133,7 +135,8 @@ impl TurnSteps<'_> {
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation, config_dir)?;
-        if !summaries.failed {
+        let sent = sent_tools(offered, defer, &conversation.loaded_tools);
+        if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(
                 host.as_ref(),
                 (model, model_ref),
@@ -150,22 +153,7 @@ impl TurnSteps<'_> {
                 Compaction::Done | Compaction::NotNeeded => {}
             }
         }
-        // Older tool results are cut only when the request outgrows its share of the window,
-        // and then a batch at once, so the history the provider caches stays the same between.
-        let summary = conversation.summary.as_ref();
-        conversation.cleared_upto = cortex_kernel::clearing::clear_point(
-            &conversation.messages,
-            summary,
-            conversation.cleared_upto,
-            window,
-        );
-        let view = match request.is_without(WITHOUT_PLAIN_VIEW) {
-            true => context::request_messages_as_reported,
-            false => context::request_messages,
-        };
-        let mut carried = view(&conversation.messages, summary, conversation.cleared_upto);
-        // Mentioned artifacts are filled in here, for this request only, through the gate.
-        carried = super::mentions::expand(carried, config_dir, gate);
+        let mut carried = carried(conversation, request, window, config_dir, gate);
         // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);
@@ -195,13 +183,7 @@ impl TurnSteps<'_> {
             return Err(ChatError::Invalid("empty conversation".into()));
         };
         let last_step = last;
-        let mut step_system = match &conversation.summary {
-            Some(summary) => format!(
-                "{system}\n\nSummary of the earlier part of this conversation (those messages are no longer shown):\n{}",
-                summary.text
-            ),
-            None => system.clone(),
-        };
+        let mut step_system = with_summary(system, conversation);
         if filter {
             step_system = redactions.redact(&step_system);
         }
@@ -213,26 +195,8 @@ impl TurnSteps<'_> {
             );
             step_system.push_str(self_budget.last_note(conversation.usage.charged()));
         }
-        // An agent's reminder rides on the newest message the user typed, every request; it is
-        // not saved with the conversation.
         let mut prompt = prompt.clone();
-        if let Some(reminder) = agent
-            .as_ref()
-            .map(|a| a.reminder.trim())
-            .filter(|r| !r.is_empty())
-        {
-            if let Message::User { content } = &mut prompt {
-                let typed = content.iter_mut().find_map(|c| match c {
-                    rig_core::completion::message::UserContent::Text(t) => {
-                        (!t.text.starts_with(cortex_kernel::finish::NOTE)).then_some(t)
-                    }
-                    _ => None,
-                });
-                if let Some(t) = typed {
-                    t.text = format!("{}\n\n(Reminder: {reminder})", t.text);
-                }
-            }
-        }
+        remind(&mut prompt, agent.as_ref());
         let call = completion_request(
             prompt,
             history,
@@ -274,6 +238,7 @@ impl TurnSteps<'_> {
             request: self.request,
             id: self.id,
             agent,
+            window: self.window,
             workdir: self.conversation.workdir.clone(),
             scope: &self.scope,
             quiet,
@@ -331,19 +296,19 @@ impl Steps for TurnSteps<'_> {
             redactions,
             config_dir,
             id,
-            window,
+            window: known_window,
             filter,
             run,
             gate,
             ..
         } = self;
-        let (host, id, run, window, filter) = (*host, *id, *run, *window, *filter);
+        let (host, id, run, window, filter) = (*host, *id, *run, *known_window, *filter);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff: `FailedCalls` says how often.
         let mut failed = FailedCalls::default();
         let strict = host.chat_state().part::<super::roles::Strict>();
-        let mut notice = RetryNotice::new(host, id);
+        let mut notice = RetryNotice::new(host, id, model_ref);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
         let mut thought_ms: Option<u32>;
@@ -356,7 +321,7 @@ impl Steps for TurnSteps<'_> {
                 .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             if read.cancelled {
-                keep_streamed(config_dir, id, conversation, read.text)?;
+                keep_streamed(config_dir, id, conversation, read)?;
                 return Ok(Reply::Cancelled);
             }
             thought_ms = thought_millis(read.thinking);
@@ -399,15 +364,15 @@ impl Steps for TurnSteps<'_> {
                             gate.switch_reader(&backup);
                             scheduled::watch_gate(host, gate);
                             *model = next;
-                            model_ref.clone_from(&backup);
                             failed.unanswered = 0;
-                            notice.end();
-                            note_fallback(host, id, conversation, &e, &backup);
+                            notice.moved_to(&backup);
+                            note_fallback(host, id, conversation, (model_ref, &e), &backup);
+                            model_ref.clone_from(&backup);
                         }
                         // Once more with the model there is, and then the long wait.
                         Err(_) if retries.work_done => notice.withdraw(),
                         Err(_) => {
-                            keep_streamed(config_dir, id, conversation, read.text)?;
+                            keep_streamed(config_dir, id, conversation, read)?;
                             return Err(e);
                         }
                     }
@@ -420,7 +385,7 @@ impl Steps for TurnSteps<'_> {
                         .then(|| notice.long_wait(&e, attempt, &retries, budget, config_dir))
                         .flatten();
                     let Some(wait) = wait else {
-                        keep_streamed(config_dir, id, conversation, read.text)?;
+                        keep_streamed(config_dir, id, conversation, read)?;
                         return Err(gave_up(host, id, model_ref, &failed, &e));
                     };
                     notice.wait_long(&e, attempt, wait, budget, cancel).await
@@ -428,12 +393,14 @@ impl Steps for TurnSteps<'_> {
             };
             if stopped {
                 // What the failed call had said was taken back.
-                keep_streamed(config_dir, id, conversation, String::new())?;
+                keep_streamed(config_dir, id, conversation, StreamRead::default())?;
                 return Ok(Reply::Cancelled);
             }
         };
         conversation.usage.add(&response.usage);
         conversation.usage.estimated_cost += estimate;
+        let window = window_after(host, config_dir, model_ref, conversation, window).await;
+        *known_window = window;
         if !last {
             let after = Some(step + 1);
             note_warnings(&mut self.budget, host, id, conversation, config_dir, after);
@@ -507,7 +474,10 @@ impl Steps for TurnSteps<'_> {
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
-            if outcome.is_error && outcome.text.starts_with("The user declined") {
+            let elsewhere = !outcome.is_error
+                && self.request.unwatched.is_none()
+                && super::finish::makes_elsewhere(name, offered);
+            if elsewhere || outcome.is_error && outcome.text.starts_with("The user declined") {
                 self.base = None;
             }
             if stop.is_none() {
@@ -587,19 +557,23 @@ impl Steps for TurnSteps<'_> {
     }
 }
 
-/// Says, in the conversation and to the window, that the turn moved to the backup model.
+/// Says, in the conversation and to the window, that the turn moved to the backup model, and why
+/// the one before it `failed` (its name and its error).
 fn note_fallback(
     host: &Arc<dyn Host>,
     id: &str,
     conversation: &mut store::Conversation,
-    error: &str,
+    (failed, error): (&str, &str),
     backup: &str,
 ) {
+    use cortex_kernel::provider_error::{brief_error, brief_here};
     let label = backup.rsplit('/').next().unwrap_or(backup);
-    let text = format!(
-        "{}. The reply is continuing with {label}.",
-        crate::chat::context::brief_error(error)
-    );
+    let here = host.config_dir().ok();
+    let why = match here.and_then(|dir| super::runs_here(&dir, failed)) {
+        Some(here) => brief_here(error, here),
+        None => brief_error(error),
+    };
+    let text = format!("{why}. The reply is continuing with {label}.");
     note(host, id, conversation, text);
 }
 

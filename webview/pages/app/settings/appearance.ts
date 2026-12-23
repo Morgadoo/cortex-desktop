@@ -38,7 +38,7 @@ import { loader } from '../ui/loader';
 import type { CardContext, Cards } from './card';
 import { plural } from '../core/plural';
 import { refreshHighlights } from '../ui/highlight';
-import { highlightCode, showDisclaimer } from '../core/prefs';
+import { highlightCode } from '../core/prefs';
 
 /**
  * The interface language (LibreChat's multilingual UI). Portuguese, Spanish, French and German
@@ -148,11 +148,6 @@ function readabilityCard(): HTMLElement {
         highlightCode.set(v);
         refreshHighlights();
       })
-    ),
-    row(
-      'Show the “AI can make mistakes” note',
-      'A reminder under the message box to check answers. Applies to chats you open next.',
-      switchInput(showDisclaimer.get(), (v) => showDisclaimer.set(v))
     )
   );
 }

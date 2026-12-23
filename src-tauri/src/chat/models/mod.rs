@@ -14,6 +14,7 @@ pub mod image_reader;
 pub mod key_check;
 pub mod last_calls;
 pub mod local_models;
+pub(crate) mod own_server;
 pub mod pricing;
 pub mod privacy;
 pub mod profiles;

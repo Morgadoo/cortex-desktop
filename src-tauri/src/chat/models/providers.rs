@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod compatible;
+mod naming;
 pub use compatible::CompatibleModels;
 
 use cortex_kernel::catalog::listed;
@@ -635,7 +636,7 @@ async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -
             models.push(custom_model(provider.vendor, id));
         }
     }
-    models
+    naming::by_server(models, provider.vendor, settings)
 }
 
 /// The ready providers that run on this computer (`local`) or in the cloud (`!local`).
@@ -672,17 +673,13 @@ pub(in crate::chat::models) fn cloud_provider_models(
     vendor: &str,
 ) -> Vec<ModelView> {
     let mut models = catalog_models(vendor);
-    for id in file
-        .providers
-        .get(vendor)
-        .map(|s| s.custom_models.as_slice())
-        .unwrap_or_default()
-    {
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
+    for id in &settings.custom_models {
         if !models.iter().any(|m| &m.id == id) {
             models.push(custom_model(vendor, id));
         }
     }
-    models
+    naming::by_server(models, vendor, &settings)
 }
 
 /// Recheck the submitted native model without probing a server or substituting a provider.

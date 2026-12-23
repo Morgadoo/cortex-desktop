@@ -95,10 +95,13 @@ fn no_gpu_runs_on_the_processor_and_inteligente_is_not_available() {
     assert_eq!(chain[0].llama_device.as_deref(), Some("none"));
     let device = automatic(&chain, &[], None).unwrap();
     let v = verdicts(&hw, device, None, &no_choice());
-    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Fits);
+    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Runs);
     assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5 2B");
     let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(balanced.model, "Qwen3.5 9B");
+    // No test yet: an estimate, which says so and never sends the profile to the cloud.
+    assert_eq!(balanced.verdict, Verdict::Slower);
+    assert!(balanced.tokens_per_second.is_some() && !balanced.measured);
     assert!(balanced.vision, "Equilibrado reads images");
     assert_eq!(balanced.size_mb, 5_681 + 918, "the projector comes with it");
     // 16 GB, a third in use: MiniCPM5's 9.1 GB needs 14 GB free.
@@ -116,7 +119,7 @@ fn no_gpu_runs_on_the_processor_and_inteligente_is_not_available() {
     let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(
         (balanced.model.as_str(), balanced.verdict),
-        ("Qwen3.5 4B", Verdict::Fits)
+        ("Qwen3.5 4B", Verdict::Runs)
     );
     let smart = verdict_of(&v, Profile::Smart);
     assert_eq!(smart.verdict, Verdict::NotAvailable);
@@ -127,7 +130,7 @@ fn no_gpu_runs_on_the_processor_and_inteligente_is_not_available() {
     tiny.ram_free_mb = Some(2 * GB);
     let v = verdicts(&tiny, &chain[0], None, &no_choice());
     assert_eq!(verdict_of(&v, Profile::Fast).model, "Qwen3.5 0.8B");
-    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Fits);
+    assert_eq!(verdict_of(&v, Profile::Fast).verdict, Verdict::Runs);
     let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(
         (balanced.model.as_str(), balanced.verdict),
@@ -156,7 +159,9 @@ fn a_dedicated_card_of_each_size_comes_first() {
         assert_eq!(gpu.vram_mb, Some(vram * GB));
         let v = verdicts(&hw, gpu, None, &no_choice());
         for p in Profile::ALL {
-            assert_eq!(verdict_of(&v, p).verdict, Verdict::Fits, "{vram} GB {p:?}");
+            let judged = verdict_of(&v, p);
+            assert_ne!(judged.verdict, Verdict::NotAvailable, "{vram} GB {p:?}");
+            assert_eq!(judged.needs_gb, None, "{vram} GB {p:?}");
         }
         assert_eq!(
             verdict_of(&v, Profile::Balanced).model,
@@ -173,7 +178,7 @@ fn a_dedicated_card_of_each_size_comes_first() {
     let smart = verdict_of(&v, Profile::Smart);
     assert_eq!(
         (smart.model.as_str(), smart.verdict),
-        ("Gemma 4 26B-A4B", Verdict::Fits)
+        ("Gemma 4 26B-A4B", Verdict::Runs)
     );
     // The alternative, chosen in the advanced setting.
     let choices = BTreeMap::from([(Profile::Smart, "qwen3.6-35b-a3b".to_string())]);
@@ -321,6 +326,7 @@ fn speeds_decide_the_verdicts_after_a_test() {
     assert_eq!(verdict_of(&v, Profile::Fast).tokens_per_second, Some(40.0));
     let balanced = verdict_of(&v, Profile::Balanced);
     assert_eq!(balanced.verdict, Verdict::Slower);
+    assert!(balanced.measured);
     assert!((balanced.tokens_per_second.unwrap() - 10.67).abs() < 0.01);
     assert_eq!(verdict_of(&v, Profile::Smart).verdict, Verdict::Runs);
     // Very slow: no smaller model is tried; the profile goes to the cloud.

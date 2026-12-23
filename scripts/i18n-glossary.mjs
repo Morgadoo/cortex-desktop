@@ -49,3 +49,9 @@ export function glossaryProblems(glossary, { catalog, translations, skip = new S
 export function settingKeywords(generatedSettingsSource) {
   return new Set([...generatedSettingsSource.matchAll(/keywords:\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`)));
 }
+
+/** The words the settings search knows each group of Connections by (`GROUP_WORDS`): synonyms too. */
+export function connectionWords(connectionsSource) {
+  const groups = connectionsSource.match(/\bGROUP_WORDS\b[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? '';
+  return new Set([...groups.matchAll(/:\s*'([^']+)'/g)].map((m) => m[1]));
+}

@@ -2,7 +2,58 @@
 
 export type Access = "view" | "comment" | "edit" | "manage";
 
+export type ActivityKind = "message" | "routine" | "request" | "service";
+
+export type ActivityLine = { at: string, kind: ActivityKind, 
+/**
+ * The routine's name.
+ */
+routine: string | null, 
+/**
+ * The chat's title, when the chat is kept and not temporary.
+ */
+chat: string | null, temporary: boolean, 
+/**
+ * What a request outside a turn was for, or the service used.
+ */
+about: string | null, to: Array<ActivityRecipient>, files: Array<string>, 
+/**
+ * Sent before file names were recorded.
+ */
+filesUnrecorded: boolean, images: number, searches: Array<ActivitySearch>, 
+/**
+ * Sites a page was asked from.
+ */
+pages: Array<string>, 
+/**
+ * Connections and programs used, whose requests the log does not see.
+ */
+connections: Array<string>, 
+/**
+ * Private, or a bad address, stopped something.
+ */
+refused: boolean, };
+
 export type ActivityMonth = { today: string, since: string | null, day: string, incomplete: boolean, days: { [key in string]: DayCounts }, items: Array<DayItem>, more: boolean, };
+
+/**
+ * Who received a request.
+ */
+export type ActivityRecipient = { vendor: string, host: string | null, 
+/**
+ * Whether the entry would hold the address if it were not the vendor's own.
+ */
+hostRecorded: boolean, };
+
+export type ActivitySearch = { 
+/**
+ * `None` when the log holds no words to show.
+ */
+words: string | null, 
+/**
+ * Empty when the entry is older than the record of them.
+ */
+services: Array<string>, };
 
 /**
  * A PROV agent: who acted, with which model, and for whom.
@@ -1666,9 +1717,13 @@ vision: boolean,
  */
 installed: boolean, verdict: Verdict, 
 /**
- * Measured or estimated generation speed, after a test.
+ * The generation speed the verdict comes from.
  */
 tokensPerSecond: number | null, 
+/**
+ * That speed comes from the short test on this device; false for an estimate.
+ */
+measured: boolean, 
 /**
  * The free memory the model needs, when it is not available for lack of it.
  */
@@ -1964,7 +2019,7 @@ export type Retention = { policy?: Slug, until?: Timestamp, };
  * Why the model is asked again, as far as the person waiting can tell the cases apart. The
  * provider's own error stays in the log.
  */
-export type RetryReason = "unreachable" | "busy" | "failing";
+export type RetryReason = "unreachable" | "busy" | "failing" | "onThisComputer";
 
 /**
  * What a file or hunk goes back to: the left side of the diff the panel shows.
@@ -2129,7 +2184,7 @@ export type SettingsSchema = { sections: Array<SectionDef>, settings: Array<Sett
  * A section of the settings dialog, in the navigation's order: the basic ones of the
  * canonical vision, then the advanced ones.
  */
-export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
+export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voice" | "privacy" | "tools" | "search" | "agents" | "shortcuts" | "updates" | "developer";
 
 /**
  * Where a task's setup commands stand.
@@ -2468,7 +2523,11 @@ conversationId: string, at: string, status: TaskStatus,
 /**
  * Why it failed; `None` when it finished cleanly.
  */
-problem: RunProblem | null, runId?: string, };
+problem: RunProblem | null, runId?: string, 
+/**
+ * Why it failed before the person continued it and it finished.
+ */
+firstProblem?: RunProblem, };
 
 /**
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
@@ -2650,7 +2709,11 @@ index: number, time: string | null, rating: number,
 /**
  * How Automático chose this reply's model.
  */
-route?: RouteNote, at?: Array<number>, };
+route?: RouteNote, 
+/**
+ * The model that wrote the reply, as its request named it; the chat's may have changed since.
+ */
+model?: string, at?: Array<number>, };
 
 export type TurnLimit = "steps" | "cost" | "time" | "monthly" | "loop" | "storage";
 
@@ -2723,9 +2786,9 @@ export type VaultTarget = { path: string, image: string | null, };
 export type VaultTree = { id: string, paths: Array<string>, tags: Array<string>, };
 
 /**
- * How a profile does here.
+ * How a model does here, for a profile and in the catalogue alike (`fit::judge`).
  */
-export type Verdict = "runs" | "slower" | "fits" | "notAvailable";
+export type Verdict = "runs" | "slower" | "notAvailable";
 
 /**
  * One content version. `parents` are its `prov:wasRevisionOf`.

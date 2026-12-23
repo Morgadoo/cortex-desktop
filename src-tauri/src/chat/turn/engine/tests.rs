@@ -268,15 +268,15 @@ fn background_provider_404_names_the_provider_and_recovery() {
         with_breaks("Stream ended".into(), None, str::to_owned),
         "Stream ended"
     );
-    let message = turn_error(raw, "openai/example", str::to_owned);
+    let message = turn_error(raw, "openai/example", None, str::to_owned);
     assert!(message.contains("OpenAI") && message.contains("Settings → Model"));
     assert!(!message.contains("404"));
     assert_eq!(
-        turn_error(raw, "custom/example", |_| "Verifica {0}".into()),
+        turn_error(raw, "custom/example", None, |_| "Verifica {0}".into()),
         "Verifica custom"
     );
     assert_eq!(
-        turn_error("File missing", "openai/example", str::to_owned),
+        turn_error("File missing", "openai/example", None, str::to_owned),
         "File missing"
     );
 }

@@ -20,7 +20,7 @@ import { MODEL_REFRESH_FAILED } from '../core/provider-save';
 import { changed, navigate, state } from '../core/state';
 import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, localNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
-import { localModelsCard } from '../settings/models';
+import { welcomeModels } from '../settings/local-models';
 import { hasChatModel } from '../core/welcome';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
@@ -367,7 +367,7 @@ export function openWelcome(from: Step = 'place') {
         loading = true;
         const looking = h('p', { class: 'muted' }, 'Looking at this computer…');
         localPanel.append(looking, h('p', { class: 'hint' }, 'Already use Ollama or LM Studio? Add it later in Settings → Model.'));
-        void localModelsCard('welcome').then((card) => looking.replaceWith(card));
+        void welcomeModels().then((card) => looking.replaceWith(card));
       }
       clear(panel, where === 'cloud' ? cloudPanel : where === 'local' ? localPanel : null);
       // Nothing chosen: Continue goes on without a model, the same as before a choice.

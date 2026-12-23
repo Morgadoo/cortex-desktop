@@ -85,7 +85,7 @@ A v1 tem casos fixos e critérios públicos. Um ensaio separado entrega ao model
 | B5 | **Artefactos em disco** | Cifrados por defeito · pastas legíveis por defeito | Cifrados; em claro por escolha, projeto a projeto | [09](09-artefactos.md) §15 |
 | B6 | **Motor local** | Incluir o `llama-server` na app (pacote maior) · exigir Ollama | Incluir | [05](05-modelos-locais.md) §6 |
 | B7 | **Nomes na interface**: "Artefactos" (ou "Criações", "Trabalhos") e "Receita de dados" | Decidir já · testar com três pessoas não técnicas | Testar antes de R2 | [09](09-artefactos.md), [10](10-hub-de-dados-e-conhecimento-partilhado.md) |
-| B8 | **Onde fica a voz nas Definições básicas** | Dentro de "Modelo" · uma quinta secção "Voz" | Dentro de "Modelo" | [04](04-design-e-simplificacao.md) |
+| B8 | **Onde fica a voz nas Definições básicas** | Dentro de "Modelo" · uma quinta secção "Voz" | Dentro de "Modelo". **Substituída a 23/12/2026** por uma secção própria, "Voz": em "Modelo" a voz já estava quatro ecrãs abaixo (R8.49, `settings-in-order`) | [04](04-design-e-simplificacao.md) |
 | B9 | **Editor de documentos** | Tiptap com Markdown como fonte · Markdown com barra de ferramentas | Tiptap | [09](09-artefactos.md) §15 |
 | B10 | **Exportar para Word** | `docx-rs` (sem dependências) · Pandoc descarregado na primeira exportação | `docx-rs` para o caso simples; Pandoc como opção | [09](09-artefactos.md) §15 |
 | B11 | **Folha com fórmulas** | Já em R2 (IronCalc) · ficar em CSV e adiar | Adiar | [09](09-artefactos.md) §15 |

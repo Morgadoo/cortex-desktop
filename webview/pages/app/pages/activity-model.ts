@@ -114,6 +114,14 @@ export interface ActivityInput {
 /** An outside run silent for longer says "No signal" (its heartbeat comes every 5 s). */
 export const NO_SIGNAL_MS = 20_000;
 
+/** The words of a routine's link to its last run. */
+export function lastRunLabel(task: Task): string {
+  if (task.lastStatus === 'failed') return 'Last run failed';
+  if (task.lastStatus === 'timed_out') return 'Nobody answered in time';
+  if (task.lastStatus === 'running') return 'Running…';
+  return task.runs?.[task.runs.length - 1]?.firstProblem ? 'Failed first, finished later' : 'Last result';
+}
+
 /**
  * What a routine did not do because nobody could approve it, and what the person can do. The run
  * report says the same (`scheduled_runs::StepLeftOut`).
@@ -447,7 +455,13 @@ class Context {
       const routineRunId = end?.runId ?? null;
       // It found another way, and still says which step it did without.
       const leftOut = end?.problem?.kind === 'leftOut';
-      rows.push(this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, { problem: failed || leftOut ? (end?.problem ?? null) : null, routineRunId }));
+      rows.push(
+        this.row(failed ? 'failed' : 'finished', report ? 'report' : 'open', time(c.updatedAt), c.id, {
+          problem: failed || leftOut ? (end?.problem ?? null) : null,
+          routineRunId,
+          detail: !failed && end?.firstProblem ? 'Failed first, finished later' : null,
+        })
+      );
       this.mark(c.id);
     }
     // A run that failed before it had a chat (R6.23): its task's own row, which opens the task.

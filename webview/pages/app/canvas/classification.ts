@@ -6,6 +6,7 @@
  */
 import { call } from '../core/call';
 import type { Classification } from '../core/generated/ipc';
+import { showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 
@@ -34,6 +35,14 @@ export function classificationBadge(c: Classification | undefined, compact = fal
   const label = CLASSIFICATION_LABEL[c];
   if (compact) return h('span', { class: `classification-badge compact level-${c}`, title: label, 'aria-label': label, role: 'img' }, icon('shield', 14));
   return h('span', { class: `classification-badge level-${c}`, title: 'Stays on this computer' }, icon('shield', 12), h('span', {}, label));
+}
+
+/**
+ * Whether a menu has the classification: it is for those who asked for advanced options, and for whoever has
+ * something already marked, who would otherwise have no way to change it.
+ */
+export function classifies(current: Classification | undefined): boolean {
+  return showAdvanced.get() || (current !== undefined && current !== 'internal');
 }
 
 /** Sets artifact `id`'s classification; false when it failed (the error is already shown). */

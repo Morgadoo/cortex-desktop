@@ -17,7 +17,7 @@ import { avatar } from '../ui/agent-avatar';
 import { workPlace } from '../core/welcome';
 import { routineSuggestions } from './routine-suggestions';
 import { readiness, setUp, LABELS } from './agent-wizard';
-import { problemText } from './activity-model';
+import { lastRunLabel, problemText } from './activity-model';
 import { formatWhen } from '../core/locale';
 import { actOutsideRow } from '../settings/act-outside';
 import { openComments } from './task-comments';
@@ -425,7 +425,7 @@ export class TasksPage {
               },
             },
           },
-          t.lastStatus === 'failed' ? 'Last run failed' : t.lastStatus === 'timed_out' ? 'Nobody answered in time' : t.lastStatus === 'running' ? 'Running…' : 'Last result'
+          lastRunLabel(t)
         )
       : null;
     // Paused for approval: the card waits in its chat (R6.19).

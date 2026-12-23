@@ -325,7 +325,11 @@ def _():
 def _():
     def card():
         ui.palette("Messengers")
-        until(lambda: SWITCH in text_of(d, ".page"), "the card", 10)
+        # The messenger is a row; its "Settings" button opens the form that holds the switch.
+        until(lambda: js("""const row = document.querySelector('.page details[data-connection="telegram"]');
+                            if (row && !row.open) row.querySelector('summary button').click();
+                            return !!row;"""), "Telegram's row", 10)
+        until(lambda: SWITCH in text_of(d, ".page"), "the form", 10)
         js("[...document.querySelectorAll('.page .setting-row')].find((r) => r.innerText.includes(arguments[0])).scrollIntoView({ block: 'center' })", SWITCH)
 
     pictures("messenger", card, ".page")

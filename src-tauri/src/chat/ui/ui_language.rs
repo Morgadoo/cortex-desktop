@@ -318,8 +318,10 @@ mod tests {
             assert!(page.contains(&format!("'{sentence}'")), "{sentence}");
             assert_eq!(untranslated(sentence), Vec::<&str>::new(), "{sentence}");
         }
-        let notice = "{0} The reply is continuing with {1}.";
-        assert_eq!(untranslated(notice), Vec::<&str>::new());
+        let quiet = cortex_kernel::provider_error::HERE_QUIET;
+        for shown in ["{0} The reply is continuing with {1}.", quiet] {
+            assert_eq!(untranslated(shown), Vec::<&str>::new(), "{shown}");
+        }
     }
 
     #[test]
