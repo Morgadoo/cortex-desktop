@@ -257,7 +257,10 @@ def run(d, out, phase):
             assert "No answer since " in line, line
             below = text_of(d, ".turn.live .retry-below")
             assert "Stop" in below and "is saved" in below, below
-            assert "1/2" in text_of(d, ".turn.live"), text_of(d, ".turn.live")
+            # One thing at a time: the wait, not also how much of a call is written.
+            lines = js("return [...document.querySelectorAll('.turn.live .status-line')].map((e) => e.innerText)")
+            assert len(lines) == 1 and "Writing" not in lines[0], lines
+            assert "1 of 2 done" in text_of(d, ".turn.live"), text_of(d, ".turn.live")
             for theme in ("Dark", "Light"):
                 settings("Appearance")
                 click_text(d, theme, ".settings-body")
@@ -285,6 +288,7 @@ def run(d, out, phase):
             js("document.querySelector('.error-card .error-details').open = true")
             screenshot(d, j.out / "broken-reply.png")
             click_text(d, "Continue", ".error-card")
+            until(lambda: not js("return !!document.querySelector('.error-card')"), "the card to go", 10)
             reply(d, "The list of plants is ready.")
             assert len(asked(HEDGE)) == 5, len(asked(HEDGE))
 
