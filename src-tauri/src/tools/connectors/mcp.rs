@@ -39,7 +39,8 @@ use credentials::{
     client_secret_key, credential_state, env_secret_key, header_secret_key, token_key,
     BoundSecrets, KeychainCredentialStore, McpCredentialInput, UserAgentOAuthHttpClient,
 };
-use environment::{child_env, inherited_env};
+use environment::child_env;
+pub(super) use environment::inherited_env;
 use log::{debug, info, warn};
 use reqwest::header::{HeaderName, HeaderValue, AUTHORIZATION};
 use rmcp::model::{CallToolRequestParams, ClientConfig, ProtocolVersion};

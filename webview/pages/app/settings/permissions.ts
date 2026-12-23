@@ -563,7 +563,7 @@ async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   select.addEventListener('change', () => {
     void saveTaskSettings({ shellNetwork: select.value as ShellNetwork }).then((now) => now && toast('Saved.'));
   });
-  return row('Network for code task commands', 'A code task’s commands run isolated, in a container. By default they reach the internet only when the chat’s agent may.', select);
+  return row('Network for code task commands', 'The assistant’s commands in a code task or a Code folder run isolated. By default they reach the internet only when the chat’s agent may.', select);
 }
 
 /**
@@ -625,7 +625,7 @@ async function taskBackgroundRow(): Promise<HTMLElement> {
   const saved = await invoke<TaskSettings>('chat_task_settings');
   // Pairs, not a record: the catalog takes a `sandbox:` property for code.
   const choices: [TaskBackground, string][] = [
-    ['sandbox', 'In the task’s sandbox'],
+    ['sandbox', 'Isolated'],
     ['computer', 'On this computer'],
   ];
   const select = h(
@@ -638,7 +638,7 @@ async function taskBackgroundRow(): Promise<HTMLElement> {
   });
   return row(
     'Background commands in code tasks',
-    'A dev server or a watcher the assistant starts runs in the task’s sandbox: only the task’s folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it in your browser.',
+    'A dev server or a watcher the assistant starts in a code task or a Code folder runs isolated: only that folder can change, and there is no network, so you cannot open the server in your browser. On this computer, you can open it, and the assistant asks first.',
     select
   );
 }

@@ -1,27 +1,36 @@
-//! The Shell connector: the model's `run` tool, a command in a folder of the session's scope. A
-//! code task's commands run isolated (`isolation`, R6.9); other sessions' run on this computer,
-//! as they always have, each behind the approval prompt.
+//! The Shell connector: the model's `run` tool, a command in a folder of the session's scope. The
+//! commands of a code task and of a chat in a Code folder run isolated (`isolation`, R6.9);
+//! other sessions' run on this computer, each behind the approval prompt (`place`, `host`).
 
 mod background;
+mod host;
 mod isolation;
+mod place;
 mod refusals;
 
-pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox, isolates_background};
+pub(crate) use host::{on_their_path, shell_line};
+pub(crate) use isolation::cargo_note;
+#[cfg(test)]
+pub(crate) use place::task_sandboxed;
+pub(crate) use place::{
+    on_computer_property, on_this_computer, place, sandbox_available, Place, ISOLATED_ONLY,
+    ON_COMPUTER, SCRIPT,
+};
 
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
 use crate::settings::load_account_settings;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::child_process::background_command;
-#[cfg(not(windows))]
-use crate::tools::command_path;
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
-use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
+use crate::tools::session_scope::{Network, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
+use place::{asks_for_computer, online, task_root, work_root};
 pub(crate) use refusals::{is_not_isolated, is_timeout};
 use refusals::{timed_out, NOT_ISOLATED};
 use serde_json::{json, Value};
@@ -58,6 +67,8 @@ pub struct BashConnector {
     places: Option<isolation::Places>,
     /// The one-time sentences already said, per worktree.
     told: isolation::Told,
+    /// Whether the app runs inside a disposable container, whose variables its commands keep.
+    in_container: bool,
 }
 
 impl BashConnector {
@@ -67,6 +78,7 @@ impl BashConnector {
             allowed_roots: RwLock::new(allowed_roots),
             places: None,
             told: isolation::Told::default(),
+            in_container: false,
         }
     }
 
@@ -85,6 +97,14 @@ impl BashConnector {
                 cache_dir: cache_dir.to_path_buf(),
             }),
             ..Self::new(enabled, allowed_roots)
+        }
+    }
+
+    /// This connector for a run inside a disposable container.
+    pub(crate) fn in_container(self) -> Self {
+        Self {
+            in_container: true,
+            ..self
         }
     }
 
@@ -108,9 +128,9 @@ impl BashConnector {
     /// then the ones open to every chat when the account allows shell commands. The first is
     /// the default working directory, so a Code chat's commands start in its folder.
     fn shell_roots(&self, scope: &SessionScope) -> Vec<PathBuf> {
-        // A code task's commands run in its worktree and nowhere else: another folder would be
-        // a way out of the container.
-        if let Some(root) = task_root(scope) {
+        // A code task's commands run in its worktree and nowhere else, and a chat's in its Code
+        // folder: another folder would be a way out of the isolation.
+        if let Some(root) = work_root(scope) {
             return Some(root.path.clone())
                 .filter(|path| path.exists())
                 .into_iter()
@@ -138,14 +158,19 @@ impl BashConnector {
         roots
     }
 
-    /// Whether a code task's commands may use the network: the session's rule, or always when
-    /// the user chose so in the code tasks' settings.
-    fn task_network(&self, scope: &SessionScope) -> bool {
-        scope.network == Network::Open
-            || self.places.as_ref().is_some_and(|places| {
-                crate::chat::code::load_settings(&places.config_dir).shell_network
-                    == crate::chat::code::ShellNetwork::Always
-            })
+    /// Whether isolated commands of `scope` may use the network ([`online`]).
+    fn network(&self, scope: &SessionScope) -> bool {
+        match &self.places {
+            Some(places) => online(scope, &places.config_dir),
+            None => scope.network == Network::Open,
+        }
+    }
+
+    /// Whether the commands of a chat in a Code folder run isolated here. Blocks the first time.
+    fn isolates_folder(&self, scope: &SessionScope) -> bool {
+        self.places
+            .as_ref()
+            .is_some_and(|places| place(scope, &places.config_dir, &Value::Null) != Place::Computer)
     }
 
     fn resolve_workdir(
@@ -197,26 +222,6 @@ impl BashConnector {
     }
 }
 
-/// The input key the chat sets on a code task's command that runs under the task's one approval
-/// (change `code-run-in-worktree`): such a command runs isolated or not at all, never on the
-/// host. A model that sets it itself only makes its own command stricter.
-pub(crate) const ISOLATED_ONLY: &str = "isolated_only";
-
-/// Whether a code task's commands in `scope` run isolated and offline: a backend is there, and
-/// neither the session nor the user's setting turns the network on. Blocks the first time (it
-/// asks Podman for its version).
-pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {
-    if task_root(scope).is_none() || scope.network == Network::Open {
-        return false;
-    }
-    if crate::chat::code::load_settings(config_dir).shell_network
-        == crate::chat::code::ShellNetwork::Always
-    {
-        return false;
-    }
-    isolation::Backends::detect().any()
-}
-
 #[cfg(test)]
 impl BashConnector {
     /// A connector whose code-task commands read their settings from `config_dir` and keep
@@ -230,19 +235,6 @@ impl BashConnector {
             ..Self::new(false, Vec::new())
         }
     }
-}
-
-/// The code task's worktree, when the session is a code task's (R3.2).
-/// Whether a sandbox for code tasks can run here at all (bubblewrap or Podman).
-pub(crate) fn sandbox_available() -> bool {
-    isolation::Backends::detect().any()
-}
-
-fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
-    scope
-        .roots
-        .iter()
-        .find(|root| root.shell && root.origin == RootOrigin::Worktree)
 }
 
 fn load_bash_settings(app_handle: &AppHandle, account: &AccountId) -> (bool, Vec<PathBuf>) {
@@ -295,6 +287,20 @@ fn task_description(roots: &[String], network: bool) -> String {
          no home folder, other folders of this computer are not there, and git cannot see the \
          repository from inside (the app tracks the task's changes). The network is {}. A tool \
          the image lacks is reported as not found.",
+        bash_description(roots),
+        if network { "on" } else { "off" }
+    )
+}
+
+/// What the commands of a chat in a Code folder are told about where they run.
+fn folder_description(roots: &[String], network: bool) -> String {
+    format!(
+        "{} In this folder, commands run isolated: only this folder and the package caches under \
+         /cache are writable, Git can be read but not changed, there is no home folder, and other \
+         folders of this computer are not there. The network is {}. When a command needs more \
+         (`git commit` or `git push`, installing packages, a tool from the home folder), set \
+         `{ON_COMPUTER}` to true: it then runs directly on this computer, and the user is asked \
+         first.",
         bash_description(roots),
         if network { "on" } else { "off" }
     )
@@ -368,34 +374,42 @@ impl Connector for BashConnector {
             .iter()
             .map(|path| display_root_path(path))
             .collect();
+        let folder = task_root(scope).is_none() && self.isolates_folder(scope);
+        let mut properties = json!({
+            "command": {
+                "type": "string",
+                "description": "The shell command to execute"
+            },
+            "timeout": {
+                "type": "integer",
+                "description": "Time limit in milliseconds; 120000 when absent",
+                "minimum": 1,
+                "maximum": MAX_TIMEOUT_MS
+            },
+            "workdir": {
+                "type": "string",
+                "description": "Working directory under an allowed root. Defaults to the first allowed root."
+            }
+        });
+        if folder {
+            properties[ON_COMPUTER] = on_computer_property();
+        }
         vec![ToolDefinition {
             read_only: Some(false),
             open_world: None,
             policy: ToolPolicy::Ask,
             name: "run".into(),
             title: Some("Run Shell Command".into()),
-            description: match task_root(scope) {
-                Some(_) => task_description(&roots, self.task_network(scope)),
-                None => bash_description(&roots),
+            description: if task_root(scope).is_some() {
+                task_description(&roots, self.network(scope))
+            } else if folder {
+                folder_description(&roots, self.network(scope))
+            } else {
+                bash_description(&roots)
             },
             input_schema: json!({
                 "type": "object",
-                "properties": {
-                    "command": {
-                        "type": "string",
-                        "description": "The shell command to execute"
-                    },
-                    "timeout": {
-                        "type": "integer",
-                        "description": "Time limit in milliseconds; 120000 when absent",
-                        "minimum": 1,
-                        "maximum": MAX_TIMEOUT_MS
-                    },
-                    "workdir": {
-                        "type": "string",
-                        "description": "Working directory under an allowed root. Defaults to the first allowed root."
-                    }
-                },
+                "properties": properties,
                 "required": ["command"]
             }),
             ui: None,
@@ -410,19 +424,11 @@ impl Connector for BashConnector {
     /// is about commands on this computer, does not take it away where a sandbox runs (change
     /// `sandboxed-background`, D4). Blocks the first time (it asks Podman for its version).
     fn on_in(&self, scope: &SessionScope) -> bool {
-        let Some(places) = &self.places else {
-            return false;
-        };
-        #[cfg(test)]
-        if crate::chat::sandbox::unsandboxed_for_test()
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .contains(&places.config_dir)
-        {
-            return false;
-        }
-        let _ = places;
-        task_root(scope).is_some() && isolation::Backends::detect().any()
+        task_root(scope).is_some_and(|root| {
+            self.places.as_ref().is_some_and(|places| {
+                isolation::Backends::for_folder(&places.config_dir, &root.path).any()
+            })
+        })
     }
 
     fn readiness_in(&self, scope: &SessionScope) -> Readiness {
@@ -451,7 +457,7 @@ impl Connector for BashConnector {
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
         match tool_name {
-            "run" => match task_root(scope) {
+            "run" => match work_root(scope) {
                 Some(_) => self.run_task_command(input, scope).await,
                 None => self.run_command(input, &self.shell_roots(scope)).await,
             },
@@ -472,7 +478,7 @@ impl Connector for BashConnector {
 
 /// What a `run` call asks for.
 struct Call {
-    /// The native skill adapter's argv (program and arguments), or None for a command line.
+    /// The app's own argv for a program ([`SCRIPT`]), or None for a command line.
     script: Option<(String, Vec<String>)>,
     command: String,
     timeout_ms: u64,
@@ -480,7 +486,7 @@ struct Call {
 }
 
 fn parse_call(input: &Value) -> Result<Call, ToolError> {
-    let script = input.get("script");
+    let script = input.get(SCRIPT);
     let command = input
         .get("command")
         .and_then(Value::as_str)
@@ -497,7 +503,7 @@ fn parse_call(input: &Value) -> Result<Call, ToolError> {
         .clamp(1, MAX_TIMEOUT_MS);
     let script = match script {
         None => None,
-        // The native skill adapter supplies argv, so skill arguments never become shell code.
+        // The app supplies argv, so a program's text never becomes shell code.
         // This is still the same permission-gated `run` operation.
         Some(script) => {
             let program = script
@@ -541,31 +547,6 @@ fn parse_call(input: &Value) -> Result<Call, ToolError> {
             .and_then(Value::as_str)
             .map(str::to_string),
     })
-}
-
-/// The command on this computer, as every command ran before R6.9.
-async fn host_process(call: &Call, cwd: &Path) -> Command {
-    let mut process = if let Some((program, args)) = &call.script {
-        let mut process = Command::new(program);
-        process.args(args);
-        process
-    } else {
-        #[cfg(windows)]
-        let mut process = Command::new("cmd");
-        #[cfg(windows)]
-        process.args(["/C", &call.command]);
-        #[cfg(not(windows))]
-        let mut process = Command::new("sh");
-        #[cfg(not(windows))]
-        process.args(["-c", &call.command]);
-        process
-    };
-    process.current_dir(cwd);
-    #[cfg(not(windows))]
-    process.env("PATH", command_path::search_path().await);
-    // Vault secrets granted to the chat's agent, as environment variables.
-    process.envs(crate::chat::vault::current());
-    process
 }
 
 /// Runs `process` to its end or its time limit, stopping its whole process tree on a timeout.
@@ -673,7 +654,7 @@ fn report(
     let (stdout, stdout_truncated) = truncate_output(stdout);
     let (stderr, stderr_truncated) = truncate_output(stderr);
     json!({
-        "command": if call.script.is_some() { "[bundled skill script]" } else { call.command.as_str() },
+        "command": call.command,
         "workdir": cwd.display().to_string(),
         "exit_code": status.code(),
         "stdout": stdout,
@@ -688,17 +669,25 @@ impl BashConnector {
     async fn run_command(&self, input: Value, roots: &[PathBuf]) -> Result<Value, ToolError> {
         let call = parse_call(&input)?;
         let cwd = self.resolve_workdir(call.workdir.as_deref(), roots)?;
-        let ran = execute(host_process(&call, &cwd).await, call.timeout_ms, None).await?;
+        let process = host::command(&call, &cwd, self.in_container).await;
+        let ran = execute(process, call.timeout_ms, None).await?;
         Ok(report(&call, &cwd, ran))
     }
 
-    /// A code task's command: isolated on the best backend there is (R6.9).
+    /// A command of a code task or of a chat in a Code folder: isolated on the best backend there
+    /// is (R6.9), or on this computer when a chat's command asks for that.
     async fn run_task_command(
         &self,
         input: Value,
         scope: &SessionScope,
     ) -> Result<Value, ToolError> {
-        let backends = tokio::task::spawn_blocking(isolation::Backends::detect)
+        let data = self.places.as_ref().map(|places| places.config_dir.clone());
+        let root = work_root(scope).map(|root| root.path.clone());
+        let detect = move || match data.zip(root) {
+            Some((data, root)) => isolation::Backends::for_folder(&data, &root),
+            None => isolation::Backends::default(),
+        };
+        let backends = tokio::task::spawn_blocking(detect)
             .await
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         self.run_task_command_with(input, scope, &backends).await
@@ -712,10 +701,15 @@ impl BashConnector {
     ) -> Result<Value, ToolError> {
         let call = parse_call(&input)?;
         let roots = self.shell_roots(scope);
+        if work_root(scope).is_some_and(|root| asks_for_computer(root, &input)) {
+            let mut out = self.run_command(input, &roots).await?;
+            out["isolation"] = isolation::Isolation::None.as_str().into();
+            return Ok(out);
+        }
         let cwd = self.resolve_workdir(call.workdir.as_deref(), &roots)?;
         let Some(places) = &self.places else {
             return Err(ToolError::ExecutionFailed(
-                "Cortex's data folder is unknown, so this task's command was not run.".into(),
+                "Cortex's data folder is unknown, so this command was not run.".into(),
             ));
         };
         let worktree = roots[0]
@@ -727,19 +721,20 @@ impl BashConnector {
         };
         let request = isolation::Request {
             worktree: &worktree,
+            made_here: task_root(scope).is_some(),
             workdir: &cwd,
             program,
-            network: self.task_network(scope),
+            network: self.network(scope),
             timeout_secs: call.timeout_ms.div_ceil(1000),
         };
         let mut prepared = isolation::prepare(places, backends, &self.told, &request).await?;
         let process = match prepared.command {
             Some(command) => command,
-            // Approved for the task's sandbox, which is not there now: not on the host unasked.
+            // Decided as isolated, which is not possible now: not on the host unasked.
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
                 return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
             }
-            None => host_process(&call, &cwd).await,
+            None => host::command(&call, &cwd, self.in_container).await,
         };
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref()).await;
         if let Some(view) = prepared.linked.filter(|_| ran.is_ok()) {
@@ -757,12 +752,11 @@ impl BashConnector {
         if !prepared.notices.is_empty() {
             out["notice"] = prepared.notices.join(" ").into();
         }
-        if out["exit_code"] == 127 {
-            if let Some(hint) =
-                isolation::not_found_hint(prepared.isolation, prepared.image.as_ref())
-            {
-                out["hint"] = hint.into();
-            }
+        let folder = task_root(scope).is_none();
+        if let Some(hint) =
+            isolation::hint(prepared.isolation, prepared.image.as_ref(), folder, &out)
+        {
+            out["hint"] = hint.into();
         }
         Ok(out)
     }

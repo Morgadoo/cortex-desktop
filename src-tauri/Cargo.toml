@@ -200,6 +200,9 @@ dbus = "0.9"
 libloading = "0.7"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Opens a file from the folder it was checked in (`support::folder`); already in the build
+# through cortex-machines.
+rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
 # Pinned to the version cortex-tools' process-wrap pulls in, so the build keeps one copy.

@@ -5,12 +5,12 @@ import test from 'node:test';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the Rust job requires real Bubblewrap coverage', () => {
+test('the Rust jobs require real Bubblewrap coverage', () => {
   const job = source('.github/workflows/ci.yml')
     .split('\n  rust:\n')[1]
     .split(/\n {2}\w[\w-]*:\n/)[0];
   assert.match(job, /^ {4}env:\n {6}CORTEX_REQUIRE_BWRAP: ['"]?1['"]?$/m);
-  assert.match(job, /apt-get install[^\n]*(?:\\\n[^\n]*)*\bbubblewrap\b/);
+  assert.match(job, /apt-get [^\n]*install[^\n]*(?:\\\n[^\n]*)*\bbubblewrap\b/);
 });
 
 test('reading changes leaves terminals alone and publication waits for task writers', () => {

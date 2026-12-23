@@ -77,9 +77,10 @@ pub(super) fn run_input(
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
-        Err(ChatError::Invalid(
-            String::from_utf8_lossy(&out.stderr).trim().to_string(),
-        ))
+        Err(ChatError::Invalid(super::git_said(
+            &out.stderr,
+            &str::to_string,
+        )))
     }
 }
 

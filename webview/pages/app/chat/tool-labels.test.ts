@@ -88,7 +88,8 @@ test('every tool of the app has a name of its own, which is translated', () => {
 });
 
 test('grants read as plain names, never as their stored ones (R3.18)', () => {
-  assert.deepEqual(grantLabel('task_commands'), { name: 'Commands in the code task’s sandbox', connection: '' });
+  assert.deepEqual(grantLabel('task_commands'), { name: 'Isolated commands in the chat’s folder', connection: '' });
+  assert.deepEqual(grantLabel('without_isolation'), { name: 'Edit files and run commands without isolation', connection: '' });
   assert.deepEqual(grantLabel('bash__run'), { name: 'Run commands', connection: '' });
   assert.deepEqual(grantLabel('terminal__start'), { name: 'Start background commands', connection: '' });
   // Any other tool: its action in words, with its connection.
