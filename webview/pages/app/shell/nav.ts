@@ -14,10 +14,19 @@ import { projectBadge } from '../ui/chat-project';
 
 export const sidebar = h('aside', { class: 'sidebar' });
 
+/**
+ * The message box belongs to the new page at once. The page itself is drawn with the next frame, and
+ * on a busy computer what is typed before that would land in the chat being left.
+ */
+function typeHere() {
+  if (state.view.kind === 'home') composer.attach(null, composer.placeholder, state.view.agentId);
+  setTimeout(() => composer.focus());
+}
+
 export function newChat() {
   navigate({ kind: 'home' });
+  typeHere();
   clearDraft('home', composer);
-  setTimeout(() => composer.focus());
 }
 
 /** What decides the Code entry, read once for the sidebar and Ctrl+K so the two always agree. */
@@ -50,7 +59,7 @@ export function newChatFor(starter: string, mode: 'canvas' | 'image', projectId:
 export function openPillar(pillar: Pillar) {
   navigate(pillarView(pillar));
   // A new chat or Code session is for typing in.
-  if (pillar === 'chat' || pillar === 'code') setTimeout(() => composer.focus());
+  if (pillar === 'chat' || pillar === 'code') typeHere();
 }
 
 export function sectionHeading(label: string, action?: HTMLElement): HTMLElement {
