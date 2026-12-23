@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Part } from '../core/api';
-import { collapseActivity, conversationGroups, hidesStep, lastShown, leavesOut, moreOf, newestWork, visible } from './simple-mode';
+import { ANSWER_MENU, collapseActivity, conversationGroups, hidesStep, lastShown, leavesOut, moreOf, newestWork, visible } from './simple-mode';
 import type { Segment } from './transcript';
 
 test('the + menu shows four entries and More… in simple mode, all fifteen in advanced', () => {
@@ -31,10 +31,8 @@ test('the header keeps the title, a Code session’s tools and Share in simple m
   assert.deepEqual(visible('header', true), ['title', 'code', 'debug', 'usage', 'outline', 'bookmarks', 'outputs', 'pin', 'share']);
 });
 
-test('an answer shows copy, regenerate, good, bad and ⋯ in simple mode; ⋯ holds the rest', () => {
-  assert.deepEqual(visible('turn', false), ['copy', 'regenerate', 'good', 'bad', 'more']);
-  assert.deepEqual(visible('turn', true), ['good', 'bad', 'regenerate', 'copy', 'fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
-  assert.deepEqual(moreOf('turn'), ['fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud']);
+test('⋯ under an answer holds every action the row has no icon for, in every mode', () => {
+  assert.deepEqual([...ANSWER_MENU], ['fold', 'bookmark', 'decision', 'edit', 'branch', 'translate', 'actions', 'read-aloud', 'vault']);
 });
 
 test('the conversation menu keeps all eighteen actions across two submenus', () => {

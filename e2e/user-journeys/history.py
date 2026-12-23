@@ -121,8 +121,10 @@ try:
               const input = document.querySelector('.modal input[type=search]');
               input.value = 'Item 3 sample';
               input.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter'}));''')
-        assert wait_for(lambda: js('''return !!document.querySelector('.turn[data-index="3"] [title="Branch from here"]')'''), 8, .1)
-        js('''document.querySelector('.turn[data-index="3"] [title="Branch from here"]').click()''')
+        more = '''document.querySelector('.turn[data-index="3"] [title="More actions"]')'''
+        assert wait_for(lambda: js(f"return !!{more}"), 8, .1)
+        js(f"{more}.click()")
+        js("[...document.querySelectorAll('.menu-item')].find((b) => b.textContent.trim() === 'Branch from here…').click()")
         js('''[...document.querySelectorAll('.menu-item')].find(e => e.textContent.trim() === 'With attached files').click()''')
         assert wait_for(lambda: js('''return document.querySelector('.transcript')?.dataset.chat !== 'long' &&
                                       document.querySelectorAll('.turn[data-index]').length === 4'''), 8, .1)
