@@ -156,7 +156,7 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **THEN** the turn ends as it did before
 
 ### Requirement: The check of an app ends by itself
-The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to add nothing more and to answer, and a few replies later it SHALL get no more tools.
+The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to look for nothing more and to answer. It MAY first finish and try once a mend whose cause it has found. A few replies or three minutes later, whichever comes first, it SHALL get no more tools.
 
 #### Scenario: Nothing to mend
 - **WHEN** the model uses the app, finds nothing to change and answers
@@ -164,7 +164,7 @@ The check SHALL end when the model answers and its last version opens without a 
 
 #### Scenario: A check that goes on
 - **WHEN** the check had its share and the model still tries the app
-- **THEN** the model mends at most what its last change broke, answers with what it knows to be left, and the chat shows no limit card
+- **THEN** the model finishes at most the mend whose cause it has found, answers with what it knows to be left, and the chat shows no limit card
 
 #### Scenario: The person writes during the check
 - **WHEN** a message of the person arrives while the check is running or over

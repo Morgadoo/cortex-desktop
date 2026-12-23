@@ -7,8 +7,9 @@
 //! opens worse than the one before it does not stay.
 //!
 //! It ends when the model has nothing left to mend, and has an end of its own: after five minutes
-//! or half of what the app had cost, whichever comes later, the model is told to finish, and a few
-//! replies later it gets no more tools.
+//! or half of what the app had cost, whichever comes later, the model is told to begin nothing new
+//! and to finish the mend whose cause it knows. A few replies or three minutes later it gets no
+//! more tools.
 
 use std::time::Duration;
 
@@ -30,17 +31,19 @@ const COMPARE: &str = "Before you finish: above is how your app opens for the us
 const AGAIN: &str = "Above is how the app opens now, after your changes. Fix what fails, with `edits`, and nothing \
     else. Then give your final answer: what the app does and how to use it, with no word about this check.";
 /// What the model is told when the check had its share.
-const FINISH: &str = "This check has had its time. Add nothing more to the app. Where your last change left something \
-    that fails, mend it with `edits`. Then give your final answer: what the app does and how to use it, and in one \
-    line what you know to be missing or to fail.";
+const FINISH: &str = "This check has had its time: look for nothing more, and add nothing new to the app. Where you \
+    have found the cause of something that fails, finish that mend with `edits` and use `try` on it once. Then give \
+    your final answer: what the app does and how to use it, and in one line what you know to be missing or to fail.";
 /// What the model is told with the request that offers no tools.
 const OVER: &str = "\n\nThe time to check the app is over. Give your final answer now: what the app does and how to \
     use it, and in one line what you know to be missing or to fail. No tool runs now: the earlier calls appear as \
     \"[called tool ...]\" text only for this request, so never write one yourself.";
 /// The least time the model has for the app after it was first shown it.
 const LEAST: Duration = Duration::from_secs(5 * 60);
-/// Replies left after [`FINISH`]: to mend what the last change broke, to see it, and to answer.
+/// Replies left after [`FINISH`]: to finish a mend whose cause is known, to try it, and to answer.
 const TO_FINISH: usize = 3;
+/// The time left for them.
+const MENDING: Duration = Duration::from_secs(3 * 60);
 /// Times the model is shown the app: once to compare it, and once more when it opens with an error.
 const ROUNDS: usize = 2;
 /// Of the request, quoted in the question.
@@ -73,8 +76,8 @@ struct Check {
     /// What the turn had spent on the app by then, in time and in US dollars.
     took: Duration,
     spent: f64,
-    /// Replies left, once the model was told to finish.
-    left: Option<usize>,
+    /// Once the model was told to finish: when, and the replies left to it.
+    finishing: Option<(Instant, usize)>,
 }
 
 impl Check {
@@ -141,7 +144,8 @@ impl Looks {
 
     /// Whether the model had its last reply with tools for the app.
     fn over(&self) -> bool {
-        self.check.is_some_and(|check| check.left == Some(0))
+        let finishing = self.check.and_then(|check| check.finishing);
+        finishing.is_some_and(|(told, left)| left == 0 || told.elapsed() >= MENDING)
     }
 
     /// Before the turn ends. `may`: the model can still be asked. A change to an app the person
@@ -232,7 +236,7 @@ impl TurnSteps<'_> {
             cost,
             took,
             spent,
-            left: None,
+            finishing: None,
         });
         info!("chat turn: the app is opened before the turn ends");
         self.task = Some(what.into());
@@ -246,11 +250,11 @@ impl TurnSteps<'_> {
         let Some(check) = &mut self.pages.looks.check else {
             return;
         };
-        if let Some(left) = &mut check.left {
+        if let Some((_, left)) = &mut check.finishing {
             *left = left.saturating_sub(1);
         } else if check.had_its_share(cost) {
             info!("chat turn: the check of the app had its share");
-            check.left = Some(TO_FINISH);
+            check.finishing = Some((Instant::now(), TO_FINISH));
             self.task = Some(FINISH.into());
         }
     }
@@ -323,7 +327,7 @@ mod tests {
             cost: 1.0,
             took: minutes(took),
             spent,
-            left: None,
+            finishing: None,
         };
         let (paid, quick, slow) = (check(10, 0.1), check(1, 0.0), check(30, 0.0));
         tokio::time::advance(minutes(4)).await;
@@ -333,6 +337,27 @@ mod tests {
         assert!(quick.had_its_share(1.0) && !slow.had_its_share(1.0));
         tokio::time::advance(minutes(10)).await;
         assert!(slow.had_its_share(1.0));
+    }
+
+    /// Told to finish, the model has some replies left, and no more than three minutes for them.
+    #[tokio::test(start_paused = true)]
+    async fn a_mend_that_was_begun_has_some_replies_or_three_minutes() {
+        let looks = |left: usize| Looks {
+            check: Some(Check {
+                since: Instant::now(),
+                cost: 0.0,
+                took: Duration::ZERO,
+                spent: 0.0,
+                finishing: Some((Instant::now(), left)),
+            }),
+            ..Looks::default()
+        };
+        let (begun, done) = (looks(2), looks(0));
+        assert!(!begun.over() && done.over());
+        tokio::time::advance(MENDING - Duration::from_secs(1)).await;
+        assert!(!begun.over());
+        tokio::time::advance(Duration::from_secs(1)).await;
+        assert!(begun.over());
     }
 
     #[test]
