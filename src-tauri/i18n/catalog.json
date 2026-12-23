@@ -4598,6 +4598,7 @@
  "This project has no instructions yet. Write them on the project page.",
  "This project no longer exists",
  "This project no longer exists.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.",
  "This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.",
  "This project source is no longer available.",
  "This project's chats, tasks and results will show here.",

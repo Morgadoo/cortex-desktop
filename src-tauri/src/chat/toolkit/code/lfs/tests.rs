@@ -145,10 +145,13 @@ fn nothing_is_pushed_when_a_file_cannot_be_sent() {
         let said = lfs.push().unwrap_err();
         assert!(said.contains("could not send gone.bin"), "{said}");
         assert!(!lfs.arrived());
-        // Not here but on the server is enough.
-        let there = lfs.w.remote.join("lfs/objects").join(place("gone\n").0);
+        // Not here but on the server is enough, also when it is more than a pipe holds.
+        let large = "large\n".repeat(200_000);
+        sh(&lfs.tree, &["reset", "-q", "--hard", &lfs.task.base_commit]);
+        lfs.add("large.bin", &large, true);
+        let there = lfs.w.remote.join("lfs/objects").join(place(&large).0);
         std::fs::create_dir_all(there.parent().unwrap()).unwrap();
-        std::fs::write(there, "gone\n").unwrap();
+        std::fs::write(there, &large).unwrap();
         lfs.push().unwrap();
         assert!(lfs.arrived(), "{program:?}");
     }
@@ -191,6 +194,67 @@ fn files_go_to_another_server_only_with_a_yes() {
         );
         assert!(!lfs.arrived() && !lfs.on_server("one\n"));
     }
+}
+
+#[test]
+fn only_a_plain_host_goes_into_a_command() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    lfs.add("one.bin", "one\n", false);
+    let said = |url: &str| {
+        let _ = std::fs::remove_file(lfs.tree.join(".lfsconfig"));
+        sh(&lfs.tree, &["config", "-f", ".lfsconfig", "lfs.url", url]);
+        lfs.push().unwrap_err()
+    };
+    for host in ["$(x).invalid", "`x`.invalid", "a;b.invalid", "-x.invalid"] {
+        let said = said(&format!("https://{host}/app"));
+        assert!(said.contains(&format!("“{host}”")), "{said}");
+        assert!(!said.contains("git config"), "{said}");
+    }
+    let said = said("https://[2001:db8::1]:8443/app");
+    assert!(said.contains("cortex.lfsHost 2001:db8::1”"), "{said}");
+    assert!(!lfs.arrived());
+}
+
+#[test]
+fn the_address_of_the_files_is_rewritten_by_the_push_rules_first() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    let set = |args: &[&str]| sh(&lfs.tree, &[&["config"], args].concat());
+    let other = Some(("other.invalid".to_string(), true));
+    set(&["remote.origin.url", "git@example.invalid:team/app.git"]);
+    set(&["lfs.url", "https://example.invalid/team/app"]);
+    assert_eq!(elsewhere(&lfs.tree), None);
+    // The SSH address of the push stays as it is; the `https` one of the files does not.
+    set(&[
+        "url.https://third.invalid/.insteadOf",
+        "https://example.invalid/",
+    ]);
+    set(&[
+        "url.https://other.invalid/.pushInsteadOf",
+        "https://example.invalid/",
+    ]);
+    assert_eq!(elsewhere(&lfs.tree), other);
+    // With no address of their own, the files follow the remote, and Git LFS applies
+    // `pushInsteadOf` to a `pushurl` too, which Git does not.
+    set(&["--unset", "lfs.url"]);
+    set(&["--unset", "url.https://third.invalid/.insteadOf"]);
+    assert_eq!(elsewhere(&lfs.tree), None);
+    set(&[
+        "remote.origin.pushurl",
+        "https://example.invalid/team/app.git",
+    ]);
+    assert_eq!(elsewhere(&lfs.tree), other);
+    // Two places to push to are both the server of the push.
+    set(&["--unset", "url.https://other.invalid/.pushInsteadOf"]);
+    set(&[
+        "--add",
+        "remote.origin.pushurl",
+        "git@mirror.invalid:app.git",
+    ]);
+    assert_eq!(elsewhere(&lfs.tree), None);
 }
 
 #[test]

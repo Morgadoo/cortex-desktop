@@ -5215,5 +5215,6 @@
  "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.": "Git LFS n’a pas pu envoyer {0} ; rien n’a donc été envoyé. Vérifiez la connexion, ou récupérez les fichiers avec “git lfs fetch --all origin”, puis réessayez.",
  "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "Cortex ne peut pas valider un dépôt Git situé à l’intérieur de celui-ci : {0}. Déplacez-le ou ignorez-le, puis réessayez.",
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "Cortex ne peut pas valider la modification de {0}. Validez-la avec Git. Rien n’a été modifié.",
- "Another Git command is at work in this folder. Try again when it has finished.": "Une autre commande Git est en cours dans ce dossier. Réessayez quand elle sera terminée."
+ "Another Git command is at work in this folder. Try again when it has finished.": "Une autre commande Git est en cours dans ce dossier. Réessayez quand elle sera terminée.",
+ "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "Ce projet envoie ses fichiers Git LFS vers “{0}”, qui n’est pas le serveur de l’envoi et n’est pas une adresse ordinaire : rien n’a donc été envoyé."
 }

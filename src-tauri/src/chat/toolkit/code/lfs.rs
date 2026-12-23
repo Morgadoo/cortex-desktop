@@ -1,7 +1,7 @@
 //! The files of Git LFS go to the server before a push of the app: its Git runs no hooks, so
 //! Git LFS's own `pre-push` never runs, and the server would hold pointers without content.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
@@ -46,9 +46,15 @@ pub(super) fn send(
     if !set_up(dir) {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
-    if let Some(elsewhere) = elsewhere(dir) {
-        let note = ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.");
-        return refuse(note.replace("{0}", &elsewhere));
+    if let Some((to, plain)) = elsewhere(dir) {
+        // The project chose this text: it goes into a command only when it is a plain host.
+        let note = if plain {
+            ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
+        } else {
+            ui_text("This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.")
+        };
+        let to: String = to.chars().filter(|c| !c.is_control()).take(200).collect();
+        return refuse(note.replace("{0}", &to));
     }
     let mut ids: Vec<&str> = pointers.iter().map(|p| p.oid.as_str()).collect();
     ids.sort_unstable();
@@ -219,12 +225,33 @@ fn upload(dir: &Path, program: &Path, ids: &[&str]) -> std::io::Result<Output> {
         .output()
 }
 
-/// Whether the content of `pointer` is here now.
+/// Whether the content of `pointer` is here now: fetched when it was not.
 fn fetch(dir: &Path, program: &Path, pointer: &Pointer) -> bool {
     let mut command = lfs(dir, program);
-    command.arg("smudge");
-    with_input(&mut command, pointer.content.clone())
-        .is_ok_and(|out| out.status.success() && !out.stdout.starts_with(POINTER))
+    command
+        .arg("smudge")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return false;
+    };
+    // A pointer is far smaller than a pipe holds, so this does not wait for the reading.
+    let _ = child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(&pointer.content);
+    // The content is as large as the file: only its start is kept, to know it is not the
+    // pointer again, and the rest is dropped.
+    let mut content = child.stdout.take().expect("piped");
+    let mut start = Vec::new();
+    let read = (&mut content)
+        .take(POINTER.len() as u64)
+        .read_to_end(&mut start)
+        .and_then(|_| std::io::copy(&mut content, &mut std::io::sink()));
+    let done = child.wait().is_ok_and(|status| status.success());
+    done && read.is_ok() && start != POINTER
 }
 
 /// Whether Git LFS is what the app's Git would run here: the person's own settings name it, or
@@ -239,8 +266,9 @@ fn set_up(dir: &Path) -> bool {
 }
 
 /// The server, when the settings send the LFS files to another one than the push goes to, and
-/// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`.
-fn elsewhere(dir: &Path) -> Option<String> {
+/// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`. With it, whether it
+/// is a plain host.
+fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     // As Git LFS takes them: the first of these that is set, else the remote's own address.
     let keys = [
         "lfs.pushurl",
@@ -259,26 +287,34 @@ fn elsewhere(dir: &Path) -> Option<String> {
                 .find_map(|blob| ask(dir, &["config", "--blob", blob, "--get", key]))
         }
     };
-    let (url, theirs) =
-        keys.iter().find_map(
-            |key| match ask(dir, &["config", "--show-scope", "--get", key]) {
-                Some(line) => {
-                    let (scope, url) = line.split_once('\t')?;
-                    Some((url.to_string(), matches!(scope, "global" | "system")))
-                }
-                None => in_file(key).map(|url| (url, false)),
-            },
-        )?;
-    if theirs {
+    let set = |key: &str| {
+        let line = ask(dir, &["config", "--show-scope", "--get", key])?;
+        let (scope, url) = line.split_once('\t')?;
+        Some((url.to_string(), theirs(scope)))
+    };
+    let (url, own) = keys
+        .iter()
+        .find_map(|key| set(key).or_else(|| in_file(key).map(|url| (url, false))))
+        .or_else(|| {
+            let (url, _) = set("remote.origin.pushurl").or_else(|| set("remote.origin.url"))?;
+            Some((url, false))
+        })?;
+    let (url, own_rule) = rewritten(dir, url);
+    if own && own_rule {
         return None;
     }
-    let url = rewritten(dir, url);
-    let push = ask(dir, &["remote", "get-url", "--push", "origin"])?;
-    let (to, host) = (host_of(&url), host_of(&push));
-    if to == host {
+    let pushes = ask(dir, &["remote", "get-url", "--push", "--all", "origin"])?;
+    let to = host_of(&url);
+    let same = pushes.lines().any(|push| match (&to, host_of(push)) {
+        (Some(to), Some(host)) => *to == host,
+        (None, None) => url == push,
+        _ => false,
+    });
+    if same {
         return None;
     }
     // A folder on this computer has no host to allow: the address says which.
+    let plain = to.as_deref().is_some_and(plain_host);
     let to = to.unwrap_or(url);
     let allowed = ask(
         dir,
@@ -287,32 +323,44 @@ fn elsewhere(dir: &Path) -> Option<String> {
     .unwrap_or_default()
     .lines()
     .filter_map(|line| line.split_once('\t'))
-    .any(|(scope, value)| matches!(scope, "global" | "system") && value.eq_ignore_ascii_case(&to));
-    (!allowed).then_some(to)
+    .any(|(scope, value)| theirs(scope) && value.eq_ignore_ascii_case(&to));
+    (!allowed).then_some((to, plain))
 }
 
-/// `url` as `url.<base>.insteadOf` rewrites it.
-fn rewritten(dir: &Path, url: String) -> String {
-    let rules = ask(dir, &["config", "--get-regexp", r"^url\..*\.insteadof$"]).unwrap_or_default();
-    let best = rules
-        .lines()
-        .filter_map(|line| {
-            let (key, prefix) = line.split_once(' ')?;
-            let base = key.strip_prefix("url.")?.strip_suffix(".insteadof")?;
-            url.starts_with(prefix).then_some((prefix, base))
-        })
-        .max_by_key(|(prefix, _)| prefix.len());
-    match best {
-        Some((prefix, base)) => format!("{base}{}", &url[prefix.len()..]),
-        None => url,
+/// Whether a setting of this scope is the person's own, not the repository's.
+fn theirs(scope: &str) -> bool {
+    matches!(scope, "global" | "system")
+}
+
+/// `url` as Git LFS rewrites an address it uploads to: by the longest `url.*.pushInsteadOf`
+/// prefix, else the longest `insteadOf` one. With it, whether the rule is the person's own,
+/// true when there is none.
+fn rewritten(dir: &Path, url: String) -> (String, bool) {
+    let pattern = r"^url\..*\.(push)?insteadof$";
+    let args = ["config", "--show-scope", "--get-regexp", pattern];
+    let rules = ask(dir, &args).unwrap_or_default();
+    for suffix in [".pushinsteadof", ".insteadof"] {
+        let best = rules
+            .lines()
+            .filter_map(|line| {
+                let (scope, rule) = line.split_once('\t')?;
+                let (key, prefix) = rule.split_once(' ')?;
+                let base = key.strip_prefix("url.")?.strip_suffix(suffix)?;
+                (!prefix.is_empty() && url.starts_with(prefix)).then_some((prefix, base, scope))
+            })
+            .max_by_key(|(prefix, ..)| prefix.len());
+        if let Some((prefix, base, scope)) = best {
+            return (format!("{base}{}", &url[prefix.len()..]), theirs(scope));
+        }
     }
+    (url, true)
 }
 
 /// The host of an address, in lower case; `None` for a folder on this computer.
 fn host_of(url: &str) -> Option<String> {
     let authority = match url.split_once("://") {
         Some(("file", _)) => return None,
-        Some((_, rest)) => rest.split('/').next()?,
+        Some((_, rest)) => rest.split(['/', '?', '#']).next()?,
         // `user@host:path`
         None => {
             let (before, _) = url.split_once(':')?;
@@ -328,6 +376,13 @@ fn host_of(url: &str) -> Option<String> {
         None => host.split(':').next()?,
     };
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+/// Whether `host` is a name or an IPv6 address that means nothing else in a command line.
+fn plain_host(host: &str) -> bool {
+    let name = |b: u8| b.is_ascii_alphanumeric() || b == b'.' || b == b'-';
+    host.parse::<std::net::Ipv6Addr>().is_ok()
+        || (!host.is_empty() && !host.starts_with('-') && host.bytes().all(name))
 }
 
 fn program() -> std::path::PathBuf {
