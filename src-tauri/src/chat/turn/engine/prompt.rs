@@ -423,7 +423,6 @@ fn turn_project_context(
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
 /// A built-in local model on candle (`local-models`) gets a short brief and no tools instead.
-/// `names` are those in the chat's folders ([`folder_names`]).
 /// Returns the prompt and the window it was fitted to. Without a `run`, nothing is recorded.
 #[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
 #[cfg_attr(not(feature = "local-models"), allow(clippy::ptr_arg))] // only candle clears tools
@@ -436,7 +435,6 @@ pub(super) fn system_prompt(
     offered: &mut Vec<ChatTool>,
     defer: deferred::Deferral,
     gate: &Gate,
-    names: Option<&str>,
 ) -> (String, u64) {
     let config_dir = state.dir();
     let id = request.conversation_id.as_str();
@@ -560,8 +558,6 @@ pub(super) fn system_prompt(
             prompt.push("interface language", ESSENTIAL, section);
         }
     }
-    // A model without tools cannot open what they name.
-    folder_names::add(&mut prompt, names.filter(|_| !offered.is_empty()));
     if let Some(brief) = &request.system {
         prompt.replace_all("brief", brief.clone());
     }

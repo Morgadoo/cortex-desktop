@@ -11,7 +11,6 @@ pub(super) fn sent_out(
     model_ref: &str,
     call: &rig_core::completion::CompletionRequest,
     gate: &Gate,
-    folder_names: bool,
 ) {
     crate::chat::connect::record_egress(
         config_dir,
@@ -20,10 +19,7 @@ pub(super) fn sent_out(
         Some(run),
         model_ref,
         call,
-        crate::chat::audit::Carries {
-            artifacts: gate.sent(),
-            folder_names,
-        },
+        gate.sent(),
     );
 }
 

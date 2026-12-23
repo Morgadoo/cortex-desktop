@@ -155,22 +155,32 @@ impl Redactions {
         out
     }
 
-    /// Puts the originals back in every text of `value`, however deep: a call can take a list of
-    /// paths or of changes.
-    pub fn restore_value(&self, value: &mut serde_json::Value) {
-        use serde_json::Value;
-        match value {
-            Value::String(text) => *text = self.restore(text),
-            Value::Array(items) => items.iter_mut().for_each(|item| self.restore_value(item)),
-            Value::Object(fields) => fields
-                .values_mut()
-                .for_each(|item| self.restore_value(item)),
-            _ => {}
-        }
-    }
-
     pub fn is_empty(&self) -> bool {
         self.pairs.is_empty()
+    }
+}
+
+/// Redacts what the tools named in `tools` gave back in `messages`: [`redact_messages`] leaves tool
+/// results as they are, also when a tool returns what the user wrote or attached.
+pub fn redact_results(messages: &mut [Message], tools: &[&str], redactions: &mut Redactions) {
+    use rig_core::completion::message::ToolResultContent;
+    for message in messages {
+        let Message::User { content } = message else {
+            continue;
+        };
+        for part in content.iter_mut() {
+            let UserContent::ToolResult(result) = part else {
+                continue;
+            };
+            if !tools.contains(&result.name.as_str()) {
+                continue;
+            }
+            for part in result.content.iter_mut() {
+                if let ToolResultContent::Text(text) = part {
+                    text.text = redactions.redact(&text.text);
+                }
+            }
+        }
     }
 }
 
@@ -215,7 +225,9 @@ pub fn restore_message(message: Message, redactions: &Redactions) -> Message {
                     AssistantContent::Text(t) => t.text = redactions.restore(&t.text),
                     AssistantContent::ToolCall(call) => {
                         for value in call.function.arguments.values_mut() {
-                            redactions.restore_value(value);
+                            if let serde_json::Value::String(s) = value {
+                                *s = redactions.restore(s);
+                            }
                         }
                     }
                     _ => {}
@@ -265,26 +277,6 @@ mod tests {
         let reply = restore_message(Message::assistant("I'll write to [EMAIL_1]."), &r);
         assert_eq!(reply, Message::assistant("I'll write to jo@z.com."));
         assert!(!is_cloud("ollama") && is_cloud("openai"));
-    }
-
-    /// A name in the list of a folder comes back in the call that opens it, also inside a list.
-    #[test]
-    fn a_replaced_name_is_put_back_at_any_depth_of_a_call() {
-        let mut r = Redactions::default();
-        let list = r.redact("In it now, by name: `Rita 912 345 678.pdf`, `a.txt`.");
-        assert_eq!(list, "In it now, by name: `Rita [PHONE_1].pdf`, `a.txt`.");
-        let mut arguments = serde_json::json!({
-            "path": "Rita [PHONE_1].pdf",
-            "edits": [{ "file": "x/Rita [PHONE_1].pdf", "lines": [1, 2] }],
-        });
-        r.restore_value(&mut arguments);
-        assert_eq!(
-            arguments,
-            serde_json::json!({
-                "path": "Rita 912 345 678.pdf",
-                "edits": [{ "file": "x/Rita 912 345 678.pdf", "lines": [1, 2] }],
-            })
-        );
     }
 
     #[test]

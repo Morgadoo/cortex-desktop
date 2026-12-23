@@ -211,3 +211,35 @@ async fn nothing_is_promised_where_the_files_are_not() {
     run(&plain, &programs("Hello")).await.unwrap();
     assert!(!described(&model).contains(ATTACHED));
 }
+
+/// With "Hide personal details from cloud models" on, what a program prints of an attached file
+/// goes through the filter like the message that has the file, and the program reads the file as
+/// it is.
+#[tokio::test]
+async fn a_program_does_not_carry_a_hidden_detail_past_the_filter() {
+    if !sandbox::languages().contains(&"bash") {
+        return;
+    }
+    let code = "cat attachments/rita.txt; echo; grep -cE '^Rita [0-9 ]{11}$' attachments/rita.txt";
+    let count = calls("run_code", json!({ "language": "bash", "code": code }));
+    let (host, model) = host(vec![count, says("Rita is on [PHONE_1].")]);
+    host.model("openai/gpt-mock", model.clone().erase());
+    let mut settings = privacy::load(host.dir.path());
+    settings.enabled = true;
+    privacy::save(host.dir.path(), &settings).unwrap();
+    let mut asked = programs(&format!(
+        "Who?{}",
+        attachment("rita.txt", "Rita 912 345 678")
+    ));
+    asked.model = "openai/gpt-mock".into();
+    run(&host, &asked).await.unwrap();
+    // The person sees what the program said, the service does not.
+    let ends = tool_ends(&host);
+    assert!(ends[0].0.contains(r"912 345 678\n1\n"), "{ends:?}");
+    for request in model.requests() {
+        let sent = serde_json::to_string(&request.chat_history).unwrap();
+        assert!(!sent.contains("912 345 678"), "{sent}");
+    }
+    let last = serde_json::to_string(&model.requests()[1].chat_history).unwrap();
+    assert!(last.matches("[PHONE_1]").count() >= 2, "{last}");
+}

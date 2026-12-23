@@ -8,6 +8,7 @@
 
 ### Added
 
+- A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
 - With the keyboard alone: the message box keeps the keyboard after the first message of a chat and after choosing a file, and the Export menu can be reached.
@@ -20,6 +21,9 @@
 
 ### Fixed
 
+- A long file or result that the assistant reads in parts is cut between lines, so an amount is never read in half.
+- When a file is not there, the assistant is told so, with the names close to it, instead of "access denied". A search by name finds `Orçamento` when you write `orcamento`.
+- If Cortex is killed while a program runs, what the program was given is removed at the next start.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.

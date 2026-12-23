@@ -7,26 +7,11 @@ use super::ToolRegistry;
 use crate::credentials::{
     Activity, AuthMechanism, ConnectorStatus, Interactive, Readiness, Stored,
 };
-use crate::session_scope::{RootOrigin, SessionScope};
+use crate::session_scope::SessionScope;
 use crate::state::{ConnectorState, ToolPolicy};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::PathBuf;
-
-/// The names in one of a session's folders, as they are now.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FolderNames {
-    pub folder: PathBuf,
-    pub origin: RootOrigin,
-    /// Of what is at the top, then of what is one level down when all of it fits. A folder's name
-    /// ends in `/`.
-    pub names: Vec<String>,
-    /// Those at the top that are not in `names`.
-    pub left_out: usize,
-    /// Whether there are still others: further down, or in a folder too large to read whole.
-    pub more: bool,
-}
 
 /// The user's answer to an approval request. A timeout or a dismissed card denies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,12 +238,6 @@ pub trait Connector: Send + Sync {
     /// the write tools where the session may write.
     fn tools_in(&self, _scope: &SessionScope) -> Vec<ToolDefinition> {
         self.tools()
-    }
-
-    /// The names of what is in the session's own folders, for a turn to start with them. Only the
-    /// file connector has any, and only of what its own search would find.
-    fn folder_names(&self, _scope: &SessionScope) -> Vec<FolderNames> {
-        Vec::new()
     }
 
     /// Whether the connector is on for one session even while the user switched it off: the

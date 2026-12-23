@@ -61,8 +61,6 @@ pub struct ActivityLine {
     /// Sent before file names were recorded.
     pub files_unrecorded: bool,
     pub images: u32,
-    /// The names of the files in the chat's folder went too.
-    pub folder_names: bool,
     pub searches: Vec<ActivitySearch>,
     /// Sites a page was asked from.
     pub pages: Vec<String>,
@@ -288,7 +286,6 @@ fn sent(all: &mut Lines, entry: &Entry, chats: &Chats) {
         // Compaction and the errands of old carried no file of their own to name.
         None => line.files_unrecorded |= entry.tool == "turn",
     }
-    line.folder_names |= entry.folder_names;
     line.images = line.images.max(entry.images.unwrap_or_default());
 }
 

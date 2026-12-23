@@ -58,33 +58,6 @@ fn a_message_its_search_and_its_title_are_one_line() {
     assert_eq!(line.searches[0].services, ["Bing"]);
 }
 
-/// One request of a message or a routine had the names of the chat's folder; its line says so.
-#[test]
-fn a_line_says_that_the_names_in_the_folder_were_sent() {
-    let mut named = sent_entry(1, "c1", "turn", Some("r1"));
-    named.folder_names = true;
-    let plain = sent_entry(2, "c1", "turn", Some("r1"));
-    let all = lines(&[named.clone(), plain.clone()], &chats());
-    assert_eq!(all.len(), 1);
-    assert!(all[0].folder_names);
-    assert!(!lines(&[plain], &chats())[0].folder_names);
-
-    let start = Entry {
-        run: Some("task-1".into()),
-        ..Entry::new(Kind::AgentRun, Outcome::Started, "c1", "Morning news")
-    };
-    let all = lines(&[start, named.clone()], &chats());
-    assert_eq!(all[0].kind, ActivityKind::Routine);
-    assert!(all[0].folder_names);
-
-    // An entry without them is written as before, and one from before is read.
-    let written = serde_json::to_value(&named).unwrap();
-    assert_eq!(written["folderNames"], true);
-    let mut old = written;
-    old.as_object_mut().unwrap().remove("folderNames");
-    assert!(!serde_json::from_value::<Entry>(old).unwrap().folder_names);
-}
-
 #[test]
 fn a_routine_run_is_one_line_with_its_name() {
     let run = |seq, outcome| Entry {

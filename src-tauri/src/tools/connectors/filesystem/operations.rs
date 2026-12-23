@@ -68,7 +68,7 @@ const SKIPPED_FOLDERS: &[&str] = &[".git", "node_modules", ".venv", "venv", "__p
 
 /// Whether `entry` is a folder [`SKIPPED_FOLDERS`] names, or one marked as a cache (Cargo's
 /// `target` has a `CACHEDIR.TAG`), below the search's root.
-pub(super) fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
+fn is_build_folder(folder: &Folder, entry: &Entry) -> bool {
     entry.depth > 0
         && entry.kind.is_dir()
         && (entry

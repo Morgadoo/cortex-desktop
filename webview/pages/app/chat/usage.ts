@@ -54,8 +54,6 @@ export function contextLabel(label: string) {
       return 'Coding instructions';
     case 'unwatched run':
       return 'Unattended run';
-    case 'folder names':
-      return 'Names of files';
     case 'how to use tools':
       return 'Tool instructions';
     case 'memories':

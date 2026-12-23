@@ -180,6 +180,11 @@ impl TurnSteps<'_> {
         }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
+            if attached::any(&conversation.messages) {
+                // A program can print what the message carries only through the filter.
+                let programs = [sandbox::RUN_CODE, READ_TOOL_OUTPUT];
+                privacy::redact_results(&mut carried, &programs, redactions);
+            }
         }
         let Some((prompt, history)) = carried.split_last() else {
             return Err(ChatError::Invalid("empty conversation".into()));
@@ -316,8 +321,7 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
         let response = loop {
-            let names = folder_names::sent(&conversation.prompt_parts);
-            sent_out(config_dir, id, run, model_ref, &call, gate, names);
+            sent_out(config_dir, id, run, model_ref, &call, gate);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
                 .stream(prompt_cache(ordered, model_ref))

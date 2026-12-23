@@ -83,7 +83,6 @@ function searched(search: ActivityLine['searches'][number], temporary: boolean):
 export function lineFacts(line: ActivityLine, providers: Provider[]): string[] {
   const facts = recipients(line, providers);
   if (line.files.length) facts.push(`Files sent: ${line.files.join(', ')}`);
-  if (line.folderNames) facts.push('Names of files in the chat’s folder were sent too.');
   if (line.filesUnrecorded) facts.push('Whether files went with it was not recorded.');
   if (line.images) facts.push(plural(line.images, { one: '{0} picture sent.', other: '{0} pictures sent.' }));
   for (const search of line.searches) facts.push(...searched(search, line.temporary));
