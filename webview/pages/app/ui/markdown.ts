@@ -197,7 +197,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
       });
     }
     const preview = lang.toLowerCase() === 'html' && codeBlocks.preview ? h('button', { class: 'code-copy', title: 'Preview', on: { click: () => codeBlocks.preview?.(code?.textContent ?? '') } }, icon('play', 14), 'Preview') : null;
-    const head = h('div', { class: 'code-head' }, h('span', {}, lang || 'code'), h('span', { class: 'code-actions' }, preview, run, save, copy));
+    const head = h('div', { class: 'code-head' }, h('span', {}, lang), h('span', { class: 'code-actions' }, preview, run, save, copy));
     pre.before(head);
     const wrap = h('div', { class: 'code-block' });
     head.before(wrap);
