@@ -107,7 +107,7 @@ export function promptText(title: string, value = '', placeholder = ''): Promise
  * Asks before an action; `body` may be several sentences, each its own paragraph (and
  * translation). `cancel` names the button that says no ("Don't allow" for a permission).
  */
-export function confirmDialog(title: string, body: string | string[], action = 'Delete', danger = true, cancel = 'Cancel'): Promise<boolean> {
+export function confirmDialog(title: string, body: string | (string | (Node | string)[])[], action = 'Delete', danger = true, cancel = 'Cancel'): Promise<boolean> {
   let ok = false;
   return modal((close) =>
     h(

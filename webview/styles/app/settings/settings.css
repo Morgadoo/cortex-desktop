@@ -49,8 +49,9 @@
 .status-badge.warn { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
 .root-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
 .root-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: var(--radius-sm); background: var(--bg-hover); }
-.root-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.root-text .root-path { flex: none; }
+/* The whole path: what is allowed is the folder at its end. */
+.root-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
+.root-text .root-path { flex: none; white-space: normal; }
 .root-path { flex: 1; font: var(--fs-sm) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-options { display: flex; gap: 12px; margin-top: 10px; }
 .theme-option { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); font-weight: var(--fw-semibold); }

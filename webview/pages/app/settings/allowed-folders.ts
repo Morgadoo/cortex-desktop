@@ -6,6 +6,7 @@
  */
 import { api, type AppSettings } from '../core/api';
 import { reported, shown } from '../core/call';
+import { sentence } from '../core/i18n';
 import type { FolderState, FolderUse, FolderView, PickedFolder } from '../core/generated/ipc';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -22,13 +23,17 @@ export const REFUSED = [
   'That folder could not be read.',
 ];
 
-const leadsTo = (chosen: string, path: string) => `You chose ${chosen}. It leads to this folder: ${path}`;
+/** A path as it is written, also where the text around it reads from right to left. */
+const place = (path: string) => h('bdi', { dir: 'ltr' }, path);
 
 /** Asks once per folder: from then on, each Code chat started in it gets it for itself. */
 export function askForCode({ path, chosen }: PickedFolder): Promise<boolean> {
   return confirmDialog(
     'Use this folder for Code chats?',
-    [`A Code chat you start in ${path} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.`, ...(chosen ? [leadsTo(chosen, path)] : [])],
+    [
+      sentence('A Code chat you start in {0} will be able to read and change its files and run commands there. Only that chat gets this access, not your other chats.', place(path)),
+      ...(chosen ? [sentence('You chose {0}. It leads to this folder: {1}', place(chosen), place(path))] : []),
+    ],
     'Allow',
     false
   );
@@ -45,7 +50,11 @@ export async function askAboutFolders(): Promise<void> {
   for (const folder of settings?.folders.filter((f) => f.ask) ?? []) {
     const allow = await confirmDialog(
       'Is this the folder you allowed?',
-      [`You allowed ${folder.chosen ?? folder.path}. It leads to this folder now: ${folder.path}`, MAY[folder.use], 'It stays off until you confirm it. You can do that later in Settings → Privacy & permissions.'],
+      [
+        sentence('You allowed {0}. It leads to this folder now: {1}', place(folder.chosen ?? folder.path), place(folder.path)),
+        MAY[folder.use],
+        'It stays off until you confirm it. You can do that later in Settings → Privacy & permissions.',
+      ],
       'Use this folder',
       false,
       'Leave it off'
@@ -86,7 +95,7 @@ function folderRow(folder: FolderView, change: (action: () => Promise<AppSetting
     'div',
     { class: 'root-row' },
     icon('folder', 16),
-    h('div', { class: 'root-text' }, h('span', { class: 'root-path', title: path }, path), chosen ? h('small', { class: 'muted' }, `You chose ${chosen}`) : null, off ? h('small', { class: 'muted' }, off.why) : null),
+    h('div', { class: 'root-text' }, h('bdi', { class: 'root-path', dir: 'ltr' }, path), chosen ? h('small', { class: 'muted' }, sentence('You chose {0}', place(chosen))) : null, off ? h('small', { class: 'muted' }, off.why) : null),
     off ? badge(off.label, state === 'missing' ? 'neutral' : 'warning') : null,
     fix,
     iconButton({ icon: 'close', size: 'sm', title: 'Remove', onClick: () => change(() => reported(api.forgetFolder(use, path))) })
