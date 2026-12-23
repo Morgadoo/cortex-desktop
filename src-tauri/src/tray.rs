@@ -56,10 +56,13 @@ fn close_action(tray: bool, told: bool) -> Close {
     }
 }
 
+/// Whether the question about quitting is on screen, so closing again does not ask twice.
+#[derive(Default)]
+pub struct Asking(AtomicBool);
+
 /// The main window's close button. Without a tray icon a hidden window could not be brought
 /// back from anywhere on screen, so Cortex quits instead, and says so the first time.
 pub fn close_window(app: &AppHandle) {
-    static ASKING: AtomicBool = AtomicBool::new(false);
     let config = settings::get_config_dir(app).ok();
     let told = config
         .as_ref()
@@ -68,7 +71,7 @@ pub fn close_window(app: &AppHandle) {
         Close::Hide => main_window::hide(app),
         Close::Quit => app.exit(0),
         Close::Tell => {
-            if ASKING.swap(true, Ordering::SeqCst) {
+            if app.state::<Asking>().0.swap(true, Ordering::SeqCst) {
                 return;
             }
             let text = config
@@ -98,7 +101,7 @@ pub fn close_window(app: &AppHandle) {
                 .title(title)
                 .buttons(MessageDialogButtons::OkCancelCustom(quit, keep))
                 .show(move |quit| {
-                    ASKING.store(false, Ordering::SeqCst);
+                    handle.state::<Asking>().0.store(false, Ordering::SeqCst);
                     if quit {
                         handle.exit(0);
                     }

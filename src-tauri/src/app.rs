@@ -33,6 +33,7 @@ pub fn run() {
             crate::handlers::handler(invoke)
         })
         .manage(crate::app_pages::TopPages::default())
+        .manage(crate::tray::Asking::default())
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Started {
                 crate::app_pages::page_started(webview, payload.url());
