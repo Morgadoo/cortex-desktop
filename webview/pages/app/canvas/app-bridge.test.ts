@@ -305,3 +305,23 @@ test('a forgotten interface is no longer answered', async () => {
   assert.equal(await bridge.handle({ source: win, origin: 'null', data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'x' } } }), false);
   assert.equal(viewCalls.length, 0);
 });
+
+test("a save goes to the app of the frame, and an interface's to nobody", async () => {
+  const stored: string[] = [];
+  const bridge = new AppBridge({
+    appModel: async () => assert.fail('no model'),
+    grant: async () => {},
+    ask: async () => true,
+    viewCall: async () => RESULT,
+    storage: async (id) => void stored.push(id),
+  });
+  const save = (id: string) => ({ jsonrpc: '2.0', method: 'cortex/storage', params: { id, copy: 'c', revision: 0, values: {} } });
+  const app = appWindow();
+  const view = appWindow();
+  bridge.register({ contentWindow: app, isConnected: true }, 'art-1');
+  bridge.registerView({ contentWindow: view, isConnected: true }, { token: 't', conversationId: 'c', toolName: 'x', arguments: {}, result: RESULT, context: { theme: 'dark' }, resize: () => {} });
+  await bridge.handle({ source: app, origin: 'null', data: save('another') });
+  await bridge.handle({ source: view, origin: 'null', data: save('art-1') });
+  await bridge.handle({ source: appWindow(), origin: 'null', data: save('art-1') });
+  assert.deepEqual(stored, ['art-1']);
+});

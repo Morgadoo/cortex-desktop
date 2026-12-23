@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app-window",
+  "description": "A mini app's own window. Its frame has no access; the page around it may only save for that app.",
+  "local": true,
+  "windows": [
+    "app-*"
+  ],
+  "permissions": [
+    "allow-app-window"
+  ]
+}

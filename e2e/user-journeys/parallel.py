@@ -121,7 +121,12 @@ def _():
     assert wait_for(lambda: badges()[SLOW] not in ("Working",), 60, 1), badges()
     nav = js("return document.querySelector(\".sidebar [data-nav='agents'] .nav-badge\")?.textContent || ''")
     assert nav == "", nav
-    return f"badges now {badges()}"
+    # The command reads as a command: what it ran and what it printed. The raw result stays folded.
+    js("document.querySelector('.turn-assistant details.activity:not([open]) > summary')?.click()")
+    ran = js("return document.querySelector('.turn-assistant .run-card')?.innerText || ''")
+    turn = js("return document.querySelector('.turn-assistant').innerText")
+    assert "echo ready > ready.txt" in ran and "It printed nothing." in ran and "exit_code" not in turn, turn
+    return f"badges now {badges()}; the command reads: {ran.splitlines()[0]}"
 
 
 @step("each review identifies its own task, worktree and branch revision")

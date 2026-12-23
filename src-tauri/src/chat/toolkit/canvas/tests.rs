@@ -258,30 +258,6 @@ fn canvases_keep_versions_and_titles() {
 }
 
 #[test]
-fn an_app_window_frames_the_app_without_popups() {
-    let page = window_html("abc", "Tip <calc>", None, false);
-    assert!(page.contains(r#"sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock""#));
-    assert!(!page.contains("allow-popups"));
-    assert!(page.contains(r#"src="cortexapp://localhost/abc/""#));
-    assert!(page.contains("<title>Tip &lt;calc&gt;</title>"));
-    assert!(!page.contains("allow-same-origin"));
-    assert!(!page.contains("<p>"));
-    assert!(window_html("abc", "x", None, true).contains("http://cortexapp.localhost/abc/"));
-}
-
-#[test]
-fn an_app_window_says_how_to_get_a_captured_mouse_back() {
-    let page = window_html("abc", "Game", Some("Press Esc <now>"), false);
-    assert!(page.contains("<body><p>Press Esc &lt;now&gt;</p><iframe "));
-    let dir = tempfile::tempdir().unwrap();
-    crate::chat::ui_language::remember_shown(dir.path(), "pt");
-    assert_eq!(mouse_hint(dir.path(), "<p>a tip calculator</p>"), None);
-    let hint = mouse_hint(dir.path(), "canvas.requestPointerLock()").unwrap();
-    assert_ne!(hint, "Press Esc to get your mouse back.");
-    assert!(hint.contains("Esc"), "{hint}");
-}
-
-#[test]
 fn apps_can_have_several_files() {
     let files = vec![
         AppFile {

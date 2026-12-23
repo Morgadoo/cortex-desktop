@@ -4,6 +4,7 @@
  */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { changed, state } from '../core/state';
 
 /**
  * The side panel, as in Vibe: an app opens beside the conversation instead of inside it. The
@@ -27,6 +28,21 @@ export function setPanelHost(host: PanelHost | null) {
   panelId = null;
   splitId = null;
   tabs = [];
+  makeRoom();
+}
+
+/** In a window narrower than this, the sidebar folds to its icons while the panel is open. */
+const ROOMY_PX = 1200;
+/** The panel folded the sidebar, and unfolds it when it closes. */
+let folded = false;
+
+/** Leaves the chat and the panel room to read; a sidebar the person opens meanwhile stays open. */
+export function makeRoom() {
+  const open = panelHost !== null && panelId !== null;
+  if (open ? folded || state.sidebarCollapsed || innerWidth >= ROOMY_PX : !folded) return;
+  folded = open;
+  state.sidebarCollapsed = open;
+  changed();
 }
 
 function markOpen() {
@@ -36,6 +52,7 @@ function markOpen() {
 /** Draws the active tab, with the tab strip when more than one thing is open. */
 function showPanel() {
   if (!panelHost) return;
+  makeRoom();
   const active = tabs.find((t) => t.id === panelId);
   if (!active) {
     panelHost(null);

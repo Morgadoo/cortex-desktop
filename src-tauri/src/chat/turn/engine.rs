@@ -70,6 +70,17 @@ pub(in crate::chat) async fn run_turn(
     crate::chat::live_runs::run_app_turn(app, request, cancel).await
 }
 
+/// Turns what the person chose (a profile, Automático, a model) into the model that answers, and
+/// keeps the choice where the two differ.
+async fn choose_model(host: &dyn Host, request: TurnRequest) -> Result<TurnRequest, ChatError> {
+    let chosen = request.model.clone();
+    let request = auto_route(host, request).await?;
+    let request = profile_route(host, request).await?;
+    let mut request = classification_route(host, request).await?;
+    request.chosen_model = (request.model != chosen).then_some(chosen);
+    Ok(request)
+}
+
 /// [`run_turn`] on any [`Host`].
 pub(crate) async fn run_turn_on(
     host: Arc<dyn Host>,
@@ -80,12 +91,7 @@ pub(crate) async fn run_turn_on(
     host.emit(ChatEvent::Started {
         conversation_id: id.clone(),
     });
-    let routed = async {
-        let request = auto_route(host.as_ref(), request).await?;
-        let request = profile_route(host.as_ref(), request).await?;
-        classification_route(host.as_ref(), request).await
-    };
-    let request = match routed.await {
+    let request = match choose_model(host.as_ref(), request).await {
         Ok(r) => r,
         Err(message) => {
             host.chat_state().finish(&id);
@@ -511,6 +517,7 @@ async fn prepare_conversation(
     let mut conversation = open_conversation(&config_dir, request);
     limits::validate_resume(&config_dir, request, &conversation)?;
     conversation.model = Some(request.model.clone());
+    conversation.chosen_model = request.chosen_model.clone();
     // The user's message hooks see the message first: they can rewrite it or refuse it.
     let mut text = request.text.trim().to_string();
     if !text.is_empty()
@@ -676,6 +683,7 @@ mod tool_output;
 mod turn_parts;
 mod verification;
 mod widget_gate;
+mod written;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;

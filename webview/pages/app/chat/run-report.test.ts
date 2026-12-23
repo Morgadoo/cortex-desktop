@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseRunReport, streams, wasStopped } from './run-report';
+import { parseRunReport, runEnd, streams, wasStopped } from './run-report';
 import { readFileSync } from 'node:fs';
 
 test('mixed Bash output stacks labelled streams without wrapping long paths', () => {
@@ -32,4 +32,13 @@ test('a call the person stopped is told apart from one that failed', () => {
   assert.equal(wasStopped({ isError: true, output: 'No such file' }), false);
   assert.equal(wasStopped({ isError: false, output: said }), false, 'a run that printed it');
   assert.equal(wasStopped({ isError: false, output: null }), false);
+});
+
+test('a command that ended with an error failed, although the tool itself worked', () => {
+  assert.equal(runEnd({ isError: false }, { exit_code: 0, timed_out: false }), 'ok');
+  assert.equal(runEnd({ isError: false }, { exit_code: 2, timed_out: false }), 'failed');
+  assert.equal(runEnd({ isError: false }, { exit_code: null, timed_out: false }), 'failed', 'ended by a signal');
+  assert.equal(runEnd({ isError: false }, { exit_code: null, timed_out: true }), 'timed-out');
+  assert.equal(runEnd({ isError: true }, null), 'failed');
+  assert.equal(runEnd({ isError: false }, null), 'ok');
 });

@@ -304,6 +304,7 @@ pub(in crate::chat::integrations) async fn run_message(
         project_review: None,
         project_task_id: None,
         project_agent: None,
+        chosen_model: None,
         route_notes: vec![format!("Sent from {title}")],
         route: None,
         tools_off: Vec::new(),

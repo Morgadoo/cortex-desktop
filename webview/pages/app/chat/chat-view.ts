@@ -14,7 +14,8 @@ import { call, invoke, shown } from '../core/call';
 import { ChatHistory } from './chat-history';
 import { conversationMenu } from './conversation-menu';
 import { usageMeter } from './usage-meter';
-import { planOf, renderChecklist, textOf } from './transcript';
+import { PlanPanel } from './plan-panel';
+import { textOf } from './transcript';
 import { bookmarked, scrollToTurn, sourcesOf } from './turn-actions';
 import { autoPlay } from './speech';
 import { LiveTurnView } from './live-turn';
@@ -30,7 +31,7 @@ import { queueNotice } from './code-status';
 import { taskAgentLine } from './task-agent';
 import { taskMeter } from './task-meter';
 import { avatarHue } from './home-view';
-import { api, type ChatEvent, type ContextInUse, type Conversation, type Part, type Project } from '../core/api';
+import { api, type ChatEvent, type ContextInUse, type Conversation, type Project } from '../core/api';
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
@@ -75,7 +76,8 @@ export class ChatView {
   /** The prompt of the part being read, pinned at the top once it scrolls away (Vibe's sticky prompt). */
   private sticky = h('button', { class: 'sticky-prompt' });
   private stickyTarget: HTMLElement | null = null;
-  private planPanel = h('details', { class: 'plan-panel', open: true });
+  private readonly plan = new PlanPanel();
+  private readonly planPanel = this.plan.el;
   private sidePanel = h('aside', { class: 'side-panel' });
   /** A code task's run commands (R3.5's Prepare, Run, Tests) for the header's ⋯ menu. */
   private runItems: HTMLElement[] = [];
@@ -88,7 +90,6 @@ export class ChatView {
   /** The streaming reply's view, kept across frames so only what changed is redrawn. */
   private liveView: LiveTurnView | null = null;
   /** What the plan panel shows, so it is redrawn only when that changes. */
-  private planKey = '';
   /** What the chat uses from its project (the "Using:" line), and what it was asked for. */
   private used: ContextInUse | null = null;
   private usedKey = '';
@@ -116,7 +117,11 @@ export class ChatView {
         groups.forEach((g) => (g.open = open));
       }
     });
-    this.follow = new FollowBottom(this.scroller, (distance) => this.jump.classList.toggle('visible', distance > 300));
+    this.follow = new FollowBottom(
+      this.scroller,
+      (distance) => this.jump.classList.toggle('visible', distance > 300),
+      () => this.history.lastMade()
+    );
     this.jump.addEventListener('click', () => this.scrollToBottom(true));
     enableAskAboutSelection(this.scroller, (quote, artifactId) => void askAbout(quote, artifactId));
     // Coding sessions read like Vibe Code: "Send a message".
@@ -209,7 +214,10 @@ export class ChatView {
     this.tintForAgent();
     this.renderTranscript();
     this.update();
-    if (scroll) this.follow.jump('auto');
+    if (scroll) {
+      this.follow.jump('auto');
+      this.follow.rest();
+    }
     void this.machineScreen.sync();
     return saved;
   }
@@ -650,15 +658,7 @@ export class ChatView {
       }
       this.liveView.update();
     }
-    // Keep the plan above the transcript without changing the conversation width.
-    const plan = live ? [...live.parts].reverse().find((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool' && p.name === 'update_plan') : undefined;
-    const showPlan = Boolean(plan && !live?.error);
-    const planKey = showPlan && plan ? `${plan.callId}:${JSON.stringify(plan.arguments)}` : '';
-    if (planKey !== this.planKey) {
-      this.planKey = planKey;
-      clear(this.planPanel, showPlan && plan ? [h('summary', { class: 'plan-head' }, 'Plan'), renderChecklist(planOf(plan))] : null);
-      this.planPanel.classList.toggle('visible', showPlan);
-    }
+    this.plan.update(live);
     return live;
   }
 
@@ -670,7 +670,9 @@ export class ChatView {
     const current = passed[passed.length - 1] ?? null;
     const next = current ? prompts[prompts.indexOf(current) + 1] : undefined;
     const answerVisible = !next || next.getBoundingClientRect().top > top;
-    const show = Boolean(current && answerVisible);
+    // The running reply's plan already stands above the text: one line there is enough.
+    const planned = !next && this.plan.shown;
+    const show = Boolean(current && answerVisible && !planned);
     this.sticky.classList.toggle('visible', show);
     if (show && current !== this.stickyTarget) {
       this.stickyTarget = current;
@@ -764,10 +766,16 @@ ${body.innerHTML}
     return this.refresh(false);
   }
 
+  /** The reply ended well: what it made is in view, unless the person scrolled away. */
+  showMade() {
+    this.follow.rest();
+  }
+
   /** Redraws with something new under the last answer, in view unless the person scrolled away. */
   showAddedBelow() {
     this.renderTranscript();
-    if (this.follow.atEnd) this.scrollToBottom(true);
+    if (this.follow.atEnd) this.scrollToBottom(true, true);
+    else this.follow.redrawn();
   }
 
   /** Reads the newest answer aloud, when auto-play is on. */
@@ -776,9 +784,10 @@ ${body.innerHTML}
     if (last?.role === 'assistant') autoPlay(textOf(last.parts));
   }
 
-  private scrollToBottom(smooth: boolean) {
+  /** `rest`: what the last reply made is still to be kept in view, should it come back to the chat. */
+  private scrollToBottom(smooth: boolean, rest = false) {
     const turns = this.conversation?.turns ?? [];
     for (const turn of turns.slice(-15)) this.history.reveal(turn.index);
-    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto'));
+    requestAnimationFrame(() => this.follow.jump(smooth && turns.length <= 30 ? scrollBehavior() : 'auto', rest));
   }
 }

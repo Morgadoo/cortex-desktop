@@ -11,8 +11,10 @@ import { icon } from '../ui/icons';
 import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
-import { toolLabel, wantsLabel } from './tool-labels';
+import { plural } from '../core/plural';
+import { awaitsApproval, toolLabel, wantsLabel, writingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
+import { planKey } from './plan-state';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
@@ -34,13 +36,15 @@ interface Slot {
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[] } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[]; counted?: boolean } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
   if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
   if (live.pending) {
+    const writing = writingLabel(live.pending, live.written);
+    if (writing) return { kind: 'pending', text: writing.action, hint: '', pieces: [writing.action, '…'], counted: writing.counted };
     // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
     const label = toolLabel(live.pending);
     const wants = wantsLabel(live.pending);
@@ -62,6 +66,9 @@ function awaitingWords(live: LiveTurn): boolean {
   return live.parts.every((p) => p.kind === 'notice');
 }
 
+/** How much of a call is written. */
+const WRITTEN = { one: '{0} line', other: '{0} lines' };
+
 export class LiveTurnView {
   // Busy while it streams: a screen reader waits for the whole answer, not each word (D9).
   readonly el = h('div', { class: 'turn turn-assistant live', 'aria-busy': 'true' });
@@ -73,6 +80,8 @@ export class LiveTurnView {
   /** The steering notes, status line and error card after the parts, and what they showed. */
   private foot: Node[] = [];
   private footKey = '';
+  /** The lines written of the call the model is writing: patched, so the line does not start its animation again. */
+  private readonly written = h('span', {});
   /** The line about a model call being made again, while one is, and the timer of its count. */
   private retry: RetryNotice | null = null;
   private retryTick: ReturnType<typeof setTimeout> | null = null;
@@ -100,7 +109,15 @@ export class LiveTurnView {
       if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
-      const extra = p.kind === 'tool' && p.name === 'delegate' ? JSON.stringify(state.subagents.get(p.callId) ?? []) : '';
+      const name = p.kind === 'tool' ? p.name : '';
+      const extra =
+        name === 'delegate' && p.kind === 'tool'
+          ? JSON.stringify(state.subagents.get(p.callId) ?? [])
+          : name === 'update_plan'
+            ? planKey(parts, i, running)
+            : p.kind === 'tool' && running && p.output === null && awaitsApproval(p, state.approvals)
+              ? 'asks'
+              : '';
       return partKey(p, seconds(durations[i] ?? (p.kind === 'reasoning' ? p.ms : undefined)), extra);
     };
     let groups = 0;
@@ -212,6 +229,13 @@ export class LiveTurnView {
   private updateFoot(status: ReturnType<typeof statusOf>, waiting: boolean) {
     const live = this.turn;
     const waitingSteers = steersWaiting(this.conversationId);
+    if (status?.counted) {
+      const lines = String(live.written);
+      if (this.written.dataset.lines !== lines) {
+        this.written.dataset.lines = lines;
+        this.written.textContent = plural(live.written, WRITTEN);
+      }
+    }
     const footKey = JSON.stringify([live.steers.length, waitingSteers, status, waiting, live.error]);
     if (footKey === this.footKey) return;
     this.footKey = footKey;
@@ -219,22 +243,25 @@ export class LiveTurnView {
     this.foot = [
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
-      ...renderStatus(live, status, this.retry, waiting),
+      ...renderStatus(live, status, this.retry, waiting, this.written),
       ...renderError(this.conversationId, live),
     ];
     this.el.append(...this.foot);
   }
 }
 
-/** `retry` is the notice of a retry, whose line is not repeated here when "Thinking…" shows it. */
-function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean): HTMLElement[] {
+/**
+ * One line at a time: a call that is made again is no longer being written. `retry` is the notice
+ * of a retry, whose line is not repeated here when "Thinking…" shows it.
+ */
+function renderStatus(live: LiveTurn, status: ReturnType<typeof statusOf>, retry: RetryNotice | null, inThinking: boolean, written: HTMLElement): HTMLElement[] {
   if (!status) return [];
   if (status.kind === 'retrying') return retry ? [...(inThinking ? [] : [h('div', { class: 'status-line' }, retry.el)]), retry.below] : [];
   // The loader, then one phrase: the line's gap only separates the two ("Plan updated…", D8).
   if (status.kind === 'question') return [h('div', { class: 'status-line' }, icon('wait', 16), h('span', {}, status.text))];
   // The words shimmer while it lasts; after ten seconds the count joins them ("· 12 s"), ticking on
   // its own (ui/loader.ts), so the line need not be redrawn each second.
-  const words = status.pieces ? status.pieces.map((p) => h('span', {}, p)) : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
+  const words = status.pieces ? [...status.pieces.map((p) => h('span', {}, p)), ...(status.counted ? [' · ', written] : [])] : [status.text, status.hint ? h('span', { class: 'status-hint' }, ` · ${status.hint}`) : ''];
   return [h('div', { class: 'status-line' }, activityLine('thinking', words, status.kind === 'pending' ? undefined : live.startedAt))];
 }
 

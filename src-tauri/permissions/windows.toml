@@ -26,3 +26,8 @@ commands.allow = ["reset_local_configuration"]
 identifier = "allow-always-allow-tool"
 description = "Lets a connector tool run without asking even after untrusted content has been read."
 commands.allow = ["always_allow_tool"]
+
+[[permission]]
+identifier = "allow-app-window"
+description = "A mini app's own window: keep what the app it shows saved."
+commands.allow = ["chat_app_window_save"]
