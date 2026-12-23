@@ -216,7 +216,7 @@ async fn a_worker_waits_for_the_card_of_the_routine_it_works_for() {
         } else {
             assert!(cards.is_empty(), "{cards:?}");
             assert!(told.contains("the user can allow changes"), "{told}");
-            assert_eq!(runs.left_out("t1"), [StepLeftOut::Website]);
+            assert_eq!(runs.left_out("t1"), [StepLeftOut::SendWithoutChanges]);
         }
     }
 }
