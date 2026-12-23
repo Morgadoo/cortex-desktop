@@ -12,7 +12,7 @@ import { grouped, listScope, matchesScope, projectLabel } from '../core/project-
 import { plural } from '../core/plural';
 import { activeTasksTitle, confidentialTasks, taskConversation } from '../core/work-state';
 import { json } from '../core/prefs';
-import { changed, navigate, state } from '../core/state';
+import { changed, isWorking, navigate, state } from '../core/state';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
@@ -38,7 +38,7 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
   const others = task.conversations.filter((id) => id !== first);
   const title = confidential ? 'A confidential chat' : task.title;
   const open = state.view.kind === 'chat' && task.conversations.includes(state.view.id);
-  const running = task.conversations.some((id) => state.live.has(id) && !state.live.get(id)?.error);
+  const running = task.conversations.some(isWorking);
   const row = h(
     'div',
     {

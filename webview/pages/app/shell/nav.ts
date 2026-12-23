@@ -4,7 +4,7 @@ import { clearDraft } from '../chat/drafts';
 import { conversationMenu } from '../chat/conversation-menu';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { navigate, state } from '../core/state';
+import { isWorking, navigate, state } from '../core/state';
 import { codeSessionCount, pillarView, type NavConditions, type Pillar } from '../core/pillars';
 import { programmer, showAdvanced } from '../core/prefs';
 import { isWaiting } from '../chat/approval-scope';
@@ -73,7 +73,7 @@ export function conversationLink(id: string, title: string, pinned: boolean, nes
     e.stopPropagation();
     conversationMenu(more, id, title, pinned);
   });
-  const running = state.live.has(id) && !state.live.get(id)?.error;
+  const running = isWorking(id);
   // Hovering shows the title and how the conversation left off.
   const chat = state.conversations.find((c) => c.id === id);
   const preview = chat?.confidential ? null : chat?.preview;
