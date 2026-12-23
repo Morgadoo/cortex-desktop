@@ -324,6 +324,7 @@ export const api = {
   approveCodeFolder: (dir: string) => call<string>('chat_approve_code_folder', { dir }),
   /** Lets one chat read a folder just chosen in the picker; returns the chat's folders. */
   addChatFolder: (conversationId: string, dir: string) => call<string[]>('chat_add_chat_folder', { conversationId, dir }),
+  removeChatFolder: (conversationId: string, dir: string) => call<string[]>('chat_remove_chat_folder', { conversationId, dir }),
   /** Lets every chat read a folder just chosen in the picker. This and the next two answer the settings as they are then. */
   allowFolder: (dir: string) => call<AppSettings>('allow_folder', { dir }),
   /** The person's answer about a folder that is off, shown to them as `path`. */

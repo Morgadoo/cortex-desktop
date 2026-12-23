@@ -309,6 +309,7 @@ const methods = {
     clear(
       this.chips,
       extra,
+      this.grantChips(),
       this.attachments.map((file, i) => {
         const card = chip({
           leading: file.image ? h('img', { class: 'chip-thumb', src: `data:${file.image.mediaType};base64,${file.image.data}`, alt: '' }) : icon(file.ref ? (file.ref.tag === RefTag.Chat ? 'chat' : 'grid') : 'file', 14),
