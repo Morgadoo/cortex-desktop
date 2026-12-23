@@ -25,6 +25,8 @@
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
+#   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
+#             drawn, an old data folder kept, a newer one refused; only by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -88,7 +90,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|startup|suite-return|suite-knows|suite-hands|package|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -376,6 +378,21 @@ if [ "$which" = animation-card ]; then
     start_driver
     python3 "$here/animation_card.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver animation-card
+fi
+if [ "$which" = package ]; then
+    # What only a packaged build can show (../package-smoke); CORTEX_PRE_V1 is for a debug build,
+    # which leaves an old folder alone, and a release build ignores it.
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for visit in draw older newer back; do
+        [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
+        [ "$visit" = newer ] || start_driver
+        python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
+        [ "$visit" = newer ] || stop_driver "package-$visit"
+        unset CORTEX_PRE_V1
+    done
+    unset OPENAI_API_KEY
 fi
 if wants live-runs; then
     start_mock
