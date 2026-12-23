@@ -11,6 +11,13 @@ On Linux, where bubblewrap works, a Git command of the app that opens files of a
 - **WHEN** a name in the folder leads to where the repository's Git folder is
 - **THEN** a Git command that opens files finds nothing there
 
+### Requirement: Git works in the folder it was prepared for
+Where bubblewrap can mount a folder that is open, the view SHALL show the repository's files and Git folder that the app had open when it prepared the command, whatever has their names by then. Elsewhere it SHALL show them by their paths.
+
+#### Scenario: A project gets another name
+- **WHEN** a project gets another name just before Git writes files into it, and another folder gets the project's name
+- **THEN** Git writes into the project, and the other folder does not change
+
 ### Requirement: Git outside the view opens no file of the folder
 A Git command that the app runs without the view SHALL open no file of the folder. Where it compares or merges commits, the attributes of the files SHALL come from a commit.
 
