@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use super::folder_git::untracked;
-use super::worktrees::run;
+use super::submodules;
 use crate::chat::error::ChatError;
 
 /// What is not staged with the rest of a folder, as it is a repository of its own.
@@ -19,7 +19,7 @@ pub(in crate::chat) struct Apart {
 pub(in crate::chat) fn apart(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Apart, ChatError> {
     // Two questions at once, as each is a start of Git.
     let (names, submodules) = std::thread::scope(|scope| {
-        let submodules = scope.spawn(|| submodules(dir, env));
+        let submodules = scope.spawn(|| submodules::known(dir, env));
         (untracked(dir), submodules.join())
     });
     let submodules =
@@ -30,32 +30,6 @@ pub(in crate::chat) fn apart(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Apart
         nested: nested.map(str::to_string).collect(),
         submodules,
     })
-}
-
-/// The submodules in the index, from the top of the repository.
-fn submodules(dir: &Path, env: &[(&str, &OsStr)]) -> Result<Vec<String>, ChatError> {
-    let args = ["ls-files", "--stage", "-z", "--full-name", "--", ":/"];
-    let staged = run(dir, &args, env)?;
-    let submodules = staged
-        .split_terminator('\0')
-        .filter(|entry| entry.starts_with("160000 "))
-        .filter_map(|entry| Some(entry.split_once('\t')?.1.to_string()));
-    Ok(submodules.collect())
-}
-
-/// The submodules that are at another commit than the last one records, as `diff-index` shows
-/// them with `format`, without looking into them. Empty before the first commit.
-pub(in crate::chat) fn moved(dir: &Path, format: &[&str]) -> Result<String, ChatError> {
-    let names = submodules(dir, &[])?;
-    if names.is_empty() || run(dir, &["rev-parse", "--verify", "-q", "HEAD"], &[]).is_err() {
-        return Ok(String::new());
-    }
-    let names: Vec<_> = names.iter().map(|n| format!(":(top,literal){n}")).collect();
-    let mut args = vec!["diff-index", "--no-renames", "--ignore-submodules=dirty"];
-    args.extend_from_slice(format);
-    args.extend(["HEAD", "--"]);
-    args.extend(names.iter().map(String::as_str));
-    run(dir, &args, &[])
 }
 
 impl Apart {

@@ -252,6 +252,7 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     for file in parsed {
         if range.len() == 2
             && file.status == "added"
+            && !file.submodule
             && super::generated::is_generated(path, &file.path)
         {
             generated.push(file.path);
@@ -274,12 +275,9 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     }
     let mut args = vec!["diff", "-M", "--no-color", "--no-ext-diff"];
     args.extend_from_slice(range);
-    let mut diff = worktrees::run(path, &args, &[])?;
-    // Their diff goes first, so that a long one never cuts off where a submodule points.
-    let (submodules, patch) = submodule_changes(path, range, untracked && range == ["HEAD"])?;
-    files.retain(|f| submodules.iter().all(|s| s.path != f.path));
-    files.extend(submodules);
-    diff.insert_str(0, &patch);
+    // Submodules go first, so that a long diff never cuts off where they point.
+    let mut diff = submodules::diff(path, range, &files)?;
+    diff.push_str(&worktrees::run(path, &args, &[])?);
     // A new file is shown whole, as a diff of additions only (U2-13).
     let mut left = new_files.as_slice();
     while !left.is_empty() && diff.len() <= DIFF_BYTES {
@@ -313,76 +311,34 @@ fn diff_against(dir: &str, range: &[&str], untracked: bool) -> Result<Changes, C
     })
 }
 
-/// The submodules that `range` changes, as rows, and their diff. `git diff` leaves them out
-/// (`diff.ignoreSubmodules`), as it would look into them: here only the commits that they
-/// point at are compared, with those of the folder itself when `working`.
-fn submodule_changes(
-    path: &Path,
-    range: &[&str],
-    working: bool,
-) -> Result<(Vec<ChangedFile>, String), ChatError> {
-    // Without a last commit there is nothing to compare with.
-    let commits = range.len() == 2 || range.iter().any(|r| r.contains(".."));
-    if !working && !commits {
-        return Ok((Vec::new(), String::new()));
-    }
-    let ask = |format: &[&str], only: &[String]| {
-        if working {
-            return super::staging::moved(path, format);
-        }
-        let mut args = vec!["diff", "--no-renames", "--no-color", "--no-ext-diff"];
-        args.push("--ignore-submodules=dirty");
-        args.extend_from_slice(format);
-        args.extend_from_slice(range);
-        args.push("--");
-        args.extend(only.iter().map(String::as_str));
-        worktrees::run(path, &args, &[])
-    };
-    // Each change is `:<mode> <mode> <id> <id> <status>`, then its path.
-    let raw = ask(&["--raw", "-z"], &[])?;
-    let mut fields = raw.split_terminator('\0');
-    let mut rows = Vec::new();
-    while let (Some(change), Some(name)) = (fields.next(), fields.next()) {
-        let mut modes = change.trim_start_matches(':').split(' ');
-        let (Some(old), Some(new)) = (modes.next(), modes.next()) else {
-            continue;
-        };
-        if old != "160000" && new != "160000" {
-            continue;
-        }
-        let status = match (old, new) {
-            ("000000", _) => "added",
-            (_, "000000") => "deleted",
-            _ => "modified",
-        };
-        rows.push(ChangedFile {
-            path: name.to_string(),
-            status: status.into(),
-            // One line of the diff on each side that has a submodule, as `git diff` counts.
-            additions: u32::from(new == "160000"),
-            deletions: u32::from(old == "160000"),
-            from: None,
-            submodule: true,
-        });
-    }
-    if rows.is_empty() {
-        return Ok((rows, String::new()));
-    }
-    let only: Vec<String> = rows
-        .iter()
-        .map(|row| format!(":(top,literal){}", row.path))
-        .collect();
-    let patch = ask(&["-p", "--submodule=short"], &only)?;
-    Ok((rows, patch))
-}
-
+/// The files that `range` changes, and after them the submodules.
 pub(super) fn diff_files(path: &Path, range: &[&str]) -> Result<Vec<ChangedFile>, ChatError> {
     let run = |format| {
         let mut args = vec!["diff", format, "-z", "-M"];
         args.extend_from_slice(range);
         worktrees::run(path, &args, &[])
     };
-    Ok(parse(&run("--numstat")?, &run("--name-status")?))
+    let mut files = parse(&run("--numstat")?, &run("--name-status")?);
+    let raw = submodules::changed(path, range, &["--raw", "-z"], &[])?;
+    let submodules = staged(&raw).into_iter().filter(Staged::link);
+    let submodules: Vec<_> = submodules
+        .map(|change| ChangedFile {
+            path: change.path.into(),
+            status: match (change.before.0, change.after.0) {
+                (NONE, _) => "added".into(),
+                (_, NONE) => "deleted".into(),
+                _ => "modified".into(),
+            },
+            // One line of the diff on each side that has a submodule, as `git diff` counts.
+            additions: u32::from(change.after.0 == submodules::MODE),
+            deletions: u32::from(change.before.0 == submodules::MODE),
+            from: None,
+            submodule: true,
+        })
+        .collect();
+    files.retain(|f| submodules.iter().all(|s| s.path != f.path));
+    files.extend(submodules);
+    Ok(files)
 }
 
 /// New files shown by one run of git: many small ones cost one start, and a few large ones do
@@ -630,7 +586,7 @@ pub(crate) fn commit_at(
     let (held, rest): (Vec<_>, Vec<_>) = staged
         .iter()
         .partition(|s| s.link() || came_or_went && s.path == ".gitmodules");
-    let moved = super::staging::moved(path, &["--name-only", "-z"])?;
+    let moved = submodules::moved(path, &["--name-only", "-z"])?;
     let mut held_names: Vec<&str> = held.iter().map(|s| s.path).collect();
     held_names.extend(moved.split_terminator('\0'));
     held_names.sort_unstable();
@@ -690,7 +646,7 @@ const NONE: &str = "000000";
 
 impl Staged<'_> {
     fn link(&self) -> bool {
-        self.before.0 == "160000" || self.after.0 == "160000"
+        self.before.0 == submodules::MODE || self.after.0 == submodules::MODE
     }
 
     fn came_or_went(&self) -> bool {

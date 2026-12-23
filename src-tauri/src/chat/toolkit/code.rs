@@ -500,6 +500,7 @@ mod overlaps;
 mod pull_requests;
 mod repo_graph;
 mod staging;
+mod submodules;
 mod task_pr;
 mod task_runs;
 mod task_status;

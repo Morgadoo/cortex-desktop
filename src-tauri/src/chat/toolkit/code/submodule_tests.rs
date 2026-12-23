@@ -150,6 +150,55 @@ fn a_commit_that_moves_adds_or_removes_a_submodule_shows_between_commits() {
 }
 
 #[test]
+fn a_removed_submodule_shows_and_stays_out_of_another_file_s_commit() {
+    for staged in [
+        &["rm", "-qf", "lib"][..],
+        &["rm", "-q", "--cached", "lib"],
+        &[],
+    ] {
+        let Some(w) = moved() else { return };
+        let dir = w.repo.to_str().unwrap();
+        let at = lib(&w).1;
+        if staged.is_empty() {
+            std::fs::remove_dir_all(w.repo.join("lib")).unwrap();
+        } else {
+            git(&w.repo, staged);
+        }
+        pointer(&changes(dir).unwrap(), "deleted", (0, 1), &at);
+        if w.repo.join("lib").exists() {
+            // A folder that is a repository of its own now, and not part of this one.
+            continue;
+        }
+        std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+        let index = lib(&w).0;
+        commit_in(&w).unwrap();
+        assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "changed");
+        assert_eq!(lib(&w), (index, at.clone()));
+        pointer(&changes(dir).unwrap(), "deleted", (0, 1), &at);
+    }
+}
+
+#[test]
+fn files_in_the_place_of_a_submodule_show_once() {
+    let Some(w) = moved() else { return };
+    let dir = w.repo.to_str().unwrap();
+    let at = lib(&w).1;
+    let base = out(&w.repo, &["rev-parse", "HEAD"]);
+    git(&w.repo, &["rm", "-qf", "lib"]);
+    std::fs::create_dir(w.repo.join("lib")).unwrap();
+    std::fs::write(w.repo.join("lib/b.txt"), "its own\n").unwrap();
+    git(&w.repo, &["add", "lib"]);
+    let once = |changed: Changes| {
+        pointer(&changed, "deleted", (0, 1), &at);
+        assert!(changed.files.iter().any(|f| f.path == "lib/b.txt"));
+        assert_eq!(changed.diff.matches("+its own").count(), 1);
+    };
+    once(changes(dir).unwrap());
+    git(&w.repo, &["commit", "-qm", "its files"]);
+    once(super::workspace::branch_changes(dir, &base).unwrap());
+}
+
+#[test]
 #[cfg(unix)]
 fn the_branch_view_runs_nothing_of_a_submodule() {
     let Some(w) = moved() else { return };
