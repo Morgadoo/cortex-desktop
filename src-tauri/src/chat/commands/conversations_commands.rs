@@ -318,7 +318,8 @@ pub async fn chat_follow_ups(
         return Ok(Vec::new());
     };
     // Privado with no model here: no suggestions, quietly (R5.8).
-    match crate::chat::connect::ask_text_gated(&dir, &model, request, 30, Some(&gate)).await {
+    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 30, Some(&gate));
+    match crate::chat::audit::from("follow_ups", &id, None, asked).await {
         Ok(text) => Ok(parse_follow_ups(&text)),
         Err(e) if crate::chat::connect::skipped(&e) => Ok(Vec::new()),
         Err(e) => Err(e.into()),
@@ -634,7 +635,9 @@ pub async fn chat_complete_prompt(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(600u64);
-    let out = match engine::ask_text(&config_dir(&app)?, &model, request, 10).await {
+    let dir = config_dir(&app)?;
+    let asked = engine::ask_text(&dir, &model, request, 10);
+    let out = match crate::chat::audit::from("typing", "", None, asked).await {
         Ok(out) => out,
         Err(e) if e.to_string().contains("no text") || crate::chat::connect::skipped(&e) => {
             return Ok(String::new())

@@ -17,6 +17,8 @@ import type { Cards } from './card';
 import { grantLabel } from '../chat/tool-labels';
 import { fileSize } from '../core/format';
 import { dateTime, shortDate } from '../core/locale';
+import { showAdvanced } from '../core/prefs';
+import { activityLines } from './activity-lines';
 
 type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
 type Retention = '30' | '90' | '365' | 'forever';
@@ -152,21 +154,24 @@ const exportLog = (format: 'jsonl' | 'csv') => async () => {
 
 /** The card: what was recorded, whether it is intact, and the way in. */
 export function activityLogCard(): HTMLElement {
+  const advanced = showAdvanced.get();
   const summary = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = () =>
     void invoke<Summary>('chat_audit_summary')
       .then((s) => {
         clear(
           summary,
-          s.count
-            ? h(
-                'p',
-                { class: 'muted' },
-                `${s.count} entries since ${shortDate(s.since!)}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
-              )
-            : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
-          s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
-          chainLine(s.verified),
+          !advanced
+            ? null
+            : s.count
+              ? h(
+                  'p',
+                  { class: 'muted' },
+                  `${s.count} entries since ${shortDate(s.since!)}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
+                )
+              : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
+          advanced && s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
+          advanced || !s.verified.ok ? chainLine(s.verified) : null,
           s.locked ? h('p', { class: 'error-text' }, 'The keychain did not give the key, so nothing can be recorded until it does.') : null
         );
       })
@@ -186,15 +191,17 @@ export function activityLogCard(): HTMLElement {
     h(
       'p',
       { class: 'muted' },
-      'What the assistant did: every tool it used, every approval, the model of each answer, what was sent to a model in the cloud (who received it and how much, never the content), agent runs and “Always allow” changes. Kept on this computer and always encrypted; secrets are masked, and after a chat reads something confidential only ids and fingerprints are kept. Each entry is linked to the one before it, so a change or a gap shows. Someone with your keychain could still rewrite it all.'
+      advanced
+        ? 'What the assistant did: every tool it used, every approval, the model of each answer, what was sent to a model in the cloud (who received it and how much, never the content), agent runs and “Always allow” changes. Kept on this computer and always encrypted; secrets are masked, and after a chat reads something confidential only ids and fingerprints are kept. Each entry is linked to the one before it, so a change or a gap shows. Someone with your keychain could still rewrite it all.'
+        : 'What was sent from this computer, who received it and when. Kept only on this computer, encrypted.'
     ),
     summary,
     h(
       'div',
       { class: 'card-actions' },
       button({ variant: 'primary', icon: 'list', label: 'View', onClick: () => void openActivityLog().then(load) }),
-      button({ variant: 'secondary', icon: 'download', label: 'Export JSON Lines', onClick: exportLog('jsonl') }),
-      button({ variant: 'secondary', icon: 'download', label: 'Export CSV', onClick: exportLog('csv') }),
+      advanced ? button({ variant: 'secondary', icon: 'download', label: 'Export JSON Lines', onClick: exportLog('jsonl') }) : null,
+      advanced ? button({ variant: 'secondary', icon: 'download', label: 'Export CSV', onClick: exportLog('csv') }) : null,
       clearBtn
     )
   );
@@ -261,6 +268,32 @@ function entryRow(e: Entry): HTMLElement {
 
 /** The "Registo de atividade" dialog: newest first, with filters and the chain's state. */
 export function openActivityLog(): Promise<void> {
+  return showAdvanced.get() ? openEveryEntry() : openLines();
+}
+
+/** What was sent and done, in everyday words. */
+function openLines(): Promise<void> {
+  return modal((close) => {
+    const { list, more } = activityLines();
+    const status = h('div', {});
+    void invoke<Summary>('chat_audit_summary').then(
+      (s) => clear(status, s.verified.ok ? null : chainLine(s.verified)),
+      (e) => clear(status, h('p', { class: 'error-text' }, String(e)))
+    );
+    return h(
+      'div',
+      { class: 'dialog-small wide activity-dialog' },
+      modalHeader('Activity log', close, { flush: true }),
+      status,
+      list,
+      h('p', { class: 'muted small' }, 'Programs and commands you allow can use the network on their own, and this list does not see what they send. “Show advanced options” in Settings shows every entry.'),
+      h('div', { class: 'dialog-actions' }, more, button({ variant: 'primary', label: 'Done', onClick: close }))
+    );
+  }, true);
+}
+
+/** Every entry as recorded, with filters: advanced options. */
+function openEveryEntry(): Promise<void> {
   return modal((close) => {
     const list = h('div', { class: 'activity-list' });
     const status = h('div', {});

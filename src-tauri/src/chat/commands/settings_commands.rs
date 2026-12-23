@@ -416,6 +416,27 @@ pub(crate) fn chat_audit_view(
         .collect())
 }
 
+/// The log as lines a person reads, newest first, after the `skip` already shown.
+#[tauri::command]
+pub(crate) async fn chat_audit_lines(
+    app: AppHandle,
+    skip: Option<usize>,
+) -> Result<Vec<crate::chat::audit::ActivityLine>, String> {
+    const PAGE: usize = 100;
+    let dir = config_dir(&app)?;
+    let titles = crate::chat::store::list_conversations(&dir)
+        .into_iter()
+        .map(|c| (c.id, c.title))
+        .collect();
+    let chats = crate::chat::audit::Chats { titles };
+    let entries = crate::chat::audit::entries(&dir, None);
+    Ok(crate::chat::audit::lines(&entries, &chats)
+        .into_iter()
+        .skip(skip.unwrap_or_default())
+        .take(PAGE)
+        .collect())
+}
+
 /// "Always allow" in chats: every grant with its chat's title; `revoke` takes one back first.
 /// Grants of chats that are gone are dropped.
 #[tauri::command]

@@ -63,6 +63,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_assign_project,
         crate::chat::commands::chat_audio_settings,
         crate::chat::commands::chat_audio_voices,
+        crate::chat::commands::chat_audit_lines,
         crate::chat::commands::chat_audit_summary,
         crate::chat::commands::chat_audit_view,
         crate::chat::commands::chat_backup_model,
