@@ -91,7 +91,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 12 de 14; 2 em curso |
 | R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 47 | `[~]` 35 de 47; 9 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
-| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 32 de 40; 6 em curso |
+| R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 41 | `[~]` 32 de 41; 6 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 12 de 14; 1 em curso |
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 23 | `[~]` 19 de 23; 2 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 27 de 36; 4 em curso |
@@ -108,7 +108,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 395 pacotes e 3 linhas de preparação. Das 398 linhas, 198 feitas, 45 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 396 pacotes e 3 linhas de preparação. Das 399 linhas, 198 feitas, 45 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -347,6 +347,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R3.28 `quiet-after-limit` | Ao atingir um limite, o turno termina sem pedir sugestões ao modelo nem enviar a mensagem seguinte da fila | `chat/turn-end.ts`, `chat/queue.ts`, `conversations_commands.rs` | revisão dos limites, 19/12 | R13.4a, R13.4c | S | Testes: a fila fica disponível para envio manual e não há sugestões; num turno normal, mantêm-se os dois comportamentos automáticos | `[x]` change `quiet-after-limit` |
 | R3.27 `sandboxed-background-auto` | Em «Automático», os comandos em segundo plano na caixa de areia da tarefa correm sem perguntar, também nos subagentes | `chat/turn/subagents.rs`, `chat/turn/engine/` | teste na app, 19/12 (F20) | R3.18, R3.20 | S | Teste: o subagente herda o modo e o âmbito da tarefa; com pedido de rede, sem isolamento, em «Perguntar» ou perante uma ação irreversível, pede autorização | `[x]` change `sandboxed-background-auto` |
 | R3.25 `long-answers-reach-model` | Uma resposta longa da pessoa a uma pergunta do `ask_user` chega inteira ao modelo, e uma nota de corte só manda usar `read_tool_output` quando o texto completo ficou guardado | `cortex-kernel/src/context.rs`, `chat/turn/engine/steps.rs`, `webview/pages/app/chat/approvals.ts` | teste na app, 19/12 | R3.19 | S | Uma resposta colada de 9000 caracteres chega inteira a todos os pedidos seguintes; cada nota com `read_tool_output` aponta para uma saída guardada | `[x]` change `long-answers-reach-model` |
+| R3.39 `lfs-host-consent` | A recusa de um envio por o Git LFS apontar para outro servidor traz um botão para o autorizar, sem passar pelo terminal. Depois da versão pessoal 1. | `toolkit/code/lfs.rs`, `chat/task-pr.ts` | revisão do envio de ficheiros do Git LFS, 23/12 | V1.4 | S | O botão mostra o servidor e só o autoriza depois do clique; um endereço que não é normal não tem botão. | `[ ]` |
 
 F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.21. F1 fica em R4.10. As variantes de R3.10 são tarefas em paralelo, não a arena de modelos.
 
@@ -966,7 +967,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R1 | 3 | 8 | 3 | 12 | 2 | 0 | 0 | 14 |
 | R2 | 7 | 35 | 5 | 35 | 9 | 0 | 3 | 47 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
-| R3 | 18 | 20 | 2 | 32 | 6 | 0 | 2 | 40 |
+| R3 | 19 | 20 | 2 | 32 | 6 | 0 | 3 | 41 |
 | R4 | 2 | 10 | 2 | 12 | 1 | 0 | 1 | 14 |
 | R5 | 7 | 15 | 1 | 19 | 2 | 0 | 2 | 23 |
 | R6 | 5 | 25 | 5 | 27 | 4 | 0 | 5 | 36 |
@@ -982,7 +983,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 95 | 238 | 60 | 198 | 45 | 13 | 142 | 398 |
+| Total | 96 | 238 | 60 | 198 | 45 | 13 | 143 | 399 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 

@@ -350,7 +350,11 @@ pub(in crate::chat) fn draft(
 }
 
 /// `git push -u origin <branch>`; what git printed (hosts print a new-PR link there).
-fn push_branch(dir: &Path, branch: &str) -> Result<String, ChatError> {
+fn push_branch(config_dir: &Path, dir: &Path, task: &CodeTask) -> Result<String, ChatError> {
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    let range = super::lfs::Range::Made(Some(&task.base_commit));
+    super::lfs::send(dir, &task.branch, range, &ui_text)?;
+    let branch = task.branch.as_str();
     let out = cortex_machines::task_shell::worktree_git(dir, &["push", "-u", "origin", branch])
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -519,7 +523,7 @@ pub(in crate::chat) fn open_pr(
     })?;
     let base = target_branch(&task, &repo);
     reviewed_files(&dir, &task)?;
-    let pushed = push_branch(&dir, &task.branch)?;
+    let pushed = push_branch(config_dir, &dir, &task)?;
     let mut errors = Vec::new();
     for forge in candidates(&remote) {
         if !tools.installed(forge) {
@@ -556,7 +560,7 @@ pub(in crate::chat) fn push(config_dir: &Path, task_id: &str) -> Result<CodeTask
         return Err(ChatError::Invalid("This repository has no remote.".into()));
     }
     reviewed_files(&dir, &task)?;
-    push_branch(&dir, &task.branch)?;
+    push_branch(config_dir, &dir, &task)?;
     Ok(task)
 }
 
