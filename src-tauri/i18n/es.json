@@ -5260,5 +5260,18 @@
  "Voice settings saved.": "Ajustes de voz guardados.",
  "Which model makes the images you ask for in a chat.": "El modelo que crea las imágenes que pides en un chat.",
  "Which model makes the images, and which one the clips, that you ask for in a chat.": "El modelo que crea las imágenes, y el que crea los clips, que pides en un chat.",
- "disclaimer reminder warning check answers wrong": "aviso recordatorio comprobar verificar respuestas erróneas errores"
+ "disclaimer reminder warning check answers wrong": "aviso recordatorio comprobar verificar respuestas erróneas errores",
+ "{0} calendar": "{0, plural, one {# calendario} many {# de calendarios} other {# calendarios}}",
+ "{0} contact list": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}",
+ "Ask your assistant from Discord.": "Pregunta a tu asistente desde Discord.",
+ "Ask your assistant from Slack, at work.": "Pregunta a tu asistente desde Slack, en el trabajo.",
+ "Ask your assistant from Telegram, on your phone.": "Pregunta a tu asistente desde Telegram, en el teléfono.",
+ "Connected": "Conectado",
+ "Connected as {0}": "Conectado como {0}",
+ "Connected as @{0}": "Conectado como @{0}",
+ "Connected to {0}": "Conectado a {0}",
+ "Not answering": "No responde",
+ "Your schedule and the people you know. The assistant only reads them.": "Tu agenda y las personas que conoces. El asistente solo las lee.",
+ "{0} calendars": "{0, plural, one {# calendario} many {# de calendarios} other {# calendarios}}",
+ "{0} contact lists": "{0, plural, one {# lista de contactos} many {# de listas de contactos} other {# listas de contactos}}"
 }

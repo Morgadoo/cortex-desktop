@@ -1,14 +1,15 @@
 /**
  * Ligações → Messengers: talk to your assistant or an agent from Telegram, Slack or Discord,
- * through a bot of your own. Moved from Settings (R2.8).
+ * through a bot of your own. Moved from Settings (R2.8); one row each until opened (`row.ts`).
  */
 import { clear, h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { toast } from '../../ui/overlay';
 import { state } from '../../core/state';
 import { showAdvanced } from '../../core/prefs';
-import { button, card, switchInput } from '../../ui/ui';
+import { button, switchInput } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
+import { connectionRow } from './row';
 
 interface TelegramSettings {
   enabled: boolean;
@@ -69,7 +70,7 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
 }
 
 /** Talk to your assistant or an agent from Telegram on your phone, through a bot of your own. */
-export async function telegramCard(): Promise<HTMLElement> {
+export async function telegramRow(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<TelegramSettings>('chat_telegram');
   const update = async (patch: TelegramPatch) => {
@@ -88,7 +89,18 @@ export async function telegramCard(): Promise<HTMLElement> {
       // Already shown.
     }
   };
+  const shown = connectionRow(
+    'telegram',
+    { icon: 'telegram', name: 'Telegram', purpose: 'Ask your assistant from Telegram, on your phone.' },
+    h(
+      'div',
+      {},
+      h('p', { class: 'muted' }, 'Ask your assistant or one of your agents from your phone. Cortex fetches the messages from Telegram itself, so nothing reaches this computer from outside; each Telegram chat becomes a chat here.'),
+      body
+    )
+  );
   const draw = () => {
+    shown.show({ connected: s.hasToken ? [s.botName ? `Connected as @${s.botName}` : 'Connected'] : null, paused: s.hasToken && !s.enabled ? 'Not answering' : undefined });
     const token = h('input', { class: 'input mono', type: 'password', placeholder: s.hasToken ? 'Saved in the keychain; paste a new one to change' : '123456789:AA… from @BotFather', autocomplete: 'off' });
     const saveToken = button({
       variant: 'secondary',
@@ -159,11 +171,7 @@ export async function telegramCard(): Promise<HTMLElement> {
     );
   };
   draw();
-  return card(
-    h('h3', {}, 'Telegram'),
-    h('p', { class: 'muted' }, 'Ask your assistant or one of your agents from your phone. Cortex fetches the messages from Telegram itself, so nothing reaches this computer from outside; each Telegram chat becomes a chat here.'),
-    body
-  );
+  return shown.el;
 }
 
 interface SlackSettings {
@@ -177,7 +185,7 @@ interface SlackSettings {
 }
 
 /** Talk to your assistant or an agent from Slack, through an app of your own in Socket Mode. */
-export async function slackCard(): Promise<HTMLElement> {
+export async function slackRow(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<SlackSettings>('chat_slack');
   const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
@@ -194,7 +202,13 @@ export async function slackCard(): Promise<HTMLElement> {
       // Already shown.
     }
   };
+  const shown = connectionRow(
+    'slack',
+    { icon: 'slack', name: 'Slack', purpose: 'Ask your assistant from Slack, at work.' },
+    h('div', {}, h('p', { class: 'muted' }, 'Ask your assistant or an agent from Slack. The app connects with Socket Mode, so Slack needs no address for this computer; each Slack thread becomes a chat here.'), body)
+  );
   const draw = () => {
+    shown.show({ connected: s.hasTokens ? [s.team ? `Connected to ${s.team}` : 'Connected'] : null, paused: s.hasTokens && !s.enabled ? 'Not answering' : undefined });
     const appToken = h('input', { class: 'input mono', type: 'password', placeholder: s.hasTokens ? 'Saved; paste to change' : 'xapp-… (App-Level Token, connections:write)', autocomplete: 'off' });
     const botToken = h('input', { class: 'input mono', type: 'password', placeholder: s.hasTokens ? 'Saved; paste to change' : 'xoxb-… (Bot User OAuth Token)', autocomplete: 'off' });
     const connect = button({
@@ -262,7 +276,7 @@ export async function slackCard(): Promise<HTMLElement> {
     );
   };
   draw();
-  return card(h('h3', {}, 'Slack'), h('p', { class: 'muted' }, 'Ask your assistant or an agent from Slack. The app connects with Socket Mode, so Slack needs no address for this computer; each Slack thread becomes a chat here.'), body);
+  return shown.el;
 }
 
 interface DiscordSettings {
@@ -276,7 +290,7 @@ interface DiscordSettings {
 }
 
 /** Talk to your assistant or an agent from Discord, through a bot of your own. */
-export async function discordCard(): Promise<HTMLElement> {
+export async function discordRow(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<DiscordSettings>('chat_discord');
   const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
@@ -293,7 +307,13 @@ export async function discordCard(): Promise<HTMLElement> {
       // Already shown.
     }
   };
+  const shown = connectionRow(
+    'discord',
+    { icon: 'discord', name: 'Discord', purpose: 'Ask your assistant from Discord.' },
+    h('div', {}, h('p', { class: 'muted' }, 'Ask your assistant or an agent from Discord. The bot connects out to Discord, so this computer needs no public address; each Discord channel or direct message becomes a chat here.'), body)
+  );
   const draw = () => {
+    shown.show({ connected: s.hasToken ? [s.botName ? `Connected as ${s.botName}` : 'Connected'] : null, paused: s.hasToken && !s.enabled ? 'Not answering' : undefined });
     const token = h('input', { class: 'input mono', type: 'password', placeholder: s.hasToken ? 'Saved; paste to change' : 'Bot token (Developer Portal → Bot → Reset Token)', autocomplete: 'off' });
     const connect = button({
       variant: 'secondary',
@@ -352,9 +372,5 @@ export async function discordCard(): Promise<HTMLElement> {
     );
   };
   draw();
-  return card(
-    h('h3', {}, 'Discord'),
-    h('p', { class: 'muted' }, 'Ask your assistant or an agent from Discord. The bot connects out to Discord, so this computer needs no public address; each Discord channel or direct message becomes a chat here.'),
-    body
-  );
+  return shown.el;
 }

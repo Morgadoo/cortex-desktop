@@ -5260,5 +5260,18 @@
  "Voice settings saved.": "تم حفظ إعدادات الصوت.",
  "Which model makes the images you ask for in a chat.": "النموذج الذي ينشئ الصور التي تطلبها في محادثة.",
  "Which model makes the images, and which one the clips, that you ask for in a chat.": "النموذج الذي ينشئ الصور، والذي ينشئ المقاطع، التي تطلبها في محادثة.",
- "disclaimer reminder warning check answers wrong": "تنبيه تذكير تحذير تحقق إجابات خاطئة أخطاء"
+ "disclaimer reminder warning check answers wrong": "تنبيه تذكير تحذير تحقق إجابات خاطئة أخطاء",
+ "{0} calendar": "{0, plural, zero {لا تقويمات} one {تقويم واحد} two {تقويمان} few {# تقويمات} many {# تقويمًا} other {# تقويم}}",
+ "{0} contact list": "{0, plural, zero {لا قوائم جهات اتصال} one {قائمة جهات اتصال واحدة} two {قائمتا جهات اتصال} few {# قوائم جهات اتصال} many {# قائمة جهات اتصال} other {# قائمة جهات اتصال}}",
+ "Ask your assistant from Discord.": "اسأل مساعدك من Discord.",
+ "Ask your assistant from Slack, at work.": "اسأل مساعدك من Slack في العمل.",
+ "Ask your assistant from Telegram, on your phone.": "اسأل مساعدك من Telegram على هاتفك.",
+ "Connected": "متصل",
+ "Connected as {0}": "متصل باسم {0}",
+ "Connected as @{0}": "متصل باسم @{0}",
+ "Connected to {0}": "متصل بـ {0}",
+ "Not answering": "لا يجيب",
+ "Your schedule and the people you know. The assistant only reads them.": "جدولك والأشخاص الذين تعرفهم. المساعد يقرؤهم فقط.",
+ "{0} calendars": "{0, plural, zero {لا تقويمات} one {تقويم واحد} two {تقويمان} few {# تقويمات} many {# تقويمًا} other {# تقويم}}",
+ "{0} contact lists": "{0, plural, zero {لا قوائم جهات اتصال} one {قائمة جهات اتصال واحدة} two {قائمتا جهات اتصال} few {# قوائم جهات اتصال} many {# قائمة جهات اتصال} other {# قائمة جهات اتصال}}"
 }
