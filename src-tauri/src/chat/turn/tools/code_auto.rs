@@ -84,7 +84,28 @@ pub(in crate::chat::turn) fn decision(
     let scratch = scratch(dir, chat);
     let roots = [root];
     let at = |path: &Path| locate(&roots, scratch.as_deref(), sandboxed, path);
-    code_auto::classify(tool, input, at, || on_main(&roots[0]))
+    code_auto::classify(tool, input, at, || on_main(&roots[0]), curl_is_direct)
+}
+
+/// Whether `curl` on this computer goes to the address it is given: no proxy in its environment
+/// and no file of settings of its own.
+pub(in crate::chat::turn) fn curl_is_direct() -> bool {
+    const CHANGED_BY: [&str; 7] = [
+        "http_proxy",
+        "https_proxy",
+        "HTTPS_PROXY",
+        "all_proxy",
+        "ALL_PROXY",
+        "CURL_HOME",
+        "XDG_CONFIG_HOME",
+    ];
+    let set = |name: &&str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let settings = |home: PathBuf| {
+        [".curlrc", ".config/curlrc", ".config/.curlrc"]
+            .iter()
+            .any(|file| home.join(file).symlink_metadata().is_ok())
+    };
+    !CHANGED_BY.iter().any(set) && dirs::home_dir().is_some_and(|home| !settings(home))
 }
 
 /// The conversation's private scratch folder, when it is where the app keeps it.

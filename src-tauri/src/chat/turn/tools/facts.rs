@@ -141,7 +141,8 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     let isolated = place == Place::Isolated && connector != Some("filesystem");
     let locate = |path: &Path| code_auto::locate(&roots, scratch.as_deref(), isolated, path);
     let on_main = || roots.first().is_none_or(|root| code_auto::on_main(root));
-    match reader::effect(&tool, call.input, isolated, locate, on_main) {
+    let direct = code_auto::curl_is_direct;
+    match reader::effect(&tool, call.input, isolated, locate, on_main, direct) {
         Some(Effect::Delete { restorable }) => Effect::Delete {
             restorable: restorable && call.restore_point,
         },

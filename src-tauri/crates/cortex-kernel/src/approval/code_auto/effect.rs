@@ -12,13 +12,14 @@ pub fn effect(
     isolated: bool,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
+    direct: impl Fn() -> bool,
 ) -> Option<Effect> {
     let command = match (tool.connector_id.as_deref()?, tool.tool_name.as_str()) {
         ("filesystem", _) => false,
         ("bash", "run") | ("terminal", "start") => true,
         _ => return None,
     };
-    let (action, fallback) = inspect(tool, input, locate, on_main)?;
+    let (action, fallback) = inspect(tool, input, locate, on_main, direct)?;
     if let Ask(why) = action.decide(fallback) {
         return Some(boundary(why));
     }
@@ -100,7 +101,7 @@ mod tests {
                 Location::Inside
             }
         };
-        effect(&tool, &input, false, locate, || true)
+        effect(&tool, &input, false, locate, || true, || true)
     }
 
     #[test]

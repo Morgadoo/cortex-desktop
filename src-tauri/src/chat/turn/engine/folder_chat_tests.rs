@@ -156,8 +156,17 @@ async fn ordinary_commands_take_one_card() {
         assert_eq!(cards.len(), 1, "{command}: {cards:?}");
     }
     // The chat has read what commands printed, so a program that sends still asks about that.
-    let (text, _) = turn(&host, &repo, ("bash__run", "curl -s http://127.0.0.1:9/")).await;
+    let away = "curl -s https://example.invalid/";
+    let (text, _) = turn(&host, &repo, ("bash__run", away)).await;
     assert!(text.contains("not approved"), "{text}");
+    // A server on this computer can be sent anything the person's own work needs to try it.
+    if tools::code_auto::curl_is_direct() {
+        for asks in ["", "-X POST -d 'name=x' "] {
+            let command = format!("curl -s {asks}http://127.0.0.1:9/");
+            let (text, _) = turn(&host, &repo, ("bash__run", &command)).await;
+            assert!(!text.contains("not approved"), "{command}: {text}");
+        }
+    }
     assert_eq!(host.reasons.lock().unwrap().len(), 1);
 }
 
