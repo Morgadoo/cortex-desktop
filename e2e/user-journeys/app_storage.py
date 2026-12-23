@@ -176,6 +176,46 @@ def reopen():
         shows(1, PANEL)
         return line
 
+    @j.step("the close button of the app's window keeps the last click")
+    def _():
+        main = d.current_window_handle
+        before = windows()
+
+        def open_window():
+            js("document.querySelector('.side-panel [title=\"Open in a window of its own\"]').click()")
+            until(lambda: len(d.window_handles) > 1, "the app's window")
+            d.switch_to.window([h for h in d.window_handles if h != main][-1])
+
+        def click_and_close(times):
+            in_frame("iframe", f"for (let i = 0; i < {times}; i++) document.getElementById('add').click()")
+            press_close_of_new(before)
+            d.switch_to.window(main)
+
+        open_window()
+        shows(1, "iframe")
+        click_and_close(2)
+        # Asked for again at once: the window stays and works, past the time a closed one would.
+        open_window()
+        shows(3, "iframe")
+        # The app cannot close the window it is in, which would leave it blank.
+        in_frame("iframe", "window.close(); parent.close(); top.close()")
+        time.sleep(3)
+        assert len(d.window_handles) == 2, "the window asked for again went away"
+        click_and_close(2)
+        # A copy opened at once starts with what that window was still writing.
+        js("document.querySelector('.side-panel [title=\"Close\"]').click()")
+        open_panel()
+        shows(5, PANEL)
+        until(lambda: len(d.window_handles) == 1, "the window closed", 10)
+
+        # A page that does not answer is closed all the same.
+        open_window()
+        shows(5, "iframe")
+        js("window.cortexClosing = undefined")
+        click_and_close(0)
+        until(lambda: len(d.window_handles) == 1, "the silent window closed", 10)
+
+
 {"save": save, "reopen": reopen}[sys.argv[2]]()
 d.quit()
 sys.exit(1 if j.failed() else 0)
