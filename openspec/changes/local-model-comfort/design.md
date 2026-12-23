@@ -49,7 +49,7 @@ A model that is not loaded is loaded first, because loading is a small part of w
 
 ### D6: Giving way
 
-Every other use of the built-in model goes through `local_models::connect`, which first drops the read ahead. The server keeps the part it has read, so a message that starts the same loses nothing. A server finishes the batch it is on before it notices: on a processor that batch goes from 2,048 to 512 tokens. A load is never dropped, since the message needs it too.
+Every other use of the built-in model goes through `local_models::connect`, which first drops the read ahead. The server keeps the part it has read, so a message that starts the same loses nothing. A server finishes the batch it is on before it notices: on a processor that batch goes from 2,048 to 512 tokens. With the model of the context above, a message behind a dropped read then waited a median of 2.2 s instead of 13.7 s (ten each), and reading everything took no longer (55.8 s against 57.1 s, five each). A load is never dropped, since the message needs it too.
 
 ### D7: No trace
 
