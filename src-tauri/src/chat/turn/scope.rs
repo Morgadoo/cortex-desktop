@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use crate::chat::agents::Agent;
-use crate::chat::store::Conversation;
+use crate::chat::store::{Conversation, Workplace};
 use crate::chat::tasks::{Frequency, Task};
 use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::session_scope::{Network, RootOrigin, Runtime, ScopedRoot, SessionScope};
@@ -27,8 +27,21 @@ pub(in crate::chat::turn) fn scope_for(
     runtime: Runtime,
     hidden: Vec<PathBuf>,
 ) -> SessionScope {
+    let place = Workplace::from(conversation);
+    scope_of(&place, agent, task, code_folders, runtime, hidden)
+}
+
+/// [`scope_for`] a chat known by where it works.
+fn scope_of(
+    chat: &Workplace,
+    agent: Option<&Agent>,
+    task: Option<&Task>,
+    code_folders: &[AllowedFolder],
+    runtime: Runtime,
+    hidden: Vec<PathBuf>,
+) -> SessionScope {
     let mut roots = Vec::new();
-    if let Some(dir) = conversation.workdir.as_deref() {
+    if let Some(dir) = chat.workdir.as_deref() {
         use crate::chat::code::Admission;
         let own = |folder, origin| ScopedRoot {
             folder,
@@ -48,7 +61,7 @@ pub(in crate::chat::turn) fn scope_for(
             }
         }
     }
-    roots.extend(conversation.folders.iter().map(|dir| ScopedRoot {
+    roots.extend(chat.folders.iter().map(|dir| ScopedRoot {
         folder: AllowedFolder::stored(dir.as_ref()),
         write: false,
         shell: false,
@@ -96,6 +109,8 @@ pub(in crate::chat::turn) fn shell_folder(scope: &SessionScope) -> Option<&std::
         .map(|root| root.folder.path.as_path())
 }
 
+pub(in crate::chat::turn) mod current;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +127,8 @@ mod tests {
             model: None,
             enabled: true,
             allow_changes: false,
+            act_outside: None,
+            act_outside_asked: None,
             created_at: chrono::Utc::now(),
             last_run: None,
             last_conversation: None,

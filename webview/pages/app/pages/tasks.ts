@@ -11,14 +11,16 @@ import { button, modalHeader } from '../ui/ui';
 import { choice, showAdvanced } from '../core/prefs';
 import { plural } from '../core/plural';
 import { listen } from '../../../shared/tauri';
-import { call, invoke, reported } from '../core/call';
+import { call, reported } from '../core/call';
 import { avatarPrefix } from '../ui/avatar-text';
 import { avatar } from '../ui/agent-avatar';
 import { workPlace } from '../core/welcome';
 import { routineSuggestions } from './routine-suggestions';
 import { readiness, setUp, LABELS } from './agent-wizard';
 import { problemText } from './activity-model';
-import { dateTime, formatWhen } from '../core/locale';
+import { formatWhen } from '../core/locale';
+import { actOutsideRow } from '../settings/act-outside';
+import { openComments } from './task-comments';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -143,6 +145,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${avatarPrefix(a.avatar)}${a.name}`))
     );
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
+    const actOutside = actOutsideRow(base?.actOutside, 'routine');
     const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
     const webhook = h('input', { class: 'input', type: 'url', value: base?.webhook ?? '', placeholder: 'Optional: https://hooks.slack.com/… or any address that takes a JSON POST' });
     // Keep an existing destination visible even when advanced options have since been hidden.
@@ -191,6 +194,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
             model: existing?.model ?? null,
             enabled: existing?.enabled ?? true,
             allowChanges: allowChanges.checked,
+            // Saving here is the person's answer; pausing the routine is not.
+            actOutside: actOutside.read(),
             webhook: webhook.value.trim() || undefined,
             policy: policy.read(),
             createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -222,6 +227,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       showWebhook ? h('label', { class: 'field-label', title: WEBHOOK_HELP }, 'Tell a webhook when it finishes') : null,
       showWebhook ? webhook : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
+      actOutside.el,
+      existing?.needsChoice ? h('p', { class: 'hint', role: 'status' }, 'This routine used to do that by itself. Turn it on or leave it off, then save.') : null,
       showAdvanced.get() ? policy.el : null,
       error,
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, existing ? 'Save' : 'Create'))
@@ -399,7 +406,7 @@ export class TasksPage {
         on: {
           click: (e: MouseEvent) => {
             e.stopPropagation();
-            this.openComments(t);
+            openComments(t, (tasks) => this.set(tasks));
           },
         },
       },
@@ -464,6 +471,18 @@ export class TasksPage {
       );
       void refresh();
     }
+    // Until its person says, a run of it waits at the step that sends (change `automatic-scope-unattended`).
+    const choose = t.needsChoice
+      ? button({
+          variant: 'primary',
+          size: 'sm',
+          label: 'Choose',
+          onClick: (e) => {
+            e.stopPropagation();
+            void editTask(t, (tasks) => this.set(tasks));
+          },
+        })
+      : null;
     return h(
       'div',
       { class: 'task-row', on: { click: () => void editTask(t, (tasks) => this.set(tasks)) } },
@@ -473,11 +492,13 @@ export class TasksPage {
         { class: 'task-text' },
         h('strong', {}, t.title),
         fix,
+        choose ? h('div', { class: 'hint', role: 'status' }, 'It used to send messages or act on websites by itself. Choose whether it still may.') : null,
         t.folderRefused ? h('div', { class: 'hint', role: 'status' }, icon('folder', 16), h('span', {}, t.folderRefused)) : null,
         h('span', { class: 'muted' }, `${t.schedule}${t.replyIn ? ` · continues “${state.conversations.find((c) => c.id === t.replyIn)?.title ?? 'a chat'}”` : ''}`),
         t.nextRun && t.enabled ? h('span', { class: 'muted task-next' }, h('span', {}, 'Next run:'), ' ', h('span', {}, nextRunLabel(t.nextRun))) : null
       ),
       missed,
+      choose,
       needsYou,
       comments,
       last,
@@ -485,65 +506,6 @@ export class TasksPage {
       remove,
       toggle
     );
-  }
-
-  private openComments(t: Task) {
-    void modal((close) => {
-      const list = h('div', { class: 'hook-list' });
-      const render = (task: Task) =>
-        clear(
-          list,
-          task.comments?.length
-            ? task.comments.map((c, i) =>
-                h(
-                  'div',
-                  { class: 'hook-row' },
-                  h('div', { class: 'grow' }, h('div', {}, c.text), h('small', { class: 'muted' }, dateTime(c.at))),
-                  h(
-                    'button',
-                    {
-                      class: 'icon-btn small',
-                      title: 'Remove',
-                      on: {
-                        click: async () => {
-                          const tasks = await invoke<Task[]>('chat_task_comment', { id: t.id, text: null, remove: i });
-                          this.set(tasks);
-                          render(tasks.find((x) => x.id === t.id) ?? task);
-                        },
-                      },
-                    },
-                    icon('trash', 14)
-                  )
-                )
-              )
-            : h('p', { class: 'muted' }, 'No comments yet.')
-        );
-      render(t);
-      const input = h('textarea', { class: 'input textarea short', rows: 2, placeholder: 'e.g. “Skip sports news” or “From now on, also check the EU Parliament site.”' });
-      const add = button({
-        variant: 'primary',
-        label: 'Add comment',
-        onClick: async () => {
-          try {
-            const tasks = await call<Task[]>('chat_task_comment', { id: t.id, text: input.value, remove: null });
-            this.set(tasks);
-            input.value = '';
-            render(tasks.find((x) => x.id === t.id) ?? t);
-          } catch {
-            // Already shown.
-          }
-        },
-      });
-      return h(
-        'div',
-        { class: 'dialog-small' },
-        modalHeader(`Comments on “${t.title}”`, close, { flush: true }),
-        h('p', { class: 'muted' }, 'Every run gets these as notes to follow, newest last, so you can steer the routine without rewriting it.'),
-        list,
-        input,
-        h('div', { class: 'dialog-actions' }, add)
-      );
-    });
   }
 
   update() {}

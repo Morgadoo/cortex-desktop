@@ -9,6 +9,7 @@ import { state } from '../../core/state';
 import { showAdvanced } from '../../core/prefs';
 import { button, card, switchInput } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
+import { actOutsideRow } from '../../settings/act-outside';
 
 interface TelegramSettings {
   enabled: boolean;
@@ -17,6 +18,7 @@ interface TelegramSettings {
   pairedNames: string[];
   pairingCode: string | null;
   allowChanges: boolean;
+  actOutside: boolean;
   /** Send approval cards to the paired accounts (R6.21). */
   approvals: boolean;
   /** Let irreversible calls be approved from the phone too. */
@@ -25,7 +27,7 @@ interface TelegramSettings {
   hasToken: boolean;
 }
 
-type TelegramPatch = Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; approvals: boolean; approveIrreversible: boolean; openPairing: boolean; unpair: number }>;
+type TelegramPatch = Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; actOutside: boolean; approvals: boolean; approveIrreversible: boolean; openPairing: boolean; unpair: number }>;
 
 /**
  * Advanced: approve or refuse an agent's request from the phone (R6.21). Off by default; irreversible
@@ -43,7 +45,7 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
         h(
           'small',
           { class: 'muted' },
-          'When a step in the app waits for your approval (an agent at work, a paused routine), your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent. Chats you start from Telegram follow Allow changes instead.'
+          'When a step in the app waits for your approval (an agent at work, a paused routine), your bot sends you a message with Approve and Refuse. It names the agent, the task and the tool, never what the tool would receive; for confidential chats and with Private on, only the agent. Chats you start from Telegram follow their own two switches instead.'
         )
       ),
       switchInput(s.approvals, (v) => update({ approvals: v }))
@@ -58,7 +60,11 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
           'div',
           {},
           h('strong', {}, 'Allow irreversible actions from the messenger'),
-          h('small', { class: 'muted' }, 'Off: deleting, sending, paying, submitting and running commands on your computer are approved in the app only.'),
+          h(
+            'small',
+            { class: 'muted' },
+            'Off: deleting, sending, paying, submitting and running commands on your computer are approved in the app only. On: a chat you start from Telegram also asks you there, and shows all that the step would send or do.'
+          ),
           s.approveIrreversible ? h('small', { class: 'warn-text', role: 'alert' }, 'Anyone holding your unlocked phone could approve an action that cannot be undone.') : null
         ),
         switchInput(s.approveIrreversible, (v) => update({ approveIrreversible: v }))
@@ -78,6 +84,7 @@ export async function telegramCard(): Promise<HTMLElement> {
         enabled: patch.enabled ?? s.enabled,
         agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
         allowChanges: patch.allowChanges ?? s.allowChanges,
+        actOutside: patch.actOutside ?? s.actOutside,
         approvals: patch.approvals ?? s.approvals,
         approveIrreversible: patch.approveIrreversible ?? s.approveIrreversible,
         openPairing: patch.openPairing ?? false,
@@ -135,11 +142,12 @@ export async function telegramCard(): Promise<HTMLElement> {
                 h(
                   'small',
                   { class: 'muted' },
-                  'Off: in chats you start from Telegram it reads and searches, and anything that would change something (send, write, delete) is refused, since nobody is at the app to approve it there. Steps waiting in the app can still ask you through the bot (Ask for approval through the messenger, in advanced options).'
+                  'Off: in chats you start from Telegram it reads and searches, and it does not write, delete or run anything, since nobody is at the app to approve it there. Steps waiting in the app can still ask you through the bot (Ask for approval through the messenger, in advanced options).'
                 )
               ),
               switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
             ),
+            actOutsideRow(s.actOutside, 'messenger', (actOutside) => void update({ actOutside })).el,
             h('label', { class: 'field-label' }, 'Paired accounts'),
             s.paired.length
               ? h(
@@ -172,6 +180,7 @@ interface SlackSettings {
   paired: string[];
   pairingCode: string | null;
   allowChanges: boolean;
+  actOutside: boolean;
   team?: string | null;
   hasTokens: boolean;
 }
@@ -180,12 +189,13 @@ interface SlackSettings {
 export async function slackCard(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<SlackSettings>('chat_slack');
-  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
+  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; actOutside: boolean; openPairing: boolean; unpair: string }>) => {
     try {
       s = await call<SlackSettings>('chat_save_slack', {
         enabled: patch.enabled ?? s.enabled,
         agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
         allowChanges: patch.allowChanges ?? s.allowChanges,
+        actOutside: patch.actOutside ?? s.actOutside,
         openPairing: patch.openPairing ?? false,
         unpair: patch.unpair ?? null,
       });
@@ -243,9 +253,10 @@ export async function slackCard(): Promise<HTMLElement> {
             h(
               'div',
               { class: 'setting-row' },
-              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches; anything that would change something is refused.')),
+              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches, and does not write, delete or run anything.')),
               switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
             ),
+            actOutsideRow(s.actOutside, 'messenger', (actOutside) => void update({ actOutside })).el,
             h('label', { class: 'field-label' }, 'Paired members'),
             s.paired.length
               ? h(
@@ -271,6 +282,7 @@ interface DiscordSettings {
   paired: string[];
   pairingCode: string | null;
   allowChanges: boolean;
+  actOutside: boolean;
   botName?: string | null;
   hasToken: boolean;
 }
@@ -279,12 +291,13 @@ interface DiscordSettings {
 export async function discordCard(): Promise<HTMLElement> {
   const body = h('div', {});
   let s = await invoke<DiscordSettings>('chat_discord');
-  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; openPairing: boolean; unpair: string }>) => {
+  const update = async (patch: Partial<{ enabled: boolean; agentId: string | null; allowChanges: boolean; actOutside: boolean; openPairing: boolean; unpair: string }>) => {
     try {
       s = await call<DiscordSettings>('chat_save_discord', {
         enabled: patch.enabled ?? s.enabled,
         agentId: patch.agentId !== undefined ? patch.agentId : s.agentId,
         allowChanges: patch.allowChanges ?? s.allowChanges,
+        actOutside: patch.actOutside ?? s.actOutside,
         openPairing: patch.openPairing ?? false,
         unpair: patch.unpair ?? null,
       });
@@ -333,9 +346,10 @@ export async function discordCard(): Promise<HTMLElement> {
             h(
               'div',
               { class: 'setting-row' },
-              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches; anything that would change something is refused.')),
+              h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Off: it reads and searches, and does not write, delete or run anything.')),
               switchInput(s.allowChanges, (v) => void update({ allowChanges: v }))
             ),
+            actOutsideRow(s.actOutside, 'messenger', (actOutside) => void update({ actOutside })).el,
             h('label', { class: 'field-label' }, 'Paired users'),
             s.paired.length
               ? h(

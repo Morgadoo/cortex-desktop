@@ -39,6 +39,7 @@ pub async fn chat_save_telegram(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     approvals: bool,
     approve_irreversible: bool,
     open_pairing: bool,
@@ -49,6 +50,7 @@ pub async fn chat_save_telegram(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     s.approvals = approvals;
     s.approve_irreversible = approve_irreversible;
     if open_pairing {
@@ -104,6 +106,7 @@ pub async fn chat_save_discord(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     open_pairing: bool,
     unpair: Option<String>,
 ) -> Result<crate::chat::discord::Settings, String> {
@@ -112,6 +115,7 @@ pub async fn chat_save_discord(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     if open_pairing {
         let mut b = [0u8; 4];
         rand::fill(&mut b);
@@ -161,6 +165,7 @@ pub async fn chat_save_slack(
     enabled: bool,
     agent_id: Option<String>,
     allow_changes: bool,
+    act_outside: bool,
     open_pairing: bool,
     unpair: Option<String>,
 ) -> Result<crate::chat::slack::Settings, String> {
@@ -169,6 +174,7 @@ pub async fn chat_save_slack(
     s.enabled = enabled;
     s.agent_id = agent_id.filter(|a| !a.is_empty());
     s.allow_changes = allow_changes;
+    s.act_outside = act_outside;
     if open_pairing {
         let mut b = [0u8; 4];
         rand::fill(&mut b);
@@ -202,6 +208,31 @@ pub async fn chat_encryption_status(
     tokio::task::spawn_blocking(move || crate::chat::at_rest::status(&dir))
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Why the data is locked, when something in the folder needs the key and it is not in hand.
+#[tauri::command]
+pub(crate) async fn chat_data_lock(
+    app: AppHandle,
+) -> Result<Option<crate::chat::at_rest::DataLock>, String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::at_rest::data_lock(&dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// "Try again" while everything is locked: with the key back, Cortex starts again, because what
+/// it reads only at start was not there to read. Otherwise returns why it is still locked.
+#[tauri::command]
+pub(crate) async fn chat_unlock_data(
+    app: AppHandle,
+) -> Result<Option<crate::chat::at_rest::DataLock>, String> {
+    let dir = config_dir(&app)?;
+    if crate::chat::at_rest::key_is_back(&dir).await? {
+        crate::app_windows::close_all(&app).await;
+        app.restart();
+    }
+    chat_data_lock(app).await
 }
 
 /// Turns encryption at rest on or off; returns how many files were converted.
@@ -421,11 +452,15 @@ pub(crate) fn chat_audit_view(
 #[tauri::command]
 pub(crate) fn chat_grants(
     app: AppHandle,
+    state: tauri::State<'_, ChatState>,
     revoke: Option<String>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let dir = config_dir(&app)?;
     if let Some(id) = revoke {
-        crate::chat::grants::revoke(&dir, &id).map_err(String::from)?;
+        state
+            .part::<crate::chat::terminal::Terminals>()
+            .revoke_grant(&dir, &id)
+            .map_err(String::from)?;
     }
     let titles: std::collections::HashMap<String, String> =
         crate::chat::store::list_conversations(&dir)

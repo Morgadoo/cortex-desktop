@@ -12,6 +12,8 @@ pub use config::{
     load_mcp_servers, save_mcp_servers, validate_server_id, CustomHeader, HttpAuth,
     McpServerConfig, McpTransport,
 };
+#[cfg(any(not(windows), test))]
+pub(super) use credentials::is_credential;
 #[cfg(test)]
 use credentials::secret_keys;
 pub use credentials::{destination_fingerprint, secret_keys_for_id};

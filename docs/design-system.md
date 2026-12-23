@@ -39,6 +39,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
 - The text of an `error-card` has the card's whole width. Put what to do about it in `.error-actions`, one row under the text at one button height, the main action first. A report's copy button goes under Details.
 - A menu opens at once with what the window knows. Ask for the rest behind it, redraw only what changed, and say that you are looking only when there is nothing to show yet.
+- What cannot be opened is never shown as empty. While everything saved is locked, [data-locked.ts](../webview/pages/app/shell/data-locked.ts) takes the place of the interface; where only one list is locked, `lockedArtifacts` takes the place of its `emptyState`. Say that nothing was deleted, why it does not open and what to do, with “Try again”, and offer nothing that would start over.
 - A row or a card shows one button, its next step, and “…” with the rest. The control says the state: “Set up” needs no badge saying that setup is missing, and a switch that is on needs none saying that it works.
 - A menu opens on the side where it fits and never over what opened it. A menu of a larger control passes it as `beside` to `popover`.
 - A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.

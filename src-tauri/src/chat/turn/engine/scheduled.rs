@@ -184,6 +184,9 @@ pub(in crate::chat) async fn run_task(
         return;
     }
     let id = task.id.clone();
+    if crate::settings::get_config_dir(&app).is_ok_and(|dir| task.needs_choice(&dir)) {
+        runs.hold(&id, task.policy.wait());
+    }
     run_registered(&app, task, trigger, &runs).await;
     // Already ended when the run got that far; this covers the early returns.
     runs.end(&id);
@@ -268,20 +271,28 @@ fn note_start(
     )
 }
 
-/// Counts the new items that start a feed's run as the web content they are: they are in its first
-/// message, titles and links, as `feeds_read` would have returned them.
-pub(super) fn note_feed(
+/// Counts what starts `task`'s run and others may have written as read from outside: it is in the
+/// run's first message. The new items of a feed, titles and links, are the web content that
+/// `feeds_read` would have returned. What a program sends through the local API can come from
+/// anyone too.
+pub(super) fn note_outside(
     registry: &ToolRegistry,
     task: &tasks::Task,
     trigger: cortex_artifacts::RunTrigger,
     chat: &str,
 ) {
+    use cortex_artifacts::RunTrigger;
     use tasks::feeds::{CONNECTOR, FEEDS_READ};
-    if trigger == cortex_artifacts::RunTrigger::Feed {
-        let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
-        let items = tasks::new_items(task).map(Value::from);
-        registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+    match trigger {
+        RunTrigger::Feed => {
+            let scope = cortex_tools::exposure::Scope::of(None, Some(chat));
+            let items = tasks::new_items(task).map(Value::from);
+            registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
+        }
+        RunTrigger::Api if task.has_input() => {}
+        _ => return,
     }
+    registry.record_outside(chat, None);
 }
 
 /// [`run_task`] once the run is registered in [`ScheduledRuns`].
@@ -334,7 +345,7 @@ async fn run_registered(
         return;
     };
     runs.attach(&task.id, &id);
-    note_feed(&app.state::<ToolRegistry>(), &task, trigger, &id);
+    note_outside(&app.state::<ToolRegistry>(), &task, trigger, &id);
     let started = Utc::now();
     let run_id = uuid::Uuid::new_v4().to_string();
     let request = run_request(&task, agent.as_ref(), id.clone(), text, model);
@@ -364,12 +375,12 @@ async fn run_registered(
     let answered = messages
         .last()
         .is_some_and(|m| matches!(m, Message::Assistant(_)));
+    // What it did not do because nobody could approve it: said in its result, not by the model.
+    let left_out = runs.left_out(&task.id);
     let timed_out = runs.timed_out(&task.id);
     // Failed, with why, when it did not answer or a step it needed never ran (U2-09).
-    let problem = tasks::problem_of(messages, answered, timed_out).or(match finish {
-        Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
-        _ => None,
-    });
+    let problem = tasks::problem_of(messages, answered, timed_out).or(unverified(finish));
+    let problem = tasks::with_left_out(problem, &left_out);
     // The sites its machine skipped because nobody could approve them (change
     // `agent-computer-ux`): listed in the report, and asked about once, below.
     let skipped = app
@@ -392,6 +403,7 @@ async fn run_registered(
             problem: problem.as_ref(),
             confidential: chat.confidential,
             skipped_sites: &skipped,
+            left_out: &left_out,
         }),
         (Some(_), None, _) => {
             crate::chat::automation::activity_days::forget_pending(&config_dir, &run_id);
@@ -435,6 +447,14 @@ async fn run_registered(
     notify(&app, &task.title, &with_skipped(ended, &skipped, &ui_text));
 }
 
+/// Why a turn that answered still did not do its work: a step it needed never ran (U2-09).
+fn unverified(finish: Finish) -> Option<tasks::RunProblem> {
+    match finish {
+        Finish::Unverified(reason) => Some(tasks::RunProblem::Unverified { reason }),
+        _ => None,
+    }
+}
+
 fn end_message(
     timed_out: bool,
     problem: Option<&tasks::RunProblem>,
@@ -442,6 +462,13 @@ fn end_message(
 ) -> String {
     if timed_out {
         ui_text("Your routine stopped: nobody approved its step in time.")
+    } else if let Some(tasks::RunProblem::LeftOut { step, failed }) = problem {
+        let ended = if *failed {
+            ui_text("Your routine could not finish.")
+        } else {
+            ui_text("Your routine finished.")
+        };
+        format!("{ended} {}", step.text(ui_text))
     } else if problem.is_none() {
         ui_text("Your routine finished.")
     } else if matches!(problem, Some(tasks::RunProblem::Unverified { .. })) {

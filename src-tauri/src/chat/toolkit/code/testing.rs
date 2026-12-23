@@ -30,6 +30,38 @@ pub(super) fn out(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&o.stdout).trim().to_string()
 }
 
+/// The files of `folder` that are opened while `work` runs, without its Git folder.
+#[cfg(target_os = "linux")]
+pub(super) fn opened(folder: &Path, work: impl FnOnce()) -> Vec<String> {
+    use rustix::fs::inotify::{add_watch, init, CreateFlags, ReadFlags, Reader, WatchFlags};
+    let watch = init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC).unwrap();
+    let mut folders = vec![folder.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        add_watch(&watch, &folder, WatchFlags::OPEN).unwrap();
+        for entry in std::fs::read_dir(&folder).unwrap().map(Result::unwrap) {
+            if entry.file_type().unwrap().is_dir() && entry.file_name() != ".git" {
+                folders.push(entry.path());
+            }
+        }
+    }
+    work();
+    let mut space = [std::mem::MaybeUninit::uninit(); 4096];
+    let mut events = Reader::new(&watch, &mut space);
+    let mut names = Vec::new();
+    while let Ok(event) = events.next() {
+        // Listing the folders above opened each of them.
+        if let Some(name) = event.file_name() {
+            let name = name.to_string_lossy();
+            if !event.events().contains(ReadFlags::ISDIR) && name != ".git" {
+                names.push(name.into_owned());
+            }
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 pub(super) struct World {
     pub base: tempfile::TempDir,
     pub repo: PathBuf,

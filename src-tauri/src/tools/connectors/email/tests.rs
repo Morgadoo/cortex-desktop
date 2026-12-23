@@ -27,6 +27,11 @@ impl ConfigFile for StoredConfig {
     }
 }
 
+/// The connector as a new account has it, for a test of what it offers.
+pub(crate) fn without_account() -> EmailConnector {
+    connector(None, None)
+}
+
 #[test]
 fn mail_read_only_access_excludes_sending() {
     let tools = connector(None, None).tools();

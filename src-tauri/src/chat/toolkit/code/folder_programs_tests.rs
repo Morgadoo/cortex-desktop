@@ -126,17 +126,24 @@ fn storing_a_folder_leaves_its_submodules_alone() {
     edited.unwrap().set_modified(then).unwrap();
 
     let last = out(&part, &["rev-parse", "HEAD"]);
-    sh(&part, &["update-ref", "HEAD", "HEAD^"]);
-    let at = out(&part, &["rev-parse", "HEAD"]);
-    assert_ne!(at, last);
-    let tree = checkpoints::capture(&top).unwrap();
-    let stored = out(&top, &["ls-tree", &tree, "part"]);
-    assert_eq!(stored, format!("160000 commit {at}\tpart"));
+    // Isolated or not.
+    let whole = format!("[cortex]\n\tunconfined = {}\n", top.display());
+    let person = root.join("gitconfig");
+    cortex_machines::task_shell::PERSON.set(Some(person.clone()));
+    for settings in ["", &whole] {
+        std::fs::write(&person, settings).unwrap();
+        sh(&part, &["update-ref", "HEAD", "HEAD^"]);
+        let at = out(&part, &["rev-parse", "HEAD"]);
+        assert_ne!(at, last);
+        let tree = checkpoints::capture(&top).unwrap();
+        let stored = out(&top, &["ls-tree", &tree, "part"]);
+        assert_eq!(stored, format!("160000 commit {at}\tpart"));
 
-    sh(&part, &["update-ref", "HEAD", &last]);
-    std::fs::write(top.join("a.txt"), "changed\n").unwrap();
-    commit_at(top.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
-    assert!(!ran.exists());
+        sh(&part, &["update-ref", "HEAD", &last]);
+        std::fs::write(top.join("a.txt"), format!("{settings}changed\n")).unwrap();
+        commit_at(top.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+        assert!(!ran.exists());
+    }
     // Git by itself does.
     sh(&top, &["add", "-A"]);
     assert!(ran.exists());

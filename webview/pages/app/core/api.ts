@@ -28,6 +28,7 @@ import type {
   Memories,
   Memory,
   ModelView,
+  DataLock,
   DataNotice,
   NotebookVersion,
   NotebookView,
@@ -113,8 +114,6 @@ export interface ApprovalRequest {
   input: unknown;
   /** `level` is the Decisor's when `kind` is `decisor`. */
   reason: { kind: string; sources: string[]; destination?: string; detail?: string; level?: RiskLevel } | null;
-  /** The command runs on this computer, not isolated, and `reason` does not say so (`Why::computer`). */
-  computer?: boolean;
   /** What the untrusted-content gate would ask about the call, when a card of the chat's approval mode asks first. */
   untrusted?: { kind: string; sources: string[] } | null;
   /**
@@ -124,6 +123,12 @@ export interface ApprovalRequest {
   irreversible?: boolean;
   /** The call asks every time, so the card offers no "Always allow" (`Why::once_only`). */
   once_only?: boolean;
+  /** The other reasons the call asks, which the kernel lists (`Why::reasons`). */
+  also?: string[];
+  /** The question is whether the chat may work without isolation, and any yes covers it (`Why::chat`). */
+  chat?: boolean;
+  /** The websites that "Always allow" would let the chat use (`Why::sites`). */
+  sites?: string[];
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */
@@ -162,6 +167,12 @@ export const api = {
   dismissDataFolderNotice: () => call<void>('dismiss_data_folder_notice'),
   /** Opens the folder the notice names; the page passes no path. */
   openOldDataFolder: () => call<void>('open_old_data_folder'),
+  /** Why the data is locked, or null when it is open. */
+  dataLock: () => call<DataLock | null>('chat_data_lock'),
+  /** Asks the keychain again; with the key back Cortex starts again, else why it is still locked. */
+  unlockData: () => call<DataLock | null>('chat_unlock_data'),
+  /** The same without starting again, for when only the artifacts are locked. */
+  retryStorage: () => call<void>('chat_retry_storage'),
   providers: () => call<Provider[]>('chat_list_providers'),
   saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
@@ -208,7 +219,7 @@ export const api = {
     } catch (e) {
       if (e !== 'storage-locked') throw e;
       // The keychain gave no key earlier: try it once more, which may ask the person to unlock it.
-      await call<void>('chat_retry_storage');
+      await api.retryStorage();
       await send(true);
     }
   },
@@ -295,7 +306,7 @@ export const api = {
   deleteAgent: (id: string, keepTasks = false) => call<Agent[]>('chat_delete_agent', { id, keepTasks }),
 
   tasks: () => call<Task[]>('chat_list_tasks'),
-  saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
+  saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 

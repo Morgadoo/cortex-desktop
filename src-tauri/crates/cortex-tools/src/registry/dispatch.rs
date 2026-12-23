@@ -1,6 +1,7 @@
 //! Calling a tool: admission, approval, exposure to the outside, retries and the result.
 
 use super::*;
+use crate::exposure::outside::{page_key, Outside};
 
 /// Connectors whose results anyone can write and that reach the model as they are: mail, web
 /// pages, feeds and MCP servers. Their results lose the hidden characters that can smuggle whole
@@ -147,6 +148,11 @@ impl ToolRegistry {
             exposure_scope,
             result.as_ref().ok(),
         );
+        if crate::exposure::from_outside(connector_id, tool_name) {
+            let page = result.as_ref().ok().filter(|_| connector_id == "browser");
+            let place = page_key(page).or_else(|| context.place.map(str::to_string));
+            self.count_outside(exposure_scope, place.as_deref());
+        }
         let has_remote = connector.as_credentialed().is_some() || connector.as_session().is_some();
         match &result {
             _ if !has_remote => {}
@@ -379,6 +385,53 @@ impl ToolRegistry {
         }
     }
 
+    /// Counts a result that others may have written for the chat the call works for.
+    fn count_outside(&self, scope: Scope, place: Option<&str>) {
+        if let Scope::Conversation(id) = scope {
+            self.record_outside(id, place);
+        }
+    }
+
+    /// Counts content from outside that `conversation` read, for the chat it works for. `place` is
+    /// the key of the website or machine it came from, where it is known. The registry does this
+    /// for its own tools; the engine calls it for one of its own.
+    pub fn record_outside(&self, conversation: &str, place: Option<&str>) {
+        let chat = cortex_store::store::owner_chat(conversation);
+        self.change_exposure(chat, |exposure| exposure.outside.read(place));
+    }
+
+    /// What `chat` and its workers read from outside, and what the person allowed knowing it.
+    pub fn outside(&self, chat: &str) -> Outside {
+        self.exposure_of(Scope::Conversation(chat)).outside
+    }
+
+    /// The person said yes to `key` in `chat` (a website's, a machine's, or
+    /// [`COMPUTER`](crate::exposure::outside::COMPUTER)) knowing of the first `seen` readings.
+    pub fn allow_after_outside(&self, chat: &str, key: &str, seen: u32) {
+        if seen == 0 {
+            return;
+        }
+        self.change_exposure(chat, |exposure| {
+            exposure.outside.allow(key, seen);
+            true
+        });
+    }
+
+    /// Counts what the engine's own browser showed the model in `conversation` as the web content
+    /// it is, as a call of the browser connector would. `place`: the website the call was for, where
+    /// the page does not say which one it is on.
+    pub fn record_page(
+        &self,
+        tool_name: &str,
+        conversation: &str,
+        page: Option<&Value>,
+        place: Option<&str>,
+    ) {
+        let scope = Scope::of(None, Some(conversation));
+        self.record_exposure("browser", tool_name, scope, page);
+        self.count_outside(scope, page_key(page).as_deref().or(place));
+    }
+
     /// Runs a tool that lives outside the registry (an OpenAPI server's operation, one of the
     /// user's own tools, computer use) behind the same gate as a connector's: a policy the user
     /// saved for it, and the untrusted-content gate, which treats a connector it does not know
@@ -423,12 +476,13 @@ impl ToolRegistry {
         let shown = Value::String(match &result {
             Ok(text) | Err(text) => text.clone(),
         });
-        self.record_exposure(
-            connector_id,
-            &tool.name,
-            Scope::of(context.run, context.conversation),
-            Some(&shown),
-        );
+        let scope = Scope::of(context.run, context.conversation);
+        self.record_exposure(connector_id, &tool.name, scope, Some(&shown));
+        // A tool the assistant wrote that was given no way out prints as a command does.
+        let own = connector_id == "script" && tool.read_only == Some(true);
+        if !own && crate::exposure::from_outside(connector_id, &tool.name) {
+            self.count_outside(scope, context.place);
+        }
         Ok(result)
     }
 
@@ -470,40 +524,39 @@ impl ToolRegistry {
                 .expect("state lock poisoned")
                 .exposed_conversations
                 .get(id)
-                .copied()
+                .cloned()
                 .unwrap_or_default(),
             other => self.exposure().exposure(other),
         }
     }
 
-    /// Persists only when a conversation's exposure grows, which happens a few times at most.
     pub(super) fn expose_conversation(&self, id: &str, exposed: Exposure) {
-        if exposed.is_empty() {
-            return;
+        if !exposed.is_empty() {
+            self.change_exposure(id, |exposure| exposure.merge(exposed));
         }
+    }
+
+    /// Persists only when `change` says that there is something to keep, which happens a few times
+    /// at most.
+    fn change_exposure(&self, id: &str, change: impl FnOnce(&mut Exposure) -> bool) {
         let changed = {
             let mut state = self.state.write().expect("state lock poisoned");
             let conversations = &mut state.exposed_conversations;
-            let changed = match conversations.get_mut(id) {
-                Some(exposure) => exposure.merge(exposed),
-                None => {
-                    let seq = conversations.values().map(|e| e.seq).max().unwrap_or(0) + 1;
-                    if conversations.len() >= crate::exposure::MAX_TRACKED_CONVERSATIONS {
-                        let oldest = conversations
-                            .iter()
-                            .min_by_key(|(_, exposure)| exposure.seq)
-                            .map(|(id, _)| id.clone());
-                        if let Some(oldest) = oldest {
-                            conversations.remove(&oldest);
-                        }
-                    }
-                    let mut first = exposed;
-                    first.seq = seq;
-                    conversations.insert(id.to_string(), first);
-                    true
+            let seq = conversations.values().map(|e| e.seq).max().unwrap_or(0) + 1;
+            if !conversations.contains_key(id)
+                && conversations.len() >= crate::exposure::MAX_TRACKED_CONVERSATIONS
+            {
+                let oldest = conversations
+                    .iter()
+                    .min_by_key(|(_, exposure)| exposure.seq)
+                    .map(|(id, _)| id.clone());
+                if let Some(oldest) = oldest {
+                    conversations.remove(&oldest);
                 }
-            };
-            changed.then(|| state.clone())
+            }
+            let first = || Exposure::new(seq);
+            let exposure = conversations.entry(id.to_string()).or_insert_with(first);
+            change(exposure).then(|| state.clone())
         };
         if let Some(state) = changed {
             self.persist(&state);

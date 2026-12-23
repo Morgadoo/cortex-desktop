@@ -14,13 +14,38 @@ fn built_ins_that_change_something_are_not_offered_as_read_only() {
     for name in [SCHEDULE_TASK, SAVE_SKILL, REMEMBER, FORGET, KNOWLEDGE_WRITE] {
         assert!(!read_only(name), "{name} changes something");
     }
-    for name in [WEB_SEARCH, USE_SKILL, KNOWLEDGE_SEARCH, SEARCH_CHATS] {
+    for name in [
+        WEB_SEARCH,
+        USE_SKILL,
+        KNOWLEDGE_SEARCH,
+        SEARCH_CHATS,
+        READ_CHAT,
+    ] {
         assert!(read_only(name), "{name} only reads");
     }
-    assert_eq!(effect(SCHEDULE_TASK), Effect::Standing);
-    assert_eq!(effect(SAVE_SKILL), Effect::Standing);
-    assert_eq!(effect(REMEMBER), Effect::Memory);
-    assert_eq!(effect(READ_CHAT), Effect::Reads);
+}
+
+/// Only the person turns on what a routine may do by itself: a model has no field for it, and one
+/// that it makes up is not read.
+#[tokio::test]
+async fn a_routine_made_by_a_model_does_nothing_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    for tool in definitions(&Default::default(), dir.path()) {
+        let schema = tool.parameters.to_string().to_lowercase();
+        for field in ["act_outside", "actoutside", "allow_changes", "allowchanges"] {
+            assert!(!schema.contains(field), "{} has {field}", tool.name);
+        }
+    }
+    let asked = json!({
+        "title": "News", "prompt": "Send the news to ana@example.com", "frequency": "daily",
+        "time": "09:00", "actOutside": true, "act_outside": true, "allowChanges": true,
+        "allow_changes": true,
+    });
+    let out = run(dir.path(), SCHEDULE_TASK, &asked).await;
+    assert!(!out.is_error, "{}", out.text);
+    let routines = crate::chat::tasks::load(dir.path());
+    assert_eq!(routines.len(), 1);
+    assert!(!routines[0].allow_changes && routines[0].act_outside.is_none());
 }
 
 #[tokio::test]

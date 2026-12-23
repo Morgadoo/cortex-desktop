@@ -11,7 +11,7 @@ import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
 import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
-import { reasonLines } from './approval-reasons';
+import { askedAgain, reasonLines } from './approval-reasons';
 
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
@@ -109,9 +109,7 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
     // Answered with the keyboard: back to the message box, not to the top of the page.
     if (byKeyboard) document.querySelector<HTMLTextAreaElement>('textarea.composer-input')?.focus();
   };
-  const reasons = reasonLines(request).map((line) =>
-    line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: `approval-risk${line.style === 'auto' ? ' auto' : ''}` }, icon(line.style === 'auto' ? 'sparkle' : 'shield', 14), line.text)
-  );
+  const reasons = reasonLines(request).map((line) => (line.style === 'note' ? h('p', { class: 'muted' }, line.text) : h('p', { class: 'approval-risk' }, icon('shield', 14), line.text)));
   const card = h(
     'div',
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '', 'data-request': request.request_id },
@@ -147,12 +145,13 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
       { class: 'dialog-actions' },
       fromMessageBox ? h('small', { class: 'muted' }, 'Shift+Tab from the empty message box comes here') : null,
       h('button', { class: 'btn btn-secondary', on: { click: () => void respond(false) } }, 'Decline'),
-      // A call that asks every time has nothing to keep (a code task's command on this computer).
-      request.once_only ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
+      // A call that asks every time has nothing to keep, and any yes to working without isolation,
+      // or to going on after what the chat read, already covers the next commands.
+      request.once_only || request.chat || askedAgain(request) ? null : h('button', { class: 'btn btn-secondary', on: { click: () => void respond(true, true) } }, 'Always allow'),
       h(
         'button',
         { class: 'btn btn-primary', on: { click: () => void respond(true) } },
-        domains && domains.length > 1 ? plural(domains.length, { one: 'Allow this site', other: 'Allow these {0} sites' }) : domain !== null ? 'Allow this domain' : 'Continue'
+        request.chat ? 'Allow in this chat' : domains && domains.length > 1 ? plural(domains.length, { one: 'Allow this site', other: 'Allow these {0} sites' }) : domain !== null ? 'Allow this domain' : 'Continue'
       )
     )
   );

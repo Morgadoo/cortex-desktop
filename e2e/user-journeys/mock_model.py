@@ -26,8 +26,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   `localStorage` (with `[mock:other]`, a second app under another title), then a one-line reply;
   `[mock:change-save]` saves a new version of the last one;
 - `[mock:diagram]` in the last user message: a reply with a two-step Mermaid diagram;
-- `[mock:library]` in the last user message: a `search_library` call asking for that message,
-  then, once the tool's result comes back, a one-line reply;
+- `[mock:library]` in the last user message: a `search_library` call asking for that message, or for
+  WORDS with `[mock:library WORDS]`, then, once the tool's result comes back, a one-line reply;
 - `[mock:widget]` in the last user message: a `show` call with a bar chart (an answer widget),
   then, once the tool's result comes back, a one-line reply;
 - `[mock:change-game]` in the last user message: the game of the last call changed, as its next
@@ -69,6 +69,14 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
   `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
+- `[mock:each COMMAND ;; COMMAND]` in the last user message: one call for each command, in order,
+  then the same reply;
+- `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
+  one-line reply;
+- `[mock:website URL]` in the last user message: a `browser_act` call with one click at URL, then a
+  one-line reply;
+- `[mock:letter]` in the last user message: a call that sends the email of LETTER, then a one-line
+  reply; `[mock:letter after WORDS]` looks for WORDS in the library first;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -172,6 +180,9 @@ COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
 WIDGET = {"kind": "chart", "params": {"type": "bar", "title": "Sales", "labels": ["Jan", "Feb", "Mar"], "series": [{"name": "2026", "values": [10, 14, 9]}]}}
 WIDGET_REPLY = "February sold the most."
 LIBRARY_REPLY = "I looked in the library."
+WEBSITE_REPLY = "I tried that on the website."
+LETTER = {"to": "ana@example.org", "subject": "Garden hours", "body": "The garden opens at nine."}
+LETTER_REPLY = "That is all for the letter."
 ANIMATION = {
     "engine": "html",
     "name": "Title",
@@ -197,6 +208,31 @@ CODE_REPLY = "The sales are in a file and a picture."
 ANIMATION_REPLY = "The animation was not made."
 FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
 FILES_REPLY = "The garden notes are ready."
+# Twenty steps of a small piece of work in a code task: read, write, try it, delete what was made on
+# the way and commit. A name of None is the offered tool that runs a command.
+WORK = [
+    ("filesystem__fs_read", {"path": "notes.txt"}),
+    (None, {"command": "ls"}),
+    ("filesystem__fs_write", {"path": "sum.sh", "content": "echo $(( $1 + $2 ))\n"}),
+    ("filesystem__fs_read", {"path": "sum.sh"}),
+    ("filesystem__fs_write", {"path": "check.sh", "content": 'test "$(sh sum.sh 2 2)" = 4 && echo passed\n'}),
+    (None, {"command": "sh check.sh"}),
+    (None, {"command": "mkdir -p build"}),
+    ("filesystem__fs_write", {"path": "build/out.txt", "content": "built\n"}),
+    (None, {"command": "cat build/out.txt"}),
+    ("run_code", {"language": "bash", "code": "sh sum.sh 3 4"}),
+    ("filesystem__fs_write", {"path": "notes.txt", "content": "one\ntwo\nthree\nfour\n"}),
+    (None, {"command": "grep -c four notes.txt"}),
+    (None, {"command": "cp notes.txt copy.txt"}),
+    ("terminal_start", {"command": "echo ready > ready.txt"}),
+    (None, {"command": "rm -rf build"}),
+    (None, {"command": "rm copy.txt"}),
+    (None, {"command": "sh check.sh | tail -1"}),
+    ("filesystem__fs_write", {"path": "sum.md", "content": "How to add two numbers.\n"}),
+    ("filesystem__fs_read", {"path": "sum.md"}),
+    (None, {"command": "git add sum.sh check.sh sum.md && git commit -qm 'Add a sum script'"}),
+]
+WORK_REPLY = "The sum script is ready and its check passes."
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
@@ -412,6 +448,32 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    # Before `[mock:run`, which is looked for in the whole chat.
+    library = re.search(r"\[mock:library(?: (.*?))?\]", last_user(body))
+    if library and body.get("stream"):
+        words = library[1] or last_user(body).replace("[mock:library]", "").strip()
+        return ("text", LIBRARY_REPLY) if tool_answered(body) else ("tool", ("search_library", {"query": words}))
+    letter = re.search(r"\[mock:letter(?: after (.*?))?\]", last_user(body))
+    if letter and body.get("stream"):
+        steps = [("search_library", {"query": letter[1]})] if letter[1] else []
+        steps.append(("mcp-post__send_email", LETTER))
+        step = answers(body)
+        return ("tool", steps[step]) if step < len(steps) else ("text", LETTER_REPLY)
+    website = re.search(r"\[mock:website (\S+?)\]", last_user(body))
+    if website and body.get("stream"):
+        call = ("browser_act", {"url": website[1], "steps": [{"click": "text=Save"}]})
+        return ("text", WEBSITE_REPLY) if tool_answered(body) else ("tool", call)
+    if "[mock:work]" in last_user(body) and body.get("stream"):
+        step = answers(body)
+        if step >= len(WORK):
+            return "text", WORK_REPLY
+        name, args = WORK[step]
+        return "tool", (name or shell_tool(body), args)
+    each = re.search(r"\[mock:each (.*?)\]", last_user(body), re.S)
+    if each and body.get("stream"):
+        commands = [c.strip() for c in each[1].split(";;")]
+        step = answers(body)
+        return ("tool", (shell_tool(body), {"command": commands[step]})) if step < len(commands) else ("text", RUN_REPLY)
     if script := scripted(body, raw):
         name = shell_tool(body)
         here = script.removeprefix(ON_COMPUTER)
@@ -470,10 +532,6 @@ def decide(body, raw):
         return ("text", SAVER_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": title, "content": SAVER}))
     if "[mock:animation]" in last_user(body) and body.get("stream"):
         return ("text", ANIMATION_REPLY) if tool_answered(body) else ("tool", ("make_animation", ANIMATION))
-    if "[mock:library]" in last_user(body) and body.get("stream"):
-        if tool_answered(body):
-            return "text", LIBRARY_REPLY
-        return "tool", ("search_library", {"query": last_user(body).replace("[mock:library]", "").strip()})
     if "[mock:widget]" in last_user(body):
         return ("text", WIDGET_REPLY) if tool_answered(body) else ("tool", ("show", WIDGET))
     return "text", REPLY
