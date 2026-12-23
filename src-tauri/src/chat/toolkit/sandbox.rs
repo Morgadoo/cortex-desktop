@@ -377,6 +377,38 @@ pub(in crate::chat) fn reset_agent_env(config_dir: &Path, id: &str) -> Result<()
     }
 }
 
+/// A run's program, a file of its own in the workspace: the programs that a model starts in one
+/// step run at once. The file goes when the run ends, a stopped one too.
+struct Cell {
+    files: Workspace,
+    name: String,
+    ext: &'static str,
+}
+
+impl Cell {
+    fn write(
+        files: Workspace,
+        run_id: &str,
+        ext: &'static str,
+        code: &str,
+    ) -> Result<Self, ChatError> {
+        let name = format!(".cell-{run_id}.{ext}");
+        files.save(&name, code.as_bytes())?;
+        Ok(Self { files, name, ext })
+    }
+}
+
+impl Drop for Cell {
+    fn drop(&mut self) {
+        // The last two are where earlier versions kept the program and the workbench's
+        // environment.
+        let earlier = format!(".cell.{}", self.ext);
+        for name in [self.name.as_str(), earlier.as_str(), ".cell.env"] {
+            let _ = self.files.remove(name);
+        }
+    }
+}
+
 pub async fn run(bench: &Bench, config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
     run_in(bench, config_dir, conversation_id, args, None, false).await
 }
@@ -423,13 +455,15 @@ pub(in crate::chat) async fn run_in(
         Ok(files) => files,
         Err(e) => return err(format!("Could not create the workspace: {e}")),
     };
-    let cell = format!(".cell.{}", lang.ext);
-    if let Err(e) = files.save(&cell, code.as_bytes()) {
-        return err(format!("Could not write the program: {e}"));
-    }
+    let run_id = uuid::Uuid::new_v4().simple().to_string();
+    let run_name = format!("cortex-run-{run_id}");
+    // Gone when this ends, however it ends.
+    let cell = match Cell::write(files, &run_id, lang.ext, code) {
+        Ok(cell) => cell,
+        Err(e) => return err(format!("Could not write the program: {e}")),
+    };
     let before = snapshot(&dir);
 
-    let run_name = format!("cortex-run-{}", uuid::Uuid::new_v4().simple());
     // Gone when this ends, however it ends.
     let env_file = match bench.map(|_| crate::chat::workbench::env_file(config_dir)) {
         Some(Err(e)) => return err(format!("Could not prepare the run: {e}")),
@@ -446,7 +480,7 @@ pub(in crate::chat) async fn run_in(
         bench.zip(env_file.as_deref()),
         &RunFiles {
             dir: &dir,
-            script: &dir.join(&cell),
+            script: &dir.join(&cell.name),
             name: &run_name,
         },
         timeout,
@@ -496,9 +530,7 @@ pub(in crate::chat) async fn run_in(
             Err(_) => (None, String::new(), String::new(), true),
         };
     end_run(keeper, timed_out).await;
-    let _ = files.remove(&cell);
-    // Earlier versions kept the workbench's environment here.
-    let _ = files.remove(".cell.env");
+    drop(cell);
 
     let files = changed_files(&before, &snapshot(&dir));
 
@@ -607,10 +639,7 @@ mod tests {
         assert_eq!(report["files"][0]["name"], "out.csv");
         assert_eq!(report["files"][0]["new"], true);
         // The program file itself is not left behind.
-        assert!(!workspace(dir.path(), "conv")
-            .unwrap()
-            .join(".cell.py")
-            .exists());
+        assert_eq!(programs_left(dir.path()), 0);
 
         let served = serve_range(dir.path(), "conv/out.csv", None);
         assert_eq!(served.status(), 200);
@@ -631,6 +660,69 @@ mod tests {
         assert!(failed.is_error);
         let slow = run(&Bench::default(), dir.path(), "conv", &json!({ "language": "python", "code": "import time\ntime.sleep(5)", "timeout_seconds": 1 })).await;
         assert!(slow.is_error && slow.text.contains("\"timed_out\": true"));
+        assert_eq!(programs_left(dir.path()), 0);
+    }
+
+    /// How many program files the chat's workspace holds.
+    fn programs_left(config_dir: &Path) -> usize {
+        std::fs::read_dir(workspace(config_dir, "conv").unwrap())
+            .unwrap()
+            .filter(|entry| {
+                let name = entry.as_ref().unwrap().file_name();
+                name.to_string_lossy().starts_with(".cell")
+            })
+            .count()
+    }
+
+    /// A model may start independent programs in one step, and those run at once.
+    #[tokio::test]
+    async fn two_programs_of_one_step_each_report_their_own_output() {
+        let bench = Bench::default();
+        for (language, code) in [
+            ("python", "import time\ntime.sleep(0.2)\nprint('SAYS')"),
+            ("javascript", "setTimeout(() => console.log('SAYS'), 200)"),
+            ("bash", "sleep 0.2\necho SAYS"),
+        ] {
+            if !languages().contains(&language) {
+                continue;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let program =
+                |says: &str| json!({ "language": language, "code": code.replace("SAYS", says) });
+            let (first, second) = (program("first"), program("second"));
+            let (a, b) = tokio::join!(
+                run(&bench, dir.path(), "conv", &first),
+                run(&bench, dir.path(), "conv", &second)
+            );
+            for (out, says) in [(a, "first\n"), (b, "second\n")] {
+                assert!(!out.is_error, "{language}: {}", out.text);
+                let report: Value = serde_json::from_str(&out.text).unwrap();
+                assert_eq!(report["stdout"], says, "{language}");
+            }
+            assert_eq!(programs_left(dir.path()), 0, "{language}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stopped_run_leaves_no_program() {
+        if !languages().contains(&"bash") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let bench = Bench::default();
+        let args = json!({ "language": "bash", "code": "touch started\nsleep 20" });
+        let started = workspace(dir.path(), "conv").unwrap().join("started");
+        // Stop drops the run where it is.
+        tokio::select! {
+            out = run(&bench, dir.path(), "conv", &args) => panic!("it ended: {}", out.text),
+            () = async {
+                while !started.exists() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                assert_eq!(programs_left(dir.path()), 1);
+            } => {}
+        }
+        assert_eq!(programs_left(dir.path()), 0);
     }
 
     #[test]

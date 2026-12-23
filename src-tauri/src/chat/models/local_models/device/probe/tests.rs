@@ -255,17 +255,12 @@ impl crate::chat::local_models::gpu::Probe for UnknownCard {
 /// The fake llama-server, copied out and made executable.
 #[cfg(unix)]
 fn fake_llama(dir: &Path) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join("llama-server");
-    std::fs::copy(
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/fake-llama-server.py"
-        ),
-        &path,
-    )
-    .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let text = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/fake-llama-server.py"
+    ));
+    cortex_machines::testing::program(&path, text);
     path
 }
 

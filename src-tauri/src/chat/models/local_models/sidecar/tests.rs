@@ -270,15 +270,10 @@ async fn after_a_crash_it_comes_back_with_a_new_port_and_key() {
 async fn a_server_that_keeps_crashing_is_given_up_with_its_output() {
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("llama-server");
-    std::fs::write(
+    cortex_machines::testing::program(
         &binary,
         "#!/bin/sh\necho 'cannot load the model' >&2\nexit 1\n",
-    )
-    .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    );
     let model = model_dir(dir.path(), "a");
     let sidecar = quick();
     let err = sidecar

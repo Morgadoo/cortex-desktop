@@ -331,5 +331,8 @@ pub fn read_beneath(root: &Path, path: &str, max: u64) -> Option<Vec<u8>> {
     beneath::read(root, &relative, max.min(MAX_READ_BYTES)).ok()
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../../src/support/stays_here_tests.rs"]
+mod stays_here_tests;
 #[cfg(test)]
 mod tests;

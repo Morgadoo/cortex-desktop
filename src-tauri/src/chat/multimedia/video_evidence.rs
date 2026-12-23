@@ -359,17 +359,18 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn captions_use_only_the_selected_track_without_media() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let program = dir.path().join("fake-downloader");
-        std::fs::write(&program, r#"#!/bin/sh
+        cortex_machines::testing::program(
+            &program,
+            r#"#!/bin/sh
 case "$*" in
   *'--ignore-config'*'--no-playlist'*'--skip-download --write-auto-subs --sub-langs en --sub-format vtt -o source.%(ext)s -- https://example.org/video')
     printf 'WEBVTT\n\n00:03.200 --> 00:04.000\nhello\n' > source.en.vtt ;;
   *) exit 1 ;;
 esac
-"#).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+"#,
+        );
         let source = Source {
             config: dir.path(),
             dir: dir.path(),
