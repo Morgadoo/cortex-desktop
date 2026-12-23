@@ -9,6 +9,7 @@ import { api } from '../core/api';
 import type { Provider } from '../core/api';
 import type { ActivityLine } from '../core/generated/ipc';
 import { loggedRecipient } from '../core/remote-services';
+import { gapSentence } from '../core/record';
 import { dateTime } from '../core/locale';
 import { plural } from '../core/plural';
 import { clear, h } from '../ui/h';
@@ -49,6 +50,7 @@ const SERVICES: Record<string, string> = {
 };
 
 function title(line: ActivityLine): string | HTMLElement {
+  if (line.kind === 'gap') return 'Some activity was not recorded';
   if (line.kind === 'routine') return `Routine “${line.routine ?? ''}” ran`;
   if (line.kind === 'service') return SERVICES[line.about ?? ''] ?? 'A service was used';
   if (line.kind === 'request') return REQUESTS[line.about ?? ''] ?? 'The app made a request on its own. What it was for was not recorded';
@@ -81,6 +83,7 @@ function searched(search: ActivityLine['searches'][number], temporary: boolean):
 
 /** Every sentence of a line, after its title. */
 export function lineFacts(line: ActivityLine, providers: Provider[]): string[] {
+  if (line.kind === 'gap') return [gapSentence(line.since, line.until ?? line.at, line.missed)];
   const facts = recipients(line, providers);
   if (line.files.length) facts.push(`Files sent: ${line.files.join(', ')}`);
   if (line.filesUnrecorded) facts.push('Whether files went with it was not recorded.');
@@ -92,7 +95,7 @@ export function lineFacts(line: ActivityLine, providers: Provider[]): string[] {
 }
 
 function lineRow(line: ActivityLine, providers: Provider[]): HTMLElement {
-  const glyph = line.kind === 'routine' ? 'workflow' : line.to.length || line.searches.length || line.kind === 'service' ? 'globe' : 'monitor';
+  const glyph = line.kind === 'gap' ? 'shield' : line.kind === 'routine' ? 'workflow' : line.to.length || line.searches.length || line.kind === 'service' ? 'globe' : 'monitor';
   return h(
     'div',
     { class: 'activity-row activity-line' },
@@ -108,7 +111,7 @@ function lineRow(line: ActivityLine, providers: Provider[]): HTMLElement {
 }
 
 /** The list of lines, newest first, with the way to older ones. */
-export function activityLines(): { list: HTMLElement; more: HTMLButtonElement } {
+export function activityLines(): { list: HTMLElement; more: HTMLButtonElement; reload: () => void } {
   const list = h('div', { class: 'activity-list' });
   let shownLines = 0;
   const load = async () => {
@@ -125,5 +128,10 @@ export function activityLines(): { list: HTMLElement; more: HTMLButtonElement } 
   const more = button({ variant: 'secondary', label: 'Show more', onClick: () => void load() });
   more.hidden = true;
   void load();
-  return { list, more };
+  const reload = () => {
+    clear(list);
+    shownLines = 0;
+    void load();
+  };
+  return { list, more, reload };
 }
