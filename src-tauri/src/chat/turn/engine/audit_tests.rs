@@ -15,6 +15,7 @@ use super::classification_tests::{
 };
 use super::turn_tests::{calls, request, run, says};
 use super::*;
+use crate::chat::artifact_gate::{Gate, Reader};
 use crate::chat::audit::{Entry, Kind};
 use crate::chat::host::testing::TestHost;
 
@@ -296,4 +297,27 @@ async fn always_allow_under_an_agent_policy_is_kept_listed_and_revoked() {
         .find(|e| e.kind == Kind::Route)
         .unwrap();
     assert_eq!(route.agent.as_deref(), Some("Careful"));
+}
+
+#[tokio::test]
+async fn a_commands_error_reaches_the_model_and_the_log_without_the_pages_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Gate::new(Reader::Here);
+    let args = json!({});
+    let refused = crate::chat::error::ChatError::Invalid("[said:git]\nfatal: locked".into());
+    let outcome = guarded_call(
+        dir.path(),
+        "chat-1",
+        None,
+        None,
+        None,
+        "code__merge",
+        &args,
+        &gate,
+        // As the window's text, which is what a command hands on.
+        async { tools::Outcome::err(String::from(refused)) },
+    )
+    .await;
+    assert_eq!(outcome.text, "fatal: locked");
+    assert_eq!(logged(dir.path())[0].detail, "fatal: locked");
 }

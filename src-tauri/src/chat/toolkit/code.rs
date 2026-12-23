@@ -54,14 +54,24 @@ fn repository_top(
     git_output(lookup)
 }
 
-/// What Git said when it failed and, where a file needs a filter that only the repository names,
-/// how the person can have it here.
+/// A program's own words, marked as such: the window shows them under Details, below its own
+/// sentence for the action (`ui/failure.ts` reads the mark). `advice` is the app's part, above it.
+pub(in crate::chat) fn said(program: &str, words: &[u8], advice: Option<&str>) -> String {
+    let words = String::from_utf8_lossy(words);
+    let marked = format!("[said:{program}]\n{}", words.trim());
+    match advice {
+        Some(advice) => format!("{advice}\n{marked}"),
+        None => marked,
+    }
+}
+
+/// What Git said when it failed, with advice where a file needs a filter that only the repository
+/// names.
 pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String) -> String {
-    let said = String::from_utf8_lossy(stderr).trim().to_string();
-    let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
-        return said;
-    };
-    format!("{said}\n{}", filter_note(name, ui_text))
+    let words = String::from_utf8_lossy(stderr);
+    let advice =
+        cortex_machines::task_shell::missing_filter(&words).map(|name| filter_note(name, ui_text));
+    said("git", stderr, advice.as_deref())
 }
 
 fn filter_note(name: &str, ui_text: &dyn Fn(&str) -> String) -> String {

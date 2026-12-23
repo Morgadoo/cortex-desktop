@@ -91,12 +91,8 @@ pub(super) fn send(
             names.push("…");
         }
         let note = ui_text("Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.");
-        let said = String::from_utf8_lossy(&said.stderr);
-        return refuse(format!(
-            "{}\n{}",
-            note.replace("{0}", &names.join(", ")),
-            said.trim()
-        ));
+        let note = note.replace("{0}", &names.join(", "));
+        return refuse(super::said("git", &said.stderr, Some(&note)));
     }
     Ok(())
 }
@@ -168,9 +164,7 @@ fn read(dir: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, ChatError>
     let out = with_input(worktree_git(dir, args).env("LC_ALL", "C"), input)
         .map_err(ChatError::internal)?;
     if !out.status.success() {
-        return Err(ChatError::Invalid(
-            String::from_utf8_lossy(&out.stderr).trim().into(),
-        ));
+        return Err(ChatError::Invalid(super::said("git", &out.stderr, None)));
     }
     Ok(out.stdout)
 }
