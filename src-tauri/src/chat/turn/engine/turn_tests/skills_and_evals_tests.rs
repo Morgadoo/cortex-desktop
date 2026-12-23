@@ -378,7 +378,7 @@ fn gateway_host() -> Arc<TestHost> {
     for id in ["claude-haiku-5-5", "claude-sonnet-5-5"] {
         host.model(
             &format!("openai/{id}"),
-            MockCompletionModel::from_stream_turns(vec![says(id)]).erase(),
+            MockCompletionModel::from_stream_turns(vec![says(id), says(id)]).erase(),
         );
     }
     let mut file = providers::ProvidersFile::default();
@@ -418,6 +418,36 @@ async fn a_profile_turn_runs_on_the_mapped_model() {
         saved(&host).model.as_deref(),
         Some("openai/claude-sonnet-5-5")
     );
+}
+
+/// The chat keeps what the person chose next to the model that answered for it (change
+/// `chosen-profile`), until they choose a model by name.
+#[tokio::test]
+async fn the_chat_keeps_the_choice_and_the_model_that_answered() {
+    let host = gateway_host();
+    for (choice, answered, kept) in [
+        ("profile/fast", "openai/claude-haiku-5-5", true),
+        (
+            "openai/claude-sonnet-5-5",
+            "openai/claude-sonnet-5-5",
+            false,
+        ),
+        (crate::chat::router::AUTO, "openai/claude-haiku-5-5", true),
+    ] {
+        let mut request = request("Qual é a capital de Portugal?", ApprovalMode::Ask);
+        request.model = choice.into();
+        let cancel = host.state.begin(&request.conversation_id).unwrap();
+        assert_eq!(
+            run_turn_on(host.clone(), request, cancel).await,
+            Finish::Verified,
+            "{choice}"
+        );
+        let chat = saved(&host);
+        assert_eq!(chat.model.as_deref(), Some(answered), "{choice}");
+        assert_eq!(chat.chosen_model.as_deref(), kept.then_some(choice));
+        let listed = store::list_conversations(host.dir.path());
+        assert_eq!(listed[0].chosen_model, chat.chosen_model);
+    }
 }
 
 #[tokio::test]

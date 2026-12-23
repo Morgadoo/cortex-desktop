@@ -39,6 +39,14 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - A card in the chat is red (`error-card`) only when something failed. When nothing did (Cortex was closed, the person stopped a reply, a message was held back), add `notice` for the neutral one.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 
+## What a reply shows
+
+- Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
+- A program or a command is one row, made by `runRow` in [run-output.ts](../webview/pages/app/chat/run-output.ts): what ran, how it ended, and the code or the output on a click. Its open state survives redraws.
+- State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
+- Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
+- Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
+
 ## Copy and review
 
 Write short English source strings. Follow the [shared glossary](../scripts/ui-glossary.json) used by the translation script for pt, es, fr, de and ar. Use European Portuguese and address the reader as **tu** (“Escolhe um projeto”, not “Selecione um projeto”). Keep product names and placeholders intact. Prefer “Guardar” to “OK” when saving is the actual action.

@@ -149,7 +149,7 @@ pub(in crate::chat::models) fn model_view() -> ModelView {
         vendor: "auto".into(),
         provider_label: "Auto".into(),
         id: "router".into(),
-        name: "Automatic".into(),
+        name: "Adaptive".into(),
         reasoning: false,
         tools: true,
         context_window: None,

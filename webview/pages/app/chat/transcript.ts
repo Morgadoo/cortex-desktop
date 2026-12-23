@@ -4,7 +4,7 @@ import { htmlCard, previewHtml } from '../canvas/html-preview';
 import { renderTodo, TODO_TOOLS } from './todo-cards';
 import { api, type Part } from '../core/api';
 import { renderPageView } from './coderun';
-import { h } from '../ui/h';
+import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
@@ -16,6 +16,8 @@ import { canvasStandsAlone } from '../canvas/canvas-state';
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
+import { renderCommand, RUN_COMMAND } from './run-output';
+import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
@@ -88,7 +90,8 @@ interface ResultRow {
 
 /** Turns a structured tool result into rows for a results card; null when it has no list shape. */
 export function resultRows(part: Extract<Part, { kind: 'tool' }>): { heading: string; rows: ResultRow[] } | null {
-  if (part.output === null || part.isError) return null;
+  // The tools a look-up found are names for the model, not for the person: they stay in the details.
+  if (part.output === null || part.isError || part.name === 'find_tools') return null;
   let value: unknown;
   try {
     value = JSON.parse(part.output);
@@ -248,9 +251,10 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
   run.forEach((p, i) => {
-    raw.append(h('div', { class: 'step-label' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
+    raw.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
     if (p.output !== null) raw.append(h('pre', { class: 'step-pre' }, p.output.length > 3000 ? `${p.output.slice(0, 3000)}\n…` : p.output));
   });
+  const commands = first.name === RUN_COMMAND;
   return h(
     'div',
     { class: 'step' },
@@ -262,45 +266,22 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       failed && !allFailed ? h('span', { class: 'step-badge' }, plural(failed, FAILED_COUNT)) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
-    h(
-      'div',
-      { class: 'step-content' },
-      h(
-        'div',
-        { class: 'results-card' },
-        run.flatMap((p) => runRows(p, live && p.output === null))
-      )
-    ),
-    h('div', { class: 'step-content' }, raw)
-  );
-}
-
-interface PlanStep {
-  text: string;
-  status: string;
-}
-
-export function planOf(part: Extract<Part, { kind: 'tool' }>): PlanStep[] {
-  const steps = part.arguments.steps;
-  return Array.isArray(steps) ? steps.filter((s): s is PlanStep => Boolean(s) && typeof (s as PlanStep).text === 'string') : [];
-}
-
-export function renderChecklist(steps: PlanStep[]): HTMLElement {
-  return h(
-    'div',
-    { class: 'checklist' },
-    steps.map((s) => h('div', { class: `check-item ${s.status}` }, h('span', { class: 'check-box' }, s.status === 'done' ? icon('check', 12) : s.status === 'in_progress' ? h('span', { class: 'check-dot' }) : null), h('span', {}, s.text)))
-  );
-}
-
-function renderPlanStep(part: Extract<Part, { kind: 'tool' }>): HTMLElement {
-  const steps = planOf(part);
-  const done = steps.filter((s) => s.status === 'done').length;
-  return h(
-    'div',
-    { class: 'step' },
-    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, icon('check', 16)), h('span', { class: 'step-title' }, `Plan · ${done}/${steps.length} done`)),
-    h('div', { class: 'step-content' }, renderChecklist(steps))
+    commands
+      ? h(
+          'div',
+          { class: 'step-content run-list' },
+          run.map((p) => renderCommand(p, live && p.output === null, false))
+        )
+      : h(
+          'div',
+          { class: 'step-content' },
+          h(
+            'div',
+            { class: 'results-card' },
+            run.flatMap((p) => runRows(p, live && p.output === null))
+          )
+        ),
+    commands && !showAdvanced.get() ? null : h('div', { class: 'step-content' }, raw)
   );
 }
 
@@ -418,13 +399,14 @@ function waiting(part: Extract<Part, { kind: 'tool' }>, live: boolean): boolean 
 
 function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined): HTMLElement {
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
-  if (part.name === 'update_plan') return renderPlanStep(part);
   const running = live && part.output === null;
   const failed = part.isError && !wasStopped(part);
   const failedForms = failed && !running ? FAILED_RUN_LABELS[part.name] : undefined;
   // A failed edit says so in its title, not "Edited a file" with a badge beside it.
   const label = failedForms ? { connector: '', action: plural(1, failedForms), icon: 'close' } : stepLabel(part, live);
-  const hint = argumentHint(part.arguments);
+  const command = part.name === RUN_COMMAND;
+  // The words a look-up searched for are the model's own.
+  const hint = part.name === 'find_tools' ? '' : argumentHint(part.arguments);
   const step = h('div', { class: `step${failed ? ' step-error' : ''}` });
   step.append(
     h(
@@ -432,11 +414,16 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
       { class: 'step-row' },
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(label.icon, 16)),
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
-      hint && !resultRows(part)?.heading ? h('span', { class: 'step-hint' }, hint) : null,
+      hint && !resultRows(part)?.heading ? h('span', { class: `step-hint${command ? ' when-closed' : ''}` }, hint) : null,
       failedForms ? null : problemBadge(part),
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     )
   );
+  if (command) {
+    step.append(h('div', { class: 'step-content' }, renderCommand(part, running, true)));
+    // The card says all a person needs: the call as it was made is an advanced detail.
+    if (!showAdvanced.get()) return step;
+  }
   const results = resultRows(part);
   if (results) {
     step.append(h('div', { class: 'step-content' }, renderResults(results)));
@@ -464,11 +451,11 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   const raw = h('details', { class: 'step-raw' });
   const args = JSON.stringify(part.arguments, null, 2);
   raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : failed ? 'Error details' : 'Input and result'));
-  if (args !== '{}') raw.append(h('div', { class: 'step-label' }, 'Input'), h('pre', { class: 'step-pre' }, args));
+  if (args !== '{}') raw.append(h('div', { class: 'step-label app-text' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
     const shown = withoutCode(part.output);
     const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
-    raw.append(h('div', { class: 'step-label' }, failed ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
+    raw.append(h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));
   return step;
@@ -687,8 +674,21 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     }
     const run = members.slice(j, end) as Extract<Part, { kind: 'tool' }>[];
     const runDuration = indices.slice(j, end).reduce((sum, k) => sum + (durations[k] ?? 0), 0);
-    timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
+    // Of plans sent one after the other, the last one holds.
+    if (p.name === 'update_plan') timeline.append(renderPlanStep(parts, indices[end - 1]!, live));
+    else timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
     j = end;
+  }
+  // A single step gives the group its title, so the same words do not stand twice.
+  const row = !isTail && timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
+  if (row) {
+    row.remove();
+    row.querySelector('.step-icon')?.remove();
+    const file = members.length === 1 && members[0]!.kind === 'tool' ? fileAction(members[0]!) : null;
+    if (file) clear(row.querySelector<HTMLElement>('.step-title')!, file);
+    details.classList.add('single');
+    details.append(h('summary', {}, [...row.childNodes]), timeline);
+    return details;
   }
   details.append(
     h(

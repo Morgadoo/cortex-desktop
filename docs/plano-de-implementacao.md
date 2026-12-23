@@ -89,7 +89,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | Prep. | Relatórios, OpenSpec e medições prontos | — | 3 | `[x]` 3 de 3 |
 | R0 Correções rápidas | Tirar os problemas visíveis que se resolvem num dia | — | 13 | `[x]` 13 de 13 |
 | R1 Base | Turno e streaming rápidos; permissões por sessão; envelope v1 decidido | R0 | 14 | `[~]` 12 de 14; 2 em curso |
-| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 47 | `[~]` 35 de 47; 8 em curso |
+| R2 Simples e avançado | Quatro pilares, Ligações, Biblioteca, Definições Básico/Avançado, boas-vindas, perfis, armazém de artefactos | R1 (com `R1.6`) | 47 | `[~]` 35 de 47; 9 em curso |
 | G Vidro | Medir o efeito visual e o p95 | Movimento | 2 | `[x]` 2 de 2 |
 | R3 Código | Repositório → tarefas com worktree → revisão → PR → merge → limpeza | R1.4, R2 | 40 | `[~]` 32 de 40; 6 em curso |
 | R4 Projetos | Caderno do projeto, registo de decisões, pesquisa e página do projeto | R2 | 14 | `[~]` 12 de 14; 1 em curso |
@@ -108,7 +108,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 391 pacotes e 3 linhas de preparação. Das 394 linhas, 198 feitas, 41 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 391 pacotes e 3 linhas de preparação. Das 394 linhas, 198 feitas, 42 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -286,7 +286,7 @@ Ordem obrigatória (04 §6.4): `R2.4` antes de `R2.9`; `R2.2` e `R2.3` antes de 
 | R2.40 `answers-survive` | Uma resposta a meio não se perde. Guardar o que já foi escrito, esperar pelo serviço de modelos e retomar, sem repetir passos. | Motor e Chat | ensaio dos jogos, 22/12 | R13.4b, R2.39 | M | Cortar o serviço durante uma resposta com passos feitos e voltar a ligá-lo: o texto e os passos aparecem uma só vez. Repetir com uma suspensão real. | `[~]` alterações `unfinished-replies` (#310) e `long-outage`. Falta integrar a segunda e rever os passos repetidos. |
 | R2.41 `apps-in-chat` | O que pedes abre como aplicação no chat. Só corre uma cópia, prende o rato, guarda o progresso e entrega ficheiros. | Chat, artefactos e envelope | visão do dono, 22/12 | R2.11, R2.39 | L | Pedir um jogo e uma folha de contas numa frase, usar, fechar, voltar a abrir e encontrar o progresso. Exportar um ficheiro. Repetir na versão construída. | `[~]` alterações `one-live-app` (#310) e `app-storage`. Faltam `app-downloads` e a versão construída. |
 | R2.42 `keyless-web-search` | A pesquisa sem chave diz a verdade: só mostra páginas que respondem à pergunta, ajuda a obter uma chave gratuita e, se tudo falhar, usa a Wikipédia com essa indicação. Nunca no Privado. | Pesquisa e Ligações | decisão do dono, 22/12 | R2.39 | M | Com os motores a falhar, aparece a Wikipédia identificada. Sem resposta, o chat di-lo. Com o Privado ligado não há nenhum pedido. | `[~]` guia no #310 e Wikipédia na integração seguinte. Faltam uma chave verdadeira e um limite de pedidos real. |
-| R2.43 `real-use-fixes-2` | Segunda ronda de correções: matrizes nos diagramas, limite de tempo só para a ligação e respeito pelo `Retry-After`, direção do código em árabe e começar um jogo com o teclado ou o toque. | Chat e motor | ensaio dos jogos, 22/12 | R2.39 | S | Cada correção reproduz a falha antes e passa depois. | `[ ]` |
+| R2.43 `real-use-fixes-2` | Segunda ronda de correções: matrizes nos diagramas, limite de tempo só para a ligação e respeito pelo `Retry-After`, direção do código em árabe e começar um jogo com o teclado ou o toque. | Chat e motor | ensaio dos jogos, 22/12 | R2.39 | S | Cada correção reproduz a falha antes e passa depois. | `[~]` a direção do código em árabe está feita na segunda ronda de R8.49 |
 | G1 `glass-light` | Vidro com luz (versão 2 do protótipo, sem grão nem WebGL): luz ambiente parada a ~5 % atrás da coluna; aresta de luz junto ao ponteiro no compositor, menus e diálogos; luz de hover em linhas, cartões e botões discretos; anel de luz e auréola à volta do compositor enquanto a IA trabalha, parados em "Reduzidas" e sem composição, ausentes em "Desligadas", alto contraste e transparência reduzida. Sólido sem mudanças | `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/ui/glass-light.ts`, `chat/composer/composer.ts` | estudo `glass-magic-proposal.md` (18/12), pacote G1; pedido do dono 18/12 | pacote de movimento (#172) | S | Testes de CSS, do ponteiro e de contraste AA no pior empilhamento; capturas antes/depois (vidro claro e escuro, sólido); p95 entre frames a transmitir não piora | `[x]` [Medições](../openspec/changes/archive/2026-12-20-glass-light/design.md): p95 25 e 22,5 ms antes; 19 e 19 ms depois. Dispersão entre ensaios: 19–39 ms. |
 | G3 `glass-materials` | Materiais de vidro (ideias do Glassloom, MIT, sem GPUI nem código copiado): Transparente, Normal e Fosco e "Intensidade do vidro" no cartão Material (só com Vidro Líquido); contraste AA do texto sobre qualquer fundo (o fundo que a janela pinta é medido por células e o tom sobe até 4,5:1); bisel na aresta em vez de refração (o WebKitGTK não desenha `url()` em `backdrop-filter`); cabeçalho da folha de cálculo opaco em vez de um desfoque por coluna; vidro mais suave com a janela em segundo plano (eventos de foco do Tauri); "Reduzir transparência" em Legibilidade | `webview/pages/app/theme/glass-material.ts`, `glass-backdrop.ts`, `glass.ts`, `webview/static/styles/glass.css`, `tokens.css`, `webview/pages/app/settings/appearance.ts` | pedido do dono 18/12 (Glassloom); pacote G3 | G1 | M | Testes de AA em todos os materiais, intensidades, paletas e fundos; capturas antes/depois em 3 fundos difíceis; pior contraste antes/depois; p95 entre frames com 4 chats não piora | `[x]` [Medições](../openspec/changes/archive/2026-12-20-glass-materials/design.md): p95 sem imagem, 41 e 19 ms antes, 19 e 24 ms depois. Com imagem, 23,5 e 19,5 ms antes, 19,5 e 22 ms depois. |
 
@@ -587,7 +587,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R8.46 `module-rules` | Aplicar regras aceites ao pedido e ao resultado, quando disponível a ontologia da visão §3 | `chat/turn/` | Protocolo §4 | R8.45, R8.38 | M | Bloquear escritas sem fonte e detetar regras obrigatórias em falta ou violadas, impedindo a ação; medir falsos bloqueios | `[ ]` |
 | R8.47 `module-recipe` | Ensaiar uma receita com uma Ligação configurada | `chat/automation/`, `tools/` | Protocolo §5 | R8.46 | M | Usar o mesmo fornecedor sem alargar o acesso; manter Privado e as aprovações | `[ ]` |
 | R8.48 `vault-claims` | Extrair afirmações das notas do cofre com a passagem de origem para as poder verificar e citar. | `cortex-vault`, Notas | Understand-Anything (KnowifyLab, MIT), 20/12; só a ideia, sem copiar código | R8.35 | M | Com duas notas contraditórias, abrir cada citação no trecho certo e rejeitar uma terceira afirmação sem fonte. | `[ ]` |
-| R8.49 `ui-rounds` | Rondas contínuas de melhoria e simplificação da interface: usar a aplicação real, registar o que confunde, corta texto ou está a mais, e corrigir primeiro o que mais pesa no uso diário. | `webview/pages/app/`, `docs/design-system.md` | [visão do dono, 22/12](visao-do-dono.md#uma-interface-que-melhora-a-cada-ronda-22122026) | R8.29 | M | Cada ronda tem lista priorizada e imagens de antes e depois em claro, escuro, janela estreita e árabe. Nenhuma função desaparece. Percursos e verificações de acessibilidade passam. | `[~]` primeira ronda a 22/12 |
+| R8.49 `ui-rounds` | Rondas contínuas de melhoria e simplificação da interface: usar a aplicação real, registar o que confunde, corta texto ou está a mais, e corrigir primeiro o que mais pesa no uso diário. | `webview/pages/app/`, `docs/design-system.md` | [visão do dono, 22/12](visao-do-dono.md#uma-interface-que-melhora-a-cada-ronda-22122026) | R8.29 | M | Cada ronda tem lista priorizada e imagens de antes e depois em claro, escuro, janela estreita e árabe. Nenhuma função desaparece. Percursos e verificações de acessibilidade passam. | `[~]` primeira ronda a 22/12, segunda a 23/12 |
 | R8.50 `learn-this` | «Aprende isto»: enviar uma ligação, um vídeo, um repositório ou um texto. O Cortex lê, compara com o que já tens e propõe o que muda. Só as notas entram sozinhas, e tudo guarda a origem e pode ser desfeito. | Chat, Notas e Para rever | [visão do dono §7](visao-do-dono.md#7-aprende-isto-aprender-com-o-que-o-utilizador-encontra-online-20122026) | R8.35, R8.40, R13.6 | L | Enviar uma ligação nova, uma repetida e uma com instruções escondidas: entra uma nota com origem, a repetida diz onde já está e as instruções não são seguidas. Depois da versão pessoal 1. | `[ ]` |
 
 
@@ -960,7 +960,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | Preparação | 0 | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
 | R0 | 13 | 0 | 0 | 13 | 0 | 0 | 0 | 13 |
 | R1 | 3 | 8 | 3 | 12 | 2 | 0 | 0 | 14 |
-| R2 | 7 | 35 | 5 | 35 | 8 | 0 | 4 | 47 |
+| R2 | 7 | 35 | 5 | 35 | 9 | 0 | 3 | 47 |
 | G | 1 | 1 | 0 | 2 | 0 | 0 | 0 | 2 |
 | R3 | 18 | 20 | 2 | 32 | 6 | 0 | 2 | 40 |
 | R4 | 2 | 10 | 2 | 12 | 1 | 0 | 1 | 14 |
@@ -978,7 +978,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 94 | 236 | 59 | 198 | 41 | 13 | 142 | 394 |
+| Total | 94 | 236 | 59 | 198 | 42 | 13 | 141 | 394 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
