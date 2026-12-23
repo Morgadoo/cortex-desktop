@@ -1,6 +1,7 @@
 /** Basic settings: who answers and which services can receive data. No service is contacted. */
 import { api } from '../core/api';
 import { invoke, reportError } from '../core/call';
+import { modelName } from '../core/models';
 import { AUTO_LABEL, choiceFor, profileOf } from '../core/profiles';
 import { currentModel, state } from '../core/state';
 import { privateAnswer } from '../chat/composer/private-answer';
@@ -17,7 +18,7 @@ import { row } from './row';
 export function modelSummary(openPrivacy: () => void) {
   // The name is known at once; which of the local models answers may take a moment to ask.
   const known = currentModel();
-  const current = h('div', {}, known ? h('strong', {}, known.name) : 'Checking…');
+  const current = h('div', {}, known ? h('strong', {}, modelName(known.reference)) : 'Checking…');
   void api
     .modelProfiles()
     .then((view) => {
@@ -26,11 +27,11 @@ export function modelSummary(openPrivacy: () => void) {
       const chosen = profile ? choiceFor(view, profile) : null;
       const ref = local ? (local.kind === 'here' ? local.reference : null) : profile ? chosen?.reference : state.model;
       const model = [...state.models, ...view.localModels, ...view.cloudModels].find((m) => m.reference === ref);
-      const name = local?.kind === 'here' ? local.name : (chosen?.name ?? model?.name ?? ref ?? 'Not set');
+      const name = ref ? modelName(ref) : (chosen?.name ?? 'Not set');
       const provider = ref === 'auto/router' ? (view.cloudModels[0]?.providerLabel ?? view.provider ?? AUTO_LABEL) : (model?.providerLabel ?? ref?.split('/')[0]);
       clear(current, h('strong', {}, name), provider ? h('div', { class: 'muted' }, provider) : null);
     })
-    .catch(() => clear(current, currentModel()?.name ?? 'Not set'));
+    .catch(() => clear(current, known ? modelName(known.reference) : 'Not set'));
   return card(h('h3', {}, 'Current model'), current, button({ variant: 'link', icon: 'shield', label: 'Private (on this computer)', onClick: openPrivacy }));
 }
 

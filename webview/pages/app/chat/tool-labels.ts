@@ -319,6 +319,11 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+/** The icon of a step on a line of its own. */
+export function iconOf(part: Part): string {
+  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
+}
+
 /** Whether `part` is a question to the person that still waits: its card has the words, so the step only names it. */
 export function asksNow(part: Part | undefined): boolean {
   return part?.kind === 'tool' && part.name === 'ask_user' && part.output === null;

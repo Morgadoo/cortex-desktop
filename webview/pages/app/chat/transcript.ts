@@ -21,7 +21,7 @@ import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
-import { argumentHint, asksNow, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
+import { argumentHint, asksNow, awaitsApproval, iconOf, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
@@ -393,11 +393,6 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
   const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name, live && part.output === null);
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
-}
-
-/** The icon of a step on a line of its own. */
-function iconOf(part: Part): string {
-  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
 }
 
 /** Whether `part` has not run yet because its approval card waits. */
