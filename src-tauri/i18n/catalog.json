@@ -4620,6 +4620,8 @@
  "This task is run by {0}.",
  "This task is still a suggestion. Add it to the list first.",
  "This task was already added or left out.",
+ "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.",
+ "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.",
  "This turn has used 80% of its cost limit (${0} of ${1}).",
  "This version is now production.",
  "This window cannot play the video here.",

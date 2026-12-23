@@ -86,7 +86,8 @@ fn git_of(dir: &Path, verb: &str) -> Command {
 
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
 pub fn limit_programs(program: &mut Command, dir: &Path) {
-    programs::limit(program, Some("push"), dir, || unlimited(dir));
+    let any = Some(programs::ANY_BY_OTHERS);
+    programs::limit(program, any, dir, || unlimited(dir));
 }
 
 /// Whether the repository at `dir` names a filter for its files that the app's Git leaves out,

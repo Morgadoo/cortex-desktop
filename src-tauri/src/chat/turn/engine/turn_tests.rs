@@ -1030,6 +1030,7 @@ fn every_read_tool_output_note_names_a_saved_output() {
 
 mod authored_tools;
 mod changes;
+mod restore_points;
 mod skills_and_evals_tests;
 
 #[tokio::test]

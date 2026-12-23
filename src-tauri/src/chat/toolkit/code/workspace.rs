@@ -481,15 +481,13 @@ pub(crate) fn commit_at(
             Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
         }
     };
-    if !cortex_machines::task_shell::nested_repositories(path)
-        .map_err(ChatError::internal)?
-        .is_empty()
-    {
+    let apart = apart(path, &[])?;
+    if !apart.nested.is_empty() {
         let note = ui_text("Cannot commit a nested Git repository.");
         return Err(ChatError::Invalid(note));
     }
     // Keep untracked output out of the index without unstaging deliberate additions.
-    run(&["add", "-u"])?;
+    apart.stage_rest("-u", &run)?;
     let new_files: Vec<_> = review
         .files
         .iter()

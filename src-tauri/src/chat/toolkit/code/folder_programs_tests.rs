@@ -96,3 +96,48 @@ echo '{"number": 1, "title": "t", "url": "u", "state": "OPEN"}'"#,
     );
     assert!(!ran.exists());
 }
+
+/// A submodule has settings of its own, and storing the folder around it uses none of them.
+#[test]
+fn storing_a_folder_leaves_its_submodules_alone() {
+    let Some(w) = World::new(false) else { return };
+    let root = w.base.path().canonicalize().unwrap();
+    let (top, part) = (root.join("whole"), root.join("whole/part"));
+    let main = w.repo.to_str().unwrap();
+    w.commit(&w.repo, "b.txt", "b\n", "second");
+    sh(&root, &["clone", "-q", main, "whole"]);
+    let file = ["-c", "protocol.file.allow=always"];
+    let add = [&file[..], &["submodule", "-q", "add", main, "part"]].concat();
+    sh(&top, &add);
+    sh(&top, &["commit", "-qm", "submodule"]);
+
+    let ran = root.join("ran");
+    let clean = format!("echo ran >> {}; cat", ran.display());
+    sh(&part, &["config", "filter.own.clean", &clean]);
+    let attributes = top.join(".git/modules/part/info/attributes");
+    std::fs::create_dir_all(attributes.parent().unwrap()).unwrap();
+    std::fs::write(attributes, "*.txt filter=own\n").unwrap();
+    // As long as the one it replaces, so only reading it tells them apart.
+    std::fs::write(part.join("a.txt"), "ONE\ntwo\nthree\n").unwrap();
+    let edited = std::fs::File::options()
+        .write(true)
+        .open(part.join("a.txt"));
+    let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    edited.unwrap().set_modified(then).unwrap();
+
+    let last = out(&part, &["rev-parse", "HEAD"]);
+    sh(&part, &["update-ref", "HEAD", "HEAD^"]);
+    let at = out(&part, &["rev-parse", "HEAD"]);
+    assert_ne!(at, last);
+    let tree = checkpoints::capture(&top).unwrap();
+    let stored = out(&top, &["ls-tree", &tree, "part"]);
+    assert_eq!(stored, format!("160000 commit {at}\tpart"));
+
+    sh(&part, &["update-ref", "HEAD", &last]);
+    std::fs::write(top.join("a.txt"), "changed\n").unwrap();
+    commit_at(top.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+    assert!(!ran.exists());
+    // Git by itself does.
+    sh(&top, &["add", "-A"]);
+    assert!(ran.exists());
+}

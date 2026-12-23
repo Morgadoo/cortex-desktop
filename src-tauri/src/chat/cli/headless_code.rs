@@ -420,27 +420,26 @@ fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
 
 /// The worktree's changes, staged with new files, as a stat and a cut diff.
 fn worktree_diff(tree: &Path, base: &str) -> String {
-    use cortex_machines::task_shell::{nested_repositories, worktree_git_at};
-    let Ok(nested) = nested_repositories(tree) else {
+    let Ok(apart) = crate::chat::code::apart(tree, &[]) else {
         return "Cannot check nested repositories.".into();
     };
-    let note = if nested.is_empty() {
+    let note = if apart.nested.is_empty() {
         ""
     } else {
         "Nested Git repositories excluded from staging.\n"
     };
-    let mut add = worktree_git_at(tree, &["add", "-A", "--"], base);
-    if !add.args(nested).output().is_ok_and(|o| o.status.success()) {
-        return "Cannot stage task changes for review.".into();
-    }
-    let show = |args: &[&str]| {
-        worktree_git_at(tree, args, base)
+    let run = |args: &[&str]| {
+        cortex_machines::task_shell::worktree_git_at(tree, args, base)
             .output()
             .ok()
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-            .unwrap_or_else(|| "Cannot read task diff.".into())
+            .ok_or(())
     };
+    if apart.stage_rest("-A", &run).is_err() {
+        return "Cannot stage task changes for review.".into();
+    }
+    let show = |args: &[&str]| run(args).unwrap_or_else(|()| "Cannot read task diff.".into());
     let stat = show(&["diff", "--cached", "--stat", base]);
     let diff = show(&["diff", "--cached", base]);
     crate::support::text::clip(format!("{note}{stat}\n{diff}"), DIFF_CHARS)

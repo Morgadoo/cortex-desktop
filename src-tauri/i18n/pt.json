@@ -5203,5 +5203,7 @@
  "Use this folder": "Usar esta pasta",
  "You allowed {0}. It leads to this folder now: {1}": "Permitiste {0}. Agora leva a esta pasta: {1}",
  "You chose {0}": "Escolheste {0}",
- "You chose {0}. It leads to this folder: {1}": "Escolheste {0}. Leva a esta pasta: {1}"
+ "You chose {0}. It leads to this folder: {1}": "Escolheste {0}. Leva a esta pasta: {1}",
+ "This turn has no restore point, so its changes cannot be undone from here: Cortex does not run the project’s filter “{0}”. If you trust it, add it to your own Git settings with “git config --global”.": "Este turno não tem ponto de restauro, por isso não podes desfazer aqui o que ele alterar: o Cortex não executa o filtro “{0}” do projeto. Se confias nele, acrescenta-o às tuas definições do Git com “git config --global”.",
+ "This turn has no restore point, so its changes cannot be undone from here. To be able to go back, commit what you have before you send another message.": "Este turno não tem ponto de restauro, por isso não podes desfazer aqui o que ele alterar. Para poderes voltar atrás, faz um commit do que tens antes de enviares outra mensagem."
 }
