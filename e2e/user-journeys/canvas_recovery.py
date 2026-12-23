@@ -20,7 +20,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, restarts_by_itself, says_locked, text_of, until, wait_for
+from common import Journey, click_text, connect, invoke, model_calls, reply, reply_ends, restarts_by_itself, says_locked, text_of, until, wait_for
 from mock_model import CHART, CHART_REPLY
 
 FOLDER = Path(os.environ["CORTEX_E2E_KEYRING"])
@@ -140,6 +140,7 @@ def _():
     keyring.start(unlocked=True)
     click_text(d, "Continue", CONTINUE)
     until(lambda: CHART_REPLY in text_of(d, ".turn-assistant"), "the chart", 45)
+    tried = reply_ends(d)
     until(lambda: not latest().get("limitStop"), "the stop to clear", 10)
     canvases = invoke(d, "chat_list_canvases")
     assert len(canvases) == 1, canvases
@@ -153,7 +154,7 @@ def _():
     # For the screenshot: the whole reply, from the failed attempt to the saved artifact.
     d.execute_script("document.querySelector('.turn-user').scrollIntoView({ block: 'start' })")
     time.sleep(1)
-    return f"one version, {len(files)} sealed files"
+    return f"one version, {len(files)} sealed files; the reply ended {tried} after its words"
 
 
 @j.step("three attempts without content stop with one error")
