@@ -4975,5 +4975,8 @@
  "Answer with another model": "الرد بنموذج آخر",
  "Just failed": "فشل للتو",
  "More models": "نماذج أخرى",
- "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة."
+ "Press Esc to get your mouse back.": "اضغط Esc لاستعادة الفأرة.",
+ "It runs on your computer, with access to your files and the internet.": "يعمل على حاسوبك، مع وصول إلى ملفاتك وإلى الإنترنت.",
+ "Isolated commands that can use the network": "أوامر معزولة يمكنها استخدام الشبكة",
+ "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "لا يعمل الخطاف معزولًا أبدًا. إذا كان أمره يشغّل ملفًا من مشروع، فيمكن للمساعد تغيير ذلك الملف."
 }

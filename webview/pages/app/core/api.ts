@@ -113,6 +113,8 @@ export interface ApprovalRequest {
   input: unknown;
   /** `level` is the Decisor's when `kind` is `decisor`. */
   reason: { kind: string; sources: string[]; destination?: string; detail?: string; level?: RiskLevel } | null;
+  /** The command runs on this computer, not isolated, and `reason` does not say so (`Why::computer`). */
+  computer?: boolean;
   /** What the untrusted-content gate would ask about the call, when a card of the chat's approval mode asks first. */
   untrusted?: { kind: string; sources: string[] } | null;
   /**

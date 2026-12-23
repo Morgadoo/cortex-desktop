@@ -261,5 +261,16 @@ def _():
     return "one card, then the chat's next command ran without one"
 
 
+@step("a push asks each time, and its card also says where it runs")
+def _():
+    send("Publish it. [mock:run on-computer: git push origin HEAD]")
+    card = answer_or_card()
+    assert ON_COMPUTER in card.lower() and "publishes" in card, card
+    assert "Always allow" not in card, card
+    screenshot(d, OUT / "parallel-push.png")
+    press("Decline")
+    return "asked again after Always allow, with both reasons"
+
+
 d.quit()
 sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)

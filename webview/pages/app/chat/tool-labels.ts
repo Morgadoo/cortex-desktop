@@ -175,6 +175,8 @@ export function toolLabel(name: string): { connector: string; action: string; ic
  */
 const GRANTS: Record<string, string> = {
   task_commands: 'Isolated commands in the chat’s folder',
+  agent_task_commands: 'Isolated commands in the chat’s folder',
+  network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
   bash__run: 'Run commands',
   terminal__start: 'Start background commands',

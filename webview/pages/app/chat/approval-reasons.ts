@@ -58,16 +58,19 @@ export function decisorSentence(level: RiskLevel | undefined): string {
 /** An isolated command of the chat's folder (`Why::task`): one yes covers the next ones. */
 export const TASK_SANDBOX = 'This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
+/** A command that is not isolated, when the main reason is another. */
+export const ON_COMPUTER = 'It runs on your computer, with access to your files and the internet.';
+
 function untrustedLine(sources: string[]): ReasonLine {
   return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
 }
 
 /**
- * The card's lines, main reason first. A card of the chat's approval mode also answers the
+ * The card's lines, main reason first, then where a command runs. A card of the chat's approval mode also answers the
  * untrusted-content gate, so it says when the conversation read untrusted content (`untrusted`);
  * the gate's own card has that as its main reason.
  */
-export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted'>): ReasonLine[] {
+export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'computer' | 'untrusted'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
   const reason = request.reason;
   if (reason?.kind === 'auto') lines.push({ style: 'auto', text: `Auto checked this and wants your OK: ${reason.detail ?? 'it goes beyond what you asked'}.` });
@@ -75,6 +78,7 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) lines.push(untrustedLine(reason.sources));
+  if (request.computer) lines.push({ style: 'risk', text: ON_COMPUTER });
   if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
   return lines;
 }

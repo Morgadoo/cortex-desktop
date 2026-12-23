@@ -4975,5 +4975,8 @@
  "Answer with another model": "Répondre avec un autre modèle",
  "Just failed": "Vient d’échouer",
  "More models": "Plus de modèles",
- "Press Esc to get your mouse back.": "Appuyez sur Échap pour récupérer votre souris."
+ "Press Esc to get your mouse back.": "Appuyez sur Échap pour récupérer votre souris.",
+ "It runs on your computer, with access to your files and the internet.": "Cela s’exécute sur ton ordinateur, avec accès à tes fichiers et à internet.",
+ "Isolated commands that can use the network": "Commandes isolées qui peuvent utiliser le réseau",
+ "A hook is never isolated. If its command runs a file of a project, the assistant can change that file.": "Un hook n’est jamais isolé. Si sa commande exécute un fichier d’un projet, l’assistant peut modifier ce fichier."
 }

@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { KERNEL_REASONS, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
+import { KERNEL_REASONS, ON_COMPUTER, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -58,4 +58,14 @@ test("every reason the kernel gives is listed, so the card's sentence is transla
 test("a code task's sandboxed command says that one yes covers the task", () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [] } }), [{ style: 'note', text: TASK_SANDBOX }]);
   assert.match(TASK_SANDBOX, /no network/);
+});
+
+test('a command on this computer says so whatever else the card says', () => {
+  const risky = { kind: 'risky', sources: [], detail: 'it runs as administrator' };
+  assert.deepEqual(
+    reasonLines({ reason: risky, computer: true, untrusted: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.text),
+    ['This asks even in the current mode: it runs as administrator.', ON_COMPUTER, 'This chat has read content from web, so the call needs your approval.']
+  );
+  assert.deepEqual(reasonLines({ reason: null, computer: true }), [{ style: 'risk', text: ON_COMPUTER }]);
+  assert.equal(reasonLines({ reason: risky, computer: false }).length, 1);
 });
