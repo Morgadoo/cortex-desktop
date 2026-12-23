@@ -17,6 +17,7 @@
 ### Fixed
 
 - "Reset and restart…" in Settings → General no longer deletes the key that opens your encrypted data. It could lock encrypted chats, artifacts and the activity log for good from the second start after the reset. It now removes only your MCP servers and your email connection, with their saved passwords, as it says. If you pressed it in an earlier version and have not closed Cortex since it restarted, do not close it: turn off Settings → Profile → Encrypt data on this computer, which makes your chats readable without the key. Artifacts and the activity log still need it; open the artifacts you want and copy their contents first. If you already closed it, keep the data folder: a copy of your system's keychain from before the reset can still open it.
+- When the key of your encrypted data is missing, Cortex shows one page that says "Your data is locked", why and what to do, instead of an empty app. Nothing is deleted: your chats are still on this computer, and "Try again" opens them once your system's keychain gives the key.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
