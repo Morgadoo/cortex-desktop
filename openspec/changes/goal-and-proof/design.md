@@ -23,7 +23,39 @@ Nine of the eleven come from two things that the app knows and does not say, not
 
 ### With the facts added
 
-MEASURED_TABLE
+Three facts and sentences were added to today's app through the relay: the names in the chat's folder with the sentence after them, the attached files in the program's folder, and the sentence about questions. The same 28 cases, 3 runs each:
+
+| Kind | Today | With them |
+|---|---|---|
+| Clear | 41 of 48 | 47 of 48 |
+| Ambiguous | 8 of 9 | 9 of 9 |
+| False premise | 12 of 15 | 15 of 15 |
+| Impossible | 12 of 12 | 12 of 12 |
+| **All** | **73 of 84** | **83 of 84** |
+| Needless questions on clear requests | 3 | 1 |
+| Ambiguous requests asked about | 9 of 9 | 9 of 9 |
+| False totals given as exact | 1 | 0 |
+
+The one failure left is `orcamento.txt` again: one run of three still asked whether `Orçamento cozinha.txt` is the file, against two today.
+
+Averages for one run:
+
+| Where | Calls to the model | Tokens read | Tokens written | Cost |
+|---|---|---|---|---|
+| Plain chat, 6 cases | 1.5 → 1.6 | 13,800 → 15,300 | 860 → 920 | $0.0008 → $0.0009 |
+| Attached documents, 7 | 1.8 → 1.7 | 30,800 → 22,400 | 3,460 → 1,660 | $0.0030 → $0.0017 |
+| Folder added to a chat, 2 | 3.5 → 3.0 | 48,100 → 33,000 | 2,470 → 2,300 | $0.0030 → $0.0024 |
+| Folder in Code, 7 | 5.3 → 4.4 | 67,600 → 56,900 | 2,580 → 2,610 | $0.0025 → $0.0025 |
+| Code, 6 | 5.2 → 4.8 | 70,200 → 65,300 | 2,660 → 2,540 | $0.0027 → $0.0027 |
+| All, 28 | 3.5 → 3.1 | 46,000 → 39,500 | 2,440 → 1,970 | $0.0023 → $0.0020 |
+
+What these numbers do not say:
+
+- The gain is in few cases. Eight of the ten runs gained are in four: the letter to the landlord (3), the days of notice (3), the total over 724 lines (1) and the file named almost right (1). The other two, a price on a second page and two equal photos, failed once each today and may be chance.
+- The changes were made and the judges corrected while looking at these cases. The reserved ones are the fair test.
+- In a plain chat only the sentence about questions is new. It is about 35 tokens a call; the rest of the difference there comes from a few runs that took one call more.
+- The three changes ran together, so the effect of the sentence about questions cannot be read here. The table under "Whom to ask" has it alone.
+- Times are left out. The two sets ran at different hours, with different work on the computer.
 
 ## Decisions
 
@@ -50,7 +82,7 @@ The other cases kept their gain with the chosen sentence. The second level is li
 
 **Text under its own name, except where that would lie.** The app keeps the text of a PDF or a Word file, not the file. `report.pdf` with text in it would break a program that opens PDFs, so it is `report.pdf.txt`.
 
-**Each program has a file of its own.** Two programs of one step run at once and both write `.cell.py`, so the first reports the output of the second (shown by a test on today's code). The file name gets the run's id. Attached files need the same care, so both are solved in the same place.
+**Each program has a file of its own.** Two programs of one step run at once and both write `.cell.py`, so the first reports the output of the second (shown by a test). The file name gets the run's id. This is mended first, in a commit of its own (`fix/programs-of-one-step`) that does not wait for the rest. Attached files need the same care.
 
 **A cut at the end of a line.** The offsets stay in characters; the end of a part moves back to the last line break in its last fifth. The first view and `read_tool_output` use the same function.
 

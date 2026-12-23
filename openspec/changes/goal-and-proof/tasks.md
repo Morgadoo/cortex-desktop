@@ -5,7 +5,7 @@
 
 ## 2. Files for a program
 
-- [ ] 2.1 Give each program a file of its own. Test two programs started in one step.
+- [x] 2.1 Give each program a file of its own. Test two programs started in one step, in each language, and that a stopped run leaves nothing. Done apart, in `fix/programs-of-one-step`.
 - [ ] 2.2 Write a chat's attachments for its programs and remove them after. Test names that are paths, two with one name, a document kept as text, the size limit, a removed attachment, two programs at once, a failed and a stopped run, and that they are not in the outputs.
 - [ ] 2.3 Say so in the tool's description and in the note about a large attachment. Test that the chat still shows the attachment and not the note.
 

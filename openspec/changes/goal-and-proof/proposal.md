@@ -9,7 +9,7 @@ R13.19a (phase R13, review of 19 December §5, item 25). The owner's words: the 
 - **It cuts a long result in the middle of a line.** That is where the wrong amount came from.
 - **It answers two programs of one step with the output of the second,** when they start together. A test on today's code shows it.
 
-FINAL_NUMBERS
+With those facts added to the same app, and nothing else changed but one sentence about questions, 83 of 84 runs were served. Needless questions fell from 3 to 1, all 9 ambiguous requests were still asked about, and no total was false. A run read 14% fewer tokens and cost 14% less on average. The ideas were shaped on these same 28 cases, so 12 others, which the author has not read, decide at the end. `design.md` has the tables and their limits.
 
 ## What Changes
 
@@ -37,7 +37,7 @@ Linux, macOS and Windows alike. Where nothing isolates a program, the attached f
 
 ## Size
 
-M, in one package. It is built on `integration/chat-1231`, which has the search that ignores case and the single answer to a question.
+M, in one package. It is built on #321, which has the search that ignores case and the single answer to a question. The mend for two programs of one step is in a commit of its own and can be merged alone.
 
 ## Out of scope
 
