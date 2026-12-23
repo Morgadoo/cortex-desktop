@@ -2019,7 +2019,7 @@ keepAwake: boolean, };
 /**
  * Why a run did not finish cleanly.
  */
-export type RunProblem = { "kind": "missingConnection", connection: Connection, } | { "kind": "unverified", reason: Unverified, } | { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
+export type RunProblem = { "kind": "missingConnection", connection: Connection, } | { "kind": "unverified", reason: Unverified, } | { "kind": "noAnswer" } | { "kind": "timedOut" } | { "kind": "stepsFailed", count: number, } | { "kind": "leftOut", step: StepLeftOut, failed: boolean, } | { "kind": "noModel" } | { "kind": "notStarted" } | { "kind": "interrupted" };
 
 /**
  * The first turn of an agent chat, independent of later replies and settings.
@@ -2218,6 +2218,12 @@ export type Speed = "fast" | "low" | "think" | "deep";
  * The engine's state.
  */
 export type State = "ready" | "notRunning" | "notInstalled";
+
+/**
+ * What a run did not do because it would have asked and nobody could answer: once in the run's
+ * result, in the app's words. What cannot be done another way comes first.
+ */
+export type StepLeftOut = "publish" | "pay" | "send" | "sendWithoutChanges" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
 
 /**
  * How the stored data is doing, for Settings.
@@ -2454,7 +2460,7 @@ background: TaskBackground,
 /**
  * How far one turn of a task may go (change `dogfood-fixes-1`).
  */
-turnLimits: TurnLimits, };
+turnLimits: TurnLimits, withoutIsolation: WithoutIsolation, };
 
 /**
  * Where a task came from: a chat and, when known, the message.
@@ -2756,6 +2762,13 @@ at: string,
  * paused timer, for one).
  */
 state?: Record<string, unknown>, };
+
+/**
+ * How often Automatic asks when nothing isolates its work (change `automatic-scope`). The owner's
+ * default is one question for each chat; the other answer is an advanced setting, and leaves
+ * every other question as it is.
+ */
+export type WithoutIsolation = "chat" | "never";
 
 /**
  * A workflow as the app shows it: with its production version, when one is marked.

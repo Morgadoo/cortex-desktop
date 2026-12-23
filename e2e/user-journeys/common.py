@@ -221,6 +221,24 @@ def in_view_from_the_top(d, card):
     until(top, f"the top of {card} in view", 10)
 
 
+def pick(path):
+    """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
+    def x(*args):
+        return subprocess.run(["xdotool", *args], check=False, capture_output=True, text=True).stdout.split()
+    picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
+    x("windowfocus", until(picker, "the folder picker", 15)[-1])
+    time.sleep(0.5)
+    # The first character opens the field for a path, and what is typed meanwhile is lost.
+    x("type", "/")
+    time.sleep(1)
+    x("type", "--delay", "20", str(path)[1:])
+    time.sleep(1)
+    x("key", "Return")
+    # The first Enter may only take the path the picker offers.
+    if not wait_for(lambda: not picker(), 3, 0.3):
+        x("key", "Return")
+
+
 def click_text(d, text, scope="body", tag="button"):
     """Clicks the last visible `tag` whose text is `text` inside the last `scope`."""
     ok = d.execute_script(

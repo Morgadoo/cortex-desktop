@@ -9,33 +9,6 @@ use crate::chat::{memory, search, skills};
 
 pub use crate::chat::tool_names::*;
 
-/// What a built-in can change, which decides how it meets the approval mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Effect {
-    /// Reads, searches or shows something, and changes nothing.
-    Reads,
-    /// Writes the assistant's own memory, which the user can switch off and edit in Settings.
-    /// It never asks, so the assistant can keep notes as it goes.
-    Memory,
-    /// Leaves something behind that acts later or changes how the assistant works: a scheduled
-    /// task, a saved skill. It follows the approval mode like a connector tool that changes
-    /// something.
-    Standing,
-}
-
-pub(in crate::chat::turn) fn effect(name: &str) -> Effect {
-    match name {
-        // A proposal decides nothing until the person accepts it: like a note, it never asks.
-        REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION => Effect::Memory,
-        // A task added, ticked or changed shows in the chat and is undone with one click, and a
-        // proposal waits for the person: none asks (R4.9). Deleting has no way back.
-        ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Memory,
-        SCHEDULE_TASK | SAVE_SKILL | DELETE_TODO | NOTES_CREATE | NOTES_APPEND | NOTES_PATCH
-        | VIDEO_EVIDENCE => Effect::Standing,
-        _ => Effect::Reads,
-    }
-}
-
 pub(in crate::chat::turn) async fn rules_check(
     dir: &Path,
     id: &str,

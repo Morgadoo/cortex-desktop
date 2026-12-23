@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- What you change in a chat while it answers (sharing, title, model, folders) now stays when the reply is saved. A folder you take off is not read at the next step, and one you add counts from your next message.
 - "Reset and restart…" in Settings → General no longer deletes the key that opens your encrypted data. It could lock encrypted chats, artifacts and the activity log for good from the second start after the reset. It now removes only your MCP servers and your email connection, with their saved passwords, as it says. If you pressed it in an earlier version and have not closed Cortex since it restarted, do not close it: turn off Settings → Profile → Encrypt data on this computer, which makes your chats readable without the key. Artifacts and the activity log still need it; open the artifacts you want and copy their contents first. If you already closed it, keep the data folder: a copy of your system's keychain from before the reset can still open it.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
@@ -29,6 +30,9 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
+- After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
+- A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
 - The email connection's id is now `email`; an email account set up before must be set up again.
 - Every package (`.deb`, `.rpm`, AppImage, Windows, macOS) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.

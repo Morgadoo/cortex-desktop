@@ -14,13 +14,15 @@ fn built_ins_that_change_something_are_not_offered_as_read_only() {
     for name in [SCHEDULE_TASK, SAVE_SKILL, REMEMBER, FORGET, KNOWLEDGE_WRITE] {
         assert!(!read_only(name), "{name} changes something");
     }
-    for name in [WEB_SEARCH, USE_SKILL, KNOWLEDGE_SEARCH, SEARCH_CHATS] {
+    for name in [
+        WEB_SEARCH,
+        USE_SKILL,
+        KNOWLEDGE_SEARCH,
+        SEARCH_CHATS,
+        READ_CHAT,
+    ] {
         assert!(read_only(name), "{name} only reads");
     }
-    assert_eq!(effect(SCHEDULE_TASK), Effect::Standing);
-    assert_eq!(effect(SAVE_SKILL), Effect::Standing);
-    assert_eq!(effect(REMEMBER), Effect::Memory);
-    assert_eq!(effect(READ_CHAT), Effect::Reads);
 }
 
 #[tokio::test]

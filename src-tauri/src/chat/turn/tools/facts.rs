@@ -1,0 +1,578 @@
+//! What the app knows about a tool call, for the one decision (change `automatic-scope`, D2):
+//! its effect from the tool and its arguments, the place it will really run in, and what the
+//! person allows now. What the model says about the call is not read, except by [`stated`], which
+//! can only add a card.
+
+use std::path::{Path, PathBuf};
+
+use cortex_kernel::approval::code_auto as reader;
+use cortex_kernel::approval::decide::{
+    Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
+};
+use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
+use cortex_tools::exposure::outside::COMPUTER;
+use serde_json::Value;
+
+use super::{code_auto, reads_only, task_commands, ApprovalMode, ChatTool};
+use crate::chat::computer::{self, Target};
+use crate::chat::host::Host;
+use crate::chat::tool_names::*;
+use crate::chat::turn::scope::current::Current;
+use crate::chat::{
+    agents, code, deferred, grants, media, org, sandbox, script_tools, store, terminal, webpage,
+};
+use crate::tools::allowed_folder::AllowedFolder;
+use crate::tools::connectors::bash;
+use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
+
+/// A call as its turn makes it.
+#[derive(Clone, Copy)]
+pub(in crate::chat::turn) struct Call<'a> {
+    pub host: &'a dyn Host,
+    pub dir: &'a Path,
+    pub chat: &'a str,
+    pub tool: &'a ChatTool,
+    pub input: &'a Value,
+    pub mode: ApprovalMode,
+    pub target: &'a Target,
+    /// Whether the turn's restore point of the task's worktree was saved, so a delete can be put
+    /// back.
+    pub restore_point: bool,
+    /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
+    /// start isolated. Read from the launch, never guessed: without it the call runs here.
+    pub isolated: bool,
+    /// The app's own call, which the person did not ask for: nobody is asked about it.
+    pub quiet: bool,
+    /// The turn read confidential content, which the saved chat may not say yet.
+    pub confidential: bool,
+}
+
+const NOT_WEB: &str = "it is not a web address";
+
+/// The facts of `call`, with what the chat may use `now`. `opinion` is what the Decisor, a
+/// reviewer or the untrusted-content gate said, which the caller asked them.
+pub(in crate::chat::turn) fn gather(
+    call: &Call<'_>,
+    now: &Current,
+    opinion: Option<Raised>,
+) -> Facts {
+    let place = place(call, now);
+    let effect = effect(call, now, place);
+    let (mode, presence) = who(call, now);
+    let in_task =
+        named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
+    Facts {
+        mode,
+        presence,
+        effect,
+        place,
+        leaves: place == Place::Host && leaves(call, now),
+        read_outside: match effect {
+            Effect::Act => read_elsewhere(call, now),
+            _ => place == Place::Host && read_outside(call, now, presence),
+        },
+        task: in_task || (runs_command(call.tool) && place == Place::Isolated),
+        held: held(call, now, place, presence),
+        // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
+        raised: opinion.or(raised(call, now, place, effect).first().copied()),
+    }
+}
+
+/// The mode and who can answer. A routine is a mode of the chat's with nobody there, and its
+/// "Allow changes" counts as it is now. So is a run of the command line that asks nobody.
+fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
+    let presence = if call.quiet || !call.host.can_answer() {
+        Presence::Nobody
+    } else if !call.mode.unattended() {
+        Presence::Watching
+    } else if call.host.waits_for_approval(call.chat) {
+        Presence::Pausing
+    } else {
+        Presence::Nobody
+    };
+    let mode = match call.mode {
+        ApprovalMode::Autonomous if now.allow_changes == Some(false) => Mode::Ask,
+        ApprovalMode::Auto | ApprovalMode::Autonomous => Mode::Auto,
+        ApprovalMode::Ask | ApprovalMode::Unattended => Mode::Ask,
+        ApprovalMode::AcceptEdits => Mode::AcceptEdits,
+        ApprovalMode::Plan => Mode::Plan,
+    };
+    (mode, presence)
+}
+
+/// The tool a call is read, shown and remembered as: `terminal_start` is a command like the
+/// Shell's, of a connector the app runs itself.
+pub(super) fn as_connector(tool: &ChatTool) -> std::borrow::Cow<'_, ChatTool> {
+    let (Some(connector), name) = named(tool) else {
+        return std::borrow::Cow::Borrowed(tool);
+    };
+    if tool.connector_id.is_some() {
+        return std::borrow::Cow::Borrowed(tool);
+    }
+    std::borrow::Cow::Owned(ChatTool {
+        name: format!("{connector}__{name}"),
+        connector_id: Some(connector.into()),
+        tool_name: name.into(),
+        ..tool.clone()
+    })
+}
+
+/// Whether a call is a command line: the Shell's, or one left running.
+pub(super) fn runs_command(tool: &ChatTool) -> bool {
+    task_commands::is_command(&as_connector(tool))
+}
+
+/// Whether a call is a command line, or code that the app itself runs.
+pub(super) fn runs_code(tool: &ChatTool) -> bool {
+    runs_command(tool) || is_native_code(tool)
+}
+
+/// The connector and tool a call is read as.
+fn named(tool: &ChatTool) -> (Option<&str>, &str) {
+    match (tool.connector_id.as_deref(), tool.tool_name.as_str()) {
+        (None, terminal::START) => (Some("terminal"), "start"),
+        other => other,
+    }
+}
+
+fn effect(call: &Call<'_>, now: &Current, place: Place) -> Effect {
+    match named(call.tool) {
+        (Some("bash" | "terminal" | "filesystem"), _) => command_or_file(call, now, place),
+        (Some(connector), name) => connector_effect(call, connector, name, place),
+        // Isolated or not, a program that says it destroys something asks each time.
+        (None, _) if is_native_code(call.tool) => cortex_kernel::approval::command_risk(call.input)
+            .map_or(Effect::Code, Effect::Protected),
+        (None, name) => handled(name, call.input, call.dir).unwrap_or(Effect::Unknown),
+    }
+}
+
+/// A command or a file call, read by the Code folder's own reader over every folder the call may
+/// reach.
+fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
+    let (connector, name) = named(call.tool);
+    let tool = as_connector(call.tool);
+    if code_auto::names_protected(call.dir, call.chat, &tool, call.input) {
+        return Effect::Protected(PROTECTED);
+    }
+    let roots = folders(now, connector != Some("filesystem"));
+    let scratch = code_auto::scratch(call.dir, call.chat);
+    // Only a command sees the sandbox's private temporary folders.
+    let isolated = place == Place::Isolated && connector != Some("filesystem");
+    let locate = |path: &Path| code_auto::locate(&roots, scratch.as_deref(), isolated, path);
+    let on_main = || roots.first().is_none_or(|root| code_auto::on_main(root));
+    let direct = code_auto::curl_is_direct;
+    match reader::effect(&tool, call.input, isolated, locate, on_main, direct) {
+        Some(Effect::Delete { restorable }) => Effect::Delete {
+            restorable: restorable && call.restore_point,
+        },
+        // Reading needs nothing that isolation leaves out, so a command that asks for this
+        // computer is no such command.
+        Some(Effect::Read) if asks_for_computer(call.input) => Effect::Code,
+        // The reader knows where a file call works; a tool named for deleting deletes there.
+        Some(Effect::Change { .. }) if deletes(name) => Effect::Delete { restorable: false },
+        Some(effect) => effect,
+        None => Effect::Unknown,
+    }
+}
+
+/// The chat's own folders that can be used now: one that is off, or replaced, stays the chat's and
+/// gives it nothing.
+fn usable(now: &Current) -> impl Iterator<Item = &ScopedRoot> {
+    now.scope.roots.iter().filter(|r| r.folder.check().is_ok())
+}
+
+/// Why no command runs in the chat's folder now, so nobody is asked about one.
+pub(super) fn folder_refused(call: &Call<'_>, now: &Current) -> Option<String> {
+    let mut own = now.scope.roots.iter().filter(|r| r.shell);
+    let folder = &own.next().filter(|_| runs_command(call.tool))?.folder;
+    let why = folder.check().err()?;
+    Some(format!("{}: {why}", folder.path.display()))
+}
+
+/// The folders a command, or a file call, may reach: the chat's own first, then the ones open to
+/// every chat, where the account allows it.
+fn folders(now: &Current, command: bool) -> Vec<PathBuf> {
+    let own = usable(now).filter(|r| !command || r.shell);
+    let mut roots: Vec<&AllowedFolder> = own.map(|r| &r.folder).collect();
+    let (open, shell) = &now.open;
+    if now.scope.global_roots && !task_commands::in_task(&now.scope) && (*shell || !command) {
+        roots.extend(open);
+    }
+    roots
+        .into_iter()
+        .filter(|folder| folder.check().is_ok())
+        .map(|folder| folder.path.clone())
+        .collect()
+}
+
+/// A tool of a connector: by what the app knows of it, then by what its name says.
+fn connector_effect(call: &Call<'_>, connector: &str, name: &str, place: Place) -> Effect {
+    let (tool, input) = (call.tool, call.input);
+    if names_protected(tool, input, &super::protected_places(call.dir)) {
+        return Effect::Protected(PROTECTED);
+    }
+    if reads_only(tool, input) {
+        return Effect::Read;
+    }
+    match connector {
+        computer::CONNECTOR if matches!(place, Place::Machine { .. }) => {
+            // Switching the agent's own machine on does nothing in it yet.
+            return if input["action"] == crate::chat::machines::screen::START {
+                Effect::Change { undo: true }
+            } else {
+                Effect::Act
+            };
+        }
+        // On the person's own screen a click can do anything.
+        computer::CONNECTOR => return Effect::Unknown,
+        // The card shows all that a web request sends, so each one has its own.
+        "browser" if name == "fetch" => return Effect::Outside(Outward::Send),
+        _ => {}
+    }
+    if let Some(effect) = by_name(name) {
+        return effect;
+    }
+    // A server the person added by hand says what it likes about its tools. The tools outside the
+    // registry are the app's own, or read from the method of the request they make.
+    let vouched = call
+        .host
+        .registry()
+        .connectors()
+        .iter()
+        .find(|c| crate::tools::registry::Connector::id(c.as_ref()) == connector)
+        .map_or_else(
+            || super::is_external(connector),
+            |c| crate::tools::registry::Connector::vetted(c.as_ref()),
+        );
+    if tool.read_only && vouched {
+        Effect::Read
+    } else {
+        Effect::Unknown
+    }
+}
+
+/// Whether a tool's name says that it deletes.
+fn deletes(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let words = ["delete", "remove", "unlink", "rmdir"];
+    words.iter().any(|w| name.contains(w))
+}
+
+/// What a tool's name says it does to others, the strictest first.
+fn by_name(name: &str) -> Option<Effect> {
+    match sends_or_pays(name) {
+        Some(Outbound::Pays) => Some(Effect::Outside(Outward::Pay)),
+        Some(Outbound::Sends) if name.to_ascii_lowercase().contains("publish") => {
+            Some(Effect::Outside(Outward::Publish))
+        }
+        _ if deletes(name) => Some(Effect::Delete { restorable: false }),
+        Some(Outbound::Sends) => Some(Effect::Outside(Outward::Send)),
+        None => None,
+    }
+}
+
+/// Whether a tool the engine runs itself only reads, whatever its arguments.
+pub(in crate::chat::turn) fn only_reads(name: &str) -> bool {
+    handled(name, &Value::Null, Path::new("")) == Some(Effect::Read)
+}
+
+/// The effect of a tool the engine runs itself; `None` for a name it does not know, which a test
+/// keeps from happening for any it has.
+pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> Option<Effect> {
+    let undo = Effect::Change { undo: true };
+    Some(match name {
+        QUERY_TRACES | GET_RUN | MEMORY_SEARCH | RECALL | USAGE_STATS | FAILURE_SUMMARY
+        | WEB_SEARCH | CALENDAR_EVENTS | FIND_CONTACT | USE_SKILL | SHOW | SEARCH_LIBRARY
+        | READ_DOCUMENT | KNOWLEDGE_READ | KNOWLEDGE_SEARCH | SEARCH_CHATS | READ_CHAT
+        | SEARCH_PROJECT | NOTES_SEARCH | NOTES_READ | RULES_CHECK | LIST_TODOS | NOTIFY => {
+            Effect::Read
+        }
+        // Their turns' own calls are decided one by one.
+        DELEGATE | agents::MESSAGE_AGENT => Effect::Read,
+        deferred::FIND_TOOLS
+        | "unload_tools"
+        | "context_status"
+        | "fold_context"
+        | crate::chat::engine::READ_TOOL_OUTPUT
+        | super::ASK_USER
+        | terminal::READ
+        | webpage::BROWSER_VIEW
+        | script_tools::RUN_SCRIPT => Effect::Read,
+        REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION | UPDATE_PLAN | CANVAS
+        | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Note,
+        agents::NOTEBOOK_TOOL | media::GENERATE_IMAGE | terminal::STOP => Effect::Note,
+        #[cfg(feature = "media-extra")]
+        crate::chat::videogen::GENERATE_VIDEO => Effect::Note,
+        NOTES_CREATE | NOTES_APPEND | NOTES_PATCH | SCHEDULE_TASK | script_tools::RETIRE_TOOL => {
+            undo
+        }
+        DELETE_TODO => Effect::Delete { restorable: false },
+        org::MANAGE_AGENTS if !org::changes(input) => Effect::Read,
+        org::MANAGE_AGENTS if input["action"] == "remove" => Effect::Delete { restorable: false },
+        org::MANAGE_AGENTS => undo,
+        sandbox::RUN_CODE => Effect::Code,
+        #[cfg(feature = "media-extra")]
+        crate::chat::animation::MAKE_ANIMATION => Effect::Code,
+        webpage::BROWSER_ACT | VIDEO_EVIDENCE => match webpage::sites(input) {
+            Some(_) => Effect::Act,
+            None => Effect::Protected(NOT_WEB),
+        },
+        // Writing a candidate is free; replacing a tool the person approved is not.
+        script_tools::CREATE_TOOL => {
+            let written = input["name"].as_str().unwrap_or_default();
+            match script_tools::load(dir, written.trim()) {
+                Some(tool) if tool.status != script_tools::Status::Candidate => Effect::Authority,
+                _ => Effect::Note,
+            }
+        }
+        SAVE_SKILL | script_tools::PROMOTE_TOOL | script_tools::REQUEST_CAPABILITY => {
+            Effect::Authority
+        }
+        #[cfg(feature = "self-improvement")]
+        crate::chat::proposals::PROPOSE_CHANGE => Effect::Authority,
+        _ => return None,
+    })
+}
+
+/// The websites `input`'s call may act on once it is let through: the ones it names and the ones
+/// this chat was allowed.
+pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -> Vec<String> {
+    let allowed = grants::sites(dir, store::owner_chat(chat));
+    webpage::sites(input)
+        .into_iter()
+        .flatten()
+        .chain(allowed)
+        .collect()
+}
+
+/// Where the call will really run: what the Shell connector or the launch at hand will use, not
+/// what kind of chat it is. `isolated_only` then keeps it there.
+pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
+    let online = now.scope.network == Network::Open;
+    let shell_online = online || now.code.shell_network == code::ShellNetwork::Always;
+    match named(call.tool) {
+        (Some("bash"), _) => match bash::place(&now.scope, call.dir, call.input) {
+            bash::Place::Isolated => Place::Isolated,
+            bash::Place::Online => Place::IsolatedOnline,
+            bash::Place::Computer => Place::Host,
+        },
+        // The app edits files itself. Where commands are isolated in the chat's own folder, an
+        // edit there can do no more than they can; one in a folder open to every chat can.
+        (Some("filesystem"), _) if isolates(&now.scope, call.dir) && in_own_folder(call, now) => {
+            Place::Isolated
+        }
+        (Some("terminal"), _) if !call.isolated => Place::Host,
+        (Some("terminal"), _) if shell_online || asks_network(call.input) => Place::IsolatedOnline,
+        (Some("terminal"), _) => Place::Isolated,
+        (Some(computer::CONNECTOR), _) if matches!(call.target, Target::Machine { .. }) => {
+            Place::Machine {
+                online: now
+                    .agent
+                    .as_ref()
+                    .and_then(|a| a.machine.as_ref())
+                    .is_none_or(|m| m.network != cortex_machines::egress::MachineNetwork::None),
+            }
+        }
+        (None, sandbox::RUN_CODE) if call.isolated && online => Place::IsolatedOnline,
+        _ if call.isolated && is_native_code(call.tool) => Place::Isolated,
+        _ => Place::Host,
+    }
+}
+
+/// Whether the commands of the chat's folder are isolated here, but for one that asks to leave.
+pub(super) fn isolates(scope: &SessionScope, dir: &Path) -> bool {
+    bash::place(scope, dir, &Value::Null) != bash::Place::Computer
+}
+
+/// Whether a file call stays in the chat's own folder.
+fn in_own_folder(call: &Call<'_>, now: &Current) -> bool {
+    let (scope, tool) = (&now.scope, call.tool);
+    let decision = code_auto::decision(scope, call.dir, call.chat, tool, call.input, false);
+    decision == Some(reader::Decision::Run)
+}
+
+/// Whether a command of a Code folder asks to leave the isolation it has. One left running also
+/// does when it asks for a network, which its isolation never has. A task's settings say where its
+/// commands run, not the command.
+fn leaves(call: &Call<'_>, now: &Current) -> bool {
+    let networked = named(call.tool).0 == Some("terminal") && asks_network(call.input);
+    runs_command(call.tool)
+        && !task_commands::in_task(&now.scope)
+        && (networked || asks_for_computer(call.input))
+        && isolates(&now.scope, call.dir)
+}
+
+fn asks_for_computer(input: &Value) -> bool {
+    input.get(bash::ON_COMPUTER) == Some(&Value::Bool(true))
+}
+
+/// Whether the app itself runs the code the model wrote, which one yes can allow in every chat
+/// while it is isolated ([`sandbox::always_allowed`]).
+pub(super) fn is_native_code(tool: &ChatTool) -> bool {
+    #[cfg(feature = "media-extra")]
+    if tool.connector_id.is_none() && tool.name == crate::chat::animation::MAKE_ANIMATION {
+        return true;
+    }
+    tool.connector_id.is_none() && tool.name == sandbox::RUN_CODE
+}
+
+/// Whether a background command asks for a network of its own.
+fn asks_network(input: &Value) -> bool {
+    input.get("network").is_some_and(|v| v != false)
+}
+
+/// Whether this is a routine that may make changes, as its switch is now.
+fn is_routine(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    presence != Presence::Watching
+        && now
+            .allow_changes
+            .unwrap_or(call.mode == ApprovalMode::Autonomous)
+}
+
+/// Whether a routine's "Allow changes" is about this call: its edits and commands, but not a
+/// command left running after it, nor one on this computer in a Code folder
+/// (`folder-chat-isolation`).
+fn covered_by_changes(call: &Call<'_>, now: &Current) -> bool {
+    let command = runs_code(call.tool);
+    named(call.tool).0 != Some("terminal")
+        && !(command && crate::chat::scope::shell_folder(&now.scope).is_some())
+}
+
+/// The advanced choice for every folder approved for Code, where work cannot be isolated.
+fn never_asks(call: &Call<'_>, now: &Current) -> bool {
+    now.code.without_isolation == code::WithoutIsolation::Never
+        && usable(now).any(|r| r.shell)
+        && !leaves(call, now)
+}
+
+/// Whether the chat read content from outside since the person let it work on this computer. What
+/// they chose ahead of time for every folder, or for the routine, is not a yes of the chat's.
+fn read_outside(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    let ahead = is_routine(call, now, presence) && covered_by_changes(call, now);
+    now.outside.since(COMPUTER) && !ahead && !never_asks(call, now)
+}
+
+/// Whether the chat read anything, other than there, since the person let it act on a website or
+/// machine this call uses. Evidence from a video sends its address and nothing else.
+fn read_elsewhere(call: &Call<'_>, now: &Current) -> bool {
+    let mut places = act_keys(call).into_iter().flatten();
+    call.tool.name != VIDEO_EVIDENCE && places.any(|key| now.outside.since(&key))
+}
+
+/// The website a page tool's `input` is for, by the key of the yes to act on it; `None` where it
+/// names several.
+pub(in crate::chat::turn) fn page_place(input: &Value) -> Option<String> {
+    match webpage::sites(input)?.as_slice() {
+        [site] => Some(grants::site(site)),
+        _ => None,
+    }
+}
+
+/// What the person allowed for this call. Every answer is false unless a file says otherwise.
+fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Held {
+    let connector = named(call.tool).0;
+    let in_task = task_commands::in_task(&now.scope);
+    let (_, shell) = now.open;
+    // Any folder the person gave the chat is one where it may edit files.
+    let files = connector == Some("filesystem");
+    let approved = usable(now).any(|r| r.shell || files);
+    let alone = presence == Presence::Nobody;
+    // A task's command left running on this computer asks each time outside Automatic, and a run
+    // where nobody answers leaves none there (`permissions/session-scope`).
+    let left_running = connector == Some("terminal");
+    let each_time = left_running && (alone || (in_task && call.mode != ApprovalMode::Auto));
+    // `run_code` of a chat without a Code folder works in no folder the person allowed.
+    let loose = connector.is_none() && !approved;
+    let folder = !each_time
+        && !loose
+        && (approved || (now.scope.global_roots && (shell || files)))
+        && !folders(now, !files).is_empty();
+    let routine = is_routine(call, now, presence);
+    // A run that may make no changes and has nobody to ask uses nothing the chat was allowed.
+    let counts = !alone || call.quiet || routine;
+    let granted = |key: &str| counts && now.granted(key);
+    let ahead = routine && covered_by_changes(call, now);
+    // A command left running that asks for a network of its own asks each time.
+    let network = (now.scope.network == Network::Open
+        || (place != Place::Host
+            && matches!(connector, Some("bash" | "terminal"))
+            && now.code.shell_network == code::ShellNetwork::Always))
+        && !(left_running && asks_network(call.input));
+    Held {
+        folder,
+        network,
+        without_isolation: folder
+            && (ahead || never_asks(call, now) || granted(grants::WITHOUT_ISOLATION)),
+        tool: counts
+            && (kept(call.tool, now, place)
+                || (is_native_code(call.tool)
+                    && place == Place::Isolated
+                    && sandbox::always_allowed(call.dir))),
+        commands: granted(task_commands::GRANT),
+        act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
+        act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
+    }
+}
+
+/// The grants that together let the chat act where the call does; `None` where it acts nowhere.
+pub(super) fn act_keys(call: &Call<'_>) -> Option<Vec<String>> {
+    match call.target {
+        Target::Machine { agent } if named(call.tool).0 == Some(computer::CONNECTOR) => {
+            Some(vec![grants::machine(agent)])
+        }
+        _ => Some(
+            webpage::sites(call.input)?
+                .iter()
+                .map(|s| grants::site(s))
+                .collect(),
+        ),
+    }
+}
+
+/// The opinions that need nobody else, the strictest first: what an action in the agent's machine
+/// says about itself, "Ask more often", and the agent's "ask first" list.
+pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effect) -> Vec<Raised> {
+    let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
+    let stated = effect == Effect::Act
+        && matches!(place, Place::Machine { .. })
+        && stated(call.tool, call.input).is_some();
+    let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
+    let more = || local && place != Place::Isolated && now.code.ask_more_often;
+    [
+        (stated, Raised::Stated),
+        (more(), Raised::AskMore),
+        (
+            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
+            Raised::AskFirst,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(asks, raised)| asks.then_some(raised))
+    .collect()
+}
+
+/// Whether the chat holds a yes for `tool` where the call runs. One for every command covers the
+/// isolated ones, and never the other way round.
+fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
+    let named = as_connector(tool);
+    if place == Place::Isolated && runs_command(tool) {
+        return kept_for_agent(tool, now, place);
+    }
+    now.granted_always(task_commands::grant_key(&named, &now.scope, place))
+}
+
+/// Whether the chat holds a yes to its agent's "ask first" for `tool` where the call runs.
+fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
+    let tool = as_connector(tool);
+    now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
+}
+
+/// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does
+/// not say what it does, or it types a destructive command.
+pub(super) fn stated(tool: &ChatTool, input: &Value) -> Option<&'static str> {
+    use cortex_kernel::approval::{machine_asks, risk};
+    machine_asks(input).or_else(|| risk(tool, input))
+}
+
+#[cfg(test)]
+mod tests;

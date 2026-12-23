@@ -1,27 +1,11 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
-use crate::tools::connectors::bash::Place;
-use crate::tools::session_scope::RootOrigin;
+use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
+use futures::future::BoxFuture;
 
 mod background;
-mod code;
-#[cfg(test)]
-pub(super) use background::{start_gate, StartGate};
-
-/// The tools that ask with a card of their own (review, scores, access).
-fn asks_with_its_own_card(name: &str) -> bool {
-    #[cfg(feature = "self-improvement")]
-    if name == crate::chat::proposals::PROPOSE_CHANGE {
-        return true;
-    }
-    matches!(
-        name,
-        builtins::SAVE_SKILL
-            | crate::chat::script_tools::PROMOTE_TOOL
-            | crate::chat::script_tools::REQUEST_CAPABILITY
-    )
-}
+mod outside;
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -173,6 +157,10 @@ pub(super) struct Runner<'a> {
     pub(super) scope: &'a crate::tools::session_scope::SessionScope,
     /// Who the pages this turn reads are recorded for; `None` in a temporary chat.
     pub(super) reads: Option<crate::chat::page_reads::Session>,
+    /// The app makes these calls itself, so nobody is asked about them.
+    pub(super) quiet: bool,
+    /// This turn's restore point of the task's worktree was saved.
+    pub(super) restore_point: bool,
     /// What the turn's model may read from artifacts and other chats (R5.10).
     pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
@@ -291,86 +279,13 @@ impl Runner<'_> {
         .await
     }
 
-    /// A change made outside the connectors (the organization, a scheduled task, a saved skill)
-    /// under the approval mode; see [`change_gate`]. `Err` carries the refusal for the model.
-    /// `connector` labels the approval card; `None` shows the tool on its own.
-    pub(super) async fn confirm_change(
-        &self,
-        name: &str,
-        connector: Option<String>,
-        arguments: &Value,
-        asked: bool,
-        in_plan: &str,
-        unattended: &str,
-    ) -> Result<(), tools::Outcome> {
-        let refuse = |text: &str| Err(tools::Outcome::err(text));
-        let gate = change_gate(
-            self.request.approval,
-            asked || crate::chat::grants::allowed(self.config_dir, self.id, name),
-        );
-        // A scheduled run that pauses for approval asks instead (R6.19).
-        let gate = match gate {
-            ChangeGate::RefuseUnattended if tools::pauses_for_approval(&**self.host, self.id) => {
-                ChangeGate::Ask
-            }
-            gate => gate,
-        };
-        match gate {
-            ChangeGate::Run => Ok(()),
-            ChangeGate::RefuseInPlan => refuse(in_plan),
-            ChangeGate::RefuseUnattended => refuse(unattended),
-            ChangeGate::Ask => {
-                let gate = ChatTool {
-                    name: name.into(),
-                    description: String::new(),
-                    parameters: Value::Null,
-                    connector_id: connector,
-                    tool_name: name.into(),
-                    read_only: false,
-                };
-                match self.host.approve(&gate, arguments, None).await {
-                    ApprovalDecision::Deny => refuse(
-                        "The user declined this change. Do not retry it; ask what they would like instead.",
-                    ),
-                    // "Always allow" lasts for this conversation, as in Vibe, until revoked.
-                    ApprovalDecision::Always => {
-                        crate::chat::grants::grant(
-                            self.config_dir,
-                            self.id,
-                            name,
-                            self.agent.map(|a| a.name.as_str()),
-                        );
-                        Ok(())
-                    }
-                    ApprovalDecision::Once => Ok(()),
-                }
-            }
-        }
-    }
-
-    /// `manage_agents`: a manager agent changes its organization, under the approval mode (it
-    /// asks in Ask, is refused in Plan and in scheduled runs nobody watches), then the page's
-    /// agent list refreshes.
-    pub(super) async fn manage_agents(&self, arguments: &Value, asked: bool) -> tools::Outcome {
+    /// `manage_agents`: a manager agent changes its organization, then the page's agent list
+    /// refreshes.
+    pub(super) async fn manage_agents(&self, arguments: &Value) -> tools::Outcome {
         let refuse = |text: &str| tools::Outcome::err(text);
         let Some(agent) = self.agent else {
             return refuse("Only agents can manage agents.");
         };
-        if crate::chat::org::changes(arguments) {
-            if let Err(refused) = self
-                .confirm_change(
-                    crate::chat::org::MANAGE_AGENTS,
-                    Some(agent.name.clone()),
-                    arguments,
-                    asked,
-                    "Plan mode changes nothing: describe the agents you would create or change, and the user can switch modes to go ahead.",
-                    "Nobody is watching this scheduled run to approve changes to your organization; make them in a chat.",
-                )
-                .await
-            {
-                return refused;
-            }
-        }
         match crate::chat::org::apply(self.config_dir, &agent.id, arguments) {
             Ok((text, changed)) => {
                 if changed {
@@ -399,147 +314,165 @@ impl Runner<'_> {
         if !self.offered.iter().any(|t| t.name == name) {
             return tools::Outcome::err(format!("There is no tool named {name} here."));
         }
-        // The agent's "ask first" policy covers every tool, reading ones too, except those that
-        // always ask with their own fuller card, not a plain one.
-        let mut asked = false;
-        let kept = self.agent_grant(name, &arguments).await;
-        let allowed = |key: &str| crate::chat::grants::allowed(self.config_dir, self.id, key);
-        if !asks_with_its_own_card(name)
-            && self.agent.is_some_and(|a| agents::asks_first(a, name))
-            && !allowed(name)
-            && !allowed(&kept)
-        {
-            // A scheduled run asks when its task pauses for approval (R6.19), else refuses.
-            if self.request.approval.unattended()
-                && !tools::pauses_for_approval(&**self.host, self.id)
-            {
-                return tools::Outcome { text: format!("{name} asks first under this agent's policy, and nobody is watching this scheduled run to approve it."), is_error: true };
-            }
-            let gate = ChatTool {
-                name: name.into(),
-                description: String::new(),
-                parameters: Value::Null,
-                connector_id: Some(
-                    self.agent
-                        .map_or_else(|| "agent".to_string(), |a| a.name.clone()),
-                ),
-                tool_name: name.into(),
-                read_only: false,
-            };
-            // A local read earlier in this batch may not have reached the saved chat yet.
-            let why = crate::chat::approval::Why {
-                confidential: self.gate.read_confidential(),
-                always: self.asks_for_computer(name, &arguments).await,
-                computer: match name {
-                    "bash__run" => kept == name,
-                    terminal::START => !self.starts_isolated(&arguments).await,
-                    sandbox::RUN_CODE => !self.code_isolated(&arguments).await,
-                    _ => false,
-                },
-                ..Default::default()
-            };
-            match self.host.approve_why(&gate, &arguments, &why).await {
-                ApprovalDecision::Deny => {
-                    return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
-                }
-                // "Always allow" lasts for this conversation, as in Vibe, until revoked.
-                ApprovalDecision::Always => crate::chat::grants::grant(
-                    self.config_dir,
-                    self.id,
-                    &kept,
-                    self.agent.map(|a| a.name.as_str()),
-                ),
-                ApprovalDecision::Once => {}
-            }
-            asked = true;
-        }
         if let Some(handler) = handlers::find(name) {
-            return handler(self, call, arguments, asked).await;
+            if let Some(why) = handlers::cannot_be_made(self, name) {
+                return tools::Outcome::err(why);
+            }
+            // One gate for every tool: a connector's asks in [`tools::execute`], these here.
+            if !handlers::decides_itself(name) {
+                if let Err(told) = self.admitted(name, &arguments, false).await {
+                    return told;
+                }
+            }
+            let origin = arguments.get("call_id").cloned();
+            let outcome = handler(self, call, arguments).await;
+            self.count_outside(name, origin.as_ref(), &outcome);
+            return outcome;
         }
         let arguments = self.placed(name, arguments);
         match self.offered.iter().find(|t| t.name == name) {
-            // Approved just now under the agent's policy: do not ask a second time.
-            Some(tool) if asked => {
-                tools::execute(
-                    &self.auto_notes,
-                    self.host.as_ref(),
-                    tool,
-                    arguments,
-                    ApprovalMode::Auto,
-                    true,
-                    self.id,
-                    self.scope,
-                    self.reads.as_ref(),
-                    &self.screen_target(),
-                )
-                .await
-            }
-            Some(tool) => {
-                let mode = agents::mode_for(self.agent, name, self.request.approval);
-                // Auto: what Ask mode would confirm gets a quick check against the request.
-                let mut checked = false;
-                // Inside the agent's machine, what Ask would not confirm needs no check either.
-                let effects = match tool.connector_id.as_deref() {
-                    Some(crate::chat::computer::CONNECTOR) => self.screen_target().effects(),
-                    _ => cortex_kernel::approval::Effects::Host,
-                };
-                let code = tool.connector_id.as_deref() == Some("bash")
-                    || (tool.connector_id.as_deref() == Some("filesystem") && !tool.read_only);
-                let mandatory = tools::risk_here(Some(self.config_dir), tool, &arguments).is_some();
-                let local = tools::code_auto::enabled(mode, self.scope, self.config_dir);
-                let local_gate = local
-                    && (matches!(tool.connector_id.as_deref(), Some("bash" | "filesystem"))
-                        || (tool.connector_id.as_deref() == Some("browser")
-                            && tool.tool_name == "fetch")
-                        || cortex_kernel::approval::sends_or_pays(&tool.tool_name).is_some());
-                if mode == ApprovalMode::Auto
-                    && self.request.unwatched != Some(Unwatched::Container)
-                    && self.asks_for_computer(name, &arguments).await.is_none()
-                    && ((code && self.review_code(local))
-                        || (!local_gate
-                            && !tools::in_task(self.scope)
-                            && !mandatory
-                            && tools::needs_approval_in(
-                                tool,
-                                &arguments,
-                                ApprovalMode::Ask,
-                                effects,
-                            )))
-                {
-                    if let Some(reason) = self
-                        .auto_check(name, &arguments)
-                        .await
-                        .filter(|_| !mandatory)
-                    {
-                        if self.host.approve(tool, &arguments, Some(&reason)).await
-                            == ApprovalDecision::Deny
-                        {
-                            return tools::Outcome::err("The user declined this tool call. Do not retry it; ask what they would like instead.");
-                        }
-                        // A reviewer cannot waive the local risk gate.
-                        checked = !local_gate;
-                    }
-                }
-                tools::execute(
-                    &self.auto_notes,
-                    self.host.as_ref(),
-                    tool,
-                    arguments,
-                    mode,
-                    checked,
-                    self.id,
-                    self.scope,
-                    self.reads.as_ref(),
-                    &self.screen_target(),
-                )
-                .await
-            }
+            Some(tool) => self.connector(tool, &arguments).await,
             None => tools::Outcome::err(format!("There is no tool named {name}.")),
         }
     }
 }
 
 impl Runner<'_> {
+    /// Runs a connector's tool, once the gate lets it.
+    pub(super) async fn connector(&self, tool: &ChatTool, input: &Value) -> tools::Outcome {
+        let target = self.screen_target();
+        let call = self.call(tool, input, &target);
+        let opinions = self.opinions(&tool.name, input);
+        tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
+    }
+
+    /// Whether the call may wait on the user: a question, or one that the rules ask about. Those
+    /// run one at a time, after the rest have run at once, so the yes to one can answer the next.
+    pub(super) async fn waits_on_user(&self, call: &ToolCall) -> bool {
+        let name = call.function.name.as_str();
+        if name == ASK_USER {
+            return true;
+        }
+        let input = Value::Object(call.function.arguments.clone());
+        let command = (name == sandbox::RUN_CODE)
+            .then(|| self.code_as_command(&input))
+            .flatten();
+        let (tool, input) = match &command {
+            Some(Ok((tool, input))) => (*tool, input),
+            Some(Err(_)) => return false,
+            None => match self.offered.iter().find(|t| t.name == name) {
+                Some(tool) => (tool, &input),
+                None => return false,
+            },
+        };
+        let target = self.screen_target();
+        // A background command says where it starts; other code is isolated where a sandbox runs.
+        let isolated = name != terminal::START || self.background_in_sandbox(input);
+        tools::may_ask(&self.call(tool, input, &target), self.scope, isolated).await
+    }
+
+    /// Lets one of the engine's own tools run, once the gate lets it. `isolated`: what it is
+    /// about to start is isolated. `Err` is what the model is told instead.
+    pub(super) async fn admitted(
+        &self,
+        name: &str,
+        input: &Value,
+        isolated: bool,
+    ) -> Result<tools::Admitted, tools::Outcome> {
+        let Some(tool) = self.offered.iter().find(|t| t.name == name) else {
+            return Err(tools::Outcome::err(format!(
+                "There is no tool named {name}."
+            )));
+        };
+        let target = self.screen_target();
+        let call = tools::Call {
+            isolated,
+            ..self.call(tool, input, &target)
+        };
+        let opinions = self.opinions(name, input);
+        // A command left running meets the check for untrusted content as the Shell's do.
+        let command = name == terminal::START;
+        let untrusted = |scope: &crate::tools::session_scope::SessionScope| {
+            let context = crate::tools::registry::CallContext {
+                conversation: Some(self.id),
+                whole: true,
+                scope: Some(scope),
+                ..Default::default()
+            };
+            let registry = self.host.registry();
+            let reason = || registry.untrusted_reason("bash", "run", None, input, &context);
+            command.then(reason).flatten()
+        };
+        tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await
+    }
+
+    /// Records that the model read what a background command printed, which anyone can have
+    /// written, as the output of `run` is recorded.
+    pub(super) fn read_from_shell(&self) {
+        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
+        let registry = self.host.registry();
+        registry.record_exposure("bash", "run", chat, None);
+    }
+
+    /// [`Runner::admitted`] for a call whose card shows more than its arguments: `card` makes it,
+    /// once the call is known to need one. Returns what the person saw.
+    pub(super) async fn admitted_with(
+        &self,
+        name: &str,
+        input: &Value,
+        card: tools::Card<'_>,
+    ) -> Result<Value, tools::Outcome> {
+        let Some(tool) = self.offered.iter().find(|t| t.name == name) else {
+            return Err(tools::Outcome::err(format!(
+                "There is no tool named {name}."
+            )));
+        };
+        let target = self.screen_target();
+        let call = self.call(tool, input, &target);
+        let admitted = tools::admit(&call, self.scope, None, &|_| None, Some(card)).await?;
+        Ok(admitted.shown)
+    }
+
+    /// `tool` with `input` as this turn makes the call.
+    fn call<'b>(
+        &'b self,
+        tool: &'b ChatTool,
+        input: &'b Value,
+        target: &'b crate::chat::computer::Target,
+    ) -> tools::Call<'b> {
+        tools::Call {
+            host: self.host.as_ref(),
+            dir: self.config_dir,
+            chat: self.id,
+            tool,
+            input,
+            mode: self.request.approval,
+            target,
+            restore_point: self.restore_point,
+            isolated: false,
+            quiet: self.quiet,
+            confidential: self.gate.read_confidential(),
+        }
+    }
+
+    /// Who may ask for a card about a call that the rules let run.
+    fn opinions<'b>(&'b self, name: &'b str, input: &'b Value) -> tools::Opinions<'b> {
+        let review: Option<BoxFuture<'b, _>> =
+            if self.request.approval == ApprovalMode::Auto && self.has_reviewer() {
+                Some(Box::pin(self.auto_check(name, input)))
+            } else {
+                None
+            };
+        tools::Opinions {
+            notes: &self.auto_notes,
+            decisor: crate::chat::turn::approval_risk::decisor(
+                Some(self.config_dir),
+                self.reads.is_some(),
+            ),
+            review,
+        }
+    }
+
     /// Whose screen `computer` reaches in this turn: the agent's machine when it has one, and
     /// then never the person's screen.
     fn screen_target(&self) -> crate::chat::computer::Target {
@@ -594,17 +527,16 @@ impl Runner<'_> {
         }
     }
 
-    /// Interactive Code already has a local reviewer. Only add an explicitly configured
-    /// reviewer there, so routine commands never depend on a second chat completion.
-    fn review_code(&self, local: bool) -> bool {
+    /// Whether the person chose a reviewer model that may see this turn's calls. A run in a
+    /// container of its own has nothing of the person's to protect.
+    fn has_reviewer(&self) -> bool {
         self.request.unwatched != Some(Unwatched::Container)
-            && (!local
-                || handlers::reviewer_reference(self.config_dir, &self.request.model)
-                    .is_some_and(|reference| self.gate.fallback_allowed(&reference)))
+            && handlers::reviewer_reference(self.config_dir, &self.request.model)
+                .is_some_and(|reference| self.gate.fallback_allowed(&reference))
     }
 
-    /// Auto mode's judgement on one change: `None` to go ahead, or why to ask the user.
-    pub(super) async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<String> {
+    /// Whether that reviewer asks for a card about one change, and why the card says so.
+    async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<Raised> {
         let request = store::load_conversation(self.config_dir, self.id)
             .ok()
             .and_then(|conversation| {
@@ -619,24 +551,29 @@ impl Runner<'_> {
         if answer.as_deref() == Some("") {
             answer = handlers::independent_answer(self, &prompt).await;
         }
-        tools::auto_check_verdict(&answer.unwrap_or_default())
+        let asks = tools::auto_check_verdict(&answer.unwrap_or_default())?;
+        // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
+        Some(match asks == NO_CLEAR_ANSWER {
+            true => Raised::NoClearAnswer,
+            false => Raised::Reviewer,
+        })
     }
 
-    /// Runs code once the user allows it ([`Runner::confirm_code`]).
-    pub(super) async fn run_code(&self, arguments: &Value, asked: bool) -> tools::Outcome {
-        if let Some(done) = self.run_code_in_task(arguments, asked).await {
-            return done;
+    /// Runs code once the gate lets it.
+    pub(super) async fn run_code(&self, arguments: &Value) -> tools::Outcome {
+        match self.code_as_command(arguments) {
+            Some(Ok((run, input))) => return self.connector(run, &input).await,
+            Some(Err(told)) => return told,
+            None => {}
         }
         let isolated = sandbox::isolated(&self.bench(), self.config_dir);
-        if let Err(refused) = self
-            .confirm_code(sandbox::RUN_CODE, arguments, asked, isolated)
-            .await
-        {
-            return refused;
-        }
+        let admitted = match self.admitted(sandbox::RUN_CODE, arguments, isolated).await {
+            Ok(admitted) => admitted,
+            Err(told) => return told,
+        };
         // An agent's code runs in its own environment (home, packages), kept across its chats;
         // whether it reaches the network is the session's to say.
-        let network = self.scope.network == crate::tools::session_scope::Network::Open;
+        let network = admitted.scope.network == crate::tools::session_scope::Network::Open;
         let env = self
             .agent
             .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());
@@ -646,12 +583,11 @@ impl Runner<'_> {
             self.id,
             arguments,
             env.as_ref(),
+            isolated,
         )
         .await
     }
-}
 
-impl Runner<'_> {
     /// The Shell's command as this turn runs it: inside a disposable container, which is already
     /// its isolation, directly there.
     fn placed(&self, name: &str, mut arguments: Value) -> Value {
@@ -666,30 +602,32 @@ impl Runner<'_> {
         arguments
     }
 
-    /// What "Always allow" on the card of an agent that asks first is kept under: the tool, or,
-    /// for a command that runs isolated, that permission alone.
-    async fn agent_grant(&self, name: &str, arguments: &Value) -> String {
-        let shell = self.offered.iter().find(|t| t.name == name);
-        let Some(tool) = shell.filter(|_| self.agent.is_some_and(|a| agents::asks_first(a, name)))
-        else {
-            return name.to_string();
-        };
-        match tools::place(tool, arguments, self.scope, Some(self.config_dir)).await {
-            Some(Place::Isolated) => tools::AGENT_GRANT.to_string(),
-            Some(Place::Online) => {
-                tools::grant_key(tool, self.scope, Some(Place::Online)).to_string()
-            }
-            Some(Place::Computer) | None => name.to_string(),
+    /// In tasks and interactive Code Auto, `run_code` as the Shell command it becomes: scripts run
+    /// in the same admitted folder, under the same decision as commands. Other chats keep their
+    /// native workspace: `None`.
+    fn code_as_command(
+        &self,
+        arguments: &Value,
+    ) -> Option<Result<(&ChatTool, Value), tools::Outcome>> {
+        let worktree = tools::in_task(self.scope);
+        if !worktree
+            && !tools::code_auto::enabled(self.request.approval, self.scope, self.config_dir)
+        {
+            return None;
         }
-    }
-
-    /// Why the person will be asked before the Shell's command `name` runs on this computer, so
-    /// that they get one card, with that reason.
-    async fn asks_for_computer(&self, name: &str, arguments: &Value) -> Option<&'static str> {
-        let tool = self.offered.iter().find(|t| t.name == name)?;
-        let mode = agents::mode_for(self.agent, name, self.request.approval);
-        let (scope, dir) = (self.scope, self.config_dir);
-        tools::asks_for_computer(mode, tool, arguments, scope, dir, self.id).await
+        let shell =
+            |t: &&ChatTool| t.connector_id.as_deref() == Some("bash") && t.tool_name == "run";
+        let Some(run) = self.offered.iter().find(shell) else {
+            if !worktree {
+                return None;
+            }
+            return Some(Err(tools::Outcome::err(
+                "In a code task, code runs in the task's folder through the Shell tool `run`, \
+                 which is turned off in this chat. Tell the user.",
+            )));
+        };
+        let input = tools::from_run_code(arguments).map_err(|e| tools::Outcome::err(e.to_string()));
+        Some(input.map(|input| (run, self.placed(&run.name, input))))
     }
 }
 

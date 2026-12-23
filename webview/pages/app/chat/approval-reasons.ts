@@ -1,21 +1,23 @@
 /**
- * What an approval card says about why it asks: a call that is hard to undo, the Decisor's risk
- * score (one fixed sentence per level, so it can be translated), Auto's check, and untrusted
- * content the conversation has read. No window needed, so it is tested on its own.
+ * What an approval card says about why it asks: the rule's reason, the Decisor's risk score (one
+ * fixed sentence per level) and untrusted content the conversation has read. Every sentence is
+ * the app's own, so it can be translated; a model's words never get here. No window needed, so it
+ * is tested on its own.
  */
 import type { ApprovalRequest, RiskLevel } from '../core/api';
 
-/** A line of the card: `risk` lines carry the shield, `auto` the sparkle, `note` neither. */
+/** A line of the card: `risk` lines carry the shield, `note` lines do not. */
 export interface ReasonLine {
-  style: 'risk' | 'auto' | 'note';
+  style: 'risk' | 'note';
   text: string;
 }
 
 /**
- * Why a call asks in every mode, as the kernel says it (`cortex_kernel::approval`: `RISKY`,
- * `risk`, `Outbound::why`, `PROTECTED`, `machine_asks`). The card puts one in the slot of "This
- * asks even in the current mode: {0}."; listed here, each is interface text the page translates
- * in that slot. A test keeps this list in step with the kernel's.
+ * Why a call asks, as the kernel says it (`cortex_kernel::approval`: `RISKY`, `risk`,
+ * `Outbound::why`, `PROTECTED`, `machine_asks`; `approval::decide`: `Reason::why`, `Raised::why`).
+ * The card puts one in the slot of "This asks even in the current mode: {0}."; listed here, each
+ * is interface text the page translates in that slot. A test keeps this list in step with the
+ * kernel's, and the card shows nothing that is not in it.
  */
 export const KERNEL_REASONS = [
   'it deletes files recursively',
@@ -42,11 +44,24 @@ export const KERNEL_REASONS = [
   'it spends money',
   "it touches the app's own data (its evaluations, permissions and audit log)",
   'it runs on your computer, with access to your files and the internet',
-  'this computer has no sandbox for code tasks',
+  'this chat has read content from outside since you let it work on this computer',
   "it publishes the task's work",
   'it does not say what it does',
+  'it would run on this computer, where nothing isolates it',
+  'it can use the network',
+  'it acts on a website',
+  'this chat has read content from somewhere else since you let it act there',
+  'it is not a web address',
+  'Cortex cannot tell what it does',
+  'this agent asks first before using it',
+  'you chose to be asked more often',
+  'it sends or pays, or it does not say what it does',
+  'the reviewer model you chose wants you to look at it',
   'it got no clear answer from its check',
 ] as const;
+
+/** The reason as it may be shown: one of the list, or a general one for anything else. */
+const shown = (detail: string | undefined): string => KERNEL_REASONS.find((reason) => reason === detail) ?? 'it is hard to undo';
 
 /** The Decisor's reason for raising an ask. */
 export function decisorSentence(level: RiskLevel | undefined): string {
@@ -58,28 +73,80 @@ export function decisorSentence(level: RiskLevel | undefined): string {
 /** An isolated command of the chat's folder (`Why::task`): one yes covers the next ones. */
 export const TASK_SANDBOX = 'This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
-/** A command that is not isolated, when the main reason is another. */
-export const ON_COMPUTER = 'It runs on your computer, with access to your files and the internet.';
+/** Work that nothing isolates (`Why::chat`): any yes covers the chat. */
+export const WITHOUT_ISOLATION = 'Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.';
 
-function untrustedLine(sources: string[]): ReasonLine {
-  return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
+/** A command here after the chat read something from outside: a yes lasts until it reads more. */
+export const READ_SINCE =
+  'After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again.';
+
+/** The next step on a website, or on the agent's machine, after the chat read something that is not from there. */
+export const READ_ELSEWHERE =
+  'You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.';
+
+/** The sentence of a card that asks because of what the chat read after the person's yes (`Reason::ReadOutside`, `Reason::ReadElsewhere`). */
+const readSince = (request: Pick<ApprovalRequest, 'reason'>): string | undefined =>
+  ({
+    'this chat has read content from outside since you let it work on this computer': READ_SINCE,
+    'this chat has read content from somewhere else since you let it act there': READ_ELSEWHERE,
+  })[request.reason?.detail ?? ''];
+
+/** Whether the card asks once more because of what the chat read. */
+export const askedAgain = (request: Pick<ApprovalRequest, 'reason'>): boolean => readSince(request) !== undefined;
+
+/** What "Always allow" adds on a website's card: the sites, or every one the agent's machine may open. */
+function websiteLine(request: Pick<ApprovalRequest, 'reason' | 'once_only' | 'sites'>): ReasonLine | null {
+  if (request.once_only || request.reason?.detail !== 'it acts on a website') return null;
+  const text = request.sites?.length
+    ? `“Always allow” lets this chat click, type and send on ${request.sites.join(', ')} without asking again. You can take it back in Settings → Privacy & permissions.`
+    : '“Always allow” lets this chat use websites from the agent’s machine without asking again. You can take it back in Settings → Privacy & permissions.';
+  return { style: 'note', text };
+}
+
+/** What the chat read before the call, by where it came from (`cortex_tools::exposure`). */
+export const READ_BEFORE = {
+  web: 'This chat has read web pages, which other people write. Check that you expected this step.',
+  mail: 'This chat has read mail, which other people write. Check that you expected this step.',
+  service: 'This chat has read content from a connected service, which other people may write. Check that you expected this step.',
+  several: 'This chat has read content from outside, such as a web page or a message. Check that you expected this step.',
+  // Said only where nothing else asks: what the chat's own commands print is not content from outside.
+  own: 'This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.',
+  connector: 'This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.',
+} as const;
+
+/** What would be sent has characters that do not show (`cortex_tools::hidden_text`). */
+export const HIDDEN_TEXT = 'What this step sends has characters that cannot be seen. Someone may have hidden something there.';
+
+/** The line about what the chat has read, or none: `asks` when that is why the card is there. */
+function readLine(read: { kind: string; sources: string[] }, asks: boolean): ReasonLine | null {
+  if (read.kind === 'hidden_text') return { style: 'risk', text: HIDDEN_TEXT };
+  const outside = (['web', 'mail', 'service'] as const).filter((from) => read.sources.includes(from));
+  if (outside.length > 1) return { style: 'note', text: READ_BEFORE.several };
+  if (outside[0]) return { style: 'note', text: READ_BEFORE[outside[0]] };
+  if (!asks) return null;
+  return { style: 'note', text: READ_BEFORE[read.sources.includes('connector') ? 'connector' : 'own'] };
 }
 
 /**
- * The card's lines, main reason first, then where a command runs. A card of the chat's approval mode also answers the
- * untrusted-content gate, so it says when the conversation read untrusted content (`untrusted`);
- * the gate's own card has that as its main reason.
+ * The card's lines, main reason first, then the others and what a yes would keep. A card of the
+ * chat's approval mode also answers the untrusted-content gate, so it says when the chat has read
+ * content from outside (`untrusted`); the gate's own card has what was read as its main reason.
  */
-export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'computer' | 'untrusted'>): ReasonLine[] {
+export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted' | 'also' | 'chat' | 'once_only' | 'sites'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
+  const add = (line: ReasonLine | null) => line && lines.push(line);
   const reason = request.reason;
-  if (reason?.kind === 'auto') lines.push({ style: 'auto', text: `Auto checked this and wants your OK: ${reason.detail ?? 'it goes beyond what you asked'}.` });
-  else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${reason.detail ?? 'it is hard to undo'}.` });
+  const since = readSince(request);
+  if (request.chat) lines.push({ style: 'risk', text: WITHOUT_ISOLATION });
+  else if (since && !request.once_only) lines.push({ style: 'risk', text: since });
+  else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
-  else if (reason) lines.push(untrustedLine(reason.sources));
-  if (request.computer) lines.push({ style: 'risk', text: ON_COMPUTER });
-  if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
+  else if (reason) add(readLine(reason, true));
+  for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
+  // Said already where it is the reason itself.
+  if (request.untrusted && !since) add(readLine(request.untrusted, false));
+  add(websiteLine(request));
   return lines;
 }
 

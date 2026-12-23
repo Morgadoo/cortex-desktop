@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::tools::connectors::bash::BashConnector;
+use crate::tools::registry::ApprovalDecision;
 
 /// The turn's end, the result and the cards asked for a project with `files` checked by
 /// `command`, whose assistant runs `edit`. `None` where it cannot run.

@@ -15,16 +15,6 @@ use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
-/// Whether a background command of the session runs isolated: where [`in_task_sandbox`] makes a
-/// process. Blocks the first time, as it does.
-pub(crate) fn isolates_background(scope: &SessionScope, config_dir: &Path) -> bool {
-    super::work_root(scope).is_some_and(|root| {
-        super::isolation::Backends::for_folder(config_dir, &root.folder.path)
-            .bwrap
-            .is_some()
-    })
-}
-
 /// An isolated command that is ready to start, and what ends it.
 pub(crate) struct Isolated {
     pub(crate) process: tokio::process::Command,

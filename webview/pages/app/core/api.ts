@@ -113,8 +113,6 @@ export interface ApprovalRequest {
   input: unknown;
   /** `level` is the Decisor's when `kind` is `decisor`. */
   reason: { kind: string; sources: string[]; destination?: string; detail?: string; level?: RiskLevel } | null;
-  /** The command runs on this computer, not isolated, and `reason` does not say so (`Why::computer`). */
-  computer?: boolean;
   /** What the untrusted-content gate would ask about the call, when a card of the chat's approval mode asks first. */
   untrusted?: { kind: string; sources: string[] } | null;
   /**
@@ -124,6 +122,12 @@ export interface ApprovalRequest {
   irreversible?: boolean;
   /** The call asks every time, so the card offers no "Always allow" (`Why::once_only`). */
   once_only?: boolean;
+  /** The other reasons the call asks, which the kernel lists (`Why::reasons`). */
+  also?: string[];
+  /** The question is whether the chat may work without isolation, and any yes covers it (`Why::chat`). */
+  chat?: boolean;
+  /** The websites that "Always allow" would let the chat use (`Why::sites`). */
+  sites?: string[];
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */

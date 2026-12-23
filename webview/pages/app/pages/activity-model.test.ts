@@ -87,8 +87,8 @@ test('an irreversible, risky, untrusted or unmarked approval opens its card inst
   assert.equal(action(approval('4', 'c', { untrusted: { kind: 'web', sources: ['example.com'] } })), 'review');
   // An event from before this change: no mark, the safe side.
   assert.equal(action(approval('5', 'c', { irreversible: undefined })), 'review');
-  // Auto's own note does not make a call irreversible.
-  assert.equal(action(approval('6', 'c', { reason: { kind: 'auto', sources: [], detail: 'it goes beyond what you asked' } })), 'approve');
+  // What the reviewer model doubts is looked at on its card, not answered from the row.
+  assert.equal(action(approval('6', 'c', { reason: { kind: 'risky', sources: [], detail: 'the reviewer model you chose wants you to look at it' } })), 'review');
 });
 
 test('with the setting off, every approval row offers Review', () => {
@@ -387,6 +387,21 @@ test('a run whose steps were refused is listed as failed with why, never as fini
   const ended = listed.done.find((r) => r.conversationId === 'run-bad')!;
   assert.equal(ended.kind, 'failed');
   assert.deepEqual(ended.problem, { kind: 'stepsFailed', count: 2 });
+});
+
+test('a routine says what it did not do because nobody could approve it, failed or not', () => {
+  const left = (step: 'publish' | 'changes', failed: boolean) => ({ kind: 'leftOut' as const, step, failed });
+  const runs = [
+    { conversationId: 'pushed', at: hoursAgo(2), status: 'failed' as const, problem: left('publish', true) },
+    { conversationId: 'around', at: hoursAgo(3), status: 'ok' as const, problem: left('changes', false) },
+  ];
+  const conversations = runs.map((r) => chat(r.conversationId, { taskId: 't1', updatedAt: r.at }));
+  const done = activityList(input({ conversations, tasks: [task('t1', { runs })] }), NOW).done;
+  const said = done.map((r) => [r.kind, problemText(r.problem!)]);
+  assert.deepEqual(said, [
+    ['failed', 'It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.'],
+    ['finished', 'It did not change files or run a command: this routine may not make changes. Turn on “Allow changes” in the routine to let it.'],
+  ]);
 });
 
 test('a run that ended before its turn, or under a closed app, reads as failed, never as working (R6.23)', () => {

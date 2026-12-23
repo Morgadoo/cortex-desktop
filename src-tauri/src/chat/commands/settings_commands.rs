@@ -421,11 +421,15 @@ pub(crate) fn chat_audit_view(
 #[tauri::command]
 pub(crate) fn chat_grants(
     app: AppHandle,
+    state: tauri::State<'_, ChatState>,
     revoke: Option<String>,
 ) -> Result<Vec<serde_json::Value>, String> {
     let dir = config_dir(&app)?;
     if let Some(id) = revoke {
-        crate::chat::grants::revoke(&dir, &id).map_err(String::from)?;
+        state
+            .part::<crate::chat::terminal::Terminals>()
+            .revoke_grant(&dir, &id)
+            .map_err(String::from)?;
     }
     let titles: std::collections::HashMap<String, String> =
         crate::chat::store::list_conversations(&dir)

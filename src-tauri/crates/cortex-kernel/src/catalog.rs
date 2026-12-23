@@ -34,6 +34,13 @@ mod tests {
             let reference = format!("{}/{}", spec.provider.vendor(), spec.id);
             assert_eq!(listed(&reference), Some(spec), "{reference}");
             assert_eq!(resolved(&reference), Some(spec), "{reference}");
+            let (vendor, id) = (spec.provider.vendor(), &spec.id);
+            for written in [
+                format!("{vendor}/openai:{id}"),
+                format!("{vendor}/{id}-20260601"),
+            ] {
+                assert_eq!(listed(&written), resolved(&written), "{written}");
+            }
         }
         for reference in [
             "anthropic/claude-haiku-5-5-20260601",

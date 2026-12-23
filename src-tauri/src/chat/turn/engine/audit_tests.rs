@@ -17,6 +17,7 @@ use super::turn_tests::{calls, request, run, says};
 use super::*;
 use crate::chat::audit::{Entry, Kind};
 use crate::chat::host::testing::TestHost;
+use crate::tools::registry::ApprovalDecision;
 
 const KEY: &str = "sk-proj-AUDITTEST0123456789abcdef";
 

@@ -81,10 +81,10 @@ pub(crate) struct Backends {
 }
 
 impl Backends {
-    /// What can isolate the commands of the folder `root`, for the app whose data is in
-    /// `config_dir`: what this computer has, or nothing when the app's data is inside that folder,
-    /// where every command could change it. Blocks the first time.
-    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
+    /// What can isolate commands for the app whose data is in `config_dir`: what this computer has,
+    /// or nothing where a test took it away. Blocks the first time.
+    #[cfg_attr(not(test), allow(unused_variables))]
+    pub(crate) fn detect_for(config_dir: &Path) -> Self {
         #[cfg(test)]
         if crate::chat::sandbox::unsandboxed_for_test()
             .lock()
@@ -94,11 +94,17 @@ impl Backends {
         {
             return Self::default();
         }
+        Self::detect()
+    }
+
+    /// The same for the commands of the folder `root`: nothing when the app's data is inside that
+    /// folder, where every command could change it.
+    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
         let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if real(config_dir).starts_with(real(root)) {
             return Self::default();
         }
-        Self::detect()
+        Self::detect_for(config_dir)
     }
 
     /// The workbench's and `run_code`'s answers, kept for the life of the process. Blocks the
