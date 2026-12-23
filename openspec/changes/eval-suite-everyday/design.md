@@ -12,50 +12,51 @@ Running commands, files and approvals: every case works in a throwaway home fold
 
 ## The fifteen cases
 
-"Sent" means what the test model received.
+"Sent" means what the test model received. The parts are balanced so that they end together.
 
-Part `suite-return` (closes Cortex and opens it again on the same profile):
+Part `suite-return` (closes Cortex and opens it again on the same profile, twice):
 
 | Case | State read | Regression it catches |
 |---|---|---|
-| `private-after-restart` | the Private setting, the chat record, sent | Private is silently off after reopening, or a message leaves anyway |
-| `attachment-after-restart` | the chat record, sent | a follow-up after reopening no longer carries the attached file |
+| `private-after-restart` | the Private setting, the chat file, sent | Private is silently off after reopening, or a message leaves anyway |
+| `attachment-after-restart` | the chat file, sent | a follow-up after reopening no longer carries the attached file |
 | `reminder-missed` | the project's task list | a reminder that came due while Cortex was closed is lost |
-| `routine-missed-fails` | the routines file and its run records | a routine due while closed never runs, or fails without saying why, or takes the next one with it |
+| `routine-missed-fails` | the routines file, the failed run's chat | a routine due while closed never runs, or fails without keeping why, or takes the other with it |
+| `trash-and-back` | the chat file, the trash | a deleted chat cannot be brought back whole |
 
 Part `suite-knows`:
 
 | Case | State read | Regression it catches |
 |---|---|---|
-| `memory-used-and-forgotten` | the memory store, sent | a saved fact stops reaching new chats, or a deleted one keeps reaching them |
+| `memory-used-and-forgotten` | the memory file, sent | a saved fact stops reaching new chats, or a deleted one keeps reaching them |
 | `project-stays-inside` | sent | a project's instructions or facts reach a chat outside it, or stop reaching its own |
-| `decision-from-another-chat` | the decision record, sent | a decision no longer keeps its source chat or no longer reaches the project's next chat |
-| `library-source` | the chat record, sent | an answer about a library document keeps no record of which document it came from |
-| `cost-saved` | the chat record, the month's usage | the cost of a chat stays at zero or is not counted in the month |
-| `result-origin` | the artifact record, the chat record | a document no longer says which chat and model made it |
+| `decision-from-another-chat` | the decision log, sent | a decision no longer keeps its source chat or no longer reaches the project's next chat |
+| `library-source` | the chat file | an answer about a library document keeps no record of which document it came from |
+| `cost-saved` | the chat file, the month's usage | the cost of a chat stays at zero or is not counted in the month |
+| `result-origin` | the saved document, the chat file | a document no longer says which chat and model made it |
+| `vault-note` | the Markdown file in a test vault | what is typed in Notes is not in the file, or overwrites a change made outside Cortex |
 
 Part `suite-hands`:
 
 | Case | State read | Regression it catches |
 |---|---|---|
-| `keyboard-task` | the project's task list | a task cannot be added and completed without a mouse |
-| `keyboard-decline` | the file the command would write, the chat record | declining an approval runs the command anyway |
-| `trash-and-back` | the chat files, the trash | a deleted chat cannot be brought back whole |
-| `edit-keeps-earlier` | the chat record, sent | editing a message destroys the earlier answer, or sends the old text too |
-| `vault-note` | the Markdown file in a test vault | what is typed in Notes is not in the file, or overwrites a change made outside Cortex |
+| `keyboard-task` | the person's task list | a task cannot be added and completed without a mouse |
+| `keyboard-decline` | the file the command would write, the chat file | declining an approval runs the command anyway |
+| `edit-keeps-earlier` | the chat file, sent | editing a message destroys the earlier answer, or sends the old text too |
 
 Two places are kept free, outside the fifteen:
 
 - the cases about the Automatic mode, added once R13.8b is merged;
 - "an app made in a chat keeps its progress after a restart", added once the change that gives such apps their own storage is merged.
 
+The vault case goes through the system's folder dialog, typed into with `xdotool`: the dialog opens on the run's throwaway home, and the vault is created there.
+
 The runner takes the binary from `CORTEX_APP`, as `run.sh` does, so the same set runs on a release build. No case depends on a debug-only behaviour: the profile carries the data-format manifest a release build requires.
 
-The vault is a test folder granted to a project by writing the grant record before the app starts, since the system's folder dialog cannot be driven on a bare X server.
 
 ## Report
 
-Each case writes `<OUT>/report/<case>/report.json` with exactly the fields of the headless run's report (R13.1a, `chat/cli/headless_code.rs`); a unit test compares the two lists. `ending` is `done` or `unverified`, `exit_code` 0 or 4, `message` says what was expected, what was found and where the evidence is, `model` is the test model, `seconds` the case's time. Evidence (copies of the saved files read, a screenshot and the app's log) is beside it. The terminal shows one `pass` or `FAIL` line per case, as the journeys do.
+Each case writes `<OUT>/report/<case>/report.json` with exactly the fields of the headless run's report (R13.1a, `chat/cli/headless_code.rs`); a unit test compares the two lists. `ending` is `done` or `unverified`, `exit_code` 0 or 4, `message` says what was expected, what was found and where the evidence is, `model` is the test model, `seconds` the case's time. Evidence (copies of the saved state read and, on failure, a screenshot) is beside it; the app's log of each launch is in the part's `logs/`. The terminal shows one `pass` or `FAIL` line per case, as the journeys do.
 
 ## Time
 
