@@ -16,6 +16,14 @@ export interface Choice {
 
 export const cardKey = (card: Pick<Card, 'id' | 'version'>): string => `${card.id}@${card.version}`;
 
+/** What the running card says of its app: that a later version waits, or that it is being tested. */
+export function notice(choice: Choice, running: Card | undefined, testing: boolean): 'newer' | 'testing' | null {
+  if (!running) return null;
+  const { latest } = choice;
+  if (latest?.id === running.id && latest.version > running.version) return 'newer';
+  return testing ? 'testing' : null;
+}
+
 /**
  * The choice after seeing `cards`, the ones drawn now. A card further down the conversation, or a
  * later version of the same app, takes over. Older cards coming back into view, or the newest

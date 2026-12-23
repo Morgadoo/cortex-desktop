@@ -5181,6 +5181,7 @@
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex führt den Filter „{0}“, den dieses Projekt für seine Dateien festlegt, nicht aus. Wenn du ihm vertraust, füge ihn mit „git config --global“ deinen eigenen Git-Einstellungen hinzu und versuche es erneut.",
  "Read an artifact": "Artefakt gelesen",
  "Cortex asked for one more check before the end": "Cortex hat vor dem Ende um eine weitere Prüfung gebeten",
+ "Cortex is testing this app. You can use it already.": "Cortex testet diese App. Du kannst sie schon benutzen.",
  "This file is too large to save from an app.": "Diese Datei ist zu groß, um sie aus einer App zu speichern.",
  "The last change made the app fail as it opened, so the version from before it is back.": "Mit der letzten Änderung ist die App beim Öffnen fehlgeschlagen, deshalb ist die Version davor wieder da.",
  "This change was undone.": "Diese Änderung wurde rückgängig gemacht.",

@@ -190,3 +190,12 @@ The app's card SHALL be in the chat before the first look, the chat SHALL say th
 - **WHEN** a turn saves a newer version of an app whose running copy in the chat the person has used
 - **THEN** that copy goes on, and the newer version's card offers to run it
 - **AND** a copy nobody has used gives way to the newer version
+
+#### Scenario: What the person at the app is told
+- **WHEN** the turn tries an app whose running copy is in the chat
+- **THEN** the heading above that copy says that the app is being tested and can be used already
+- **AND** once a newer version waits, the heading says so and has a button that runs it
+
+#### Scenario: The reply ends while the person uses the app
+- **WHEN** the reply ends and the chat draws it anew
+- **THEN** the running copy goes on and stays at the same place on the screen

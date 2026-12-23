@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { type Choice, choose } from './live-app-choice';
+import { type Choice, choose, notice } from './live-app-choice';
 
 const none: Choice = { latest: null, chosen: null };
 const v1 = { id: 'a', version: 1, order: 1000 };
@@ -56,4 +56,14 @@ test('the version the person is playing goes on when a later one arrives', () =>
   assert.equal(choose({ ...newer, chosen: 'a@2' }, [v1, v2]).chosen, 'a@2', 'until they pick the newer one');
   const other = { id: 'b', version: 1, order: 5000 };
   assert.equal(choose(chosen, [v1, other], [], v1).chosen, 'b@1', 'another app takes over as before');
+});
+
+test('the running copy says that a newer version waits, or that the app is being tested', () => {
+  const chosen = choose(none, [v1]);
+  assert.equal(notice(chosen, v1, false), null);
+  assert.equal(notice(chosen, v1, true), 'testing');
+  const newer = choose(chosen, [v1, v2], [], v1);
+  assert.equal(notice(newer, v1, true), 'newer');
+  assert.equal(notice(newer, v2, true), 'testing');
+  assert.equal(notice(newer, undefined, true), null);
 });

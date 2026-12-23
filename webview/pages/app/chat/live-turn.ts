@@ -22,6 +22,7 @@ import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
+import { stepTool } from '../canvas/canvas-state';
 import { steersWaiting } from './queue';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
@@ -110,6 +111,8 @@ export class LiveTurnView {
     const running = !live.error && !live.ended;
     const streaming = running && !this.ending;
     this.el.setAttribute('aria-busy', String(streaming));
+    // The app's card says so where the person uses it (live-app.ts), far above the last step.
+    this.el.classList.toggle('tests-app', running && live.parts.some((p) => p.kind === 'tool' && stepTool(p) === 'canvas_try'));
     let more = false;
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;

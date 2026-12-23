@@ -1300,6 +1300,7 @@
  "Cortex couldn’t update your data",
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.",
  "Cortex handed this chat to {0}.",
+ "Cortex is testing this app. You can use it already.",
  "Cortex keeps this notebook from the chats that share with the project. Sections you write or change are yours: Cortex does not change them.",
  "Cortex needs a model to answer: a service you have a key for, or one that runs on this computer.",
  "Cortex sends nothing about you or your use. Chats, files and keys stay on this computer; requests go only to the providers and services you set up.",

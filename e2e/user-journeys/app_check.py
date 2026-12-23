@@ -23,6 +23,7 @@ TRYING = "Trying the app"
 UNDONE = "This change was undone."
 BACK = "The last change made the app fail as it opened, so the version from before it is back."
 NEWER = "There is a newer version."
+TESTING = "Cortex is testing this app. You can use it already."
 ASKED = "Make a counter for my shop door"
 
 d = connect()
@@ -124,7 +125,7 @@ def _():
     reply(d, REPAIRED_REPLY)
 
 
-@j.step("an app being used in the chat goes on, and the newer version waits below")
+@j.step("an app being used in the chat goes on where it is, and its heading says what Cortex does")
 def _():
     js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
     ask(f"[mock:repair] {ASKED} to play now")
@@ -136,6 +137,13 @@ def _():
         js("window.kept = 'yes'")
     finally:
         d.switch_to.default_content()
+    heading = lambda: js("return document.querySelector('.canvas-card:has(.app-slot.running) .app-note')?.innerText ?? ''")
+    top = lambda: js("return document.querySelector(arguments[0]).getBoundingClientRect().top", RUNNING)
+    assert TESTING in heading(), heading()
+    js("document.querySelector('.canvas-card:has(.app-slot.running)').scrollIntoView({ block: 'start' })")
+    time.sleep(0.5)
+    before = top()
+    screenshot(d, j.out / "app-check-heading.png")
     reply(d, REPAIRED_REPLY)
     waiting = ".app-slot[data-version='2']:not(.running) .app-run"
     until(lambda: js("return !!document.querySelector(arguments[0])", waiting), "the newer version offered", 10)
@@ -144,8 +152,10 @@ def _():
         assert js("return window.kept") == "yes", "the app was loaded again"
     finally:
         d.switch_to.default_content()
+    until(lambda: NEWER in heading(), "the heading's word about the newer version", 5)
     screenshot(d, j.out / "app-check-playing.png")
-    js("document.querySelector(arguments[0]).click()", waiting)
+    assert abs(top() - before) <= 2, f"the app moved from {before} to {top()}"
+    click_text(d, "Show", ".app-note")
     until(lambda: shown(RUNNING) == "0", "the newer version running once asked for", 15)
 
 

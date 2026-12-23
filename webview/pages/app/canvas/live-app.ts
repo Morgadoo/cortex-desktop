@@ -8,7 +8,7 @@ import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
 import { reloadApp } from './app-storage';
 import { APP_WINDOW_OPENED, appFrame } from './app-view';
-import { type Card, cardKey, type Choice, choose } from './live-app-choice';
+import { type Card, cardKey, type Choice, choose, notice } from './live-app-choice';
 
 interface Running {
   key: string;
@@ -16,6 +16,8 @@ interface Running {
   host: HTMLElement;
   /** The person has been inside it: there may be something to lose. */
   used: boolean;
+  /** Where it was on the screen when it was last seen there; null out of view. */
+  top: number | null;
 }
 
 const stages = new WeakMap<Element, AppStage>();
@@ -60,6 +62,8 @@ class AppStage {
   private running: Running | null = null;
   private queued = false;
   private watching = false;
+  /** What the running card's heading says, and which of the two it is. */
+  private note: { says: ReturnType<typeof notice>; el: HTMLElement } = { says: null, el: h('div', {}) };
   private readonly elsewhere = new MutationObserver(() => this.schedule());
   private readonly onBlur = () => this.noteUse();
   // An app opened in a window of its own: the card gives way, unless it was in use.
@@ -78,7 +82,8 @@ class AppStage {
     new ResizeObserver(() => this.schedule()).observe(column);
     // A card far down starts when it is first scrolled to.
     scroller.addEventListener('scroll', () => {
-      if (!this.running) this.schedule();
+      if (this.running) this.noteTop();
+      else this.schedule();
     });
   }
 
@@ -93,6 +98,12 @@ class AppStage {
     this.choice = { ...this.choice, chosen: null };
     this.size();
     this.schedule();
+  }
+
+  /** Remembers where the running copy is on the screen, for when the reply around it is drawn again. */
+  private noteTop() {
+    const { running } = this;
+    if (running) running.top = !running.host.hidden && this.inView(running.host) ? running.host.getBoundingClientRect().top : null;
   }
 
   /** Focus going into the frame is all the page sees of a person using it. */
@@ -138,8 +149,8 @@ class AppStage {
 
   /**
    * Gives the chosen card its height and takes it from the others, without moving what the person
-   * looks at: the end of the chat when they are there, the card they pressed, else the first
-   * block in view.
+   * looks at: the end of the chat when they are there, the card they pressed, the app that runs in
+   * view, else the first block in view.
    */
   private size(pressed?: HTMLElement) {
     const { slots, at } = this.slots();
@@ -148,15 +159,45 @@ class AppStage {
     const atEnd = !pressed && view.scrollHeight - view.scrollTop - view.clientHeight <= 2;
     const from = view.getBoundingClientRect().top;
     const blocks = [...this.column.querySelectorAll<HTMLElement>('.turn > *')];
-    const anchor = pressed?.closest('.canvas-card') ?? blocks.find((b) => b.getBoundingClientRect().top >= from) ?? blocks.find((b) => b.getBoundingClientRect().bottom > from);
-    const before = anchor?.getBoundingClientRect().top ?? 0;
+    // A finished reply is drawn anew, with every card low: the app the person uses stays where it was.
+    const { running } = this;
+    const same = slots[at] && running?.key === cardKey(cardOf(slots[at], 0));
+    const stays = !pressed && same && (running.used || !atEnd) ? running.top : null;
+    const anchor = stays !== null ? slots[at] : (pressed?.closest('.canvas-card') ?? blocks.find((b) => b.getBoundingClientRect().top >= from) ?? blocks.find((b) => b.getBoundingClientRect().bottom > from));
+    const before = stays ?? anchor?.getBoundingClientRect().top ?? 0;
     slots.forEach((slot, i) => {
       slot.classList.toggle('chosen', i === at);
       const hint = slot.previousElementSibling;
       if (hint?.classList.contains('app-mouse-hint')) (hint as HTMLElement).hidden = i !== at;
     });
-    if (atEnd) view.scrollTop = view.scrollHeight;
+    if (atEnd && stays === null) view.scrollTop = view.scrollHeight;
     else if (anchor) view.scrollTop += anchor.getBoundingClientRect().top - before;
+  }
+
+  /** Says in the running card's heading, where it moves nothing, that the app is tested or that a newer version waits. */
+  private tell(slots: HTMLElement[], cards: Card[], at: number) {
+    const slot = slots[at];
+    const says = notice(this.choice, cards[at], !!slot?.closest('.turn.tests-app'));
+    const place = slot?.closest('.canvas-card')?.querySelector('.canvas-head > .spacer');
+    if (says === this.note.says && (!says || this.note.el.nextElementSibling === place)) return;
+    this.note.el.remove();
+    this.note = { says, el: says ? this.line(says) : this.note.el };
+    if (says) place?.before(this.note.el);
+  }
+
+  private line(says: 'newer' | 'testing'): HTMLElement {
+    if (says === 'testing') return h('small', { class: 'app-note muted', role: 'status' }, 'Cortex is testing this app. You can use it already.');
+    const show = button({ variant: 'subtle', size: 'sm', label: 'Show' });
+    show.addEventListener('click', () => {
+      const { slots, cards } = this.slots();
+      const newest = slots[cards.findIndex((card) => this.choice.latest && cardKey(card) === cardKey(this.choice.latest))];
+      if (!newest) return;
+      this.run(newest);
+      // Only the chat scrolls: `scrollIntoView` also moved the window around it.
+      const view = this.scroller;
+      view.scrollTop += (newest.closest('.canvas-card') ?? newest).getBoundingClientRect().top - view.getBoundingClientRect().top;
+    });
+    return h('small', { class: 'app-note muted', role: 'status' }, h('span', {}, 'There is a newer version.'), show);
   }
 
   /** Listens to the rest of the window only while the chat is in it, so a chat left is freed. */
@@ -180,6 +221,7 @@ class AppStage {
     if (!this.column.isConnected) return this.stop();
     this.size();
     const { slots, cards, at } = this.slots();
+    this.tell(slots, cards, at);
     if (this.running && this.running.key !== this.choice.chosen) this.stop();
     const slot = slots[at];
     const id = slot?.dataset.app ?? this.running?.id;
@@ -199,11 +241,12 @@ class AppStage {
         const to = slot.getBoundingClientRect();
         Object.assign(running.host.style, { top: `${to.top - from.top}px`, left: `${to.left - from.left}px`, width: `${to.width}px`, height: `${to.height}px` });
       }
+      this.noteTop();
     }
     for (const other of slots) other.classList.toggle('running', visible && other === slot && this.running !== null);
   }
 
-  private inView(slot: HTMLElement): boolean {
+  private inView(slot: Element): boolean {
     const view = this.scroller.getBoundingClientRect();
     const rect = slot.getBoundingClientRect();
     return rect.bottom > view.top && rect.top < view.bottom;
@@ -212,6 +255,6 @@ class AppStage {
   private start(card: Card) {
     const host = h('div', { class: 'app-stage', 'data-running': cardKey(card) }, appFrame(card.id, card.version));
     this.column.append(host);
-    this.running = { key: cardKey(card), id: card.id, host, used: false };
+    this.running = { key: cardKey(card), id: card.id, host, used: false, top: null };
   }
 }
