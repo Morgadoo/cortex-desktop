@@ -496,26 +496,8 @@ const SETTINGS: &[SettingDef] = &[
             max: 10,
         },
     ),
-    setting(
-        "code-ask-more",
-        Some(Tools),
-        Advanced,
-        "Ask more often",
-        "code automatic approvals sandbox strict",
-        Switch { default: false },
-    ),
-    // The owner's default is one question for each chat (change `automatic-scope`).
-    setting(
-        "code-without-isolation",
-        Some(Tools),
-        Advanced,
-        "When work cannot be isolated",
-        "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
-        Choice {
-            options: &["chat", "never"],
-            default: Some("chat"),
-        },
-    ),
+    types::ASK_MORE_OFTEN,
+    types::WITHOUT_ISOLATION,
     setting(
         "task-commands-network",
         Some(Tools),
