@@ -2156,6 +2156,11 @@ id: string,
  */
 section: SettingsSection | null, level: SettingLevel, 
 /**
+ * Only for people who know how Cortex works inside: drawn in a closed group, "For
+ * specialists", at the end of its section.
+ */
+specialist: boolean, 
+/**
  * The English text of its card heading or row, which is also its key in the translation
  * catalogue; the search opens the section at the heading that starts with it.
  */

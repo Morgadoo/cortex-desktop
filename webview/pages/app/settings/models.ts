@@ -1,4 +1,5 @@
 import { clear, h } from '../ui/h';
+import { forSpecialists } from './specialists';
 import { icon } from '../ui/icons';
 import { confirmDialog, toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
@@ -278,13 +279,17 @@ export async function embeddingCard(): Promise<HTMLElement> {
     h('label', { class: 'field-label' }, 'API key for sorting'),
     rerankKey,
     showAdvanced.get()
-      ? row(
-          'Skip this sorting when the search is sure',
-          'When the first result is far ahead of the second, the order stands and the answer comes sooner. In the search self-test nothing was lost, and a third of the sorting time was saved.',
-          switchInput(skipSureRerank, (v) => {
-            skipSureRerank = v;
-          })
-        )
+      ? forSpecialists(false, (inside) =>
+          inside.append(
+            row(
+              'Skip this sorting when the search is sure',
+              'When the first result is far ahead of the second, the order stands and the answer comes sooner. In the search self-test nothing was lost, and a third of the sorting time was saved.',
+              switchInput(skipSureRerank, (v) => {
+                skipSureRerank = v;
+              })
+            )
+          )
+        ).el
       : null,
     status,
     h('div', { class: 'card-actions' }, indexNow, save)

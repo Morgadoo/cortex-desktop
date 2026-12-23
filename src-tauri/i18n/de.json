@@ -5501,5 +5501,8 @@
  "Sent to a server on this computer.": "An einen Server auf diesem Computer gesendet.",
  "Nothing was sent to the server on this computer: Private is on, or the address is not valid.": "An den Server auf diesem Computer wurde nichts gesendet: Privat ist eingeschaltet oder die Adresse ist ungültig.",
  "Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.": "Aus, weil du in den Einstellungen unter Datenschutz und Berechtigungen „Vor dem Senden von Nachrichten und Bezahlen immer fragen“ gewählt hast.",
- "Searched with a server on this computer.": "Suchte mit einem Server auf diesem Computer."
+ "Searched with a server on this computer.": "Suchte mit einem Server auf diesem Computer.",
+ "For specialists": "Für Fachleute",
+ "The usual choices suit almost everyone.": "Die üblichen Einstellungen passen für fast alle.",
+ "A server on this computer searched for “{0}”.": "Ein Server auf diesem Computer hat nach „{0}“ gesucht."
 }

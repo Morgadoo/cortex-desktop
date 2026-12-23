@@ -10,7 +10,7 @@ mod types;
 mod updates;
 mod voice;
 pub use types::*;
-use types::{setting, SECTIONS};
+use types::{setting, specialist, SECTIONS};
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
@@ -241,7 +241,7 @@ const SETTINGS: &[SettingDef] = &[
     // default, as measured; Laya, faster and less accurate, and "off" one choice away (the
     // owner's rule). R5.13 adds "vectors": harrier centroids first for routing. Saved with
     // `chat_set_decisor_model`.
-    setting(
+    specialist(setting(
         "decisor-model",
         Some(Model),
         Advanced,
@@ -251,7 +251,7 @@ const SETTINGS: &[SettingDef] = &[
             options: &["generative", "vectors", "laya", "flash", "off"],
             default: Some("generative"),
         },
-    ),
+    )),
     setting(
         "backup-model",
         Some(Model),
@@ -288,14 +288,14 @@ const SETTINGS: &[SettingDef] = &[
     ),
     // Audit M4: by default the occasional built-in tools load when the model asks for them, so
     // a plain "Olá" is small; this sends them all with every request, as before.
-    setting(
+    specialist(setting(
         "send-all-tools",
         Some(Model),
         Advanced,
         "Send every tool with each request",
         "tools definitions tokens cost request size lean load on demand find tools",
         Switch { default: false },
-    ),
+    )),
     voice::SPEECH_TO_TEXT,
     voice::TEXT_TO_SPEECH,
     voice::VOICE_CONVERSATION,
@@ -377,14 +377,14 @@ const SETTINGS: &[SettingDef] = &[
     ),
     // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
     // outside content, as the model's calls do, unless the person extends "Always allow" to it.
-    setting(
+    specialist(setting(
         "always-allow-live-panels",
         Some(Privacy),
         Advanced,
         "“Always allow” also covers live panels",
         "always allow live panel mini app interface refresh ask approval untrusted advanced",
         Switch { default: false },
-    ),
+    )),
     setting(
         "terminal",
         Some(Privacy),
@@ -505,7 +505,7 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("agent"),
         },
     ),
-    setting(
+    specialist(setting(
         "task-commands-image",
         Some(Code),
         Advanced,
@@ -513,10 +513,10 @@ const SETTINGS: &[SettingDef] = &[
         "container podman image fedora sandbox isolation code tasks commands shell",
         // Empty: the agent workbench's image when it is built, else a plain Fedora.
         Text { default: "" },
-    ),
+    )),
     // With only the plain image, offline commands use this computer's programs under
     // bubblewrap, so the project's tests run (change `code-run-in-worktree`, D2).
-    setting(
+    specialist(setting(
         "task-commands-programs",
         Some(Code),
         Advanced,
@@ -526,7 +526,7 @@ const SETTINGS: &[SettingDef] = &[
             options: &["computer", "image"],
             default: Some("computer"),
         },
-    ),
+    )),
     // The sandbox is the default; host servers can be opened in the browser.
     setting(
         "task-background-commands",
@@ -583,14 +583,14 @@ const SETTINGS: &[SettingDef] = &[
     // The agent wizard may put a description's unclear hints to the local model the app already
     // serves (R6.7); never the cloud. The owner's rule: several valid behaviours, the user picks.
     // Kept in the window's preferences (`cortex.agentNeedsLocalModel`) and sent with each request.
-    setting(
+    specialist(setting(
         "agent-needs-local-model",
         Some(Agents),
         Advanced,
         "Understand unclear agent descriptions with the local model",
         "agent wizard new agent connections detect local model decisor private",
         Switch { default: true },
-    ),
+    )),
     // The Activity list (R6.18) approves simple steps from its row; off, every approval opens
     // its card. The owner's rule: two valid behaviours, the recommended default and a setting.
     // Kept in the window's preferences (`cortex.approveFromActivity`).
@@ -603,15 +603,15 @@ const SETTINGS: &[SettingDef] = &[
         Switch { default: true },
     ),
     // Kept in the window's preferences (`cortex.showOutsideRuns`), R6.25.
-    setting(
+    specialist(setting(
         "show-outside-runs",
         Some(Agents),
         Advanced,
         "Show runs started outside the app",
         "activity terminal command line headless running live runs outside routines",
         Switch { default: true },
-    ),
-    types::APPROVE_OUTSIDE_RUNS,
+    )),
+    specialist(types::APPROVE_OUTSIDE_RUNS),
     setting(
         "vault",
         Some(Agents),
@@ -1035,6 +1035,14 @@ mod tests {
                 "voice-instructions",
             ]
         );
+    }
+
+    /// Simple mode never shows one, and the group is only at the end of what advanced options show.
+    #[test]
+    fn settings_for_specialists_are_advanced() {
+        let special: Vec<_> = SCHEMA.settings.iter().filter(|s| s.specialist).collect();
+        assert_eq!(special.len(), 8);
+        assert!(special.iter().all(|s| s.level == Advanced));
     }
 
     /// A basic setting in an advanced section could only be reached through the search.

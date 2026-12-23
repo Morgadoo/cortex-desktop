@@ -95,6 +95,9 @@ pub struct SettingDef {
     /// of the navigation).
     pub section: Option<SettingsSection>,
     pub level: SettingLevel,
+    /// Only for people who know how Cortex works inside: drawn in a closed group, "For
+    /// specialists", at the end of its section.
+    pub specialist: bool,
     /// The English text of its card heading or row, which is also its key in the translation
     /// catalogue; the search opens the section at the heading that starts with it.
     pub label: &'static str,
@@ -168,11 +171,22 @@ pub(super) const fn setting(
         id,
         section,
         level,
+        specialist: false,
         label,
         keywords,
         value,
     }
 }
+
+/// `def`, folded away: choosing it well needs knowledge of how Cortex works inside, and its
+/// default suits everyone else (change `settings-plain-words`, D6).
+pub(super) const fn specialist(def: SettingDef) -> SettingDef {
+    SettingDef {
+        specialist: true,
+        ..def
+    }
+}
+
 pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
     "approve-outside-runs",
     Some(SettingsSection::Agents),

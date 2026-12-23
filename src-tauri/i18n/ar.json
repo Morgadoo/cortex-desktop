@@ -5501,5 +5501,8 @@
  "Sent to a server on this computer.": "أُرسل إلى خادم على هذا الحاسوب.",
  "Nothing was sent to the server on this computer: Private is on, or the address is not valid.": "لم يُرسل شيء إلى الخادم على هذا الحاسوب: الوضع الخاص مفعّل أو العنوان غير صالح.",
  "Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.": "متوقف، لأنك اخترت «اطلب الموافقة دائمًا قبل إرسال الرسائل والدفع» في الإعدادات، ضمن الخصوصية والأذونات.",
- "Searched with a server on this computer.": "بحث باستخدام خادم على هذا الحاسوب."
+ "Searched with a server on this computer.": "بحث باستخدام خادم على هذا الحاسوب.",
+ "For specialists": "للمتخصصين",
+ "The usual choices suit almost everyone.": "الخيارات المعتادة تناسب الجميع تقريبًا.",
+ "A server on this computer searched for “{0}”.": "بحث خادم على هذا الحاسوب عن «{0}»."
 }

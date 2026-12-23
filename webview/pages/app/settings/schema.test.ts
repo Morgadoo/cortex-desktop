@@ -211,3 +211,19 @@ test('the closed advanced line names what is behind it, and leaves the sentences
   assert.ok(more && !names.includes('Always ask before sending messages and paying'));
   assert.deepEqual(behind('chat'), { names: ['Open links in Cortex’s browser'], more: false });
 });
+
+test('what is for specialists is advanced, and stays findable by its old name', () => {
+  const special = SETTINGS.filter((s) => s.specialist);
+  assert.deepEqual(
+    special.map((s) => s.id),
+    ['decisor-model', 'send-all-tools', 'always-allow-live-panels', 'task-commands-image', 'task-commands-programs', 'agent-needs-local-model', 'show-outside-runs', 'approve-outside-runs']
+  );
+  assert.ok(special.every((s) => s.level === 'advanced'));
+  // Never a whole section: its end would be all there is of it.
+  for (const s of special)
+    assert.ok(
+      sectionSettings(s.section!, true).some((other) => !other.specialist),
+      s.id
+    );
+  assert.ok(searchSettings('Decisor').some((s) => s.id === 'decisor-model'));
+});

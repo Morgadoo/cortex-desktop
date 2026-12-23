@@ -84,8 +84,10 @@ function searched(search: ActivityLine['searches'][number], temporary: boolean):
   const services = search.services.join(', ');
   // SearXNG run here: the address says nothing to a person.
   if (search.services.length && search.services.every(isThisComputer)) {
-    if (search.words !== null) return [`Searched for “${search.words}” with a server on this computer.`];
-    return ['Searched with a server on this computer.', temporary ? 'The words of a temporary chat are not kept.' : 'The words are not shown for this entry.'];
+    const facts: string[] = [];
+    if (search.words !== null) facts.push(`A server on this computer searched for “${search.words}”.`);
+    else facts.push('Searched with a server on this computer.', temporary ? 'The words of a temporary chat are not kept.' : 'The words are not shown for this entry.');
+    return facts;
   }
   if (search.words !== null) return [services ? `Searched ${services} for “${search.words}”.` : `Searched the web for “${search.words}”.`];
   return [services ? `Searched ${services}.` : 'Searched the web.', temporary ? 'The words of a temporary chat are not kept.' : 'The words are not shown for this entry.'];

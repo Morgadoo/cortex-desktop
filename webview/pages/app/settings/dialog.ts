@@ -17,6 +17,7 @@ import { advancedNames, hasAdvanced, openAt, searchSettings, sectionDef, section
 import type { SettingsSection } from '../core/generated/ipc';
 import { aboutContainerEngine, CONNECTION_GROUPS, connectionGroupFor, openConnections, openContainerEngine } from '../core/connections';
 import { userAvatar } from '../ui/user-avatar';
+import { forSpecialists } from './specialists';
 import { modelSummary, privacySummary } from './service-summary';
 
 /** A section of the dialog; the schema (`./schema`) lists them, with their labels, icons and levels. */
@@ -31,6 +32,8 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
   let focusId: SettingId | null = focus ?? null;
   // Sections whose advanced settings show for this visit while the switch is off.
   const revealed = new Set<Section>();
+  // And those whose group for specialists is open.
+  const unfolded = new Set<Section>();
   if (focus && settingDef(focus).level === 'advanced') revealed.add(current);
   return modal((close) => {
     const nav = h('nav', { class: 'settings-nav' });
@@ -171,6 +174,20 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       const ctx = cardContext(() => {
         if (token === drawing) void renderBody();
       }, close);
+      const section = current;
+      const drawFolding = async (into: HTMLElement, settings: Setting[], context: typeof ctx) => {
+        await drawSettings(into, ids(settings.filter((s) => !s.specialist)), context);
+        const special = settings.filter((s) => s.specialist);
+        if (!special.length || token !== drawing) return;
+        if (special.some((s) => s.id === focusId)) unfolded.add(section);
+        const fold = forSpecialists(
+          unfolded.has(section),
+          (inside) => drawSettings(inside, ids(special), context),
+          (open) => (open ? unfolded.add(section) : unfolded.delete(section))
+        );
+        into.append(fold.el);
+        await fold.ready;
+      };
       if (current === 'privacy') content.append(privacySummary());
       if (current === 'model')
         content.append(
@@ -183,15 +200,14 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
       if (def.level === 'advanced') {
         // Opened from the search or a link while the switch is off.
         if (!advanced()) content.append(advancedHeading());
-        await drawSettings(content, ids(sectionSettings(current, true)), ctx);
+        await drawFolding(content, sectionSettings(current, true), ctx);
       } else {
         await drawSettings(content, ids(sectionSettings(current, false)), ctx);
         if (token !== drawing) return;
         const extra = sectionSettings(current, true).filter((s) => s.level === 'advanced');
         if (extra.length && advanced()) {
-          await drawSettings(content, ids(extra), ctx);
+          await drawFolding(content, extra, ctx);
         } else if (hasAdvanced(current)) {
-          const section = current;
           const details = h('details', { open: revealed.has(section) }, advancedLine(extra));
           const cards = h('div', { class: 'settings-more' }, button({ variant: 'link', size: 'sm', label: 'Always show advanced options', onClick: alwaysShow }));
           details.append(cards);
@@ -203,7 +219,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
             revealed.add(section);
             if (loaded) return;
             loaded = true;
-            await drawSettings(cards, ids(extra), ctx);
+            await drawFolding(cards, extra, ctx);
           };
           details.ontoggle = toggle;
           await toggle();
@@ -229,7 +245,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
 
 /** The closed line at the foot of a section, with the names of what it shows. */
 function advancedLine(settings: readonly Setting[]): HTMLElement {
-  const { names, more } = advancedNames(settings.filter((s) => drawnApart(s.id)));
+  const { names, more } = advancedNames(settings.filter((s) => drawnApart(s.id) && !s.specialist));
   return h(
     'summary',
     { class: 'settings-more-line' },

@@ -32,5 +32,5 @@ test('a server on this computer is called that, and only when the address is thi
   for (const host of ['127.0.0.1.example.org', 'localhost.example.org', '192.168.1.5', '10.0.0.1', '0.0.0.0']) assert.ok(to(host).startsWith(`Sent to ${host}:`), host);
   assert.deepEqual(lineFacts(line({ kind: 'service', about: 'transcription', pages: ['127.0.0.1'] }), providers), ['Sent to a server on this computer.']);
   assert.deepEqual(lineFacts(line({ kind: 'service', about: 'transcription', pages: ['voice.example.org'] }), providers), ['Sent to voice.example.org.']);
-  assert.deepEqual(lineFacts(line({ to: [{ vendor: 'openai', host: 'x.org', hostRecorded: true }], searches: [{ words: 'tea', services: ['localhost'] }] }), providers)[1], 'Searched for “tea” with a server on this computer.');
+  assert.deepEqual(lineFacts(line({ to: [{ vendor: 'openai', host: 'x.org', hostRecorded: true }], searches: [{ words: 'tea', services: ['localhost'] }] }), providers)[1], 'A server on this computer searched for “tea”.');
 });
