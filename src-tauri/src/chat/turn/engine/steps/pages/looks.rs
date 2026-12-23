@@ -11,11 +11,13 @@ use super::*;
 /// What follows the first look at an app the turn made. It names no kind of app: the request does.
 const COMPARE: &str = "Before you finish: above is how your app opens for the user, who has it already. Nothing in it \
     was used yet. What they asked for, word for word:\n\n{asked}\n\n1. Errors first. Use the app with `canvas` `try`: \
-    steps that start it, use each of its main parts and, where it has one, bring about its end. Fix with `edits` \
-    what fails, and what the pictures show to be wrong or hard to read. 2. Then the largest gap. Hold the app against \
-    the words above: what would the person who wrote them miss first? Think of what they expect of such a thing \
-    without having said it. Write that gap in one line, and close it with `edits`. 3. Use `try` on what you changed. \
-    Then give your final answer: what the app does and how to use it, with no word about this check.";
+    start it, then use every control that your answer names, one step for each. Is each thing the answer names in \
+    the app, and does it do what the answer says? Read what should move by itself twice, some seconds apart, and \
+    where the app has an end, bring it about. Fix with `edits` what fails or is missing, and what the pictures show \
+    to be wrong or hard to read. 2. Then the largest gap. Hold the app against the words above: what would the person \
+    who wrote them miss first? Think of what they expect of such a thing without having said it. Write that gap in \
+    one line, and close it with `edits`. 3. Use `try` on what you changed. Then give your final answer: what the app \
+    does and how to use it, with no word about this check.";
 /// What follows a look that found an error after the model's changes.
 const AGAIN: &str = "Above is how the app opens now, after your changes. Fix what fails, with `edits`, and nothing \
     else. Then give your final answer: what the app does and how to use it, with no word about this check.";
