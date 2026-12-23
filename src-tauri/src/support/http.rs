@@ -12,6 +12,22 @@ pub const USER_AGENT: &str = concat!("Cortex/", env!("CARGO_PKG_VERSION"));
 pub const BROWSER_USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Cortex";
 
+/// How long reaching a model's service may take, the TLS greeting included. Only that: a reply
+/// that is thinking, or a local server still loading its model, has already been reached.
+pub const CONNECT_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 12 });
+
+/// The client every model call is sent with: a limit on connecting and none on the reply.
+/// `None` when reqwest cannot build one, and the caller keeps rig's own.
+pub(crate) fn model_client() -> Option<reqwest::Client> {
+    // One for the app, so that calls share their connections.
+    static CLIENT: std::sync::LazyLock<Option<reqwest::Client>> = std::sync::LazyLock::new(|| {
+        build(reqwest::Client::builder().connect_timeout(CONNECT_LIMIT))
+            .map_err(|e| log::warn!("{e}"))
+            .ok()
+    });
+    CLIENT.clone()
+}
+
 /// A client for an API, giving up on a request after `timeout`.
 pub fn client(timeout: Duration) -> Result<reqwest::Client, String> {
     build(

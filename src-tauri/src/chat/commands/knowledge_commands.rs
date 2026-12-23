@@ -249,8 +249,8 @@ pub(crate) async fn chat_preview_instructions(
 ) -> Result<String, String> {
     let dir = config_dir(&app)?;
     // A preview is an errand: with Privado on it runs here or not at all (R5.8).
-    let model = crate::chat::connect::errand(&dir, &model).await?;
-    let model = engine::connect_model(&dir, &model).await?;
+    let reference = crate::chat::connect::errand(&dir, &model).await?;
+    let model = engine::connect_model(&dir, &reference).await?;
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user(prompt),
     )
@@ -262,6 +262,7 @@ pub(crate) async fn chat_preview_instructions(
         &[],
     ))
     .max_tokens(400u64);
+    let request = crate::chat::connect::as_errand(&reference, request);
     let response = tokio::time::timeout(std::time::Duration::from_secs(60), model.call(request))
         .await
         .map_err(|_| "The provider did not answer in time.".to_string())?

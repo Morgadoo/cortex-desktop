@@ -5182,5 +5182,11 @@
  "{0} earlier reply": "{0, plural, zero {لا ردود سابقة} one {رد سابق واحد} two {ردّان سابقان} few {# ردود سابقة} many {# ردًا سابقًا} other {# رد سابق}}",
  "{0} earlier replies": "{0, plural, zero {لا ردود سابقة} one {رد سابق واحد} two {ردّان سابقان} few {# ردود سابقة} many {# ردًا سابقًا} other {# رد سابق}}",
  "Set up another model": "إعداد نموذج آخر",
- "Kept in Uploads": "محفوظ في الملفات المرفوعة"
+ "Kept in Uploads": "محفوظ في الملفات المرفوعة",
+ "Shift+Tab from the empty message box comes here": "عندما يكون صندوق الرسائل فارغًا، ينقلك Shift+Tab إلى هنا",
+ "it got no clear answer from its check": "لم يحصل على إجابة واضحة من فحصه",
+ "Private is on, and this message was not sent.": "الوضع الخاص مفعّل ولم تُرسَل هذه الرسالة.",
+ "Read an artifact": "قرأ عنصرًا",
+ "Cortex asked for one more check before the end": "طلب Cortex تحققًا أخيرًا قبل الانتهاء",
+ "This file is too large to save from an app.": "هذا الملف أكبر من أن يُحفظ من تطبيق."
 }

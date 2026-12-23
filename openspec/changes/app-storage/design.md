@@ -4,7 +4,7 @@ App frames are sandboxed without `allow-same-origin`, so every storage API of th
 
 ## Decisions
 
-**D1. A stand-in, filled when the page is served.** The app protocol adds one script before the app's own, with the app's data in it, so reads are synchronous from the first line. It defines `localStorage` and `sessionStorage` on `window`. `sessionStorage` lives in the page only. Changes go to the host with `postMessage`, the first at once and later ones at most every 300 ms. Alternative: an async "load" message, rejected because code written for `localStorage` reads it immediately.
+**D1. A stand-in, filled when the page is served.** The app protocol adds one script before the app's own, with the app's data in it, so reads are synchronous from the first line. It defines `localStorage` and `sessionStorage` on `window`. `sessionStorage` lives in the page only. Changes go to the host with `postMessage` as soon as the code that made them has run, so closing an app right after a click loses nothing; only a store over 1 million characters that keeps changing waits, at most 300 ms, and is sent when the page is hidden. Each save carries the copy's count, so saves written out of order do no harm. Alternative: an async "load" message, rejected because code written for `localStorage` reads it immediately.
 
 **D2. Identity is the frame.** In the main window the bridge takes the artifact id from the registered frame. MCP interfaces are refused and get no script. An app's own window becomes a local page of Cortex that frames the app and may call one command, which derives the app from the window's label.
 
@@ -14,7 +14,7 @@ App frames are sandboxed without `allow-same-origin`, so every storage API of th
 
 **D8. An older version reads and does not write.** The data belongs to the app, not to a version: an older version run from a card or the history (`/<id>@<n>/`) sees it as it is now. It may expect an older format and would write it over the newer one, so its changes stay in the page, and the first one puts a line beside it: what you do here is not saved. To go on with an older version, restoring it makes it the current one, which saves. Alternative: let it write after keeping a copy of the data, rejected because it needs a way to see and bring back copies, which ordinary people would have to find after the loss. A new or restored version writes the data as it finds it.
 
-**D5. Two copies: a copy that missed a save does not write.** The data carries a revision and the copy that made it. A write is accepted when its copy loaded that revision or made it; otherwise it is refused whole and the host shows "This app was saved somewhere else…" with Reload beside that copy. Nothing is overwritten by an older copy without the person knowing. A used card kept hidden behind the panel (change `one-live-app`) loads again when it comes back after another copy saved, so it shows the newer save.
+**D5. Two copies: a copy that missed a save does not write.** The data carries a revision and the copy that made it. A write is accepted when its copy loaded that revision or made it; otherwise it is refused whole and the host shows "This app was saved somewhere else…" with Reload beside that copy. Nothing is overwritten by an older copy without the person knowing. A used card kept hidden behind the panel (change `one-live-app`) that was out of sight while another copy saved loads again, so it shows the newer save.
 
 Alternative, a choice for the owner: the last write wins per key and copies are told with `storage` events, as browser tabs do. It needs no message to the person, but a game that saves its whole world under one key would silently lose the other copy's progress. D5 is the default.
 
@@ -28,5 +28,5 @@ Alternative, a choice for the owner: the last write wins per key and copies are 
 
 ## Risks
 
-- A write made in the last 300 ms before a frame is removed can be lost.
+- A change to a large store made in the last 300 ms before Cortex removes its frame can be lost.
 - An app's data can hold what the person typed. It is sealed at rest, shown by size and cleared from the menu.

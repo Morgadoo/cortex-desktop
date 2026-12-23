@@ -5182,5 +5182,11 @@
  "{0} earlier reply": "{0, plural, one {# frühere Antwort} other {# frühere Antworten}}",
  "{0} earlier replies": "{0, plural, one {# frühere Antwort} other {# frühere Antworten}}",
  "Set up another model": "Weiteres Modell einrichten",
- "Kept in Uploads": "In „Uploads“ gespeichert"
+ "Kept in Uploads": "In „Uploads“ gespeichert",
+ "Shift+Tab from the empty message box comes here": "Bei leerem Nachrichtenfeld führt Umschalt+Tab hierher",
+ "it got no clear answer from its check": "die Prüfung ergab keine klare Antwort",
+ "Private is on, and this message was not sent.": "Privat ist eingeschaltet und diese Nachricht wurde nicht gesendet.",
+ "Read an artifact": "Artefakt gelesen",
+ "Cortex asked for one more check before the end": "Cortex hat vor dem Ende um eine weitere Prüfung gebeten",
+ "This file is too large to save from an app.": "Diese Datei ist zu groß, um sie aus einer App zu speichern."
 }

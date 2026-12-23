@@ -2,6 +2,12 @@ use super::*;
 use crate::chat::canvas::{serve, write_kind};
 use crate::chat::store::{save_conversation, Conversation};
 
+/// Each save of a copy counts one more, as the script in the app does.
+fn sequence() -> u64 {
+    static SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+}
+
 fn app_in(dir: &Path, chat: &str, title: &str) -> String {
     let page = "<!doctype html><html><head></head><body>x</body></html>";
     write_kind(dir, chat, None, Some(title), page, "assistant", Some("app"))
@@ -30,7 +36,7 @@ fn an_app_page_starts_with_what_it_stored_and_nothing_of_another() {
     let (mine, other) = (app_in(dir, "c", "Budget"), app_in(dir, "c", "Other"));
     let stored = values(&[("maio-77", "</script><b>500")]);
     assert_eq!(
-        save(dir, &memory, &mine, "one", 0, stored).unwrap(),
+        save(dir, &memory, &mine, "one", 0, sequence(), stored).unwrap(),
         SaveOutcome::Saved
     );
     let html = page(dir, &memory, &mine);
@@ -63,7 +69,16 @@ fn a_copy_that_missed_a_save_does_not_write() {
     let (dir, memory) = (dir.path(), Memory::default());
     let id = app_in(dir, "c", "Budget");
     let put = |copy, revision, v: &str| {
-        save(dir, &memory, &id, copy, revision, values(&[("a", v)])).unwrap()
+        save(
+            dir,
+            &memory,
+            &id,
+            copy,
+            revision,
+            sequence(),
+            values(&[("a", v)]),
+        )
+        .unwrap()
     };
     assert_eq!(put("one", 0, "1"), SaveOutcome::Saved);
     // The same copy goes on from what it loaded.
@@ -81,10 +96,19 @@ fn one_app_keeps_a_bounded_amount() {
     let (dir, memory) = (dir.path(), Memory::default());
     let id = app_in(dir, "c", "Budget");
     let big = "x".repeat(APP_LIMIT);
-    let full = save(dir, &memory, &id, "one", 0, values(&[("a", &big)])).unwrap();
+    let full = save(
+        dir,
+        &memory,
+        &id,
+        "one",
+        0,
+        sequence(),
+        values(&[("a", &big)]),
+    )
+    .unwrap();
     assert_eq!(full, SaveOutcome::Full);
     assert_eq!(size(dir, &memory, &id).unwrap(), 0);
-    assert!(save(dir, &memory, "../x", "one", 0, values(&[])).is_err());
+    assert!(save(dir, &memory, "../x", "one", 0, sequence(), values(&[])).is_err());
 }
 
 #[test]
@@ -98,14 +122,14 @@ fn a_temporary_chats_app_writes_nothing_to_disk_and_deleting_takes_the_data() {
     let store = ArtifactStore::local(dir);
     let uuid: Uuid7 = id.parse().unwrap();
     let stored = values(&[("a", "1")]);
-    save(dir, &memory, &id, "one", 0, stored.clone()).unwrap();
+    save(dir, &memory, &id, "one", 0, sequence(), stored.clone()).unwrap();
     assert!(page(dir, &memory, &id).contains(r#""a":"1""#));
     assert_eq!(store.app_data(&uuid).unwrap(), AppData::default());
     // Once the chat is kept, the next save puts it on disk.
     chat.temporary = false;
     save_conversation(dir, &chat).unwrap();
     assert_eq!(
-        save(dir, &memory, &id, "one", 0, stored.clone()).unwrap(),
+        save(dir, &memory, &id, "one", 0, sequence(), stored.clone()).unwrap(),
         SaveOutcome::Saved
     );
     assert_eq!(store.app_data(&uuid).unwrap().values, stored);

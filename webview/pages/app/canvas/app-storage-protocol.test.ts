@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fromOlder, saveOf } from './app-storage-protocol';
 
 test('only a well-formed save is one', () => {
-  const save = { copy: 'c', revision: 0, values: { a: '1' } };
+  const save = { copy: 'c', revision: 0, sequence: 1, values: { a: '1' } };
   assert.deepEqual(saveOf({ ...save, id: 'another-app' }), save);
   assert.equal(saveOf(null), null);
   assert.equal(saveOf({ ...save, revision: -1 }), null);

@@ -1,6 +1,9 @@
 //! Connecting to a model by its reference, and one-off requests for text with the backup model
 //! as a fallback: what the engine, the app's own errands and the recorder all use.
 
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::time::{Duration, SystemTime};
+
 use crate::chat::error::ChatError;
 use rig_core::completion::CompletionRequest;
 use rig_core::operation::Completion;
@@ -169,6 +172,21 @@ pub(crate) fn skipped(error: &ChatError) -> bool {
     error.to_string() == PRIVATE_ERRAND
 }
 
+/// `request` as one of the app's own errands sends it to `reference`. A built-in model that
+/// thinks first spent on thinking the few hundred tokens a title or a suggestion may take: it said
+/// nothing, and the person's next message waited for it. Its chat template has a switch for that.
+pub(crate) fn as_errand(reference: &str, mut request: CompletionRequest) -> CompletionRequest {
+    if crate::chat::local_models::is_built_in(reference) {
+        let mut params = request
+            .additional_params
+            .take()
+            .unwrap_or_else(|| serde_json::json!({}));
+        params["chat_template_kwargs"] = serde_json::json!({ "enable_thinking": false });
+        request.additional_params = Some(params);
+    }
+    request
+}
+
 /// One request for a text, for the app's own errands (titles, follow-ups, translations,
 /// rewrites): when the model fails or does not answer in time, the backup model set under
 /// Providers is tried once, as chats do. The error is the first model's, in plain words.
@@ -180,6 +198,9 @@ pub async fn ask_text(
 ) -> Result<String, ChatError> {
     ask_text_gated(config_dir, reference, request, secs, None).await
 }
+
+/// The longest a background job waits for a service that asked to be left alone.
+const ERRAND_PATIENCE: Duration = Duration::from_secs(30);
 
 /// [`ask_text`] for a request that carries artifact content: the backup model is tried only
 /// when `gate` lets it read what the request holds (R5.10).
@@ -193,9 +214,13 @@ pub(crate) async fn ask_text_gated(
     // With Privado on, an errand runs here or not at all (R5.8).
     let model = errand(config_dir, reference).await?;
     let reference = model.as_str();
+    // What the last refusal asked for with `Retry-After`, in milliseconds.
+    let asked = AtomicU64::new(0);
+    let asked = &asked;
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
+        let request = as_errand(&sent_to, request);
         record_egress(
             config_dir,
             "errand",
@@ -205,13 +230,19 @@ pub(crate) async fn ask_text_gated(
             &request,
             gate.map(|g| g.sent()).unwrap_or_default(),
         );
-        let response =
-            tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request))
-                .await
-                .map_err(|_| "The provider did not answer in time.".to_string())
-                .map_err(ChatError::Invalid)?
-                .map_err(|e| cortex_kernel::context::short_error(&e.to_string()))
-                .map_err(ChatError::Invalid)?;
+        let response = tokio::time::timeout(Duration::from_secs(secs), model.call(request))
+            .await
+            .map_err(|_| "The provider did not answer in time.".to_string())
+            .map_err(ChatError::Invalid)?
+            .map_err(|e| {
+                let wait = e
+                    .report()
+                    .retry_after(SystemTime::now())
+                    .unwrap_or_default();
+                asked.store(wait.as_millis() as u64, Relaxed);
+                cortex_kernel::context::short_error(&e.to_string())
+            })
+            .map_err(ChatError::Invalid)?;
         let text = response.text();
         // A thinking model can spend a small budget on thought and say nothing.
         if text.trim().is_empty() {
@@ -223,9 +254,15 @@ pub(crate) async fn ask_text_gated(
         Ok(text) => return Ok(text),
         // A gateway that failed once (a 502, a timeout) usually answers a moment later: one more
         // try, so a background job (a title, a reflection) is not lost to a passing fault.
-        Err(e) if transient(&e.to_string()) => {
+        // No sooner than the service asked; a longer wait than an errand is worth goes on to
+        // the backup model instead.
+        Err(e)
+            if transient(&e.to_string())
+                && Duration::from_millis(asked.load(Relaxed)) <= ERRAND_PATIENCE =>
+        {
             log::warn!("{reference} failed ({e}); trying again");
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            let pause = Duration::from_millis(asked.load(Relaxed)).max(Duration::from_secs(2));
+            tokio::time::sleep(pause).await;
             match attempt(reference.to_string(), request.clone()).await {
                 Ok(text) => return Ok(text),
                 Err(e) => e,

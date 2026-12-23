@@ -10,7 +10,7 @@ Test code only, in `e2e/user-journeys/`: `suite.sh` (runner), `suite.py` (case b
 
 Running commands, files and approvals: every case works in a throwaway home folder on a virtual display and a session bus of its own, as the journeys do. The only command a case lets the model ask for is declined.
 
-## The fifteen cases
+## The sixteen cases
 
 "Sent" means what the test model received. The parts are balanced so that they end together.
 
@@ -23,6 +23,7 @@ Part `suite-return` (closes Cortex and opens it again on the same profile, twice
 | `reminder-missed` | the project's task list | a reminder that came due while Cortex was closed is lost |
 | `routine-missed-fails` | the routines file, the failed run's chat | a routine due while closed never runs, or fails without keeping why, or takes the other with it |
 | `trash-and-back` | the chat file, the trash | a deleted chat cannot be brought back whole |
+| `app-keeps-progress` | what the app made in the chat reads back from its storage | the progress in an app is gone after closing Cortex. The `app-storage` journey also covers reopening; here it is part of the ordinary day, on the packaged build too |
 
 Part `suite-knows`:
 
@@ -41,13 +42,12 @@ Part `suite-hands`:
 | Case | State read | Regression it catches |
 |---|---|---|
 | `keyboard-task` | the person's task list | a task cannot be added and completed without a mouse |
-| `keyboard-decline` | the file the command would write, the chat file | declining an approval runs the command anyway |
+| `keyboard-decline` | the focus, the mode, the file the command would write, the chat file | Decline takes more than one Shift+Tab from the message box, or declining runs the command anyway |
 | `edit-keeps-earlier` | the chat file, sent | editing a message destroys the earlier answer, or sends the old text too |
 
-Two places are kept free, outside the fifteen:
+One place is kept free, outside the sixteen:
 
 - the cases about the Automatic mode, added once R13.8b is merged;
-- "an app made in a chat keeps its progress after a restart", added once the change that gives such apps their own storage is merged.
 
 The vault case goes through the system's folder dialog, typed into with `xdotool`: the dialog opens on the run's throwaway home, and the vault is created there.
 
@@ -64,7 +64,7 @@ The three parts run side by side. Target: about a minute on the CI runner after 
 
 ## Sample with a real local model
 
-Not run. The fifteen cases read what the test model received and ask for its `[mock:...]` behaviours, so they do not run against a real model. The sample is taken with the journeys that accept a real one, with Ollama running and `local-providers.json` holding `{"providers":{"ollama":{"enabled":true}},"defaultModel":"ollama/<model>"}`:
+Not run. The sixteen cases read what the test model received and ask for its `[mock:...]` behaviours, so they do not run against a real model. The sample is taken with the journeys that accept a real one, with Ollama running and `local-providers.json` holding `{"providers":{"ollama":{"enabled":true}},"defaultModel":"ollama/<model>"}`:
 
 ```sh
 CORTEX_TEST_PROVIDERS=local-providers.json e2e/user-journeys/run.sh checklist
@@ -75,7 +75,7 @@ Running the everyday cases themselves against a real model is still to be built.
 
 ## Proof that each case can fail
 
-On 23/12/2026 the app was built with a temporary, uncommitted switch that broke one guarded behaviour per case, and the whole suite was run against it: 0 of 15 passed. The switch was then removed, the app rebuilt and the suite run again. A case that fails closes the dialogs it left open, so the next one fails only for its own reason.
+On 23/12/2026 the app was built with a temporary, uncommitted switch that broke one guarded behaviour per case, and the whole suite was run against it: 0 of 15 passed. The switch was then removed, the app rebuilt and the suite run again. The sixteenth case and the Shift+Tab path were added later and proved the same way. A case that fails closes the dialogs it left open, so the next one fails only for its own reason.
 
 | Case | What was broken | What the failure said |
 |---|---|---|
@@ -92,5 +92,7 @@ On 23/12/2026 the app was built with a temporary, uncommitted switch that broke 
 | `result-origin` | the assistant's document is saved as the person's | expected the first version to be the assistant's; found `"author": "user"` |
 | `vault-note` | saving a note writes nothing | expected what was typed in the file; not after 10 s |
 | `keyboard-task` | the task's checkbox is out of the Tab order | expected Tab to reach it; not after 60 times |
+| `app-keeps-progress` | saving an app's storage writes nothing | expected the app to show count 2; not after 20 s |
+| `keyboard-decline` | Shift+Tab does not go to the card | expected one Shift+Tab to reach Decline; found the message box |
 | `keyboard-decline` | Decline approves | expected no `ready.txt`; the command ran |
 | `edit-keeps-earlier` | an edit keeps no other version | expected the earlier message and answer kept; found `[]` |

@@ -15,7 +15,7 @@ lists, or in `outside_ci`; `run.sh check-shards` fails when it is in neither. `f
 
 ```sh
 npm run build:webview && (cd src-tauri && cargo build)
-e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, canvas-recovery, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, attempt-check, turn-limit, app-mouse, one-app, app-storage, first-use, startup
+e2e/user-journeys/run.sh ci                       # first-run, compatible, image-endpoint, everyday, canvas-recovery, chat-images, draft-recovery, live-runs, local-day, routine-versions, open-run-output, projects, code-offline, parallel, attempt-check, turn-limit, app-mouse, one-app, app-storage, app-downloads, first-use, startup
 e2e/user-journeys/run.sh draft-recovery           # fresh local profile, no key
 e2e/user-journeys/run.sh startup                  # fresh launch and secondary pages, no provider
 e2e/user-journeys/run.sh everyday                 # or one of them
@@ -25,7 +25,7 @@ e2e/user-journeys/run.sh perf                     # no model; a measurement, not
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
 ```
 
-**The everyday suite.** `suite.sh` runs fifteen cases a person relies on from one day to the next
+**The everyday suite.** `suite.sh` runs sixteen cases a person relies on from one day to the next
 (change `eval-suite-everyday`): what must still be so after closing Cortex, what it knows and where
 it sends it, and what is done by keyboard, declined, edited or written. Each is judged by what was
 saved or sent, never by what a reply says. Three parts run side by side, each with its own profile,
@@ -49,6 +49,7 @@ with what each reads, are in the change's design.
 | `app-mouse` (test model, in CI) | A game from `[mock:game]` captures the mouse only after a real click (sent with `xdotool`), turns as the mouse moves, gives it back on Esc without stopping the reply or closing a view, and cannot take it again by itself; the expanded view and the app's own window behave the same, and leaving the chat releases it. Needs `xdotool`. |
 | `one-app` (test model, in CI) | A chat runs one app at a time: it stays as it is while more replies arrive, a newer app takes over, an older card runs on "Run this version" and shows that version as it was, a reopened chat starts only the newest, and the side panel does not start a second copy. |
 | `app-storage` (test model, in CI) | An app from `[mock:save]` that uses `localStorage` keeps its count in the card, the side panel and its own window, and after Cortex is closed and opened again; a second app does not see it; "Clear saved data" starts it from nothing. |
+| `app-downloads` (test model, in CI) | An app from `[mock:export]` cannot open a save dialog by itself, not even right after a click in Cortex; a click on its export button does, and confirming writes the file; a link to a script is suggested as text. |
 | `canvas-recovery` (test model, in CI) | On a private session bus with nothing to activate, `gnome-keyring` starts without a default collection. The first artifact save (`[mock:chart]`) stops the turn after one request and names the cause once. With the service stopped, Continue makes no request and gives the new cause. With an unlocked default keyring, one Continue saves one encrypted version, which opens after a restart. A model that sends the document as the title (`[mock:empty-chart]`) stops after three requests with one error card. Needs `gnome-keyring-daemon` and `dbus-daemon`; `CORTEX_E2E_SECRETS` does not replace them here. |
 | `animation-card` (test model, not in CI) | Needs a build with `media-extra`; any other build is skipped with a line that says so. The test model calls `make_animation` (`[mock:animation]`) in a chat that asks before every change. The card asks about the animation's code and shows the page, its first lines and then all of it, in light and dark. Decline leaves no source, video or renderer in the profile. With Private on and no renderer here, the call is refused with its reason and no card. Nothing is approved, so nothing is downloaded or drawn. The last step needs bubblewrap. |
 | `image-endpoint` (test model, in CI) | Chat works on a compatible server without an image model. Image mode preserves the draft and opens Settings. HTTP 404 and 405 stop a two-image batch and block a reworded call in the same turn after one HTTP request. The corrected alias produces both previews and survives a restart. |

@@ -5182,5 +5182,11 @@
  "{0} earlier reply": "{0, plural, one {# respuesta anterior} many {# de respuestas anteriores} other {# respuestas anteriores}}",
  "{0} earlier replies": "{0, plural, one {# respuesta anterior} many {# de respuestas anteriores} other {# respuestas anteriores}}",
  "Set up another model": "Configurar otro modelo",
- "Kept in Uploads": "Guardado en Subidos"
+ "Kept in Uploads": "Guardado en Subidos",
+ "Shift+Tab from the empty message box comes here": "Con el cuadro de mensaje vacío, Shift+Tab llega hasta aquí",
+ "it got no clear answer from its check": "no obtuvo una respuesta clara de su comprobación",
+ "Private is on, and this message was not sent.": "Privado está activado y este mensaje no se ha enviado.",
+ "Read an artifact": "Leyó un artefacto",
+ "Cortex asked for one more check before the end": "Cortex pidió una comprobación más antes de terminar",
+ "This file is too large to save from an app.": "Este archivo es demasiado grande para guardarlo desde una aplicación."
 }

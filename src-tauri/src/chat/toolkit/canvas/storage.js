@@ -16,20 +16,20 @@
         if (map.get(k) === v) return
         map.set(k, v)
         size = next
-        changed(map)
+        changed(map, size)
       },
       removeItem: function (k) {
         k = String(k)
         if (!map.has(k)) return
         size -= k.length + map.get(k).length
         map.delete(k)
-        changed(map)
+        changed(map, size)
       },
       clear: function () {
         if (!map.size) return
         map.clear()
         size = 0
-        changed(map)
+        changed(map, size)
       },
       key: function (i) { var k = Array.from(map.keys())[i]; return k === undefined ? null : k },
     }
@@ -46,18 +46,24 @@
       },
     })
   }
-  // The first change is sent at once, later ones at most every 300 ms.
+  // Each change leaves as soon as the code that made it has run, so closing the app right after a
+  // click loses nothing. Only a large store that keeps changing waits, at most 300 ms.
+  var LARGE = 1000000
   var waiting = null
-  var timer = 0
+  var queued = false
+  var sentAt = 0
+  var sequence = 0
   function send() {
+    queued = false
     if (!waiting) return
     var values = Object.fromEntries(waiting)
     waiting = null
-    parent.postMessage({ jsonrpc: '2.0', method: 'cortex/storage', params: { copy: saved.copy, revision: saved.revision, values: values } }, '*')
-    timer = setTimeout(function () { timer = 0; send() }, 300)
+    sentAt = Date.now()
+    // `sequence` orders the saves of this copy, which may be written out of order.
+    parent.postMessage({ jsonrpc: '2.0', method: 'cortex/storage', params: { copy: saved.copy, revision: saved.revision, sequence: ++sequence, values: values } }, '*')
   }
   var told = false
-  function changed(map) {
+  function changed(map, size) {
     // An older version of the app reads what is saved and writes nothing over it; the page around
     // is told once, to say so.
     if (saved.older) {
@@ -66,9 +72,14 @@
       return
     }
     waiting = map
-    if (!timer) send()
+    if (queued) return
+    queued = true
+    var wait = size > LARGE ? sentAt + 300 - Date.now() : 0
+    if (wait > 0) setTimeout(send, wait)
+    else queueMicrotask(send)
   }
   addEventListener('pagehide', send)
+  addEventListener('visibilitychange', send)
   Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, value: make(saved.values, changed) })
   Object.defineProperty(window, 'sessionStorage', { configurable: true, enumerable: true, value: make({}, function () {}) })
 })

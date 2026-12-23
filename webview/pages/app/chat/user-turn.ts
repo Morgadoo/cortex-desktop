@@ -10,8 +10,16 @@ import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
 import { textOf } from './transcript';
 
+/** How the check starts that the app writes into a run nobody watches (`finish.rs`), since it was named and before. */
+const APP_CHECK = /^\[Automatic check (by Cortex )?before this run ends\. /;
+
 export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null): HTMLElement {
   const text = textOf(turn.parts);
+  // The model reads it as a message, but the user did not write it: no bubble, and nothing to edit.
+  if (APP_CHECK.test(text)) {
+    const what = h('span', {}, 'Cortex asked for one more check before the end');
+    return h('div', { class: 'turn', 'data-index': String(turn.index) }, h('details', { class: 'bubble-file' }, h('summary', {}, icon('check', 14), what), h('pre', {}, text)));
+  }
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 15));
   copy.addEventListener('click', () => {
     void navigator.clipboard.writeText(text);

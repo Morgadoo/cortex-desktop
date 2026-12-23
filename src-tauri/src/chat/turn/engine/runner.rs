@@ -391,7 +391,7 @@ impl Runner<'_> {
         let name = call.function.name.as_str();
         let arguments = Value::Object(call.function.arguments.clone());
         if let Some(raw) = &call.function.invalid_arguments {
-            return tools::Outcome::err(format!("The arguments were not a JSON object: {raw}"));
+            return super::cut_call::unreadable(name, raw);
         }
         // Only what this turn offered runs: an agent's allowed tools, a worker's or eval's
         // `only_tools`, the composer's tools turned off, a temporary chat's missing memory tools.
@@ -614,7 +614,12 @@ impl Runner<'_> {
             })
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
+        let mut answer = handlers::independent_answer(self, &prompt).await;
+        // A model that thinks can spend the whole reply on that.
+        if answer.as_deref() == Some("") {
+            answer = handlers::independent_answer(self, &prompt).await;
+        }
+        tools::auto_check_verdict(&answer.unwrap_or_default())
     }
 
     /// Runs code once the user allows it ([`Runner::confirm_code`]).
