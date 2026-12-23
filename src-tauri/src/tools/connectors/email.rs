@@ -40,7 +40,7 @@ pub use config::{AccountConfigFile, ConfigFile, EmailConfig};
 
 /// The connector's id, and with it the keychain entry, the settings file and the tool names.
 const CONNECTOR_ID: &str = "email";
-const SECRET_NAME: &str = "email:password";
+pub(super) const SECRET_NAME: &str = "email:password";
 /// The host when none is given: this machine, where a local bridge such as Proton Mail Bridge
 /// listens.
 const BRIDGE_HOST: &str = "127.0.0.1";

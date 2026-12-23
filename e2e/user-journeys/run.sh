@@ -31,7 +31,8 @@
 #             drawn, an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
-#   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open
+#   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
+#               starts later, and stay as they are while the key is missing
 #   app-downloads a click in an app opens the save dialog for its file, and nothing else does
 #
 # The same, by name only, as CI builds without the optional feature it needs:
@@ -438,12 +439,18 @@ if wants app-storage; then
 fi
 if wants reset; then
     start_mock
-    profile mock
     export OPENAI_API_KEY=sk-test-model
-    for visit in before after later; do
-        start_driver
-        python3 "$here/reset.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
-        stop_driver "reset-$visit"
+    for encryption in on off; do
+        profile mock
+        for visit in before after later gone back; do
+            start_driver
+            if ! python3 "$here/reset.py" "$OUT" "$visit" "$encryption" | tee -a "$OUT/summary.txt"; then
+                status=1
+                stop_driver "reset-$encryption-$visit"
+                break
+            fi
+            stop_driver "reset-$encryption-$visit"
+        done
     done
     unset OPENAI_API_KEY
 fi

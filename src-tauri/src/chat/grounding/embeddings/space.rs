@@ -40,7 +40,7 @@ pub(in crate::chat::grounding) fn dimension_of(config_dir: &Path, model: &str) -
 
 /// Makes `model` at `dimension` the stored vectors' space. When it was another (or none), every
 /// stored vector is deleted first; returns whether that happened.
-pub(in crate::chat::grounding) fn settle(
+pub(in crate::chat) fn settle(
     config_dir: &Path,
     model: &str,
     dimension: usize,
@@ -52,6 +52,9 @@ pub(in crate::chat::grounding) fn settle(
     if current(config_dir).as_ref() == Some(&wanted) {
         return Ok(false);
     }
+    // With the data locked, the stored space cannot be read and looks like none: delete nothing.
+    crate::chat::at_rest::with_stored_bytes(&path(config_dir), &[], |_| Ok(()))
+        .map_err(ChatError::internal)?;
     log::info!("the vector index is now {model} at {dimension} dimensions: rebuilding");
     clear(config_dir);
     write_json(&path(config_dir), &wanted)
