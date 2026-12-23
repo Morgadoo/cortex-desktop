@@ -21,7 +21,7 @@ use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
 use crate::chat::scheduled_runs::StepLeftOut;
 use crate::chat::turn::scope::current::{current, Current};
-use crate::chat::{grants, sandbox, store};
+use crate::chat::{agents, grants, sandbox, store};
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
 
@@ -177,12 +177,13 @@ fn locality(call: &Call<'_>, now: &Current) -> Option<Decision> {
 /// chat's yes to work without isolation answers it too, for a command that names no program that
 /// reaches other computers.
 fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool {
-    let shell = call.tool.connector_id.as_deref() == Some("bash");
-    let sandboxed = shell && facts.place == Place::Isolated;
+    let tool = facts::as_connector(call.tool);
+    let command = matches!(tool.connector_id.as_deref(), Some("bash" | "terminal"));
+    let sandboxed = command && facts.place == Place::Isolated;
     let edit = call.tool.connector_id.as_deref() == Some("filesystem");
     let kept = local == Some(Decision::Review)
         && facts.held.without_isolation
-        && !reader::names_network(call.tool, call.input);
+        && !reader::names_network(&tool, call.input);
     local == Some(Decision::Run)
         || kept
         || sandboxed
@@ -324,12 +325,14 @@ fn remember(call: &Call<'_>, now: &Current, facts: &Facts, keep: Keep, said: App
         {
             allow_native_code(call.dir, call.chat, &call.tool.name);
         }
-        Keep::Tool if always => grant(&tool.name),
-        // Any yes covers the task's next sandboxed commands, as the card says.
+        Keep::Tool if always => grant(task_commands::grant_key(&tool, facts.place)),
+        // Any yes covers the task's next sandboxed commands, as the card says, and no other
+        // command. "Always" also answers an agent that asks first.
         Keep::Commands => {
             grant(task_commands::GRANT);
-            if always {
-                grant(&tool.name);
+            let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
+            if always && now.agent.as_ref().is_some_and(asks_first) {
+                grant(task_commands::AGENT_GRANT);
             }
         }
         Keep::WithoutIsolation => grant(grants::WITHOUT_ISOLATION),

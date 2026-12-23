@@ -362,8 +362,9 @@ impl ToolRegistry {
     }
 
     /// Adds what a call's result put in front of the model to its run, session and conversation.
-    /// Called for failed calls too: an error can carry the remote's text.
-    pub(super) fn record_exposure(
+    /// Called for failed calls too: an error can carry the remote's text. The caller of a command
+    /// that runs outside the registry (one in the background) calls it for that command's output.
+    pub fn record_exposure(
         &self,
         connector_id: &str,
         tool_name: &str,

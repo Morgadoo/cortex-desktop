@@ -36,10 +36,11 @@ pub fn effect(
             restorable: action.names_its_targets() && !names_git(text),
         });
     }
-    let reads = if isolated {
-        crate::read_only::reads_only(text)
-    } else {
-        crate::read_only::reads_only_here(text)
+    let reads = match (tool.connector_id.as_deref(), isolated) {
+        // A command left running does not count as reading: it goes on after the answer.
+        (Some("terminal"), _) => false,
+        (_, true) => crate::read_only::reads_only(text),
+        (_, false) => crate::read_only::reads_only_here(text),
     };
     Some(if reads && input.get("script").is_none() {
         Effect::Read
@@ -137,6 +138,10 @@ mod tests {
             let shell = of("bash", "run", json!({ "command": command }));
             assert_eq!(shell, Some(expected), "{command}");
             let background = of("terminal", "start", json!({ "command": command }));
+            let expected = match expected {
+                Effect::Read => Effect::Code,
+                other => other,
+            };
             assert_eq!(background, Some(expected), "in the background: {command}");
         }
     }

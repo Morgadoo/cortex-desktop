@@ -68,6 +68,7 @@ impl Runner<'_> {
                         return fail("This command was stopped: this chat may no longer work without isolation.");
                     }
                 }
+                self.read_from_shell();
                 // A moment for the first lines (a server's address, an early error).
                 tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
                 let view = self.terminals().get(&id);

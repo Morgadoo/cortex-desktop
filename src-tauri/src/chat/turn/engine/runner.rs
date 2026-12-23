@@ -384,7 +384,28 @@ impl Runner<'_> {
             ..self.call(tool, input, &target)
         };
         let opinions = self.opinions(name, input);
-        tools::admit(&call, self.scope, Some(opinions), &|_| None, None).await
+        // A command left running meets the check for untrusted content as the Shell's do.
+        let command = name == terminal::START;
+        let untrusted = |scope: &crate::tools::session_scope::SessionScope| {
+            let context = crate::tools::registry::CallContext {
+                conversation: Some(self.id),
+                whole: true,
+                scope: Some(scope),
+                ..Default::default()
+            };
+            let registry = self.host.registry();
+            let reason = || registry.untrusted_reason("bash", "run", None, input, &context);
+            command.then(reason).flatten()
+        };
+        tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await
+    }
+
+    /// Records that the model read what a background command printed, which anyone can have
+    /// written, as the output of `run` is recorded.
+    pub(super) fn read_from_shell(&self) {
+        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
+        let registry = self.host.registry();
+        registry.record_exposure("bash", "run", chat, None);
     }
 
     /// [`Runner::admitted`] for a call whose card shows more than its arguments: `card` makes it,
@@ -469,6 +490,7 @@ impl Runner<'_> {
             // Never a command the user started with the task's local settings (`for_model`).
             terminal::READ => match self.terminals().for_model(&arg("id"), self.id) {
                 Ok(view) => {
+                    self.read_from_shell();
                     let chars = arguments
                         .get("chars")
                         .and_then(Value::as_u64)

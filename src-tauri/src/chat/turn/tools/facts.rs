@@ -393,11 +393,11 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         folder,
         network,
         without_isolation: folder && (routine || granted(grants::WITHOUT_ISOLATION)),
-        tool: granted(&as_connector(call.tool).name)
-            || (counts
-                && is_native_code(call.tool)
-                && place == Place::Isolated
-                && sandbox::always_allowed(call.dir)),
+        tool: counts
+            && (kept(call.tool, now, place)
+                || (is_native_code(call.tool)
+                    && place == Place::Isolated
+                    && sandbox::always_allowed(call.dir))),
         commands: in_task && granted(task_commands::GRANT),
         act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
         act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
@@ -422,9 +422,7 @@ pub(super) fn act_keys(call: &Call<'_>) -> Option<Vec<String>> {
 /// The opinions that need nobody else, the strictest first: what an action in the agent's machine
 /// says about itself, "Ask more often", and the agent's "ask first" list.
 pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effect) -> Vec<Raised> {
-    let name = &call.tool.name;
-    let kept = as_connector(call.tool);
-    let asks_first = |a: &agents::Agent| agents::asks_first(a, name);
+    let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
     let stated = effect == Effect::Act
         && matches!(place, Place::Machine { .. })
         && stated(call.tool, call.input).is_some();
@@ -434,13 +432,20 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
         (stated, Raised::Stated),
         (more(), Raised::AskMore),
         (
-            now.agent.as_ref().is_some_and(asks_first) && !now.granted(&kept.name),
+            now.agent.as_ref().is_some_and(asks_first) && !kept(call.tool, now, place),
             Raised::AskFirst,
         ),
     ]
     .into_iter()
     .filter_map(|(asks, raised)| asks.then_some(raised))
     .collect()
+}
+
+/// Whether the chat holds a yes for `tool` where the call runs. One for this computer covers the
+/// same command isolated, and never the other way round.
+fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
+    let tool = as_connector(tool);
+    now.granted(&tool.name) || now.granted(task_commands::grant_key(&tool, place))
 }
 
 /// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does

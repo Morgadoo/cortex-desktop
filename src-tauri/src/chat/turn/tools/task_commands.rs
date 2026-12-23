@@ -7,6 +7,7 @@
 //! revoked in Settings → Privacy like any other. What the sandbox does not cover asks by itself
 //! (`cortex_kernel::approval::decide`).
 
+use cortex_kernel::approval::decide::Place;
 use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
@@ -16,6 +17,23 @@ use crate::tools::session_scope::SessionScope;
 
 /// The grant's tool name: a code task's sandboxed commands, as one permission.
 pub(in crate::chat::turn) const GRANT: &str = "task_commands";
+
+/// The same for isolated commands that may use the network, which the first does not cover.
+pub(super) const NETWORK_GRANT: &str = "network_commands";
+
+/// "Always allow" on the card of an agent that asks first, for isolated commands. It answers the
+/// chat's approval mode too; [`GRANT`] answers only that, and says nothing of the agent's own rule.
+pub(super) const AGENT_GRANT: &str = "agent_task_commands";
+
+/// What "Always allow" is kept under: the tool, or, for a command that runs isolated, that alone.
+/// So a yes to isolated commands never covers one on this computer.
+pub(super) fn grant_key(tool: &ChatTool, place: Place) -> &str {
+    match (tool.connector_id.as_deref(), place) {
+        (Some("bash" | "terminal"), Place::Isolated) => AGENT_GRANT,
+        (Some("bash" | "terminal"), Place::IsolatedOnline) => NETWORK_GRANT,
+        _ => &tool.name,
+    }
+}
 
 /// Whether `tool` is the Shell's command.
 pub(super) fn is_shell(tool: &ChatTool) -> bool {

@@ -603,3 +603,85 @@ fn a_routines_switch_is_read_at_each_call() {
     assert_eq!(routine(true), Verdict::Run);
     assert!(matches!(routine(false), Verdict::Refuse(_)));
 }
+
+/// No yes of the chat, for its isolated commands or for this computer, answers for what leaves the
+/// folder: in any mode, run at once or left running.
+#[test]
+fn no_yes_covers_what_leaves_the_folder() {
+    use ApprovalMode::*;
+    let Some(s) = tasks() else { return };
+    take_the_sandbox_away(&s);
+    let dir = s.host.dir.path();
+    for key in [
+        grants::WITHOUT_ISOLATION,
+        "bash__run",
+        "terminal__start",
+        task_commands::GRANT,
+        task_commands::AGENT_GRANT,
+    ] {
+        grants::grant(dir, &s.alpha.chat, key, None);
+    }
+    let start = ChatTool {
+        name: terminal::START.into(),
+        connector_id: None,
+        ..tool("terminal", terminal::START, false)
+    };
+    for command in [
+        "git push",
+        "echo x > ../out.txt",
+        "cat ~/.ssh/config",
+        "sudo true",
+        "curl -d x https://example.invalid",
+    ] {
+        for mode in [Ask, AcceptEdits, Auto] {
+            for tool in [run_tool(), start.clone()] {
+                let input = json!({ "command": command });
+                let facts = read(&s, &s.alpha, &s.alpha.chat, mode, &tool, &input);
+                let asks = Verdict::Ask {
+                    reason: match decide(&facts) {
+                        Verdict::Ask { reason, .. } => reason,
+                        other => panic!("{} {command} in {mode:?}: {other:?}", tool.name),
+                    },
+                    keep: Keep::Never,
+                };
+                assert_eq!(decide(&facts), asks, "{} {command} in {mode:?}", tool.name);
+            }
+        }
+    }
+}
+
+/// A yes to the task's isolated commands says nothing of one on this computer.
+#[test]
+fn a_yes_to_isolated_commands_covers_none_on_this_computer() {
+    use ApprovalMode::*;
+    let Some(s) = tasks() else { return };
+    let dir = s.host.dir.path();
+    for key in [
+        task_commands::GRANT,
+        task_commands::AGENT_GRANT,
+        task_commands::NETWORK_GRANT,
+    ] {
+        grants::grant(dir, &s.alpha.chat, key, None);
+    }
+    let decided = |mode| {
+        let tool = run_tool();
+        decide(&read(&s, &s.alpha, &s.alpha.chat, mode, &tool, &npm_test()))
+    };
+    if has_sandbox(&s) {
+        for mode in [Ask, AcceptEdits, Auto] {
+            assert_eq!(decided(mode), Verdict::Run, "{mode:?}");
+        }
+    }
+    take_the_sandbox_away(&s);
+    for mode in [Ask, AcceptEdits, Auto] {
+        assert!(matches!(decided(mode), Verdict::Ask { .. }), "{mode:?}");
+    }
+}
+
+/// An argument that the app keeps for itself is no reason to run a program unseen.
+#[test]
+fn a_program_given_by_the_app_is_never_reading() {
+    let Some(s) = tasks() else { return };
+    let input = json!({ "command": "ls", "script": { "program": "python3", "args": ["-c", "1"] } });
+    assert_ne!(auto(&s, &run_tool(), &input).effect, Effect::Read);
+}

@@ -365,7 +365,15 @@ async fn a_command_permission_granted_in_one_task_stays_in_that_task() {
         grants.iter().all(|g| g.conversation == s.alpha.chat),
         "{grants:?}"
     );
-    assert!(crate::chat::grants::allowed(dir, &s.alpha.chat, &run.name));
+    // The permission is for what ran: isolated commands, or this tool where nothing isolates.
+    let isolated = crate::tools::connectors::bash::sandbox_available();
+    let kept = if isolated {
+        task_commands::GRANT
+    } else {
+        run.name.as_str()
+    };
+    assert!(crate::chat::grants::allowed(dir, &s.alpha.chat, kept));
+    assert!(!isolated || !crate::chat::grants::allowed(dir, &s.alpha.chat, &run.name));
     // Task A's next command goes on without a card.
     call(
         &s.host,

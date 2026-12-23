@@ -53,6 +53,7 @@ test('a call waiting for approval says what it wants to do, not that it did it (
 
 test('grants read as plain names, never as their stored ones (R3.18)', () => {
   assert.deepEqual(grantLabel('task_commands'), { name: 'Commands in the code task’s sandbox', connection: '' });
+  assert.deepEqual(grantLabel('network_commands'), { name: 'Isolated commands that can use the network', connection: '' });
   assert.deepEqual(grantLabel('bash__run'), { name: 'Run commands', connection: '' });
   assert.deepEqual(grantLabel('terminal__start'), { name: 'Start background commands', connection: '' });
   assert.deepEqual(grantLabel('without_isolation'), { name: 'Edit files and run commands without isolation', connection: '' });
@@ -61,5 +62,5 @@ test('grants read as plain names, never as their stored ones (R3.18)', () => {
   // Any other tool: its action in words, with its connection.
   assert.deepEqual(grantLabel('mcp-github__create_issue'), { name: 'Create issue', connection: 'Github' });
   assert.deepEqual(grantLabel('browser__fetch'), { name: 'Fetch', connection: 'Web' });
-  for (const name of ['task_commands', 'bash__run', 'terminal__start', 'filesystem__fs_write']) assert.ok(!grantLabel(name).name.includes('_'), name);
+  for (const name of ['task_commands', 'agent_task_commands', 'bash__run', 'terminal__start', 'filesystem__fs_write']) assert.ok(!grantLabel(name).name.includes('_'), name);
 });
