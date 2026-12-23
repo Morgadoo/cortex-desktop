@@ -371,10 +371,13 @@ async function appSettings(ctx: CardContext) {
 async function filesCard(ctx: CardContext): Promise<HTMLElement> {
   const { settings, persist } = await appSettings(ctx);
   const everyChat = h('div', { class: 'root-list' });
-  const code = h('div', { class: 'root-list' });
+  const codeFolders = h('div', { class: 'root-list' });
+  const code = h('div', {}, h('p', { class: 'muted' }, 'Folders for Code chats'), h('p', { class: 'muted small' }, 'A Code chat started in one of them can change its files and run commands there.'), codeFolders);
   const render = () => {
     clear(everyChat, folderList(settings, 'every-chat', 'The assistant cannot see your files until you share a folder.', change));
-    clear(code, folderList(settings, 'code', 'None yet. You choose one when you start a Code chat.', change));
+    clear(codeFolders, folderList(settings, 'code', 'None yet. You choose one when you start a Code chat.', change));
+    // Code is one of the advanced options: without it, only what was allowed before is worth a list.
+    code.hidden = !showAdvanced.get() && !settings.folders.some((folder) => folder.use === 'code');
   };
   const change = (action: () => Promise<AppSettings | null>) =>
     void action()
@@ -400,8 +403,6 @@ async function filesCard(ctx: CardContext): Promise<HTMLElement> {
         void persist(settings);
       })
     ),
-    h('p', { class: 'muted' }, 'Folders for Code chats'),
-    h('p', { class: 'muted small' }, 'A Code chat started in one of them can change its files and run commands there.'),
     code
   );
 }
