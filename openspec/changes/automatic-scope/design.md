@@ -55,8 +55,8 @@ The table compares the app before group 5 with the app after it, read from the s
 | Call | Before | After |
 |---|---|---|
 | command (`npm test`, online, or unclear such as `curl`) | `MRR-RNA` | `KRK-RNK` |
-| `git push` | `AAA-RNA` | `AAA-NNN` |
-| delete a named folder | `ARR-NNN` | `ARA-NNN` |
+| `git push` | `AAA-RNA` | `AAA-NNA` |
+| delete a named folder | `ARR-NNN` | `ARA-NNA` |
 | edit a file | `MRR-RNA` | `KRK-RNK` |
 | `run_code`, isolated | `MRR-RNA` | `RRK-RNK` |
 | `run_code`, not isolated | `ARR-NNA` | `AKK-NNA` |
