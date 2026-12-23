@@ -12,6 +12,7 @@
 //! - Off in every run: hooks (`core.hooksPath`; `hook.<name>.command` by event and by name),
 //!   `core.fsmonitor`, pagers (`core.pager`, `pager.<command>`), signatures in a log
 //!   (`log.showSignature`), and going into submodules, which have settings of their own.
+//!   `git add` goes there whatever it is told, so the app leaves them out of it.
 //! - As the person has it, else Git's own or none: `filter.<name>`, `diff.external`,
 //!   `diff.<name>`, `merge.<name>`, `gpg`, `core.sshCommand`, `core.askPass`,
 //!   `core.alternateRefsCommand`, `credential`, `remote.<name>.vcs`, `protocol.ext`, Git LFS's
@@ -93,6 +94,9 @@ const PLAIN: &[&str] = &[
     "symbolic-ref",
 ];
 
+/// In place of a command's name, for another program: it may start any of them.
+pub(super) const ANY_BY_OTHERS: &str = "";
+
 /// One setting, as `git config --list --show-scope` gives it. Bytes are kept one to a character,
 /// as a name need not be UTF-8.
 struct Setting {
@@ -147,10 +151,45 @@ pub(super) fn limit(
         key.starts_with("remote.")
             && (key.ends_with(".uploadpack") || key.ends_with(".receivepack"))
     });
-    if other_side || verb == Some("push") && pushes_inside(folder, &make) {
+    if verb == Some(ANY_BY_OTHERS) {
+        let submodules = submodules(&make);
+        told.extend(submodules.map(|name| (format!("submodule.{name}.ignore"), "all".into())));
+    }
+    let pushes = matches!(verb, Some("push" | ANY_BY_OTHERS));
+    if other_side || pushes && pushes_inside(folder, &make) {
         told.push(("protocol.file.allow".into(), "never".into()));
     }
     tell(git, &told);
+}
+
+/// The submodules that `.gitmodules` names, in each place Git may read it from. It can ask for
+/// one to be looked into, which only a setting with its name turns off.
+fn submodules(make: &impl Fn() -> Command) -> impl Iterator<Item = String> {
+    let ask = |args: &[&str]| {
+        let mut git = make();
+        // To read from the index can start a program.
+        tell(&mut git, &always());
+        let out = git.args(args).output().ok();
+        out.filter(|out| out.status.success()).map(|out| out.stdout)
+    };
+    let top = ask(&["rev-parse", "--show-cdup"]).unwrap_or_default();
+    let file = format!("{}.gitmodules", String::from_utf8_lossy(&top).trim_end());
+    let mut names = BTreeSet::new();
+    for (from, place) in [
+        ("--file", file.as_str()),
+        ("--blob", ":.gitmodules"),
+        ("--blob", "HEAD:.gitmodules"),
+    ] {
+        let list = ["config", from, place, "--null", "--name-only", "--list"];
+        for key in ask(&list).unwrap_or_default().split(|b| *b == 0) {
+            let key = text(key);
+            let name = key
+                .strip_prefix("submodule.")
+                .and_then(|k| k.rsplit_once('.'));
+            names.extend(name.map(|(name, _)| name.to_string()));
+        }
+    }
+    names.into_iter()
 }
 
 /// The settings that count for `git`; `None` when it could not read them all.
