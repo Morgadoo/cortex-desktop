@@ -19,7 +19,7 @@ Showing changes, making restore points, going back, reverting and committing SHA
 - **THEN** the point has the submodule at its commit and every other file as it is in the folder
 
 ### Requirement: A submodule is stored as its commit
-Of a submodule, the app SHALL store the commit it is at, in a restore point as in a commit, without reading its files or using its settings.
+In a restore point, the app SHALL store of a submodule the commit it is at, without reading its files or using its settings. The commit button SHALL leave a submodule as the person staged it, or did not.
 
 #### Scenario: A submodule with settings of its own
 - **WHEN** a submodule's own settings name a filter and the app makes a restore point of the folder around it
@@ -35,6 +35,20 @@ The commit button SHALL commit what was staged, with the person's identity and s
 #### Scenario: A file changes after it was staged
 - **WHEN** a file is changed again just after the app staged it
 - **THEN** the commit has the file as it was staged, and the panel shows the later change
+
+### Requirement: A push sends the Git LFS files without opening the folder
+Before a push, the files that Git LFS keeps SHALL be sent from the repository's Git folder, with the person's credentials, and no file of the folder SHALL be opened for it. The server SHALL be the one that the settings name as they are staged or committed.
+
+#### Scenario: Settings that are not staged
+- **WHEN** `.lfsconfig` was edited to name another server, the edit is not staged, and the app pushes
+- **THEN** the files go to the server that is committed
+
+### Requirement: A new task's copies come from the checkout
+What a new task gets from the main checkout SHALL be read from that checkout only, also when its folders are moved or replaced meanwhile. A copy that cannot be made whole SHALL be left out.
+
+#### Scenario: The dependencies change while they are copied
+- **WHEN** a folder in `node_modules` is replaced by a link while a task is being created
+- **THEN** the task has no `node_modules`, and nothing the link leads to is copied
 
 ### Requirement: A filter does its part or nothing is stored
 The filters of the person's own Git settings SHALL run in the same view. When one fails, the command SHALL fail before a file is stored without it or any file of the folder is written, and the message SHALL say how to let Git use the whole computer for that repository.
