@@ -16,7 +16,11 @@ export interface SearchSettings {
 export async function searchCard(): Promise<HTMLElement> {
   let current = await invoke<SearchSettings>('chat_search_settings');
   const ENGINES: [SearchSettings['engine'], string, string][] = [
-    ['auto', 'Keyless (default)', 'Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.'],
+    [
+      'auto',
+      'Keyless (default)',
+      'Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.',
+    ],
     ['searxng', 'SearXNG', 'Your own or a trusted instance; private and free. JSON output must be enabled on it.'],
     ['brave', 'Brave Search', 'Independent index; needs a Brave Search API key.'],
     ['tavily', 'Tavily', 'Made for AI agents; needs a Tavily API key.'],

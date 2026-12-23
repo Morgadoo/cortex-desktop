@@ -42,7 +42,11 @@ test('a search only Wikipedia answered is marked, with one quiet line and no err
   assert.equal(onlyWikipedia([failed, wikipedia]), true);
   assert.equal(onlyWikipedia([wikipedia, web]), false);
   assert.equal(
-    searchNotice([wikipedia, web], () => {}, async () => false),
+    searchNotice(
+      [wikipedia, web],
+      () => {},
+      async () => false
+    ),
     null
   );
   let opened = 0;
