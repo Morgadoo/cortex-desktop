@@ -6,7 +6,7 @@
 
 **D1. A package is one executable to drive.** `e2e/package-smoke/run.sh PACKAGE` turns the package into a `CORTEX_APP` and runs the same steps for both: the AppImage itself (with `APPIMAGE_EXTRACT_AND_RUN=1`, so no FUSE is needed), or a small launcher that runs `flatpak run` with the throwaway home and the test variables passed through.
 
-**D2. Reuse before writing.** The essential journeys (`first-run`, `everyday`, `projects`, `one-app`, `app-storage`, `app-mouse`) and `suite.sh` run unchanged. `smoke.py` gives the welcome, chat and local-model phases.
+**D2. Reuse before writing.** The essential journeys (`first-run`, `everyday`, `projects`, `one-app`, `app-storage`, `app-mouse`, `reset`) and `suite.sh` run unchanged. `smoke.py` gives the welcome, chat and local-model phases.
 
 **D3. Drawn, not only present.** The diagram and the app made in a chat are judged by what is inside their frame or element: nodes of the diagram, text of the app. A blank frame fails. The test model gains a reply with a diagram.
 
