@@ -141,9 +141,10 @@ def _():
 
     until(lambda: button() == "Play again", "the new version running", 20)
     old = f".app-slot[data-app=\"{js(CARDS)[-1]}\"][data-version=\"1\"] .app-run"
-    # Scrolled to, as a person would see the button; a wheel first, or the chat follows its end.
-    js("const s = document.querySelector('.chat-scroll'), b = document.querySelector(arguments[0]);"
-       "s.dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); b.scrollIntoView({block: 'center'}); b.click()", old)
+    # A person scrolls to the card before pressing it: an app starts only where it can be seen.
+    js("document.querySelector('.chat-scroll').dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); document.querySelector(arguments[0]).scrollIntoView({block: 'center'})", old)
+    time.sleep(1)
+    js("document.querySelector(arguments[0]).click()", old)
     until(lambda: button() == "Click to play", "the first version running", 20)
 
 

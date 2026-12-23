@@ -455,7 +455,9 @@ def kept_app(prompt, shot):
         return PAGE_REPLY in text_of(d, ".transcript")
 
     until(answered, "the answer after the page was kept", 60)
-    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-card iframe.app-frame"), "the app in the chat")
+    # The chat's one running app is laid over its card's slot, not inside it.
+    frame = until(lambda: d.find_element(By.CSS_SELECTOR, ".app-stage iframe.app-frame"), "the app in the chat")
+    assert js("return document.querySelector('.app-card .app-slot.running')?.dataset.app") == frame.get_attribute("data-app"), "the app is not over its card"
     assert PAGE_TITLE in text_of(d, ".app-card"), text_of(d, ".app-card")
     assert "<!doctype" not in text_of(d, ".transcript").lower(), "the code is still in the message"
     d.switch_to.frame(frame)

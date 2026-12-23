@@ -6,6 +6,7 @@ after Cortex is closed and opened again, and no other app sees it, until the per
 The apps come from the test model's `canvas` call (`[mock:save]`); `reopen` runs in a new start of
 Cortex on the same profile."""
 import sys
+import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -141,8 +142,10 @@ def reopen():
         until(lambda: js("return document.querySelectorAll('.app-slot').length") == 2, "both versions", 20)
         shows(1)
         # Scrolled to first: an app starts only where it can be seen.
-        js("const s = document.querySelector('.chat-scroll'), b = document.querySelector('.app-slot[data-version=\"1\"] .app-run');"
-           "s.dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); b.scrollIntoView({block: 'center'}); b.click()")
+        old = '.app-slot[data-version="1"] .app-run'
+        js("document.querySelector('.chat-scroll').dispatchEvent(new WheelEvent('wheel', {deltaY: -500})); document.querySelector(arguments[0]).scrollIntoView({block: 'center'})", old)
+        time.sleep(1)
+        js("document.querySelector(arguments[0]).click()", old)
         until(lambda: in_frame(CARD, "return document.getElementById('add')?.textContent") == "Add one", "the first version", 20)
         add()
         shows(2)
