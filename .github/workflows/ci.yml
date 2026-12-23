@@ -228,8 +228,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: cortex-${{ matrix.part }}${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
-          save-if: ${{ env.SAVE_CACHES }}
+          # The self-improvement job restores the tests' cache and saves none: three Rust caches
+          # beside the others do not fit in the repository's 10 GB.
+          shared-key: cortex-${{ matrix.part == 'checks' && 'checks' || 'tests' }}${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
+          save-if: ${{ env.SAVE_CACHES == 'true' && matrix.part != 'features' }}
       # sherpa-onnx-sys records an absolute link path and treats any existing lib/
       # as complete. Refresh that path and allow re-extraction from the cached tarball.
       - name: Refresh Sherpa native libraries after cache restore
