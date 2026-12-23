@@ -96,7 +96,11 @@ fn fetch_never_follows_a_tracking_ref_into_a_local_branch() {
         ],
     );
     let before = out(&w.repo, &["show-ref", "--heads"]);
-    fetch(&w.repo, repo.default_branch.as_deref().unwrap(), FETCH_LIMIT);
+    fetch(
+        &w.repo,
+        repo.default_branch.as_deref().unwrap(),
+        FETCH_LIMIT,
+    );
     assert_eq!(before, out(&w.repo, &["show-ref", "--heads"]));
     assert!(TaskRefresh::check(&w.config, &repo).is_empty());
 }
