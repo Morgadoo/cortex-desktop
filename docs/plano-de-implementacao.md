@@ -103,12 +103,12 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 8 | `[~]` 3 de 8; 3 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 49 | `[~]` 12 de 49; 6 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 49 | `[~]` 11 de 49; 7 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 396 pacotes e 3 linhas de preparação. Das 399 linhas, 199 feitas, 44 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 396 pacotes e 3 linhas de preparação. Das 399 linhas, 198 feitas, 45 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -766,7 +766,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | ID · nome | Entrega | Módulos principais | Origem | Dep. | Tam. | Verificação | Est. |
 |---|---|---|---|---|---|---|---|
 | R13.1a `eval-suite-code` | Executor de código isolado e relatório por tentativa. | `src-tauri/src/chat/cli/headless.rs`, `headless_host.rs`, `chat/automation/evals.rs` | estudo dos arneses §5; dogfood 1 | R3.19 | M | Correr a avaliação descartável. Registar passos, custo, tempo e diferenças. | `[x]` #181. Casos e `--test` em R13.1b. |
-| R13.1b `repo-eval-cases` | Comparar alterações reais ao agente. Completar o executor existente. | `e2e/harness-bench/` | Revisão de 19/12 §5, 9 | R13.1a, R13.7a, R3.20b | M | `--test` corre isolado, por comando definido pelo avaliador. Quinze casos históricos fixados, diff, código de saída, custo e falhas por tentativa. Duas repetições por modelo autorizado; identificar explicitamente rondas em falta. | `[x]` #298, fundido como `25323c7ef`. Executor e quinze casos provados no Linux. Duas rondas com o Claude Haiku 5.5 em 22/12: 30 em 30. Falta a ronda com um modelo local. |
+| R13.1b `repo-eval-cases` | Comparar alterações reais ao agente. Completar o executor existente. | `e2e/harness-bench/` | Revisão de 19/12 §5, 9 | R13.1a, R13.7a, R3.20b | M | `--test` corre isolado, por comando definido pelo avaliador. Quinze casos históricos fixados, diff, código de saída, custo e falhas por tentativa. Duas repetições por modelo autorizado; identificar explicitamente rondas em falta. | `[~]` #298, fundido como `25323c7ef`. Executor e quinze casos provados no Linux. Duas rondas com o Claude Haiku 5.5 em 22/12: 30 em 30. Falta a ronda com um modelo local. |
 | R13.2 `eval-suite-everyday` | Executor da aplicação com o formato de relatório de R13.1a. Incluir anexo e rotina. | `chat/automation/evals.rs`, `e2e/` | roadmap-agentes §3.0 | R13.1b, R2.24, R6.20b, R4.5b | M | Quinze casos no CI verificam estado guardado, com serviço simulado. Incluir falha de rotina, custo, origem, teclado, Privado e cofre de teste. Juntar os casos do Automático quando R13.8b estiver pronto. Repetir uma amostra com modelo local real. | `[~]` Dezasseis casos em `e2e/user-journeys/suite.sh` e na CI, feitos no ramo. Falta a integração e a CI, a amostra com um modelo local real, os casos do Automático (R13.8b) |
 | R13.3 `dogfood-loop` | Usar a aplicação no próprio repositório. Comparar código e jornadas antes e depois. Juntar [ensaios longos com jogos conhecidos](visao-do-dono.md#criar-jogos-conhecidos-para-pôr-o-cortex-à-prova-22122026). | `docs/`, `CONTRIBUTING.md` | memória "Dogfood Cortex"; auditoria F7 | R13.1b, R13.2 | S | Duas semanas em `track.md`, um pacote S por semana feito na aplicação, resultados antes/depois e falhas graves com ID. Reservar casos inéditos e publicar custo por sucesso. | `[ ]` O ensaio externo não prova a rotina semanal. |
 | R13.4a `turn-limit-continue` | Guardar causa e tentativa. Mostrar «Continuar». Somar subagentes e cache (F10/F11). | Motor, Hoje e Atividade | Revisão de 19/12 §5, 1 | R3.19, R6.23, R6.26 | M | Forçar custo, saldo mensal, tempo e passos antes da primeira edição. Após reinício, o limite aparece uma vez em «Precisa de ti», com causa e valor na conversa. Uma falha fica «Interrompida». Distinguir cancelamento e aprovação. Confirmar «Continuar» e a soma de subagentes e cache. | `[x]` #195 e #291, fundido como `76452fa5`; CI do `master` `50942944498` verde. Quatro limites verificados no Linux com modelo simulado, sem retoma automática. |
@@ -979,11 +979,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 3 | 4 | 1 | 3 | 3 | 0 | 2 | 8 |
-| R13 | 5 | 38 | 5 | 12 | 6 | 0 | 31 | 49 |
+| R13 | 5 | 38 | 5 | 11 | 7 | 0 | 31 | 49 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 96 | 238 | 60 | 199 | 44 | 13 | 143 | 399 |
+| Total | 96 | 238 | 60 | 198 | 45 | 13 | 143 | 399 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
