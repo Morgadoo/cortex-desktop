@@ -4,8 +4,10 @@ The real app, driven like a user would: through `tauri-driver` (WebDriver) under
 display. They check what a person sees in the native app.
 
 **In CI.** `run.sh ci` runs the journeys that need no paid model, on every change to the app's
-code (the "User journeys" job of `.github/workflows/ci.yml`); a broken journey fails CI, and the
-run's screenshots and logs are kept as an artifact. `first-run` and `everyday` talk to
+code (the "User journeys" jobs of `.github/workflows/ci.yml`); a broken journey fails CI, and the
+run's screenshots and logs are kept as an artifact. CI runs them as three jobs side by side,
+`run.sh ci-1` to `ci-3`, by the lists at the top of `run.sh`. A new journey goes in one of those
+lists, or in `outside_ci`; `run.sh check-shards` fails when it is in neither. `first-run` and `everyday` talk to
 `mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `image-endpoint`,
 `canvas-recovery`, `chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel`,
 `attempt-check` and `turn-limit`. `startup`, `projects` and `code-offline` need no model at all. How to run them locally is in
