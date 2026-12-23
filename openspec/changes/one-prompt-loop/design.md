@@ -89,6 +89,35 @@ What it does not mend:
 - The cards come up when the assistant writes the whole game again as a program, to test its rules without a screen: 22 in four of the ten games. Every one of those runs was isolated, so none needed a card. In Automatic a second model answers whether to ask, and Cortex misread the answer. The same 29 calls, asked three times each, gave 32 answers of "ALLOW" with a reason, which it took for a request to ask, 21 empty ones, whose 200 tokens went into thinking, and 3 real requests to ask. How the answer is read is corrected in a branch of its own.
 - A note is read for one reply only. The next request leaves it out, so the assistant forgets, for example, that the rest of a cut result was still to come. The next change keeps a note where it was given until the turn ends.
 
+### Opening and using the app before the end (2.6)
+
+The percentages stopped telling the versions apart: with a median of 87 % and 98 %, four of ten games still had a fault a person meets in the first minutes. The faults are therefore counted by themselves. A program plays every game as the person does, with a real keyboard and mouse: it walks, jumps, breaks and places, opens the panel, pauses, dies, buys, shoots and lets a round end. What it blames was looked at by hand once.
+
+Ten games more do not show either whether a check is better, because each run makes a new game with faults of its own. So the check was measured on first versions that stay the same: seven saved games with one known fault each, and one with none. The model's first answer is replayed, and only the check runs. Three runs of each case:
+
+| Known fault of the first version | First check | The trial says more (kept) | And a longer question |
+|---|---|---|---|
+| One name declared twice, so nothing starts | 3 of 3 | 3 of 3 | 3 of 3 |
+| After the player dies, no button can be clicked | 2 of 3 | 3 of 3 | 2 of 3 |
+| The player cannot walk | 1 of 3 | 3 of 3 | 3 of 3 |
+| The jump does nothing | 0 of 3 | 3 of 3 | 1 of 3 |
+| The player's own head covers the view | 2 of 3 | 2 of 3 | 1 of 3 |
+| The other players stand still | 1 of 3 | 0 of 3 | 0 of 3 |
+| The clock goes on in the pause | 0 of 3 | 0 of 3 | 0 of 3 |
+| **Mended** | **9 of 21** | **14 of 21** | **10 of 21** |
+| The game without a fault, untouched | 3 of 3 | 3 of 3 | 3 of 3 |
+| Results with a fault the first version did not have | 0 | 0 | 1 |
+| Mean time and cost of the whole check | 257 s, $0.064 | 245 s, $0.062 | 268 s, $0.064 |
+
+What was added between the first two columns is in the trial's report, not in the question: how much of the picture each step changed, how often the app asked for the mouse while it had it, and that every trial starts anew. The dead jump was found after 3.4 minutes through "the picture hardly changed (0.80 %)", and after the mend the same step changed 38 %. The game nobody could walk in was found after 1.7 minutes through "The app asked for the mouse 656 times more while it had it", where the first check needed 5.2 minutes or did not find it.
+
+The longer question asked, besides, to read twice what should stand still while the app is stopped, to say what a stranger sees in the last picture, and to take parts out until a fault goes. It found less, and it is taken out. The steps went to what it added, and the controls got fewer of them.
+
+What the check does not find:
+
+- **Something that goes on when it should have stopped, or stands still when it should move.** One of 18 checks mended it. The model seldom brings the state about: one of the nine checks of the game with the clock pressed Esc, the round then ran out of time in the pause, and the model did not take it for a fault. Where it looks for movement, it looks once: it told the person that the other players walk after five of nine had taken a first step, and they stopped soon after. A sentence did not cure this. The next attempt belongs in the trial, which could name the keys and controls of the app that no step has used yet.
+- **A view that is covered.** There is no general sign for it. In 18 games, neither the share of one colour nor the share of the picture that never changes tells the covered view from a good one: two good games kept the same picture at all their points. The model sees it in the picture, or not.
+
 Causes, by weight: the result does not arrive as an app; the reply is cut at the output limit; the assistant cannot try what it made; it stops after a first version.
 
 **Taken out**
