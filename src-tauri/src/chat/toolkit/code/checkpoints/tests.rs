@@ -247,6 +247,29 @@ fn a_file_goes_back_to_a_point_head_or_away() {
     assert!(revert_file(dir, KEY, "../escape", "HEAD").is_err());
 }
 
+/// The folder of the file becomes a link to another place just before the file is removed.
+#[cfg(target_os = "linux")]
+#[test]
+fn removing_a_file_stays_in_the_folder_when_it_changes() {
+    use crate::support::folder::testing::before_opening;
+    let base = tempfile::tempdir().unwrap();
+    let (root, elsewhere) = (base.path().join("tree"), base.path().join("elsewhere"));
+    write(&root, "d/a.txt", "ours");
+    write(&elsewhere, "a.txt", "theirs");
+    let (d, away) = (root.join("d"), elsewhere.clone());
+    let changing = before_opening(move |path| {
+        if path.ends_with("tree/d") && !d.is_symlink() {
+            std::fs::rename(&d, d.with_extension("moved")).unwrap();
+            std::os::unix::fs::symlink(&away, &d).unwrap();
+        }
+    });
+    let removed = remove(&root, "d/a.txt");
+    drop(changing);
+    assert!(root.join("d").is_symlink(), "nothing changed");
+    assert!(removed.is_err());
+    assert_eq!(read(&elsewhere, "a.txt").as_deref(), Some("theirs"));
+}
+
 #[test]
 fn hunk_restore_ignores_task_and_global_attributes() {
     // Give only this test process a fake global config; other tests also run Git.
@@ -447,4 +470,47 @@ fn a_hunk_patch_is_the_header_and_that_hunk() {
         hunk_patch(diff, "@@ -1 +1 @@\n-a").is_none(),
         "a whole hunk only"
     );
+}
+
+#[test]
+fn going_back_to_files_that_need_a_filter_left_out_changes_nothing() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let dir = &w.tree;
+    write(dir, ".gitattributes", "a.txt filter=own\n");
+    sh(dir, &["add", "."]);
+    sh(dir, &["commit", "-qm", "attributes"]);
+    write(dir, "a.txt", "at the point\n");
+    let point = create(dir, KEY, CheckpointKind::Turn, None, None).unwrap();
+    sh(dir, &["checkout", "-q", "--", "a.txt"]);
+    write(dir, "since.md", "made since\n");
+    // Older than the index, the file is known to be as committed without reading it.
+    let file = std::fs::File::options().write(true).open(dir.join("a.txt"));
+    let before = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    file.unwrap().set_modified(before).unwrap();
+    sh(dir, &["update-index", "-q", "--refresh"]);
+    let ran = w.main.with_file_name("ran");
+    let filter = format!("touch {}; cat", ran.display());
+    sh(dir, &["config", "filter.own.smudge", &filter]);
+
+    let n = point.checkpoint.n;
+    for error in [
+        restore(dir, KEY, n).unwrap_err(),
+        revert_file(dir, KEY, "a.txt", &point.checkpoint.commit).unwrap_err(),
+    ] {
+        let error = String::from(error);
+        assert!(error.contains("filter “own” that this project"), "{error}");
+        assert_eq!(read(dir, "a.txt").as_deref(), Some("one\n"));
+        assert_eq!(read(dir, "since.md").as_deref(), Some("made since\n"));
+    }
+    assert!(!ran.exists());
+    // A file without the filter goes back, and so does all of it with nothing left out.
+    write(dir, "b.txt", "changed\n");
+    revert_file(dir, KEY, "b.txt", "HEAD").unwrap();
+    assert_eq!(read(dir, "b.txt").as_deref(), Some("bee\n"));
+    sh(dir, &["config", "--remove-section", "filter.own"]);
+    restore(dir, KEY, n).unwrap();
+    assert_eq!(read(dir, "a.txt").as_deref(), Some("at the point\n"));
+    assert!(!dir.join("since.md").exists());
 }

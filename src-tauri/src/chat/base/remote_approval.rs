@@ -32,8 +32,10 @@ pub(crate) struct Card {
     /// The chat let confidential or restricted content through (R5.10): say only that the
     /// agent needs approval.
     pub confidential: bool,
-    /// Irreversible or always asks ([`irreversible`]): approved in the app unless the person
-    /// allowed it from the messenger.
+    /// A command that runs on the person's computer, not isolated.
+    pub computer: bool,
+    /// Irreversible or always asks. Such a card, and one of a command on this computer, is
+    /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
     pub irreversible: bool,
 }
 
@@ -70,7 +72,8 @@ impl Card {
             task,
             action,
             confidential,
-            irreversible: irreversible(tool, input, why),
+            computer: why.on_computer(),
+            irreversible: undone(tool, input, why),
         }
     }
 }
@@ -83,14 +86,20 @@ fn clip(text: &str) -> String {
     }
 }
 
-/// Whether a call is irreversible or always asks, and so is approved in the app by default:
-/// risky by the kernel's rules (deletes, rewrites history), always asks (`Why::always`: the app's
-/// own data, sending or paying), sends or pays by its name, is marked irreversible inside a
-/// machine (R6.4), or the Decisor rated it hard to undo or worse.
+/// Whether a call is approved on its own card in the app by default, where the person reads what
+/// it does: a command on their computer, and what is irreversible or always asks.
 pub(crate) fn irreversible(tool: &ChatTool, input: &Value, why: &Why) -> bool {
+    why.on_computer() || undone(tool, input, why)
+}
+
+/// Whether a call is irreversible or always asks: risky by the kernel's rules (deletes, rewrites
+/// history), always asks (`Why::always`: the app's own data, sending or paying), sends or pays by
+/// its name, is marked irreversible inside a machine (R6.4), or the Decisor rated it hard to undo
+/// or worse.
+fn undone(tool: &ChatTool, input: &Value, why: &Why) -> bool {
     use cortex_kernel::approval as rules;
     rules::risk(tool, input).is_some()
-        || why.always.is_some()
+        || why.always.is_some_and(|why| why != rules::OUTSIDE_SANDBOX)
         || rules::sends_or_pays(&tool.tool_name).is_some()
         || rules::machine_outbound(input).is_some()
         || why

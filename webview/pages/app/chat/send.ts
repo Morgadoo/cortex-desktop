@@ -11,6 +11,7 @@ import { modalHeader } from '../ui/ui';
 import { submissions } from './submissions';
 import { setTemporaryNext, temporaryChats, temporaryNext } from './drafts';
 import { followUps } from './queue';
+import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { call, reported } from '../core/call';
 import { toolOffered } from '../core/features';
@@ -51,6 +52,7 @@ export function attachmentRecipient(conversationId: string | null): string {
 }
 
 export async function regenerate(conversationId: string) {
+  if (!(await readyModel(conversationId))) return;
   const model = answeringModel({ conversationId }, chosenModel(), state.conversations, state.agents);
   if (!model) return void toast('Choose a model first.', 'error');
   try {
@@ -123,6 +125,11 @@ export async function send(text: string, conversationId: string | null, images: 
   if (conversationId) followUps.delete(conversationId);
   // Until the turn's `started` event, the message reads as being answered, not as unanswered.
   state.awaiting.add(id);
+  // What a failed reply had done is in the saved chat, above the new message.
+  if (state.live.get(id)?.ended) {
+    state.live.delete(id);
+    changed();
+  }
   if (!conversationId) {
     if (!createTask) onProvisional?.(id);
     pendingUser.set(id, { text, images });

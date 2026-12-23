@@ -112,7 +112,7 @@ pub async fn chat_check_compatible_server(
     app: AppHandle,
     base_url: String,
     api_key: String,
-) -> Result<Vec<String>, String> {
+) -> Result<providers::CompatibleModels, String> {
     let dir = config_dir(&app).map_err(|_| "failed")?;
     providers::check_compatible_server(&dir, &base_url, &api_key)
         .await

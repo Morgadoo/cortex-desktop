@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-use cortex_kernel::approval::RiskLevel;
+use cortex_kernel::approval::{RiskLevel, OUTSIDE_SANDBOX};
 use cortex_kernel::tool::ChatTool;
 use cortex_tools::exposure::ApprovalReason;
 use serde_json::{json, Value};
@@ -35,11 +35,13 @@ pub(crate) struct Why {
     /// Why it asks in every mode beyond the kernel's `risk`: the app's own data, or sending and
     /// paying when the user asked for that.
     pub always: Option<&'static str>,
+    /// The command runs on this computer, not isolated. The card says so whatever else it says.
+    pub computer: bool,
     pub decisor: Option<RiskLevel>,
     pub untrusted: Option<ApprovalReason>,
     /// The agent the chat runs as, by name, for the activity log.
     pub agent: Option<String>,
-    /// A code task's command in its sandbox: one yes covers the task's next ones (change
+    /// An isolated command of the chat's folder: one yes covers the next ones (change
     /// `code-run-in-worktree`), and the card says so.
     pub task: bool,
     /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
@@ -47,9 +49,14 @@ pub(crate) struct Why {
     pub once_only: bool,
 }
 
-/// What the card says of a code task's sandboxed command, in English for a host with no card.
-pub(crate) const TASK_SANDBOX: &str = "it runs in this task's sandbox, where only the task's folder \
-    can change and there is no network; allowing it lets the task's next commands run without asking";
+/// What the card says of an isolated command, in English for a host with no card.
+pub(crate) const TASK_SANDBOX: &str =
+    "it runs isolated: only the folder of this chat can change and \
+    there is no network; allowing it lets the next isolated commands run without asking";
+
+/// What a host with no card says of code that is not isolated. The window says it as of every
+/// command on this computer.
+pub(crate) const UNSANDBOXED: &str = "it runs on this computer without a sandbox";
 
 /// What a host with no card says of a call whose yes cannot be kept ([`Why::once_only`]).
 pub(crate) const ONCE_ONLY: &str = "it asks every time";
@@ -62,11 +69,24 @@ impl Why {
         }
     }
 
+    /// Whether the command runs on this computer, not isolated.
+    pub(crate) fn on_computer(&self) -> bool {
+        self.computer || self.always == Some(OUTSIDE_SANDBOX) || self.unsandboxed()
+    }
+
+    fn unsandboxed(&self) -> bool {
+        self.note.as_deref() == Some(UNSANDBOXED)
+    }
+
     /// One English line, for hosts with no card (the terminal, tests).
     pub(crate) fn summary(&self) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
         if let Some(why) = self.always {
             parts.push(why.into());
+        }
+        let said = self.always == Some(OUTSIDE_SANDBOX) || self.unsandboxed();
+        if self.computer && !said {
+            parts.push(OUTSIDE_SANDBOX.into());
         }
         if let Some(level) = self.decisor {
             parts.push(level.sentence().into());
@@ -106,8 +126,34 @@ impl Why {
         }
         self.note
             .as_ref()
+            .filter(|_| !self.unsandboxed())
             .map(|why| json!({ "kind": "auto", "sources": [], "detail": why }))
     }
+}
+
+/// What the window's card shows of a call. That a command runs on this computer is said whatever
+/// the main reason is: by it, or beside it (`computer`).
+pub(crate) fn shown(tool: &ChatTool, input: &Value, why: &Why) -> Value {
+    let reason = why.reason(tool, input);
+    let said = reason
+        .as_ref()
+        .is_some_and(|main| main["detail"] == OUTSIDE_SANDBOX);
+    let untrusted = why
+        .untrusted
+        .as_ref()
+        .map(|r| json!({ "kind": r.kind, "sources": r.sources }));
+    json!({
+        "connector_id": tool.connector_id,
+        "tool_name": tool.tool_name,
+        "input": input,
+        "reason": reason,
+        "computer": why.on_computer() && !said,
+        "untrusted": untrusted,
+        // The page's Activity list approves only what is not irreversible (R6.18), by the
+        // same rule as the messenger.
+        "irreversible": super::remote_approval::irreversible(tool, input, why),
+        "once_only": why.once_only,
+    })
 }
 
 /// An outer cancellation or deadline can drop an approval wait before it returns a decision.
@@ -163,29 +209,12 @@ pub(crate) async fn request_approval_why(
     why: &Why,
     conversation: Option<&str>,
 ) -> ApprovalDecision {
-    let reason = why.reason(tool, input);
-    let untrusted = why
-        .untrusted
-        .as_ref()
-        .map(|r| json!({ "kind": r.kind, "sources": r.sources }));
+    let mut card = shown(tool, input, why);
     let approvals = tauri::Manager::state::<approvals::PendingApprovals>(app);
     let (request_id, rx) = approvals.register(conversation);
-    let _ = app.emit(
-        "tool:approval_request",
-        json!({
-            "request_id": request_id,
-            "conversation_id": conversation,
-            "connector_id": tool.connector_id,
-            "tool_name": tool.tool_name,
-            "input": input,
-            "reason": reason,
-            "untrusted": untrusted,
-            // The page's Activity list approves only what is not irreversible (R6.18), by the
-            // same rule as the messenger.
-            "irreversible": super::remote_approval::irreversible(tool, input, why),
-            "once_only": why.once_only,
-        }),
-    );
+    card["request_id"] = json!(request_id);
+    card["conversation_id"] = json!(conversation);
+    let _ = app.emit("tool:approval_request", card);
     let config_dir = crate::settings::get_config_dir(app).ok();
     // The linked messenger hears of it too, when the person asked for that (R6.21).
     let remote = remote(app);
@@ -725,6 +754,7 @@ mod tests {
             task: Some("Daily summary".into()),
             action: "schedule_task".into(),
             confidential: false,
+            computer: false,
             irreversible: false,
         });
         let waiting = {

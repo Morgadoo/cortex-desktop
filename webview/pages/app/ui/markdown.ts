@@ -131,10 +131,10 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
     let last = 0;
     for (const m of value.matchAll(docRef)) {
       frag.append(value.slice(last, m.index));
-      if (m[7]) frag.append(h('span', { class: 'cite cite-note', 'data-note': m[0] }, icon('book', 12), 'Notes'));
+      if (m[7]) frag.append(h('span', { class: 'cite cite-note app-text', 'data-note': m[0] }, icon('book', 12), 'Notes'));
       else if (m[6]) frag.append(h('span', { class: 'cite cite-doc cite-notebook', 'data-notebook': m[6].trim(), title: 'Notebook' }, icon('book', 12), m[6]));
-      else if (m[5]) frag.append(h('span', { class: 'cite cite-doc cite-decision', 'data-decision': m[5], title: 'A decision of this project' }, icon('check', 12), 'Decision'));
-      else if (m[3]) frag.append(h('span', { class: 'cite cite-doc cite-chat', 'data-chat': m[3], 'data-message': m[4]!, title: 'From a chat in this project' }, icon('chat', 12), 'Chat'));
+      else if (m[5]) frag.append(h('span', { class: 'cite cite-doc cite-decision app-text', 'data-decision': m[5], title: 'A decision of this project' }, icon('check', 12), 'Decision'));
+      else if (m[3]) frag.append(h('span', { class: 'cite cite-doc cite-chat app-text', 'data-chat': m[3], 'data-message': m[4]!, title: 'From a chat in this project' }, icon('chat', 12), 'Chat'));
       else frag.append(m[1] ? h('span', { class: 'cite cite-doc cite-knowledge', title: 'From your knowledge pages' }, icon('book', 12), m[1]) : h('span', { class: 'cite cite-doc', title: 'From your library' }, icon('file', 12), m[2]!));
       last = (m.index ?? 0) + m[0].length;
     }
@@ -148,7 +148,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
       void navigator.clipboard.writeText(body.trim());
       showCopied(copy, 14);
     });
-    slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', {}, 'Writing'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
+    slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Writing'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
   }
   for (const pre of template.content.querySelectorAll('pre')) {
     const code = pre.querySelector('code');
@@ -170,7 +170,7 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
       run = h('button', { class: 'code-copy', title: 'Run' }, icon('play', 14));
       run.addEventListener('click', async () => {
         run!.setAttribute('disabled', '');
-        output.textContent = 'Running…';
+        output.replaceChildren(h('span', { class: 'app-text' }, 'Running…'));
         if (!output.isConnected) pre.after(output);
         // A run that exits with an error still reports its output: show it the same way.
         const show = (raw: string, error: boolean) => {

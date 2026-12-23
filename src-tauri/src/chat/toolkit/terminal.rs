@@ -95,7 +95,9 @@ impl Terminals {
     }
 }
 
-pub(crate) fn definitions() -> Vec<ChatTool> {
+/// The tools over background commands; in a chat's Code folder (`folder`) one can also ask for
+/// this computer.
+pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
     let tool =
         |name: &str, description: &str, parameters: serde_json::Value, read_only: bool| ChatTool {
             name: name.into(),
@@ -105,15 +107,19 @@ pub(crate) fn definitions() -> Vec<ChatTool> {
             tool_name: name.into(),
             read_only,
         };
+    let mut start = json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] });
+    let mut about =
+        "Start a long-running command in the background in the session's folder: a dev \
+         server, a watcher, a long build or test run. It keeps running while you work; read its \
+         output with terminal_read. For short commands use the regular shell tool."
+            .to_string();
+    if folder {
+        use crate::tools::connectors::bash;
+        start["properties"][bash::ON_COMPUTER] = bash::on_computer_property();
+        about.push_str(" It runs isolated, with no network: a server the user opens in a browser needs `on_computer`.");
+    }
     vec![
-        tool(
-            START,
-            "Start a long-running command in the background in the session's folder: a dev server, \
-             a watcher, a long build or test run. It keeps running while you work; read its output \
-             with terminal_read. For short commands use the regular shell tool.",
-            json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] }),
-            false,
-        ),
+        tool(START, &about, start, false),
         tool(
             READ,
             "Read the latest output and status of a background command.",
@@ -130,9 +136,11 @@ pub(crate) fn definitions() -> Vec<ChatTool> {
 }
 
 impl Terminals {
-    /// Starts `command` in `dir` for `conversation_id`, with `env` added to its environment (a
-    /// code task's ports, and for the user's processes its env files' variables); returns its
-    /// id. A `private` command's output is kept from the model ([`Terminals::for_model`]).
+    /// Starts the `command` a person typed, in `dir` for `conversation_id`, with the variables the
+    /// app has, as in their own terminal, and `env` added (a code task's ports and its env files'
+    /// variables); returns its id. A `private` command's output is kept from the model
+    /// ([`Terminals::for_model`]). What the model or a repository asks for goes to
+    /// [`Terminals::start_process`], with a clean list of variables.
     pub fn start(
         self: &Arc<Self>,
         conversation_id: &str,
@@ -153,16 +161,15 @@ impl Terminals {
         self.start_process(conversation_id, command, child, private)
     }
 
-    /// Starts `command` in `dir` so that it outlives this process (change `harness-uplift-1`),
+    /// Starts `child`, which runs `command`, so that it outlives this process (change `harness-uplift-1`),
     /// for a run inside a disposable container whose task wants a server left running. Its
     /// output goes to a file, not to pipes this process holds: when the run ends, a server on
     /// pipes stays alive but fails at its next line of log, and stops answering.
     pub(crate) fn start_detached(
         self: &Arc<Self>,
         conversation_id: &str,
-        dir: &str,
         command: &str,
-        env: &[(String, String)],
+        child: tokio::process::Command,
     ) -> Result<String, ChatError> {
         let failed = |e: std::io::Error| ChatError::Invalid(format!("Could not start it: {e}"));
         let log = std::env::temp_dir().join(format!(
@@ -171,11 +178,6 @@ impl Terminals {
         ));
         let out = std::fs::File::create(&log).map_err(failed)?;
         let err = out.try_clone().map_err(failed)?;
-        let mut child = tokio::process::Command::new("sh");
-        child
-            .args(["-c", command.trim()])
-            .current_dir(dir)
-            .envs(env.iter().map(|(k, v)| (k, v)));
         self.spawn(
             conversation_id,
             command,
@@ -185,9 +187,8 @@ impl Terminals {
         )
     }
 
-    /// Starts `child`, which runs `command` (as the Terminal panel shows it): a shell on this
-    /// computer from [`Terminals::start`], or a code task's sandbox (change
-    /// `sandboxed-background`). Its output is kept, and it stops with its process group.
+    /// Starts `child`, which runs `command` (as the Terminal panel shows it): on this computer, or
+    /// isolated (change `sandboxed-background`). Its output is kept, and it stops with its process group.
     pub(crate) fn start_process(
         self: &Arc<Self>,
         conversation_id: &str,
@@ -676,14 +677,10 @@ mod tests {
     async fn a_detached_command_writes_to_a_file_and_is_read_and_stopped() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Arc::new(Terminals::default());
-        let id = terminals
-            .start_detached(
-                "conv-d",
-                dir.path().to_str().unwrap(),
-                "echo ready; echo warn >&2; exec sleep 43210",
-                &[],
-            )
-            .unwrap();
+        let line = "echo ready; echo warn >&2; exec sleep 43210";
+        let mut child = tokio::process::Command::new("sh");
+        child.args(["-c", line]).current_dir(dir.path());
+        let id = terminals.start_detached("conv-d", line, child).unwrap();
         for _ in 0..200 {
             if terminals
                 .get(&id)

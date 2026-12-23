@@ -99,9 +99,14 @@ export const WORK_MEANING: Record<WorkState, string> = {
   interrupted: 'It stopped before finishing: it failed, or its folder is gone.',
 };
 
+/** Whether a task was made and nothing has run in it, which a button starts. */
+export function notStarted(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'>): boolean {
+  return activity.kind === 'idle' && !task.lastRun;
+}
+
 /**
- * The state of a code task from the status the backend works out. A task with no run yet is
- * Queued (its first message starts it); an idle one that ran finished with nothing to review.
+ * The state of a code task from the status the backend works out. A task with no run yet waits
+ * for the person, as Not started; an idle one that ran finished with nothing to review.
  * Exhaustive on purpose: a status kind added later is a type error here until it has a state.
  */
 export function codeTaskState(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'>): WorkState {
@@ -109,7 +114,7 @@ export function codeTaskState(activity: TaskActivity, task: Pick<CodeTask, 'last
     case 'queued':
       return 'queued';
     case 'idle':
-      return task.lastRun ? 'done' : 'queued';
+      return task.lastRun ? 'done' : 'needsYou';
     case 'running':
       return 'working';
     case 'needsYou':
@@ -140,7 +145,7 @@ function unknownKind(activity: never): WorkState {
  * with the limit and where to change it.
  */
 export function queueLine(position: number | null, limit: number): string {
-  if (position === null) return 'Not started yet: write what it should do to start it.';
+  if (position === null) return 'Not started yet: press Start, or write what it should do.';
   return plural(
     limit,
     {

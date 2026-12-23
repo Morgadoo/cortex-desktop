@@ -332,10 +332,11 @@ fn titles_are_asked_in_the_interface_language() {
 fn events_serialize_for_the_page() {
     let submitted = ChatEvent::Submitted {
         conversation_id: "c".into(),
+        from: 3,
     };
     assert_eq!(
         serde_json::to_value(submitted).unwrap(),
-        serde_json::json!({"type": "submitted", "conversationId": "c"})
+        serde_json::json!({"type": "submitted", "conversationId": "c", "from": 3})
     );
     let event = ChatEvent::ToolEnd {
         widget: None,

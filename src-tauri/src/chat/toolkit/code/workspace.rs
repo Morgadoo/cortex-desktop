@@ -478,9 +478,7 @@ pub(crate) fn commit_at(
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(ChatError::Invalid(
-                String::from_utf8_lossy(&out.stderr).trim().to_string(),
-            ))
+            Err(ChatError::Invalid(super::git_said(&out.stderr, ui_text)))
         }
     };
     if !cortex_machines::task_shell::nested_repositories(path)
@@ -572,7 +570,7 @@ pub(in crate::chat) fn create_worktree(
     if !out.status.success() {
         return Err(ChatError::Invalid(format!(
             "The worktree could not be made: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
+            super::git_said(&out.stderr, &str::to_string)
         )));
     }
     Ok((folder, branch))

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the implementation plan: detail rows, and the totals counted from them.
+"""Check the implementation plan: detail rows, and the totals counted from them. Check the progress
+log too: an entry both done and open, which a merge leaves when a branch still has the old line.
 
     python3 scripts/check_plan.py            report what is wrong
     python3 scripts/check_plan.py --write    count again and correct the totals
@@ -11,9 +12,11 @@ from collections import Counter
 from pathlib import Path
 
 PLAN = Path("docs/plano-de-implementacao.md")
+PROGRESS = Path("track.md")
 PACKAGE = re.compile(r"((?:[RV]\d+\.\d+|[GWX]\d+)[a-zA-Z]?)\s+`([^`]+)`")
 PREPARATION = re.compile(r"(P\d+)")
 HEADERS = {("ID · nome", "Entrega"): PACKAGE, ("ID", "O quê"): PREPARATION}
+ENTRY = re.compile(r"- \*\*(.+?)\*\*:?\s+`\[([ x~!])\]`")
 SEPARATOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+")
 
 
@@ -142,15 +145,27 @@ def check_totals(text):
                      for phase, row in count(text).items() if row["unmarked"]]
 
 
+def check_progress(text):
+    """Every entry of the progress log still open although another line says it is done."""
+    entries = [(number, *found.groups()) for number, line in enumerate(text.split("\n"), 1)
+               if (found := ENTRY.match(line))]
+    done = {title: number for number, title, state in entries if state == "x"}
+    return [f"{number}: {title} is done in line {done[title]}, remove this older line"
+            for number, title, state in entries if state != "x" and title in done]
+
+
 def main():
-    path = Path(__file__).resolve().parents[1] / PLAN
+    root = Path(__file__).resolve().parents[1]
+    path = root / PLAN
     text = path.read_text(encoding="utf-8")
     if "--write" in sys.argv[1:]:
         text = recount(text)
         path.write_text(text, encoding="utf-8")
-    errors = check(text) + check_totals(text)
+    errors = [f"{PLAN.as_posix()}:{error}" for error in check(text) + check_totals(text)]
+    progress = check_progress((root / PROGRESS).read_text(encoding="utf-8"))
+    errors += [f"{PROGRESS.as_posix()}:{error}" for error in progress]
     for error in errors:
-        print(f"{PLAN.as_posix()}:{error}")
+        print(error)
     return int(bool(errors))
 
 

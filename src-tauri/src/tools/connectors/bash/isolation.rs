@@ -1,8 +1,9 @@
-//! A code task's shell commands, isolated (roadmap R6.9, decision C1, report 08 §5.5): a fresh
-//! rootless Podman container, else bubblewrap with the same rules, else the host as before,
-//! behind the same approval prompt. The command lines are `cortex_machines::task_shell`'s; this
-//! module picks the backend, writes the environment file, and says once, in one sentence, when
-//! a task's commands fall back. Design D2–D8 of the change `task-bash-container`.
+//! The shell commands of a code task, and of a chat in a Code folder, isolated (roadmap R6.9,
+//! decision C1, report 08 §5.5): a fresh rootless Podman container, else bubblewrap with the same
+//! rules, else this computer, behind the approval prompt. The command lines are
+//! `cortex_machines::task_shell`'s; this module picks the backend, writes the environment file,
+//! and says once, in one sentence, when a folder's commands fall back. Design D2–D8 of the change
+//! `task-bash-container`.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -13,6 +14,7 @@ use std::sync::Mutex;
 use cortex_machines::task_shell::{self, ChosenImage, ImageKind, PrefixRunner, Program, TaskShell};
 
 use crate::chat::code::{ShellPrograms, TaskSettings};
+use crate::support::child::without_open_files;
 use crate::tools::error::ToolError;
 
 /// Where the connector finds the code tasks' settings and keeps the caches and environment
@@ -61,6 +63,26 @@ pub(crate) struct Backends {
 }
 
 impl Backends {
+    /// What can isolate the commands of the folder `root`, for the app whose data is in
+    /// `config_dir`: what this computer has, or nothing when the app's data is inside that folder,
+    /// where every command could change it. Blocks the first time.
+    pub(crate) fn for_folder(config_dir: &Path, root: &Path) -> Self {
+        #[cfg(test)]
+        if crate::chat::sandbox::unsandboxed_for_test()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .any(|d| d == config_dir)
+        {
+            return Self::default();
+        }
+        let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        if real(config_dir).starts_with(real(root)) {
+            return Self::default();
+        }
+        Self::detect()
+    }
+
     /// The workbench's and `run_code`'s answers, kept for the life of the process. Blocks the
     /// first time (it asks Podman for its version).
     pub(crate) fn detect() -> Self {
@@ -88,6 +110,7 @@ enum Notice {
     NetworkOff,
     NotIsolated,
     ComputerPrograms,
+    CargoTarget,
 }
 
 #[derive(Debug, Default)]
@@ -116,6 +139,7 @@ impl Container {
         let _ = std::fs::remove_file(&self.env_file);
         if stop {
             let mut c = tokio::process::Command::new(&self.prefix[0]);
+            without_open_files(&mut c);
             c.args(&self.prefix[1..])
                 .args(["rm", "--force", "--ignore", "--time", "0", &self.name])
                 .stdin(Stdio::null())
@@ -151,7 +175,7 @@ fn image_notices(chosen: &ChosenImage) -> Vec<(Notice, String)> {
         out.push((
             Notice::Pulled,
             format!(
-                "Downloaded the container image {} for this task's commands.",
+                "Downloaded the container image {} for the commands of this folder.",
                 chosen.image
             ),
         ));
@@ -160,8 +184,8 @@ fn image_notices(chosen: &ChosenImage) -> Vec<(Notice, String)> {
         out.push((
             Notice::NoBuildTools,
             format!(
-                "This task's commands run in a plain Fedora image without build tools (no Node.js, \
-                 Python libraries or compilers): to have them, {MORE_TOOLS}."
+                "The commands of this folder run in a plain Fedora image without build tools (no \
+                 Node.js, Python libraries or compilers): to have them, {MORE_TOOLS}."
             ),
         ));
     }
@@ -199,9 +223,90 @@ pub(crate) fn not_found_hint(isolation: Isolation, image: Option<&ChosenImage>) 
     }
 }
 
-/// What one task command needs to know.
+/// What a command prints when it needs something isolation leaves out: the network, Git's own
+/// files, or a repository that starts above the folder.
+const LEFT_OUT: &[&str] = &[
+    "Read-only file system",
+    "not a git repository",
+    "Could not resolve",
+    "Name or service not known",
+    "name resolution",
+    "etwork is unreachable",
+    "getaddrinfo",
+    "EAI_AGAIN",
+    "ENOTFOUND",
+];
+
+/// The hint added to `report`, the result of an isolated command: in a chat's Code folder
+/// (`folder`), how to run it on this computer when it needed that; else [`not_found_hint`].
+pub(super) fn hint(
+    isolation: Isolation,
+    image: Option<&ChosenImage>,
+    folder: bool,
+    report: &serde_json::Value,
+) -> Option<String> {
+    let missing = report["exit_code"] == 127;
+    let said = |text: &str| {
+        ["stdout", "stderr"].iter().any(|stream| {
+            report[*stream]
+                .as_str()
+                .is_some_and(|out| out.contains(text))
+        })
+    };
+    if !folder || isolation == Isolation::None {
+        return missing.then(|| not_found_hint(isolation, image)).flatten();
+    }
+    (missing || LEFT_OUT.iter().any(|text| said(text))).then(|| {
+        format!(
+            "This command ran isolated: only this folder can change, Git can be read but not \
+             changed, and there is no home folder and no network. If it needs one of those, run \
+             it again with `{}` set to true; the user is asked first.",
+            super::ON_COMPUTER
+        )
+    })
+}
+
+/// Why isolated commands cannot run in a folder, and, in a person's own, how to run them.
+pub(super) fn refused(why: String, made_here: bool) -> ToolError {
+    ToolError::AccessDenied(match made_here {
+        true => why,
+        false => format!(
+            "{why} To run a command here, set `{}` to true; the user is asked first.",
+            super::ON_COMPUTER
+        ),
+    })
+}
+
+/// Said of a folder whose commands build with Cargo, or may do so through `make`: their caches are
+/// kept apart, so the built program is not where the project's own files say.
+const CARGO_TARGET: &str = "Isolated commands of this folder that build with Cargo build into the \
+     folder named by `$CARGO_TARGET_DIR`, not into `target`: run what they built from there, in \
+     an isolated command.";
+
+/// [`CARGO_TARGET`], when `line` names a program that builds with Cargo or may do so.
+pub(crate) fn cargo_note(line: &str) -> Option<&'static str> {
+    let in_a_word = |c: char| c.is_alphanumeric() || "_-./+".contains(c);
+    line.split(|c: char| !in_a_word(c))
+        .filter_map(|word| word.rsplit('/').next())
+        .any(|program| matches!(program, "cargo" | "make" | "gmake"))
+        .then_some(CARGO_TARGET)
+}
+
+fn cargo_note_of(program: &Program<'_>) -> Option<&'static str> {
+    match program {
+        Program::Shell(line) => cargo_note(line),
+        Program::Argv(name, args) => {
+            cargo_note(name).or_else(|| args.iter().find_map(|arg| cargo_note(arg)))
+        }
+    }
+}
+
+/// What one command needs to know.
+#[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     pub(crate) worktree: &'a Path,
+    /// A code task's worktree, which the app made; else the person's own folder.
+    pub(crate) made_here: bool,
     pub(crate) workdir: &'a Path,
     pub(crate) program: Program<'a>,
     /// The session's rule (on only for an agent with `code_network`) or the user's setting.
@@ -220,14 +325,22 @@ pub(crate) async fn prepare(
     let network = request.network;
     let spec = TaskShell {
         worktree: request.worktree,
+        made_here: request.made_here,
         workdir: request.workdir,
         network,
         program: request.program,
         timeout_secs: request.timeout_secs,
     };
-    let git = spec.check().map_err(ToolError::AccessDenied)?;
+    let git = match backends.any() {
+        true => spec.check(),
+        false => spec.check_paths().map(|()| None),
+    }
+    .map_err(|why| refused(why, request.made_here))?;
     let mut notices = Vec::new();
     let tree = request.worktree;
+    if let Some(note) = cargo_note_of(&request.program).filter(|_| backends.any()) {
+        told.once(tree, Notice::CargoTarget, note.into(), &mut notices);
+    }
     // Secrets the user granted to the chat's agent, as for every command; nothing else of the
     // app's environment.
     let mut vars = task_shell::environment(request.worktree);
@@ -240,9 +353,10 @@ pub(crate) async fn prepare(
                 tree,
                 Notice::ComputerPrograms,
                 format!(
-                    "This task's commands run with this computer's programs under bubblewrap \
-                     (only this folder writable, no home folder, no network), because the \
-                     container image has no build tools; to run them in a container, {MORE_TOOLS}."
+                    "The commands of this folder run with this computer's programs under \
+                     bubblewrap (only this folder writable, no home folder, no network), because \
+                     the container image has no build tools; to run them in a container, \
+                     {MORE_TOOLS}."
                 ),
                 &mut notices,
             );
@@ -273,7 +387,7 @@ pub(crate) async fn prepare(
             tree,
             Notice::Fallback,
             format!(
-                "{}, so this task's commands run under bubblewrap instead of a container.",
+                "{}, so the commands of this folder run under bubblewrap instead of a container.",
                 reason.trim_end_matches('.')
             ),
             &mut notices,
@@ -289,8 +403,8 @@ pub(crate) async fn prepare(
         return bubblewrap(places, bwrap, &spec, git.as_deref(), vars, notices, told);
     }
     let mut text = String::from(
-        "Commands in this task are not isolated: neither Podman nor bubblewrap is available, so \
-         they run directly on this computer.",
+        "The commands of this folder are not isolated: neither Podman nor bubblewrap can do it \
+         here, so they run directly on this computer.",
     );
     if let Some(reason) = fallback {
         text = format!("{} ({reason})", text.trim_end_matches('.')) + ".";
@@ -370,7 +484,9 @@ fn bubblewrap(
     let cache = places.shell_dir().join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
-    let mut args = task_shell::bwrap_args(spec, git, &cache, &task_shell::host_entry);
+    let view = crate::chat::sandbox::command_mounts()
+        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    let mut args = task_shell::bwrap_args(spec, git, &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
     let linked = task_git(
         spec.worktree,
@@ -384,6 +500,7 @@ fn bubblewrap(
     }
     let mut command = tokio::process::Command::new(bwrap);
     command.args(args).env_clear().envs(vars);
+    without_open_files(&mut command);
     Ok(Prepared {
         linked,
         command: Some(command),
@@ -431,6 +548,7 @@ async fn podman(
         &name,
         &env_file,
     ));
+    without_open_files(&mut command);
     Ok((
         command,
         Container {
@@ -513,6 +631,7 @@ mod tests {
         let told = Told::default();
         let request = Request {
             worktree: &tree,
+            made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
             network: false,
@@ -543,6 +662,7 @@ mod tests {
         };
         let request = Request {
             worktree: &tree,
+            made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
             network: true,
@@ -603,6 +723,7 @@ mod tests {
         }
         let spec = TaskShell {
             worktree: &tree,
+            made_here: true,
             workdir: &tree,
             network: false,
             program: Program::Shell("if git status; then exit 1; fi; echo ran"),
@@ -613,7 +734,7 @@ mod tests {
             &spec,
             spec.check().unwrap().as_deref(),
             cache.path(),
-            &task_shell::host_entry,
+            task_shell::system_mounts(&task_shell::host_entry),
         );
         let out = Command::new("bwrap")
             .args(args)
@@ -633,12 +754,60 @@ mod tests {
         std::fs::create_dir_all(&tree).unwrap();
         let request = Request {
             worktree: &tree,
+            made_here: true,
             workdir: &tree,
             program: Program::Shell("true"),
             network: false,
             timeout_secs: 5,
         };
-        let refused = prepare(&places, &Backends::default(), &Told::default(), &request).await;
-        assert!(matches!(refused, Err(ToolError::AccessDenied(_))));
+        let backends = Backends::default();
+        for made_here in [true, false] {
+            let request = Request {
+                made_here,
+                ..request
+            };
+            let refused = prepare(&places, &backends, &Told::default(), &request).await;
+            let Err(ToolError::AccessDenied(why)) = refused else {
+                panic!("a folder with a colon runs isolated");
+            };
+            // A chat can run it on this computer; a task cannot ask for that.
+            assert_eq!(why.contains(super::super::ON_COMPUTER), !made_here, "{why}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_that_builds_with_cargo_says_once_where_the_build_is() {
+        for (line, says) in [
+            ("(cd app; cargo build)", true),
+            ("~/.cargo/bin/cargo test", true),
+            ("make build || true", true),
+            ("cat cargo.toml", false),
+            ("grep -r makefile .", false),
+        ] {
+            assert_eq!(cargo_note(line).is_some(), says, "{line}");
+        }
+        let (_dir, places) = places();
+        let tree = tempfile::tempdir().unwrap();
+        let tree = tree.path().canonicalize().unwrap();
+        let told = Told::default();
+        let backends = Backends {
+            podman: None,
+            bwrap: Some("/usr/bin/bwrap".into()),
+        };
+        let mut said = Vec::new();
+        for line in ["ls", "cd app && cargo build", "cargo test"] {
+            let request = Request {
+                worktree: &tree,
+                made_here: false,
+                workdir: &tree,
+                program: Program::Shell(line),
+                network: false,
+                timeout_secs: 5,
+            };
+            let ran = prepare(&places, &backends, &told, &request).await.unwrap();
+            let where_it_is = |text: &&String| text.contains("CARGO_TARGET_DIR");
+            said.push(ran.notices.iter().filter(where_it_is).count());
+        }
+        assert_eq!(said, [0, 1, 0]);
     }
 }

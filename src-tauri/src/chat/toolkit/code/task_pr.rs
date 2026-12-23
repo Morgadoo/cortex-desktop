@@ -9,7 +9,7 @@
 //! the user opened from the app. The CLIs run as the user, in the task's worktree.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -65,9 +65,8 @@ pub(crate) const POLL_MAX: Duration = Duration::from_secs(300);
 
 /// Runs a forge CLI in `dir`, never waiting on a prompt; its output, or its error message.
 pub(super) fn cli(program: &str, dir: &Path, args: &[&str]) -> Result<String, ChatError> {
-    let mut command = Command::new(program);
+    let mut command = super::pull_requests::forge(program, dir);
     command
-        .current_dir(dir)
         .args(args)
         .stdin(Stdio::null())
         .env("GH_PROMPT_DISABLED", "1")
@@ -352,8 +351,7 @@ pub(in crate::chat) fn draft(
 
 /// `git push -u origin <branch>`; what git printed (hosts print a new-PR link there).
 fn push_branch(dir: &Path, branch: &str) -> Result<String, ChatError> {
-    let out = cortex_machines::task_shell::host_git_at(dir)
-        .args(["push", "-u", "origin", branch])
+    let out = cortex_machines::task_shell::worktree_git(dir, &["push", "-u", "origin", branch])
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())

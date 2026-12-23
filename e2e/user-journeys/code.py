@@ -188,6 +188,22 @@ def type_into_dialog(text):
         return False
 
 
+def no_model_yet(title):
+    """With no model a new task keeps its words and does not start. Only the first one opens
+    Settings, and closing it leaves the person in that task."""
+    words = lambda: js("return document.querySelector('textarea.composer-input')?.value || ''")
+    line = lambda: js("return document.querySelector('.task-queued')?.textContent || ''")
+    assert wait_for(lambda: words().startswith(title), 10), f"the words are not in {title}'s box: {words()!r}"
+    if title == GREET:
+        assert wait_for(lambda: qs(".modal .settings"), 10), "Settings did not open"
+        js("document.querySelector('.modal .modal-close').click()")
+    time.sleep(1)
+    assert not qs(".modal .settings"), f"Settings is over {title}"
+    assert wait_for(lambda: badges().get(title) == "Not started", 10), badges()
+    assert "a model is missing" in line(), f"no line says a model is missing: {line()!r}"
+    assert words().startswith(title), words()
+
+
 @step("save a repository runner and reload Code")
 def _():
     # Discovery only. Even if selected by mistake this fixture cannot run a real agent.
@@ -236,6 +252,8 @@ def _():
         # find the box again and retry if the old one went stale.
         assert wait_for(lambda: type_into_dialog(title), 10), f"could not type {title} in the New task dialog"
         assert wait_for(lambda: title in badges(), 15), f"{title} is not in the sidebar"
+        if not MODEL:
+            no_model_yet(title)
         if not MODEL and title == GREET:
             assert wait_for(lambda: js("return [...document.querySelectorAll('textarea')].some(t => t.value.endsWith(arguments[0]))", "\n".join(references)), 10), "references missing from draft"
     tasks = [task(t) for t in (GREET, NOTES, LOG)]

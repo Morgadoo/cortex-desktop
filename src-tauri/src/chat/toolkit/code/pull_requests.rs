@@ -166,6 +166,15 @@ pub(in crate::chat::toolkit) fn parse_glab_mr(json: &str) -> Option<PrStatus> {
     })
 }
 
+/// A forge's own program in `dir`. It runs Git there, which starts only the programs the app's own
+/// Git may.
+pub(super) fn forge(program: &str, dir: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.current_dir(dir);
+    cortex_machines::task_shell::limit_programs(&mut command, dir);
+    command
+}
+
 /// The pull request of the folder's current branch, through `gh` or `glab`; `None` when there is
 /// none or neither tool is installed and signed in. `tools` names the programs (tests swap them).
 pub(in crate::chat::toolkit) fn pr_status_with(
@@ -173,8 +182,7 @@ pub(in crate::chat::toolkit) fn pr_status_with(
     gh: &str,
     glab: &str,
 ) -> Option<PrStatus> {
-    let out = Command::new(gh)
-        .current_dir(dir)
+    let out = forge(gh, Path::new(dir))
         .args([
             "pr",
             "view",
@@ -187,8 +195,7 @@ pub(in crate::chat::toolkit) fn pr_status_with(
     if let Some(pr) = out.and_then(|o| parse_gh_pr(&String::from_utf8_lossy(&o.stdout))) {
         return Some(pr);
     }
-    let out = Command::new(glab)
-        .current_dir(dir)
+    let out = forge(glab, Path::new(dir))
         .args(["mr", "view", "-F", "json"])
         .output()
         .ok()
@@ -359,8 +366,7 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
         branch = branch_name(title);
         run(&["switch", "-c", &branch])?;
     }
-    let push = cortex_machines::task_shell::host_git_at(path)
-        .args(["push", "-u", "origin", &branch])
+    let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()
         .map_err(ChatError::internal)?;
@@ -379,8 +385,8 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     let repo = github_repo(&remote);
     // The GitHub CLI, when it is installed and signed in, opens the pull request directly.
     if repo.is_some() {
-        let mut gh = Command::new("gh");
-        gh.current_dir(path).args([
+        let mut gh = forge("gh", path);
+        gh.args([
             "pr",
             "create",
             "--head",
@@ -408,8 +414,8 @@ pub(in crate::chat) fn open_pull_request(dir: &str, title: &str) -> Result<PullR
     }
     // GitLab's CLI does the same for GitLab remotes.
     if remote_location(&remote).is_some_and(|(host, _)| host.contains("gitlab")) {
-        let mut glab = Command::new("glab");
-        glab.current_dir(path).args([
+        let mut glab = forge("glab", path);
+        glab.args([
             "mr",
             "create",
             "--source-branch",

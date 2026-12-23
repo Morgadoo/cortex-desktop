@@ -1,9 +1,9 @@
-//! A code task's background command (`terminal_start`: a dev server, a watcher, a long test run)
-//! in the task's sandbox (change `sandboxed-background`, D1). The same bubblewrap arguments as the
-//! task's `run`: only the worktree and the task cache writable, the system read-only, the home
-//! folder and every other folder absent, no network. Bubblewrap and not Podman: the sandbox dies
-//! with its process group and with the app, where a container would outlive a killed client.
-//! No time limit: it runs until it ends, is stopped, or the app quits.
+//! The background command (`terminal_start`: a dev server, a watcher, a long test run) of a code
+//! task, and of a chat in a Code folder, isolated (change `sandboxed-background`, D1). The same
+//! bubblewrap arguments as their `run`: only the folder and the cache writable, the system
+//! read-only, the home folder and every other folder absent, no network. Bubblewrap and not
+//! Podman: the sandbox dies with its process group and with the app, where a container would
+//! outlive a killed client. No time limit: it runs until it ends, is stopped, or the app quits.
 
 use std::path::Path;
 
@@ -12,21 +12,32 @@ use cortex_machines::task_shell::{self, Program, TaskShell};
 use crate::tools::error::ToolError;
 use crate::tools::session_scope::SessionScope;
 
-/// The process that runs `command` in the code task's sandbox, with the task's own environment
-/// (no variable of the app's) and `env` (the task's ports, the secrets granted to the chat's
-/// agent). `None` where the session is not a code task's or bubblewrap cannot run here: the
+/// Whether a background command of the session runs isolated: where [`in_task_sandbox`] makes a
+/// process. Blocks the first time, as it does.
+pub(crate) fn isolates_background(scope: &SessionScope, config_dir: &Path) -> bool {
+    super::work_root(scope).is_some_and(|root| {
+        super::isolation::Backends::for_folder(config_dir, &root.path)
+            .bwrap
+            .is_some()
+    })
+}
+
+/// The process that runs `command` isolated in the session's folder, with an environment of its own
+/// (no variable of the app's) and `env` (a task's ports, the secrets granted to the chat's
+/// agent). `None` where the session has no such folder or bubblewrap cannot run here: the
 /// caller then asks as for a command on this computer. Blocks the first time (it looks for
-/// bubblewrap and Podman). `cache_dir` is the app's cache folder.
+/// bubblewrap and Podman). `config_dir` and `cache_dir` are the app's folders.
 pub(crate) fn in_task_sandbox(
     scope: &SessionScope,
+    config_dir: &Path,
     cache_dir: &Path,
     command: &str,
     env: &[(String, String)],
 ) -> Result<Option<tokio::process::Command>, ToolError> {
-    let Some(root) = super::task_root(scope) else {
+    let Some(root) = super::work_root(scope) else {
         return Ok(None);
     };
-    let Some(bwrap) = super::isolation::Backends::detect().bwrap else {
+    let Some(bwrap) = super::isolation::Backends::for_folder(config_dir, &root.path).bwrap else {
         return Ok(None);
     };
     let worktree = root
@@ -35,26 +46,32 @@ pub(crate) fn in_task_sandbox(
         .map_err(|e| ToolError::AccessDenied(format!("invalid root: {e}")))?;
     let spec = TaskShell {
         worktree: &worktree,
+        made_here: super::task_root(scope).is_some(),
         workdir: &worktree,
         network: false,
         program: Program::Shell(command.trim()),
         // Not used by bubblewrap's arguments: a background command has no time limit.
         timeout_secs: 0,
     };
-    let git = spec.check().map_err(ToolError::AccessDenied)?;
-    // The task's `run` under bubblewrap keeps its package caches here too.
+    let git = spec
+        .check()
+        .map_err(|why| super::isolation::refused(why, spec.made_here))?;
+    // `run` under bubblewrap keeps its package caches here too.
     let cache = super::isolation::shell_dir(cache_dir).join("cache");
     std::fs::create_dir_all(&cache)
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
     let mut vars = task_shell::environment(&worktree);
     vars.extend(env.iter().cloned());
     let mut process = tokio::process::Command::new(bwrap);
-    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, &task_shell::host_entry);
+    let view = crate::chat::sandbox::command_mounts()
+        .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+    let mut args = task_shell::bwrap_args(&spec, git.as_deref(), &cache, view);
     task_shell::add_mounts(&mut args, task_shell::development_tools(&worktree));
     process
         .args(args)
         .current_dir(&worktree)
         .env_clear()
         .envs(vars);
+    crate::support::child::without_open_files(&mut process);
     Ok(Some(process))
 }

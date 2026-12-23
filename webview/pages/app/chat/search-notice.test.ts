@@ -62,3 +62,19 @@ test('a search only Wikipedia answered is marked, with one quiet line and no err
   byTag(notice, 'button')[0]!.fire('click');
   assert.equal(opened, 1);
 });
+
+test('a search that failed beside one that worked still leads to the setting, quietly', async () => {
+  installFakeDom();
+  const web = search('{"query":"q","results":[]}', false);
+  let opened = 0;
+  const notice = searchNotice(
+    [web, failed],
+    () => void opened++,
+    async () => false
+  )!;
+  await new Promise((done) => setTimeout(done, 0));
+  assert.match(notice.textContent ?? '', /1 web search did not work\./);
+  assert.ok(!notice.className.includes('error'));
+  byTag(notice, 'button')[0]!.fire('click');
+  assert.equal(opened, 1);
+});

@@ -158,7 +158,7 @@ fn merge_tree(repo: &Path, ours: &str, theirs: &str) -> Result<Option<String>, C
 /// made without a checkout; a checkout of the target branch is then only fast-forwarded, which
 /// git refuses rather than overwrite changes there.
 #[cfg(test)]
-fn merge_locally(
+pub(super) fn merge_locally(
     config_dir: &Path,
     task_id: &str,
     method: MergeMethod,
@@ -247,7 +247,9 @@ fn merge_local_revision(
     let commit = run(top, &args, &[])?.trim().to_string();
     match checkout_of(top, &into) {
         Some(checkout) => {
-            run(&checkout, &["merge", "--ff-only", "-q", &commit], &[]).map_err(|e| {
+            let forward = super::checkpoints::check_forward(&checkout, &commit)
+                .and_then(|()| run(&checkout, &["merge", "--ff-only", "-q", &commit], &[]));
+            forward.map_err(|e| {
                 ChatError::Invalid(format!(
                     "{into} is checked out in {} and could not be moved to the merge: {}",
                     checkout.display(),

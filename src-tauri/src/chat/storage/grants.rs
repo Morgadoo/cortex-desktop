@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use crate::chat::audit::{Entry, Kind, Outcome};
 use crate::support::error::StoreError;
 
+/// The grant to work on this computer where nothing isolates it, in the chat's Code folder.
+pub(crate) const WITHOUT_ISOLATION: &str = "without_isolation";
+
 /// One grant.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

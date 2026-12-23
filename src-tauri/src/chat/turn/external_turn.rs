@@ -269,8 +269,13 @@ pub(in crate::chat) async fn run(
     };
     let mut outcome = match ran {
         Ok(Some(outcome)) => outcome,
-        Ok(None) => return Ok(true),
+        Ok(None) => {
+            keep_text(config_dir, &mut conversation, &text)?;
+            return Ok(true);
+        }
         Err(e) => {
+            // What it had said by then is on screen, and stays in the chat.
+            keep_text(config_dir, &mut conversation, &text)?;
             let resumed = task
                 .as_ref()
                 .filter(|_| spec.resume.is_some() && text.trim().is_empty());
@@ -289,17 +294,28 @@ pub(in crate::chat) async fn run(
         warn!("{name} gave no answer.");
         return Err(ChatError::Invalid(format!("{name} gave no answer.")));
     }
-    if !text.trim().is_empty() {
-        conversation
-            .messages
-            .push(Message::assistant(text.trim_end().to_string()));
-        conversation
-            .times
-            .push((conversation.messages.len() - 1, Utc::now()));
-        conversation.updated_at = Utc::now();
-        store::save_conversation(config_dir, &conversation)?;
-    }
+    keep_text(config_dir, &mut conversation, &text)?;
     Ok(cancelled)
+}
+
+/// Saves what the agent said in the chat, if it said anything.
+fn keep_text(
+    config_dir: &Path,
+    conversation: &mut Conversation,
+    text: &str,
+) -> Result<(), ChatError> {
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    conversation
+        .messages
+        .push(Message::assistant(text.trim_end().to_string()));
+    conversation
+        .times
+        .push((conversation.messages.len() - 1, Utc::now()));
+    conversation.updated_at = Utc::now();
+    store::save_conversation(config_dir, conversation)?;
+    Ok(())
 }
 
 /// Drops the session of a task whose resumed turn the agent turned down before answering:

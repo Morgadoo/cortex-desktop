@@ -165,7 +165,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
         return Err(format!(
             "git {}: {}",
             args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
+            crate::chat::code::git_said(&out.stderr, &str::to_string)
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -216,12 +216,13 @@ fn container_setup(dir: &Path) -> Result<(Setup, ToolRegistry), String> {
         vec![config_dir.clone()],
         true,
     ));
-    registry.register(crate::tools::connectors::BashConnector::headless(
+    let shell = crate::tools::connectors::BashConnector::headless(
         true,
         root,
         &config_dir,
         &config_dir.join("cache"),
-    ));
+    );
+    registry.register(shell.in_container());
     let setup = Setup {
         config_dir,
         code_folders: vec![workdir.clone()],
