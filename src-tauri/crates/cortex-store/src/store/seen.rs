@@ -4,7 +4,6 @@
 
 use std::sync::Mutex;
 
-use chrono::Utc;
 use serde::Deserialize;
 
 use super::*;
@@ -97,6 +96,7 @@ pub(super) fn keep_newer(path: &Path, chat: &mut std::borrow::Cow<'_, Conversati
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::Utc;
 
     /// A change a person makes: read the chat, change it, save it.
     fn person(dir: &Path, change: impl FnOnce(&mut Conversation)) {
