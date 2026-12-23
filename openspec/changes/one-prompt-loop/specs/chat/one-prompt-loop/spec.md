@@ -63,17 +63,6 @@ When a reply ends at the model's output limit, the turn SHALL go on from where i
 - **WHEN** the turn has gone on as often as it may and the reply is cut again
 - **THEN** the chat says that the answer is incomplete and how to get the rest
 
-### Requirement: A long file is seen to grow
-While the assistant writes a long call, such as a whole page, the chat SHALL say how many lines it has written so far, about once a second, without a screen reader repeating each count.
-
-#### Scenario: A long page
-- **WHEN** the assistant has written more than a few lines of a call and is still writing
-- **THEN** the line under the answer says that it is writing and how many lines there are
-
-#### Scenario: Another window opens the chat
-- **WHEN** a window opens the chat while the call is being written
-- **THEN** it shows the count as it is now
-
 ### Requirement: A long canvas can be read in part
 Where a canvas is too long to be shown whole to the assistant, the assistant SHALL be told which lines are missing and SHALL be able to read them, or the places where some text is, without saving a version.
 
@@ -132,6 +121,15 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the model tries the app with steps, such as a click, a held key or code that brings about a late state
 - **THEN** it reads what each step did, the errors that followed and a second picture
 
+#### Scenario: The app gives a file
+- **WHEN** a step of the trial makes the app give a file
+- **THEN** that step names the file, its size and how it begins, no dialog opens and nothing is saved
+- **AND** a file the app offers while nobody did anything is told as refused, as the real frame refuses it
+
+#### Scenario: A button the person cannot reach
+- **WHEN** the app keeps the mouse captured and a step clicks a button by its name
+- **THEN** the step fails and says that the person has no pointer to click it with
+
 #### Scenario: A small change to an app
 - **WHEN** a turn only changes an app the person already had
 - **THEN** the app is opened to see that nothing broke, and the whole comparison is not asked for
@@ -144,6 +142,21 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 #### Scenario: No way to open an app
 - **WHEN** the system has no way to open an app out of sight
 - **THEN** the turn ends as it did before
+
+### Requirement: The check of an app ends by itself
+The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to add nothing more and to answer, and a few replies later it SHALL get no more tools.
+
+#### Scenario: Nothing to mend
+- **WHEN** the model uses the app, finds nothing to change and answers
+- **THEN** the turn ends with that answer
+
+#### Scenario: A check that goes on
+- **WHEN** the check had its share and the model still tries the app
+- **THEN** the model mends at most what its last change broke, answers with what it knows to be left, and the chat shows no limit card
+
+#### Scenario: The person writes during the check
+- **WHEN** a message of the person arrives while the check is running or over
+- **THEN** the model works on it with its tools
 
 ### Requirement: Checking an app does not get in the person's way
 The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.

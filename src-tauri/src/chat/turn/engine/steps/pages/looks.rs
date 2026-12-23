@@ -5,6 +5,14 @@
 //! errors first, then what the person would miss most. After its changes the engine opens the app
 //! again by itself, which costs no reply. Only an error earns another round, and a version that
 //! opens worse than the one before it does not stay.
+//!
+//! It ends when the model has nothing left to mend, and has an end of its own: after five minutes
+//! or half of what the app had cost, whichever comes later, the model is told to finish, and a few
+//! replies later it gets no more tools.
+
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use super::*;
 
@@ -21,6 +29,18 @@ const COMPARE: &str = "Before you finish: above is how your app opens for the us
 /// What follows a look that found an error after the model's changes.
 const AGAIN: &str = "Above is how the app opens now, after your changes. Fix what fails, with `edits`, and nothing \
     else. Then give your final answer: what the app does and how to use it, with no word about this check.";
+/// What the model is told when the check had its share.
+const FINISH: &str = "This check has had its time. Add nothing more to the app. Where your last change left something \
+    that fails, mend it with `edits`. Then give your final answer: what the app does and how to use it, and in one \
+    line what you know to be missing or to fail.";
+/// What the model is told with the request that offers no tools.
+const OVER: &str = "\n\nThe time to check the app is over. Give your final answer now: what the app does and how to \
+    use it, and in one line what you know to be missing or to fail. No tool runs now: the earlier calls appear as \
+    \"[called tool ...]\" text only for this request, so never write one yourself.";
+/// The least time the model has for the app after it was first shown it.
+const LEAST: Duration = Duration::from_secs(5 * 60);
+/// Replies left after [`FINISH`]: to mend what the last change broke, to see it, and to answer.
+const TO_FINISH: usize = 3;
 /// Times the model is shown the app: once to compare it, and once more when it opens with an error.
 const ROUNDS: usize = 2;
 /// Of the request, quoted in the question.
@@ -41,6 +61,34 @@ pub(in crate::chat::turn::engine) struct Looks {
     best: Option<(u64, Vec<String>)>,
     /// Times the model was shown it.
     rounds: usize,
+    check: Option<Check>,
+}
+
+/// The check of an app, from the moment the model was first shown it.
+#[derive(Clone, Copy)]
+struct Check {
+    since: Instant,
+    /// The conversation's cost then.
+    cost: f64,
+    /// What the turn had spent on the app by then, in time and in US dollars.
+    took: Duration,
+    spent: f64,
+    /// Replies left, once the model was told to finish.
+    left: Option<usize>,
+}
+
+impl Check {
+    /// Whether it had five minutes and half of what the app cost: of its price, or of its time
+    /// where the model costs nothing.
+    fn had_its_share(&self, cost_now: f64) -> bool {
+        let took = self.since.elapsed();
+        let half = if self.spent > 0.0 {
+            cost_now - self.cost >= self.spent / 2.0
+        } else {
+            took >= self.took / 2
+        };
+        took >= LEAST && half
+    }
 }
 
 /// What to do about the app before the turn ends.
@@ -66,6 +114,7 @@ impl Looks {
             *self = Self {
                 app,
                 rounds: self.rounds,
+                check: self.check,
                 ..Self::default()
             };
         }
@@ -88,6 +137,11 @@ impl Looks {
             self.best = Some((self.version, faults.clone()));
         }
         self.faults = faults;
+    }
+
+    /// Whether the model had its last reply with tools for the app.
+    fn over(&self) -> bool {
+        self.check.is_some_and(|check| check.left == Some(0))
     }
 
     /// Before the turn ends. `may`: the model can still be asked. A change to an app the person
@@ -171,9 +225,48 @@ impl TurnSteps<'_> {
         };
         reply.content.push(AssistantContent::ToolCall(call.clone()));
         self.pages.looks.rounds += 1;
+        let cost = self.conversation.usage.charged();
+        let (took, spent) = self.budget.so_far(cost);
+        self.pages.looks.check.get_or_insert(Check {
+            since: Instant::now(),
+            cost,
+            took,
+            spent,
+            left: None,
+        });
         info!("chat turn: the app is opened before the turn ends");
         self.task = Some(what.into());
         Some(call)
+    }
+
+    /// After a step: once the check had its share the model is told to finish, and then its
+    /// replies are counted.
+    pub(in crate::chat::turn::engine) fn end_check(&mut self) {
+        let cost = self.conversation.usage.charged();
+        let Some(check) = &mut self.pages.looks.check else {
+            return;
+        };
+        if let Some(left) = &mut check.left {
+            *left = left.saturating_sub(1);
+        } else if check.had_its_share(cost) {
+            info!("chat turn: the check of the app had its share");
+            check.left = Some(TO_FINISH);
+            self.task = Some(FINISH.into());
+        }
+    }
+
+    /// The person wrote meanwhile: what they ask for now is no part of the check, and has its time.
+    pub(in crate::chat::turn::engine) fn new_guidance(&mut self) {
+        if self.pages.looks.check.take().is_some() {
+            self.tasks.retain(|(_, told)| !told.contains(FINISH));
+        }
+    }
+
+    /// What the last request of the turn tells the model when it is the check that ends it.
+    pub(in crate::chat::turn::engine) fn check_over(&self) -> Option<&'static str> {
+        let over = self.pages.looks.over() && !self.host.chat_state().has_steering(self.id);
+        let spent = self.budget.spent(self.conversation.usage.charged());
+        (over && !spent).then_some(OVER)
     }
 
     /// Makes version `good` of the app current again, and says so in the chat. Not when somebody
@@ -219,6 +312,27 @@ mod tests {
         looks.saved(&app(2));
         assert_eq!(looks.next(true), Next::Open);
         looks
+    }
+
+    /// Five minutes and half of what the app cost, in money or, where the model is free, in time.
+    #[tokio::test(start_paused = true)]
+    async fn the_later_of_the_two_ends_the_check() {
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        let check = |took: u64, spent: f64| Check {
+            since: Instant::now(),
+            cost: 1.0,
+            took: minutes(took),
+            spent,
+            left: None,
+        };
+        let (paid, quick, slow) = (check(10, 0.1), check(1, 0.0), check(30, 0.0));
+        tokio::time::advance(minutes(4)).await;
+        assert!(!paid.had_its_share(1.2), "too early");
+        tokio::time::advance(minutes(2)).await;
+        assert!(!paid.had_its_share(1.04) && paid.had_its_share(1.06));
+        assert!(quick.had_its_share(1.0) && !slow.had_its_share(1.0));
+        tokio::time::advance(minutes(10)).await;
+        assert!(slow.had_its_share(1.0));
     }
 
     #[test]

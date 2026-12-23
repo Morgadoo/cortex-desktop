@@ -224,3 +224,47 @@ async fn nothing_is_looked_at_where_no_app_was_made_or_none_can_be_opened() {
         "the turn ends as before where apps cannot be tried"
     );
 }
+
+/// A turn whose model goes on using tools after it was shown its app, and the first look at the
+/// app takes `minutes`.
+async fn a_long_check(minutes: u64) -> (Arc<TestHost>, MockCompletionModel) {
+    let mut turns = vec![clock(), says("Here is it.")];
+    turns.extend((0..3).map(|_| calls("get_datetime", json!({}))));
+    turns.push(says("Ready."));
+    let (host, model) = host(vec![Look::default()], turns);
+    *host.look_takes.lock().unwrap() = std::time::Duration::from_secs(minutes * 60);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    (host, model)
+}
+
+const FINISH: &str = "This check has had its time";
+
+#[tokio::test(start_paused = true)]
+async fn a_check_that_had_its_share_is_told_to_finish_and_then_gets_no_tools() {
+    let (host, model) = a_long_check(6).await;
+    let requests = model.requests();
+    assert_eq!(requests.len(), 6);
+    assert!(!seen(&model, 1).contains(FINISH));
+    for request in 2..6 {
+        assert_eq!(seen(&model, request).matches(FINISH).count(), 1);
+    }
+    assert!(!requests[4].tools.is_empty(), "three replies to finish in");
+    assert!(requests[5].tools.is_empty(), "and then the answer");
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(
+        saved.limit_stop.is_none(),
+        "the turn stopped at no limit of the person's"
+    );
+    assert!(serde_json::to_string(&saved.messages)
+        .unwrap()
+        .contains("Ready."));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_has_five_minutes_before_it_is_told_anything() {
+    let (_, model) = a_long_check(4).await;
+    assert_eq!(model.requests().len(), 6);
+    assert!(!seen(&model, 5).contains(FINISH));
+    assert!(!model.requests()[5].tools.is_empty());
+}

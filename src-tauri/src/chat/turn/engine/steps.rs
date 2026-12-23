@@ -121,6 +121,10 @@ impl TurnSteps<'_> {
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
         let ran = self.ran.take();
+        let check_over = self.check_over().filter(|_| last);
+        if self.host.chat_state().has_steering(self.id) {
+            self.new_guidance();
+        }
         let (task, note_for_model) = (self.task.take(), self.note.take());
         let told = |text: String| {
             let place = self.conversation.messages.len();
@@ -223,7 +227,9 @@ impl TurnSteps<'_> {
         if filter {
             step_system = redactions.redact(&step_system);
         }
-        if last_step {
+        if let Some(over) = check_over {
+            step_system.push_str(over);
+        } else if last_step {
             self.limit = Some(
                 self_budget
                     .which(conversation.usage.charged())
@@ -579,6 +585,7 @@ impl Steps for TurnSteps<'_> {
         }
         self.remind_of_tests();
         self.remind();
+        self.end_check();
 
         Ok(*self.cancel.borrow())
     }
@@ -595,7 +602,8 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn over_budget(&self) -> bool {
-        self.budget.spent(self.conversation.usage.charged())
+        let spent = self.budget.spent(self.conversation.usage.charged());
+        spent || self.check_over().is_some()
     }
 }
 

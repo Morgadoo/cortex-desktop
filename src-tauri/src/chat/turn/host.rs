@@ -303,6 +303,8 @@ pub(crate) mod testing {
         /// The steps of each app trial, and what each gives; with none left, apps cannot be tried.
         pub tried: Mutex<Vec<Vec<Value>>>,
         pub looks: Mutex<Vec<crate::chat::canvas::trial::Look>>,
+        /// How long each trial takes.
+        pub look_takes: Mutex<std::time::Duration>,
         /// What [`Host::webhook_turn`] answers, once set.
         pub(crate) webhook: std::sync::OnceLock<std::sync::Arc<crate::chat::engine::WebhookTurn>>,
     }
@@ -317,6 +319,7 @@ pub(crate) mod testing {
                 events: Mutex::new(Vec::new()),
                 tried: Mutex::default(),
                 looks: Mutex::default(),
+                look_takes: Mutex::default(),
                 on_emit: None,
                 approvals: Mutex::new(Vec::new()),
                 audit_approvals_for: None,
@@ -406,6 +409,8 @@ pub(crate) mod testing {
             steps: &[Value],
         ) -> Option<crate::chat::canvas::trial::Look> {
             self.tried.lock().unwrap().push(steps.to_vec());
+            let takes = *self.look_takes.lock().unwrap();
+            tokio::time::sleep(takes).await;
             let mut looks = self.looks.lock().unwrap();
             (!looks.is_empty()).then(|| looks.remove(0))
         }
