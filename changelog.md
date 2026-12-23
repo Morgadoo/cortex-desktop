@@ -26,6 +26,8 @@
 
 ### Fixed
 
+- Archiving a code task or cleaning it up no longer deletes files that Git ignores, such as a `.env` you wrote there, without asking. The question names them and says that no copy is kept. A repository of its own inside the folder is told the same way.
+- A `--code` run keeps its worktree when it holds files that are in no commit and not in the report, and says where it is.
 - An app you are using in a chat is no longer replaced by a newer version when the part you clicked takes no typing.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A window to save a file now opens in the last folder you saved to, or in Documents.

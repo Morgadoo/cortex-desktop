@@ -404,6 +404,16 @@ def _():
     return f"toast {toast!r}; notes.txt is back to {kept.count(chr(10))} lines"
 
 
+def own_env(t):
+    """An ignored file that the person writes in the task's folder, which no commit has."""
+    exclude = world.REPO / ".git/info/exclude"
+    if ".env" not in exclude.read_text().splitlines():
+        exclude.write_text(exclude.read_text() + "\n.env\n")
+    own = pathlib.Path(t["worktree"]) / ".env"
+    own.write_text("KEY=mine\n")
+    return own
+
+
 @step("review the Changes, open a PR, merge it and clean up")
 def _():
     t = task(NOTES)
@@ -462,6 +472,13 @@ def _():
     assert merged_badge, badges()
     click("Clean up", ".task-pr-bar")
     assert "Clean up this merged task?" in dialog_text(), dialog_text()
+    # Git ignores this one, so no snapshot would have it: it is named before it goes.
+    own = own_env(t)
+    confirm()
+    assert wait_for(lambda: "No copy of these is kept" in dialog_text(), 10), dialog_text()
+    assert ".env" in dialog_text() and t["worktree"] in dialog_text(), dialog_text()
+    assert own.exists(), "deleted before the answer"
+    screenshot(d, OUT / "code-own-files-cleanup.png")
     confirm()
     assert wait_for(lambda: not pathlib.Path(t["worktree"]).exists(), 20), "the worktree is still there"
     remote_main = subprocess.run(["git", "--git-dir", str(world.REMOTE), "show", "main:notes.txt"], capture_output=True, text=True).stdout
@@ -488,11 +505,15 @@ def _():
           row.querySelector('button[aria-label="More actions"]').click();""", LOG)
     click("Archive", ".popover .menu")
     assert "Archive this task?" in dialog_text(), dialog_text()
+    own = own_env(t)
     confirm()
-    # Its uncommitted changelog is work that exists nowhere else: a second, explicit question.
+    # Its uncommitted changelog is work that exists nowhere else: a second, explicit question. The
+    # ignored file is told apart, as the snapshot does not have it.
     risky = wait_for(lambda: "not saved elsewhere" in dialog_text(), 10)
-    if risky:
-        confirm()
+    assert risky and "No copy of these is kept" in dialog_text() and ".env" in dialog_text(), dialog_text()
+    assert own.exists(), "deleted before the answer"
+    screenshot(d, OUT / "code-own-files-archive.png")
+    confirm()
     assert wait_for(lambda: task(LOG)["state"] == "archived", 15), task(LOG)["state"]
     assert not pathlib.Path(t["worktree"]).exists() and git("rev-parse", "--verify", "-q", t["branch"]), "the folder stayed or the branch went"
     snapshot = task(LOG).get("snapshot")

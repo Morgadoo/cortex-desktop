@@ -402,7 +402,7 @@ export type Classification = "public" | "internal" | "confidential" | "restricte
 /**
  * What cleaning up a merged task did, or why it did nothing.
  */
-export type Cleanup = { "kind": "cleaned", snapshot: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, };
+export type Cleanup = { "kind": "cleaned", snapshot: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, } | { "kind": "atRisk", lost: Lost, };
 
 export type CodeHighlight = { tokens: Array<[number, number, SyntaxKind]>, };
 
@@ -1202,6 +1202,15 @@ export type LocalId = string;
 export type LockedBy = "noDefaultKeychain" | "keychainUnavailable" | "keyMissing" | "wrongKey";
 
 /**
+ * Files and folders of which no copy is kept: the first few, and how many more.
+ */
+export type Lost = { 
+/**
+ * From the top of the task's folder, a folder with a `/` at its end.
+ */
+names: Array<string>, more: number, };
+
+/**
  * An agent's machine settings (`Agent.machine`): present when the agent has a machine.
  */
 export type MachineConfig = { 
@@ -1908,7 +1917,7 @@ export type Relation = "transformed" | "summarized" | "translated" | "excerpted"
 /**
  * What removing a worktree did, or why it did not.
  */
-export type Removal = { "kind": "removed", snapshot: string | null, } | { "kind": "atRisk", uncommitted: number, unpushed: number, };
+export type Removal = { "kind": "removed", snapshot: string | null, } | { "kind": "atRisk", uncommitted: number, unpushed: number, lost: Lost, };
 
 /**
  * Hints for the viewer; never needed to read the content.

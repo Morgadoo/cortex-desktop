@@ -118,6 +118,9 @@ pub struct Report {
     pub seconds: f64,
     /// `git diff --stat` and the diff of the worktree, cut; empty in a container.
     pub diff: String,
+    /// The worktree, when it was kept without `--keep` ([`kept`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
     pub steps: Vec<Step>,
 }
 
@@ -328,6 +331,9 @@ pub(crate) fn main(args: &Args) -> i32 {
     if report.ending != Ending::Done {
         eprintln!("cortex: {}", report.message);
     }
+    if let Some(tree) = &report.kept {
+        eprintln!("cortex: the worktree stays, with files that are in no commit and not in the report: {tree}");
+    }
     report.exit_code
 }
 
@@ -361,6 +367,7 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
         priced_cost: None,
         seconds: 0.0,
         diff: String::new(),
+        kept: None,
         steps: Vec::new(),
     };
     let end = |mut r: Report, ending: Ending, message: String| {
@@ -392,15 +399,18 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     if let Some((repo, tree, base)) = &setup.worktree {
         report.diff = worktree_diff(tree, base);
         if !args.keep {
-            if let Err(e) = cleanup(repo, tree, &id) {
-                log::warn!("Headless task cleanup: {e}");
+            report.kept = kept(repo, tree);
+            if report.kept.is_none() {
+                if let Err(e) = cleanup(repo, tree, &id) {
+                    log::warn!("Headless task cleanup: {e}");
+                }
             }
         }
     }
     if let Some(scratch) = &setup.scratch {
         // The worktree is kept inside it with --keep; the data folder never is.
         let _ = std::fs::remove_dir_all(scratch.join("data"));
-        if !args.keep {
+        if !args.keep && report.kept.is_none() {
             let _ = std::fs::remove_dir_all(scratch);
         }
     }
@@ -414,6 +424,13 @@ pub(in crate::chat::cli) async fn run(args: &Args) -> Report {
     }
     report.seconds = started.elapsed().as_secs_f64();
     report
+}
+
+/// The worktree, when it must stay without `--keep`: it holds files that neither git nor the
+/// report's diff has, or git cannot say, and nobody is there to ask.
+fn kept(repo: &Path, tree: &Path) -> Option<String> {
+    let nothing_lost = crate::chat::code::unsaved(tree, repo).is_ok_and(|w| w.lost.is_empty());
+    (!nothing_lost).then(|| tree.display().to_string())
 }
 
 fn cleanup(repo: &Path, tree: &Path, id: &str) -> Result<(), String> {
@@ -856,6 +873,12 @@ mod tests {
         );
         std::fs::write(tree.join("b.txt"), "b\n").unwrap();
         let (repo_dir, tree_dir, base) = setup.worktree.clone().unwrap();
+        // The diff has the new file; an ignored one would be nowhere, so the worktree stays.
+        assert_eq!(kept(&repo_dir, &tree_dir), None);
+        std::fs::write(repo.join(".git/info/exclude"), ".env\n").unwrap();
+        std::fs::write(tree.join(".env"), "KEY=1\n").unwrap();
+        assert!(kept(&repo_dir, &tree_dir).is_some());
+        std::fs::remove_file(tree.join(".env")).unwrap();
         assert_eq!(
             git(&tree, &["branch", "--show-current"]).unwrap().trim(),
             "cortex/test-run"

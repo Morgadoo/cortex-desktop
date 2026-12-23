@@ -5515,5 +5515,11 @@
  "The answer is incomplete: it was cut several times at the longest reply this model can give. Ask for one part at a time.": "الإجابة غير مكتملة: قُطعت عدة مرات عند أطول رد يستطيع هذا النموذج كتابته دفعة واحدة. اطلب جزءًا واحدًا في كل مرة.",
  "Writing…": "جارٍ الكتابة…",
  "Trying the app": "جارٍ تجربة التطبيق",
- "Reading an artifact": "جارٍ قراءة عنصر"
+ "Reading an artifact": "جارٍ قراءة عنصر",
+ "No copy of these is kept. They are deleted for good:": "لا تُحفظ أي نسخة من هذه العناصر، وستُحذف نهائيًا:",
+ "To keep them, copy them from {0} first.": "للاحتفاظ بها، انسخها أولًا من {0}.",
+ "This task has files that are not saved elsewhere": "في هذه المهمة ملفات غير محفوظة في أي مكان آخر",
+ "Delete them and clean up": "احذفها ونظّف",
+ "and one other": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}",
+ "and {0} others": "{0, plural, zero {ولا شيء غيرها} one {وعنصر آخر} two {وعنصران آخران} few {و# عناصر أخرى} many {و# عنصرًا آخر} other {و# عنصر آخر}}"
 }
