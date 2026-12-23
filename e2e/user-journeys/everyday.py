@@ -41,7 +41,8 @@ def composer():
 
 def new_chat():
     nav("new")
-    until(lambda: js("return !!document.querySelector('textarea.composer-input')"), "the message box")
+    # The box is the same one in every chat: a letter typed before the new chat shows goes to the old one.
+    until(lambda: js("return !!document.querySelector('.home textarea.composer-input')"), "the message box")
 
 
 def send(text):
