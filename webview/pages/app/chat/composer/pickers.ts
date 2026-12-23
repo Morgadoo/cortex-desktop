@@ -1,7 +1,7 @@
 /** The composer's pickers: the model menu (profiles first) and a folder to grant. */
 import { api } from '../../core/api';
 import { clear } from '../../ui/h';
-import { popover, toast } from '../../ui/overlay';
+import { placePopover, popover, toast } from '../../ui/overlay';
 import { openSettings } from '../../settings/index';
 import { newChatFolders, openCompareDialog } from '../send';
 import { reported } from '../../core/call';
@@ -90,7 +90,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
   // The menu opens above the composer: keep its bottom edge where it was when its height changes.
   const reposition = () => {
     const pop = body.closest<HTMLElement>('.popover');
-    if (pop) pop.style.top = `${Math.max(8, anchor.getBoundingClientRect().top - pop.offsetHeight - 6)}px`;
+    if (pop) placePopover(pop, anchor, 'above');
   };
 
   const renderProfiles = () => {
