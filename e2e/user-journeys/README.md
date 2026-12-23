@@ -9,7 +9,7 @@ run's screenshots and logs are kept as an artifact. CI runs them as three jobs s
 `run.sh ci-1` to `ci-3`, by the lists at the top of `run.sh`. A new journey goes in one of those
 lists, or in `outside_ci`; `run.sh check-shards` fails when it is in neither. `first-run` and `everyday` talk to
 `mock_model.py`, an OpenAI-compatible stand-in on this computer also used by `image-endpoint`,
-`canvas-recovery`, `chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel`,
+`canvas-recovery`, `activity-gaps`, `chat-images`, `draft-recovery`, `compatible`, `live-runs`, `local-day`, `parallel`,
 `attempt-check`, `allowed-folders` and `turn-limit`. `startup`, `projects` and `code-offline` need no model at all. How to run them locally is in
 [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-push).
 

@@ -12,7 +12,6 @@ folder), so the journey starts and stops the Secret Service itself: first a keyr
 collection, then none at all, then one with an unlocked default."""
 import os
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -20,7 +19,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, restarts_by_itself, says_locked, text_of, until, wait_for
+from common import Journey, Keyring, click_text, connect, invoke, model_calls, reply, restarts_by_itself, says_locked, text_of, until, wait_for
 from mock_model import CHART, CHART_REPLY
 
 FOLDER = Path(os.environ["CORTEX_E2E_KEYRING"])
@@ -34,38 +33,7 @@ GAVE_UP = "I stopped after three attempts without usable content."
 CONTINUE = ".turn-assistant .error-card"
 
 
-class Keyring:
-    """gnome-keyring on this run's private bus, its files and control socket in a throwaway folder."""
-
-    def __init__(self):
-        self.process = None
-
-    def start(self, unlocked):
-        self.stop()
-        env = {**os.environ, "HOME": str(FOLDER), "XDG_DATA_HOME": str(FOLDER), "XDG_RUNTIME_DIR": str(FOLDER)}
-        env.pop("GNOME_KEYRING_CONTROL", None)
-        command = ["gnome-keyring-daemon", "--foreground", "--components=secrets", f"--control-directory={FOLDER}"]
-        self.process = subprocess.Popen(command + (["--unlock"] if unlocked else []), env=env, stdin=subprocess.PIPE,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.process.stdin.write(b"cortex-e2e" if unlocked else b"")
-        self.process.stdin.close()
-        until(self.owned, "the Secret Service", 10)
-
-    def stop(self):
-        if self.process:
-            self.process.terminate()
-            self.process.wait(10)
-            self.process = None
-            until(lambda: not self.owned(), "the Secret Service to go", 10)
-
-    @staticmethod
-    def owned():
-        ask = ["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
-               "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.secrets"]
-        return "boolean true" in subprocess.run(ask, capture_output=True, text=True, check=False).stdout
-
-
-keyring = Keyring()
+keyring = Keyring(FOLDER)
 keyring.start(unlocked=False)
 d = connect()
 j = Journey("canvas-recovery", sys.argv[1], d)
