@@ -1093,6 +1093,7 @@
  "Mod+{0}": "Mod+{0}",
  "Mode": "الوضع",
  "Mode (Shift+Tab to switch)": "الوضع (Shift+Tab للتبديل)",
+ "Mode (Shift+Tab to switch while writing)": "الوضع (Shift+Tab للتبديل أثناء الكتابة)",
  "Mode: {0}, speed: {1}": "الوضع: {0}، السرعة: {1}",
  "Model": "النموذج",
  "Model default": "النموذج الافتراضي",

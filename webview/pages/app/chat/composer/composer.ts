@@ -40,7 +40,8 @@ import { sentence } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 export { MODE_ORDER, MODES } from './modes';
-import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { sayMode } from './mode-said';
+import { cyclesMode, MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
 import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
@@ -163,11 +164,13 @@ export class Composer {
       }
       // Shift+Tab cycles the modes, as in Claude, where the pill shows. GTK names it
       // ISO_Left_Tab, so match the code too.
-      if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
+      if (actionFor(e) === 'cycleMode' && this.showsModePill() && cyclesMode(e, this.textarea.value, codeApproval(this.conversationId))) {
         e.preventDefault();
         const order = this.modeChoices();
-        this.chooseMode(order[(order.indexOf(approvalNow(this.conversationId)) + 1) % order.length]!);
+        const next = order[(order.indexOf(approvalNow(this.conversationId)) + 1) % order.length]!;
+        this.chooseMode(next);
         this.renderBar();
+        sayMode(this.bar, MODES[next].label);
         return;
       }
       // Prompt history, as in Vibe: Up and Down walk earlier prompts; Ctrl+R searches them.
@@ -612,7 +615,7 @@ export class Composer {
     }
 
     const mode = approvalNow(this.conversationId);
-    const approval = h('button', { class: `mode-pill mode-${mode}`, title: 'Mode (Shift+Tab to switch)' }, MODES[mode].label);
+    const approval = h('button', { class: `mode-pill mode-${mode}`, title: codeApproval(this.conversationId) ? 'Mode (Shift+Tab to switch)' : 'Mode (Shift+Tab to switch while writing)' }, MODES[mode].label);
     approval.addEventListener('click', () => {
       const order = this.modeChoices();
       const choose = (value: ApprovalMode) => {

@@ -1093,6 +1093,7 @@
  "Mod+{0}": "Mod+{0}",
  "Mode": "Modo",
  "Mode (Shift+Tab to switch)": "Modo (Shift+Tab para cambiar)",
+ "Mode (Shift+Tab to switch while writing)": "Modo (Shift+Tab para cambiar mientras escribes)",
  "Mode: {0}, speed: {1}": "Modo: {0}, velocidad: {1}",
  "Model": "Modelo",
  "Model default": "Modelo predeterminado",

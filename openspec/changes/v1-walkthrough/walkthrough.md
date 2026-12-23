@@ -99,9 +99,8 @@ Still in the way:
 - **High.** Shift+Tab in the message box changes the permission mode, in a plain chat too, and says
   nothing. There is no way back: something in an earlier reply (a box to tick) is reached only by
   Tab forward through the whole sidebar, 83 presses with a dozen chats and more with each new one.
-  Proposed: in a chat, Shift+Tab from an empty box moves back, as it already does to an approval
-  card; in Code it keeps cycling the modes. It changes a shortcut the owner designed, so it was not
-  changed here.
+  Changed afterwards: in a chat, Shift+Tab from an empty box moves back, as it already does to an
+  approval card; with something typed, and in Code, it cycles the modes and says which.
 - Medium. The model may answer a request for tickable boxes with plain bullets and say they can be
   ticked.
 - Low. Follow-up questions are sometimes in Brazilian Portuguese; the title of the file dialog is

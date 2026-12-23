@@ -206,6 +206,27 @@ def _():
     return where
 
 
+@j.step('Shift+Tab goes back from an empty message box in a chat, and says the mode when it changes it')
+def _():
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, 'textarea.composer-input'), 'the message box')
+    pill = lambda: js("return document.querySelector('.composer .mode-pill').textContent")
+    before = pill()
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: js("return !document.activeElement.classList.contains('composer-input')"), 'the focus to move back', 10)
+    assert pill() == before, (before, pill())
+    box.send_keys('Olá')
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: pill() != before, 'the mode to change', 10)
+    after = pill()
+    said = until(lambda: after in js("return document.getElementById('cortex-announcer')?.textContent || ''") and js("return document.getElementById('cortex-announcer').textContent"), 'the mode to be said', 10)
+    assert js("return !!document.querySelector('.composer .mode-pill.mode-said')")
+    box.send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: pill() == before, 'the mode it had', 10)
+    box.send_keys(Keys.BACKSPACE * 3)
+    return said
+
+
 @j.step('With Private on and no model here, the card and the model button both offer to get one')
 def _():
     js("document.querySelector(\".sidebar [data-nav='new']\").click()")
