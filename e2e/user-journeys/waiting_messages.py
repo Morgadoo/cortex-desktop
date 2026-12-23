@@ -288,7 +288,8 @@ def run(d, out, phase):
             js("document.querySelector('.error-card .error-details').open = true")
             screenshot(d, j.out / "broken-reply.png")
             click_text(d, "Continue", ".error-card")
-            until(lambda: not js("return !!document.querySelector('.error-card')"), "the card to go", 10)
+            # `reply` fails on a card, and on a busy machine this one is still there for a moment.
+            until(lambda: not text_of(d, ".error-card"), "the card to go", 10)
             reply(d, "The list of plants is ready.")
             assert len(asked(HEDGE)) == 5, len(asked(HEDGE))
 
