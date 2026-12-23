@@ -4540,6 +4540,7 @@
  "This agent has its own computer",
  "This agent or model cannot limit access to this project.",
  "This app has no room left to save.",
+ "This app has saved nothing yet.",
  "This app runs as a Flatpak and cannot see Podman. Give it Podman’s socket with this command, then press Verify:",
  "This app was saved somewhere else, so this copy is not saving.",
  "This artifact could not be opened.",

@@ -341,7 +341,7 @@ function moreMenu(s: Shown, redraw: () => void): HTMLElement | null {
         h(
           'div',
           { class: 'menu' },
-          app ? savedDataItem(s.artifact.id, s.artifact.title, () => close()) : null,
+          app ? savedDataItem(s.artifact.id, s.artifact.title, () => close(), !classifies(s.artifact.classification)) : null,
           classifies(s.artifact.classification)
             ? classificationItems(
                 s.artifact.classification,
