@@ -154,9 +154,7 @@ pub(in crate::chat::turn) async fn admit(
     };
     let said = call.host.approve(&card(call), &content, &why).await;
     if said == ApprovalDecision::Deny {
-        return Err(Outcome::err(
-            "The user declined this tool call. Do not retry it; ask what they would like instead.",
-        ));
+        return Err(declined(call));
     }
     remember(call, &now, &facts, verdict, said);
     // The card may have waited for hours: what the chat may use is read again. The person saw this
@@ -505,5 +503,16 @@ pub(super) fn declined_after_reading(call: &Call<'_>) -> Outcome {
 fn not_asked(why: &str) -> Outcome {
     Outcome::err(format!(
         "This call was not made: {why}, and the app does not ask about its own calls."
+    ))
+}
+
+/// The chat shows this to the person too, under the picture or the animation it stopped.
+fn declined(call: &Call<'_>) -> Outcome {
+    let what = match facts::is_native_code(call.tool) {
+        true => "to run this code",
+        false => "this tool call",
+    };
+    Outcome::err(format!(
+        "The user declined {what}. Do not retry it; ask what they would like instead."
     ))
 }

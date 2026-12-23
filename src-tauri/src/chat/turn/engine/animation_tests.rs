@@ -121,6 +121,8 @@ async fn follows_the_gate(engine: &'static str, sandboxed: bool, always: bool, m
             Answer::Asks(why) => {
                 assert_eq!(reasons, [why], "{case}");
                 assert_eq!(made, *answer == ApprovalDecision::Once, "{case}");
+                let declined = text.starts_with("The user declined to run this code.");
+                assert_eq!(declined, !made, "{case}: {text}");
             }
         }
     }
