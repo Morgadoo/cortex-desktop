@@ -19,7 +19,7 @@ use crate::chat::error::ChatError;
 mod webkit;
 
 /// Steps one trial makes at most.
-pub(in crate::chat) const MAX_STEPS: usize = 12;
+pub(in crate::chat) const MAX_STEPS: usize = 20;
 /// Characters of a `run` step.
 const MAX_CODE: usize = 4_000;
 /// Different errors listed.
@@ -98,7 +98,7 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         ));
     }
     for (n, step) in steps.iter().enumerate() {
-        let kinds = ["click", "key", "type", "press", "move", "run"];
+        let kinds = ["click", "key", "type", "press", "move", "wait", "run"];
         let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
             return invalid(format!(
                 "Step {} of `try` is not one of: {}.",
@@ -314,6 +314,7 @@ mod tests {
         assert_eq!(steps_of(&json!([])).unwrap().len(), 0);
         assert_eq!(steps_of(&json!({})).unwrap().len(), 0);
         assert_eq!(steps_of(&json!({ "click": "Start" })).unwrap().len(), 1);
+        assert_eq!(steps_of(&json!([{ "wait": 2 }])).unwrap().len(), 1);
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!(vec![json!({ "key": "w" }); MAX_STEPS + 1])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());

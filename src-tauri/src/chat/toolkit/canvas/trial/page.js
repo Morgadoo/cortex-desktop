@@ -39,6 +39,8 @@
     holder = null;
     changed();
   };
+  // Esc gives the mouse back before the page hears of the key, as the real frame does.
+  addEventListener('keydown', (e) => e.key === 'Escape' && document.exitPointerLock(), true);
   const shown = (value) => {
     if (value === undefined) return 'undefined';
     if (typeof value === 'function') return 'a function';

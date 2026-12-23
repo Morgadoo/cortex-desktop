@@ -173,7 +173,8 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
 
 /// Seconds that `step` holds a key.
 fn held(step: &Value) -> f64 {
-    step["seconds"].as_f64().unwrap_or(0.0).clamp(0.0, HELD)
+    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
+    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// Longest one opening with `steps` may take.
@@ -379,10 +380,11 @@ mod tests {
 <div style="background:#d00;width:300px;height:200px"></div>
 <button onclick="n.textContent = ++count; notThere()">Add</button>
 <script>
-let count = 0;
+let count = 0, pressed = '';
 try { localStorage.setItem('a', '1') } catch (e) {}
 addEventListener('keydown', (e) => { if (e.code === 'KeyW') count += 10; if (e.key === 'h') held.textContent = 'Holding 1 of 5' });
 addEventListener('keyup', () => held.textContent = '');
+addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey} `; if (e.key === ' ') setTimeout(() => held.textContent = 'Landed', 700) });
 </script></body></html>"#;
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
@@ -410,6 +412,14 @@ addEventListener('keyup', () => held.textContent = '');
             json!({ "click": "Nowhere" }),
             json!({ "type": "Hard", "into": "Level" }),
             json!({ "run": "return document.querySelector('select').value" }),
+            json!({ "key": "KeyK" }),
+            json!({ "key": "ShiftLeft" }),
+            json!({ "press": "Space" }),
+            json!({ "wait": 1 }),
+            json!({ "run": "return pressed" }),
+            json!({ "run": "await document.body.requestPointerLock(); return document.pointerLockElement.tagName" }),
+            json!({ "key": "Esc" }),
+            json!({ "run": "return document.pointerLockElement" }),
         ];
         let assets: Assets = Rc::new(|path| {
             (path == "vendor/chart.js").then(|| b"var cortexChart='built in';".to_vec())
@@ -425,6 +435,12 @@ addEventListener('keyup', () => held.textContent = '');
             "came onto the page: \"Holding 1 of 5\"",
             "nothing on the page is called",
             "gave \"Hard\"",
+            // Esc gives the mouse back.
+            "gave \"BODY\"",
+            "gave null",
+            // A key by either of its names, and what comes on its own while nothing is done.
+            "k/KeyK/false Shift/ShiftLeft/true  /Space/false",
+            "Step 12: {\"wait\":1}: done, and this came onto the page: \"Landed\"",
             "behind it: [\"Pale\",\"Level (a select keeps the system's light background",
         ] {
             assert!(text.contains(part), "{part}: {text}");

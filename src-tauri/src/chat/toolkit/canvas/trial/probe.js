@@ -31,11 +31,16 @@
     return all.find((el) => label(el).toLowerCase() === wanted) ?? all.find((el) => label(el).toLowerCase().includes(wanted));
   };
   // The page may listen on the window, the document or the element in focus.
-  const CODES = { ' ': 32, Enter: 13, Escape: 27, Tab: 9, Shift: 16, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+  const CODES = { ' ': 32, Enter: 13, Escape: 27, Tab: 9, Shift: 16, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Control: 17 };
+  // The names of the keys themselves are taken too: `KeyW`, `Digit1`, `ShiftLeft`.
+  const named = (name) => ({ Space: ' ', Esc: 'Escape' })[name] ?? String(name).replace(/^(?:Key|Digit)(?=.$)|(?<=^(?:Shift|Control|Alt|Meta))(?:Left|Right)$/g, '');
   const key = (type, k) => {
+    k = /^[A-Z]$/.test(k) ? k.toLowerCase() : k;
     const keyCode = CODES[k] ?? (k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0);
-    const code = /^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : k === ' ' ? 'Space' : k;
-    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, bubbles: true, cancelable: true }));
+    const side = /^(Shift|Control|Alt|Meta)$/.test(k) ? k + 'Left' : k;
+    const code = /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : k === ' ' ? 'Space' : side;
+    const held = { shiftKey: k === 'Shift' && type === 'keydown', ctrlKey: k === 'Control' && type === 'keydown' };
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
   };
   const mouse = (type, el, x, y, button, moved = [0, 0]) => {
     const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
@@ -58,13 +63,18 @@
       el.click();
     },
     async key(name, step) {
-      const k = { Space: ' ' }[name] ?? name;
+      const k = named(name);
       const before = lines();
       key('keydown', k);
       await wait(Math.min(__HELD__, Number(step.seconds) || 0.1) * 1000);
       const during = came(before);
       key('keyup', k);
       return during;
+    },
+    async wait(seconds) {
+      const before = lines();
+      await wait(Math.min(__HELD__, Number(seconds) || 0) * 1000);
+      return came(before);
     },
     async type(text, step) {
       const el = step.into ? find(step.into) : document.activeElement;
@@ -77,10 +87,11 @@
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
     },
     // The middle of the page, where a canvas app is used with the mouse.
-    async press(button) {
+    async press(button, step) {
+      if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step);
       const [x, y] = [innerWidth / 2, innerHeight / 2];
       const el = document.elementFromPoint(x, y) ?? document.body;
-      const n = button === 'right' ? 2 : 0;
+      const n = /right/i.test(button) ? 2 : 0;
       for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
       await wait(150);
       for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
