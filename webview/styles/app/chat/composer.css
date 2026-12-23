@@ -114,6 +114,9 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .activity:not([open]) > summary .icon { transform: rotate(-90deg); }
 /* A group of one step takes the step's own title; the command it ran shows until it opens. */
 .activity.single > summary { max-width: 100%; overflow-wrap: normal; }
+/* A step with nothing to open: the same line, with the step's icon where the arrow would be. */
+.activity.plain { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0; color: var(--text-secondary); font-weight: var(--fw-semibold); font-size: var(--fs-md); line-height: var(--lh-normal); }
+.activity.plain > .icon { flex: none; color: var(--text-muted); }
 .when-closed { display: none; }
 .activity:not([open]) > summary > .when-closed { display: inline; }
 .timeline { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; margin-inline-start: 8px; padding-inline-start: 19px; }
@@ -123,7 +126,7 @@ button.crumb:hover { background: var(--bg-hover); color: var(--text); }
 .step-row { display: flex; align-items: center; gap: 9px; color: var(--text-secondary); font-weight: var(--fw-medium); min-height: 26px; }
 .step-icon { display: inline-flex; margin-inline-start: -27px; background: transparent; padding: 2px 0; color: var(--text-muted); }
 .step-title { white-space: nowrap; }
-.step-hint { color: var(--text-muted); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-family: ui-monospace, "SF Mono", monospace; font-size: var(--fs-sm); }
+.step-hint { color: var(--text-muted); font-weight: var(--fw-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: var(--fs-sm); }
 .step-time { margin-inline-start: auto; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
 .step-badge { font-size: var(--fs-xs); color: var(--danger); border: 1px solid currentColor; padding: 0 6px; border-radius: var(--radius-xs); }
 .step-badge.auto-allowed, .step-badge.quiet { color: var(--text-secondary); }

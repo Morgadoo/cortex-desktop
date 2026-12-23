@@ -24,7 +24,7 @@ import { button, modalHeader } from '../ui/ui';
 import { argumentHint, awaitsApproval, toolLabel, wantsLabel } from './tool-labels';
 import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
-import { collapseActivity } from './simple-mode';
+import { collapseActivity, lastShown, leavesOut } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
 import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
@@ -160,8 +160,8 @@ function labelNodes(label: { connector: string; action: string }): HTMLElement[]
 
 /** How a run of the same tool reads, by count. */
 const RUN_LABELS: Record<string, PluralForms> = {
-  browser__navigate: { one: 'Browsed {0} page', other: 'Browsed {0} pages' },
-  browser__fetch: { one: 'Fetched {0} page', other: 'Fetched {0} pages' },
+  browser__navigate: { one: 'Opened {0} web page', other: 'Opened {0} web pages' },
+  browser__fetch: { one: 'Read {0} web page', other: 'Read {0} web pages' },
   web_search: { one: 'Searched the web · {0} query', other: 'Searched the web · {0} queries' },
   filesystem__fs_read: { one: 'Read {0} file', other: 'Read {0} files' },
   filesystem__fs_search: { one: 'Searched files · {0} search', other: 'Searched files · {0} searches' },
@@ -184,12 +184,12 @@ const FAILED_RUN_LABELS: Record<string, PluralForms> = {
   canvas: { one: 'Tried to save an artifact', other: 'Tried to save an artifact {0} times' },
 };
 
-const FAILED_COUNT = { one: '{0} call failed', other: '{0} calls failed' };
+const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
 
 /** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
 function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null {
-  if (wasStopped(part)) return h('span', { class: 'step-badge quiet' }, 'Not finished');
-  return part.isError ? h('span', { class: 'step-badge' }, 'Failed') : null;
+  if (wasStopped(part)) return h('span', { class: 'step-badge quiet app-text' }, 'Not finished');
+  return part.isError ? h('span', { class: 'step-badge app-text' }, 'Failed') : null;
 }
 
 /** One table row per call: the page or file it touched, or the query and its top hits. */
@@ -235,13 +235,24 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean): HTMLE
     ),
   ];
 }
+/** What opens under a run of calls: with advanced options each call as it was made, else why the failed ones failed. */
+function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): HTMLElement {
+  const text = (output: string) => h('pre', { class: 'step-pre' }, output.length > 3000 ? `${output.slice(0, 3000)}\n…` : output);
+  const details = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, advanced ? 'Details' : 'Error details'));
+  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => p.output ?? ''))].map(text));
+  else
+    run.forEach((p, i) => {
+      details.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)), p.output === null ? '' : text(p.output));
+    });
+  return details;
+}
 
 function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, duration: number | undefined): HTMLElement {
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
-  const label = pending ? stepLabel(pending, live) : toolLabel(first.name);
-  const wikipedia = run.every(fromWikipedia);
   const running = live && run.some((p) => p.output === null);
+  const label = pending ? stepLabel(pending, live) : toolLabel(first.name, running);
+  const wikipedia = run.every(fromWikipedia);
   const undone = run.filter((p) => p.isError).length;
   const failed = undone - run.filter(wasStopped).length;
   const forms = wikipedia ? WIKIPEDIA_RUN : RUN_LABELS[first.name];
@@ -249,11 +260,6 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
   // count says what was done: the calls that failed or were stopped have a badge instead.
   const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
-  const raw = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, 'Details'));
-  run.forEach((p, i) => {
-    raw.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)));
-    if (p.output !== null) raw.append(h('pre', { class: 'step-pre' }, p.output.length > 3000 ? `${p.output.slice(0, 3000)}\n…` : p.output));
-  });
   const commands = first.name === RUN_COMMAND;
   return h(
     'div',
@@ -263,7 +269,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       { class: 'step-row' },
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(allFailed ? 'close' : label.icon, 16)),
       h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
-      failed && !allFailed ? h('span', { class: 'step-badge' }, plural(failed, FAILED_COUNT)) : null,
+      failed && !allFailed ? h('span', { class: 'step-badge' }, failed === run.length ? 'Failed' : plural(failed, FAILED_COUNT)) : null,
       seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
     commands
@@ -281,7 +287,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
             run.flatMap((p) => runRows(p, live && p.output === null))
           )
         ),
-    commands && !showAdvanced.get() ? null : h('div', { class: 'step-content' }, raw)
+    showAdvanced.get() || (failed && !commands) ? h('div', { class: 'step-content' }, runDetails(run, showAdvanced.get())) : null
   );
 }
 
@@ -320,11 +326,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
         {},
         h('span', { class: 'worker-status app-text', title: status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Running' }, statusIcon),
         h('span', { class: 'worker-title' }, task.title ?? `Task ${i + 1}`),
-        h(
-          'span',
-          { class: `worker-activity muted${report || !now ? ' app-text' : ''}` },
-          report ? plural(report.steps, { one: '{0} tool step', other: '{0} tool steps' }) : now && now.status === status ? now.activity : running ? 'Waiting' : ''
-        )
+        h('span', { class: `worker-activity muted${report || !now ? ' app-text' : ''}` }, report ? plural(report.steps, { one: '{0} step', other: '{0} steps' }) : now && now.status === status ? now.activity : running ? 'Waiting' : '')
       )
     );
     const body = h('div', { class: 'worker-body' }, h('div', { class: 'step-label app-text' }, 'Task'), h('p', { class: 'muted' }, task.instructions ?? ''));
@@ -388,8 +390,13 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name);
+  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(part.name, live && part.output === null);
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
+}
+
+/** The icon of a step on a line of its own. */
+function iconOf(part: Part): string {
+  return part.kind === 'tool' ? toolLabel(part.name).icon : 'checkCircle';
 }
 
 /** Whether `part` has not run yet because its approval card waits. */
@@ -447,15 +454,17 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     const lines = written.diff && written.diff !== 'unchanged' ? written.diff.split('\n').filter((l) => !l.startsWith('---') && !l.startsWith('+++')) : written.created ? content.split('\n').map((l) => `+${l}`) : [];
     if (lines.length) step.append(h('div', { class: 'step-content' }, diffLines(lines.length > 80 ? [...lines.slice(0, 80), ` … ${lines.length - 80} more lines`] : lines, String(part.arguments.path ?? ''))));
   }
-  // The raw call, for anyone who wants to see exactly what ran.
+  // The raw call is an advanced detail, as a command's is. What went wrong is for everyone.
+  const advanced = showAdvanced.get();
+  if (!advanced && !failed) return step;
   const raw = h('details', { class: 'step-raw' });
-  const args = JSON.stringify(part.arguments, null, 2);
+  const args = advanced ? JSON.stringify(part.arguments, null, 2) : '{}';
   raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : failed ? 'Error details' : 'Input and result'));
   if (args !== '{}') raw.append(h('div', { class: 'step-label app-text' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
     const shown = withoutCode(part.output);
     const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
-    raw.append(h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result'), h('pre', { class: 'step-pre' }, output));
+    raw.append(advanced ? h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result') : '', h('pre', { class: 'step-pre' }, output));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));
   return step;
@@ -557,9 +566,11 @@ function groupSummary(parts: Part[], live: boolean): string[] {
     }
   }
   const labels = KINDS.filter(([, forms]) => counts.has(forms.one)).map(([, forms]) => plural(counts.get(forms.one)!, forms));
-  // A few different steps read better by name ("Found tools · Create calendar event") than as a count.
+  // A few different steps read better by name ("Read the calendar · Sent an email") than as a count,
+  // and a line of only other steps starts with the first one's.
   if (other && others.length <= 2) labels.push(...others);
-  else if (other) labels.push(plural(other, { one: '{0} tool call', other: '{0} tool calls' }));
+  else if (other && !labels.length) labels.push(others[0]!, plural(other - 1, { one: '{0} other step', other: '{0} other steps' }));
+  else if (other) labels.push(plural(other, { one: '{0} other step', other: '{0} other steps' }));
   return labels.slice(0, 3);
 }
 
@@ -582,6 +593,7 @@ export function segmentParts(parts: Part[]): Segment[] {
   const out: Segment[] = [];
   let group: number[] | null = null;
   parts.forEach((part, i) => {
+    if (leavesOut(part, showAdvanced.get())) return;
     // An answer widget stands in the answer; a refused one only if nothing replaced it.
     const alone = isShowCall(part) ? showStandsAlone(parts, i) : standalone(part) && (part.kind !== 'tool' || part.name !== 'canvas' || canvasStandsAlone(parts, i));
     if (alone) {
@@ -645,7 +657,8 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
  */
 export function renderGroup(parts: Part[], indices: number[], live: boolean, key: string, groupIndex: number, durations: number[] = []): HTMLElement {
   const members = indices.map((i) => parts[i]!);
-  const isTail = live && indices[indices.length - 1] === parts.length - 1;
+  const newest = lastShown(parts, showAdvanced.get());
+  const isTail = live && indices[indices.length - 1] === newest;
   const groupKey = `${key}:${groupIndex}`;
   const choice = groupOpen.get(groupKey);
   // A group that is only a thought stays folded while it streams: its title says "Thinking".
@@ -659,7 +672,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     const p = members[j]!;
     const index = indices[j]!;
     if (p.kind !== 'tool') {
-      const stepLive = isTail && index === parts.length - 1;
+      const stepLive = isTail && index === newest;
       // A group that is only a thought: its title names it, so the thought shows without a second one (D8).
       if (p.kind === 'reasoning' && members.length === 1) timeline.append(h('div', { class: 'step-content reasoning-text' }, p.text.trim()));
       else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms, `${groupKey}:${index}`));
@@ -686,6 +699,8 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     row.querySelector('.step-icon')?.remove();
     const file = members.length === 1 && members[0]!.kind === 'tool' ? fileAction(members[0]!) : null;
     if (file) clear(row.querySelector<HTMLElement>('.step-title')!, file);
+    // Nothing under it to open: a line, with no arrow that would do nothing.
+    if (!timeline.querySelector('.step-content')) return h('div', { class: 'activity single plain' }, icon(iconOf(members[0]!), 16), ...row.childNodes);
     details.classList.add('single');
     details.append(h('summary', {}, [...row.childNodes]), timeline);
     return details;

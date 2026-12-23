@@ -12,9 +12,11 @@ import { activityLine } from '../ui/activity';
 import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { plural } from '../core/plural';
-import { awaitsApproval, toolLabel, wantsLabel, writingLabel } from './tool-labels';
+import { awaitsApproval, pendingLabel } from './tool-labels';
 import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
 import { planKey } from './plan-state';
+import { hidesStep, lastShown } from './simple-mode';
+import { showAdvanced } from '../core/prefs';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
@@ -42,28 +44,30 @@ function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying
   if (live.question) return { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
   if (live.retry && !live.error) return { kind: 'retrying', text: live.retry.since ? 'long' : 'short', hint: '' };
-  if (live.pending) {
-    const writing = writingLabel(live.pending, live.written);
-    if (writing) return { kind: 'pending', text: writing.action, hint: '', pieces: [writing.action, '…'], counted: writing.counted };
-    // The model is still writing the call: nothing ran yet, so never the past tense (U2-05).
-    const label = toolLabel(live.pending);
-    const wants = wantsLabel(live.pending);
-    // In pieces, so the interface translates the action on its own ("Searched the web", then "…").
-    const pieces = wants === 'Waiting for your approval' ? [...(label.connector ? [label.connector, ' · '] : []), label.action, '…'] : [wants, '…'];
-    return { kind: 'pending', text: pieces.join(''), hint: '', pieces };
+  // The model is writing a call, unless it is one the transcript leaves out.
+  const preparing = !!live.pending && hidesStep(live.pending, showAdvanced.get());
+  if (live.pending && !preparing) {
+    const { connector, action, counted } = pendingLabel(live.pending, live.written);
+    // In pieces, so the interface translates the action on its own ("Searching the web", then "…").
+    const pieces = [...(connector ? [connector, ' · '] : []), action, '…'];
+    return { kind: 'pending', text: pieces.join(''), hint: '', pieces, counted };
   }
   if (live.error) return null;
   // Only routing notes so far: the first words are still awaited, in their own disclosure.
   if (awaitingWords(live)) return null;
-  const last = live.parts[live.parts.length - 1];
-  // The first wait and an active step have their own title. Show the footer only between steps.
-  if (last!.kind === 'text' || last!.kind === 'reasoning' || (last!.kind === 'tool' && last!.output === null)) return null;
+  const at = lastShown(live.parts, showAdvanced.get());
+  const last = live.parts[at]!;
+  // The first wait and an active step have their own title. Show the footer only between steps, and
+  // while a step that is left out follows the words.
+  if (last.kind === 'text' && !preparing && at === live.parts.length - 1) return null;
+  if (last.kind === 'reasoning' || (last.kind === 'tool' && last.output === null)) return null;
   return { kind: 'busy', text: 'Working', hint: '' };
 }
 
 /** Nothing of the reply itself yet. A routing note says where it was sent, not that it began. */
 function awaitingWords(live: LiveTurn): boolean {
-  return live.parts.every((p) => p.kind === 'notice');
+  const at = lastShown(live.parts, showAdvanced.get());
+  return at < 0 || live.parts.slice(0, at + 1).every((p) => p.kind === 'notice');
 }
 
 /** How much of a call is written. */
@@ -103,10 +107,11 @@ export class LiveTurnView {
     const key = `${this.conversationId}:live:${live.startedAt}`;
     const parts = live.parts;
     const status = statusOf(live);
+    const newest = lastShown(parts, showAdvanced.get());
     const stepKey = (i: number) => {
       const p = parts[i]!;
       // The text of a thought after tool calls is patched inside its nested disclosure below.
-      if (p.kind === 'reasoning' && running && i === parts.length - 1) return 'reasoning';
+      if (p.kind === 'reasoning' && running && i === newest) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
       const name = p.kind === 'tool' ? p.name : '';
@@ -148,7 +153,7 @@ export class LiveTurnView {
         const index = groups++;
         const last = segment.indices[segment.indices.length - 1]!;
         const part = parts[last]!;
-        const tail = running && last === parts.length - 1;
+        const tail = running && last === newest;
         if (segment.indices.length === 1 && part.kind === 'reasoning') {
           this.thinkingAt(n).update(part.text, live.starts[last] ?? now, tail ? undefined : thoughtTitle(durations[last] ?? part.ms));
           return;
