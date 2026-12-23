@@ -27,9 +27,10 @@ mod app_page;
 pub(in crate::chat) mod folder_page;
 mod frames;
 mod snapshot;
+pub(crate) mod storage;
 mod stored;
 mod versions;
-mod window;
+pub(in crate::chat) mod window;
 pub(crate) use frames::serve_library;
 pub use frames::LIB_PREFIX;
 #[cfg(test)]
@@ -40,7 +41,6 @@ pub(in crate::chat) use stored::{content_files, kind_of, type_of};
 pub(in crate::chat) use versions::{
     create_by_person, create_from_template, create_image, restore, version_file, Owner,
 };
-use window::{mouse_hint, window_html, WINDOW_CSP};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -252,35 +252,9 @@ pub(in crate::chat) fn app_html(content: &str) -> String {
     }
 }
 
-/// Serves `cortexapp://localhost/<canvas id>` to the sandboxed preview frame, and
-/// `cortexapp://localhost/window/<canvas id>` to an app's own window.
+/// Serves `cortexapp://localhost/<canvas id>` to the sandboxed preview frame.
 pub(crate) fn serve(config_dir: &Path, path: &str) -> tauri::http::Response<Vec<u8>> {
     let builder = tauri::http::Response::builder();
-    if let Some(id) = path.trim_start_matches('/').strip_prefix("window/") {
-        let id = id.split(['?', '/', '#']).next().unwrap_or_default();
-        return match load(config_dir, id) {
-            Ok(canvas) if canvas.kind == "app" => builder
-                .status(200)
-                .header("Content-Type", "text/html; charset=utf-8")
-                .header("Content-Security-Policy", WINDOW_CSP)
-                .header("Cache-Control", "no-store")
-                .body(
-                    window_html(
-                        &canvas.id,
-                        &canvas.title,
-                        mouse_hint(config_dir, canvas.content()).as_deref(),
-                        cfg!(windows),
-                    )
-                    .into_bytes(),
-                )
-                .unwrap_or_default(),
-            _ => builder
-                .status(404)
-                .header("Content-Type", "text/plain")
-                .body(b"No such app".to_vec())
-                .unwrap_or_default(),
-        };
-    }
     // An app's static snapshot, for its gallery card: no script, no network.
     if let Some(rest) = path.trim_start_matches('/').strip_prefix("snapshot/") {
         return snapshot::serve(config_dir, rest);

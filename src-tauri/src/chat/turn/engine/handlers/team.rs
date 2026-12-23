@@ -257,6 +257,10 @@ fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
     if let Some(edits) = edits {
         result["edits"] = edits.into();
     }
+    // A code file's card highlights by it, and a rewrite may not send it again.
+    if !c.language.is_empty() {
+        result["language"] = c.language.clone().into();
+    }
     let remote = match c.kind.as_str() {
         "app" => canvas::folder_page::from_the_internet(c.content()),
         _ => Vec::new(),

@@ -38,6 +38,7 @@ const entries = {
   'pages/search.ts': 'search.js',
   'pages/dictate.ts': 'dictate.js',
   'pages/record.ts': 'record.js',
+  'pages/app-window.ts': 'app-window.js',
   'pages/theme.ts': 'theme.js',
 }
 

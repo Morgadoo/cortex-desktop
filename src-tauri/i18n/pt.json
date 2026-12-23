@@ -5155,5 +5155,12 @@
  "{0} other step": "{0, plural, one {mais # passo} many {mais # passos} other {mais # passos}}",
  "{0} other steps": "{0, plural, one {mais # passo} many {mais # passos} other {mais # passos}}",
  "Looking for your models…": "A procurar os teus modelos…",
- "There is no other model set up yet.": "Ainda não há outro modelo configurado."
+ "There is no other model set up yet.": "Ainda não há outro modelo configurado.",
+ "“{0}” will open as new. This cannot be undone.": "“{0}” vai abrir como novo. Não dá para anular.",
+ "Clear saved data": "Limpar os dados guardados",
+ "Clear saved data?": "Limpar os dados guardados?",
+ "Saved data cleared.": "Dados guardados limpos.",
+ "This app has no room left to save.": "Esta app já não tem espaço para guardar.",
+ "This app was saved somewhere else, so this copy is not saving.": "Esta app foi guardada noutro sítio, por isso esta cópia não está a guardar.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico."
 }

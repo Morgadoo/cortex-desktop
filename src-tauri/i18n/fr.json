@@ -5155,5 +5155,12 @@
  "{0} other step": "{0, plural, one {# autre étape} many {# autres étapes} other {# autres étapes}}",
  "{0} other steps": "{0, plural, one {# autre étape} many {# autres étapes} other {# autres étapes}}",
  "Looking for your models…": "Recherche de vos modèles…",
- "There is no other model set up yet.": "Aucun autre modèle n’est encore configuré."
+ "There is no other model set up yet.": "Aucun autre modèle n’est encore configuré.",
+ "“{0}” will open as new. This cannot be undone.": "“{0}” s’ouvrira comme neuve. Cette action est irréversible.",
+ "Clear saved data": "Effacer les données enregistrées",
+ "Clear saved data?": "Effacer les données enregistrées ?",
+ "Saved data cleared.": "Données enregistrées effacées.",
+ "This app has no room left to save.": "Cette application n’a plus de place pour enregistrer.",
+ "This app was saved somewhere else, so this copy is not saving.": "Cette application a été enregistrée ailleurs, cette copie n’enregistre donc pas.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Ancienne version : ce que vous faites ici n’est pas enregistré. Pour garder des changements, restaurez-la depuis l’historique."
 }

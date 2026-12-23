@@ -10,6 +10,7 @@
  * (`document-editor.ts`) and Source for its Markdown in a text area; both work on one draft, and
  * Save makes one version through `chat_save_canvas`.
  */
+import { savedDataItem } from './app-storage';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { state } from '../core/state';
 import { h } from '../ui/h';
@@ -338,6 +339,7 @@ function moreMenu(s: Shown, redraw: () => void): HTMLElement {
         h(
           'div',
           { class: 'menu' },
+          headerModel(s.artifact).kind === 'app' ? [savedDataItem(s.artifact.id, s.artifact.title, () => close())] : null,
           classificationItems(
             s.artifact.classification,
             () => close(),
