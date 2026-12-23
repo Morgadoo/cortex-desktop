@@ -12,7 +12,12 @@ fn path(name: &str) -> String {
 /// far.
 fn ended(name: &str, base: &Path, at: usize) -> bool {
     let run = Command::new(std::env::current_exe().unwrap())
-        .args([path(name).as_str(), "--exact", "--ignored", "--test-threads=1"])
+        .args([
+            path(name).as_str(),
+            "--exact",
+            "--ignored",
+            "--test-threads=1",
+        ])
         .env("CORTEX_ENDS_AT", at.to_string())
         .env("CORTEX_ENDS_IN", base)
         .output()

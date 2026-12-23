@@ -59,6 +59,10 @@ what those requests explain, show what it will do first, and be undoable.
 - **WHEN** a file was changed by the person after or between those requests
 - **THEN** it is listed and stays unless picked
 
+#### Scenario: The person saves a file after seeing the list
+- **WHEN** the person sees the list, saves one of its files, and then goes back
+- **THEN** nothing is put back, and the person is told that the folder changed since
+
 #### Scenario: A command left running
 - **WHEN** a command left running changes a file after the reply ended
 - **THEN** the file is listed as changed since and stays unless picked

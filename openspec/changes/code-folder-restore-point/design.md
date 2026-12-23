@@ -68,7 +68,8 @@ test:
 - Not in the daily backups (`cortex_store::backup::daily` copies only conversations and the JSON
   files directly in `chat/`, so the points stay in a subfolder), nor in `data-backups/`
   (`data_folder::migrate`: no step may list the folder in `touches`).
-- Not in an export or a sync. Both name what they take; neither names this folder.
+- Not in a sync, which names what it takes, nor in "Export everything", which copies the chat folder and
+  leaves this one out: an export is not sealed.
 - Not copied into an evaluation's profile: add `chat/restore-points` to `NOT_COPIED` in
   `automation/evals/trial.rs`.
 - Never readable by the model's tools or by an isolated program. The file connector already refuses
@@ -195,6 +196,11 @@ latest of them left it, and between two of them it was found as the earlier one 
   preselected;
 - two chats' requests ran at the same time and both cover the path: it cannot be told whose change
   it is, so it is listed with the other chat's name, not preselected.
+
+Each path of the list says what was seen there (size, time and number of the file), and a pick gives
+it back. If any picked path is not as it was seen, nothing is put back and the list is made again. A
+file saved while Cortex goes back stays as the person saved it, but for the small moment in D6 on a
+disk that cannot swap.
 
 A change made by the person while a request with a whole picture was running cannot be told from the
 assistant's. The dialog lists every path, so it can be unticked.

@@ -10,7 +10,7 @@ use serde_json::json;
 use super::policy_tests::{code_task, repository};
 use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
-use crate::chat::folder_points;
+use crate::chat::folder_points::{self, FolderPick};
 use crate::chat::host::testing::TestHost;
 use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash::BashConnector;
@@ -64,7 +64,12 @@ impl Chat {
         let folder = AllowedFolder::from(self.folder.clone());
         let plan = folder_points::plan_for(dir, &folder, "chat-1", before).unwrap();
         let sure = plan.lines.into_iter().filter(|line| line.doubt.is_none());
-        let picked = sure.map(|line| line.path.0).collect();
+        let picked: Vec<_> = sure
+            .map(|line| FolderPick {
+                path: line.path,
+                seen: line.seen,
+            })
+            .collect();
         let settings = Default::default();
         folder_points::go_back(dir, &folder, "chat-1", before, &picked, &settings)
             .unwrap()

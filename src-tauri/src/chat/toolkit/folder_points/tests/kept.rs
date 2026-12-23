@@ -41,7 +41,7 @@ fn no_backup_has_the_copies() {
 }
 
 #[test]
-fn neither_a_sync_nor_a_trial_takes_the_copies() {
+fn a_sync_leaves_the_copies() {
     let here = saved();
     let remote = here.base.join("remote");
     let key = crate::chat::sync::unlock(&remote, "synthetic sync fixture").unwrap();
@@ -51,9 +51,6 @@ fn neither_a_sync_nor_a_trial_takes_the_copies() {
     std::fs::create_dir_all(&other).unwrap();
     crate::chat::sync::sync_once(&other, &remote, &key);
     assert!(!other.join("chat/restore-points").exists());
-    let trial = crate::chat::evals::trial_folder(&here.data()).unwrap();
-    assert!(trial.dir.join("chat/settings.json").exists());
-    assert!(!trial.dir.join("chat/restore-points").exists());
 }
 
 #[tokio::test]

@@ -102,6 +102,16 @@ impl State {
         }
     }
 
+    /// Tells one look at a path from a later one: it changes when a file or a link does.
+    pub fn seen(&self) -> String {
+        match self {
+            Self::Folder { .. } => "folder".into(),
+            Self::File { marks, .. } | Self::Link { marks, .. } => {
+                format!("{}-{}-{}", marks.size, marks.modified, marks.number)
+            }
+        }
+    }
+
     /// Whether it could be made again from what was kept.
     pub fn is_kept(&self) -> bool {
         !matches!(self, Self::File { contents: None, .. })
@@ -238,4 +248,9 @@ pub(super) fn keep_file(folder: &Held, name: &OsStr, objects: &Objects) -> Resul
         }
     }
     Err(NotKept::Changing)
+}
+
+/// [`State::seen`] of a path; nothing there is nothing to tell.
+pub(super) fn seen(state: Option<&State>) -> String {
+    state.map(State::seen).unwrap_or_default()
 }

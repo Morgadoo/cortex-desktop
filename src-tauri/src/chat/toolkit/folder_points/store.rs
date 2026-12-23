@@ -20,7 +20,7 @@ use crate::support::folder::Folder;
 use crate::tools::allowed_folder::AllowedFolder;
 
 /// Under the settings folder.
-const ROOT: &str = "chat/restore-points";
+pub(crate) const ROOT: &str = "chat/restore-points";
 
 /// How long records stay, and how much they may take.
 #[derive(Debug, Clone, Copy)]

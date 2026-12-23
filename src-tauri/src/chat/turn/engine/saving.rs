@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
 use super::restore_point::turn_number;
-use super::{Conversation, Host, TurnRequest, Unwatched};
+use super::{agents, turn_scope, Conversation, Host, TurnRequest, TurnState, Unwatched};
 use crate::chat::folder_points::Request;
 use crate::chat::scope::scope_for;
 use crate::tools::session_scope::{RootOrigin, Runtime, Saves, ScopedRoot, SessionScope};
@@ -17,9 +17,22 @@ use crate::tools::session_scope::{RootOrigin, Runtime, Saves, ScopedRoot, Sessio
 #[derive(Default)]
 struct Requests(Mutex<HashMap<String, Arc<Request>>>);
 
+/// The scope of a request, with who saves the folders in it.
+pub(super) fn scope(
+    host: &Arc<dyn Host>,
+    state: &TurnState,
+    request: &TurnRequest,
+    conversation: &Conversation,
+    agent: &Option<agents::Agent>,
+    cancel: &watch::Receiver<bool>,
+) -> SessionScope {
+    let scope = turn_scope(host, state, conversation, agent.as_ref());
+    saved(host, request, conversation, cancel, scope)
+}
+
 /// `scope`, with who saves the folders in it. A worker's has its chat's already. Nothing is saved
 /// before something is about to change.
-pub(super) fn saved(
+fn saved(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
     conversation: &Conversation,

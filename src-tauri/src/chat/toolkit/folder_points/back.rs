@@ -24,7 +24,7 @@ use super::place::Place;
 use super::plan::Line;
 use super::record::{After, Change, Head, Made, Record, States};
 use super::request::NotSaved;
-use super::state::{alike, keep, look, Marks, State};
+use super::state::{alike, keep, look, seen, Marks, State};
 use super::store::Store;
 use crate::chat::at_rest;
 use crate::support::folder::{Folder, Held};
@@ -142,6 +142,10 @@ impl<'a> Work<'a> {
                     NotKept::Changing | NotKept::Unreadable(_) => unreadable(&line.place.0),
                 })?,
             };
+            // Saved by the person at this very moment: they have not said that it may go.
+            if seen(now.as_ref()) != seen(line.now.as_ref()) {
+                return Err(NotSaved::ChangedSince);
+            }
             found.insert(line.place.clone(), now);
         }
         for line in lines.iter().filter(|line| line.target.is_some()) {

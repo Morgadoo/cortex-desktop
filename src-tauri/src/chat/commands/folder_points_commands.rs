@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::*;
-use crate::chat::folder_points::{self, FolderPlan, WentBack};
+use crate::chat::folder_points::{self, FolderPick, FolderPlan, WentBack};
 use crate::chat::terminal::Terminals;
 use crate::tools::allowed_folder::AllowedFolder;
 
@@ -60,7 +60,7 @@ pub(crate) async fn chat_folder_go_back(
     app: AppHandle,
     id: String,
     before: u32,
-    picked: Vec<folder_points::Place>,
+    picked: Vec<FolderPick>,
 ) -> Result<WentBack, String> {
     let dir = config_dir(&app)?;
     let folder = folder_of(&app, &dir, &id)?;
@@ -68,7 +68,6 @@ pub(crate) async fn chat_folder_go_back(
         if in_use(&dir, &app.state::<ChatState>(), &folder.path) {
             return Err(IN_USE.to_string());
         }
-        let picked = picked.into_iter().map(|place| place.0).collect();
         let settings = Default::default();
         folder_points::go_back(&dir, &folder, &id, before, &picked, &settings)
             .map_err(|e| e.to_string())

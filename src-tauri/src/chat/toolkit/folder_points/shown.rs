@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::back::Done;
 use super::place::Place;
 use super::plan::{Doubt, Line, Plan};
+use super::state::seen;
 
 /// What going back would do.
 #[derive(Debug, Clone, Serialize)]
@@ -35,6 +36,16 @@ pub struct FolderLine {
     pub other_name: Option<String>,
     /// Why it is not picked by itself.
     pub doubt: Option<FolderDoubt>,
+    /// What is at the path now, to be given back with a pick.
+    pub seen: String,
+}
+
+/// A path that the person picked, as it was in the plan they saw.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct FolderPick {
+    pub path: Place,
+    pub seen: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -107,6 +118,7 @@ impl From<Line> for FolderLine {
             _ => (FolderChange::Returned, None),
         };
         Self {
+            seen: seen(line.now.as_ref()),
             change,
             other_name: other.map(|place| text(&place.0)),
             doubt: line.doubt.map(|doubt| match doubt {

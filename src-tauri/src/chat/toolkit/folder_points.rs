@@ -7,8 +7,8 @@
 //! [`request`] writes them while a chat works. [`plan`] compares them with the folder, and
 //! [`back`] puts back what the person picked.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::Path;
 
 use store::Store;
 
@@ -32,7 +32,8 @@ mod store;
 
 pub(crate) use place::Place;
 pub(crate) use request::{NotSaved, Request};
-pub(crate) use shown::{FolderPlan, WentBack};
+pub(crate) use shown::{FolderPick, FolderPlan, WentBack};
+pub(crate) use store::ROOT;
 
 /// How big a folder may be for a whole picture, and how long and how much is kept.
 #[derive(Debug, Clone, Copy)]
@@ -58,13 +59,14 @@ pub(crate) fn plan_for(
 }
 
 /// Goes back in `folder` to before the record `before` of `chat`, at the paths `picked`. Where a
-/// file only got another name, both its names go together.
+/// file only got another name, both its names go together. What changed since the person saw the
+/// plan stops it before anything is done.
 pub(crate) fn go_back(
     config_dir: &Path,
     folder: &AllowedFolder,
     chat: &str,
     before: u32,
-    picked: &HashSet<PathBuf>,
+    picked: &[FolderPick],
     settings: &Settings,
 ) -> Result<WentBack, NotSaved> {
     let store = Store::open(config_dir, folder)?;
@@ -77,15 +79,20 @@ pub(crate) fn go_back(
     if plan.damaged {
         return Err(NotSaved::Damaged);
     }
-    let is_picked = |place: &Option<Place>| place.as_ref().is_some_and(|p| picked.contains(&p.0));
-    let lines: Vec<_> = plan
-        .lines
-        .into_iter()
-        .filter(|line| !line.lost)
-        .filter(|line| {
-            picked.contains(&line.place.0) || is_picked(&line.from) || is_picked(&line.goes_to)
-        })
-        .collect();
+    let picked: HashMap<_, _> = picked.iter().map(|pick| (&pick.path, &pick.seen)).collect();
+    let is_picked = |place: &Option<Place>| place.as_ref().is_some_and(|p| picked.contains_key(p));
+    let mut lines = Vec::new();
+    for line in plan.lines.into_iter().filter(|line| !line.lost) {
+        let as_seen = match picked.get(&line.place) {
+            Some(seen) => **seen == state::seen(line.now.as_ref()),
+            None if is_picked(&line.from) || is_picked(&line.goes_to) => line.doubt.is_none(),
+            None => continue,
+        };
+        if !as_seen {
+            return Err(NotSaved::ChangedSince);
+        }
+        lines.push(line);
+    }
     let size = |state: &Option<state::State>| state.as_ref().map_or(0, |s| s.marks().size);
     let to_keep = lines.iter().map(|line| size(&line.now)).sum();
     let to_write = lines.iter().map(|line| size(&line.target)).sum();

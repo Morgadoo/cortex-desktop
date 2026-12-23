@@ -435,8 +435,7 @@ async fn traced_turn(
     let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
-            let scope = turn_scope(host, &state, &conversation, agent.as_ref());
-            let scope = saving::saved(host, request, &conversation, &cancel, scope);
+            let scope = saving::scope(host, &state, request, &conversation, &agent, &cancel);
             let (mut offered, defer, note_source) = tools_for_turn(
                 host.registry(),
                 host,

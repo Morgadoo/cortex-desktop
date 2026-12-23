@@ -115,8 +115,35 @@ impl Here {
         before: u32,
         picked: &HashSet<PathBuf>,
     ) -> Result<WentBack, NotSaved> {
+        let picks = self.picks(chat, before, picked)?;
+        self.back_with(chat, before, &picks)
+    }
+
+    /// The paths `picked` as the person sees them now.
+    fn picks(
+        &self,
+        chat: &str,
+        before: u32,
+        picked: &HashSet<PathBuf>,
+    ) -> Result<Vec<FolderPick>, NotSaved> {
+        let plan = plan_for(&self.data(), &self.folder(), chat, before)?;
+        let lines = plan.lines.into_iter();
+        let lines = lines.filter(|line| picked.contains(&line.path.0));
+        let picks = lines.map(|line| FolderPick {
+            path: line.path,
+            seen: line.seen,
+        });
+        Ok(picks.collect())
+    }
+
+    fn back_with(
+        &self,
+        chat: &str,
+        before: u32,
+        picks: &[FolderPick],
+    ) -> Result<WentBack, NotSaved> {
         let (data, folder) = (self.data(), self.folder());
-        go_back(&data, &folder, chat, before, picked, &self.settings)
+        go_back(&data, &folder, chat, before, picks, &self.settings)
     }
 
     /// Everything in the folder: what each path is, holds and allows.
@@ -248,6 +275,67 @@ fn what_the_person_changed_stays_unless_picked() {
     assert_eq!(here.text("between").unwrap(), "by the chat again");
     here.back_at("chat", 1, &picked(&["after"])).unwrap();
     assert_eq!(here.text("after").unwrap(), "first");
+}
+
+/// The list was right when the person saw it, and they saved a file before they went back.
+#[test]
+fn what_changed_since_the_list_stops_it() {
+    let here = chats_changes();
+    let picks = here.picks("chat", 1, &here.sure("chat", 1)).unwrap();
+    assert_eq!(picks.len(), 3);
+    here.write("a", MINE);
+    let told = here.back_with("chat", 1, &picks);
+    assert!(matches!(told, Err(NotSaved::ChangedSince)), "{told:?}");
+    assert_eq!(here.text("a").unwrap(), MINE);
+    assert_eq!(here.text("b"), None, "nothing is put back");
+    assert_eq!(here.text("c").unwrap(), "the chat's");
+}
+
+/// Or they save it while Cortex goes back: at each opening of a file, in both ways that programs
+/// save.
+#[test]
+fn what_the_person_saves_while_going_back_stays() {
+    for (name, in_place) in [("a", true), ("a", false), ("c", true), ("c", false)] {
+        for at in 1.. {
+            let here = chats_changes();
+            let picks = here.picks("chat", 1, &here.sure("chat", 1)).unwrap();
+            let (path, new) = (here.path(name), here.path("new"));
+            let count = std::rc::Rc::new(std::cell::Cell::new(0));
+            let counted = count.clone();
+            let changing = crate::support::folder::testing::before_opening(move |_| {
+                counted.set(counted.get() + 1);
+                if counted.get() == at && in_place {
+                    std::fs::write(&path, MINE).unwrap();
+                } else if counted.get() == at {
+                    std::fs::write(&new, MINE).unwrap();
+                    std::fs::rename(&new, &path).unwrap();
+                }
+            });
+            let _ = here.back_with("chat", 1, &picks);
+            drop(changing);
+            if count.get() < at {
+                assert!(at > 5, "{at}");
+                break;
+            }
+            let there = here.text(name);
+            assert_eq!(there.as_deref(), Some(MINE), "{name} at {at}, {in_place}");
+        }
+    }
+}
+
+const MINE: &str = "saved by the person";
+
+/// A request that changed `a`, removed `b` and made `c`.
+fn chats_changes() -> Here {
+    let here = Here::new();
+    here.write("a", "0");
+    here.write("b", "0");
+    here.command("chat", 1, || {
+        here.write("a", "the chat's");
+        std::fs::remove_file(here.path("b")).unwrap();
+        here.write("c", "the chat's");
+    });
+    here
 }
 
 #[test]

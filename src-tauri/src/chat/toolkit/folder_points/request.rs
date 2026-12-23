@@ -34,6 +34,8 @@ pub(crate) enum NotSaved {
     Stopped,
     #[error("A copy that is needed is missing or damaged, so nothing was put back.")]
     Damaged,
+    #[error("The folder changed since you saw the list. Nothing was put back; look at it again.")]
+    ChangedSince,
     /// Cortex's data cannot be written: locked, or an error.
     #[error("{0}")]
     Failed(String),
