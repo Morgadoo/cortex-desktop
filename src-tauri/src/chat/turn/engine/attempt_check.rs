@@ -262,7 +262,7 @@ impl TurnSteps<'_> {
             }
         };
         let result = tokio::select! {
-            mut results = self.run_batch(std::slice::from_ref(call)) => results.pop().flatten(),
+            mut results = self.run_batch(std::slice::from_ref(call), true) => results.pop().flatten(),
             _ = guided => None,
         };
         let stopped = result.is_none() || *self.cancel.borrow();

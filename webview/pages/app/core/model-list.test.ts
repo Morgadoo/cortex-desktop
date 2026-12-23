@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelView } from './generated/ipc';
-import { modelGroups, readableName, versionOf } from './model-list';
+import { modelGroups, nameOf, readableName, versionOf } from './model-list';
 
 const LABELS: Record<string, string> = { openai: 'OpenAI', anthropic: 'Anthropic', mistral: 'Mistral', profile: 'Profiles' };
 
@@ -43,6 +43,29 @@ test('readable names: the catalogue name without its suffix, else built from the
   assert.equal(readableName(model('anthropic/claude-haiku-4-5', 'Claude Haiku 4.5 (latest)')), 'Claude Haiku 4.5');
   assert.equal(readableName(model('openai/gpt-4o-2024-08-06', 'GPT-4o (2024-08-06)')), 'GPT-4o');
   assert.equal(readableName(model('openai/gpt-5-mini', 'GPT-5 Mini')), 'GPT-5 Mini');
+});
+
+test('a model is named as a person knows it, also one that is no longer listed', () => {
+  const list = [model('openai/lab/gpt-5-mini'), model('openai/gpt-5.5', 'GPT-5.5')];
+  assert.equal(nameOf('openai/lab/gpt-5-mini', list), 'GPT-5 mini');
+  assert.equal(nameOf('openai/gpt-5.5', list), 'GPT-5.5');
+  assert.equal(nameOf('openai/lab/claude-haiku-5-5', list), 'Claude Haiku 5.5');
+  assert.equal(nameOf('openai/gpt-5-mini', []), 'GPT-5 mini');
+  // As a reply records it, without the service's name.
+  assert.equal(nameOf('lab/claude-haiku-5-5', list), 'Claude Haiku 5.5');
+});
+
+test('the full list has the whole id of a name made from its last part', () => {
+  const rows = modelGroups([model('openai/lab/gpt-5-mini'), model('openai/home/gpt-5-mini'), model('openai/gpt-5-nano'), model('openrouter/openai/gpt-5', 'GPT-5')], null, '').flatMap((g) => g.rows);
+  assert.deepEqual(
+    new Map(rows.map((r) => [r.primary.reference, [r.title, r.id]])),
+    new Map([
+      ['openai/lab/gpt-5-mini', ['GPT-5 mini', 'lab/gpt-5-mini']],
+      ['openai/home/gpt-5-mini', ['GPT-5 mini', 'home/gpt-5-mini']],
+      ['openai/gpt-5-nano', ['GPT-5 nano', undefined]],
+      ['openrouter/openai/gpt-5', ['GPT-5', undefined]],
+    ])
+  );
 });
 
 test('a model listed twice through the same provider is one row; through two providers, two', () => {

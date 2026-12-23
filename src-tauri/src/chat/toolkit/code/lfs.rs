@@ -1,5 +1,10 @@
 //! The files of Git LFS go to the server before a push of the app: its Git runs no hooks, so
 //! Git LFS's own `pre-push` never runs, and the server would hold pointers without content.
+//!
+//! `git-lfs` runs with the person's credentials and the network, so it is given an empty folder in
+//! place of the files ([`without_files`]) and opens none of them. It takes the content from the
+//! Git folder, by the pointers of what was committed, and `.lfsconfig` as it is staged or
+//! committed. The rest asks Git for commits and settings, which opens no file either.
 
 use std::io::{Read as _, Write as _};
 use std::path::Path;
@@ -7,6 +12,7 @@ use std::process::{Command, Output, Stdio};
 
 use cortex_machines::task_shell::{limit_programs, worktree_git};
 
+use super::folder_git::without_files;
 use crate::chat::error::ChatError;
 
 /// A pointer file is smaller than this (Git LFS's own limit).
@@ -42,7 +48,6 @@ pub(super) fn send(
         return Ok(());
     }
     let refuse = |message: String| Err(ChatError::Invalid(message));
-    let program = program();
     if !set_up(dir) {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
@@ -56,11 +61,16 @@ pub(super) fn send(
         let to: String = to.chars().filter(|c| !c.is_control()).take(200).collect();
         return refuse(note.replace("{0}", &to));
     }
+    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    let lfs = Lfs {
+        dir,
+        nowhere: nowhere.path(),
+    };
     let mut ids: Vec<&str> = pointers.iter().map(|p| p.oid.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
     for some in ids.chunks(AT_ONCE) {
-        let mut said = match upload(dir, &program, some) {
+        let mut said = match lfs.upload(some)? {
             Ok(out) if out.status.success() => continue,
             Ok(out) => out,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -73,10 +83,10 @@ pub(super) fn send(
         let lost: Vec<&Pointer> = pointers
             .iter()
             .filter(of_these)
-            .filter(|p| !fetch(dir, &program, p))
+            .filter(|p| !lfs.fetch(p))
             .collect();
         if lost.is_empty() {
-            match upload(dir, &program, some).map_err(ChatError::internal)? {
+            match lfs.upload(some)?.map_err(ChatError::internal)? {
                 out if out.status.success() => continue,
                 out => said = out,
             }
@@ -91,12 +101,8 @@ pub(super) fn send(
             names.push("…");
         }
         let note = ui_text("Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.");
-        let said = String::from_utf8_lossy(&said.stderr);
-        return refuse(format!(
-            "{}\n{}",
-            note.replace("{0}", &names.join(", ")),
-            said.trim()
-        ));
+        let note = note.replace("{0}", &names.join(", "));
+        return refuse(super::said("git", &said.stderr, Some(&note)));
     }
     Ok(())
 }
@@ -168,9 +174,7 @@ fn read(dir: &Path, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, ChatError>
     let out = with_input(worktree_git(dir, args).env("LC_ALL", "C"), input)
         .map_err(ChatError::internal)?;
     if !out.status.success() {
-        return Err(ChatError::Invalid(
-            String::from_utf8_lossy(&out.stderr).trim().into(),
-        ));
+        return Err(ChatError::Invalid(super::said("git", &out.stderr, None)));
     }
     Ok(out.stdout)
 }
@@ -197,61 +201,73 @@ fn ask(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// `git-lfs` itself, never `git lfs`: without the program, that would take an alias of the
-/// repository.
-fn lfs(dir: &Path, program: &Path) -> Command {
-    let mut command = Command::new(program);
-    command.current_dir(dir);
-    #[cfg(test)]
-    command
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("XDG_CONFIG_HOME", "/dev/null");
-    limit_programs(&mut command, dir);
-    command
-        .env("LC_ALL", "C")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        // A repository may ask to push without the files it cannot find.
-        .env("GIT_CONFIG_PARAMETERS", "'lfs.allowincompletepush=false'");
-    command
+/// `git-lfs` for the repository of `dir`, with `nowhere`, an empty folder, in place of its files.
+struct Lfs<'a> {
+    dir: &'a Path,
+    nowhere: &'a Path,
 }
 
-fn upload(dir: &Path, program: &Path, ids: &[&str]) -> std::io::Result<Output> {
-    lfs(dir, program)
-        .args(["push", "--object-id", "origin"])
-        .args(ids)
-        .stdin(Stdio::null())
-        .output()
-}
+impl Lfs<'_> {
+    /// `git-lfs` itself, never `git lfs`: without the program, that would take an alias of the
+    /// repository.
+    fn command(&self) -> Result<Command, ChatError> {
+        let mut command = Command::new(program());
+        command.current_dir(self.dir);
+        #[cfg(test)]
+        command
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("XDG_CONFIG_HOME", "/dev/null");
+        limit_programs(&mut command, self.dir);
+        without_files(&mut command, self.dir, self.nowhere)?;
+        command
+            .env("LC_ALL", "C")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GCM_INTERACTIVE", "never")
+            // A repository may ask to push without the files it cannot find.
+            .env("GIT_CONFIG_PARAMETERS", "'lfs.allowincompletepush=false'");
+        Ok(command)
+    }
 
-/// Whether the content of `pointer` is here now: fetched when it was not.
-fn fetch(dir: &Path, program: &Path, pointer: &Pointer) -> bool {
-    let mut command = lfs(dir, program);
-    command
-        .arg("smudge")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let Ok(mut child) = command.spawn() else {
-        return false;
-    };
-    // A pointer is far smaller than a pipe holds, so this does not wait for the reading.
-    let _ = child
-        .stdin
-        .take()
-        .expect("piped")
-        .write_all(&pointer.content);
-    // The content is as large as the file: only its start is kept, to know it is not the
-    // pointer again, and the rest is dropped.
-    let mut content = child.stdout.take().expect("piped");
-    let mut start = Vec::new();
-    let read = (&mut content)
-        .take(POINTER.len() as u64)
-        .read_to_end(&mut start)
-        .and_then(|_| std::io::copy(&mut content, &mut std::io::sink()));
-    let done = child.wait().is_ok_and(|status| status.success());
-    done && read.is_ok() && start != POINTER
+    fn upload(&self, ids: &[&str]) -> Result<std::io::Result<Output>, ChatError> {
+        let mut command = self.command()?;
+        command
+            .args(["push", "--object-id", "origin"])
+            .args(ids)
+            .stdin(Stdio::null());
+        Ok(command.output())
+    }
+
+    /// Whether the content of `pointer` is here now: fetched when it was not.
+    fn fetch(&self, pointer: &Pointer) -> bool {
+        let Ok(mut command) = self.command() else {
+            return false;
+        };
+        command
+            .arg("smudge")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let Ok(mut child) = command.spawn() else {
+            return false;
+        };
+        // A pointer is far smaller than a pipe holds, so this does not wait for the reading.
+        let _ = child
+            .stdin
+            .take()
+            .expect("piped")
+            .write_all(&pointer.content);
+        // The content is as large as the file: only its start is kept, to know it is not the
+        // pointer again, and the rest is dropped.
+        let mut content = child.stdout.take().expect("piped");
+        let mut start = Vec::new();
+        let read = (&mut content)
+            .take(POINTER.len() as u64)
+            .read_to_end(&mut start)
+            .and_then(|_| std::io::copy(&mut content, &mut std::io::sink()));
+        let done = child.wait().is_ok_and(|status| status.success());
+        done && read.is_ok() && start != POINTER
+    }
 }
 
 /// Whether Git LFS is what the app's Git would run here: the person's own settings name it, or
@@ -276,17 +292,12 @@ fn elsewhere(dir: &Path) -> Option<(String, bool)> {
         "remote.origin.lfspushurl",
         "remote.origin.lfsurl",
     ];
-    let file = dir.join(".lfsconfig");
-    let file = file.to_str()?;
-    let in_file = |key: &str| {
-        if Path::new(file).exists() {
-            ask(dir, &["config", "-f", file, "--get", key])
-        } else {
-            [":.lfsconfig", "HEAD:.lfsconfig"]
-                .iter()
-                .find_map(|blob| ask(dir, &["config", "--blob", blob, "--get", key]))
-        }
-    };
+    // The project's file as it is staged, else committed: Git LFS sees no other here.
+    let blobs = [":.lfsconfig", "HEAD:.lfsconfig"];
+    let file = blobs
+        .into_iter()
+        .find(|blob| ask(dir, &["rev-parse", "--verify", "-q", blob]).is_some());
+    let in_file = |key: &str| ask(dir, &["config", "--blob", file?, "--get", key]);
     let set = |key: &str| {
         let line = ask(dir, &["config", "--show-scope", "--get", key])?;
         let (scope, url) = line.split_once('\t')?;

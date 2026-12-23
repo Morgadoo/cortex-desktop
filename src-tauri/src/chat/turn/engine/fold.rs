@@ -135,10 +135,9 @@ pub(super) fn on_fold_context<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
-    asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
-        let window = context::context_window(&r.request.model);
+        let window = r.window;
         let used =
             store::load_conversation(r.config_dir, r.id).map_or(0, |c| c.usage.context_tokens);
         let full = used as f64 / room(window);

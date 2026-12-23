@@ -4,6 +4,7 @@
  * (R4.8) Memories lists only the facts that apply in that project.
  */
 import { api, type Memories } from '../core/api';
+import { translate } from '../core/i18n';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -49,7 +50,7 @@ function editKnowledgePage(page: KnowledgePageData | null, onSaved: (pages: Know
     const area = h('textarea', { class: 'input textarea mono canvas-editor' });
     area.value = page?.body ?? '';
     const preview = h('div', { class: 'markdown canvas-preview' });
-    const renderPreview = () => preview.replaceChildren(markdown(area.value || '*Nothing yet.*'));
+    const renderPreview = () => preview.replaceChildren(markdown(area.value || (translate('*Nothing yet.*') ?? '*Nothing yet.*')));
     area.addEventListener('input', renderPreview);
     renderPreview();
     const save = async () => {

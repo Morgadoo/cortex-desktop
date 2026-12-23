@@ -12,7 +12,7 @@ import { invoke, reported, shown } from '../core/call';
 import { type AppInfo, codeView, mouseHint } from './app-view';
 import { appSlot } from './live-app';
 import { cardKey } from './live-app-choice';
-import { openArtifact, reviewChange, textView } from './artifact-panel';
+import { exportArtifactMenu, openArtifact, reviewChange, textView } from './artifact-panel';
 import { htmlCard, previewHtml } from './html-preview';
 import { openPanelId } from './side-panel';
 import { appPage, shareLink } from './share';
@@ -244,10 +244,12 @@ function canvasCard(part: Extract<Part, { kind: 'tool' }>, live: boolean): HTMLE
     void navigator.clipboard.writeText(content);
     toast('Canvas copied.');
   });
-  const download = iconButton({ icon: 'download', title: kind === 'document' ? 'Download as Markdown' : 'Download', size: 'sm' });
+  // A document offers what the panel offers (Print, Word, PDF), under a word.
+  const download = kind === 'document' ? button({ variant: 'subtle', size: 'sm', icon: 'download', label: 'Export', title: 'Export' }) : iconButton({ icon: 'download', title: 'Download', size: 'sm' });
   download.addEventListener('click', () => {
     const id = idOf(part);
-    if (id)
+    if (id && kind === 'document') void exportArtifactMenu(download, id);
+    else if (id)
       void reported(api.export(id))
         .then((saved) => saved && toast('Canvas saved.'))
         .catch(shown);

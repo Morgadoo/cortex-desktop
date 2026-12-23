@@ -7,7 +7,7 @@ import { invoke } from '../../core/call';
 import { blockedSentence, showBlocked } from '../../core/privado';
 import { listen } from '../../../../shared/tauri';
 import type { ThisComputer } from '../../core/generated/ipc';
-import type { LocalModel } from '../../settings/models';
+import type { LocalModel } from '../../settings/local-models';
 import { phrases } from '../../voice/phrases';
 import { loading, warmSpeech } from '../../voice/warm';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';
@@ -64,7 +64,7 @@ function meter() {
     while (el.childElementCount < count) el.prepend(h('i'));
   });
   resize.observe(el);
-  const hint = h('button', { hidden: true, class: 'pill-btn', on: { click: () => void openSettings('model', 'speech-to-text') } }, 'No sound detected. Choose a microphone.');
+  const hint = h('button', { hidden: true, class: 'pill-btn', on: { click: () => void openSettings('voice', 'speech-to-text') } }, 'No sound detected. Choose a microphone.');
   const silence = silenceHint((visible) => {
     hint.hidden = !visible;
   });
@@ -146,8 +146,8 @@ const methods = {
   /** Starts a hands-free voice conversation in this chat. */
   startVoice(this: Composer) {
     if (audioSettings?.stt.engine === 'off') {
-      toast('Voice input is off. Choose a speech-to-text engine in Settings → Model.', 'error');
-      return void openSettings('model', 'speech-to-text');
+      toast('Voice input is off. Choose a speech-to-text engine in Settings → Voice.', 'error');
+      return void openSettings('voice', 'speech-to-text');
     }
     startVoiceConversation({
       send: (text, bind) => send(text, composerDestination(this.conversationId), [], bind),
@@ -179,8 +179,8 @@ const methods = {
       const { engine, baseUrl } = view.settings.stt;
       if (this.dictated !== draft) return;
       if (engine === 'off') {
-        toast('Voice input is off. Choose a speech-to-text engine in Settings → Model.', 'error');
-        return void openSettings('model', 'speech-to-text');
+        toast('Voice input is off. Choose a speech-to-text engine in Settings → Voice.', 'error');
+        return void openSettings('voice', 'speech-to-text');
       }
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
       if (this.localDictation) {
@@ -223,7 +223,7 @@ const methods = {
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
       toast(
-        openingMicrophone ? 'Allow microphone access or choose another microphone in Settings → Model.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.',
+        openingMicrophone ? 'Allow microphone access or choose another microphone in Settings → Voice.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.',
         'error'
       );
     } finally {

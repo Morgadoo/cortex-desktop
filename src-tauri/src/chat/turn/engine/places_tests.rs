@@ -73,6 +73,7 @@ fn setup(surface: Surface) -> Setup {
     let shell = BashConnector::headless(true, vec![open.clone()], &config, cache.path());
     host.registry.register(shell);
     host.registry.set_connector_enabled("bash", true);
+    super::policy_tests::open_a_folder(&host, &root);
     let mode = match surface {
         Routine => ApprovalMode::Autonomous,
         _ => ApprovalMode::Auto,
@@ -131,8 +132,11 @@ impl Setup {
     fn card_says_computer(&self) -> bool {
         let shown = self.host.shown.lock().unwrap();
         let card = shown.last().unwrap();
-        let main = card["reason"]["detail"] == OUTSIDE_SANDBOX;
-        main != (card["computer"] == true)
+        let also = card["also"].as_array().into_iter().flatten();
+        let says = also.chain([&card["reason"]["detail"]]);
+        // The question about the whole chat says it in words of its own.
+        let chat = usize::from(card["chat"] == true);
+        chat.max(says.filter(|why| **why == OUTSIDE_SANDBOX).count()) == 1
     }
 
     fn last_reason(&self) -> String {

@@ -11,7 +11,6 @@
 //!   when to compact; a character estimate stands in only before the first reply.
 
 use chrono::{DateTime, Utc};
-use rig_core::catalog::Catalog;
 use rig_core::completion::message::{Message, ToolResultContent, UserContent};
 use rig_core::completion::CompletionRequest;
 use serde::{Deserialize, Serialize};
@@ -107,10 +106,8 @@ impl UsageTotals {
 }
 
 pub fn context_window(reference: &str) -> u64 {
-    Catalog::builtin()
-        .resolve(reference)
-        .ok()
-        .and_then(|r| r.spec.max_input_tokens.or(r.spec.context_window))
+    crate::catalog::listed(reference)
+        .and_then(|spec| spec.max_input_tokens.or(spec.context_window))
         .map_or(DEFAULT_WINDOW, u64::from)
 }
 

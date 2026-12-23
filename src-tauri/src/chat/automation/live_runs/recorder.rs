@@ -533,32 +533,19 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         &self,
         tool: &ChatTool,
         input: &Value,
-        reason: Option<&str>,
-    ) -> ApprovalDecision {
-        if self.questions.is_some() {
-            return self
-                .approve_why(tool, input, &crate::chat::approval::Why::note(reason))
-                .await;
-        }
-        self.mark_waiting(true);
-        let decision = self.inner.approve(tool, input, reason).await;
-        self.mark_waiting(false);
-        decision
-    }
-
-    async fn approve_why(
-        &self,
-        tool: &ChatTool,
-        input: &Value,
         why: &crate::chat::approval::Why,
     ) -> ApprovalDecision {
         if let Some(q) = &self.questions {
             return q.ask(tool, input, why).await;
         }
         self.mark_waiting(true);
-        let decision = self.inner.approve_why(tool, input, why).await;
+        let decision = self.inner.approve(tool, input, why).await;
         self.mark_waiting(false);
         decision
+    }
+
+    fn can_answer(&self) -> bool {
+        self.questions.is_some() || self.inner.can_answer()
     }
 
     fn act_as(&self, agent: Option<&str>) {

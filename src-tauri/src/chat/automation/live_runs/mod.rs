@@ -338,8 +338,12 @@ pub(crate) fn purge_temporary(config_dir: &Path) {
 
 /// Marks runs whose process went away as interrupted, and deletes the folders of runs that ended
 /// more than [`KEEP_ENDED`] ago (and of folders with no readable record, as old). Live runs are
-/// never touched. Returns how many folders were deleted.
+/// never touched, nor is anything while the key is missing: an encrypted record then looks
+/// unreadable. Returns how many folders were deleted.
 pub(crate) fn clean(config_dir: &Path, now: DateTime<Utc>) -> usize {
+    if crate::chat::at_rest::lock_reason(config_dir).is_some() {
+        return 0;
+    }
     let Ok(entries) = std::fs::read_dir(root(config_dir)) else {
         return 0;
     };

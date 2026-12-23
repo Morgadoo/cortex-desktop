@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ModelView, ProfilesView } from '../core/generated/ipc';
 import { PROVIDER_SENTENCES } from './error-text';
-import { offersAnotherModel, recoveryModels } from './recovery-models';
+import { continuesFirst, offersAnotherModel, recoveryModels } from './recovery-models';
 
 const model = (reference: string): ModelView => ({ reference, vendor: reference.split('/')[0]!, providerLabel: 'A service', id: reference, name: reference, reasoning: false, tools: true, contextWindow: null });
 const models = ['openai/failed', 'openai/sibling', 'openai/extra', 'mistral/other', 'ollama/here', 'acp/claude-code'].map(model);
@@ -30,7 +30,16 @@ test('failures another model can answer offer one; a refused key or a long chat 
     'This account is not allowed to use this model; pick another model.',
     'The provider does not offer this model in your country or region.',
     'The provider’s service is having trouble; wait a moment and continue.',
+    'The model on this computer stopped. Press Continue to start it again; if it keeps stopping, pick a smaller model.',
+    'The model on this computer did not start. Press Continue to try again; if it still does not start, pick a smaller model.',
+    'The model server on this computer is not answering. Check that it is running, then press Continue.',
+    'The model on this computer could not answer this request. Press Continue to try again, or pick another model.',
   ]);
+  // A model on this computer can be started again, so going on with it comes first.
+  assert.deepEqual(
+    offered.filter((s) => continuesFirst(`${s} (detail)`)),
+    offered.slice(6)
+  );
   assert.ok(offersAnotherModel('HttpError: error sending request: connection refused'));
   assert.ok(offersAnotherModel('TimeoutError: the streamed reply sent nothing for 300s'));
   assert.ok(offersAnotherModel('HttpError: Http client error: error decoding response body. The connection broke off 3 times, so the reply was not started again.'));

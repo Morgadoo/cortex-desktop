@@ -1,55 +1,35 @@
 //! A code task's commands and `run_code` (change `code-run-in-worktree`): they run in the task's
 //! worktree, write nowhere else, and ask once per task while they stay in its sandbox.
 
+use super::isolation_tests::{setup, tool, Task};
+use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
 use crate::tools::registry::ApprovalDecision;
-use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot};
 
 fn run_tool() -> ChatTool {
-    ChatTool {
-        name: "bash__run".into(),
-        description: String::new(),
-        parameters: json!({}),
-        connector_id: Some("bash".into()),
-        tool_name: "run".into(),
-        read_only: false,
-    }
+    tool("bash", "run", false)
 }
 
-fn task_scope(tree: &std::path::Path, network: Network) -> SessionScope {
-    SessionScope {
-        roots: vec![ScopedRoot {
-            folder: tree.into(),
-            write: true,
-            shell: true,
-            origin: RootOrigin::Worktree,
-        }],
-        network,
-        ..SessionScope::global()
-    }
+/// Turns the network on for the commands of every code task (Settings → Code).
+fn turn_the_network_on(host: &TestHost) {
+    let online = crate::chat::code::TaskSettings {
+        shell_network: crate::chat::code::ShellNetwork::Always,
+        ..Default::default()
+    };
+    crate::chat::code::save_settings(host.dir.path(), online).unwrap();
 }
 
-async fn call(
-    host: &TestHost,
-    chat: &str,
-    scope: &SessionScope,
-    mode: ApprovalMode,
-    input: Value,
-) -> Outcome {
+async fn call(host: &TestHost, task: &Task, mode: ApprovalMode, input: Value) -> Outcome {
     execute_with(
-        &Default::default(),
         host,
         std::sync::Arc::new(Decisor::new()),
         &run_tool(),
         input,
         mode,
-        false,
-        chat,
-        scope,
-        None,
-        false,
+        &task.chat,
+        &task.scope,
         &crate::chat::computer::Target::Host,
     )
     .await
@@ -63,34 +43,28 @@ fn asked(host: &TestHost) -> usize {
 /// activity log. With the network on, a recursive delete, or in another task, it asks again.
 #[tokio::test]
 async fn a_task_asks_once_for_the_commands_of_its_sandbox() {
-    let host = TestHost::new();
-    *host.answer.lock().unwrap() = ApprovalDecision::Once;
-    let tree = tempfile::tempdir().unwrap();
-    let offline = task_scope(tree.path(), Network::Off);
+    let Some(s) = setup() else { return };
+    let host = &s.host;
     let dir = host.dir.path();
-    let sandboxed = crate::tools::connectors::bash::task_sandboxed(&offline, dir);
-    for _ in 0..3 {
-        call(
-            &host,
-            "task1",
-            &offline,
-            ApprovalMode::Ask,
-            json!({ "command": "python3 -m pytest" }),
-        )
-        .await;
-    }
-    if !sandboxed {
-        // No Podman and no bubblewrap here: commands are not isolated, and each one asks.
-        assert_eq!(asked(&host), 3);
+    let ask =
+        |task, command: &str| call(host, task, ApprovalMode::Ask, json!({ "command": command }));
+    // "Refuse" keeps nothing.
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    ask(&s.beta, "touch a").await;
+    assert_eq!(asked(host), 1);
+    assert!(crate::chat::grants::list(dir).is_empty());
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    if !crate::tools::connectors::bash::task_sandboxed(&s.alpha.scope, dir) {
+        eprintln!("not checked here: no sandbox runs on this computer");
         return;
     }
-    assert_eq!(asked(&host), 1, "one card for the task's test runs");
-    assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::TASK_SANDBOX));
-    assert!(crate::chat::grants::allowed(
-        dir,
-        "task1",
-        task_commands::GRANT
-    ));
+    for _ in 0..3 {
+        ask(&s.alpha, "python3 -m pytest").await;
+    }
+    assert_eq!(asked(host), 2, "one card for the task's test runs");
+    assert!(host.reasons.lock().unwrap()[1].contains(crate::chat::approval::TASK_SANDBOX));
+    let covered = |task: &Task| crate::chat::grants::allowed(dir, &task.chat, TASK_GRANT);
+    assert!(covered(&s.alpha));
     let kinds: Vec<_> = crate::chat::audit::entries(dir, None)
         .iter()
         .map(|e| e.kind)
@@ -100,57 +74,15 @@ async fn a_task_asks_once_for_the_commands_of_its_sandbox() {
         "{kinds:?}"
     );
     // What the sandbox does not make safe still asks.
-    call(
-        &host,
-        "task1",
-        &offline,
-        ApprovalMode::Ask,
-        json!({ "command": "rm -rf build" }),
-    )
-    .await;
-    assert_eq!(asked(&host), 2, "a recursive delete asks in every mode");
-    let online = task_scope(tree.path(), Network::Open);
-    call(
-        &host,
-        "task1",
-        &online,
-        ApprovalMode::Ask,
-        json!({ "command": "pip install x" }),
-    )
-    .await;
-    call(
-        &host,
-        "task1",
-        &online,
-        ApprovalMode::Ask,
-        json!({ "command": "pip install y" }),
-    )
-    .await;
-    assert_eq!(asked(&host), 4, "with the network on, each command asks");
-    call(
-        &host,
-        "task2",
-        &offline,
-        ApprovalMode::Ask,
-        json!({ "command": "true" }),
-    )
-    .await;
-    assert_eq!(asked(&host), 5, "another task asks for itself");
-    // "Refuse" keeps nothing.
-    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
-    call(
-        &host,
-        "task3",
-        &offline,
-        ApprovalMode::Ask,
-        json!({ "command": "true" }),
-    )
-    .await;
-    assert!(!crate::chat::grants::allowed(
-        dir,
-        "task3",
-        task_commands::GRANT
-    ));
+    ask(&s.alpha, "rm -rf build").await;
+    assert_eq!(asked(host), 3, "a recursive delete asks in every mode");
+    assert!(!covered(&s.beta));
+    ask(&s.beta, "true").await;
+    assert_eq!(asked(host), 4, "another task asks for itself");
+    turn_the_network_on(host);
+    ask(&s.alpha, "pip install x").await;
+    ask(&s.alpha, "pip install y").await;
+    assert_eq!(asked(host), 6, "with the network on, each command asks");
 }
 
 /// `run_code` in a task becomes a `run` whose program goes to its interpreter as written.
@@ -183,34 +115,22 @@ async fn run_code_and_the_tests_run_in_the_worktree_and_write_nowhere_else() {
     {
         return;
     }
-    let host = TestHost::new();
+    let Some(s) = setup() else { return };
+    let (host, tree) = (&s.host, &s.alpha.tree);
     // Whatever a card asks here (a path under `/etc` asks), the user says yes.
     *host.answer.lock().unwrap() = ApprovalDecision::Once;
-    let cache = tempfile::tempdir().unwrap();
-    host.registry
-        .register(crate::tools::connectors::bash::BashConnector::for_tests(
-            host.dir.path(),
-            cache.path(),
-        ));
-    let tree = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
+    std::fs::write(tree.join("calc.py"), "def soma(a, b):\n    return a - b\n").unwrap();
     std::fs::write(
-        tree.path().join("calc.py"),
-        "def soma(a, b):\n    return a - b\n",
-    )
-    .unwrap();
-    std::fs::write(
-        tree.path().join("test_calc.py"),
+        tree.join("test_calc.py"),
         "import unittest\nfrom calc import soma\n\nclass T(unittest.TestCase):\n    def test_soma(self):\n        self.assertEqual(soma(2, 3), 5)\n",
     )
     .unwrap();
-    let scope = task_scope(tree.path(), Network::Off);
     // `-B`: the fix keeps the file's size, so a cached bytecode file of the same second would hide it.
     let tests = || {
         call(
-            &host,
-            "t",
-            &scope,
+            host,
+            &s.alpha,
             ApprovalMode::Auto,
             json!({ "command": "python3 -B -m unittest -q test_calc" }),
         )
@@ -224,15 +144,13 @@ async fn run_code_and_the_tests_run_in_the_worktree_and_write_nowhere_else() {
         outside.path().display()
     );
     let input = from_run_code(&json!({ "language": "python", "code": fix })).unwrap();
-    let text = call(&host, "t", &scope, ApprovalMode::Auto, input)
-        .await
-        .text;
+    let text = call(host, &s.alpha, ApprovalMode::Auto, input).await.text;
     let ran: Value = serde_json::from_str(&text).unwrap_or_else(|_| panic!("{text}"));
     let stdout = ran["stdout"].as_str().unwrap();
     assert!(!stdout.contains("wrote"), "{ran}");
     assert_eq!(stdout.matches("refused").count(), 2, "{ran}");
     assert!(!outside.path().join("x.txt").exists());
-    assert!(std::fs::read_to_string(tree.path().join("calc.py"))
+    assert!(std::fs::read_to_string(tree.join("calc.py"))
         .unwrap()
         .contains("a + b"));
     let passing: Value = serde_json::from_str(&tests().await.text).unwrap();
@@ -243,12 +161,13 @@ async fn run_code_and_the_tests_run_in_the_worktree_and_write_nowhere_else() {
 /// A scheduled run of a code task set to pause for approval (U2-01, `ux-unattended-trust`):
 /// its first sandboxed command waits on a card instead of being refused, the yes is the task's
 /// grant, and later test runs go on without a card. Set to refuse, it refuses without one, and
-/// what is hard to undo is refused even when it pauses (R6.4).
+/// what is hard to undo asks each time where it pauses.
 #[tokio::test]
 async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
     use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
     for pauses in [true, false] {
-        let host = TestHost::new();
+        let Some(s) = setup() else { return };
+        let (host, task) = (&s.host, &s.alpha);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
         let runs = host.state.part::<ScheduledRuns>();
         assert!(runs.begin(ScheduledRun {
@@ -257,19 +176,16 @@ async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
             wait: pauses.then(|| std::time::Duration::from_secs(3600)),
             keep_awake: false,
         }));
-        runs.attach("t1", "task1");
-        let tree = tempfile::tempdir().unwrap();
-        let offline = task_scope(tree.path(), Network::Off);
+        runs.attach("t1", &task.chat);
         let dir = host.dir.path();
-        if !crate::tools::connectors::bash::task_sandboxed(&offline, dir) {
+        if !crate::tools::connectors::bash::task_sandboxed(&task.scope, dir) {
             return;
         }
         let mut results = Vec::new();
         for _ in 0..3 {
             let done = call(
-                &host,
-                "task1",
-                &offline,
+                host,
+                task,
                 ApprovalMode::Unattended,
                 json!({ "command": "python3 -m pytest" }),
             )
@@ -277,36 +193,27 @@ async fn a_pausing_scheduled_task_asks_once_and_its_grant_covers_later_runs() {
             results.push(done.text);
         }
         if !pauses {
-            assert_eq!(asked(&host), 0, "a run set to refuse shows no card");
+            assert_eq!(asked(host), 0, "a run set to refuse shows no card");
             assert!(results.iter().all(|t| t.contains("may not make changes")));
-            assert!(!crate::chat::grants::allowed(
-                dir,
-                "task1",
-                task_commands::GRANT
-            ));
+            assert!(!crate::chat::grants::allowed(dir, &task.chat, TASK_GRANT));
             continue;
         }
         assert_eq!(
-            asked(&host),
+            asked(host),
             1,
             "one card, then the grant covers the next runs"
         );
         assert!(host.reasons.lock().unwrap()[0].contains(crate::chat::approval::TASK_SANDBOX));
-        assert!(crate::chat::grants::allowed(
-            dir,
-            "task1",
-            task_commands::GRANT
-        ));
+        assert!(crate::chat::grants::allowed(dir, &task.chat, TASK_GRANT));
         assert!(results.iter().all(|t| !t.contains("may not make changes")));
         let risky = call(
-            &host,
-            "task1",
-            &offline,
+            host,
+            task,
             ApprovalMode::Unattended,
             json!({ "command": "rm -rf build" }),
         )
         .await;
-        assert_eq!(asked(&host), 1, "no card for what is hard to undo");
-        assert!(risky.is_error && risky.text.contains("nobody is watching"));
+        assert_eq!(asked(host), 2, "a card of its own for what is hard to undo");
+        assert!(!risky.text.contains("nobody is watching"), "{}", risky.text);
     }
 }

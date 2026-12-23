@@ -11,6 +11,9 @@
 //! - A coding turn is told, as a fact, when file changes pile up with no test run
 //!   ([`cortex_kernel::verify`]): while it works, in the check, and once more when a run
 //!   nobody watches gives its summary with changes no test has seen.
+//! - A coding turn that leaves the folder as it was is asked about it once: where nobody watches,
+//!   whatever it said; in a chat, only when it says that it changed something. A question there
+//!   has one answer (change `one-answer-per-question`).
 
 use super::steps::TurnSteps;
 use super::*;
@@ -23,6 +26,9 @@ const GIT_LINES: usize = 20;
 const TASK_CHARS: usize = 8_000;
 
 const EMPTY_DIFF: &str = "No changes detected. Complete the requested edits in this checkout and verify them, or explain why no change is needed. Respect all approval decisions.";
+
+/// What the model is told when it says that it changed something and the folder is as it was.
+const NOTHING_CHANGED: &str = "Your last reply says that something was changed, but no file in this folder changed and nothing was committed since the user's message. If the user asked for that change, make it now with the tools. If not, or if you spoke of earlier work, say in one sentence, in the user's language, what is true. Do not repeat the rest of your reply.";
 
 fn justified(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
@@ -281,6 +287,32 @@ fn steps_since_question(conversation: &Conversation) -> bool {
     from_person == Some(false)
 }
 
+/// Whether `tool` makes something that is not a file of the folder: a canvas, an image, or a
+/// change in a connected service. A reply that says so claims nothing the folder should show.
+pub(super) fn makes_elsewhere(tool: &str, offered: &[ChatTool]) -> bool {
+    let connected = |t: &ChatTool| {
+        let own = matches!(
+            t.connector_id.as_deref(),
+            None | Some("filesystem" | "bash")
+        );
+        t.name == tool && !t.read_only && !own
+    };
+    [builtins::CANVAS, crate::chat::media::GENERATE_IMAGE].contains(&tool)
+        || offered.iter().any(connected)
+}
+
+fn called_a_tool(message: &Message) -> bool {
+    use rig_core::completion::message::AssistantContent;
+    matches!(message, Message::Assistant(reply)
+        if reply.content.iter().any(|c| matches!(c, AssistantContent::ToolCall(_))))
+}
+
+/// Whether the repository of `dir` is where the turn found it: at `base`, with nothing new.
+fn unchanged(dir: &std::path::Path, base: &str) -> bool {
+    crate::chat::code::head(dir).as_deref() == Some(base)
+        && crate::chat::code::uncommitted(dir).is_some_and(|files| files.is_empty())
+}
+
 /// Gives a conversation whose first reply failed a name in the sidebar.
 pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
     let Ok(dir) = host.config_dir() else { return };
@@ -404,6 +436,22 @@ impl TurnSteps<'_> {
         self.conversation.times.retain(|(i, _)| *i < len);
     }
 
+    /// Whether `text`, in a chat somebody reads, claims a change that the folder will not show:
+    /// not what a worker or a background command is still doing, nor the answer to a question
+    /// about what earlier replies changed.
+    fn says_what_is_not_there(&self, text: &str) -> bool {
+        let about_earlier_work = || {
+            let messages = &self.conversation.messages;
+            store::last_prompt(&self.conversation).is_some_and(|asked| {
+                context::message_text(&messages[asked]).contains(['?', '؟'])
+                    && messages[..asked].iter().any(called_a_tool)
+            })
+        };
+        (!self.used_tools || self.evidence.direct_work)
+            && cortex_kernel::claims::claims_a_change(text)
+            && !about_earlier_work()
+    }
+
     /// Reads the reply just made, which called no tool, and has the turn go on when it is not
     /// the answer: with a note for the next request, or with the check added to the
     /// conversation. `replied`: the reply was saved as the conversation's last message (an
@@ -431,14 +479,14 @@ impl TurnSteps<'_> {
                     (self.base.take(), self.conversation.workdir.as_deref())
                 {
                     let dir = std::path::Path::new(dir);
-                    if (self.request.unwatched.is_some()
-                        || !self.used_tools
-                        || self.evidence.direct_work)
-                        && !justified(&text)
-                        && crate::chat::code::head(dir).as_ref() == Some(&base)
-                        && crate::chat::code::uncommitted(dir).is_some_and(|files| files.is_empty())
-                    {
-                        self.note = Some(EMPTY_DIFF.into());
+                    let ask = match self.request.unwatched {
+                        Some(_) => (!justified(&text)).then_some(EMPTY_DIFF),
+                        None => self
+                            .says_what_is_not_there(&text)
+                            .then_some(NOTHING_CHANGED),
+                    };
+                    if let Some(ask) = ask.filter(|_| unchanged(dir, &base)) {
+                        self.note = Some(ask.into());
                         self.go_on = true;
                         return;
                     }

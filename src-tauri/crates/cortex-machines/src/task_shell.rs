@@ -39,11 +39,13 @@ impl Keeper {
 }
 mod linked;
 mod programs;
+#[cfg(any(test, feature = "test-utils"))]
+pub use linked::PERSON;
 pub use linked::{
-    host_git_at, leaves_out_filters, limit_programs, nested_repositories, private_excludes,
-    worktree_git, worktree_git_at, Linked,
+    attributes_base, host_git_at, leaves_out_filters, limit_programs, private_excludes, settings,
+    worktree_git, worktree_git_at, worktree_git_knowing, Linked,
 };
-pub use programs::missing_filter;
+pub use programs::{missing_filter, Setting};
 
 /// Shared by publication and review. A task can put CACHEDIR.TAG anywhere.
 pub fn generated_path(path: &str) -> bool {
@@ -171,10 +173,12 @@ impl TaskShell<'_> {
     /// A folder without a `.git` is given an empty one, which Git takes for no repository: so a
     /// repository in it, whose settings name programs, is only ever made on this computer. It
     /// goes when the last command that has it has ended ([`KeptGit`]); `notes` is where the app
-    /// keeps which ones it made. `None` where the folder cannot change at all.
-    pub fn check(&self, notes: &Path) -> Result<Option<KeptGit>, String> {
+    /// keeps which ones it made. `open` is where the system reaches the worktree that was checked
+    /// and is held open: it is made there, whatever has the worktree's name by now. `None` where
+    /// the folder cannot change at all.
+    pub fn check(&self, open: &Path, notes: &Path) -> Result<Option<KeptGit>, String> {
         self.check_paths()?;
-        KeptGit::of(self.worktree, notes)
+        KeptGit::of(self.worktree, open, notes)
     }
 
     fn command(&self) -> Vec<OsString> {
@@ -453,15 +457,11 @@ pub fn bwrap_args(
     .map(OsString::from)
     .collect();
     args.extend(system);
-    let mut own = Vec::new();
-    let mut pair = |flag: &str, a: &Path, b: &Path| {
-        own.extend([flag.into(), a.into(), b.into()]);
-    };
-    pair("--bind", shell.worktree, shell.worktree);
+    let mut own = shell.checked.mount(true, shell.worktree).to_vec();
     if let Some(git) = git {
-        pair("--ro-bind", git, git);
+        own.extend(shell.checked.mount(false, git));
     }
-    pair("--bind", cache, Path::new(CACHE));
+    own.extend(["--bind".into(), cache.into(), CACHE.into()]);
     own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
     args.push("--".into());
