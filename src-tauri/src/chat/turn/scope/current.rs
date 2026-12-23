@@ -2,11 +2,13 @@
 //! folders, the agent and its rules, the network and the "Always allow" grants. The turn's own
 //! scope, worked out once, may only narrow it, so taking something back counts at the next call.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::scope_for;
-use crate::chat::agents::{self, Agent};
+use super::scope_of;
+use crate::chat::agents::Agent;
+use crate::chat::code::{self, TaskSettings};
 use crate::chat::host::Host;
+use crate::chat::turn::state_cache::TurnStateCache;
 use crate::chat::{grants, store};
 use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
 
@@ -16,6 +18,10 @@ pub(in crate::chat::turn) struct Current {
     pub agent: Option<Agent>,
     /// A routine's "Allow changes"; `None` for a chat that no routine started.
     pub allow_changes: Option<bool>,
+    /// How the person set up code to run.
+    pub code: TaskSettings,
+    /// The folders open to every chat, and whether commands may start in them.
+    pub open: (Vec<PathBuf>, bool),
     grants: Vec<String>,
 }
 
@@ -27,36 +33,32 @@ impl Current {
 }
 
 /// What `chat` may use now, within `turn`'s scope. A worker has its parent's folders, routine and
-/// grants, and its own agent. A chat that cannot be read has no folders.
+/// grants, and its own agent. A chat that cannot be read has no folders. Every call reads this, so
+/// no program is started for it and a file that did not change is not parsed again.
 pub(in crate::chat::turn) fn current(
     host: &dyn Host,
     dir: &Path,
     chat: &str,
     turn: &SessionScope,
 ) -> Current {
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
     let owner = store::owner_chat(chat);
-    let parent = store::load_conversation(dir, owner).ok();
-    let own = if owner == chat {
-        None
-    } else {
-        store::load_conversation(dir, chat).ok()
+    let parent = state.workplace(owner);
+    let agent_of = |chat: &store::Workplace| {
+        let id = chat.agent_id.as_deref()?;
+        state.agents().iter().find(|a| a.id == id).cloned()
     };
-    let agent_of =
-        |c: &store::Conversation| c.agent_id.as_deref().and_then(|id| agents::find(dir, id));
-    let parents_agent = parent.as_ref().and_then(agent_of);
-    let task = parent
-        .as_ref()
-        .and_then(|c| c.task_id.clone())
-        .and_then(|id| {
-            crate::chat::tasks::load(dir)
-                .into_iter()
-                .find(|t| t.id == id)
-        });
-    let scope = match &parent {
-        Some(conversation) => narrowed(
+    let parents_agent = parent.as_ref().as_ref().and_then(agent_of);
+    let task = parent.as_ref().as_ref().and_then(|c| {
+        let id = c.task_id.as_deref()?;
+        state.tasks().iter().find(|t| t.id == id).cloned()
+    });
+    let scope = match parent.as_ref() {
+        Some(chat) => narrowed(
             turn,
-            &scope_for(
-                conversation,
+            &scope_of(
+                chat,
                 parents_agent.as_ref(),
                 task.as_ref(),
                 &host.code_folders(),
@@ -75,9 +77,11 @@ pub(in crate::chat::turn) fn current(
         agent: if owner == chat {
             parents_agent
         } else {
-            own.as_ref().and_then(agent_of)
+            state.workplace(chat).as_ref().as_ref().and_then(agent_of)
         },
         allow_changes: task.map(|t| t.allow_changes),
+        code: code::load_settings(dir),
+        open: crate::settings::open_folders(dir),
         grants: grants::list(dir)
             .into_iter()
             .filter(|g| g.conversation == owner)

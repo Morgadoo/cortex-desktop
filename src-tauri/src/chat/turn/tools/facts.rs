@@ -135,7 +135,7 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
     if code_auto::names_protected(call.dir, call.chat, &tool, call.input) {
         return Effect::Protected(PROTECTED);
     }
-    let roots = folders(call.dir, now, connector != Some("filesystem"));
+    let roots = folders(now, connector != Some("filesystem"));
     let scratch = code_auto::scratch(call.dir, call.chat);
     // Only a command sees the sandbox's private temporary folders.
     let isolated = place == Place::Isolated && connector != Some("filesystem");
@@ -154,12 +154,12 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
 
 /// The folders a command, or a file call, may reach: the chat's own first, then the ones open to
 /// every chat, where the account allows it.
-fn folders(dir: &Path, now: &Current, command: bool) -> Vec<PathBuf> {
+fn folders(now: &Current, command: bool) -> Vec<PathBuf> {
     let own = now.scope.roots.iter().filter(|r| !command || r.shell);
     let mut roots: Vec<PathBuf> = own.map(|r| r.path.clone()).collect();
-    let (open, shell) = crate::settings::open_folders(dir);
-    if now.scope.global_roots && !task_commands::in_task(&now.scope) && (shell || !command) {
-        roots.extend(open);
+    let (open, shell) = &now.open;
+    if now.scope.global_roots && !task_commands::in_task(&now.scope) && (*shell || !command) {
+        roots.extend(open.iter().cloned());
     }
     roots
         .into_iter()
@@ -310,7 +310,6 @@ pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -
 /// what kind of chat it is. `isolated_only` then keeps it there.
 pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let scope = &now.scope;
-    let settings = code::load_settings(call.dir);
     let in_task = task_commands::in_task(scope);
     let sandbox = bash::Backends::detect_for(call.dir).any();
     let task = |online: bool| match (sandbox, online) {
@@ -319,7 +318,7 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
         (true, false) => Place::Isolated,
     };
     let online = scope.network == Network::Open;
-    let shell_online = online || settings.shell_network == code::ShellNetwork::Always;
+    let shell_online = online || now.code.shell_network == code::ShellNetwork::Always;
     match named(call.tool) {
         (Some("bash"), _) if bash::isolates(scope) => task(shell_online),
         // The app edits files itself, in a worktree that is a copy of the person's.
@@ -361,7 +360,7 @@ fn asks_network(input: &Value) -> bool {
 fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Held {
     let connector = named(call.tool).0;
     let in_task = task_commands::in_task(&now.scope);
-    let (_, shell) = crate::settings::open_folders(call.dir);
+    let (_, shell) = now.open;
     // Any folder the person gave the chat is one where it may edit files.
     let files = connector == Some("filesystem");
     let approved = now.scope.roots.iter().any(|r| r.shell || files);
@@ -375,7 +374,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let folder = !each_time
         && !loose
         && (approved || (now.scope.global_roots && (shell || files)))
-        && !folders(call.dir, now, !files).is_empty();
+        && !folders(now, !files).is_empty();
     let routine = presence != Presence::Watching
         && now
             .allow_changes
@@ -387,7 +386,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
             && matches!(connector, Some("bash" | "terminal"))
-            && code::load_settings(call.dir).shell_network == code::ShellNetwork::Always))
+            && now.code.shell_network == code::ShellNetwork::Always))
         && !(left_running && asks_network(call.input));
     Held {
         folder,
@@ -429,7 +428,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
         && matches!(place, Place::Machine { .. })
         && stated(call.tool, call.input).is_some();
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
-    let more = || local && place != Place::Isolated && code::load_settings(call.dir).ask_more_often;
+    let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
         (stated, Raised::Stated),
         (more(), Raised::AskMore),

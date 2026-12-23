@@ -100,6 +100,24 @@ fn approved(code_folders: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether `path` and the repository at `folder` name each other as a worktree and its
+/// repository, in the two files that git lists worktrees from. Every tool call checks its folder
+/// again, and this answers for a task's worktree without starting git. `false` where the files
+/// say anything else: git is asked then.
+fn linked(folder: &Path, path: &Path) -> bool {
+    let link = path.join(".git");
+    let listed = || {
+        let named = std::fs::read_to_string(&link).ok()?;
+        let entry = path.join(named.strip_prefix("gitdir:")?.trim());
+        let entry = entry.canonicalize().ok()?;
+        let all = folder.join(".git").join("worktrees").canonicalize().ok()?;
+        let back = std::fs::read_to_string(entry.join("gitdir")).ok()?;
+        let back = entry.join(back.trim()).canonicalize().ok()?;
+        Some(folder.join(".git").is_dir() && entry.parent()? == all && back == link)
+    };
+    link.is_file() && listed().unwrap_or(false)
+}
+
 /// The worktrees git lists for the repository at `folder`, canonical.
 fn worktrees_of(folder: &Path) -> Vec<PathBuf> {
     super::git(folder, &["worktree", "list", "--porcelain"])
@@ -122,7 +140,7 @@ pub(crate) fn admitted(code_folders: &[PathBuf], dir: &str) -> Option<RootOrigin
     }
     approved
         .iter()
-        .any(|folder| worktrees_of(folder).iter().any(|tree| &path == tree))
+        .any(|folder| linked(folder, &path) || worktrees_of(folder).contains(&path))
         .then_some(RootOrigin::Worktree)
 }
 
@@ -224,6 +242,53 @@ mod tests {
         assert!(picked(&picked_folders, repo.path().to_str().unwrap()).is_ok());
         assert!(picked(&picked_folders, git.to_str().unwrap()).is_err());
         assert!(admitted(&[repo.path().to_path_buf()], git.to_str().unwrap()).is_none());
+    }
+
+    /// The two files that git keeps answer for a worktree; one that only claims to be it is asked
+    /// of git, which does not list it.
+    #[test]
+    fn a_worktree_is_known_by_what_it_and_its_repository_say() {
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path().canonicalize().unwrap();
+        let (repo, tree) = (base.join("repo"), base.join("tree"));
+        std::fs::create_dir(&repo).unwrap();
+        let made = [
+            &["init", "-q"][..],
+            &["commit", "-q", "--allow-empty", "-m", "first"],
+            &["worktree", "add", "-q", "--detach", tree.to_str().unwrap()],
+        ]
+        .into_iter()
+        .all(|args| {
+            let mut git = cortex_machines::task_shell::host_git_at(&repo);
+            for who in ["AUTHOR", "COMMITTER"] {
+                git.env(format!("GIT_{who}_NAME"), "t");
+                git.env(format!("GIT_{who}_EMAIL"), "t@t");
+            }
+            git.args(args).status().is_ok_and(|s| s.success())
+        });
+        if !made {
+            return;
+        }
+        let approved = [repo.clone()];
+        let origin = |dir: &Path| admitted(&approved, dir.to_str().unwrap());
+        assert!(linked(&repo, &tree));
+        assert_eq!(origin(&tree), Some(RootOrigin::Worktree));
+        // A folder with a copy of the worktree's file is not that worktree.
+        let copy = base.join("copy");
+        std::fs::create_dir(&copy).unwrap();
+        std::fs::copy(tree.join(".git"), copy.join(".git")).unwrap();
+        assert!(!linked(&repo, &copy));
+        assert_eq!(origin(&copy), None);
+        // Nor one that names a list of its own.
+        let entry = copy.join("worktrees").join("own");
+        std::fs::create_dir_all(&entry).unwrap();
+        let link = copy.join(".git");
+        std::fs::write(&link, format!("gitdir: {}", entry.display())).unwrap();
+        std::fs::write(entry.join("gitdir"), link.to_str().unwrap()).unwrap();
+        assert!(!linked(&repo, &copy));
+        assert_eq!(origin(&copy), None);
+        // The repository is no longer approved.
+        assert_eq!(admitted(&[], tree.to_str().unwrap()), None);
     }
 
     #[test]
