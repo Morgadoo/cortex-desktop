@@ -13,4 +13,4 @@
 ## 3. Close
 
 - [x] 3.1 Changelog and release notes
-- [ ] 3.2 Run the checks in CONTRIBUTING.md under "Before you push"
+- [x] 3.2 Run the checks in CONTRIBUTING.md under "Before you push"
