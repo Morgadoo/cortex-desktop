@@ -13,6 +13,7 @@ One more was found on the way: under "Current model", an outside service was fol
 - The row under a reply is the same in Chat, in Code and in every mode: Copy, Regenerate (last reply), Good, Bad and "⋯". Everything else is in "⋯", by name.
 - The request says how to address the person in Portuguese ("tu") and German ("du"), as the app's own translations do, unless the person or their instructions use the other form. Spanish and French replies already follow the app, so nothing is said there.
 - The Settings search ignores accents, knows ordinary words in the five languages for every setting and for Connections, and shows similar settings when nothing holds every word typed. The translation check fails when search words lack a translation.
+- Fifteen texts shown when something is empty ("No description", "Nothing changed.", "Your answer is ready.") were in English in every language, because the catalogue took what follows `||` for a type. It now lists them, and they are translated.
 - Under "Current model" the link says "Private is on" or "Private is off".
 
 Out of scope: the order and grouping of Settings and Connections, which this round proposes separately.

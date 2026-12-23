@@ -14,3 +14,14 @@ Where the app's translation has chosen a form of address and models were seen to
 #### Scenario: Another language
 - **WHEN** the interface is in English, Spanish, French or Arabic
 - **THEN** the request has no sentence about how to address the person
+
+### Requirement: Text shown when something is empty is translated
+The string catalogue SHALL list the interface text that the source gives as a fallback for a missing value, and the interface SHALL show it in the person's language, also in a desktop notification and in a message that Cortex writes for the person.
+
+#### Scenario: Nothing chosen yet
+- **WHEN** the interface is in Portuguese and no folder is chosen for syncing
+- **THEN** the setting says "Nenhuma pasta escolhida"
+
+#### Scenario: A reply without text ends in the background
+- **WHEN** the interface is in Portuguese and a finished reply has no text to quote
+- **THEN** the notification says "A tua resposta está pronta."

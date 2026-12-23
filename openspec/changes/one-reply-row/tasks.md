@@ -9,6 +9,8 @@
 - [x] 2.2 Translate the search words of thirteen settings and fail the translation check when one is missing.
 - [x] 2.3 Say whether Private is on under the current model.
 
+- [x] 2.4 List the texts written after a fallback in the catalogue and translate them. Test the rule.
+
 ## 3. Checks
 
 - [x] 3.1 Take pictures before and after in Portuguese.
