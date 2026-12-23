@@ -609,3 +609,28 @@ fn sources_without_a_kept_copy_are_named_and_survive_a_save() {
     assert_eq!(saved.provenance.sources, Some(vec![link]));
     assert_eq!(saved.versions.len(), 2);
 }
+
+#[test]
+fn an_apps_data_goes_with_it_and_an_older_copy_does_not_replace_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let id = create(&store, "App", "x").id;
+    let other = create(&store, "Other", "y").id;
+    let put = |copy: &str, revision: u64, value: &str| {
+        let values = [("a".to_string(), value.to_string())].into();
+        store
+            .change_app_data(&id, |d| d.replace(copy, revision, values))
+            .unwrap()
+            .is_some()
+    };
+    assert_eq!(store.app_data(&id).unwrap(), AppData::default());
+    assert!(put("one", 0, "1"));
+    assert!(put("one", 0, "2"));
+    assert!(!put("two", 0, "old"));
+    assert_eq!(store.app_data(&id).unwrap().values["a"], "2");
+    assert!(store.app_data_bytes(&other) > 0);
+    assert_eq!(store.app_data_bytes(&id), 0);
+    store.delete(&id).unwrap();
+    assert!(store.app_data(&id).is_err());
+    assert_eq!(store.app_data_bytes(&other), 0);
+}

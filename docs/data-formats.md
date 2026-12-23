@@ -79,7 +79,7 @@ version inside the files themselves, which must equal the manifest's.
 | `models` | `chat/providers.json`, `privacy.json`, `acp-agents.json`, `decisor-log.json`; `models/device.json`, `models/decisor-vectors.json` | `models/` | 1 | `decisor-log.json`: `v` (1) |
 | `integrations` | `chat/slack.json`, `discord.json`, `telegram.json`, `api-server.json`, `shares/` | `integrations/` | 1 | — |
 | `activity` | `chat/audit/`, `page-reads/`, `recent-files.json`, `traces.db` | `storage/`, `cortex-traces` | 1 | page reads: `v` per line (1); `traces.db`: SQLite `user_version` (1) |
-| `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1) |
+| `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1); `app-data.json` (what a mini app stored with `localStorage`, beside its manifest, not synced): `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
