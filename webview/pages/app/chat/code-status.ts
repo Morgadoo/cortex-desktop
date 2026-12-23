@@ -78,7 +78,8 @@ function prBadge(ci: CiState): { label: string; title: string; tone: BadgeTone }
 }
 
 const NO_MODEL = 'Not started yet: a model is missing. Choose one, then press Start.';
-const noModel = () => state.modelsLoaded && !state.models.length;
+/** As sending would find it: an outside agent in the list is not a model Cortex answers with. */
+export const noModel = () => state.modelsLoaded && !state.model && !state.defaultModel;
 
 /** Each state's colour. */
 const TONE: Record<WorkState, BadgeTone> = { queued: 'queued', working: 'running', needsYou: 'needs', toReview: 'review', done: 'merged', interrupted: 'needs' };
@@ -215,7 +216,7 @@ export function refreshBadges(taskId: string) {
 export function queueNotice(conversationId: string): HTMLElement | null {
   const task = state.codeTasks.find((t) => t.conversations.includes(conversationId));
   const activity = task ? state.taskStatus.get(task.id) : undefined;
-  if (task && activity?.kind === 'idle' && !task.lastRun && noModel()) {
+  if (task && !task.lastRun && (!activity || activity.kind === 'idle') && noModel()) {
     const choose = () => void import('../settings/index').then((s) => s.openSettings('model', 'providers-and-api-keys'));
     return h('div', { class: 'task-queued', role: 'status' }, h('span', { class: 'grow' }, NO_MODEL), h('button', { class: 'link-btn', on: { click: choose } }, 'Choose a model'));
   }

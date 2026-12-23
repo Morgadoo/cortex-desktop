@@ -23,7 +23,7 @@ import { changed, navigate, openCreatedTask, state } from '../core/state';
 import type { CodeTask, Removal, Repo, CodeTaskStatus } from '../core/generated/ipc';
 import { interfaceLanguage } from '../core/i18n';
 import { homeGroups, homeState, lastActivity } from '../pages/repo-board-model';
-import { activityOf, badge, mergeDetail, setCodeTasks } from './code-status';
+import { activityOf, badge, mergeDetail, noModel, setCodeTasks } from './code-status';
 import { drafts, saveDraft } from './drafts';
 import { notStarted } from '../core/work-state';
 import { repositoryMap } from './repo-graph';
@@ -188,7 +188,7 @@ let askedForModel = false;
 export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title, created = false) {
   const chat = task.conversations[0];
   if (!chat) return;
-  const missing = state.modelsLoaded && !state.models.length;
+  const missing = noModel();
   const wait = created && missing && askedForModel;
   askedForModel ||= missing;
   saveDraft(chat, wait ? text : '');
