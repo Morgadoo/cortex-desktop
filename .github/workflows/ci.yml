@@ -561,7 +561,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
-        run: curl -sSfL -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+        run: curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika
         run: |
           for i in $(seq 1 60); do
