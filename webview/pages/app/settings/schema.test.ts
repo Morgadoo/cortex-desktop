@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cwd } from 'node:process';
 import test from 'node:test';
 import { autocompleteOn, finishNotificationsOn, followUpsOn, temporaryByDefault, chatApproval } from '../core/state';
 import { storedMaterial } from '../theme/appearance';
@@ -6,7 +9,7 @@ import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
 import { suggestActions, programmer, showAdvanced } from '../core/prefs';
-import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, visibleSections } from './schema';
+import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, similarSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
   for (const s of SETTINGS) {
@@ -154,4 +157,33 @@ test('the search also finds a setting by its label or keywords in the interface 
   );
   // English still works with the interface in another language.
   assert.ok(searchSettings('programmer', translated).some((s) => s.id === 'i-m-a-programmer'));
+});
+
+test('ordinary words in Portuguese find a setting, with or without accents, in a sentence too', () => {
+  const pt: Record<string, string> = JSON.parse(readFileSync(join(cwd(), 'src-tauri', 'i18n', 'pt.json'), 'utf8'));
+  const translated = (text: string) => pt[text] ?? null;
+  const found = (query: string) => searchSettings(query, translated).map((s) => s.id);
+  for (const [query, id] of [
+    ['voz', 'text-to-speech'],
+    ['gasto', 'model-prices'],
+    ['dinheiro', 'model-prices'],
+    ['chave', 'providers-and-api-keys'],
+    ['chatgpt', 'providers-and-api-keys'],
+    ['língua', 'language'],
+    ['lingua', 'language'],
+    ['historico', 'your-data'],
+    ['apagar', 'recently-deleted'],
+    ['lixo', 'recently-deleted'],
+    ['notificações', 'notify-when-a-reply-is-ready'],
+    ['som', 'notify-when-a-reply-is-ready'],
+    ['palavra-passe', 'vault'],
+    ['rato', 'computer-use'],
+  ] as const)
+    assert.ok(found(query).includes(id), `${query} finds ${id}: ${found(query)}`);
+  const similar = (query: string) => similarSettings(query, translated).map((s) => s.id);
+  assert.deepEqual(similar('quero mudar o tamanho das letras'), ['readability']);
+  assert.ok(similar('apagar tudo').includes('recently-deleted'));
+  assert.ok(similar('quanto gastei').includes('model-prices'));
+  assert.deepEqual(similar('zzqx'), []);
+  assert.deepEqual(similar('o a de'), []);
 });

@@ -34,7 +34,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Profile),
         Basic,
         "Notify when a reply is ready",
-        "notification background alert",
+        "notification notifications background alert sound",
         Switch { default: true },
     ),
     setting(
@@ -112,7 +112,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Theme",
-        "dark light system mode",
+        "dark light system mode night black white",
         Choice { options: &["light", "dark", "system"], default: Some("system") },
     ),
     setting(
@@ -120,7 +120,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Appearance),
         Basic,
         "Readability",
-        "text size font zoom scale contrast accessibility transparency opaque",
+        "text letters size bigger font zoom scale contrast accessibility transparency opaque",
         Group,
     ),
     setting(
@@ -179,7 +179,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Basic,
         "Providers and API keys",
-        "key openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
+        "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
         Group,
     ),
     setting(
@@ -195,7 +195,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Basic,
         "Speech to text",
-        "dictation microphone whisper transcription stt",
+        "dictation microphone voice speak whisper transcription stt",
         Group,
     ),
     setting(
@@ -203,7 +203,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Basic,
         "Text to speech",
-        "read aloud voice tts elevenlabs",
+        "read aloud voice sound listen tts elevenlabs",
         Group,
     ),
     setting(
@@ -283,7 +283,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Model),
         Advanced,
         "Model prices",
-        "price cost budget gateway dollars per million tokens unknown estimate",
+        "price cost spend spent money budget gateway dollars per million tokens unknown estimate",
         Group,
     ),
     setting(
@@ -348,7 +348,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Your data",
-        "export import backup delete history",
+        "export import backup delete history download chatgpt claude",
         Action,
     ),
     setting(
@@ -443,7 +443,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Recently deleted",
-        "trash bin restore undo deleted chats conversations",
+        "trash bin restore undo delete deleted remove chats conversations",
         Group,
     ),
     setting(
@@ -451,7 +451,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Advanced,
         "Storage and backups",
-        "backup restore damaged files",
+        "backup restore damaged files space disk size",
         Group,
     ),
     // Chat and Code default to Automatic but keep separate preferences.
@@ -672,7 +672,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Agents),
         Advanced,
         "Vault",
-        "secrets tokens api keys passwords agents environment variables keychain",
+        "secrets tokens api keys password passwords agents environment variables keychain",
         Group,
     ),
     setting(
