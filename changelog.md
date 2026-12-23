@@ -27,8 +27,8 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
-- Automatic asks less for work inside the folder you gave the chat, and always asks before it sends, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
-- After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why.
+- Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
+- After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
 - A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
 - The email connection's id is now `email`; an email account set up before must be set up again.

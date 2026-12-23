@@ -31,7 +31,7 @@ In Automatic, reads, edits the app can undo and code that is isolated without a 
 - **THEN** it runs without a card, and where the renderer cannot be isolated it asks like any other code
 
 ### Requirement: External effects need a confirmation
-A call that sends, publishes, pays, or acts on a website SHALL NOT take effect without a confirmation from the person. Where someone is watching, sending, publishing and paying SHALL ask every time. Acting on a website MAY be allowed for one site in one chat.
+A call that sends, publishes, pays, or acts on a website SHALL NOT take effect without a confirmation from the person. Where someone is watching, sending, publishing and paying SHALL ask every time, a web request that sends something included. Acting on a website MAY be allowed for one site in one chat, until the chat reads from somewhere else.
 
 #### Scenario: Declined or unanswered
 - **WHEN** Automatic wants to send, publish or pay and the person declines or does not answer
@@ -40,6 +40,10 @@ A call that sends, publishes, pays, or acts on a website SHALL NOT take effect w
 #### Scenario: Acting on a website
 - **WHEN** the assistant wants to click or type on a site the chat has not allowed
 - **THEN** a card names the site before the page is opened, and allowing it covers that site in that chat only
+
+#### Scenario: A web request that sends
+- **WHEN** the assistant sends a second web request with data to the same site
+- **THEN** it asks again, and the card offers nothing to keep
 
 #### Scenario: Another site during the same call
 - **WHEN** a step leads to a site that is not allowed
@@ -124,6 +128,17 @@ When a chat reads content from outside after the person let it run commands on t
 #### Scenario: A routine
 - **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
+
+### Requirement: An allowed website asks once more after reading elsewhere
+When a chat reads content from outside after the person let it act on a website, or on websites from an agent's machine, its next step there SHALL ask once more, and the card SHALL say why in plain words. What that website or machine itself shows SHALL NOT count. A yes SHALL cover the next steps there until the chat reads from somewhere else again.
+
+#### Scenario: Steps on an allowed website
+- **WHEN** a chat that may act on a website goes on there and reads only that website's pages, also when a page was opened in another way
+- **THEN** no card appears
+
+#### Scenario: Back to an allowed website after reading elsewhere
+- **WHEN** a chat that may act on a website reads a search, a message or another website, one it may act on too included, and then wants to act on the first one
+- **THEN** one card says that the chat has read from somewhere else since it was allowed, and after a yes the next steps there run without another
 
 ### Requirement: A card says what the chat has read in everyday words
 Where the chat has read web pages, mail or a connected service, a card that this gate would also ask for SHALL say so in a whole sentence, once. What its own commands printed, and a connection the person added by hand, SHALL be named only where they are the only reason to ask. No card SHALL show the app's names for its own parts.

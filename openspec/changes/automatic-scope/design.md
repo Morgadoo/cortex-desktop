@@ -29,7 +29,7 @@ Each row names the rules that answer today and the one answer after this change.
 | 1 | Command where nothing isolates it | `code_gate` for `run_code`; the mode for the Shell in a chat; `code_auto` in a Code folder; `start_gate` in the background | asks once per chat where the person allowed commands, every time elsewhere |
 | 2 | Command whose effect is unclear | the model check in a chat; the Decisor in a Code folder | the rules alone: isolated, or allowed for the chat |
 | 3 | Sending a message | the Decisor's word list in a chat; `code_auto` in Code; the "always ask" setting | asks every time when someone is watching |
-| 4 | Acting on a website (`browser_act`) | the approval mode | asks per site and chat |
+| 4 | Acting on a website (`browser_act`) | the approval mode | asks per site and chat, and once more after the chat read from somewhere else |
 | 5 | Tool of a hand-added server | the server's own read-only hint | asks once per tool and chat |
 | 6 | Tool of a vetted server that changes something | the model check in a chat; the mode elsewhere | as 5, unless its name says it sends, publishes, pays or deletes |
 | 7 | `delete_todo` | the approval mode | asks every time |
@@ -73,8 +73,10 @@ The table compares the app before group 5 with the app after it, read from the s
 | send a message | `AAA-RNA` | `AAA-RNA` |
 | change something in a vetted service | `MRM-RNA` | `KKK-NNK` |
 | reading tool of a hand-added server | `RRR-RUU` | `KKK-NNK` |
-| web request that is not GET | `AAAARNA` | `KKKKRNK` |
+| web request that is not GET | `AAAARNA` | `AAAARNA` |
 | act on a website | `RRR-RNN` | `KKK-RNK` |
+| the same, on one the chat was allowed, after reading its pages | | `RRR-RNR` |
+| the same, and the chat has read from somewhere else since | | `KKK-RNK` |
 | delete a to-do | `RRR-RNA` | `AAA-NNA` |
 | the assistant's own notes and plan | `RRR-RRR` | `RRR-RRR` |
 | animation, isolated | `MMM-RNA` | `RRR-RNK` |
@@ -84,7 +86,6 @@ Where the app asks or refuses less than before, and why:
 
 - `run_code`, an animation and a command whose effect is unclear no longer wait for a model's check where they run isolated (D4). The check asked only when the model said so, and answered differently to the same call.
 - Without isolation, an animation in a folder the person approved is covered by the chat's one yes (rule 8), and so are commands left running, which taking the permission back stops.
-- A yes to a web request that sends covers that website in that chat (rule 4).
 - A delete of named paths in an isolated task with a restore point also runs in a routine with "Allow changes" (rule 5).
 - A routine that pauses shows a card wherever a chat would (D6): for a website, a push and deleting a folder, where it refused. What a chat may keep, it may keep.
 - `curl` that sends something to this computer, and to no other, is a command like any other (D2).
@@ -142,8 +143,8 @@ Until group 5 moves the callers, `decide.rs` and the code that gathers its facts
 | `Change` | an edit through the file tool; a built-in whose result the person can undo in the app |
 | `Code` | any other command or program: its text never proves what it does |
 | `Delete` | a delete by name, `rm` and its relatives, `delete_todo` |
-| `Outside(Send, Publish, Pay)` | existing word and command tables |
-| `Act(site)` | `browser_act`; input on a machine that can reach the network; web requests that are not GET |
+| `Outside(Send, Publish, Pay)` | existing word and command tables; web requests that are not GET, as `Send` |
+| `Act(site)` | `browser_act`; input on a machine that can reach the network |
 | `Protected` | administrator and system commands, credentials, the app's own data, a path outside the folders |
 | `Authority` | tools that give the assistant more power (`promote_tool`, `request_capability`, `save_skill`); they keep their own fuller card |
 | `Unknown` | everything else |
@@ -167,7 +168,7 @@ First match wins. "Asks" becomes a refusal when nobody can answer (D6).
 1. `Read` and `Note` run. In Plan everything else is refused.
 2. `Protected`, `Authority`, `Outside`: ask every time; nothing can be kept.
 3. `Unknown`: ask; may be kept for that exact tool in that chat.
-4. `Act(site)`: ask; may be kept for that site in that chat. Several sites in one call are all named. On a machine without network it is `Change` in isolation.
+4. `Act(site)`: ask; may be kept for that site in that chat. Several sites in one call are all named. On a machine without network it is `Change` in isolation. After that yes, once the chat has read from anywhere but that site, the next step there asks once more (D4a).
 5. `Delete`: for named paths inside a task's worktree, when this turn's restore point was saved, it runs in isolation, and without isolation it follows rule 8 while someone is watching. Otherwise asks every time.
 6. `Code` and `Change` in `Isolated`, or on a machine without network: in scope.
 7. `Code` in `IsolatedOnline`: in scope only if the person opened that network (the agent's network switch or the Code setting); otherwise ask.
@@ -184,7 +185,7 @@ In a Code folder that is not a task there is no restore point, so a delete asks 
 
 `raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
 
-The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters and can keep "Always allow" for that gate. In a chat that may work without isolation, that yes also answers this gate for a command that names no program that reaches other computers (`code_auto::names_network`). Otherwise every command with a variable or a substitution would ask again once the chat had read a command's output, which is no longer once per chat. A website's yes does not answer it: a web request that sends still asks with that reason once the chat has read content from outside, as today.
+The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters and can keep "Always allow" for that gate. In a chat that may work without isolation, that yes also answers this gate for a command that names no program that reaches other computers (`code_auto::names_network`). Otherwise every command with a variable or a substitution would ask again once the chat had read a command's output, which is no longer once per chat. A web request that sends asks each time, and its card says there what the chat has read.
 
 The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and gives different answers to the same call. A configured reviewer is still consulted. Its answer is read by the first word and an empty one is asked for once more. The card says whether it asked or gave no clear answer, never its own words. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: an unclear command is `Code` and needs isolation or the grant.
 
@@ -192,7 +193,7 @@ The default model check before each Auto change goes away. The deterministic rul
 
 A yes to work on this computer is given knowing what the chat had read until then. A script's name says nothing about what it does, and once the chat has read a page or a message the script may hold what somebody else wanted. The registry's gate asks only about commands that name a program which reaches other computers, so `sh x.sh`, `make` and `npm test` need a question of their own.
 
-- The registry counts readings per chat (`Exposure::outside`), beside what it keeps for its own gate, and saves them with it, so a restart changes nothing. The count belongs to the chat that owns the work: what a worker reads is in its answer, so it counts for its parent, and what another agent read counts when it replies.
+- The registry numbers the readings of a chat (`exposure::outside`), beside what it keeps for its own gate, and saves them with it, so a restart changes nothing. For each yes it keeps the number of the last reading the person knew of. The count belongs to the chat that owns the work: what a worker reads is in its answer, so it counts for its parent, and what another agent read counts when it replies.
 - What counts: mail, the browser, feeds, the screen of a machine, connectors and tools from a server, a written tool that may reach the network, web search, video, calendar events (others write invitations), and the documents of a library, which can mirror a shared folder. The rest of a long result counts as the call that made it did.
 - What does not: what the chat's own commands and code print, the files of its folder, its notes and memories, and what the person writes or attaches. Otherwise every build would ask again.
 - A yes answers the readings there were when the card appeared. One that comes in while the card waits is left for the next command.
@@ -200,7 +201,17 @@ A yes to work on this computer is given knowing what the chat had read until the
 - Choices made ahead of time are not a yes of the chat's, so they stay as they are: "Never ask in approved folders", and "Allow changes" for a routine outside a Code folder.
 - Edits by the file tool are not commands. The registry's gate already asks about them after such content.
 
-The card says it in plain words and offers "Continue" and "Decline": "Always allow" would keep nothing, since the next page asks again.
+A yes to act on a website is the same kind of yes, so the next step there also asks once more, with one difference: **what that website itself shows does not count, anything else does.**
+
+- Each step returns the page it leads to, so if the site's own pages counted, every step would ask. The person said yes to that site and its pages. What they did not know of is another page, a search, a message or a connector's answer that tells the chat what to do there.
+- Another website counts even if the chat may act on it too: a yes to use a forum is not a yes to do in the webmail what a post in the forum says. Work that goes back and forth between two allowed sites asks each time it comes back.
+- A page belongs to the website where it ended up, as the browser or the request says it (`final_url`), and not to the one that was asked for. `browser_view` cannot say, so its page belongs to the address it was given: where an allowed site sends the browser is that site's doing.
+- The same holds for an agent's machine that can reach the network: its own screen does not count, anything else does. A video's evidence sends an address and nothing else, so its site's yes is not asked for again.
+- Permission given ahead of time stays as it is: a routine whose "Allow changes" covers websites is not asked (D6). R13.8a2 changes that.
+
+A web request that sends is not such a yes. Its card shows all that the request sends, where a card for a step on a page can only show a click, so each request has its own card and none is kept.
+
+The card says it in plain words and offers "Continue" and "Decline": "Always allow" would keep nothing, since the next reading asks again.
 
 The words about the untrusted-content gate (D4) are chosen by where the content came from: web pages, mail, a connected service, or several of them. The output of the chat's own commands, and the descriptions of a connection the person added by hand, are not why a card with another reason asks, so they are named only on the card that nothing else asks for.
 

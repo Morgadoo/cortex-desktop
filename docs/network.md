@@ -116,8 +116,11 @@ Cortex checks what it can see before it acts. It does not see what happens after
   the address, the clicks and the text it types, not what the page does with them: a click can
   submit a form, buy something or lead to another page. The page's host is checked before each step
   and the rest stops on a site you did not allow, but the last step may already have reached it.
+  When the chat reads something from anywhere else after you allowed the site (another page, a
+  search, mail), its next step there asks once more. A web request that sends data asks each time.
 - **An agent's machine that can reach the network** is allowed as a whole for a chat, on any site it
-  may open. An action that says it sends or pays, or does not say what it does, still asks.
+  may open. An action that says it sends or pays, or does not say what it does, still asks, and so
+  does the next one after the chat reads something that is not on the machine's screen.
 - **A command you let run without isolation** can do whatever you can on this computer: read other
   files, reach any address, start other programs. Cortex reads the text of the command and still
   asks about `git push`, a delete, `sudo`, credentials and a path outside the folder. It cannot see
