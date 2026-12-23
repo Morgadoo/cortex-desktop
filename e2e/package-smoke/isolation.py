@@ -41,7 +41,7 @@ def busy():
     return js("return !!document.querySelector('.turn.live, .send-btn.stop')")
 
 
-def ask(tag, send):
+def ask(tag, send, answer="Continue"):
     """Sends, notes the card if one asks, allows it, and waits for the turn to end."""
     before = len(model_calls())
     send()
@@ -50,7 +50,7 @@ def ask(tag, send):
     asked = " / ".join(line for line in card().splitlines() if line.strip())
     if asked:
         screenshot(d, out / f"card-{tag}.png")
-        js("document.querySelector('.approval-card .btn-primary').click()")
+        js("[...document.querySelectorAll('.approval-card button')].find((b) => b.textContent.trim() === arguments[0]).click()", answer)
     until(lambda: not card() and not busy(), "the turn to end", 60)
     time.sleep(1)
     screenshot(d, out / f"after-{tag}.png")
@@ -81,6 +81,15 @@ def _():
     said = ask("code", lambda: box.send_keys("Add up the sales [mock:code]", Keys.RETURN))
     ran = js("return document.querySelector('.turn-assistant .run-card')?.innerText || 'no run card'")
     return f"{said} || run card: {' / '.join(ran.split(chr(10)))[:500]}"
+
+
+@j.step("code again after Always allow")
+def _():
+    box = new_chat()
+    first = ask("always", lambda: box.send_keys("Add up the sales [mock:code]", Keys.RETURN), "Always allow")
+    box = new_chat()
+    second = ask("after-always", lambda: box.send_keys("Add up the sales again [mock:code]", Keys.RETURN))
+    return f"first: {first[:30]} || then: {second[:220]}"
 
 
 # The same look from inside a script, so that the command line says nothing of what it does.

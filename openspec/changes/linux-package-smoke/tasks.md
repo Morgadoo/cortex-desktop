@@ -8,8 +8,8 @@
 ## 2. Proof on the current code
 
 - [x] 2.1 AppImage built locally and run through the procedure
-- [ ] 2.2 Flatpak bundle from CI, run in an installation of its own
-- [ ] 2.3 `docs/releasing.md`, `track.md` and the plan row
+- [x] 2.2 Flatpak bundle from CI, run in an installation of its own
+- [x] 2.3 `docs/releasing.md`, `track.md` and the plan row
 
 ## 3. Pending
 

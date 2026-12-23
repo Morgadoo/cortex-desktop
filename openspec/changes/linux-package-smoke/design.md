@@ -41,6 +41,8 @@ With Private on and no local model, the card says "Use the local model, or turn 
 
 The build server does not receive the gitignored `src-tauri/llama.cpp/`, so a package that carries it is built with `CORTEX_LOCAL=1`.
 
+In the Flatpak (`evidence/flatpak-result.md`) no sandbox can be made: a command asks every time, and a yes gives it the home folder, the network and the keyring. Code does not work, as the runtime has no `git`.
+
 ## Risks
 
-- WebDriver into a Flatpak is untried: the automation connection has to cross the sandbox. If it cannot, the Flatpak gets the steps that need no driver, and the rest is written down as not run.
+- WebDriver drives the app inside its Flatpak: the automation connection is over the network, which the Flatpak shares. The run's session bus needs a Flatpak portal, which the launcher starts.
