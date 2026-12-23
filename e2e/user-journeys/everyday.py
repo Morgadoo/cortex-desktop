@@ -637,6 +637,7 @@ def notice(words):
 
 @j.step("a service that does not answer is said in the wait, also after leaving the chat or reopening the window")
 def _():
+    # The test model is a server on this computer, and the line says so.
     theme("light")
     new_chat()
     # Off the chart of an earlier step, whose tooltip would stay over the pictures.
@@ -645,7 +646,7 @@ def _():
     until(lambda: js("return !!document.querySelector(arguments[0])", WAIT), "the waiting line", 10)
     # Opened by the person: the notice changes its words, not the line itself.
     js("const e = document.querySelector(arguments[0]); window.waitLine = e; e.focus(); e.click()", WAIT)
-    notice("The model’s service isn’t answering. Trying again in ")
+    notice("The model on this computer isn’t answering. Trying again in ")
     notice("(3 of 3)…")
     screenshot(d, j.out / "retry-notice-light.png")
     assert js("const e = document.querySelector(arguments[0]); return e === window.waitLine && e.parentElement.open && document.activeElement === e", WAIT), "the line was rebuilt, closed or lost focus"
@@ -655,7 +656,7 @@ def _():
     new_chat()
     until(lambda: not js("return !!document.querySelector('.turn.live')"), "the new chat")
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
-    notice("The model’s service isn’t answering. Trying again (3 of 3)…")
+    notice("The model on this computer isn’t answering. Trying again (3 of 3)…")
     # A window that opens now hears of it from the backend.
     js("window.beforeReload = true; location.reload()")
     until(lambda: js("return !window.beforeReload && !!document.querySelector('.sidebar .conv-link')"), "the window again", 20)

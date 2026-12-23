@@ -6,6 +6,7 @@ use super::limits::TurnBudget;
 use super::outage::{self, Ended, Outage};
 use super::*;
 use crate::chat::events::RetryReason;
+use cortex_kernel::provider_error::Here;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -277,7 +278,10 @@ impl<'a> RetryNotice<'a> {
         let here = dir.and_then(|dir| runs_here(&dir, &self.model));
         self.host.emit(ChatEvent::Retrying {
             conversation_id: self.id.into(),
-            reason: here.map_or_else(|| retry_reason(error), |_| RetryReason::OnThisComputer),
+            reason: match here {
+                Some(here) => reason_here(error, here),
+                None => retry_reason(error),
+            },
             attempt: attempt + 1,
             attempts,
             until: Utc::now().timestamp_millis() + wait.as_millis() as i64,
@@ -333,6 +337,21 @@ impl<'a> RetryNotice<'a> {
                 conversation_id: self.id.into(),
             });
         }
+    }
+}
+
+/// [`retry_reason`] for a model on this computer, where there is no service. A server the person
+/// connected may be a gateway to one: what it says of being busy, or of getting no answer from
+/// behind it, stays as it is.
+pub(super) fn reason_here(error: &rig_core::ProviderError, here: Here) -> RetryReason {
+    let of_a_service = match retry_reason(error) {
+        RetryReason::Busy => true,
+        RetryReason::Unreachable => error.report().http_status.is_some(),
+        _ => false,
+    };
+    match here {
+        Here::OwnServer if of_a_service => retry_reason(error),
+        _ => RetryReason::OnThisComputer,
     }
 }
 

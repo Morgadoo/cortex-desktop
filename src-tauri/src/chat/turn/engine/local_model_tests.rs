@@ -133,6 +133,31 @@ mod words {
         use RetryReason::*;
         assert_eq!(retries(HERE).await, [OnThisComputer, OnThisComputer]);
         assert_eq!(retries(CLOUD).await, [Unreachable, Failing]);
+        assert_eq!(
+            retries("ollama/house").await,
+            [OnThisComputer, OnThisComputer]
+        );
+    }
+
+    /// A server the person connected may be a gateway: when it is busy the wait is the answer.
+    #[test]
+    fn a_busy_server_of_the_persons_own_is_said_to_be_busy() {
+        use super::super::retry::reason_here;
+        let answered = |status: u16| {
+            let status = reqwest::StatusCode::from_u16(status).unwrap();
+            rig_core::ProviderError::from_http_response(status, "{}")
+        };
+        for (status, own) in [
+            (429, RetryReason::Busy),
+            (503, RetryReason::Busy),
+            (504, RetryReason::Unreachable),
+            (500, RetryReason::OnThisComputer),
+        ] {
+            let error = answered(status);
+            assert_eq!(reason_here(&error, Here::OwnServer), own, "{status}");
+            let built_in = reason_here(&error, Here::BuiltIn);
+            assert_eq!(built_in, RetryReason::OnThisComputer, "{status}");
+        }
     }
 
     #[tokio::test(start_paused = true)]
