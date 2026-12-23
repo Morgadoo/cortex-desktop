@@ -1,4 +1,4 @@
-use std::os::unix::fs::{symlink, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{symlink, MetadataExt as _};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -122,9 +122,9 @@ fn a_program_is_a_new_file_of_its_workspace_with_encryption_on() {
 fn podman(places: &Places) -> workbench::testing::Stand {
     let program = places.data.join("podman");
     let log = places.data.join("podman.txt");
-    std::fs::write(
+    cortex_machines::testing::program(
         &program,
-        format!(
+        &format!(
             r#"#!/bin/sh
 while [ "$1" != timeout ]; do
   case "$1" in
@@ -138,9 +138,7 @@ exec "$@"
 "#,
             log.display()
         ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     workbench::testing::podman_is(program)
 }
 

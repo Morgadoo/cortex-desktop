@@ -1,5 +1,4 @@
 use std::io::BufRead;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Instant;
 
@@ -359,8 +358,7 @@ fn container(dir: &Path) -> (Keeper, Child) {
     let text = "#!/bin/sh\ncd \"${0%/*}\" || exit\necho \"$*\" >> said\ncase $1 in\n\
         run) sleep 0.3; : > made; while [ -e made ]; do sleep 0.02; done; echo out; exit 7;;\n\
         rm) rm -f made;;\nesac\n";
-    std::fs::write(&podman, text).unwrap();
-    std::fs::set_permissions(&podman, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::testing::program(&podman, text);
     let args = ["run", "a b", "$HOME"].map(OsString::from).to_vec();
     let folder = dir.join("folder");
     let git = KeptGit::of(&folder, &folder, &dir.join("notes")).unwrap();
