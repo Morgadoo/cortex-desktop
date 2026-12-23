@@ -313,9 +313,6 @@ fn text_lines(path: &Path) -> u32 {
 pub struct TaskSettings {
     #[serde(default)]
     pub ask_more_often: bool,
-    /// Whether Automatic asks before it works where nothing isolates it.
-    #[serde(default)]
-    pub without_isolation: WithoutIsolation,
     pub max_running: u32,
     #[serde(default)]
     pub shell_network: ShellNetwork,
@@ -334,6 +331,8 @@ pub struct TaskSettings {
     /// How far one turn of a task may go (change `dogfood-fixes-1`).
     #[serde(default)]
     pub turn_limits: TurnLimits,
+    #[serde(default)]
+    pub without_isolation: WithoutIsolation,
 }
 
 /// How interactive turns handle their limits. Unattended runs always stop.

@@ -285,14 +285,8 @@ pub(crate) fn chat_task_set_settings(
     app: AppHandle,
     settings: crate::chat::code::TaskSettings,
 ) -> Result<crate::chat::code::TaskSettings, String> {
-    let dir = config_dir(&app)?;
-    let saved = crate::chat::code::save_settings(&dir, settings)?;
-    if saved.without_isolation == crate::chat::code::WithoutIsolation::Chat {
-        app.state::<ChatState>()
-            .part::<crate::chat::terminal::Terminals>()
-            .stop_without_grant(&dir);
-    }
-    crate::chat::task_slots::pump(&app);
+    let saved = crate::chat::code::save_settings(&config_dir(&app)?, settings)?;
+    crate::chat::task_slots::settings_saved(&app, &saved);
     Ok(saved)
 }
 

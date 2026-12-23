@@ -2393,11 +2393,7 @@ problem: RunProblem | null, runId?: string, };
  * The code tasks' settings, in `chat/code-tasks.json`: the limit on task turns running at once,
  * and where a task's shell commands run (R6.9; the connector reads them on each command).
  */
-export type TaskSettings = { askMoreOften: boolean, 
-/**
- * Whether Automatic asks before it works where nothing isolates it.
- */
-withoutIsolation: WithoutIsolation, maxRunning: number, shellNetwork: ShellNetwork, 
+export type TaskSettings = { askMoreOften: boolean, maxRunning: number, shellNetwork: ShellNetwork, 
 /**
  * The image a task's commands run in; empty for the automatic choice: the agent
  * workbench's image when it is built, else a plain Fedora pinned by digest
@@ -2416,7 +2412,7 @@ background: TaskBackground,
 /**
  * How far one turn of a task may go (change `dogfood-fixes-1`).
  */
-turnLimits: TurnLimits, };
+turnLimits: TurnLimits, withoutIsolation: WithoutIsolation, };
 
 /**
  * Where a task came from: a chat and, when known, the message.
