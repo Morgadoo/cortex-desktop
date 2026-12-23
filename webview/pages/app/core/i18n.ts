@@ -62,8 +62,11 @@ const USER_TEXT = [
 /**
  * The app's own text inside one of those: a row's "More" button, a tool step's "Details". These
  * are translated like the rest of the interface (only they, not what is around them).
+ *
+ * Controls need no mark: a model's Markdown may not hold a button (`ui/markdown.ts` forbids the
+ * tag), so every button in it is the app's, and so is every step badge.
  */
-const APP_TEXT = '.app-text, .row-more';
+const APP_TEXT = '.app-text, .row-more, .step-badge, .markdown button';
 
 const ATTRS = ['placeholder', 'title', 'aria-label'] as const;
 
@@ -231,7 +234,8 @@ export function translateText(node: Text) {
 }
 
 function translateAttrs(el: Element) {
-  if (userText(el) && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+  // A citation's text may name what the person has; its tooltip is the app's.
+  if (userText(el) && !el.matches('.cite') && !(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
   for (const name of ATTRS) {
     const v = el.getAttribute(name);
     if (!v) continue;

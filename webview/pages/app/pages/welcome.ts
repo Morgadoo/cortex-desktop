@@ -8,7 +8,8 @@
  * here Escape goes one step back, and a stray click must not end the welcome.
  */
 import { api, type Model } from '../core/api';
-import { ServerCheck, replacesServer, serverAddress } from '../core/compatible-server';
+import { ServerCheck, offeredName, onThisComputer, replacesServer, serverAddress } from '../core/compatible-server';
+import type { CompatibleModels } from '../core/generated/ipc';
 import { blockedSentence } from '../core/privado';
 import type { ProviderView } from '../core/generated/ipc';
 import { call, invoke, reported } from '../core/call';
@@ -17,7 +18,7 @@ import { reloadModels } from '../core/models';
 import { programmer } from '../core/prefs';
 import { MODEL_REFRESH_FAILED } from '../core/provider-save';
 import { changed, navigate, state } from '../core/state';
-import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
+import { CONNECT_MESSAGE, INITIAL_WHERE, PLACES, STEPS, cloudNotice, localNotice, connectService, finishWelcome, nextStep, previousStep, serviceSave, welcomeResume, workPlace, type Place, type Step, type Where } from '../core/welcome';
 import { composer } from '../chat/composer/current';
 import { localModelsCard } from '../settings/models';
 import { hasChatModel } from '../core/welcome';
@@ -207,7 +208,9 @@ export function openWelcome(from: Step = 'place') {
       else keyLink.removeAttribute('href');
       keyLink.hidden = !chosen?.keyUrl || !!host;
       const recipient = chosen && host ? `${chosen.label} · ${host}` : host || chosen?.label || null;
-      clear(notice, icon('globe', 15), h('span', {}, custom && !host ? 'Enter an HTTPS address, or use HTTP on this computer.' : cloudNotice(recipient)));
+      const here = custom && !!host && onThisComputer(address.value);
+      const where = custom && !host ? 'Enter an HTTPS address, or use HTTP on this computer.' : here ? localNotice(host!) : cloudNotice(recipient);
+      clear(notice, icon(here ? 'monitor' : 'globe', 15), h('span', {}, where));
       clear(check, custom ? 'Fetch models' : 'Check and continue');
     };
     const reset = (destination: boolean) => {
@@ -249,18 +252,25 @@ export function openWelcome(from: Step = 'place') {
           check.disabled = true;
           clear(status, activity('loading'), ' Checking the key…');
           try {
-            const ids = await server.list(address.value, key.value, (baseUrl, apiKey) => invoke<string[]>('chat_check_compatible_server', { baseUrl, apiKey }));
+            let suggested: string | null = null;
+            const ids = await server.list(address.value, key.value, async (baseUrl, apiKey) => {
+              const offered = await invoke<CompatibleModels>('chat_check_compatible_server', { baseUrl, apiKey });
+              suggested = offered.suggested;
+              return offered.models;
+            });
             if (!current() || !ids) return;
             clear(
               model,
               h('option', { value: '', disabled: true, selected: true }, 'Choose a model'),
-              ids.map((id) => h('option', { value: id, class: 'no-translate' }, id))
+              ids.map((id) => h('option', { value: id, class: 'no-translate' }, offeredName(id)))
             );
+            if (suggested) model.value = suggested;
             modelField.hidden = false;
             confirm.hidden = !replacesServer(openai, address.value);
             clear(status);
             clear(check, 'Save and continue');
-            model.focus();
+            model.focus({ preventScroll: true });
+            modelField.scrollIntoView({ block: 'center' });
           } catch (e) {
             if (!current()) return;
             const code = e instanceof Error ? e.message : String(e);

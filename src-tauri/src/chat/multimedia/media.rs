@@ -18,6 +18,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::chat::providers::{self, ProviderSettings, ProvidersFile};
+use crate::chat::sandbox::Workspace;
 use crate::chat::successors;
 use cortex_kernel::tool::{ChatTool, Outcome};
 
@@ -566,17 +567,15 @@ pub(crate) fn reference_image(
             })?
     } else {
         // Only files inside this conversation's workspace.
-        let root = crate::chat::sandbox::workspace(config_dir, conversation_id)?;
-        let canonical = root
-            .join(reference)
-            .canonicalize()
-            .map_err(|_| ChatError::Invalid(format!("There is no image at {reference}.")))?;
-        if !canonical.starts_with(root.canonicalize().map_err(ChatError::internal)?) {
-            return Err(ChatError::Invalid(
-                "The reference must be an image in this conversation's workspace.".into(),
-            ));
-        }
-        let bytes = crate::chat::at_rest::read(&canonical).map_err(ChatError::internal)?;
+        let bytes = Workspace::open(config_dir, conversation_id)?
+            .read(reference)
+            .map_err(|e| {
+                ChatError::Invalid(if e.kind() == std::io::ErrorKind::PermissionDenied {
+                    "The reference must be an image in this conversation's workspace.".into()
+                } else {
+                    format!("There is no image at {reference}.")
+                })
+            })?;
         let media = ImageMediaType::sniff(&bytes);
         (
             base64::engine::general_purpose::STANDARD.encode(bytes),
@@ -1163,6 +1162,45 @@ mod tests {
 
     const LOCAL_IMAGE: &str = r#"{"images":["iVBORw0KGgo="]}"#;
 
+    /// The server is asked for nothing when the picture would have no folder to go in.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_picture_goes_in_a_folder_of_its_workspace() {
+        let base = tempfile::tempdir().unwrap();
+        let (dir, outside) = (base.path().join("app"), base.path().join("outside"));
+        std::fs::create_dir(&outside).unwrap();
+        let images = crate::chat::sandbox::workspace(&dir, "test")
+            .unwrap()
+            .join("images");
+        std::fs::create_dir_all(images.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside, &images).unwrap();
+        let (url, server) = serve(vec![(200, LOCAL_IMAGE)]);
+        let settings = ProvidersFile {
+            image_server: Some(url),
+            ..Default::default()
+        };
+        providers::save(&dir, &settings).unwrap();
+        let ask = |prompt: &'static str| {
+            let dir = &dir;
+            async move {
+                let turn = ImageTurn::default();
+                turn.generate(dir, "test", &json!({ "prompt": prompt }))
+                    .await
+            }
+        };
+        let refused = ask("first").await;
+        assert!(refused.is_error);
+        assert!(refused.text.contains("is not a folder"), "{}", refused.text);
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+
+        std::fs::remove_file(&images).unwrap();
+        let made = ask("second").await;
+        assert!(!made.is_error, "{}", made.text);
+        assert_eq!(std::fs::read_dir(&images).unwrap().count(), 1);
+        let requests = server.join().unwrap();
+        assert!(requests[0].contains("second"));
+    }
+
     #[tokio::test]
     async fn unavailable_service_stops_parallel_rewordings_and_batches_until_a_new_turn() {
         for status in [404, 405] {
@@ -1378,8 +1416,9 @@ async fn make_images(
         None => None,
     };
     let count = request.count.clamp(1, 4);
-    let dir = crate::chat::sandbox::workspace(config_dir, workspace)?.join("images");
-    std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
+    // Before anything is asked of the model: a picture that cannot be kept is not made.
+    let folder = Workspace::open(config_dir, workspace)?;
+    folder.make_folder("images")?;
     // Keep the address and model from the same settings snapshot.
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| ChatError::Invalid(IMAGE_UNAVAILABLE.into()))?;
@@ -1438,15 +1477,14 @@ async fn make_images(
         };
         match result {
             Ok(bytes) => {
-                let name = format!(
-                    "{}-{}.{}",
+                let file = format!(
+                    "images/{}-{}.{}",
                     chrono::Local::now().format("%Y%m%d-%H%M%S-%3f"),
                     i + 1,
                     extension(&bytes)
                 );
-                crate::chat::at_rest::write(dir.join(&name), &bytes)
-                    .map_err(ChatError::internal)?;
-                files.push(format!("images/{name}"));
+                folder.save(&file, &bytes)?;
+                files.push(file);
             }
             Err(ChatError::Invalid(marker)) if marker == IMAGE_UNAVAILABLE => {
                 *unavailable = true;

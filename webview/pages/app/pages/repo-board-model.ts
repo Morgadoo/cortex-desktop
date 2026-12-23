@@ -27,7 +27,7 @@ export function homeState(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'
     case 'working':
       return 'running';
     case 'queued':
-      return activity.kind === 'idle' ? 'needsYou' : 'queued';
+      return 'queued';
     case 'toReview':
       return 'toReview';
     case 'done':

@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+mod compatible;
+pub use compatible::CompatibleModels;
+
 use futures::future::join_all;
 use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
@@ -522,6 +525,7 @@ async fn discover_at(
     let client = crate::support::http::direct_client(timeout).map_err(ChatError::Invalid)?;
     request_models(client.get(url), key)
         .await
+        .map(|entries| entries.into_iter().map(|e| e.id).collect())
         .map_err(|_| ChatError::Invalid("unavailable".into()))
 }
 
@@ -545,7 +549,7 @@ pub(in crate::chat) async fn check_compatible_server(
     config_dir: &Path,
     base: &str,
     key: &str,
-) -> Result<Vec<String>, ChatError> {
+) -> Result<CompatibleModels, ChatError> {
     if !valid_compatible_address(base) {
         return Err(ChatError::Invalid("invalid-address".into()));
     }
@@ -557,29 +561,25 @@ pub(in crate::chat) async fn check_compatible_server(
         .map_err(|blocked| ChatError::Invalid(blocked.code()))?;
     let client = crate::support::http::direct_client(DISCOVERY_TIMEOUT)
         .map_err(|_| ChatError::Invalid("failed".into()))?;
-    let mut ids = request_models(client.get(url), Some(key))
+    let mut entries = request_models(client.get(url), Some(key))
         .await
         .map_err(|code| ChatError::Invalid(code.into()))?;
     // Saving trims model ids. Only offer ids that will survive that round trip unchanged.
-    ids.retain(|id| id.trim() == id.as_str() && !id.contains(char::is_control));
-    if ids.is_empty() {
+    entries.retain(|e| e.id.trim() == e.id && !e.id.contains(char::is_control));
+    if entries.is_empty() {
         return Err(ChatError::Invalid("no-models".into()));
     }
-    Ok(ids)
+    Ok(compatible::offer(entries))
 }
 
 /// Both discovery paths use a direct client. Keep transport details and response bodies private.
 async fn request_models(
     mut request: reqwest::RequestBuilder,
     key: Option<&str>,
-) -> Result<Vec<String>, &'static str> {
+) -> Result<Vec<compatible::Entry>, &'static str> {
     #[derive(Deserialize)]
     struct List {
-        data: Vec<Entry>,
-    }
-    #[derive(Deserialize)]
-    struct Entry {
-        id: String,
+        data: Vec<compatible::Entry>,
     }
     if let Some(key) = key {
         request = request.bearer_auth(key.trim());
@@ -603,8 +603,7 @@ async fn request_models(
     Ok(list
         .data
         .into_iter()
-        .map(|e| e.id)
-        .filter(|id| !id.trim().is_empty() && seen.insert(id.clone()))
+        .filter(|e| !e.id.trim().is_empty() && seen.insert(e.id.clone()))
         .collect())
 }
 

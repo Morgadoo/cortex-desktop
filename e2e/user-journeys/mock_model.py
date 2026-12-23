@@ -49,7 +49,10 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:away N]` in the last user message: a plan with a finished step, then N calls whose connection
   is lost, then a one-line reply: a service that goes away while there is work done;
 - `[mock:cut N]` in the last user message: the same plan, then N calls whose connection is lost
-  after the first words of the reply, then the whole reply;
+  after the first words of the reply, then the whole reply; `[mock:cut N S]`: with S seconds of
+  silence between those words and the loss;
+- `[mock:refuse N S]` in the last user message: the same plan, then N calls refused for good (HTTP
+  400), then the reply, with S seconds of silence after its first words;
 - `[mock:cost]`: an update_plan call reporting enough input tokens to stop a $1 turn, then
   a short text answer when the app includes the budget stop in the resumed conversation;
 - `[mock:command]` in the last user message: a call to the offered tool that runs a shell
@@ -58,6 +61,7 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+  `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
   model writes a line and then takes minutes over its next step.
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
@@ -131,6 +135,7 @@ show()
 SAVER_REPLY = "The counter is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
+ON_COMPUTER = "on-computer: "
 COST_REPLY = "No changes needed: the request was for a review only."
 COST_FOLLOW_UP = "What should I check before travelling?"
 COST_TOOL = ("update_plan", {"steps": ["Review the request"]})
@@ -177,8 +182,8 @@ THINK_WAIT, THINK_DELAY = 6, 0.5
 # `[mock:drop N]`: the first N calls for that message lose their connection without an answer, as
 # when the service cannot be reached; `[mock:busy N]`: they are refused for asking too often. The
 # next call is answered as usual, after a silence long enough to look at the page.
-UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut) (\d+)(?: (\d+))?\]")
-# How much of a reply `[mock:cut N]` sends: enough for its first words on either OpenAI route.
+UNSTEADY = re.compile(r"\[mock:(drop|busy|away|cut|refuse) (\d+)(?: (\d+))?\]")
+# How much of a reply `[mock:cut N]` and `[mock:refuse N S]` send at once: enough for its first words on either OpenAI route.
 CUT_EVENTS = 5
 UNSTEADY_SILENCE = 8
 AWAY_TOOL = ("update_plan", {"steps": [{"text": "Sketch the garden", "status": "done"}, {"text": "Write the list of plants", "status": "in_progress"}]})
@@ -204,7 +209,7 @@ def last_user(body):
     if isinstance(items, str):
         return items
     for m in reversed(items):
-        if isinstance(m, dict) and m.get("role") == "user":
+        if isinstance(m, dict) and m.get("role") == "user" and not goes_on(m):
             return text_of(m.get("content"))
     return ""
 
@@ -213,6 +218,11 @@ def sent_text(body):
     """Everything a request told the model: instructions and messages, without the tools' schemas."""
     said = [body.get(k) for k in ("instructions", "system", "messages", "input")]
     return json.dumps([v for v in said if v], ensure_ascii=False)
+
+
+def goes_on(message):
+    """Whether this is what Continue asks for, not something the person wrote."""
+    return text_of(message.get("content")) == "Continue."
 
 
 def image_digests(body):
@@ -242,7 +252,7 @@ def tool_answered(body, call_id=None):
         if m.get("role") == "tool" or m.get("type") == "function_call_output":
             if call_id is None or (m.get("tool_call_id") or m.get("call_id")) == call_id:
                 return True
-        if m.get("role") == "user":
+        if m.get("role") == "user" and not goes_on(m):
             return False
     return False
 
@@ -336,7 +346,7 @@ def decide(body, raw):
         return "text", COST_REPLY
     if "[mock:cost]" in last_user(body) and not tool_answered(body):
         return "tool", COST_TOOL
-    if re.search(r"\[mock:(away|cut) ", last_user(body)) and body.get("stream"):
+    if re.search(r"\[mock:(away|cut|refuse) ", last_user(body)) and body.get("stream"):
         return ("text", AWAY_REPLY) if tool_answered(body) else ("tool", AWAY_TOOL)
     if "[mock:command]" in last_user(body):
         name = shell_tool(body)
@@ -355,7 +365,9 @@ def decide(body, raw):
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
     if script := scripted(body, raw):
         name = shell_tool(body)
-        return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
+        here = script.removeprefix(ON_COMPUTER)
+        args = {"command": here} | ({"on_computer": True} if here != script else {})
+        return ("tool", (name, args)) if name else ("text", "No command tool was offered.")
     if "[mock:run " in raw and "[mock:slow]" not in last_user(body):
         return "text", RUN_REPLY
     if "[mock:slow]" in last_user(body):
@@ -429,8 +441,9 @@ class Cut(Exception):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    # The events left before the connection is lost, for a `[mock:cut N]` reply.
-    left = None
+    # The events left before the reply goes silent, for how long, and whether the connection is lost
+    # then, for a `[mock:cut N]` or `[mock:refuse N S]` reply.
+    left, silence, cut = None, 0, False
 
     def log_message(self, fmt, *args):  # noqa: N802 — the server's own name
         sys.stderr.write("mock-model: " + (fmt % args) + "\n")
@@ -452,6 +465,11 @@ class Handler(BaseHTTPRequestHandler):
         # A server under `/slow` takes its time to say what it serves, inside the app's two seconds.
         if path.startswith("/slow"):
             time.sleep(1.8)
+        # A gateway's mixed list, with what cannot hold a chat among the rest.
+        if path == "/many/v1/models":
+            names = ["lab/zeta-chat", "lab/voxtral-mini", "whisper-1", "lab/text-embedding-small", "lab/gpt-5-mini",
+                     "gpt-image-1", "lab/alpha-chat", "lab/transcribe-large"]
+            return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0} for m in names]})
         if path.endswith("/models") or path.endswith("/api/tags"):
             return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "mock"} for m in MODELS]})
         return self.send_json(404, {"error": {"message": f"no route {path}", "type": "invalid_request_error"}})
@@ -492,19 +510,24 @@ class Handler(BaseHTTPRequestHandler):
         asked = UNSTEADY.search(last_user(body))
         if not asked or not body.get("stream"):
             return False
-        planned = asked[1] in ("away", "cut")
+        planned = asked[1] in ("away", "cut", "refuse")
         if planned and not tool_answered(body):
             return False
         with lock:
             seen = unsteady_calls[last_user(body)] = unsteady_calls.get(last_user(body), 0) + 1
+        if asked[1] in ("cut", "refuse"):
+            fails = seen <= int(asked[2])
+            if fails and asked[1] == "refuse":
+                self.fail()
+                return True
+            if fails or asked[1] == "refuse":
+                self.left, self.silence, self.cut = CUT_EVENTS, float(asked[3] or 0), fails
+            return False
         if seen == int(asked[2]) + 1:
             time.sleep(float(asked[3] or (0 if planned else UNSTEADY_SILENCE)))
         elif 1 < seen <= int(asked[2]):
             time.sleep(float(asked[3] or 0))
         if seen > int(asked[2]):
-            return False
-        if asked[1] == "cut":
-            self.left = CUT_EVENTS
             return False
         self.close_connection = True
         if asked[1] == "busy":
@@ -626,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
-        if self.left is not None:
+        if self.cut:
             # In chunks, so that a lost connection does not read as the end of the reply.
             self.send_header("Transfer-Encoding", "chunked")
         self.end_headers()
@@ -634,10 +657,14 @@ class Handler(BaseHTTPRequestHandler):
     def event(self, value, name=None):
         head = f"event: {name}\n" if name else ""
         data = f"{head}data: {json.dumps(value)}\n\n".encode()
-        if self.left is not None:
-            if self.left == 0:
+        if self.left == 0:
+            self.left = None
+            time.sleep(self.silence)
+            if self.cut:
                 raise Cut
+        elif self.left:
             self.left -= 1
+        if self.cut:
             data = b"%x\r\n%s\r\n" % (len(data), data)
         self.wfile.write(data)
         self.wfile.flush()

@@ -48,6 +48,8 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - Every tool has two names in [tool-labels.ts](../webview/pages/app/chat/tool-labels.ts), for what it is doing and for what it did, in everyday words. Do not say “tool” or show a stored name. Steps with which Cortex only prepares itself are listed in [simple-mode.ts](../webview/pages/app/chat/simple-mode.ts) and show with advanced options only.
 - Give a line an arrow only when something opens under it.
 - State only what is known. A plan's current step is marked only while the assistant keeps the plan up to date.
+- Words of the app inside a reply, its code or its steps are translated only when they are marked: buttons in Markdown and `.step-badge` always are; give anything else of the app's the `app-text` class. The `first-use` journey fails on a sentence left in English.
+- What the person did (pressed Continue) is shown as that, never as words in their name.
 - Put what a reply makes in a `.canvas-step` with a `.canvas-card` or `.image-card`: the chat rests on the last one when the reply ends.
 - Program text is written left to right in every language. Use `.step-pre` or the run's output block, not a new `pre`.
 

@@ -193,11 +193,15 @@ export function toolLabel(name: string, running = false): { connector: string; a
 
 /**
  * The "Always allow" grants the app keeps for a chat, by plain name (change
- * `sandboxed-background`): the stored name is the tool's (`bash__run`), or the code task's one
- * yes for its sandboxed commands (`task_commands`).
+ * `sandboxed-background`): the stored name is the tool's (`bash__run`), the chat's one yes
+ * for the isolated commands of its folder (`task_commands`), or the permission to work on this
+ * computer without that isolation (`without_isolation`).
  */
 const GRANTS: Record<string, string> = {
-  task_commands: 'Commands in the code task’s sandbox',
+  task_commands: 'Isolated commands in the chat’s folder',
+  agent_task_commands: 'Isolated commands in the chat’s folder',
+  network_commands: 'Isolated commands that can use the network',
+  without_isolation: 'Edit files and run commands without isolation',
   bash__run: 'Run commands',
   terminal__start: 'Start background commands',
   filesystem__fs_write: 'Write files',

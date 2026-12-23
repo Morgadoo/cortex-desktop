@@ -1,12 +1,13 @@
-//! "Always allow" for a chat's tool, and a code task's commands under one approval (change
+//! "Always allow" for a chat's tool, and a folder's isolated commands under one approval (change
 //! `code-run-in-worktree`, design D3).
 //!
-//! A code task's `run` that runs in its sandbox (a container or bubblewrap: only the worktree
-//! writable, no home folder, no network) asks once per task. The yes is kept as a grant of the
-//! task's chat in `chat/grants.json` under [`GRANT`], recorded in the activity log (R6.11) and
-//! revoked in Settings → Privacy like any other. What the sandbox does not cover still asks each
-//! time: a command with the network on, one that would run on the host, and whatever asks in
-//! every mode (a recursive delete, the app's own data).
+//! The `run` of a code task, or of a chat in a Code folder, that runs isolated (a container or
+//! bubblewrap: only the folder writable, no home folder, no network) asks once per chat. The yes
+//! is kept as a grant of the chat in `chat/grants.json` under [`GRANT`], recorded in the activity
+//! log (R6.11) and revoked in Settings → Privacy like any other. What isolation does not cover
+//! still asks: a command with the network on, one that runs on this computer (which has a grant
+//! of its own, `grants::WITHOUT_ISOLATION`), and whatever asks in every mode (a recursive delete,
+//! the app's own data).
 
 use std::path::Path;
 
@@ -14,69 +15,118 @@ use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
 use crate::chat::error::ChatError;
-use crate::tools::connectors::bash::{task_sandboxed, ISOLATED_ONLY};
+use crate::tools::connectors::bash::{self, Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT};
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
 
-/// The grant's tool name: a code task's sandboxed commands, as one permission.
+/// The grant's tool name: a folder's isolated commands, as one permission.
 pub(in crate::chat::turn) const GRANT: &str = "task_commands";
 
-/// Whether "Always allow" in this chat answers the card (R6.11): never for a call that asks in
-/// every mode; the caller also leaves out what always asks and what the Decisor raised.
-fn granted_here(dir: Option<&Path>, chat: &str, tool: &ChatTool, input: &Value) -> bool {
-    super::risk_here(dir, tool, input).is_none()
-        && dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, &tool.name))
-}
+/// The same for isolated commands that may use the network, which the first does not cover.
+const NETWORK_GRANT: &str = "network_commands";
 
-/// "Always allow" on the card: kept for this chat until revoked, and recorded (R6.11). "Once"
-/// keeps nothing, except for a code task's sandboxed command (`task`), where any yes covers the
-/// task's next ones.
-pub(super) fn grant_here(
-    dir: Option<&Path>,
-    chat: &str,
-    tool: &ChatTool,
-    said: ApprovalDecision,
-    task: bool,
-) {
-    let Some(dir) = dir else { return };
-    if said == ApprovalDecision::Always {
-        crate::chat::grants::grant(dir, chat, &tool.name, None);
-    }
-    if task && said != ApprovalDecision::Deny {
-        crate::chat::grants::grant(dir, chat, GRANT, None);
+/// "Always allow" on the card of an agent that asks first, for isolated commands. It answers the
+/// chat's approval mode too; [`GRANT`] answers only that, and says nothing of the agent's own rule.
+pub(in crate::chat::turn) const AGENT_GRANT: &str = "agent_task_commands";
+
+/// What "Always allow" is kept under: the tool, or, for a command of a folder, where it runs. So a
+/// yes to isolated commands never covers one on this computer, whatever becomes of the folder.
+pub(in crate::chat::turn) fn grant_key<'a>(
+    tool: &'a ChatTool,
+    scope: &SessionScope,
+    place: Option<Place>,
+) -> &'a str {
+    match place {
+        Some(Place::Isolated) => GRANT,
+        Some(Place::Online) => NETWORK_GRANT,
+        Some(Place::Computer) if crate::chat::scope::shell_folder(scope).is_some() => {
+            crate::chat::grants::WITHOUT_ISOLATION
+        }
+        _ => &tool.name,
     }
 }
 
-/// Whether `tool` is the Shell connector's `run` in a code task whose commands run in its
-/// sandbox, offline.
-pub(super) async fn sandboxed(tool: &ChatTool, scope: &SessionScope, dir: Option<&Path>) -> bool {
-    let (Some(dir), Some("bash"), "run") =
-        (dir, tool.connector_id.as_deref(), tool.tool_name.as_str())
-    else {
-        return false;
+/// A yes on the card: "Always allow" is kept for this chat under `key` ([`grant_key`]) until
+/// revoked, and recorded (R6.11). "Continue" keeps nothing, except for an isolated command, where
+/// any yes covers the next ones.
+pub(super) fn grant_here(dir: Option<&Path>, chat: &str, key: &str, said: ApprovalDecision) {
+    let kept = match said {
+        ApprovalDecision::Always => true,
+        ApprovalDecision::Once => key == GRANT,
+        ApprovalDecision::Deny => false,
     };
-    let (scope, dir) = (scope.clone(), dir.to_path_buf());
-    tokio::task::spawn_blocking(move || task_sandboxed(&scope, &dir))
-        .await
-        .unwrap_or(false)
+    if let Some(dir) = dir.filter(|_| kept) {
+        crate::chat::grants::grant(dir, chat, key, None);
+    }
+}
+
+/// Whether `tool` is the Shell connector's `run`.
+pub(super) fn is_shell(tool: &ChatTool) -> bool {
+    tool.connector_id.as_deref() == Some("bash") && tool.tool_name == "run"
+}
+
+/// Where the Shell connector's `run` will run with `input`; `None` for every other tool.
+pub(in crate::chat::turn) async fn place(
+    tool: &ChatTool,
+    input: &Value,
+    scope: &SessionScope,
+    dir: Option<&Path>,
+) -> Option<Place> {
+    if !is_shell(tool) {
+        return None;
+    }
+    let Some(dir) = dir.map(Path::to_path_buf) else {
+        return Some(Place::Computer);
+    };
+    let (scope, input) = (scope.clone(), input.clone());
+    let place = tokio::task::spawn_blocking(move || bash::place(&scope, &dir, &input)).await;
+    Some(place.unwrap_or(Place::Computer))
+}
+
+/// Why a command that leaves, or never had, an isolation asks: in Automatic, and of the commands
+/// of a folder in every mode. One that only reads needs no card.
+pub(super) fn on_computer(
+    mode: cortex_kernel::approval::ApprovalMode,
+    place: Option<Place>,
+    tool: &ChatTool,
+    input: &Value,
+    scope: &SessionScope,
+) -> Option<&'static str> {
+    let said = mode == cortex_kernel::approval::ApprovalMode::Auto
+        || crate::chat::scope::shell_folder(scope).is_some();
+    (place == Some(Place::Computer) && said && !reads_only(tool, input, false))
+        .then_some(cortex_kernel::approval::OUTSIDE_SANDBOX)
+}
+
+/// Why the person will be asked for the command `input` before it runs on this computer, or
+/// `None` when no card for that is due: it is isolated, only reads, or this chat may work there.
+pub(in crate::chat::turn) async fn asks_for_computer(
+    mode: cortex_kernel::approval::ApprovalMode,
+    tool: &ChatTool,
+    input: &Value,
+    scope: &SessionScope,
+    dir: &Path,
+    chat: &str,
+) -> Option<&'static str> {
+    let place = place(tool, input, scope, Some(dir)).await;
+    on_computer(mode, place, tool, input, scope)
+        .filter(|_| !crate::chat::grants::allowed(dir, chat, grant_key(tool, scope, place)))
 }
 
 /// Whether `input` is a Shell command that only reads (change `dogfood-fixes-1`), which never
 /// asks: anywhere in a code task's sandbox (no home folder, no network), and on this computer
-/// when it names nothing outside its folder.
+/// when it names nothing outside its folder. One that asks for this computer is not such a
+/// command: reading needs nothing that isolation leaves out.
 pub(super) fn reads_only(tool: &ChatTool, input: &Value, sandboxed: bool) -> bool {
     let command = input.get("command").and_then(Value::as_str);
-    match (
-        tool.connector_id.as_deref(),
-        tool.tool_name.as_str(),
-        command,
-    ) {
-        (Some("bash"), "run", Some(command)) if sandboxed => {
-            cortex_kernel::read_only::reads_only(command)
-        }
-        (Some("bash"), "run", Some(command)) => cortex_kernel::read_only::reads_only_here(command),
-        _ => false,
+    let Some(command) = command.filter(|_| is_shell(tool) && input.get(SCRIPT).is_none()) else {
+        return false;
+    };
+    if sandboxed {
+        return cortex_kernel::read_only::reads_only(command);
     }
+    input.get(ON_COMPUTER) != Some(&Value::Bool(true))
+        && cortex_kernel::read_only::reads_only_here(command)
 }
 
 /// Whether a call that runs without a card can send nothing, which answers the untrusted-content
@@ -97,27 +147,11 @@ pub(super) fn sends_nothing(
             && in_task(scope))
 }
 
-/// Whether the call is a code task's sandboxed command, and whether a grant of this chat
-/// answers its card: "Always allow" for the tool, the task's one yes for a sandboxed command, or
-/// a command that only reads ([`reads_only`]).
-/// `open`: nothing that asks in every mode, nor the Decisor, wants the card.
-pub(super) fn granted(
-    open: bool,
-    dir: Option<&Path>,
-    chat: &str,
-    tool: &ChatTool,
-    input: &Value,
-    task: bool,
-) -> (bool, bool) {
-    // A code task's sandboxed command (`task`) asks once per task.
-    let once = task
-        && super::risk_here(dir, tool, input).is_none()
-        && dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, GRANT));
-    let reading = reads_only(tool, input, task);
-    (
-        task,
-        open && (once || reading || granted_here(dir, chat, tool, input)),
-    )
+/// Whether a grant of `chat` answers a call's card: the one kept under `key` ([`grant_key`]), or,
+/// for an isolated command, that of an agent that asks first or the wider yes to every command.
+pub(super) fn granted(dir: Option<&Path>, chat: &str, key: &str, tool: &ChatTool) -> bool {
+    let kept = |key: &str| dir.is_some_and(|d| crate::chat::grants::allowed(d, chat, key));
+    kept(key) || (key == GRANT && (kept(AGENT_GRANT) || kept(&tool.name)))
 }
 
 /// Whether `scope` is a code task's: its worktree is the root commands run in.
@@ -193,25 +227,20 @@ fn shell_off_in_task(
     tool: &ChatTool,
     scope: &SessionScope,
 ) -> bool {
-    tool.connector_id.as_deref() == Some("bash")
-        && tool.tool_name == "run"
-        && scope
-            .roots
-            .iter()
-            .any(|r| r.shell && r.origin == crate::tools::session_scope::RootOrigin::Worktree)
-        && !registry.is_connector_enabled("bash")
+    is_shell(tool) && in_task(scope) && !registry.is_connector_enabled("bash")
 }
 
-/// Marks a task's sandboxed command, and a task's `run` with the Shell off, so the connector runs
-/// it isolated or not at all; any other call is left as it is.
+/// Marks a command decided as isolated, and a task's `run` with the Shell off, so the connector
+/// runs it isolated or not at all; any other call is left as it is.
 pub(super) fn isolated_only(
-    task: bool,
+    place: Option<Place>,
     registry: &crate::tools::registry::ToolRegistry,
     tool: &ChatTool,
     scope: &SessionScope,
     mut input: Value,
 ) -> Value {
-    let only = task || shell_off_in_task(registry, tool, scope);
+    let only = matches!(place, Some(Place::Isolated | Place::Online))
+        || shell_off_in_task(registry, tool, scope);
     if let (true, Some(map)) = (only, input.as_object_mut()) {
         map.insert(ISOLATED_ONLY.into(), Value::Bool(true));
     }
@@ -246,11 +275,11 @@ pub(in crate::chat::turn) fn from_run_code(args: &Value) -> Result<Value, ChatEr
         .and_then(Value::as_u64)
         .unwrap_or(30);
     let timeout = seconds.saturating_mul(1000).clamp(1000, COMMAND_MS);
-    // Windows cmd has no here-document; the program goes as an argument.
+    // Windows cmd has no here-document; the program goes as an argument. The card shows it too.
     if cfg!(windows) {
         return Ok(serde_json::json!({
-            "command": format!("{program} {flag} …"),
-            "script": { "program": program, "args": [flag, code] },
+            "command": format!("{program} {flag}\n{code}"),
+            (SCRIPT): { "program": program, "args": [flag, code] },
             "timeout": timeout,
         }));
     }

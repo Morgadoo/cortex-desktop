@@ -324,15 +324,20 @@ pub(in crate::chat::integrations) async fn run_message(
     };
     run_turn(app.clone(), request, cancel).await;
     let answer = match crate::chat::store::load_conversation(config_dir, &id) {
-        Ok(c) => match c.messages.last() {
-            Some(m @ rig_core::completion::Message::Assistant(_)) => {
-                Ok(crate::chat::context::message_text(m))
-            }
-            _ => Err("I could not answer that; see the chat in Cortex for what went wrong.".into()),
-        },
+        Ok(c) => answer_in(&c),
         Err(e) => Err(e.to_string()),
     };
     (Some(id), answer)
+}
+
+/// The answer a turn left in its chat. What a reply that failed had said is there too, and is none.
+fn answer_in(chat: &crate::chat::store::Conversation) -> Result<String, String> {
+    match chat.messages.last() {
+        Some(m @ rig_core::completion::Message::Assistant(_)) if chat.unanswered().is_none() => {
+            Ok(crate::chat::context::message_text(m))
+        }
+        _ => Err("I could not answer that; see the chat in Cortex for what went wrong.".into()),
+    }
 }
 
 static RUNNING: platform::OneAtATime = platform::OneAtATime::new();
@@ -457,6 +462,23 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_a_failed_reply_is_no_answer() {
+        use crate::chat::store::{Conversation, Unanswered};
+        use rig_core::completion::Message;
+        let mut chat = Conversation::new("t".into(), None, None);
+        chat.messages.push(Message::user("When?"));
+        chat.turn_starts();
+        chat.messages.push(Message::assistant("On Mon"));
+        assert_eq!(answer_in(&chat), Ok("On Mon".into()));
+        let failed = Unanswered::Failed {
+            message: "no connection".into(),
+            models: Vec::new(),
+        };
+        assert!(chat.turn_ended(failed));
+        assert!(answer_in(&chat).is_err());
+    }
 
     #[test]
     fn only_paired_people_are_answered() {

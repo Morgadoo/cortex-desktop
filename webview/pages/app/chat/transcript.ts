@@ -627,7 +627,9 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
       return h('span', { class: part.text.startsWith('Blocked') ? 'step-badge' : 'step-badge auto-allowed' }, icon('shield', 14), part.text);
     }
     // Inline, as in Vibe 3.1.0: what happened to the reply stays with it.
-    return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
+    // The engine's note that the person pressed Continue, in the transcript's own words.
+    const continued = part.text === 'You continued';
+    return h('div', { class: continued ? 'notice-line quiet' : 'notice-line' }, icon(continued ? 'retry' : 'wait', 14), h('span', {}, continued ? 'You continued' : part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
   const html = htmlWrite(part);

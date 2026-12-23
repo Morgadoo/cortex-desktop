@@ -868,6 +868,25 @@ mod tests {
     }
 
     #[test]
+    fn a_page_with_one_word_of_a_longer_question_is_left_out() {
+        let hit = |title: &str| Hit {
+            title: title.into(),
+            url: "https://example.org/".into(),
+            snippet: String::new(),
+        };
+        let kept = relevance::answering(
+            "highest mountain in Europe",
+            vec![
+                hit("The highest mountain in Europe"),
+                hit("Elbrus, highest in Europe"),
+                hit("What is a mountain?"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(kept.len(), 2);
+    }
+
+    #[test]
     fn other_languages_and_scripts_are_compared() {
         let hit = |title: &str| Hit {
             title: title.into(),

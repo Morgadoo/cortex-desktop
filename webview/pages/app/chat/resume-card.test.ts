@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { api } from '../core/api';
 import { state } from '../core/state';
-import { limitCard, continueStopped } from './resume-card';
+import { MODELS_LOADING } from '../core/models';
+import { limitCard, continueStopped, resumeCard } from './resume-card';
 
 class ElementStub extends EventTarget {
   disabled = false;
@@ -75,6 +76,51 @@ test('Continue sends once on double click, recovers on rejection and leaves mont
     Reflect.deleteProperty(globalThis, 'window');
     api.send = send;
     state.model = model;
+  }
+});
+
+test('Continue pressed before the list of models arrives waits for it and goes on with the chat’s own model', async () => {
+  const buttons: ElementStub[] = [];
+  const createElement = (tag: string) => {
+    const el = new ElementStub();
+    if (tag === 'button') buttons.push(el);
+    return el;
+  };
+  const body = new ElementStub();
+  const document = { createElement, createElementNS: () => new ElementStub(), createTextNode: String, querySelector: () => null, body };
+  Object.assign(globalThis, { document, window: { setTimeout: () => 0 } });
+  const { model, models, modelsLoaded, defaultModel, conversations, view } = state;
+  const { send, models: list } = api;
+  const requests: Parameters<typeof api.send>[0][] = [];
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+  try {
+    Object.assign(state, { model: null, models: [], modelsLoaded: false, conversations: [{ id: 'chat', model: 'mock/saved' }], view: { kind: 'chat', id: 'chat' } });
+    api.send = async (request) => {
+      requests.push(request);
+    };
+    api.models = async () => {
+      throw new Error('Not yet');
+    };
+    resumeCard('chat', 'Closed', 'Hint', 'Continue');
+    buttons[0]?.dispatchEvent(new Event('click'));
+    await settled();
+    assert.equal(requests.length, 0);
+    assert.ok(JSON.stringify(body).includes(MODELS_LOADING), 'says that the list is on its way');
+    assert.deepEqual([buttons[0]?.disabled, buttons[0]?.textContent], [false, 'Continue']);
+    api.models = async () => ({ models: [{ reference: 'mock/main' }, { reference: 'mock/saved' }], defaultModel: 'mock/main' }) as Awaited<ReturnType<typeof api.models>>;
+    buttons[0]?.dispatchEvent(new Event('click'));
+    buttons[0]?.dispatchEvent(new Event('click'));
+    await settled();
+    assert.deepEqual(
+      requests.map((r) => [r.conversationId, r.model, r.resume]),
+      [['chat', 'mock/saved', true]]
+    );
+    assert.equal(state.model, 'mock/saved');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document');
+    Reflect.deleteProperty(globalThis, 'window');
+    Object.assign(api, { send, models: list });
+    Object.assign(state, { model, models, modelsLoaded, defaultModel, conversations, view });
   }
 });
 

@@ -58,7 +58,7 @@ function approvalRows(s: TelegramSettings, update: (patch: TelegramPatch) => voi
           'div',
           {},
           h('strong', {}, 'Allow irreversible actions from the messenger'),
-          h('small', { class: 'muted' }, 'Off: deleting, sending, paying and submitting are approved in the app only.'),
+          h('small', { class: 'muted' }, 'Off: deleting, sending, paying, submitting and running commands on your computer are approved in the app only.'),
           s.approveIrreversible ? h('small', { class: 'warn-text', role: 'alert' }, 'Anyone holding your unlocked phone could approve an action that cannot be undone.') : null
         ),
         switchInput(s.approveIrreversible, (v) => update({ approveIrreversible: v }))

@@ -339,7 +339,7 @@ pub(super) fn apply_request(
         if request.stop_key.is_none()
             && matches!(conversation.messages.last(), Some(Message::Assistant(_)))
         {
-            conversation.messages.push(Message::user("Continue."));
+            conversation.messages.push(Message::user(store::NUDGE));
         }
     } else if !request.has_prompt() {
         if !rewind_to_last_prompt(conversation) {
@@ -598,7 +598,7 @@ pub(super) fn tools_for_turn(
     }
     // Terminal tools must pass the same agent, composer and worker filters as other tools.
     if crate::chat::scope::shell_folder(scope).is_some() {
-        offered.extend(terminal::definitions());
+        offered.extend(terminal::definitions(!tools::in_task(scope)));
     }
     if let Some(agent) = agent {
         offered.retain(|t| t.name == ASK_USER || agents::allows(agent, &t.name));
