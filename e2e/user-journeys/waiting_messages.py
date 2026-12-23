@@ -3,8 +3,10 @@
 Two launches of the app on one profile, with a test model that refuses its first calls
 (`[mock:busy N]`). `first`: a failed and a stopped reply leave the messages to send, edit or
 remove; a temporary chat writes none of it to disk; a service that goes away while there is work
-done is waited for (`[mock:away N]`); the app then closes in the middle of a reply and of a wait.
+done is waited for (`[mock:away N]`); what a reply had done and said is on screen once, and stays,
+when it fails, goes on or is stopped; the app then closes in the middle of a reply and of a wait.
 `reopened`: the messages and what was typed but not sent are there again, and each chat says how its last reply ended."""
+import json
 import os
 import pathlib
 import sys
@@ -28,8 +30,28 @@ SAID = "First we pitch the tent"
 SPENT = "Book the ferry"
 GARDEN = "Plan the garden"
 HEDGE = "Plan the hedge"
+ORCHARD = "Plan the orchard"
+FENCE = "Plan the fence"
+GATE = "And the gate"
+POND = "Plan the pond"
+WORDS = "The list"
 BALCONY = "Plan the balcony"
 BUSY = "The provider is limiting requests"
+
+# Every frame of the chat that differs from the one before: its text, and how many groups of steps
+# have the plan's.
+WATCH = """
+window.frames = [];
+const look = () => {
+  const chat = document.querySelector('.chat-column');
+  const steps = [...(chat?.querySelectorAll('.turn-assistant details.activity') ?? [])].filter((e) => /plan/i.test(e.textContent)).length;
+  const now = JSON.stringify([chat?.innerText.replace(/\\s+/g, ' ') ?? '', steps]);
+  if (now !== window.frames.at(-1)) window.frames.push(now);
+  window.watching = requestAnimationFrame(look);
+};
+cancelAnimationFrame(window.watching);
+look();
+"""
 
 
 def run(d, out, phase):
@@ -101,6 +123,29 @@ def run(d, out, phase):
             time.sleep(0.5)
             screenshot(d, j.out / f"{name}-pt-{theme}.png")
         reload("en", "dark")
+        open_chat(title)
+
+    def watch():
+        js(WATCH)
+
+    def kept(when, message, words=None):
+        """Since `watch`, the step `message` had done was on screen once in every frame, and `words`
+        never went once there, unless the reply was said to start again."""
+        time.sleep(0.4)
+        frames = [json.loads(frame) for frame in js("return window.frames")]
+        frames = [(text, steps) for text, steps in frames if message in text]
+        done = next(i for i, (_, steps) in enumerate(frames) if steps)
+        assert {steps for _, steps in frames[done:]} == {1}, f"{when}: {[(steps, text[-160:]) for text, steps in frames[done:] if steps != 1][:3]}"
+        said = False
+        for text, _ in frames if words else []:
+            assert words in text or not said or "Trying again" in text, f"{when}: the words went: {text[-200:]}"
+            said = words in text
+        assert said or not words, f"{when}: never said"
+        watch()
+
+    def leave_and_return(title):
+        new_chat()
+        watch()
         open_chat(title)
 
     def first():
@@ -189,22 +234,6 @@ def run(d, out, phase):
             time.sleep(2)
             assert len(asked("Fold it again")) == 1, "sent twice"
 
-        @j.step("a reply that says something and then goes silent is kept, but not a temporary one")
-        def _():
-            new_chat()
-            write(f"{HALF} [mock:half]")
-            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
-            kept_chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
-            new_chat()
-            js("document.querySelector('.temp-toggle').click()")
-            write(f"{SECRET} [mock:half]")
-            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
-            # Longer than the interval a running answer is saved at.
-            time.sleep(3)
-            kept = sorted(name for name in chat_files() if name.startswith("partials/"))
-            # Only the ordinary chat's: the temporary one never reaches the disk.
-            assert kept == [f"partials/{kept_chat}.txt"], f"kept on disk: {kept}"
-
         @j.step("a reply the model cannot give fails and offers another")
         def _():
             new_chat()
@@ -242,7 +271,7 @@ def run(d, out, phase):
             settings("Model")
             until(lambda: status().startswith("On, no answer since "), "the status", 10)
             time.sleep(1)
-            assert len(model_calls()) == before, "Settings asked by itself"
+            assert len(model_calls()) == before, f"Settings asked by itself: {[c['user'][:120] for c in model_calls()[before:]]}"
             screenshot(d, j.out / "provider-status.png")
             js("[...document.querySelectorAll('.card.provider > summary button')].find(b => b.textContent === 'Test' && !b.hidden).click()")
             until(lambda: status().startswith("On, answered at "), "the status after Test", 10)
@@ -275,6 +304,7 @@ def run(d, out, phase):
         @j.step("a reply that keeps breaking off is started again twice, and the card says why it stopped")
         def _():
             new_chat()
+            watch()
             write(f"{HEDGE} [mock:cut 3]")
             until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
             # The step, then the reply three times: each may be charged for.
@@ -283,10 +313,83 @@ def run(d, out, phase):
             detail = js("return document.querySelector('.error-card .error-details div').textContent")
             assert "The connection broke off 3 times" in detail, detail
             js("document.querySelector('.error-card .error-details').open = true")
+            kept("the failure", HEDGE, WORDS)
             screenshot(d, j.out / "broken-reply.png")
+            leave_and_return(HEDGE)
+            kept("coming back", HEDGE, WORDS)
             click_text(d, "Continue", ".error-card")
+            until(lambda: not text_of(d, ".error-card"), "the reply to go on", 10)
             reply(d, "The list of plants is ready.")
+            kept("Continue", HEDGE, WORDS)
             assert len(asked(HEDGE)) == 5, len(asked(HEDGE))
+
+        @j.step("what a failed reply had done is on screen once, also while it goes on and the chat is left")
+        def _():
+            new_chat()
+            watch()
+            write(f"{ORCHARD} [mock:refuse 1 12]")
+            until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+            kept("the failure", ORCHARD)
+            screenshot(d, j.out / "failed-after-step.png")
+            leave_and_return(ORCHARD)
+            kept("coming back after the failure", ORCHARD)
+            click_text(d, "Continue", ".error-card")
+            until(lambda: WORDS in text_of(d, ".turn.live"), "the reply to go on", 20)
+            kept("Continue", ORCHARD, WORDS)
+            leave_and_return(ORCHARD)
+            kept("coming back in the middle", ORCHARD, WORDS)
+            screenshot(d, j.out / "going-on-after-step.png")
+            reload()
+            watch()
+            open_chat(ORCHARD)
+            kept("a window opened in the middle", ORCHARD, WORDS)
+            reply(d, "The list of plants is ready.")
+            kept("the end", ORCHARD, WORDS)
+
+        @j.step("words taken back leave the disk, and the last ones stay above the next message")
+        def _():
+            new_chat()
+            watch()
+            # Silent for longer than a running reply takes to be saved.
+            write(f"{FENCE} [mock:cut 3 2]")
+            chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+            partial = f"partials/{chat}.txt"
+            until(lambda: partial in chat_files(), "the words on disk", 20)
+            until(lambda: "Trying again" in text_of(d, ".turn.live"), "the notice", 10)
+            assert partial not in chat_files(), "Cortex closing now would bring them back"
+            until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+            kept("the failure", FENCE, WORDS)
+            write(GATE)
+            reply(d, "Hello from the test model")
+            kept("another message", FENCE, WORDS)
+            order = text_of(d, ".chat-column")
+            assert order.index(WORDS) < order.index(GATE), order
+
+        @j.step("Stop keeps the step and the words where they were")
+        def _():
+            new_chat()
+            watch()
+            write(f"{POND} [mock:cut 9 60]")
+            until(lambda: WORDS in text_of(d, ".turn.live"), "the words", 20)
+            js("document.querySelector('.send-btn.stop').click()")
+            until(lambda: not js("return !!document.querySelector('.turn.live')"), "the end", 10)
+            kept("Stop", POND, WORDS)
+
+        @j.step("a reply that says something and then goes silent is kept, but not a temporary one")
+        def _():
+            new_chat()
+            write(f"{HALF} [mock:half]")
+            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
+            kept_chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+            new_chat()
+            js("document.querySelector('.temp-toggle').click()")
+            write(f"{SECRET} [mock:half]")
+            until(lambda: SAID in text_of(d, ".turn.live"), "the first words", 20)
+            # Longer than the interval a running answer is saved at.
+            time.sleep(3)
+            kept = sorted(name for name in chat_files() if name.startswith("partials/"))
+            # Only the ordinary chat's: the temporary one never reaches the disk.
+            assert kept == [f"partials/{kept_chat}.txt"], f"kept on disk: {kept}"
 
         @j.step("one chat fails and Cortex closes in the middle of another reply")
         def _():
@@ -347,6 +450,17 @@ def run(d, out, phase):
             assert "Cortex closed before this answer finished" in card and "Continue" in card, card
             assert js("return !!document.querySelector('.error-card.notice')"), "drawn as a failure"
             pictures("unfinished-reply", HALF, "antes de esta resposta terminar")
+
+        @j.step("and they stay while the reply goes on from there")
+        def _():
+            watch()
+            click_text(d, "Continue", card)
+            until(lambda: SAID in text_of(d, ".turn.live"), "the reply to go on", 20)
+            time.sleep(0.4)
+            frames = [json.loads(frame)[0] for frame in js("return window.frames")]
+            assert all(SAID in text for text in frames), frames
+            js("document.querySelector('.send-btn.stop').click()")
+            until(lambda: not js("return !!document.querySelector('.turn.live')"), "the end", 10)
 
         @j.step("while the list of models is still coming, the chat names its model and offers no setup")
         def _():
