@@ -2,6 +2,7 @@ mod about;
 mod account;
 mod app;
 mod app_pages;
+mod app_windows;
 mod chat;
 mod data_folder;
 mod dialog;

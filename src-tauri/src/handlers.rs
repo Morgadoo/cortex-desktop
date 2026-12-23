@@ -57,6 +57,8 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_app_storage_size,
         crate::chat::commands::chat_app_window_download,
         crate::chat::commands::chat_app_window_save,
+        crate::chat::commands::chat_app_window_saved,
+        crate::chat::commands::chat_app_window_settled,
         crate::chat::commands::chat_approve_code_folder,
         crate::chat::commands::chat_artifact_opened,
         crate::chat::commands::chat_artifacts,

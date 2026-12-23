@@ -10,4 +10,7 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Run the checks in CONTRIBUTING.md under "Before you push" and the journeys that run code.
+- [x] 3.1 Run the checks in CONTRIBUTING.md under "Before you push" and the journeys that run code.
+
+  Passed on Linux on 2026-12-23 at 852a07f28: the full local checks (2820 Rust tests, 21
+  ignored) and the 23 journeys of `run.sh ci`.

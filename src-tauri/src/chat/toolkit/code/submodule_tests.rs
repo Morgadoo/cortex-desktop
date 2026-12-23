@@ -1,0 +1,114 @@
+//! The Changes view and its commit in a repository with a submodule.
+
+use super::testing::{out, World};
+use super::*;
+use std::process::Command;
+
+/// Git as the person runs it.
+fn git(dir: &Path, args: &[&str]) {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
+        .args(["-c", "protocol.file.allow=always"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+}
+
+/// A repository whose submodule `lib` moved to a new commit that is not staged.
+fn moved() -> Option<World> {
+    let w = World::new(false)?;
+    let lib = w.base.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    git(&lib, &["init", "-q"]);
+    git(&lib, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    git(
+        &w.repo,
+        &["submodule", "add", "-q", lib.to_str().unwrap(), "lib"],
+    );
+    git(&w.repo, &["commit", "-qm", "lib"]);
+    git(
+        &w.repo.join("lib"),
+        &["commit", "-q", "--allow-empty", "-m", "two"],
+    );
+    Some(w)
+}
+
+fn commit_in(w: &World) -> Result<String, String> {
+    let dir = w.repo.to_str().unwrap();
+    commit_at(dir, "message", "HEAD", &str::to_string).map_err(String::from)
+}
+
+/// The commit of `lib` in the index and in the last commit.
+fn lib(w: &World) -> (String, String) {
+    let id = |args: &[&str]| {
+        let line = out(&w.repo, args);
+        line.split_whitespace()
+            .find(|word| word.len() == 40)
+            .unwrap_or_default()
+            .to_string()
+    };
+    (
+        id(&["ls-files", "--stage", "--", "lib"]),
+        id(&["ls-tree", "HEAD", "lib"]),
+    )
+}
+
+fn index(w: &World) -> Vec<u8> {
+    std::fs::read(w.repo.join(".git/index")).unwrap()
+}
+
+#[test]
+fn a_moved_submodule_shows_and_stays_out_of_another_file_s_commit() {
+    let Some(w) = moved() else { return };
+    let changed = changes(w.repo.to_str().unwrap()).unwrap();
+    assert_eq!(changed.files.len(), 1);
+    assert_eq!(changed.files[0].path, "lib");
+    assert!(changed.diff.contains("+Subproject commit "));
+    // Marked, so the panel offers no revert, which works on files only.
+    assert!(changed.files[0].submodule);
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    let before = lib(&w);
+    commit_in(&w).unwrap();
+    assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "changed");
+    assert_eq!(lib(&w), before);
+    assert_eq!(changes(w.repo.to_str().unwrap()).unwrap().files.len(), 1);
+}
+
+#[test]
+fn a_submodule_the_person_staged_stays_staged_and_out_of_the_commit() {
+    let Some(w) = moved() else { return };
+    git(&w.repo, &["add", "lib"]);
+    let before = lib(&w);
+    assert_ne!(before.0, before.1);
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    commit_in(&w).unwrap();
+    assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "changed");
+    assert_eq!(lib(&w), before);
+}
+
+#[test]
+fn what_cannot_be_committed_is_named_and_the_index_is_as_it_was() {
+    let Some(w) = moved() else { return };
+    for staged in [false, true] {
+        if staged {
+            git(&w.repo, &["add", "lib"]);
+        }
+        let (head, before) = (out(&w.repo, &["rev-parse", "HEAD"]), index(&w));
+        let said = commit_in(&w).unwrap_err();
+        assert!(said.contains("the change to lib."), "{said}");
+        assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), head);
+        assert_eq!(index(&w), before);
+    }
+    std::fs::write(w.repo.join(".gitattributes"), "*.txt text\n").unwrap();
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    let before = index(&w);
+    let said = commit_in(&w).unwrap_err();
+    assert!(said.contains("the change to .gitattributes."), "{said}");
+    assert_eq!(index(&w), before);
+    assert!(!w.repo.join(".git/index.lock").exists());
+}

@@ -28,6 +28,10 @@ export function saveOf(params: unknown): Save | null {
   return { copy: p.copy, revision: p.revision!, sequence: p.sequence!, values: values as Record<string, string> };
 }
 
+/** Asks the stand-in for what has not left it yet; its answer comes after that. */
+export const FLUSH_METHOD = 'cortex/flush';
+export const FLUSHED_METHOD = 'cortex/flushed';
+
 /**
  * The saves on their way to the disk, by app. A copy loaded while one is still on its way would
  * start without it, so it waits for them first.
