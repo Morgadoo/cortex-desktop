@@ -81,7 +81,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   const files: HTMLElement[] = [];
   rest = rest
     .replace(/\n*<attachment name="([^"]*)">\n?([\s\S]*?)\n?<\/attachment>/g, (_, name: string, body: string) => {
-      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body)));
+      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name), h('small', { class: 'muted app-text' }, plural(body.split('\n').length, { one: '{0} line', other: '{0} lines' }))), h('pre', {}, body)));
       return '';
     })
     .trim();
@@ -99,7 +99,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   rest = rest
     .replace(/\n*\(Attached and kept in the "Uploads" library: ([^)]*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {
       for (const m of list.matchAll(/"([^"]+)"/g))
-        files.push(h('div', { class: 'bubble-file searched', title: 'Kept in the Uploads library; the assistant searches it' }, icon('library', 14), h('span', {}, m[1]!), h('small', { class: 'muted' }, 'searched')));
+        files.push(h('div', { class: 'bubble-file searched', title: 'Kept in the Uploads library; the assistant searches it' }, icon('library', 14), h('span', {}, m[1]!), h('small', { class: 'muted app-text' }, 'searched')));
       return '';
     })
     .trim();
