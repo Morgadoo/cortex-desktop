@@ -7,6 +7,7 @@
 //! something else the last size stands: one that has just unloaded its model says nothing.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -68,6 +69,14 @@ impl OwnWindows {
 }
 
 impl super::TurnStateCache {
+    /// [`Self::at`] for a turn on `model`, once a person's own server has said
+    /// its size.
+    pub(crate) async fn for_turn<'a>(&'a self, dir: &'a Path, model: &str) -> TurnState<'a> {
+        let state = self.at(dir);
+        state.learn_window(model).await;
+        state
+    }
+
     /// The size of `reference` may no longer be true: its server is asked again when next used.
     pub(crate) fn doubt_window(&self, reference: &str) {
         if let Some(known) = self.own_windows.map().get_mut(reference) {

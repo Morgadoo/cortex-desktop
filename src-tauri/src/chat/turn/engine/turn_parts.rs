@@ -286,7 +286,11 @@ pub(super) fn add_turn_sections(
     // Knowledge pages that matter for this message come in full; the rest by title.
     if memories.enabled {
         if let Some(section) = knowledge::prompt_recalled(pages, recalled) {
-            prompt.push("knowledge pages", OPTIONAL, section);
+            // Without pages there is only the invitation to write one, the same for every message.
+            match pages.is_empty() {
+                true => prompt.push("knowledge pages", OPTIONAL, section),
+                false => prompt.push_of_message("knowledge pages", OPTIONAL, section),
+            }
         }
     }
     if request.approval == ApprovalMode::Plan {

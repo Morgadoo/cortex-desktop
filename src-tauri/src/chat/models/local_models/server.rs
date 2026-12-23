@@ -4,8 +4,17 @@
 use super::*;
 use crate::chat::error::ChatError;
 
-/// The model a `local/<id>` reference runs on, through the built-in endpoint.
+/// The model a `local/<id>` reference runs on, through the built-in endpoint. Whoever asks for
+/// it comes before what it is reading ahead.
 pub(in crate::chat::models) async fn connect(
+    reference: &str,
+) -> Result<rig_core::DynModel<rig_core::operation::Completion>, ChatError> {
+    super::ahead::give_way();
+    connect_quietly(reference).await
+}
+
+/// [`connect`] for the reading ahead itself.
+pub(super) async fn connect_quietly(
     reference: &str,
 ) -> Result<rig_core::DynModel<rig_core::operation::Completion>, ChatError> {
     let id = reference
@@ -105,7 +114,10 @@ pub(super) async fn serve(
         .load(request, |target| {
             let mode = super::sidecar::Mode {
                 ctx: context,
-                ..super::sidecar::Mode::CHAT
+                ..match target.placement {
+                    super::gpu::Placement::Cpu => super::sidecar::Mode::CHAT_ON_PROCESSOR,
+                    super::gpu::Placement::Gpu => super::sidecar::Mode::CHAT,
+                }
             };
             sidecar.ensure_with(binary, dir, id, target, mode)
         })

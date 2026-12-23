@@ -28,15 +28,16 @@ pub(super) fn leaves_room(
     !context::should_compact(context::request_tokens(&opening), window)
 }
 
-pub(super) async fn compact_if_needed(
-    host: &dyn Host,
-    (model, reference): (&DynModel<Completion>, &str),
-    conversation: &mut Conversation,
+/// Where the chat would be summarised before the next request, with the model's own notes when
+/// it is a fold inside the turn. Earlier turns go first; with none to summarize, the steps of
+/// the running turn are folded, when the model asked for it or the context is nearly full (see
+/// `fold`).
+pub(super) fn due(
+    conversation: &Conversation,
     window: u64,
-    config_dir: &std::path::Path,
     request: &TurnRequest,
     fold_failures: u8,
-) -> Compaction {
+) -> Option<(usize, Option<String>)> {
     let measured = if conversation.usage.context_tokens > 0 {
         conversation.usage.context_tokens
     } else {
@@ -47,18 +48,29 @@ pub(super) async fn compact_if_needed(
         ))
     };
     let covered = conversation.summary.as_ref().map_or(0, |s| s.upto);
-    // Earlier turns go first; with none to summarize, the steps of the running turn are
-    // folded, when the model asked for it or the context is nearly full (see `fold`).
     let between = context::should_compact(measured, window)
         .then(|| context::compaction_point(&conversation.messages, covered))
         .flatten();
-    let (point, notes) = match between {
-        Some(point) => (point, None),
-        None => match super::fold::due(conversation, measured, window, request, fold_failures) {
-            Some((point, notes)) => (point, Some(notes)),
-            None => return Compaction::NotNeeded,
-        },
+    match between {
+        Some(point) => Some((point, None)),
+        None => super::fold::due(conversation, measured, window, request, fold_failures)
+            .map(|(point, notes)| (point, Some(notes))),
+    }
+}
+
+pub(super) async fn compact_if_needed(
+    host: &dyn Host,
+    (model, reference): (&DynModel<Completion>, &str),
+    conversation: &mut Conversation,
+    window: u64,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    fold_failures: u8,
+) -> Compaction {
+    let Some((point, notes)) = due(conversation, window, request, fold_failures) else {
+        return Compaction::NotNeeded;
     };
+    let covered = conversation.summary.as_ref().map_or(0, |s| s.upto);
     let id = conversation.id.clone();
     host.emit(ChatEvent::Compacting {
         conversation_id: id.clone(),

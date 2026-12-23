@@ -78,18 +78,18 @@ pub(super) fn tell_usage(host: &Arc<dyn Host>, conversation: &Conversation, cont
     });
 }
 
-/// The context of the model after a reply that filled `used` tokens. A person's own server may
+/// The context of the model after a reply of `conversation`. A person's own server may
 /// say it only now that it has loaded the model; `before` stands when nobody says better.
 pub(super) async fn window_after(
     host: &Arc<dyn Host>,
     config_dir: &std::path::Path,
     model_ref: &str,
-    used: u64,
+    conversation: &store::Conversation,
     before: u64,
 ) -> u64 {
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(config_dir);
-    if used > before {
+    if conversation.usage.context_tokens > before {
         // Started again with a larger one.
         cache.doubt_window(model_ref);
     }

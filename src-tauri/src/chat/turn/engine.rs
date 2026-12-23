@@ -411,8 +411,7 @@ async fn traced_turn(
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
-    let state = cache.at(&config_dir);
-    state.learn_window(&request.model).await;
+    let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
             let scope = turn_scope(host, &state, &conversation, agent.as_ref());
@@ -427,7 +426,7 @@ async fn traced_turn(
             );
             let (system, window) = system_prompt(
                 &state,
-                run,
+                Some(run),
                 request,
                 &mut conversation,
                 &agent,
@@ -631,12 +630,15 @@ use cortex_kernel::approval::{change_gate, ChangeGate};
 /// used. Recorded in one write: the turn waits for it before it asks the model.
 fn attribute_loaded(
     config_dir: &std::path::Path,
-    run: &str,
+    run: Option<&str>,
     skills: &[String],
     offered: &[tools::ChatTool],
     facts: &[memory::Memory],
     recalled: &[&knowledge::Page],
 ) {
+    let Some(run) = run else {
+        return;
+    };
     // Skills, facts and pages count as loaded; tools are only attributed to the run.
     let items: Vec<(&str, &str, bool)> = skills
         .iter()
@@ -663,6 +665,7 @@ mod finish;
 mod fold;
 mod handlers;
 mod limits;
+mod read_ahead;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
 mod canvas_guard;
 mod checkpoint;
@@ -692,6 +695,7 @@ use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;
 pub use prompt::*;
+pub(in crate::chat) use read_ahead::read_ahead;
 #[cfg(feature = "self-improvement")]
 use reflection::*;
 pub use request::*;
@@ -739,6 +743,8 @@ mod perf_tests;
 mod places_tests;
 #[cfg(test)]
 mod privado_tests;
+#[cfg(test)]
+mod read_ahead_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

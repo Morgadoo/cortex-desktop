@@ -18,7 +18,7 @@ import type { phrases } from '../../voice/phrases';
 import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
-import type { Speed, Workflow } from '../../core/api';
+import type { ApprovalMode, Part, Speed, Workflow } from '../../core/api';
 import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
@@ -27,8 +27,7 @@ import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDra
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
-import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
-import type { ApprovalMode, Part } from '../../core/api';
+import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -148,6 +147,7 @@ export class Composer {
       this.autosize();
       this.renderBar();
       this.updateSlashMenu();
+      wrote(this.conversationId, this.textarea.value);
     });
     this.textarea.addEventListener('keydown', (e) => {
       if (e.defaultPrevented) return;
