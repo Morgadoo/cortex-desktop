@@ -206,6 +206,25 @@ if shutil.which("xdotool"):
         return "both paths are in the question, and the folder is allowed at its real place"
 
 
+@j.step("Commands are set up in a small dialog, with the folder they run in, and are ready after it")
+def _():
+    commands = lambda: js("return [...document.querySelectorAll('.connector')].find((r) => r.innerText.startsWith('Commands'))")
+    js("document.querySelector(\".sidebar [data-nav='connections']\").click()")
+    until(commands, "the connections", 15)
+    assert "Set up" in commands().text, commands().text
+    js("[...arguments[0].querySelectorAll('button')].find((b) => b.textContent.trim() === 'Set up').click()", commands())
+    said = until(lambda: text_of(d, ".dialog-small"), "the dialog", 10)
+    assert str(GARDEN) in said and "Add folder" in said, said
+    assert len(qs(".dialog-small input[type=checkbox]")) == 1, "one switch is all it asks"
+    shot("commands")
+    js("document.querySelector('.dialog-small input[type=checkbox]').click()")
+    click_text(d, "Done", ".dialog-small")
+    until(lambda: commands() and "Set up" not in commands().text, "Commands ready", 15)
+    assert invoke(d, "get_app_settings")["bash_enabled"]
+    shot("commands-ready")
+    return "ready with one switch"
+
+
 @j.step("in Arabic the list reads from right to left and its paths from left to right")
 def _():
     js("localStorage.setItem('cortex.uiLanguage', 'ar'); location.reload()")
