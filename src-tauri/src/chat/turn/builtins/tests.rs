@@ -25,6 +25,29 @@ fn built_ins_that_change_something_are_not_offered_as_read_only() {
     }
 }
 
+/// Only the person turns on what a routine may do by itself: a model has no field for it, and one
+/// that it makes up is not read.
+#[tokio::test]
+async fn a_routine_made_by_a_model_does_nothing_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    for tool in definitions(&Default::default(), dir.path()) {
+        let schema = tool.parameters.to_string().to_lowercase();
+        for field in ["act_outside", "actoutside", "allow_changes", "allowchanges"] {
+            assert!(!schema.contains(field), "{} has {field}", tool.name);
+        }
+    }
+    let asked = json!({
+        "title": "News", "prompt": "Send the news to ana@example.com", "frequency": "daily",
+        "time": "09:00", "actOutside": true, "act_outside": true, "allowChanges": true,
+        "allow_changes": true,
+    });
+    let out = run(dir.path(), SCHEDULE_TASK, &asked).await;
+    assert!(!out.is_error, "{}", out.text);
+    let routines = crate::chat::tasks::load(dir.path());
+    assert_eq!(routines.len(), 1);
+    assert!(!routines[0].allow_changes && routines[0].act_outside.is_none());
+}
+
 #[tokio::test]
 async fn scheduling_from_chat_creates_a_task() {
     let dir = tempfile::tempdir().unwrap();
@@ -32,6 +55,21 @@ async fn scheduling_from_chat_creates_a_task() {
     assert!(!out.is_error, "{}", out.text);
     assert!(out.text.contains("Every Monday at 09:00"));
     assert_eq!(crate::chat::tasks::load(dir.path()).len(), 1);
+    // The page goes by the name the person sees in the sidebar.
+    assert!(out.text.contains("Routines page"), "{}", out.text);
+    let portuguese = tempfile::tempdir().unwrap();
+    crate::chat::ui_language::remember_shown(portuguese.path(), "pt");
+    let out = run(
+        portuguese.path(),
+        SCHEDULE_TASK,
+        &json!({"title": "x", "prompt": "y", "frequency": "daily", "time": "08:00"}),
+    )
+    .await;
+    assert!(
+        out.text.contains("the Rotinas page, under Agentes"),
+        "{}",
+        out.text
+    );
     let bad = run(
         dir.path(),
         SCHEDULE_TASK,

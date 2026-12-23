@@ -10,7 +10,7 @@ use cortex_kernel::approval::decide::{
     Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
 };
 use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
-use cortex_tools::exposure::outside::COMPUTER;
+use cortex_tools::exposure::outside::{COMPUTER, SEND};
 use serde_json::Value;
 
 use super::{code_auto, reads_only, task_commands, ApprovalMode, ChatTool};
@@ -58,7 +58,7 @@ pub(in crate::chat::turn) fn gather(
 ) -> Facts {
     let place = place(call, now);
     let effect = effect(call, now, place);
-    let (mode, presence) = who(call, now);
+    let (mode, presence) = who(call, now, effect);
     let in_task =
         named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
     Facts {
@@ -69,6 +69,7 @@ pub(in crate::chat::turn) fn gather(
         leaves: place == Place::Host && leaves(call, now),
         read_outside: match effect {
             Effect::Act => read_elsewhere(call, now),
+            Effect::Outside(Outward::Send) => now.outside.since(SEND),
             _ => place == Place::Host && read_outside(call, now, presence),
         },
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
@@ -80,12 +81,13 @@ pub(in crate::chat::turn) fn gather(
 
 /// The mode and who can answer. A routine is a mode of the chat's with nobody there, and its
 /// "Allow changes" counts as it is now. So is a run of the command line that asks nobody.
-fn who(call: &Call<'_>, now: &Current) -> (Mode, Presence) {
+fn who(call: &Call<'_>, now: &Current, effect: Effect) -> (Mode, Presence) {
+    let outside = matches!(effect, Effect::Act | Effect::Outside(Outward::Send));
     let presence = if call.quiet || !call.host.can_answer() {
         Presence::Nobody
     } else if !call.mode.unattended() {
         Presence::Watching
-    } else if call.host.waits_for_approval(call.chat) {
+    } else if call.host.waits_for_approval(call.chat) || (now.needs_choice && outside) {
         Presence::Pausing
     } else {
         Presence::Nobody
@@ -271,6 +273,34 @@ fn by_name(name: &str) -> Option<Effect> {
     }
 }
 
+/// Whether a call of the activity log sent something or acted on a website, by the tool's `name`
+/// as the model calls it. `None` where that depends on arguments of which the log kept too little.
+pub(in crate::chat) fn went_outside(name: &str, arguments: &str) -> Option<bool> {
+    let Some((connector, tool)) = name.split_once("__") else {
+        return Some(matches!(name, webpage::BROWSER_ACT | VIDEO_EVIDENCE));
+    };
+    let input = || serde_json::from_str::<Value>(arguments).ok();
+    let reads = |input: Value| {
+        cortex_kernel::approval::reads_only(
+            &ChatTool {
+                name: name.into(),
+                description: String::new(),
+                parameters: Value::Null,
+                connector_id: Some(connector.into()),
+                tool_name: tool.into(),
+                read_only: false,
+            },
+            &input,
+        )
+    };
+    match connector {
+        "bash" | "terminal" | "filesystem" => Some(false),
+        computer::CONNECTOR => input().map(|input| !reads(input)),
+        "browser" if tool == "fetch" => input().map(|input| !reads(input)),
+        _ => Some(by_name(tool) == Some(Effect::Outside(Outward::Send))),
+    }
+}
+
 /// Whether a tool the engine runs itself only reads, whatever its arguments.
 pub(in crate::chat::turn) fn only_reads(name: &str) -> bool {
     handled(name, &Value::Null, Path::new("")) == Some(Effect::Read)
@@ -429,6 +459,14 @@ fn is_routine(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
             .unwrap_or(call.mode == ApprovalMode::Autonomous)
 }
 
+/// Whether nobody watches and the person let this routine or messenger send messages and act on
+/// websites, as its switch is now. "Always ask before sending messages and paying" wins.
+fn by_itself(call: &Call<'_>, now: &Current, presence: Presence) -> bool {
+    presence != Presence::Watching
+        && now.act_outside
+        && !crate::settings::always_ask_to_send(call.dir)
+}
+
 /// Whether a routine's "Allow changes" is about this call: its edits and commands, but not a
 /// command left running after it, nor one on this computer in a Code folder
 /// (`folder-chat-isolation`).
@@ -510,7 +548,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
                     && sandbox::always_allowed(call.dir))),
         commands: granted(task_commands::GRANT),
         act: act_keys(call).is_some_and(|keys| keys.iter().all(|key| granted(key))),
-        act_outside: routine && !crate::settings::always_ask_to_send(call.dir),
+        act_outside: by_itself(call, now, presence),
     }
 }
 
@@ -535,7 +573,8 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let asks_first = |a: &agents::Agent| agents::asks_first(a, &call.tool.name);
     let stated = effect == Effect::Act
         && matches!(place, Place::Machine { .. })
-        && stated(call.tool, call.input).is_some();
+        && stated(call.tool, call.input).is_some()
+        && !(only_sends(call) && by_itself(call, now, who(call, now, effect).1));
     let local = matches!(effect, Effect::Code | Effect::Change { undo: false });
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
@@ -565,6 +604,15 @@ fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
 fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
     let tool = as_connector(tool);
     now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
+}
+
+/// Whether all that an action in a machine says of itself is that it sends: neither that it cannot
+/// be undone, nor a destructive command.
+fn only_sends(call: &Call<'_>) -> bool {
+    use cortex_kernel::approval::{machine_outbound, risk};
+    machine_outbound(call.input) == Some(Outbound::Sends)
+        && call.input.get("irreversible") != Some(&Value::Bool(true))
+        && risk(call.tool, call.input).is_none()
 }
 
 /// Why an action in a machine asks for a card of its own: it says that it sends or pays, it does

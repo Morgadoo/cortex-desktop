@@ -2,7 +2,7 @@
 import { composerModel } from './composer/answering';
 import { translate } from '../core/i18n';
 import { MODELS_LOADING, modelName, reloadModels } from '../core/models';
-import { api, newId } from '../core/api';
+import { api, newId, type Speed } from '../core/api';
 import { clear, h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
 import { approvalNow, changed, navigate, state, subscribe, temporaryByDefault } from '../core/state';
@@ -10,11 +10,13 @@ import { choice, showAdvanced } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
 import { submissions } from './submissions';
+import { sent, writing } from './read-ahead';
 import { setTemporaryNext, temporaryChats, temporaryNext } from './drafts';
 import { followUps } from './queue';
 import { readyModel } from './ready-model';
 import { viewCache } from './views';
-import { call, reported } from '../core/call';
+import { call, reported, attempted, invoke } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
 import { toolOffered } from '../core/features';
 import type { CodeTask, Repo } from '../core/generated/ipc';
 import { externalModel } from './task-agent';
@@ -39,6 +41,36 @@ function sendModel(conversationId: string | null, selected: string | null) {
     return profiles && resolveExecution('', agent.model, state.defaultModel, profiles, state.models, '');
   }
   return answeringModel({ conversationId, agentId }, selected, state.conversations, state.agents) ?? state.model;
+}
+
+/** Whether the next message goes to several models at once. */
+const comparing = (conversationId: string | null) => !conversationId && compareModels.length > 1 && !(state.view.kind === 'home' && state.view.code);
+
+/** The message being written, for the engine to read ahead: a task's chat does not exist before it is sent. */
+export function wrote(conversationId: string | null, text: string): void {
+  const turn = nextTurn(conversationId);
+  writing(text, comparing(conversationId) || (turn.workdir && worktreeNext(turn.workdir)) ? null : { conversationId, ...turn });
+}
+
+/** What a message sent from here now goes with: who answers it, where it belongs and the options the composer set. */
+export function nextTurn(conversationId: string | null) {
+  const home = !conversationId && state.view.kind === 'home' ? state.view : null;
+  const agentId = home?.agentId ?? null;
+  const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
+  const speed: Speed = agent?.think ? 'think' : state.speed;
+  return {
+    // The agent's own model, in a new chat with it and in its chats (U2-03).
+    model: sendModel(conversationId, chosenModel()),
+    speed,
+    approval: approvalNow(conversationId),
+    projectId: home?.projectId ?? null,
+    workdir: home?.code ? state.workdir : null,
+    agentId,
+    temporary: !conversationId && temporaryNext,
+    connectors: connectorChoice(),
+    toolsOff: [...toolsOff],
+    folders: conversationId ? [] : [...newChatFolders()],
+  };
 }
 
 export function attachmentRecipient(conversationId: string | null): string {
@@ -93,18 +125,15 @@ export async function send(text: string, conversationId: string | null, images: 
   }
   const code = !conversationId && state.view.kind === 'home' && state.view.code;
   if (code && !state.workdir) return false;
-  if (!code && !conversationId && compareModels.length > 1) return sendComparison(text, images, onSending);
+  if (comparing(conversationId)) return sendComparison(text, images, onSending);
   const selected = chosenModel();
-  const projectId = !conversationId && state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
-  const agentId = !conversationId && state.view.kind === 'home' ? (state.view.agentId ?? null) : null;
-  const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  const answer = sendModel(conversationId, selected);
+  const turn = { ...nextTurn(conversationId), approval };
+  const { projectId, agentId, workdir, temporary, model: answer } = turn;
+  const folders = conversationId ? [] : newChatFolders();
   if (!answer) {
     toast('This agent or model cannot limit access to this project.', 'error');
     return false;
   }
-  const folders = conversationId ? [] : newChatFolders();
-  const workdir = code ? state.workdir : null;
   // A new Code session can be a task: its own worktree and branch, made with its chat in one
   // backend call; the message then goes to that chat.
   let id = conversationId ?? newId();
@@ -112,7 +141,7 @@ export async function send(text: string, conversationId: string | null, images: 
   if (createTask) {
     try {
       const repo = await call<Repo>('chat_repo_add', { path: workdir });
-      const task = await call<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) });
+      const task = await attempted(invoke<CodeTask>('chat_task_create', { repoId: repo.id, agent: externalModel(selected), title: text.split('\n')[0]!.slice(0, 60) }), CODE_FAILURES.createTask);
       id = task.conversations[0]!;
       toast(`Working in a separate folder on branch ${task.branch}.`);
     } catch {
@@ -120,7 +149,6 @@ export async function send(text: string, conversationId: string | null, images: 
     }
   }
   if (state.view !== origin || submissions.has(id) || state.awaiting.has(id)) return false;
-  const temporary = !conversationId && temporaryNext;
   // Before anything can be written in it.
   if (temporary) temporaryChats.add(id);
   if (conversationId) followUps.delete(conversationId);
@@ -170,20 +198,12 @@ export async function send(text: string, conversationId: string | null, images: 
       api.send({
         conversationId: id,
         text,
-        // The agent's own model, in a new chat with it and in its chats (U2-03).
+        ...turn,
         model: answer,
-        speed: agent?.think ? 'think' : state.speed,
-        approval,
-        projectId,
-        workdir,
-        agentId,
-        temporary,
         images,
-        connectors: connectorChoice(),
-        toolsOff: [...toolsOff],
-        folders: [...folders],
       })
     );
+    sent();
     // IPC acceptance reserves the turn. Routing and user hooks can still reject it.
     if (!(await submitted)) return rollback();
     folders.length = 0;
@@ -344,7 +364,8 @@ export { setTemporaryNext, temporaryChats, temporaryNext };
 /** Whether the next Code session starts in a new git worktree. */
 export const worktree = choice('cortex.worktree', ['auto', 'on', 'off'] as const, 'auto');
 
-function worktreeNext(folder: string): boolean {
+/** Whether a new Code session in `folder` starts in its own worktree. */
+export function worktreeNext(folder: string): boolean {
   const mode = worktree.get();
   return mode === 'auto' ? state.repos.some((repo) => repo.path === folder) : mode === 'on';
 }

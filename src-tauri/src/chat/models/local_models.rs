@@ -134,6 +134,8 @@ struct LocalModels {
     /// for a while, so a broken install does not spawn a process per decision.
     decisor_sidecar: sidecar::Sidecar,
     decisor_failed: Mutex<Option<std::time::Instant>>,
+    /// What the chat server reads while the person writes.
+    ahead: ahead::Ahead,
     /// Held while the runtime downloads, so two first messages fetch it once.
     runtime_fetch: tokio::sync::Mutex<()>,
     /// Held while the startup test runs: one at a time.
@@ -462,6 +464,7 @@ pub(crate) fn turn_hold(model_id: Option<&str>) -> Option<gpu::Hold> {
     LOCAL_MODELS.gpu.hold(gpu::Owner::Chat, model_id?)
 }
 
+mod ahead;
 #[cfg(feature = "local-models")]
 mod candle_chat;
 mod catalog;
@@ -476,6 +479,8 @@ mod server;
 mod sidecar;
 mod speech;
 mod speech_vad;
+pub(crate) use ahead::give_way;
+pub(in crate::chat) use ahead::{may_read_ahead, read_ahead};
 pub(in crate::chat) use speech_vad::{activity, Activity};
 mod speech_cache;
 pub(in crate::chat) use speech_cache::{observe_speech, SpeechState};

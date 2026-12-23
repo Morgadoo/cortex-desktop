@@ -28,6 +28,7 @@ import type {
   Memories,
   Memory,
   ModelView,
+  DataLock,
   DataNotice,
   NotebookVersion,
   NotebookView,
@@ -166,6 +167,12 @@ export const api = {
   dismissDataFolderNotice: () => call<void>('dismiss_data_folder_notice'),
   /** Opens the folder the notice names; the page passes no path. */
   openOldDataFolder: () => call<void>('open_old_data_folder'),
+  /** Why the data is locked, or null when it is open. */
+  dataLock: () => call<DataLock | null>('chat_data_lock'),
+  /** Asks the keychain again; with the key back Cortex starts again, else why it is still locked. */
+  unlockData: () => call<DataLock | null>('chat_unlock_data'),
+  /** The same without starting again, for when only the artifacts are locked. */
+  retryStorage: () => call<void>('chat_retry_storage'),
   providers: () => call<Provider[]>('chat_list_providers'),
   saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
@@ -212,10 +219,12 @@ export const api = {
     } catch (e) {
       if (e !== 'storage-locked') throw e;
       // The keychain gave no key earlier: try it once more, which may ask the person to unlock it.
-      await call<void>('chat_retry_storage');
+      await api.retryStorage();
       await send(true);
     }
   },
+  /** What a message being written will go with, for a model on this computer to read ahead. */
+  readAhead: (request: { conversationId: string; model: string }) => call<void>('chat_read_ahead', { request: { ...request, uiLanguage: interfaceLanguage() } }),
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
   updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
@@ -299,7 +308,7 @@ export const api = {
   deleteAgent: (id: string, keepTasks = false) => call<Agent[]>('chat_delete_agent', { id, keepTasks }),
 
   tasks: () => call<Task[]>('chat_list_tasks'),
-  saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
+  saveTask: (task: Omit<Task, 'schedule' | 'needsYou' | 'needsChoice' | 'folderRefused'>) => call<Task[]>('chat_save_task', { task }),
   deleteTask: (id: string) => call<Task[]>('chat_delete_task', { id }),
   runTask: (id: string) => call<void>('chat_run_task', { id }),
 

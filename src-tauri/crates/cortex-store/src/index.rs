@@ -113,8 +113,9 @@ fn preview(c: &Conversation) -> String {
         .map(cortex_kernel::context::message_text)
         .find(|t| !t.trim().is_empty() && !t.starts_with('{'))
         .unwrap_or_default();
-    // Markdown marks read as noise in a tooltip, and so do project citations ([chat:…#4]).
-    let plain: String = without_chat_cites(&text)
+    // Markdown marks read as noise in a tooltip, and so do project citations ([chat:…#4]) and the
+    // lines around a text the reply set apart.
+    let plain: String = without_chat_cites(&crate::store::without_writing_marks(&text))
         .chars()
         .filter(|c| !matches!(c, '*' | '#' | '`' | '>' | '_'))
         .collect();

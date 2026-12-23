@@ -122,7 +122,7 @@ pub(in crate::chat::turn) fn preamble_prompt(
             p.push("project decisions", USEFUL, decisions);
         }
         if let Some(terms) = shared.and_then(|c| c.glossary.clone()) {
-            p.push("project glossary", USEFUL, terms);
+            p.push_of_message("project glossary", USEFUL, terms);
         }
         if let Some(notebook) = shared.and_then(|c| c.notebook.clone()) {
             p.push("project notebook", USEFUL, notebook);
@@ -164,10 +164,14 @@ pub(in crate::chat::turn) fn preamble_prompt(
         memory::prompt_shown(m, shown, project, agent)
     }) {
         p.push("memories", ESSENTIAL, core);
-        p.push("related facts", USEFUL, matches);
+        p.push_of_message("related facts", USEFUL, matches);
     }
     if let Some(skills) = skills::prompt_for(context.skills, context.query) {
-        p.push("skills", USEFUL, skills);
+        // Past that many, the ones that fit the message are listed.
+        match context.skills.iter().filter(|s| s.enabled).count() > skills::LIST_ALL {
+            true => p.push_of_message("skills", USEFUL, skills),
+            false => p.push("skills", USEFUL, skills),
+        }
     }
     if let Some(canvases) = canvas::prompt(context.canvases) {
         p.push("canvases", OPTIONAL, canvases);
@@ -419,12 +423,12 @@ fn turn_project_context(
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
 /// A built-in local model on candle (`local-models`) gets a short brief and no tools instead.
-/// Returns the prompt and the window it was fitted to.
+/// Returns the prompt and the window it was fitted to. Without a `run`, nothing is recorded.
 #[allow(clippy::too_many_arguments)] // the turn's parts the prompt is built from
 #[cfg_attr(not(feature = "local-models"), allow(clippy::ptr_arg))] // only candle clears tools
 pub(super) fn system_prompt(
     state: &TurnState,
-    run: &str,
+    run: Option<&str>,
     request: &TurnRequest,
     conversation: &mut Conversation,
     agent: &Option<agents::Agent>,

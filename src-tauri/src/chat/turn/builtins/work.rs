@@ -344,6 +344,8 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         model: None,
         enabled: true,
         allow_changes: false,
+        act_outside: None,
+        act_outside_asked: None,
         created_at: chrono::Utc::now(),
         last_run: None,
         last_conversation: None,
@@ -360,10 +362,16 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
     match tasks::save(config_dir, task) {
         Ok(saved) => {
             let next = saved.iter().find(|t| t.id == id).and_then(|t| t.next_run);
+            let shown = crate::chat::ui_language::shown_text(config_dir);
             ok(json!({
                 "scheduled": tasks::describe(&frequency),
                 "next_run": next.map(|n| n.with_timezone(&chrono::Local).format("%A %-d %B %Y, %H:%M").to_string()),
-                "note": "Tell the user it is scheduled; they can pause or edit it on the Routines page, under Agents."
+                // The page as the person reads it in the sidebar.
+                "note": format!(
+                    "Tell the user it is scheduled; they can pause or edit it on the {} page, under {}.",
+                    shown("Routines"),
+                    shown("Agents")
+                )
             })
             .to_string())
         }

@@ -57,13 +57,14 @@ fn every(mut check: impl FnMut(Facts, u8)) {
         for presence in PRESENCES {
             for effect in EFFECTS {
                 for place in PLACES {
-                    let here = place == Place::Host;
+                    let sends = matches!(effect, Effect::Outside(Outward::Send) | Effect::Act);
+                    let here = place == Place::Host || sends;
                     let flags = [(false, false), (true, false), (false, true), (true, true)];
                     for (raised, (leaves, read_outside)) in
                         RAISED.into_iter().flat_map(|r| flags.map(|f| (r, f)))
                     {
-                        // Only what runs on this computer can have left an isolation, or be asked
-                        // about again.
+                        // Only what runs on this computer can have left an isolation. It, what
+                        // sends and what acts on a website can be asked about again.
                         for bits in (0..ALL_HELD).filter(|_| here || !(leaves || read_outside)) {
                             let held = held(bits);
                             check(
@@ -116,8 +117,11 @@ fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
         let unwatched = facts.presence != Presence::Watching && held.act_outside;
         let allowed = match facts.effect {
             Effect::Protected(_) | Effect::Authority => false,
-            Effect::Outside(what) => what == Outward::Send && unwatched,
-            Effect::Act => held.act || unwatched || facts.place == Place::Machine { online: false },
+            Effect::Outside(what) => what == Outward::Send && unwatched && !facts.read_outside,
+            Effect::Act => {
+                let said = held.act || unwatched;
+                (said && !facts.read_outside) || facts.place == Place::Machine { online: false }
+            }
             Effect::Unknown => held.tool,
             Effect::Delete { restorable } => {
                 let watched = facts.presence == Presence::Watching && held.without_isolation;
@@ -172,7 +176,8 @@ fn plan_only_reads_and_keeps_its_own_notes() {
     });
 }
 
-/// What asks every time keeps nothing, whoever answers.
+/// What asks every time keeps nothing, whoever answers. Only where the person let a run send by
+/// itself does a yes, given knowing what it read, hold until it reads more.
 #[test]
 fn what_asks_every_time_keeps_nothing() {
     every(|facts, _| {
@@ -181,8 +186,39 @@ fn what_asks_every_time_keeps_nothing() {
             Effect::Outside(_) | Effect::Protected(_) | Effect::Authority
         );
         if let (true, Verdict::Ask { reason, keep }) = (every_time, decide(&facts)) {
-            assert_eq!(keep, Keep::Never, "{facts:?} {reason:?}");
+            // Someone who chose to be asked each time is.
+            let ahead = reason == Reason::ReadThenActs && facts.raised != Some(Raised::AskMore);
+            let kept = if ahead {
+                Keep::ReadOutside
+            } else {
+                Keep::Never
+            };
+            assert_eq!(keep, kept, "{facts:?} {reason:?}");
         }
+    });
+}
+
+/// "Send messages and act on websites" changes the answer to those two and to nothing else, and
+/// what the run read never loosens one.
+#[test]
+fn the_switch_to_send_covers_sending_and_websites_only() {
+    every(|facts, _| {
+        let off = decide(&Facts {
+            held: Held {
+                act_outside: false,
+                ..facts.held
+            },
+            ..facts
+        });
+        let covered = matches!(facts.effect, Effect::Outside(Outward::Send) | Effect::Act);
+        if !covered || facts.presence == Presence::Watching {
+            assert_eq!(decide(&facts), off, "{facts:?}");
+        }
+        let before = decide(&Facts {
+            read_outside: false,
+            ..facts
+        });
+        assert!(guard(decide(&facts)) >= guard(before), "{facts:?}");
     });
 }
 
@@ -330,7 +366,8 @@ fn leaving_the_isolation_asks_each_time_until_always_allowed() {
 }
 
 /// After reading content from outside the next command here asks once more, whatever let it run
-/// before, and so does the next step on a website the chat was allowed. Edits, reading and what
+/// before, and so does the next step on a website the chat was allowed, and what a run may send and
+/// do on websites by itself. Edits, reading and what
 /// runs isolated do not, and a routine that nobody answers is refused.
 #[test]
 fn reading_from_outside_asks_once_more() {
@@ -342,19 +379,21 @@ fn reading_from_outside_asks_once_more() {
         let (before, now) = (decide(&calm), decide(&facts));
         assert!(guard(now) >= guard(before), "{facts:?}");
         let command = matches!(facts.effect, Effect::Code | Effect::Delete { .. });
-        // Not what a routine was told ahead of time, nor a machine that reaches no website.
-        let site = facts.effect == Effect::Act
-            && facts.place != (Place::Machine { online: false })
-            && (facts.presence == Presence::Watching || !facts.held.act_outside);
+        // A machine that reaches no website does nothing outside itself.
+        let site = facts.effect == Effect::Act && facts.place != (Place::Machine { online: false });
+        let by_itself = facts.presence != Presence::Watching
+            && facts.held.act_outside
+            && (site || facts.effect == Effect::Outside(Outward::Send));
         // An opinion on a call that the rules let run is said beside this reason.
         let rules = decide(&Facts {
             raised: None,
             ..calm
         });
-        if facts.read_outside && (command || site) && rules == Verdict::Run {
-            let why = match site {
-                true => Reason::ReadElsewhere,
-                false => Reason::ReadOutside,
+        if facts.read_outside && (command || site || by_itself) && rules == Verdict::Run {
+            let why = match (by_itself, site) {
+                (true, _) => Reason::ReadThenActs,
+                (_, true) => Reason::ReadElsewhere,
+                _ => Reason::ReadOutside,
             };
             let said = match now {
                 Verdict::Refuse(Refusal::Nobody(reason)) | Verdict::Ask { reason, .. } => reason,

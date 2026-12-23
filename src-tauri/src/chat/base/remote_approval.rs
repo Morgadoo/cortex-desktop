@@ -13,13 +13,15 @@ use cortex_kernel::tool::ChatTool;
 use serde_json::Value;
 
 use crate::chat::approval::Why;
+use crate::chat::scheduled_runs::ScheduledRuns;
 use crate::tools::approvals::{Answer, PendingApprovals};
 use crate::tools::registry::ApprovalDecision;
 
 /// Characters kept of a task's title in a message.
 const TITLE: usize = 80;
 
-/// What a messenger may say about a waiting card: never the call's arguments or result.
+/// What a messenger may say about a waiting card: never the call's result, and its arguments only
+/// in the chat whose message started the turn ([`Asked`]).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Card {
     pub request_id: String,
@@ -37,6 +39,43 @@ pub(crate) struct Card {
     /// Irreversible or always asks. Such a card, and one of a command on this computer, is
     /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
     pub irreversible: bool,
+    /// Set when the turn answers a message from a messenger and may ask there.
+    pub asked: Option<Asked>,
+}
+
+/// A card for the chat of the messenger whose message started the turn, and for no other. That
+/// chat has the conversation already, and a yes to "send_email" without the text would be a yes
+/// to nothing in particular.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Asked {
+    pub chat: String,
+    /// Why it asks, in the app's fixed words.
+    pub reasons: Vec<&'static str>,
+    /// Every argument of the call; `None` when one of them cannot be shown as it is.
+    pub arguments: Option<String>,
+}
+
+/// Every argument of a call, one after the other, for a person to read before a yes. `None` with
+/// a secret, or a character that nobody would see. The next lines of a value are indented, so that
+/// none of them reads as another argument.
+fn whole(input: &Value) -> Option<String> {
+    if cortex_tools::hidden_text::contains_hidden(input) {
+        return None;
+    }
+    let mut lines = Vec::new();
+    for (name, value) in input.as_object()? {
+        let value = match value {
+            Value::String(text) => text.replace("\r\n", "\n"),
+            other => other.to_string(),
+        };
+        lines.push(format!("{name}: {value}").replace('\n', "\n    "));
+    }
+    let text = lines.join("\n");
+    let unseen =
+        |c: char| (c.is_control() && c != '\n' && c != '\t') || "\u{2028}\u{2029}".contains(c);
+    let masked = cortex_kernel::privacy::mask_secrets(&text).0;
+    let masked = crate::chat::vault::mask(&masked, &crate::chat::vault::current());
+    (masked == text && !text.contains(unseen)).then_some(text)
 }
 
 /// What a card's yes lets run on the person's computer without isolation.
@@ -99,7 +138,26 @@ impl Card {
             confidential,
             computer: OnComputer::of(why),
             irreversible: undone(tool, input, why),
+            asked: None,
         }
+    }
+
+    /// Says what the call would do in full where `conversation` answers a message from a messenger
+    /// and may ask there.
+    pub(crate) fn asked_in(
+        mut self,
+        runs: &ScheduledRuns,
+        conversation: Option<&str>,
+        input: &Value,
+        why: &Why,
+    ) -> Card {
+        let message = conversation.and_then(|id| runs.message(id));
+        self.asked = message.and_then(|m| m.ask_in).map(|chat| Asked {
+            chat,
+            reasons: why.reasons.clone(),
+            arguments: whole(input).filter(|_| !self.confidential),
+        });
+        self
     }
 }
 

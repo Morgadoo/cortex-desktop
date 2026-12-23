@@ -61,6 +61,8 @@ import { closePanel, openPanelId, setPanelHost } from './side-panel';
 import { classificationBadge, classificationItems, classifies, setClassification } from './classification';
 import { importOffice, pickOfficeFile } from './office-import';
 import { api } from '../core/api';
+import type { DataLock } from '../core/generated/ipc';
+import { lockedArtifacts } from '../shell/data-locked';
 import { editSkill } from '../pages/skills';
 import { fromTemplate, TEMPLATES, type TemplateId } from './templates';
 import { skeleton } from '../ui/loader';
@@ -165,6 +167,8 @@ export class GalleryPage {
   readonly el: HTMLElement;
   readonly key = 'page:gallery';
   private items: GalleryItem[] = [];
+  /** Why the artifacts cannot be opened; null when they can. */
+  private lock: DataLock | null = null;
   private loaded = false;
   private kind: KindFilter = 'all';
   private query = '';
@@ -265,15 +269,29 @@ export class GalleryPage {
       // Skills come along for the Type filter's Skills choice (R8.25); a project's tab has none.
       const items = await invoke<GalleryItem[]>('chat_gallery', { skills: !this.project });
       this.items = this.project ? items.filter((i) => artifactProject(i, state.conversations) === this.project) : items;
+      this.lock = this.made() ? null : await api.dataLock();
     } catch (e) {
       reportError(e);
     }
+    this.create.hidden = !!this.lock;
     this.loaded = true;
     this.options.onCount?.(this.made());
     this.render();
   }
 
+  private async unlock() {
+    try {
+      await api.retryStorage();
+    } catch {
+      // The page says why, below.
+    }
+    await this.load();
+    if (this.lock) toast('Still locked.', 'error');
+    else this.changed();
+  }
+
   private empty(): HTMLElement {
+    if (this.lock) return lockedArtifacts(this.lock, () => void this.unlock());
     return this.project
       ? emptyState('grid', 'No artifacts in this project yet', 'Ask for a document, a sheet or an app in one of this project’s chats and it shows here.')
       : emptyState('grid', 'No artifacts yet', 'You have no artifacts yet. Ask for a document, a sheet or an app in a chat and it shows here.');
@@ -313,7 +331,7 @@ export class GalleryPage {
     this.typeSelect.hidden = !types.length;
     // In a project's Files tab, an empty gallery shows no controls: the empty state says it all.
     const controls = this.el.querySelector<HTMLElement>('.gallery-controls');
-    if (controls) controls.hidden = !!this.options.embedded && !this.items.length;
+    if (controls) controls.hidden = (!!this.options.embedded || !!this.lock) && !this.items.length;
     if (!this.items.length) {
       this.originSelect.hidden = true;
       clear(this.typeSelect);

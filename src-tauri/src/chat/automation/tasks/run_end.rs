@@ -15,7 +15,7 @@
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use rig_core::completion::message::{Message, UserContent};
+use rig_core::completion::message::{AssistantContent, Message, UserContent};
 use serde::{Deserialize, Serialize};
 
 use super::{load, store, Task, TaskStatus};
@@ -69,6 +69,10 @@ pub struct TaskRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub run_id: Option<String>,
+    /// Why it failed before the person continued it and it finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub first_problem: Option<RunProblem>,
 }
 
 /// Why the run whose new messages are `messages` failed, or `None` when it finished cleanly.
@@ -182,9 +186,44 @@ fn keep_run(
         at: Utc::now(),
         status,
         problem,
+        first_problem: None,
     });
     let extra = task.runs.len().saturating_sub(KEPT);
     task.runs.drain(..extra);
+}
+
+/// The person continued the run in `conversation_id`, and `added` is what that put in its chat.
+/// A failed run that now has an answer, with no failed step, is finished; it keeps why it failed
+/// first.
+pub(in crate::chat) fn finish_later(config_dir: &Path, conversation_id: &str, added: &[Message]) {
+    let answered = matches!(added.last(), Some(Message::Assistant(last)) if last.content.iter().any(
+        |part| matches!(part, AssistantContent::Text(t) if !t.text.trim().is_empty())
+    ));
+    let problem = problem_of(added, answered, false);
+    if status_of(problem.as_ref()) != TaskStatus::Ok {
+        return;
+    }
+    let mut tasks = load(config_dir);
+    let mut changed = false;
+    for task in &mut tasks {
+        let Some(run) = task.runs.iter_mut().find(|r| {
+            r.conversation_id == conversation_id
+                && matches!(r.status, TaskStatus::Failed | TaskStatus::TimedOut)
+        }) else {
+            continue;
+        };
+        run.status = TaskStatus::Ok;
+        run.first_problem = run.problem.take().or(run.first_problem.take());
+        if task.last_conversation.as_deref() == Some(conversation_id) {
+            task.last_status = Some(TaskStatus::Ok);
+        }
+        changed = true;
+    }
+    if changed {
+        if let Err(e) = store(config_dir, &tasks) {
+            log::warn!("could not mark the continued run finished: {e}");
+        }
+    }
 }
 
 /// At start, closes the runs the last session left marked running: the app closed (or stopped)
@@ -268,7 +307,7 @@ pub(in crate::chat) fn report_status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rig_core::completion::message::{AssistantContent, ToolResultContent};
+    use rig_core::completion::message::ToolResultContent;
     use rig_core::message::AssistantMessage;
     use serde_json::json;
 
@@ -389,6 +428,34 @@ mod tests {
             assert_eq!(recent.len(), KEPT);
             assert_eq!(recent.last().unwrap().run_id.as_deref(), Some(id));
         }
+    }
+
+    /// V1.4: "Continuar" that answers finishes the failed run; one that does not leaves it.
+    #[test]
+    fn a_continued_run_that_answers_is_finished_and_keeps_why_it_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let task: super::super::Task = serde_json::from_value(json!({
+            "id": "t1", "title": "Brief", "prompt": "Brief me",
+            "frequency": { "kind": "daily", "time": "08:00" },
+            "createdAt": "2026-12-17T08:00:00Z"
+        }))
+        .unwrap();
+        store(dir.path(), &[task]).unwrap();
+        record_end(dir.path(), "t1", "c1", Some(RunProblem::NoAnswer));
+
+        finish_later(dir.path(), "c1", &[]);
+        finish_later(dir.path(), "c1", &step("1", "run_code", true));
+        assert_eq!(load(dir.path())[0].last_status, Some(TaskStatus::Failed));
+
+        let answer = Message::Assistant(AssistantMessage::new(vec![AssistantContent::text(
+            "Here it is.",
+        )]));
+        finish_later(dir.path(), "c1", &[answer]);
+        let saved = load(dir.path()).remove(0);
+        assert_eq!(saved.last_status, Some(TaskStatus::Ok));
+        assert_eq!(saved.runs[0].status, TaskStatus::Ok);
+        assert_eq!(saved.runs[0].problem, None);
+        assert_eq!(saved.runs[0].first_problem, Some(RunProblem::NoAnswer));
     }
 
     /// R6.23: at start, a run the last session left running ends failed as interrupted, with

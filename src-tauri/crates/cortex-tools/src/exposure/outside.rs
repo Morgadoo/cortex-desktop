@@ -11,6 +11,10 @@ use serde_json::Value;
 /// The yes to run commands on this computer, among the keys of the others.
 pub const COMPUTER: &str = "computer";
 
+/// The yes to go on sending after what a run read, where the person let it send by itself. That was
+/// said before the run read anything, so it starts knowing of nothing.
+pub const SEND: &str = "send";
+
 /// The website of an address, as a yes names it: its host, and its port where it is not the usual
 /// one. `www.` is the same website. `None` for anything but a web address.
 pub fn site(address: &str) -> Option<String> {
@@ -101,9 +105,12 @@ impl Outside {
 
     fn answers(&self) -> Vec<bool> {
         let keys = self.allowed.keys().map(String::as_str);
-        std::iter::once(COMPUTER)
+        [COMPUTER, SEND]
+            .into_iter()
             .chain(keys)
             .map(|key| self.since(key))
+            // A website nobody was asked about counts from the first reading that is not its own.
+            .chain([self.other.number > 0])
             .collect()
     }
 }

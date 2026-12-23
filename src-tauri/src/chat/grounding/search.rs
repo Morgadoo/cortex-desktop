@@ -502,6 +502,7 @@ async fn engine_search(
             if let Some(r) = recency {
                 params.push(("time_range", r.word()));
             }
+            crate::chat::audit::searching(config_dir, "SearXNG");
             let r = client
                 .get(format!("{}/search", settings.base_url))
                 .query(&params)
@@ -515,6 +516,7 @@ async fn engine_search(
             let key = key()
                 .await?
                 .ok_or_else(|| ChatError::Invalid("no Brave Search key".into()))?;
+            crate::chat::audit::searching(config_dir, "Brave");
             let r = client
                 .get(BRAVE)
                 .query(&[("q", query), ("count", &max.min(20).to_string())])
@@ -554,6 +556,7 @@ async fn tavily(
     if !sites.is_empty() {
         body["include_domains"] = sites.into();
     }
+    crate::chat::audit::searching(config_dir, "Tavily");
     let r = tavily_post(&key, &body).await?;
     let status = r.status();
     if !status.is_success() {
@@ -718,6 +721,7 @@ pub(in crate::chat::grounding) async fn search(
     let client = client()?;
     let mut errors = Vec::new();
 
+    crate::chat::audit::searching(config_dir, "Bing");
     let bing = client
         .get(BING)
         .query(&[("q", query), ("setlang", "en"), ("count", "15")])
@@ -735,6 +739,7 @@ pub(in crate::chat::grounding) async fn search(
         Err(e) => errors.push(no_answer("Bing", e)),
     }
 
+    crate::chat::audit::searching(config_dir, "DuckDuckGo");
     let ddg = client.post(DUCKDUCKGO).form(&match recency {
         Some(r) => vec![("q", query), ("df", r.ddg())],
         None => vec![("q", query)],

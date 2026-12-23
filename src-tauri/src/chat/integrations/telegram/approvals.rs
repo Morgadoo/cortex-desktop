@@ -98,8 +98,19 @@ pub(super) fn message(
         ui_text("{0} needs your approval.").replace("{0}", &agent),
         ui_text("It wants to use {0}.").replace("{0}", &card.action),
     ];
-    if let Some(task) = &card.task {
-        lines.push(ui_text("Task: {0}").replace("{0}", task));
+    match (&card.asked, &card.task) {
+        (Some(asked), _) => {
+            if let Some(arguments) = &asked.arguments {
+                lines.push(format!("\n{arguments}\n"));
+            }
+            let reasons = asked.reasons.iter().map(|why| ui_text(why));
+            let reasons = reasons.collect::<Vec<_>>().join("; ");
+            if !reasons.is_empty() {
+                lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons));
+            }
+        }
+        (None, Some(task)) => lines.push(ui_text("Task: {0}").replace("{0}", task)),
+        (None, None) => {}
     }
     lines.extend(card.computer.map(|what| match what {
         OnComputer::Command => {
@@ -110,6 +121,9 @@ pub(super) fn message(
     }));
     if !buttons {
         lines.push(match card.irreversible {
+            _ if card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
+                ui_text("This message cannot show all of it: open the app to see it and answer.")
+            }
             true => ui_text("This cannot be undone: open the app to approve it."),
             false => ui_text("Open the app to approve it."),
         });
@@ -131,10 +145,26 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 /// Whether a card's message may carry buttons.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
     let in_app = card.irreversible || card.computer.is_some();
-    !card.confidential && !privado && (!in_app || settings.approve_irreversible)
+    let shown = card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
+    !card.confidential && !privado && shown && (!in_app || settings.approve_irreversible)
 }
 
-/// Sends `card` to every paired account, with buttons where it may.
+/// `card`, without what the call says when it would not fit in one message: half of it is not
+/// what a yes is about.
+fn that_fits(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> Card {
+    let mut card = card.clone();
+    let long = message(&card, privado, true, ui_text)
+        .encode_utf16()
+        .count()
+        > super::MAX_MESSAGE;
+    if let Some(asked) = card.asked.as_mut().filter(|_| long) {
+        asked.arguments = None;
+    }
+    card
+}
+
+/// Sends `card` to every paired account, with buttons where it may. One that a message from there
+/// started goes to that chat alone, with all that the call says.
 pub(super) async fn deliver(
     api: &Api,
     remote: &Remote,
@@ -144,7 +174,9 @@ pub(super) async fn deliver(
     privado: bool,
     ui_text: &(dyn Fn(&str) -> String + Sync),
 ) {
-    for &chat in &settings.paired {
+    let card = &that_fits(card, privado, ui_text);
+    let to = |chat: &&i64| (card.asked.as_ref()).is_none_or(|asked| asked.chat == chat.to_string());
+    for &chat in settings.paired.iter().filter(to) {
         let tokens = with_buttons(card, settings, privado)
             .then(|| remote.issue(&card.request_id, &chat.to_string()))
             .flatten();

@@ -29,7 +29,7 @@ const STATUS_LINES: usize = 30;
 const DIFF_BYTES: usize = 400_000;
 
 pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    git_output(cortex_machines::task_shell::worktree_git(dir, args))
+    git_output(folder_git::git_in(dir, args, &[]).ok()?)
 }
 
 fn repository_top(
@@ -54,19 +54,46 @@ fn repository_top(
     git_output(lookup)
 }
 
-/// What Git said when it failed and, where a file needs a filter that only the repository names,
-/// how the person can have it here.
-pub(in crate::chat) fn git_said(stderr: &[u8], ui_text: &dyn Fn(&str) -> String) -> String {
-    let said = String::from_utf8_lossy(stderr).trim().to_string();
-    let Some(name) = cortex_machines::task_shell::missing_filter(&said) else {
-        return said;
-    };
-    format!("{said}\n{}", filter_note(name, ui_text))
+/// A program's own words, marked as such: the window shows them under Details, below its own
+/// sentence for the action (`ui/failure.ts` reads the mark). `advice` is the app's part, above it.
+pub(in crate::chat) fn said(program: &str, words: &[u8], advice: Option<&str>) -> String {
+    let words = String::from_utf8_lossy(words);
+    let marked = format!("[said:{program}]\n{}", words.trim());
+    match advice {
+        Some(advice) => format!("{advice}\n{marked}"),
+        None => marked,
+    }
 }
 
-fn filter_note(name: &str, ui_text: &dyn Fn(&str) -> String) -> String {
-    let note = ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.");
-    note.replace("{0}", name)
+/// What Git with `args` said in `dir` when it failed, marked, under what the person can do, if
+/// that is known.
+pub(in crate::chat) fn git_said(
+    dir: &Path,
+    args: &[&str],
+    stderr: &[u8],
+    ui_text: &dyn Fn(&str) -> String,
+) -> String {
+    let words = String::from_utf8_lossy(stderr);
+    let advice = what_to_do(dir, args, words.trim(), ui_text);
+    said("git", stderr, advice.as_deref())
+}
+
+/// What the person can do when Git with `args` failed in `dir`, from what it `said`: a filter did
+/// not run, or something it needs is not here.
+pub(in crate::chat) fn what_to_do(
+    dir: &Path,
+    args: &[&str],
+    said: &str,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Option<String> {
+    let Some(name) = cortex_machines::task_shell::missing_filter(said) else {
+        return folder_git::way_out(dir, args, said, ui_text);
+    };
+    Some(filter_note(ui_text).replace("{0}", name))
+}
+
+fn filter_note(ui_text: &dyn Fn(&str) -> String) -> String {
+    ui_text("Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.")
 }
 
 /// `error` with the advice of [`git_said`] in the person's language, for what runs Git far
@@ -75,19 +102,33 @@ pub(in crate::chat) fn in_their_words(config_dir: &Path, error: ChatError) -> Ch
     let ChatError::Invalid(said) = error else {
         return error;
     };
-    let english = |text: &str| text.to_string();
-    let note = filter_note("\0", &english);
-    let name = note.split_once('\0').and_then(|(head, tail)| {
-        let (_, rest) = said.split_once(head)?;
-        Some(rest.split_once(tail)?.0)
+    let notes = |ui_text: &dyn Fn(&str) -> String| {
+        let mut notes = folder_git::notes(ui_text);
+        notes.push(filter_note(ui_text));
+        notes
+    };
+    let theirs = notes(&crate::chat::ui_language::shown_text(config_dir));
+    let notes = notes(&str::to_string);
+    let said = notes
+        .iter()
+        .zip(&theirs)
+        .fold(said, |said, (note, theirs)| reworded(said, note, theirs));
+    ChatError::Invalid(said)
+}
+
+/// `said` with the text `note` in it as `theirs` has it, for the same name where both have `{0}`.
+fn reworded(said: String, note: &str, theirs: &str) -> String {
+    let Some((head, tail)) = note.split_once("{0}") else {
+        return said.replace(note, theirs);
+    };
+    let found = said.split_once(head).and_then(|(before, rest)| {
+        let (name, after) = match tail {
+            "" => rest.split_at(rest.find('\n').unwrap_or(rest.len())),
+            _ => rest.split_once(tail)?,
+        };
+        Some(format!("{before}{}{after}", theirs.replace("{0}", name)))
     });
-    ChatError::Invalid(match name {
-        Some(name) => {
-            let ui_text = crate::chat::ui_language::shown_text(config_dir);
-            said.replace(&filter_note(name, &english), &filter_note(name, &ui_text))
-        }
-        None => said,
-    })
+    found.unwrap_or(said)
 }
 
 fn git_output(mut command: Command) -> Option<String> {
@@ -468,6 +509,7 @@ mod attempt_check;
 mod checkpoints;
 mod deliverables;
 mod environment;
+mod folder_git;
 mod folders;
 mod generated;
 mod integration;
@@ -476,6 +518,7 @@ mod overlaps;
 mod pull_requests;
 mod repo_graph;
 mod staging;
+mod submodules;
 mod task_pr;
 mod task_runs;
 mod task_status;
@@ -494,6 +537,7 @@ pub(in crate::chat) use environment::{
     user_env, view as environment_view,
 };
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
+pub(in crate::chat) use folder_git::{git_at, git_in};
 pub use folders::*;
 pub use integration::*;
 pub use overlaps::*;

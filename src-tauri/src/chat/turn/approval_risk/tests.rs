@@ -12,6 +12,7 @@ use super::*;
 use crate::chat::error::ChatError;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::cloud::CloudModel;
+use crate::chat::scheduled_runs::{Message, ScheduledRuns};
 use crate::chat::tools::test_calls::execute_with;
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
@@ -406,19 +407,30 @@ async fn with_the_setting_off_sending_follows_today_s_rules() {
         let out = run(&host, Arc::new(Decisor::new()), &send, input.clone(), mode).await;
         assert!(out.text.contains("declined"), "{mode:?}: {}", out.text);
     }
-    // A scheduled run allowed to make changes sends without asking (the call reaches the
-    // registry, which has no email connector here).
-    let host = TestHost::new();
-    let out = run(
-        &host,
-        Arc::new(Decisor::new()),
-        &send,
-        input,
-        ApprovalMode::Autonomous,
-    )
-    .await;
-    assert!(host.approvals.lock().unwrap().is_empty());
-    assert!(!out.text.contains("nobody is watching"), "{}", out.text);
+    // A run whose person let it send messages by itself sends without asking (the call reaches the
+    // registry, which has no email connector here). One that may only make changes does not.
+    for act_outside in [true, false] {
+        let host = TestHost::new();
+        let runs = host.state.part::<ScheduledRuns>();
+        runs.begin_message(
+            "conversation-1",
+            Message {
+                act_outside,
+                ..Default::default()
+            },
+        );
+        let out = run(
+            &host,
+            Arc::new(Decisor::new()),
+            &send,
+            input.clone(),
+            ApprovalMode::Autonomous,
+        )
+        .await;
+        assert!(host.approvals.lock().unwrap().is_empty());
+        let refused = out.text.contains("may not send messages");
+        assert_eq!(refused, !act_outside, "{}", out.text);
+    }
 }
 
 #[tokio::test]

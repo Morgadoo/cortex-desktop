@@ -234,6 +234,84 @@ async fn input_on_a_networked_machine_needs_the_chats_yes() {
     }
 }
 
+/// The same in a routine that refuses and continues, by what its person switched on: neither
+/// switch, "Allow changes" alone, "Send messages and act on websites" alone, both. `R` reaches the
+/// machine.
+#[tokio::test]
+async fn a_routines_action_in_a_networked_machine_needs_its_own_switch() {
+    let action = |intent: &str| json!({ "action": "click", "x": 1, "y": 2, "intent": intent });
+    let mut marked = action("click the button");
+    marked["irreversible"] = json!(true);
+    let mut wrong = Vec::new();
+    for (what, input, read, expected) in [
+        ("ordinary", action("click the name field"), None, "NNRR"),
+        (
+            "says that it sends",
+            action("send the message"),
+            None,
+            "NNRR",
+        ),
+        ("says that it pays", action("buy the ticket"), None, "NNNN"),
+        (
+            "says nothing",
+            json!({ "action": "click", "x": 1, "y": 2 }),
+            None,
+            "NNNN",
+        ),
+        ("marked irreversible", marked, None, "NNNN"),
+        (
+            "says that it sends, and types a destructive command",
+            json!({ "action": "type", "text": "rm -rf ~", "intent": "send the command" }),
+            None,
+            "NNNN",
+        ),
+        (
+            "ordinary, after its own screen",
+            action("click the name field"),
+            Some(Some("machine:r64-test-agent-without-container")),
+            "NNRR",
+        ),
+        (
+            "ordinary, after content from somewhere else",
+            action("click the name field"),
+            Some(None),
+            "NNNN",
+        ),
+    ] {
+        let mut row = String::new();
+        for (changes, sends) in [(false, false), (true, false), (false, true), (true, true)] {
+            let host = TestHost::new();
+            with_network(&host, Default::default());
+            let dir = host.dir.path();
+            let task: crate::chat::tasks::Task = serde_json::from_value(json!({
+                "id": "t1", "title": "Work", "prompt": "Do the work",
+                "frequency": { "kind": "daily", "time": "08:00" },
+                "allowChanges": changes, "actOutside": sends,
+                "createdAt": "2026-12-23T08:00:00Z",
+            }))
+            .unwrap();
+            crate::chat::tasks::save(dir, task).unwrap();
+            let mut chat = crate::chat::store::load_conversation(dir, "conversation-1").unwrap();
+            chat.task_id = Some("t1".into());
+            crate::chat::store::save_conversation(dir, &chat).unwrap();
+            if let Some(place) = read {
+                host.registry.record_outside("conversation-1", place);
+            }
+            let mode = match changes {
+                true => ApprovalMode::Autonomous,
+                false => ApprovalMode::Unattended,
+            };
+            let out = call(&host, input.clone(), mode, &machine()).await;
+            assert!(host.approvals.lock().unwrap().is_empty());
+            row.push(if reached_the_machine(&out) { 'R' } else { 'N' });
+        }
+        if row != expected {
+            wrong.push(format!("{what}: the table says {expected}, the app {row}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[tokio::test]
 async fn the_person_s_screen_keeps_its_approvals() {
     // Without a machine a click asks in Ask mode, as before, and is refused when nobody watches.

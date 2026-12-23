@@ -49,8 +49,7 @@ pub trait Host: Send + Sync {
     fn waits_for_approval(&self, chat: &str) -> bool {
         self.chat_state()
             .part::<crate::chat::scheduled_runs::ScheduledRuns>()
-            .pauses(chat)
-            .is_some()
+            .waits(chat)
     }
     /// `chat` did not do `step`, as nobody could approve it. A scheduled run's result says so.
     fn leaves_out(&self, chat: &str, step: crate::chat::scheduled_runs::StepLeftOut) {
@@ -163,7 +162,9 @@ impl TauriHost {
         let runs = self
             .chat_state()
             .part::<crate::chat::scheduled_runs::ScheduledRuns>();
-        let Some(pause) = self.turn.as_deref().and_then(|id| runs.pauses(id)) else {
+        // Who wrote from a messenger is asked there.
+        let routine = self.turn.as_deref().filter(|id| runs.attached(id));
+        let Some(pause) = routine.and_then(|id| runs.pauses(id)) else {
             return;
         };
         let Ok(dir) = self.config_dir() else {

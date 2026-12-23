@@ -14,6 +14,9 @@ use std::process::Stdio;
 use serde_json::{json, Value};
 
 use cortex_kernel::tool::{ChatTool, Outcome};
+
+mod payment;
+
 pub(crate) use cortex_tools::exposure::outside::site;
 
 pub const BROWSER_VIEW: &str = "browser_view";
@@ -766,6 +769,26 @@ impl Cdp {
         Ok(r["result"]["value"].clone())
     }
 
+    /// Does a step in the page and says what it did; `None` for one that `careful` stops, because
+    /// it would press a payment.
+    async fn press(
+        &mut self,
+        step: &Value,
+        sites: &[String],
+        careful: bool,
+    ) -> Result<Option<String>, ChatError> {
+        let mut script = step_js(step)?;
+        if let Some(look) = payment::look(step).filter(|_| careful) {
+            let saw = self.eval(&on_sites(&look, sites)).await?;
+            if payment::is_payment(&saw) {
+                return Ok(None);
+            }
+            script = payment::unchanged(&look, &saw, &script);
+        }
+        let done = self.eval(&on_sites(&script, sites)).await?;
+        Ok(Some(done.as_str().unwrap_or("done").to_string()))
+    }
+
     /// The page's address. Fails unless it is a web page the gate lets through: a click, a script
     /// or a redirect can leave the browser on something else, which is neither used nor read.
     async fn on_web_page(&mut self, config_dir: &Path) -> Result<String, ChatError> {
@@ -902,13 +925,15 @@ pub(crate) fn checked(config_dir: &Path, args: &Value) -> Result<(String, Vec<Va
 }
 
 /// Runs `browser_act`, whose steps act only on `sites` (see [`site`]): where a page leads
-/// anywhere else, the steps left are not done.
+/// anywhere else, the steps left are not done. A run that acts by itself stops before a payment,
+/// and `on_payment` hears of it.
 pub(crate) async fn act(
     config_dir: &Path,
     conversation_id: &str,
     agent: Option<&str>,
     args: &Value,
     sites: &[String],
+    on_payment: Option<&(dyn Fn() + Sync)>,
 ) -> Outcome {
     let err = |text: String| Outcome {
         text,
@@ -939,6 +964,7 @@ pub(crate) async fn act(
         Err(e) => return err(e.to_string()),
     };
     let mut log: Vec<String> = Vec::new();
+    let mut stopped = false;
     let result = async {
         let (ws, _) = tokio_tungstenite::connect_async(ws_url.as_str()).await.map_err(ChatError::internal)?;
         let mut cdp = Cdp { ws, next: 0, session: None };
@@ -966,8 +992,16 @@ pub(crate) async fn act(
                         i + 1
                     ));
                 }
-                match step_js(step) {
-                    Ok(script) => cdp.eval(&on_sites(&script, sites)).await.map(|v| v.as_str().unwrap_or("done").to_string()),
+                match cdp.press(step, sites, on_payment.is_some()).await {
+                    Ok(Some(what)) => Ok(what),
+                    Ok(None) => {
+                        if let Some(tell) = on_payment {
+                            tell();
+                        }
+                        log.push(format!("{}. not done: {}", i + 1, payment::STOPPED));
+                        stopped = true;
+                        break;
+                    }
                     Err(e) => Err(e),
                 }
             };
@@ -1011,9 +1045,14 @@ pub(crate) async fn act(
         .take(MAX_TEXT)
         .collect();
     let failed = log.iter().any(|l| l.contains("failed:"));
+    let hint = match (stopped, failed) {
+        (true, _) => payment::STOPPED,
+        (_, true) => "A step failed: pick a target from `controls` and try again.",
+        _ => "",
+    };
     Outcome {
-        text: json!({ "file": file, "url": page["url"], "title": page["title"], "steps": log, "text": text, "controls": page["controls"], "hint": if failed { "A step failed: pick a target from `controls` and try again." } else { "" } }).to_string(),
-        is_error: failed && steps.len() == 1,
+        text: json!({ "file": file, "url": page["url"], "title": page["title"], "steps": log, "text": text, "controls": page["controls"], "hint": hint }).to_string(),
+        is_error: stopped || (failed && steps.len() == 1),
     }
 }
 
@@ -1023,7 +1062,88 @@ mod act_tests {
 
     /// [`super::act`] with every website the call names allowed.
     async fn act(dir: &Path, chat: &str, agent: Option<&str>, args: &Value) -> Outcome {
-        super::act(dir, chat, agent, args, &sites(args).unwrap_or_default()).await
+        let sites = sites(args).unwrap_or_default();
+        super::act(dir, chat, agent, args, &sites, None).await
+    }
+
+    /// Runs only where a browser is installed: a run that acts by itself presses what an ordinary
+    /// form sends, and stops before what pays, in any language. In a person's own chat, whose card
+    /// they answered, nothing is stopped.
+    #[tokio::test]
+    async fn a_real_browser_stops_before_a_payment() {
+        if find_browser().is_none() {
+            return;
+        }
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = sent.clone();
+        let button = |words: &str| format!("<input id=q name=q><button id=go>{words}</button>");
+        let card = "<label>Card<input name=n autocomplete='section-a cc-number'></label>";
+        let mut pages: Vec<(String, bool, bool)> = Vec::new();
+        for (words, pays) in [
+            ("Send", false),
+            ("Enviar pedido", false),
+            ("Pay €20", true),
+            ("Finalizar compra", true),
+            ("Realizar pedido", true),
+            ("Passer la commande", true),
+            ("Zahlungspflichtig bestellen", true),
+            ("ادفع الآن", true),
+            ("<span>Place <b>your order</b></span>", true),
+            ("<img alt='Buy now'>", true),
+        ] {
+            pages.push((button(words), false, pays));
+            pages.push((button(words), true, pays));
+        }
+        for enter in [false, true] {
+            pages.push((format!("{card}{}", button("Continue")), enter, true));
+            let hidden = format!("<div hidden>{card}</div>{}", button("Continue"));
+            pages.push((hidden, enter, false));
+        }
+        let forms: Vec<String> = pages.iter().map(|(form, ..)| form.clone()).collect();
+        let form = move |at: axum::extract::Path<usize>| {
+            let form = forms[at.0].clone();
+            let head = "<meta charset=utf-8><title>Form</title>";
+            let page = format!("{head}<form method=post action='/sent'>{form}</form>");
+            async move { axum::response::Html(page) }
+        };
+        let app = axum::Router::new()
+            .route("/{at}", axum::routing::get(form))
+            .route(
+                "/sent",
+                axum::routing::post(move || async move {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    axum::response::Html("<p>sent</p>")
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let start = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let dir = tempfile::tempdir().unwrap();
+        let count = || sent.swap(0, std::sync::atomic::Ordering::SeqCst);
+        for (at, (form, enter, pays)) in pages.iter().enumerate() {
+            let press = match enter {
+                true => vec![json!({ "press": "Enter" })],
+                false => vec![json!({ "click": "#go" })],
+            };
+            // What is typed says nothing about the button.
+            let steps = [&[json!({ "type": "Pay now", "into": "#q" })][..], &press].concat();
+            let args = json!({ "url": format!("{start}/{at}"), "steps": steps });
+            let told = std::sync::atomic::AtomicUsize::new(0);
+            let tell = || {
+                told.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            };
+            let sites = sites(&args).unwrap();
+            let out = super::act(dir.path(), "c1", None, &args, &sites, Some(&tell)).await;
+            let stopped = usize::from(*pays);
+            assert_eq!(out.is_error, *pays, "{form}: {}", out.text);
+            assert_eq!(count(), 1 - stopped, "{form} {enter}: {}", out.text);
+            assert_eq!(told.into_inner(), stopped, "{form}");
+            assert_eq!(out.text.contains(payment::STOPPED), *pays, "{}", out.text);
+        }
+        let pay = json!({ "url": format!("{start}/4"), "steps": [{ "click": "#go" }] });
+        let out = act(dir.path(), "c1", None, &pay).await;
+        assert!(!out.is_error && count() == 1, "{}", out.text);
     }
 
     #[test]

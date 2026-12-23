@@ -43,6 +43,7 @@ fn card(request_id: &str) -> Card {
         confidential: false,
         computer: None,
         irreversible: false,
+        asked: None,
     }
 }
 

@@ -51,6 +51,8 @@ test('a model is named as a person knows it, also one that is no longer listed',
   assert.equal(nameOf('openai/gpt-5.5', list), 'GPT-5.5');
   assert.equal(nameOf('openai/lab/claude-haiku-5-5', list), 'Claude Haiku 5.5');
   assert.equal(nameOf('openai/gpt-5-mini', []), 'GPT-5 mini');
+  // As a reply records it, without the service's name.
+  assert.equal(nameOf('lab/claude-haiku-5-5', list), 'Claude Haiku 5.5');
 });
 
 test('the full list has the whole id of a name made from its last part', () => {

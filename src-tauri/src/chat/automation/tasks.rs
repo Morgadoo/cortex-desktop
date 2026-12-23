@@ -101,6 +101,16 @@ pub struct Task {
     /// Let the run make changes (write files, run commands) without asking.
     #[serde(default)]
     pub allow_changes: bool,
+    /// Let the run send messages and act on websites without asking, whatever `allow_changes` says.
+    /// `None`: its person has not answered, which counts as no. Only the routine's editor sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub act_outside: Option<bool>,
+    /// Whether it did that by itself before `act_outside` existed, so its person is asked
+    /// ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub act_outside_asked: Option<bool>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub last_run: Option<DateTime<Utc>>,
@@ -211,6 +221,22 @@ pub enum TaskStatus {
     /// A value this version does not know, from an older or newer one: shown as no status.
     #[serde(other)]
     Unknown,
+}
+
+/// What stands between a task's own prompt and the input that a program gave its run.
+const GIVEN: &str = "\n\nThis run was started from outside the app with this input:\n";
+
+impl Task {
+    /// Adds the `input` with which a program starts this run through the local API.
+    pub(in crate::chat) fn add_input(&mut self, input: &str) {
+        self.prompt.push_str(GIVEN);
+        self.prompt.push_str(input);
+    }
+
+    /// Whether [`add_input`](Self::add_input) gave this run anything.
+    pub(in crate::chat) fn has_input(&self) -> bool {
+        self.prompt.contains(GIVEN)
+    }
 }
 
 impl TaskStatus {
@@ -347,9 +373,16 @@ pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatE
             crate::chat::versions::keep(config_dir, "tasks", &task.id, &*existing, &task)?;
             // Its runs are the app's record, whatever the editor sent back.
             task.runs = std::mem::take(&mut existing.runs);
+            // An answer stays: pausing a routine, or an older version of it, says nothing new.
+            task.act_outside = task.act_outside.or(existing.act_outside);
+            task.act_outside_asked = existing.act_outside_asked;
             *existing = task;
         }
-        None => tasks.push(task),
+        None => {
+            // It has never run, so it did nothing by itself.
+            task.act_outside_asked = Some(false);
+            tasks.push(task);
+        }
     }
     store(config_dir, &tasks)?;
     Ok(tasks)
@@ -441,6 +474,7 @@ mod policy;
 mod policy_tests;
 mod run_end;
 mod scheduler;
+mod sent_before;
 mod timing;
 mod webhooks;
 pub use feeds::*;
@@ -448,7 +482,8 @@ pub(in crate::chat) use folders::folder_refused;
 pub(in crate::chat::automation) use folders::*;
 pub use policy::*;
 pub(in crate::chat) use run_end::{
-    close_interrupted, problem_of, record_end, record_invocation_end, report_status, with_left_out,
+    close_interrupted, finish_later, problem_of, record_end, record_invocation_end, report_status,
+    with_left_out,
 };
 pub use run_end::{RunProblem, TaskRun};
 pub use scheduler::*;

@@ -23,7 +23,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
-| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
+| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
@@ -45,7 +45,7 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | Calendar links | Reading a calendar's ICS link | You give the link | Stopped |
 | Feeds | Reading RSS and Atom feeds | You subscribe; never at startup | Stopped |
 | Webhooks | One POST when a routine's run ends: its title and ids, how it ended and, for a verified run, the final answer (see "What a routine's webhook gets") | You give the address | Stopped (noted in the log), unless the address is on this computer |
-| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram | You, with a bot token | Stopped |
+| Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram (see "What an approval in Telegram shows") | You, with a bot token | Stopped |
 | Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
@@ -93,6 +93,17 @@ the routine's id and title, the chat's id, the status and the time.
   cannot be read back, or the run, the routine, its agent or its address is not the one that
   started (one of them was edited or removed meanwhile). Settings that cannot be read count as a
   reason not to send.
+
+## What an approval in Telegram shows
+
+With "Ask for approval through the messenger" on, a card for a step goes to the paired accounts
+with the agent's name, the chat's title and the name of the tool, and never with what the step
+would send. One card says more: a step of a chat that was started from Telegram, with "Allow
+irreversible actions from the messenger" on too. It goes only to the chat that asked, with every
+argument in full (for an email, who receives it, the subject and the text), because a yes needs
+to know what it says yes to. The message carries no buttons and says to open the app when the
+chat is confidential, when an argument holds a secret or characters that cannot be seen, or when
+the text does not fit in one message.
 
 ## Links you open
 

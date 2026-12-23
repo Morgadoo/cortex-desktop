@@ -51,6 +51,7 @@ export const KERNEL_REASONS = [
   'it can use the network',
   'it acts on a website',
   'this chat has read content from somewhere else since you let it act there',
+  'this chat has read content from outside since you let it send messages and act on websites by itself',
   'it is not a web address',
   'Cortex cannot tell what it does',
   'this agent asks first before using it',
@@ -84,11 +85,16 @@ export const READ_SINCE =
 export const READ_ELSEWHERE =
   'You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.';
 
-/** The sentence of a card that asks because of what the chat read after the person's yes (`Reason::ReadOutside`, `Reason::ReadElsewhere`). */
+/** The next message, or step on a website, of a run that may do both by itself, after it read something from outside. */
+export const READ_THEN_ACTS =
+  'You let it send messages and act on websites by itself. Since then it read content from outside, such as a web page or a message. Check what this step sends, and where. If you allow it, the next ones run without asking until it reads something from outside again.';
+
+/** The sentence of a card that asks because of what the chat read after the person's yes (`Reason::ReadOutside`, `Reason::ReadElsewhere`, `Reason::ReadThenActs`). */
 const readSince = (request: Pick<ApprovalRequest, 'reason'>): string | undefined =>
   ({
     'this chat has read content from outside since you let it work on this computer': READ_SINCE,
     'this chat has read content from somewhere else since you let it act there': READ_ELSEWHERE,
+    'this chat has read content from outside since you let it send messages and act on websites by itself': READ_THEN_ACTS,
   })[request.reason?.detail ?? ''];
 
 /** Whether the card asks once more because of what the chat read. */
@@ -145,7 +151,7 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   else if (reason) add(readLine(reason, true));
   for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
   // Said already where it is the reason itself.
-  if (request.untrusted && !since) add(readLine(request.untrusted, false));
+  if (request.untrusted && (!since || request.once_only)) add(readLine(request.untrusted, false));
   add(websiteLine(request));
   return lines;
 }

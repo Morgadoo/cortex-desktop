@@ -11,7 +11,9 @@ import { ownerOf, projectLabel } from '../core/project-owners';
 import { state } from '../core/state';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { choice, flag } from '../core/prefs';
-import { call, invoke } from '../core/call';
+import { invoke, attempted } from '../core/call';
+import { CODE_FAILURES } from './code-failures';
+import { failureCard } from '../ui/failure';
 import { overlapGroups } from './review-comments';
 import { repoLabel } from '../core/repo-label';
 import { translate, sentence } from '../core/i18n';
@@ -21,7 +23,7 @@ import { commitReceipt } from './code-status';
 import { archiveTask } from './code-tasks';
 import { checkSection } from './attempt-check';
 import { externalModel } from './task-agent';
-import { commitDraft, reviewError, taskPrBar } from './task-pr';
+import { commitDraft, taskPrBar } from './task-pr';
 import { listPoints, pointsList, revertFile, revertHunk, revertTarget } from './checkpoints';
 import { deliverablesButton } from './deliverables';
 import { htmlCard, previewHtml } from '../canvas/html-preview';
@@ -317,7 +319,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           changes = await loadChanges(conversationId, mode);
           if (request !== revision) return;
         }
-      } catch {
+      } catch (e) {
         if (request !== revision) return;
         rerender = () => {};
         pullRequest.hidden = true;
@@ -326,7 +328,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
         clear(list, points);
         clear(
           view,
-          reviewError('Could not read the changes.', () => void load())
+          failureCard(CODE_FAILURES.readChanges, e, () => void load())
         );
         return;
       }
@@ -358,12 +360,12 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
           const line = await invoke<string>('chat_code_commit', { conversationId, message: message.value.trim() || draft });
           edited = undefined;
           void load(line);
-        } catch {
+        } catch (e) {
           commit.disabled = false;
           if (request === revision)
             clear(
               receipt,
-              reviewError('Could not save. Check the changed files and try again.', () => void save())
+              failureCard(CODE_FAILURES.commit, e, () => void save())
             );
         }
       };
@@ -562,7 +564,7 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       if (!title) return;
       pullRequest.setAttribute('disabled', '');
       try {
-        const pr = await call<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title });
+        const pr = await attempted(invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title }), CODE_FAILURES.openPullRequest);
         if (pr.url) window.open(pr.url, '_blank', 'noopener');
         toast(
           pr.via === 'gh' || pr.via === 'cli'

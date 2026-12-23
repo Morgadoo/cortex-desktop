@@ -18,7 +18,7 @@ import type { phrases } from '../../voice/phrases';
 import type { dictatedText } from './dictated-text';
 import type { Recording } from '../../voice/dictation';
 import { workflowPrompt } from '../../pages/workflows';
-import type { Speed, Workflow } from '../../core/api';
+import type { ApprovalMode, Part, Speed, Workflow } from '../../core/api';
 import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
 import { callQuiet, invoke, reported } from '../../core/call';
@@ -27,8 +27,7 @@ import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDra
 import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
-import { attachmentRecipient, imageDirective, send, setCompareModels } from '../send';
-import type { ApprovalMode, Part } from '../../core/api';
+import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -40,7 +39,8 @@ import { sentence, translate } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 export { MODE_ORDER, MODES } from './modes';
-import { MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
+import { sayMode } from './mode-said';
+import { cyclesMode, MODES, modeOrder, modePillShown, THINKING, THINKING_ORDER } from './modes';
 import { showAdvanced } from '../../core/prefs';
 import { pillarOf } from '../../core/pillars';
 import { plural } from '../../core/plural';
@@ -137,6 +137,7 @@ export class Composer {
       this.autosize();
       this.renderBar();
       this.updateSlashMenu();
+      wrote(this.conversationId, this.textarea.value);
     });
     this.textarea.addEventListener('keydown', (e) => {
       if (e.defaultPrevented) return;
@@ -165,11 +166,13 @@ export class Composer {
       }
       // Shift+Tab cycles the modes, as in Claude, where the pill shows. GTK names it
       // ISO_Left_Tab, so match the code too.
-      if (actionFor(e) === 'cycleMode' && this.showsModePill()) {
+      if (actionFor(e) === 'cycleMode' && this.showsModePill() && cyclesMode(e, this.textarea.value, codeApproval(this.conversationId))) {
         e.preventDefault();
         const order = this.modeChoices();
-        this.chooseMode(order[(order.indexOf(approvalNow(this.conversationId)) + 1) % order.length]!);
+        const next = order[(order.indexOf(approvalNow(this.conversationId)) + 1) % order.length]!;
+        this.chooseMode(next);
         this.renderBar();
+        sayMode(this.bar, MODES[next].label);
         return;
       }
       // Prompt history, as in Vibe: Up and Down walk earlier prompts; Ctrl+R searches them.
@@ -615,7 +618,7 @@ export class Composer {
     }
 
     const mode = approvalNow(this.conversationId);
-    const approval = h('button', { class: `mode-pill mode-${mode}`, title: 'Mode (Shift+Tab to switch)' }, MODES[mode].label);
+    const approval = h('button', { class: `mode-pill mode-${mode}`, title: codeApproval(this.conversationId) ? 'Mode (Shift+Tab to switch)' : 'Mode (Shift+Tab to switch while writing)' }, MODES[mode].label);
     approval.addEventListener('click', () => {
       const order = this.modeChoices();
       const choose = (value: ApprovalMode) => {
