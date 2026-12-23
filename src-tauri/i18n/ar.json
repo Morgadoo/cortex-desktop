@@ -4962,9 +4962,18 @@
  "you chose to be asked more often": "اخترتَ أن تُسأل أكثر",
  "it sends or pays, or it does not say what it does": "يرسل أو يدفع، أو لا يذكر ما يفعله",
  "the reviewer model you chose wants you to look at it": "نموذج المراجعة الذي اخترته يريد منك أن تلقي نظرة",
+ "“Always allow” lets this chat click, type and send on {0} without asking again. You can take it back in Settings → Privacy & permissions.": "يتيح «السماح دائمًا» لهذه المحادثة النقر والكتابة والإرسال على {0} دون سؤال مرة أخرى. يمكنك سحبه من الإعدادات → الخصوصية والأذونات.",
+ "“Always allow” lets this chat use websites from the agent’s machine without asking again. You can take it back in Settings → Privacy & permissions.": "يتيح «السماح دائمًا» لهذه المحادثة استخدام المواقع من جهاز الوكيل دون سؤال مرة أخرى. يمكنك سحبه من الإعدادات → الخصوصية والأذونات.",
+ "Allow in this chat": "السماح في هذه المحادثة",
+ "Allow the agent {0} to use this website?": "هل تسمح للوكيل {0} باستخدام هذا الموقع؟",
+ "Allow the assistant to use this website?": "هل تسمح للمساعد باستخدام هذا الموقع؟",
+ "Also: {0}.": "كذلك: {0}.",
  "Ask once per chat": "السؤال مرة واحدة في كل محادثة",
  "Never ask in approved folders": "عدم السؤال أبدًا في المجلدات المعتمدة",
  "When work cannot be isolated": "عندما يتعذر عزل العمل",
+ "Asks before every change, and before commands that do more than read": "يسأل قبل كل تغيير، وقبل الأوامر التي تفعل أكثر من القراءة",
+ "Changes files without asking; asks before commands that do more than read, and other actions": "يغيّر الملفات دون سؤال؛ يسأل قبل الأوامر التي تفعل أكثر من القراءة وقبل الإجراءات الأخرى",
+ "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.": "لا يستطيع Cortex عزل عمله هنا. إذا سمحت بذلك، يمكنه تغيير الملفات وتشغيل الأوامر على هذا الحاسوب في هذه المحادثة. يمكنك سحبه من الإعدادات → الخصوصية والأذونات.",
  "Isolated commands that can use the network": "أوامر معزولة يمكنها استخدام الشبكة",
  "Where nothing keeps its work apart from the rest of this computer, Automatic asks once in each chat before it changes files or runs commands. You can turn that question off for the folders you approved for Code. What deletes, sends, publishes or pays still asks.": "حيث لا شيء يفصل عمله عن بقية هذا الحاسوب، يسأل الوضع التلقائي مرة واحدة في كل محادثة قبل تغيير الملفات أو تشغيل الأوامر. يمكنك إيقاف هذا السؤال للمجلدات التي اعتمدتها للبرمجة. ما يحذف أو يرسل أو ينشر أو يدفع يظل يسأل.",
  "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينشر عملك: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
@@ -4972,7 +4981,5 @@
  "It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يرسل شيئًا كان عليه إرساله: اخترتَ أن تُسأل في كل مرة. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
  "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم يحذف شيئًا كان عليه حذفه: لا يمكن للإجراء الروتيني فعل ذلك من تلقاء نفسه. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
  "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينفّذ خطوة تتطلّب السؤال أولًا بعد أن قرأ التشغيل محتوى من الخارج. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
- "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينفّذ خطوة تتطلّب السؤال أولًا دائمًا. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل.",
- "Asks before every change or command": "يسأل قبل كل تغيير أو أمر",
- "Changes files without asking; asks before commands and other actions": "يغيّر الملفات دون سؤال؛ يسأل قبل الأوامر والإجراءات الأخرى"
+ "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "لم ينفّذ خطوة تتطلّب السؤال أولًا دائمًا. اختر «إيقاف مؤقت وإشعاري» في الإجراء الروتيني لتوافق عليه أثناء التشغيل."
 }

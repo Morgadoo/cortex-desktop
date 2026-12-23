@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, KERNEL_REASONS, TASK_SANDBOX, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, KERNEL_REASONS, TASK_SANDBOX, WITHOUT_ISOLATION, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -63,7 +63,7 @@ test('a card shows only the reasons in the list, in every language', () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'risky', sources: [], detail: free } }), [{ style: 'risk', text: 'This asks even in the current mode: it is hard to undo.' }]);
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [], detail: free } }), [{ style: 'note', text: TASK_SANDBOX }]);
   const levels = (['beyond', 'hard_to_undo', 'destructive'] as const).map(decisorSentence);
-  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, TASK_SANDBOX, 'This asks even in the current mode: {0}.', 'it is hard to undo'];
+  const shown = [...KERNEL_REASONS, ...levels, GUARD_REASON, TASK_SANDBOX, WITHOUT_ISOLATION, 'Also: {0}.', 'This asks even in the current mode: {0}.', 'it is hard to undo'];
   for (const language of ['pt', 'es', 'fr', 'de', 'ar']) {
     const words = JSON.parse(readFileSync(join(cwd(), `src-tauri/i18n/${language}.json`), 'utf8')) as Record<string, string>;
     const same = shown.filter((text) => !words[text] || words[text] === text);
@@ -74,4 +74,33 @@ test('a card shows only the reasons in the list, in every language', () => {
 test("a code task's sandboxed command says that one yes covers the task", () => {
   assert.deepEqual(reasonLines({ reason: { kind: 'task', sources: [] } }), [{ style: 'note', text: TASK_SANDBOX }]);
   assert.match(TASK_SANDBOX, /no network/);
+});
+
+test('the question about missing isolation says what a yes covers, then every other reason', () => {
+  const missing = { kind: 'risky', sources: [], detail: 'it would run on this computer, where nothing isolates it' };
+  assert.deepEqual(reasonLines({ reason: missing, chat: true, also: [] }), [{ style: 'risk', text: WITHOUT_ISOLATION }]);
+  assert.deepEqual(
+    reasonLines({ reason: missing, chat: true, also: ['this agent asks first before using it'], untrusted: { kind: 'untrusted_content', sources: ['web'] } }).map((l) => l.text),
+    [WITHOUT_ISOLATION, 'Also: this agent asks first before using it.', 'This chat has read content from web, so the call needs your approval.']
+  );
+  // Where nothing can be kept, the card gives the reason alone.
+  assert.deepEqual(
+    reasonLines({ reason: missing, chat: false, once_only: true }).map((l) => l.text),
+    ['This asks even in the current mode: it would run on this computer, where nothing isolates it.']
+  );
+  assert.deepEqual(
+    reasonLines({ reason: missing, once_only: true, also: ['anything else'] })
+      .map((l) => l.text)
+      .pop(),
+    'Also: it is hard to undo.'
+  );
+});
+
+test("a website's card names the sites that a kept yes would cover", () => {
+  const website = { kind: 'risky', sources: [], detail: 'it acts on a website' };
+  const lines = reasonLines({ reason: website, sites: ['example.invalid', 'other.invalid'] }).map((l) => l.text);
+  assert.equal(lines.length, 2);
+  assert.match(lines[1] ?? '', /click, type and send on example\.invalid, other\.invalid without asking again/);
+  assert.match(reasonLines({ reason: website, sites: [] }).pop()?.text ?? '', /the agent’s machine/);
+  assert.equal(reasonLines({ reason: website, sites: ['example.invalid'], once_only: true }).length, 1);
 });

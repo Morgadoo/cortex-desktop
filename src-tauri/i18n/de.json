@@ -4962,9 +4962,18 @@
  "you chose to be asked more often": "du möchtest öfter gefragt werden",
  "it sends or pays, or it does not say what it does": "es sendet oder bezahlt, oder es sagt nicht, was es tut",
  "the reviewer model you chose wants you to look at it": "das von dir gewählte Prüfmodell möchte, dass du es dir ansiehst",
+ "“Always allow” lets this chat click, type and send on {0} without asking again. You can take it back in Settings → Privacy & permissions.": "„Immer erlauben“ lässt diesen Chat auf {0} ohne weitere Nachfrage klicken, tippen und senden. Du kannst das unter Einstellungen → Datenschutz und Berechtigungen zurücknehmen.",
+ "“Always allow” lets this chat use websites from the agent’s machine without asking again. You can take it back in Settings → Privacy & permissions.": "„Immer erlauben“ lässt diesen Chat Websites auf der Maschine des Agenten ohne weitere Nachfrage benutzen. Du kannst das unter Einstellungen → Datenschutz und Berechtigungen zurücknehmen.",
+ "Allow in this chat": "In diesem Chat erlauben",
+ "Allow the agent {0} to use this website?": "Dem Agenten {0} erlauben, diese Website zu benutzen?",
+ "Allow the assistant to use this website?": "Dem Assistenten erlauben, diese Website zu benutzen?",
+ "Also: {0}.": "Außerdem: {0}.",
  "Ask once per chat": "Einmal pro Chat fragen",
  "Never ask in approved folders": "In freigegebenen Ordnern nie fragen",
  "When work cannot be isolated": "Wenn die Arbeit nicht isoliert werden kann",
+ "Asks before every change, and before commands that do more than read": "Fragt vor jeder Änderung und vor Befehlen, die mehr tun als lesen",
+ "Changes files without asking; asks before commands that do more than read, and other actions": "Ändert Dateien ohne zu fragen; fragt vor Befehlen, die mehr tun als lesen, und vor anderen Aktionen",
+ "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.": "Cortex kann seine Arbeit hier nicht isolieren. Wenn du es erlaubst, kann es in diesem Chat Dateien ändern und Befehle auf diesem Computer ausführen. Du kannst das unter Einstellungen → Datenschutz und Berechtigungen zurücknehmen.",
  "Isolated commands that can use the network": "Isolierte Befehle, die das Netzwerk nutzen können",
  "Where nothing keeps its work apart from the rest of this computer, Automatic asks once in each chat before it changes files or runs commands. You can turn that question off for the folders you approved for Code. What deletes, sends, publishes or pays still asks.": "Wo nichts seine Arbeit vom Rest dieses Computers trennt, fragt der automatische Modus einmal in jedem Chat, bevor er Dateien ändert oder Befehle ausführt. Du kannst diese Frage für die Ordner abschalten, die du für Code freigegeben hast. Was löscht, sendet, veröffentlicht oder bezahlt, fragt weiterhin.",
  "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat deine Arbeit nicht veröffentlicht: Eine Routine darf das nicht von sich aus. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
@@ -4972,7 +4981,5 @@
  "It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat etwas nicht gesendet: Du möchtest jedes Mal gefragt werden. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
  "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat etwas nicht gelöscht: Eine Routine darf das nicht von sich aus. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
  "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat einen Schritt ausgelassen, der erst nachfragt, sobald der Durchlauf Inhalte von außen gelesen hat. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
- "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat einen Schritt ausgelassen, der immer erst nachfragt. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben.",
- "Asks before every change or command": "Fragt vor jeder Änderung und jedem Befehl",
- "Changes files without asking; asks before commands and other actions": "Ändert Dateien ohne zu fragen; fragt vor Befehlen und anderen Aktionen"
+ "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Sie hat einen Schritt ausgelassen, der immer erst nachfragt. Wähle in der Routine „Pausieren und mich benachrichtigen“, um es während des Durchlaufs freizugeben."
 }

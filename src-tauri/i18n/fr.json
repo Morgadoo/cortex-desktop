@@ -4962,9 +4962,18 @@
  "you chose to be asked more often": "vous avez choisi d’être consulté plus souvent",
  "it sends or pays, or it does not say what it does": "il envoie ou paie, ou ne dit pas ce qu’il fait",
  "the reviewer model you chose wants you to look at it": "le modèle relecteur que vous avez choisi veut que vous le regardiez",
+ "“Always allow” lets this chat click, type and send on {0} without asking again. You can take it back in Settings → Privacy & permissions.": "« Toujours autoriser » laisse cette discussion cliquer, écrire et envoyer sur {0} sans redemander. Tu peux le retirer dans Paramètres → Confidentialité et autorisations.",
+ "“Always allow” lets this chat use websites from the agent’s machine without asking again. You can take it back in Settings → Privacy & permissions.": "« Toujours autoriser » laisse cette discussion utiliser des sites depuis la machine de l’agent sans redemander. Tu peux le retirer dans Paramètres → Confidentialité et autorisations.",
+ "Allow in this chat": "Autoriser dans cette discussion",
+ "Allow the agent {0} to use this website?": "Autoriser l’agent {0} à utiliser ce site ?",
+ "Allow the assistant to use this website?": "Autoriser l’assistant à utiliser ce site ?",
+ "Also: {0}.": "De plus : {0}.",
  "Ask once per chat": "Demander une fois par discussion",
  "Never ask in approved folders": "Ne jamais demander dans les dossiers approuvés",
  "When work cannot be isolated": "Quand le travail ne peut pas être isolé",
+ "Asks before every change, and before commands that do more than read": "Demande avant chaque modification, et avant les commandes qui font plus que lire",
+ "Changes files without asking; asks before commands that do more than read, and other actions": "Modifie les fichiers sans demander ; demande avant les commandes qui font plus que lire et les autres actions",
+ "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.": "Cortex ne peut pas isoler son travail ici. Si tu l’autorises, il peut modifier des fichiers et exécuter des commandes sur cet ordinateur dans cette discussion. Tu peux le retirer dans Paramètres → Confidentialité et autorisations.",
  "Isolated commands that can use the network": "Commandes isolées qui peuvent utiliser le réseau",
  "Where nothing keeps its work apart from the rest of this computer, Automatic asks once in each chat before it changes files or runs commands. You can turn that question off for the folders you approved for Code. What deletes, sends, publishes or pays still asks.": "Quand rien ne sépare son travail du reste de cet ordinateur, le mode Automatique demande une fois dans chaque discussion avant de modifier des fichiers ou d’exécuter des commandes. Tu peux désactiver cette question pour les dossiers que tu as approuvés pour Code. Ce qui supprime, envoie, publie ou paie demande toujours.",
  "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas publié votre travail : une routine ne peut pas le faire seule. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution.",
@@ -4972,7 +4981,5 @@
  "It did not send something: you chose to be asked every time. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas envoyé quelque chose : vous avez choisi d’être consulté à chaque fois. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution.",
  "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas supprimé quelque chose : une routine ne peut pas le faire seule. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution.",
  "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas effectué une étape qui demande votre accord une fois que l’exécution a lu du contenu externe. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution.",
- "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas effectué une étape qui demande toujours votre accord. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution.",
- "Asks before every change or command": "Demande avant chaque modification ou commande",
- "Changes files without asking; asks before commands and other actions": "Modifie les fichiers sans demander ; demande avant les commandes et autres actions"
+ "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.": "Elle n’a pas effectué une étape qui demande toujours votre accord. Choisissez « Mettre en pause et me prévenir » dans la routine pour l’approuver pendant l’exécution."
 }

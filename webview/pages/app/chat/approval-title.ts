@@ -53,6 +53,7 @@ const ASKS: Record<string, Ask> = {
   sandbox__make_animation: { assistant: 'Allow the assistant to run this animation’s code?', agent: (n) => `Allow the agent ${n} to run this animation’s code?` },
   terminal__start: { assistant: 'Allow the assistant to start a background command?', agent: (n) => `Allow the agent ${n} to start a background command?` },
   browser__fetch: { assistant: 'Allow the assistant to send a web request?', agent: (n) => `Allow the agent ${n} to send a web request?` },
+  browser__browser_act: { assistant: 'Allow the assistant to use this website?', agent: (n) => `Allow the agent ${n} to use this website?` },
   browser__navigate: { assistant: 'Allow the assistant to open a page?', agent: (n) => `Allow the agent ${n} to open a page?` },
   schedule_task: { assistant: 'Allow the assistant to create a routine?', agent: (n) => `Allow the agent ${n} to create a routine?` },
   delete_todo: { assistant: 'Allow the assistant to delete a task from your list?', agent: (n) => `Allow the agent ${n} to delete a task from your list?` },

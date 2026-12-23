@@ -271,6 +271,10 @@ impl Heard {
             untrusted,
             task: keep == Keep::Commands,
             chat: keep == Keep::WithoutIsolation,
+            sites: (keep == Keep::Website)
+                .then(|| crate::chat::webpage::sites(call.input))
+                .flatten()
+                .unwrap_or_default(),
             once_only: keep == Keep::Never,
             ..Why::default()
         }

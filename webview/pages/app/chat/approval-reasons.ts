@@ -70,23 +70,39 @@ export function decisorSentence(level: RiskLevel | undefined): string {
 export const TASK_SANDBOX =
   'This runs in the task’s sandbox: only the task’s folder can change, and there is no network. Allowing it lets the task’s next commands run without asking; you can take it back in Settings → Privacy & permissions.';
 
+/** Work that nothing isolates (`Why::chat`): any yes covers the chat. */
+export const WITHOUT_ISOLATION = 'Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.';
+
+/** What "Always allow" adds on a website's card: the sites, or every one the agent's machine may open. */
+function websiteLine(request: Pick<ApprovalRequest, 'reason' | 'once_only' | 'sites'>): ReasonLine | null {
+  if (request.once_only || request.reason?.detail !== 'it acts on a website') return null;
+  const text = request.sites?.length
+    ? `“Always allow” lets this chat click, type and send on ${request.sites.join(', ')} without asking again. You can take it back in Settings → Privacy & permissions.`
+    : '“Always allow” lets this chat use websites from the agent’s machine without asking again. You can take it back in Settings → Privacy & permissions.';
+  return { style: 'note', text };
+}
+
 function untrustedLine(sources: string[]): ReasonLine {
   return { style: 'note', text: `This chat has read content from ${sources.join(', ') || 'an untrusted source'}, so the call needs your approval.` };
 }
 
 /**
- * The card's lines, main reason first. A card of the chat's approval mode also answers the
+ * The card's lines, main reason first, then the others and what a yes would keep. A card of the chat's approval mode also answers the
  * untrusted-content gate, so it says when the conversation read untrusted content (`untrusted`);
  * the gate's own card has that as its main reason.
  */
-export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted'>): ReasonLine[] {
+export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted' | 'also' | 'chat' | 'once_only' | 'sites'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
   const reason = request.reason;
-  if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
+  if (request.chat) lines.push({ style: 'risk', text: WITHOUT_ISOLATION });
+  else if (reason?.kind === 'risky') lines.push({ style: 'risk', text: `This asks even in the current mode: ${shown(reason.detail)}.` });
   else if (reason?.kind === 'decisor') lines.push({ style: 'risk', text: decisorSentence(reason.level) });
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) lines.push(untrustedLine(reason.sources));
+  for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
   if (request.untrusted) lines.push(untrustedLine(request.untrusted.sources));
+  const website = websiteLine(request);
+  if (website) lines.push(website);
   return lines;
 }
 

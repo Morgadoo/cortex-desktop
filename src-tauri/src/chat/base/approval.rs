@@ -47,6 +47,8 @@ pub(crate) struct Why {
     /// Any yes lets the chat edit files and run commands on this computer without isolation,
     /// and the card says so (change `automatic-scope`).
     pub chat: bool,
+    /// The websites that "Always allow" would let the chat use; none for any other card.
+    pub sites: Vec<String>,
     /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
     /// code task's background command on this computer; change `sandboxed-background`, D5).
     pub once_only: bool,
@@ -183,6 +185,7 @@ pub(crate) async fn request_approval(
             "once_only": why.once_only,
             "also": why.reasons.get(1..).unwrap_or_default(),
             "chat": why.chat,
+            "sites": why.sites,
         }),
     );
     let config_dir = crate::settings::get_config_dir(app).ok();

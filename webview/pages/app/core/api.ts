@@ -122,6 +122,12 @@ export interface ApprovalRequest {
   irreversible?: boolean;
   /** The call asks every time, so the card offers no "Always allow" (`Why::once_only`). */
   once_only?: boolean;
+  /** The other reasons the call asks, which the kernel lists (`Why::reasons`). */
+  also?: string[];
+  /** The question is whether the chat may work without isolation, and any yes covers it (`Why::chat`). */
+  chat?: boolean;
+  /** The websites that "Always allow" would let the chat use (`Why::sites`). */
+  sites?: string[];
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */
