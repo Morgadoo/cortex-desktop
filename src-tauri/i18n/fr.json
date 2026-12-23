@@ -5449,7 +5449,6 @@
  "Send messages and act on websites": "Envoyer des messages et agir sur des sites web",
  "Let runs do this without asking. To publish or pay, or after reading pages or messages, a run still asks.": "Permet aux exécutions de le faire sans demander. Pour publier ou payer, ou après avoir lu des pages ou des messages, l’exécution demande toujours.",
  "Let chats you start there do this without asking. To publish or pay, or after reading pages or messages, they still need your approval.": "Permet aux discussions que vous lancez là-bas de le faire sans demander. Pour publier ou payer, ou après avoir lu des pages ou des messages, il leur faut toujours votre accord.",
- "Off, because you chose “Always ask before sending messages and paying” in Settings, under Tools and access.": "Désactivé, car vous avez choisi « Toujours demander avant d’envoyer des messages ou de payer » dans les Paramètres, sous Outils et accès.",
  "This routine used to do that by itself. Turn it on or leave it off, then save.": "Cette routine le faisait d’elle-même. Activez ce réglage ou laissez-le désactivé, puis enregistrez.",
  "It used to send messages or act on websites by itself. Choose whether it still may.": "Elle envoyait des messages ou agissait sur des sites web d’elle-même. Choisissez si elle le peut encore.",
  "Choose": "Choisir",
@@ -5495,5 +5494,12 @@
  "In this repository’s Git folder, {0} is a link to another place.": "Dans le dossier Git de ce dépôt, {0} est un lien vers un autre endroit.",
  "This repository takes {0} for its list of ignored files.": "Ce dépôt utilise {0} comme liste de fichiers ignorés.",
  "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Ici, Git ne voit que les fichiers de ce dépôt. Pour lui permettre d’utiliser tout l’ordinateur pour celui-ci, exécutez ceci une fois dans un terminal : {0}",
- "Merging on this computer needs git 2.41 or newer.": "La fusion sur cet ordinateur nécessite git 2.41 ou une version plus récente."
+ "Merging on this computer needs git 2.41 or newer.": "La fusion sur cet ordinateur nécessite git 2.41 ou une version plus récente.",
+ "Sent to a server on this computer: the routine’s instructions and what was said in it.": "Envoyé à un serveur sur cet ordinateur : les instructions de la routine et ce qui y a été dit.",
+ "Sent to a server on this computer: the text for this request.": "Envoyé à un serveur sur cet ordinateur : le texte de cette demande.",
+ "Sent to a server on this computer: your message and what was said before it in the chat.": "Envoyé à un serveur sur cet ordinateur : votre message et ce qui a été dit avant dans la discussion.",
+ "Sent to a server on this computer.": "Envoyé à un serveur sur cet ordinateur.",
+ "Nothing was sent to the server on this computer: Private is on, or the address is not valid.": "Rien n’a été envoyé au serveur sur cet ordinateur : le mode Privé est activé, ou l’adresse n’est pas valide.",
+ "Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.": "Désactivé, car vous avez choisi « Toujours demander avant d’envoyer des messages ou de payer » dans les Paramètres, sous Confidentialité et autorisations.",
+ "Searched with a server on this computer.": "A cherché avec un serveur sur cet ordinateur."
 }

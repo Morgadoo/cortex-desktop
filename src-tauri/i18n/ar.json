@@ -5449,7 +5449,6 @@
  "Send messages and act on websites": "إرسال الرسائل والتصرف على المواقع",
  "Let runs do this without asking. To publish or pay, or after reading pages or messages, a run still asks.": "اسمح لعمليات التشغيل بذلك دون سؤال. للنشر أو الدفع، أو بعد قراءة صفحات أو رسائل، يظل التشغيل يسأل.",
  "Let chats you start there do this without asking. To publish or pay, or after reading pages or messages, they still need your approval.": "اسمح للمحادثات التي تبدؤها هناك بذلك دون سؤال. للنشر أو الدفع، أو بعد قراءة صفحات أو رسائل، تظل بحاجة إلى موافقتك.",
- "Off, because you chose “Always ask before sending messages and paying” in Settings, under Tools and access.": "متوقف، لأنك اخترت «اطلب الموافقة دائمًا قبل إرسال الرسائل والدفع» في الإعدادات، ضمن الأدوات والوصول.",
  "This routine used to do that by itself. Turn it on or leave it off, then save.": "كان هذا الإجراء الروتيني يفعل ذلك من تلقاء نفسه. فعّله أو اتركه متوقفًا، ثم احفظ.",
  "It used to send messages or act on websites by itself. Choose whether it still may.": "كان يرسل الرسائل أو يتصرف على المواقع من تلقاء نفسه. اختر هل يمكنه الاستمرار في ذلك.",
  "Choose": "اختيار",
@@ -5495,5 +5494,12 @@
  "In this repository’s Git folder, {0} is a link to another place.": "في مجلد Git الخاص بهذا المستودع، {0} رابط إلى مكان آخر.",
  "This repository takes {0} for its list of ignored files.": "يستخدم هذا المستودع {0} قائمةً للملفات المتجاهلة.",
  "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "هنا لا يرى Git سوى ملفات هذا المستودع. للسماح له باستخدام الكمبيوتر كله لهذا المستودع، شغّل هذا مرة واحدة في الطرفية: {0}",
- "Merging on this computer needs git 2.41 or newer.": "يتطلّب الدمج على هذا الحاسوب git 2.41 أو أحدث."
+ "Merging on this computer needs git 2.41 or newer.": "يتطلّب الدمج على هذا الحاسوب git 2.41 أو أحدث.",
+ "Sent to a server on this computer: the routine’s instructions and what was said in it.": "أُرسل إلى خادم على هذا الحاسوب: تعليمات الروتين وما قيل فيه.",
+ "Sent to a server on this computer: the text for this request.": "أُرسل إلى خادم على هذا الحاسوب: نص هذا الطلب.",
+ "Sent to a server on this computer: your message and what was said before it in the chat.": "أُرسل إلى خادم على هذا الحاسوب: رسالتك وما قيل قبلها في المحادثة.",
+ "Sent to a server on this computer.": "أُرسل إلى خادم على هذا الحاسوب.",
+ "Nothing was sent to the server on this computer: Private is on, or the address is not valid.": "لم يُرسل شيء إلى الخادم على هذا الحاسوب: الوضع الخاص مفعّل أو العنوان غير صالح.",
+ "Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.": "متوقف، لأنك اخترت «اطلب الموافقة دائمًا قبل إرسال الرسائل والدفع» في الإعدادات، ضمن الخصوصية والأذونات.",
+ "Searched with a server on this computer.": "بحث باستخدام خادم على هذا الحاسوب."
 }

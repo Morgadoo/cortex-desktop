@@ -5449,7 +5449,6 @@
  "Send messages and act on websites": "Enviar mensajes y actuar en sitios web",
  "Let runs do this without asking. To publish or pay, or after reading pages or messages, a run still asks.": "Deja que las ejecuciones lo hagan sin preguntar. Para publicar o pagar, o después de leer páginas o mensajes, la ejecución sigue preguntando.",
  "Let chats you start there do this without asking. To publish or pay, or after reading pages or messages, they still need your approval.": "Deja que los chats que inicias allí lo hagan sin preguntar. Para publicar o pagar, o después de leer páginas o mensajes, siguen necesitando tu aprobación.",
- "Off, because you chose “Always ask before sending messages and paying” in Settings, under Tools and access.": "Desactivado, porque elegiste “Pedir siempre aprobación para enviar mensajes y pagar” en Configuración, en Herramientas y acceso.",
  "This routine used to do that by itself. Turn it on or leave it off, then save.": "Esta rutina lo hacía por su cuenta. Actívalo o déjalo desactivado, y guarda.",
  "It used to send messages or act on websites by itself. Choose whether it still may.": "Enviaba mensajes o actuaba en sitios web por su cuenta. Elige si todavía puede hacerlo.",
  "Choose": "Elegir",
@@ -5495,5 +5494,12 @@
  "In this repository’s Git folder, {0} is a link to another place.": "En la carpeta de Git de este repositorio, {0} es un enlace a otro lugar.",
  "This repository takes {0} for its list of ignored files.": "Este repositorio usa {0} como lista de archivos ignorados.",
  "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Aquí Git solo ve los archivos de este repositorio. Para permitirle usar todo el ordenador en este, ejecuta esto una vez en un terminal: {0}",
- "Merging on this computer needs git 2.41 or newer.": "Para fusionar en este equipo se necesita git 2.41 o posterior."
+ "Merging on this computer needs git 2.41 or newer.": "Para fusionar en este equipo se necesita git 2.41 o posterior.",
+ "Sent to a server on this computer: the routine’s instructions and what was said in it.": "Enviado a un servidor en este ordenador: las instrucciones de la rutina y lo que se dijo en ella.",
+ "Sent to a server on this computer: the text for this request.": "Enviado a un servidor en este ordenador: el texto de esta petición.",
+ "Sent to a server on this computer: your message and what was said before it in the chat.": "Enviado a un servidor en este ordenador: tu mensaje y lo que se dijo antes en el chat.",
+ "Sent to a server on this computer.": "Enviado a un servidor en este ordenador.",
+ "Nothing was sent to the server on this computer: Private is on, or the address is not valid.": "No se envió nada al servidor de este ordenador: el modo Privado está activado o la dirección no es válida.",
+ "Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.": "Desactivado, porque elegiste “Pedir siempre aprobación para enviar mensajes y pagar” en Configuración, en Privacidad y permisos.",
+ "Searched with a server on this computer.": "Buscó con un servidor en este ordenador."
 }

@@ -25,3 +25,12 @@ test('a temporary chat shows no words', () => {
 test('a model on this computer sends nothing', () => {
   assert.deepEqual(lineFacts(line({}), providers), ['Nothing was sent to another computer: the model is on this one.']);
 });
+
+test('a server on this computer is called that, and only when the address is this computer', () => {
+  const to = (host: string) => lineFacts(line({ to: [{ vendor: 'openai', host, hostRecorded: true }] }), providers)[0] ?? '';
+  for (const host of ['127.0.0.1', '127.8.0.1', 'localhost', '[::1]', '::1']) assert.equal(to(host), 'Sent to a server on this computer: your message and what was said before it in the chat.', host);
+  for (const host of ['127.0.0.1.example.org', 'localhost.example.org', '192.168.1.5', '10.0.0.1', '0.0.0.0']) assert.ok(to(host).startsWith(`Sent to ${host}:`), host);
+  assert.deepEqual(lineFacts(line({ kind: 'service', about: 'transcription', pages: ['127.0.0.1'] }), providers), ['Sent to a server on this computer.']);
+  assert.deepEqual(lineFacts(line({ kind: 'service', about: 'transcription', pages: ['voice.example.org'] }), providers), ['Sent to voice.example.org.']);
+  assert.deepEqual(lineFacts(line({ to: [{ vendor: 'openai', host: 'x.org', hostRecorded: true }], searches: [{ words: 'tea', services: ['localhost'] }] }), providers)[1], 'Searched for “tea” with a server on this computer.');
+});
