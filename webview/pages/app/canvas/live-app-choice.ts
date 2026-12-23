@@ -20,9 +20,10 @@ export const cardKey = (card: Pick<Card, 'id' | 'version'>): string => `${card.i
  * The choice after seeing `cards`, the ones drawn now. A card further down the conversation, or a
  * later version of the same app, takes over. Older cards coming back into view, or the newest
  * leaving it, change nothing. When the newest is among `undone`, the keys of the versions taken
- * back, the newest card that is left runs in its place.
+ * back, the newest card that is left runs in its place. A card the person is `playing` goes on when
+ * a later version of its app arrives, whose card then offers to run.
  */
-export function choose(before: Choice, cards: readonly Card[], undone: readonly string[] = []): Choice {
+export function choose(before: Choice, cards: readonly Card[], undone: readonly string[] = [], playing: Card | null = null): Choice {
   let top: Card | null = null;
   for (const card of cards) if (!top || card.order >= top.order) top = card;
   if (!top) return before;
@@ -30,5 +31,7 @@ export function choose(before: Choice, cards: readonly Card[], undone: readonly 
   if (latest && cardKey(top) === cardKey(latest)) return { latest: top, chosen };
   if (latest && undone.includes(cardKey(latest))) return { latest: top, chosen: chosen === cardKey(latest) ? cardKey(top) : chosen };
   const newer = !latest || top.order > latest.order || (top.id === latest.id && top.version > latest.version);
-  return newer ? { latest: top, chosen: cardKey(top) } : before;
+  if (!newer) return before;
+  const goesOn = playing !== null && chosen === cardKey(playing) && top.id === playing.id;
+  return { latest: top, chosen: goesOn ? chosen : cardKey(top) };
 }

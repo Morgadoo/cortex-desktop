@@ -118,8 +118,22 @@ class AppStage {
     const slots = [...this.column.querySelectorAll<HTMLElement>('.app-slot')];
     const cards = slots.map(cardOf);
     const undone = [...this.column.querySelectorAll<HTMLElement>('[data-undone]')].map((line) => line.dataset.undone ?? '');
-    this.choice = choose(this.choice, cards, undone);
+    this.choice = choose(this.choice, cards, undone, this.playing(slots, cards));
     return { slots, cards, at: cards.findIndex((card) => cardKey(card) === this.choice.chosen) };
+  }
+
+  /**
+   * The running card, when loading a later version in its place would end what the person does in
+   * it: they are in it now, or were, and the assistant goes on improving it in the same reply.
+   */
+  private playing(slots: HTMLElement[], cards: Card[]): Card | null {
+    this.noteUse();
+    const { running } = this;
+    if (!running?.used) return null;
+    const at = cards.findIndex((card) => cardKey(card) === running.key);
+    const turn = slots[at]?.closest('.turn');
+    const inside = running.host.contains(document.activeElement);
+    return at >= 0 && (inside || turn === slots[slots.length - 1]?.closest('.turn')) ? cards[at]! : null;
   }
 
   /**

@@ -177,3 +177,8 @@ The app's card SHALL be in the chat before the first look, the chat SHALL say th
 #### Scenario: The person has the app open while it is improved
 - **WHEN** a turn saves a newer version of an app it made itself
 - **THEN** the open panel keeps running the version the person is using and offers the newer one
+
+#### Scenario: The person uses the app in the chat while it is improved
+- **WHEN** a turn saves a newer version of an app whose running copy in the chat the person has used
+- **THEN** that copy goes on, and the newer version's card offers to run it
+- **AND** a copy nobody has used gives way to the newer version

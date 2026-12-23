@@ -47,3 +47,13 @@ test('held apps stay stopped until picked', () => {
   const held = { ...choose(none, [v2]), chosen: null };
   assert.equal(choose(held, [v2]).chosen, null);
 });
+
+test('the version the person is playing goes on when a later one arrives', () => {
+  const chosen = choose(none, [v1]);
+  const newer = choose(chosen, [v1, v2], [], v1);
+  assert.equal(newer.chosen, 'a@1');
+  assert.equal(choose(newer, [v1, v2]).chosen, 'a@1', 'also after they stop');
+  assert.equal(choose({ ...newer, chosen: 'a@2' }, [v1, v2]).chosen, 'a@2', 'until they pick the newer one');
+  const other = { id: 'b', version: 1, order: 5000 };
+  assert.equal(choose(chosen, [v1, other], [], v1).chosen, 'b@1', 'another app takes over as before');
+});
