@@ -27,12 +27,13 @@ const EFFECTS: [Effect; 14] = [
     Effect::Authority,
     Effect::Unknown,
 ];
-const RAISED: [Option<Raised>; 6] = [
+const RAISED: [Option<Raised>; 7] = [
     None,
     Some(Raised::AskFirst),
     Some(Raised::AskMore),
     Some(Raised::Decisor),
     Some(Raised::Reviewer),
+    Some(Raised::NoClearAnswer),
     Some(Raised::Stated),
 ];
 const ALL_HELD: u8 = 1 << 7;

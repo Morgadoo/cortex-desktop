@@ -2223,6 +2223,7 @@
  "It finished with changes for you to review.",
  "It finished; nothing is left to review.",
  "it formats a disk",
+ "it got no clear answer from its check",
  "It is a copy on someone else's server: whoever runs it can read it, and vectors can be turned back into text.",
  "it is a fork bomb",
  "it is hard to undo",

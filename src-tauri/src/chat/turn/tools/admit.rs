@@ -30,7 +30,7 @@ pub(in crate::chat::turn) struct Opinions<'a> {
     pub notes: &'a code_auto::Notes,
     pub decisor: Arc<Decisor>,
     /// Whether the reviewer model the person chose asks, looked up only when nothing else does.
-    pub review: Option<BoxFuture<'a, bool>>,
+    pub review: Option<BoxFuture<'a, Option<Raised>>>,
 }
 
 /// A call that may be sent, with what it was admitted for.
@@ -227,14 +227,14 @@ fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool 
 #[derive(Default)]
 struct Heard {
     decisor: Option<RiskLevel>,
-    review: bool,
+    review: Option<Raised>,
     /// Someone was asked, so time went by.
     waited: bool,
 }
 
 impl Heard {
     fn raised(&self) -> Option<Raised> {
-        (self.decisor.map(|_| Raised::Decisor)).or(self.review.then_some(Raised::Reviewer))
+        (self.decisor.map(|_| Raised::Decisor)).or(self.review)
     }
 
     /// Every reason the card shows, the rule's own first.
@@ -248,7 +248,7 @@ impl Heard {
         untrusted: Option<ApprovalReason>,
     ) -> Why {
         let mut own = facts::raised(call, now, facts.place, facts.effect);
-        own.extend(self.review.then_some(Raised::Reviewer));
+        own.extend(self.review);
         let mut reasons: Vec<&'static str> = match reason {
             // What exactly it deletes says more, where a rule names it.
             Reason::Deletes => cortex_kernel::approval::risk(call.tool, call.input),

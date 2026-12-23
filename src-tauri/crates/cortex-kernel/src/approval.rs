@@ -213,11 +213,42 @@ pub fn auto_check_prompt(request: &str, tool: &str, input: &Value) -> String {
     )
 }
 
-/// Whether the check's answer asks for a card. Anything unclear does. Its words are not shown: a
-/// model wrote them, perhaps about text that someone else wrote.
-pub fn auto_check_asks(answer: &str) -> bool {
+/// Why the card asks when the check said neither that the call may run nor why it may not.
+pub const NO_CLEAR_ANSWER: &str = "it got no clear answer from its check";
+
+/// Reads the check's answer: `None` to go ahead, or the reason to ask. Only ALLOW as the first
+/// word, in any case, lets a call run. The check reads text that somebody else may have written,
+/// so the word is not looked for further on, and ASK in capitals anywhere asks. Anything unclear
+/// asks too, and says so: the check's words are the card's reason only when they are its reason
+/// to ask.
+pub fn auto_check_verdict(answer: &str) -> Option<String> {
     let line = answer.trim().lines().next().unwrap_or_default().trim();
-    !(line.eq_ignore_ascii_case("ALLOW") || line.to_ascii_uppercase().starts_with("ALLOW - "))
+    let mut words = answer.split(|c: char| !c.is_alphanumeric());
+    if after_verdict(line, "ALLOW").is_some() && !words.any(|word| word == "ASK") {
+        return None;
+    }
+    let reason = after_verdict(line, "ASK").unwrap_or_default();
+    let reason = reason.trim_end_matches('.');
+    let reason = if reason.is_empty() {
+        NO_CLEAR_ANSWER
+    } else {
+        reason
+    };
+    Some(reason.into())
+}
+
+/// What follows `verdict` in a line that gives it: the word alone, or before a colon, a full stop
+/// or a dash that ends it (so not in `ALLOW-LIST` or `ALLOW.md`).
+fn after_verdict<'a>(line: &'a str, verdict: &str) -> Option<&'a str> {
+    let (word, rest) = line.split_at_checked(verdict.len())?;
+    if !word.eq_ignore_ascii_case(verdict) {
+        return None;
+    }
+    if rest.is_empty() {
+        return Some(rest);
+    }
+    let after = rest.trim_start().strip_prefix([':', '.', '-', '–', '—'])?;
+    (after.is_empty() || after.starts_with(char::is_whitespace)).then(|| after.trim())
 }
 
 /// Extra words that mark a screen action inside a machine as irreversible: a form sent off, an
@@ -593,10 +624,11 @@ mod run_review {
             let prompt = auto_check_prompt("build", "tool", &serde_json::json!({(key): action}));
             assert!(prompt.contains(&format!("Action summary: tool: {action}\n")));
         }
-        assert!(!auto_check_asks("ALLOW"));
-        assert!(!auto_check_asks("allow - fine"));
-        assert!(auto_check_asks("ALLOWANCE"));
-        assert!(auto_check_asks("ASK: suspicious download"));
-        assert!(auto_check_asks("Hmm, not sure"));
+        assert!(auto_check_verdict("ALLOWANCE").is_some());
+        assert!(auto_check_verdict("ASK: suspicious download").is_some());
     }
 }
+
+#[cfg(test)]
+#[path = "approval/auto_check_tests.rs"]
+mod auto_check_tests;

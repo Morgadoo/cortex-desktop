@@ -56,6 +56,7 @@ export const KERNEL_REASONS = [
   'you chose to be asked more often',
   'it sends or pays, or it does not say what it does',
   'the reviewer model you chose wants you to look at it',
+  'it got no clear answer from its check',
 ] as const;
 
 /** The reason as it may be shown: one of the list, or a general one for anything else. */
@@ -116,6 +117,8 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   return lines;
 }
 
-/** Dynamic timeline notices from the local Code guard, whose reason is this one or none. */
+/** What the local Code guard says of a call that it lets run (`tools/code_auto.rs`), beside reasons listed above. */
 export const GUARD_REASON = 'this goes beyond what you asked';
+
+/** Dynamic timeline notices from the local Code guard. */
 export const codeDecisionNotices = (reason: string) => [`Allowed automatically: ${reason}`, `Blocked automatically: ${reason}`, 'No explicit risk detected'];

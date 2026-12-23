@@ -5128,5 +5128,6 @@
  "What you write, and the files you share, go to {0}, a program on this computer.": "Ce que vous écrivez et les fichiers que vous partagez vont à {0}, un programme sur cet ordinateur.",
  "You continued": "Vous avez continué",
  "{0} web searches did not work.": "{0, plural, one {# recherche sur le Web n’a pas fonctionné.} many {# recherches sur le Web n’ont pas fonctionné.} other {# recherches sur le Web n’ont pas fonctionné.}}",
- "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex n’exécute pas le filtre « {0} » que ce projet définit pour ses fichiers. Si vous lui faites confiance, ajoutez-le à vos propres réglages Git avec « git config --global » et réessayez."
+ "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex n’exécute pas le filtre « {0} » que ce projet définit pour ses fichiers. Si vous lui faites confiance, ajoutez-le à vos propres réglages Git avec « git config --global » et réessayez.",
+ "it got no clear answer from its check": "il n’a pas obtenu de réponse claire de sa vérification"
 }

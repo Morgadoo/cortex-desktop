@@ -102,6 +102,8 @@ pub enum Raised {
     AskMore,
     Decisor,
     Reviewer,
+    /// The reviewer said neither that the call may run nor why it may not.
+    NoClearAnswer,
     /// The action says that it sends or pays, or does not say what it does.
     Stated,
 }
@@ -193,6 +195,7 @@ impl Raised {
             Raised::AskMore => Some("you chose to be asked more often"),
             Raised::Stated => Some("it sends or pays, or it does not say what it does"),
             Raised::Reviewer => Some("the reviewer model you chose wants you to look at it"),
+            Raised::NoClearAnswer => Some(super::NO_CLEAR_ANSWER),
             Raised::Decisor => None,
         }
     }

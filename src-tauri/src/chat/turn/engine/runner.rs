@@ -1,6 +1,7 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
+use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
 use futures::future::BoxFuture;
 
 mod background;
@@ -534,8 +535,8 @@ impl Runner<'_> {
                 .is_some_and(|reference| self.gate.fallback_allowed(&reference))
     }
 
-    /// Whether that reviewer asks for a card about one change.
-    async fn auto_check(&self, tool: &str, arguments: &Value) -> bool {
+    /// Whether that reviewer asks for a card about one change, and why the card says so.
+    async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<Raised> {
         let request = store::load_conversation(self.config_dir, self.id)
             .ok()
             .and_then(|conversation| {
@@ -545,7 +546,17 @@ impl Runner<'_> {
             })
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        tools::auto_check_asks(&handlers::independent_review(self, &prompt).await)
+        let mut answer = handlers::independent_answer(self, &prompt).await;
+        // A model that thinks can spend the whole reply on that.
+        if answer.as_deref() == Some("") {
+            answer = handlers::independent_answer(self, &prompt).await;
+        }
+        let asks = tools::auto_check_verdict(&answer.unwrap_or_default())?;
+        // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
+        Some(match asks == NO_CLEAR_ANSWER {
+            true => Raised::NoClearAnswer,
+            false => Raised::Reviewer,
+        })
     }
 
     /// Runs code once the gate lets it.

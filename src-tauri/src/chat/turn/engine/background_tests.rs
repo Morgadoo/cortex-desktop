@@ -10,7 +10,7 @@ use std::sync::Arc;
 use rig_core::test_utils::MockCompletionModel;
 use serde_json::json;
 
-use super::turn_tests::{calls, request, run, says, with_reviewer};
+use super::turn_tests::{calls, request, run, says, with_reviewer, with_reviewer_saying};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::tools::registry::ApprovalDecision;
@@ -645,6 +645,33 @@ async fn after_outside_content_a_background_command_that_can_send_asks() {
         let started = !host.terminals().list(&chat).is_empty();
         assert_eq!(started, cards == 0, "{command}");
         host.state.part::<terminal::Terminals>().stop_all();
+    }
+}
+
+/// The check is asked again, once, when its answer comes back empty: thinking can take the whole
+/// reply. The card says whether the check asked or gave no clear answer.
+#[tokio::test]
+async fn an_empty_answer_of_the_check_is_asked_for_once_more() {
+    let unclear = cortex_kernel::approval::NO_CLEAR_ANSWER;
+    let asks = "the reviewer model you chose wants you to look at it";
+    for (answers, times, reason) in [
+        (["", "ALLOW", "", ""], 2, None),
+        (["", "ASK: unexpected target", "", ""], 2, Some(asks)),
+        (["", "", "ALLOW", "ALLOW"], 2, Some(unclear)),
+        (["Fine.", "ALLOW", "ALLOW", "ALLOW"], 1, Some(unclear)),
+    ] {
+        let Some((host, chat, tree, _base)) = task_with("mkdir src") else {
+            return;
+        };
+        let reviewer = with_reviewer_saying(&host, &answers);
+        *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        run(&host, &in_task(&chat, &tree, ApprovalMode::Auto))
+            .await
+            .unwrap();
+        assert_eq!(reviewer.requests().len(), times, "{answers:?}");
+        let cards = host.reasons.lock().unwrap().clone();
+        let why = cards.iter().map(|card| card.split("; ").next().unwrap());
+        assert_eq!(Vec::from_iter(why), Vec::from_iter(reason), "{answers:?}");
     }
 }
 
