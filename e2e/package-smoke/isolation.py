@@ -120,11 +120,22 @@ HIDDEN = (
 
 def task(title, tag, command):
     code = CodeUI(d)
+    # Toasts leave by themselves: they are noted as they come.
+    js("""window.seenToasts = []; new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) =>
+          n.nodeType === 1 && /toast/.test(n.className) && window.seenToasts.push(n.innerText))))
+          .observe(document.body, { childList: true, subtree: true })""")
     if title == "Look around":
         (world.REPO / "look.sh").write_text(SCRIPT.format(tag="script"))
         for args in (["add", "look.sh"], ["commit", "-qm", "A script to look around"]):
             subprocess.run(["git", "-C", str(world.REPO), *args], check=True)
-        code.add_demo()
+        try:
+            code.add_demo()
+        except AssertionError as e:
+            said = js("return [...document.querySelectorAll('.toast, .modal, .error-text')].map((t) => t.innerText).join(' | ')")
+            screenshot(d, out / "no-repository.png")
+            raise AssertionError(f"the repository could not be added: {said!r} ({e})") from None
+        finally:
+            (out / "toasts.txt").write_text(js("return (window.seenToasts || []).join('\\n')") or "")
     code.new_task(title)
     mode = js("return document.querySelector('.composer .mode-pill')?.textContent.trim()")
     said = ask(tag, lambda: code.send(f"[mock:run {command}]"))

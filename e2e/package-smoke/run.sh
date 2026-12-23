@@ -2,7 +2,16 @@
 # Proves one built Linux package (change `linux-package-smoke`) on throwaway profiles: the essential
 # journeys, the everyday suite and what only a package can show, then one result file.
 #
-#   e2e/package-smoke/run.sh PACKAGE [OUT]     PACKAGE: an AppImage, or an executable that starts one
+#   e2e/package-smoke/run.sh PACKAGE [OUT]     PACKAGE: an AppImage, an executable that starts one,
+#                                              or a Flatpak bundle
+#
+# A Flatpak bundle must already be installed in an installation made for the proof, never in the
+# person's own, named by CORTEX_FLATPAK_DIR (flatpak-app.sh says what it holds):
+#   mkdir -p $D/installation $D/run $D/tmp && chmod 700 $D/run
+#   export FLATPAK_USER_DIR=$D/installation
+#   flatpak remote-add --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+#   flatpak install --user --bundle Cortex.flatpak      # brings the GNOME runtime
+# Removing $D removes all of it. The part "local" is not run for a Flatpak.
 #
 # Needs what e2e/user-journeys/run.sh needs. Ports from CORTEX_SMOKE_PORT (default 4681, two) and
 # CORTEX_SUITE_PORT, displays from CORTEX_SMOKE_DISPLAY (default 240) and CORTEX_SUITE_DISPLAY.
@@ -15,9 +24,20 @@ here=$(cd "$(dirname "$0")" && pwd)
 journeys="$here/../user-journeys"
 package=$(realpath "${1:?usage: e2e/package-smoke/run.sh PACKAGE [OUT]}")
 out=$(realpath -m "${2:-$here/out}")
-[ -x "$package" ] || { echo "not an executable package: $package" >&2; exit 2; }
+app="$package"
+flatpak=""
+case "$package" in
+    *.flatpak)
+        : "${CORTEX_FLATPAK_DIR:?the folder of the installation made for this proof (see the top of $0)}"
+        flatpak=1
+        app="$here/flatpak-app.sh"
+        # A Flatpak does not share /tmp: the throwaway homes go under the installation's folder.
+        CORTEX_SMOKE_TMP="${CORTEX_SMOKE_TMP:-$CORTEX_FLATPAK_DIR/tmp}"
+        mkdir -p "$CORTEX_SMOKE_TMP" ;;
+    *) [ -x "$package" ] || { echo "not an executable package: $package" >&2; exit 2; } ;;
+esac
 # An AppImage without FUSE unpacks itself at each start.
-export CORTEX_APP="$package" APPIMAGE_EXTRACT_AND_RUN=1
+export CORTEX_APP="$app" APPIMAGE_EXTRACT_AND_RUN=1
 export CORTEX_DRIVER_PORT="${CORTEX_SMOKE_PORT:-4681}" CORTEX_E2E_DISPLAY="${CORTEX_SMOKE_DISPLAY:-240}"
 rm -rf "$out"
 mkdir -p "$out"
@@ -43,7 +63,7 @@ step() { # name, command...
 }
 
 default="journeys suite package"
-[ -n "${CORTEX_SMOKE_MODEL:-}" ] && default="$default local"
+[ -n "${CORTEX_SMOKE_MODEL:-}" ] && [ -z "$flatpak" ] && default="$default local"
 for part in ${CORTEX_SMOKE_STEPS:-$default}; do
     case "$part" in
         journeys)
