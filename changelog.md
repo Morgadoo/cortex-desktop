@@ -27,6 +27,9 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Automatic asks less for work inside the folder you gave the chat, and always asks before it sends, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
+- After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why.
+- A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
 - The email connection's id is now `email`; an email account set up before must be set up again.
 - Every package (`.deb`, `.rpm`, AppImage, Windows, macOS) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.

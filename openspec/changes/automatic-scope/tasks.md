@@ -46,8 +46,8 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 
 - [x] 7.1 Add the missing-isolation and website cards, the grant names and the advanced setting "When work cannot be isolated". Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
 - [x] 7.2 Add journey steps with the stand-in model: twenty steps with zero cards; missing isolation with one card; a push declined with nothing sent; a revoke during a turn. Take before and after images in light and dark.
-
 - [x] 7.3 Ask once more before a command on this computer when the chat read content from outside after the yes (D4a): count the readings per chat in the registry, say why on the card in the six languages, and add the rows to the table. Test each way a command starts in a folder and a task, a worker's reading, the rest of a long result, a reading while the card waits, a restart, "Never ask" and an isolated command.
+- [x] 7.4 Say on the card, in everyday words, what the chat has read, and only where it is a reason to ask. Test every kind of source beside another reason and alone.
 
 ## 8. Close
 
