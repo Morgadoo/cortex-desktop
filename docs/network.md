@@ -119,8 +119,9 @@ Cortex checks what it can see before it acts. It does not see what happens after
 - **A command you let run without isolation** can do whatever you can on this computer: read other
   files, reach any address, start other programs. Cortex reads the text of the command and still
   asks about `git push`, a delete, `sudo`, credentials and a path outside the folder. It cannot see
-  what a script or a program does inside.
-- **An isolated command** changes only the task's folder and has no network, unless you turned the
+  what a script or a program does inside. When the chat reads something from outside after you
+  allowed it (a web page, mail, a connector, a library document), its next command asks once more.
+- **An isolated command** changes only the chat's folder and has no network, unless you turned the
   network on for code tasks. With the network on, it can send what is in that folder.
 - **`curl` to this computer** counts as any other command when every address in it is written as
   `localhost`, `127.0.0.0/8` or `[::1]` and nothing in it can lead elsewhere. The server that

@@ -80,7 +80,7 @@ A call whose effect the app does not know SHALL ask. A grant or setting that can
 - **THEN** the command fails and does not run on this computer
 
 ### Requirement: Missing isolation asks once per chat
-When Automatic would edit files in a folder the person gave the chat, or run commands in one where the person allowed them, without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked, and SHALL NOT cover calls that ask every time. In Automatic, no command SHALL run on this computer without isolation or that permission, unless a strict parser proves it only reads.
+When Automatic would edit files in a folder the person gave the chat, or run commands in one where the person allowed them, without isolation, the app SHALL ask before the first one and say why. Allowing it SHALL cover that chat until revoked or until it reads from outside, never calls that ask every time. In Automatic, no command SHALL run on this computer without isolation or that permission, unless a strict parser proves it only reads.
 
 #### Scenario: First command without isolation
 - **WHEN** Automatic runs its first command in an approved Code folder that cannot be isolated
@@ -94,9 +94,36 @@ When Automatic would edit files in a folder the person gave the chat, or run com
 - **WHEN** the same chat then runs `git push`
 - **THEN** a card asks
 
-#### Scenario: Commands after reading what others wrote
+#### Scenario: Commands after a command's output
 - **WHEN** that chat read a command's output and then runs a command in the folder
 - **THEN** no card asks, unless the command names a program that reaches other computers, such as `curl`
+
+### Requirement: Content from outside asks once more
+When a chat reads content from outside after the person let it run commands on this computer, its next command there SHALL ask once more, whatever it is, and the card SHALL say why in plain words. Web pages, mail, connectors, calendars and library documents count, also when a worker reads them. What its own commands print and the files of its folder SHALL NOT count. A yes SHALL cover the next commands until it reads from outside again.
+
+#### Scenario: A page between two commands
+- **WHEN** a chat allowed to work on this computer reads a web page and then runs `npm test`, `make` or a script of its folder
+- **THEN** one card says that the chat has read content from outside since it was allowed, and after a yes the next commands run without another
+
+#### Scenario: Building and testing
+- **WHEN** that chat runs a build, reads its log and the files of its folder, and runs the build again
+- **THEN** no card appears
+
+#### Scenario: A command that only reads
+- **WHEN** a strict parser proves that the command after the page only reads the folder
+- **THEN** it runs without a card, and the next command that may do more still asks
+
+#### Scenario: Read while the card waits
+- **WHEN** a worker reads a page while the card of a command is open and the person allows that command
+- **THEN** the command runs, and the next one asks
+
+#### Scenario: Where nothing changes
+- **WHEN** the command is isolated, or the person chose never to ask in approved folders
+- **THEN** what the chat read adds no card
+
+#### Scenario: A routine
+- **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
+- **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
 
 ### Requirement: Leaving the isolation asks
 Where a chat's commands are isolated, one that asks to run on this computer SHALL ask each time, until the person chooses "Always allow" on such a card. That SHALL cover the chat's commands in its folder on this computer until revoked, and SHALL NOT cover calls that ask every time. The advanced choice never to ask SHALL NOT answer it.

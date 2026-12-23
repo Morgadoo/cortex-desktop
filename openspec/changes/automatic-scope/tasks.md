@@ -47,6 +47,8 @@ Groups 2 to 4 are compiled for tests only until group 5 calls them (design D1). 
 - [x] 7.1 Add the missing-isolation and website cards, the grant names and the advanced setting "When work cannot be isolated". Run `npm run i18n:catalog`, translate into pt (tu), es, fr, de and ar, and run `npm run check:i18n`.
 - [x] 7.2 Add journey steps with the stand-in model: twenty steps with zero cards; missing isolation with one card; a push declined with nothing sent; a revoke during a turn. Take before and after images in light and dark.
 
+- [x] 7.3 Ask once more before a command on this computer when the chat read content from outside after the yes (D4a): count the readings per chat in the registry, say why on the card in the six languages, and add the rows to the table. Test each way a command starts in a folder and a task, a worker's reading, the rest of a long result, a reading while the card waits, a restart, "Never ask" and an isolated command.
+
 ## 8. Close
 
 - [x] 8.1 Compare the table in 1.1 with the new verdicts. Every difference must match a requirement here. Compare the time of the twenty steps with the baseline. Result: every row that asks or refuses less has its rule in `design.md` under "What changes, by surface". The twenty steps, six runs of each version taken in turn on one busy computer, took 14.2 s (11.2 s of processor) against 17.5 s (11.4 s) before.

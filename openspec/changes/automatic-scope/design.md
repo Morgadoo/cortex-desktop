@@ -50,15 +50,22 @@ Two facts make revocation late. The session's folders and the agent are read onc
 
 ### What changes, by surface
 
-The table compares the app before group 5 with the app after it, read from the same test (`turn/engine/policy_tests.rs`). One letter per surface: Chat, Code task, Code folder without a worktree, worker of a chat; then a routine with "Allow changes", without it, and one that pauses. `R` runs, `M` runs after a model checked it, `K` asks and a yes can cover the chat, `A` asks every time, `U` asks only because the chat read content from outside, `N` refused, `-` not offered there.
+The table compares the app before group 5 with the app after it, read from the same test (`turn/engine/policy_tests.rs`). Before it, a Code folder that is not a task ran its commands on this computer; `folder-chat-isolation`, in this branch's base, isolates them, and the rows it added have no "before". One letter per surface: Chat, Code task, Code folder without a worktree, worker of a chat; then a routine with "Allow changes", without it, and one that pauses. `R` runs, `M` runs after a model checked it, `K` asks and a yes can cover the chat, `A` asks every time, `U` asks only because the chat read content from outside, `N` refused, `-` not offered there.
 
 | Call | Before | After |
 |---|---|---|
-| command (`npm test`, online, or unclear such as `curl`) | `MRR-RNA` | `KRK-RNK` |
+| command (`npm test`, online, or unclear such as `curl`) | `MRR-RNA` | `KRR-RNK` |
+| command, not isolated | | `KKK-RNK` |
+| the same, in a chat that was allowed | | `RRR-RNK` |
+| the same, and the chat has read content from outside since | | `KKK-RNK` |
+| the same, with "Never ask in approved folders" | | `KRR-RNK` |
+| command that asks for this computer | | `KRK-RNK` |
 | `git push` | `AAA-RNA` | `AAA-NNA` |
 | delete a named folder | `ARR-NNN` | `ARA-NNA` |
-| edit a file | `MRR-RNA` | `KRK-RNK` |
-| `run_code`, isolated | `MRR-RNA` | `RRK-RNK` |
+| delete a named folder, not isolated | | `AKA-NNA` |
+| edit a file | `MRR-RNA` | `KRR-RNK` |
+| edit a file, not isolated | | `KKK-RNK` |
+| `run_code`, isolated | `MRR-RNA` | `RRR-RNK` |
 | `run_code`, not isolated | `ARR-NNA` | `AKK-NNA` |
 | background command, not isolated | `-RR----` | `-KK----` |
 | send a message | `AAA-RNA` | `AAA-RNA` |
@@ -80,10 +87,11 @@ Where the app asks or refuses less than before, and why:
 - A routine that pauses shows a card wherever a chat would (D6): for a website, a push and deleting a folder, where it refused. What a chat may keep, it may keep.
 - `curl` that sends something to this computer, and to no other, is a command like any other (D2).
 - The untrusted-content gate is answered by the chat's yes to work without isolation, for a command that names no program that reaches other computers, and by a command that runs isolated outside a task too (D4).
+- Against `folder-chat-isolation`: a task's background command on this computer asks once per chat in Automatic, where it asked each time, and where nothing isolates a folder's commands "Continue" covers the chat in Automatic, as the card says. Both are rule 8.
 
-Everything else is the same or stricter. A Code folder without a worktree asks once where it asked nothing. A routine does not publish, change connected services, use the tools of a server added by hand or delete a to-do by itself. `git` counts as reading only where it is isolated, "Always allow" on an isolated command no longer answers for the same tool on this computer, and a background command meets the check for untrusted content.
+Everything else is the same or stricter. Where nothing isolates the commands of a Code folder, one card asks where nothing did, and one more after the chat reads content from outside. A routine does not publish, change connected services, use the tools of a server added by hand or delete a to-do by itself. `git` counts as reading only where it is isolated, "Always allow" on an isolated command no longer answers for the same tool on this computer, and a background command meets the check for untrusted content.
 
-The table's last column is a routine without "Allow changes" that pauses. One with "Allow changes" that pauses, which is what a new routine is once the switch is on, has a column of its own in the test: it runs what the routine with "Allow changes" runs and asks where that one refuses. So nobody is asked again about what the switch already answers, and nothing is refused that the person could have answered.
+The table's last column is a routine without "Allow changes" that pauses. One with "Allow changes" that pauses, which is what a new routine is once the switch is on, has a column of its own in the test: it runs what the routine with "Allow changes" runs and asks where that one refuses. So nobody is asked again about what the switch already answers, and nothing is refused that the person could have answered. The last column of the test is a routine with "Allow changes" in a Code folder: where nothing isolates its commands, or one asks for this computer, it needs the chat's own yes (`folder-chat-isolation`), so without one it refuses, or asks if it pauses.
 
 ### What already holds
 
@@ -109,6 +117,8 @@ pub struct Facts {
     pub presence: Presence,  // Watching, Pausing (a routine that may wait), Nobody
     pub effect: Effect,
     pub place: Place,
+    pub leaves: bool,        // it asks for this computer where the folder's commands are isolated
+    pub read_outside: bool,  // content from outside came in after the yes to work here
     pub held: Held,          // what the person has allowed, read now
     pub raised: Option<Reason>,
 }
@@ -146,7 +156,7 @@ Until group 5 moves the callers, `decide.rs` and the code that gathers its facts
 - `git` is `Read` only where it is isolated: it can start other programs.
 - The arguments are the ones the tool offers. The app takes out any other before it reads, shows or runs a call, so the model cannot set one that the app keeps for itself.
 - When several effects apply, the strictest wins.
-- `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is read from what the connector or the launch at hand will really use (`bash::isolates`, the prepared process, the renderer), never from whether the chat is a task, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
+- `Place` is `Isolated` (no network), `IsolatedOnline`, `Machine { online }` or `Host`. It is read from what the connector or the launch at hand will really use (`bash::place`, the prepared process, the renderer), never from whether the chat is a task, and `isolated_only` pins it, so a sandbox lost between decision and execution fails instead of falling back to the host.
 
 ### D3. The rules, in order
 
@@ -159,13 +169,14 @@ First match wins. "Asks" becomes a refusal when nobody can answer (D6).
 5. `Delete`: for named paths inside a task's worktree, when this turn's restore point was saved, it runs in isolation, and without isolation it follows rule 8 while someone is watching. Otherwise asks every time.
 6. `Code` and `Change` in `Isolated`, or on a machine without network: in scope.
 7. `Code` in `IsolatedOnline`: in scope only if the person opened that network (the agent's network switch or the Code setting); otherwise ask.
-8. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. For commands it can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today. For edits any folder the person gave the chat is enough. The question about the chat belongs to Automatic: Ask and Accept edits ask about each call anyway, so a yes there covers that call, or that tool with "Always allow", as today. A command left running on this computer follows the same rule in Automatic, where taking the permission back stops it; in the other modes a task's asks every time (`permissions/session-scope`). So in Automatic no command that may do more than read runs on this computer without isolation or the chat's one yes; one that the strict parser proves to only read is `Read`, in every mode. A `Change` with an undo in the app needs no folder and is in scope.
+8. `Code` and `Change` on `Host`: in scope only with "work here without isolation" for this chat; otherwise ask, saying why. For commands it can be kept only for a folder where the person allowed commands: an approved Code folder, or a folder open to every chat with the Shell switched on. Without such a folder, code asks every time, as today. For edits any folder the person gave the chat is enough. The question about the chat belongs to Automatic: Ask and Accept edits ask about each call anyway, so a yes there covers that call, or that tool with "Always allow", as today. A command left running on this computer follows the same rule in Automatic, where taking the permission back stops it; in the other modes a task's asks every time (`permissions/session-scope`). So in Automatic no command that may do more than read runs on this computer without isolation or the chat's one yes; one that the strict parser proves to only read is `Read`, in every mode. A `Change` with an undo in the app needs no folder and is in scope. Where the folder's commands are isolated and one asks to leave (`leaves`), "Continue" allows that command, only "Always allow" covers the chat, and "Never ask in approved folders" does not answer it.
+   - After that yes, once the chat has read content from outside, the next command on this computer asks once more, whatever it is (D4a). It is a second question only where the answer would have been to run.
 9. In scope: Auto runs. Accept edits changes files, isolated or not, and asks for the rest, changes inside the app included, as today. Ask asks, and one yes still covers a task's sandboxed commands. Input on a machine without network runs in all three, as today.
 10. `raised` turns Run into Ask, never the reverse.
 
 **Reversible** means that the app itself can put things back: the task's restore point, or an undo in the app. A model's assurance does not count. A restore point leaves out files Git ignores. Deleting those in a task's worktree is accepted because the worktree is a separate copy and the person's checkout is untouched.
 
-In a Code folder that is not a task there is no restore point, so rule 8 covers its edits with one card. Its commands follow the place they really run in: today that is this computer, and the same card covers them; when the app isolates them there too (`fix/folder-runs`), they become `Isolated` with no change here. New tasks use worktrees and see none of this where a sandbox exists.
+In a Code folder that is not a task there is no restore point, so a delete asks every time. Its commands run isolated (`folder-chat-isolation`), and an edit of the folder's own files counts as isolated with them: what the file tool writes there is no more than what an isolated command may. Where nothing isolates commands, rule 8 covers both with one card.
 
 ### D4. Opinions can only raise
 
@@ -175,6 +186,20 @@ The untrusted-content gate stays in the registry, behind the decision. Its reaso
 
 The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and gives different answers to the same call. A configured reviewer is still consulted. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: an unclear command is `Code` and needs isolation or the grant.
 
+### D4a. Content from outside after a yes
+
+A yes to work on this computer is given knowing what the chat had read until then. A script's name says nothing about what it does, and once the chat has read a page or a message the script may hold what somebody else wanted. The registry's gate asks only about commands that name a program which reaches other computers, so `sh x.sh`, `make` and `npm test` need a question of their own.
+
+- The registry counts readings per chat (`Exposure::outside`), beside what it keeps for its own gate, and saves them with it, so a restart changes nothing. The count belongs to the chat that owns the work: what a worker reads is in its answer, so it counts for its parent, and what another agent read counts when it replies.
+- What counts: mail, the browser, feeds, the screen of a machine, connectors and tools from a server, a written tool that may reach the network, web search, video, calendar events (others write invitations), and the documents of a library, which can mirror a shared folder. The rest of a long result counts as the call that made it did.
+- What does not: what the chat's own commands and code print, the files of its folder, its notes and memories, and what the person writes or attaches. Otherwise every build would ask again.
+- A yes answers the readings there were when the card appeared. One that comes in while the card waits is left for the next command.
+- A yes to a call that asks every time, such as a push, is for that call and does not answer this question. Neither does running a command that only reads.
+- Choices made ahead of time are not a yes of the chat's, so they stay as they are: "Never ask in approved folders", and "Allow changes" for a routine outside a Code folder.
+- Edits by the file tool are not commands. The registry's gate already asks about them after such content.
+
+The card says it in plain words and offers "Continue" and "Decline": "Always allow" would keep nothing, since the next page asks again.
+
 ### D5. Scope is granted by the person and read again each time
 
 No new store. Scope is what already records the person's choices, plus three kinds of key in `chat/grants.json`:
@@ -183,11 +208,12 @@ No new store. Scope is what already records the person's choices, plus three kin
 |---|---|---|
 | folder | Code folder approval, folder picker | Settings, the chat |
 | network for code | agent page, Code settings (advanced) | same place |
-| `without_isolation` | the card, or the advanced setting for every approved folder | Settings → Privacy, Code settings |
+| `without_isolation` | the card, or the advanced setting for every approved folder; for a command that leaves the isolation, "Always allow" on its card | Settings → Privacy, Code settings |
 | `site:<host>`, `machine:<agent>` | the card | Settings → Privacy |
 | `<tool>`, `task_commands` | the card ("Always allow"), as today | Settings → Privacy |
 | `network_commands`, `agent_task_commands` | the same card, for an isolated command with a network, or one of an agent that asks first | Settings → Privacy |
 
+- "Continue" on Automatic's card keeps `without_isolation` for Automatic only (`Grant::automatic`). The modes that ask about each command go on asking until "Always allow".
 - A yes to an isolated command is kept as that and never under the tool's name, so it says nothing of the same command on this computer.
 - Keys hold a host, an agent id or a tool name, never arguments. They are listed under plain names. No tool can write a grant.
 - Grants are looked up by the owner chat (`store::owner_chat`), so workers share the task's and leave none behind. A worker's folders and network never exceed the parent's.
