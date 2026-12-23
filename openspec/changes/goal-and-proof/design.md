@@ -76,7 +76,23 @@ The other cases kept their gain with the chosen sentence. The second level is li
 
 **What leaves the computer.** Names of files go to the model that the person chose for this chat, together with the request. Until now they went after the first search, which nearly every run made. A chat that must stay on this computer has a model on this computer, so nothing changes there. Names are data: they are shown in one line, in code marks, with control characters and marks replaced, and give no instruction any authority.
 
-**The names count as a file tool's result.** Reading names with `fs_search` is private content that is not from outside (`exposure_of("filesystem", _)`: `private`). The list is recorded as exactly that call, for the same chat, before the turn's first request, and only when the list is in the prompt that is sent. So a page read later meets a chat that has read private content, and the next step that can send asks. It does not count as content from outside: the person's files do not either, and nothing about commands on this computer changes. ASK_FIGURES
+**The names count as a file tool's result.** Reading names with `fs_search` is private content that is not from outside (`exposure_of("filesystem", _)`: `private`). The list is recorded as exactly that call, for the same chat, before the turn's first request, and only when the list is in the prompt that is sent. So a page read later meets a chat that has read private content, and the next step that can send asks. It does not count as content from outside: the person's files do not either, and nothing about commands on this computer changes.
+
+**The names make ordinary chats ask, so they go.** Counted as a search, the list puts every chat with a folder in the state that a chat has today after its first look at a file: once it has read a page, it asks before each address that it has not seen. Four questions that need the web (tax rates, a new release, a train or a bus, three prices), in a chat with a folder, three runs each, the person pressing Continue every time:
+
+| | Today | With the names |
+|---|---|---|
+| Runs that asked | 0 of 12 | 9 of 12 |
+| Cards | 0 | 53 |
+
+Cards that come this often teach people to press Continue unread. A weaker class for names would let a page take them out in an address, so the rule for sending stays as it is. Counting the addresses in the app's own search results as seen would have spared 5 of the 53.
+
+**In their place, one sentence, if it holds.** It says that the folder is there and to look in it when a file there could bear on the request. It gives no name, count or kind of what is inside, because each of those is read from inside the folder. The path is in the descriptions of the file tools already. The bar, written before any run of it was looked at:
+
+- at least 12 of 15 served on the five cases that the names changed (`lease-ends`, `may-receipt`, `near-name`, `notice-days`, `water-year`, three runs each);
+- no more cards than today, 0, on the same 12 web runs.
+
+Short of either, the sentence goes too, and no other wording is tried on these cases. The looks into the folder in the 12 web runs, where none is needed, are counted as its cost.
 
 **The privacy filter.** The system prompt already goes through the filter for personal details at every step, and so does the list. A call with a replaced part gets it back before it runs. Until now that was done only for arguments that are plain text; it is now done at any depth. The filter knows e-mail addresses, telephone, bank account and card numbers. It does not know names of people, in the list or in a message.
 
