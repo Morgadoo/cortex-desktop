@@ -56,39 +56,44 @@ impl OwnServer {
     /// reached in time, has not loaded the model yet, or Privado keeps it from being asked.
     pub(crate) async fn loaded_context(&self, config_dir: &Path) -> Option<u64> {
         egress::check_in(config_dir, Purpose::Model, &self.address).ok()?;
-        let size = tokio::time::timeout(LIMIT, self.ask()).await.ok().flatten();
+        // Neither client follows a redirect, and what is on this computer never goes through a
+        // proxy. Made before the time counts: making one can take longer than the answer.
+        let client = match egress::on_this_computer(&self.address) {
+            true => crate::support::http::loopback_client(LIMIT),
+            false => crate::support::http::direct_client(LIMIT),
+        }
+        .ok()?;
+        let size = tokio::time::timeout(LIMIT, self.ask(&client));
+        let size = size.await.ok().flatten();
         log::info!("{} loaded its model with {size:?} tokens", self.vendor);
         size.filter(|n| SANE.contains(n))
     }
 
-    async fn ask(&self) -> Option<u64> {
+    async fn ask(&self, client: &reqwest::Client) -> Option<u64> {
         let key = match self.has_key {
             true => providers::api_key(self.vendor).await.ok().flatten(),
             false => None,
         };
-        let key = key.as_deref();
+        let get = |path, query| self.get(client, path, query, key.as_deref());
         if self.vendor == "ollama" {
-            return ollama(&self.get("/api/ps", &[], key).await?, &self.model);
+            return ollama(&get("/api/ps", &[]).await?, &self.model);
         }
         // `autoload=false`: a server with several models does not load one to answer this.
         let props = [("model", self.model.as_str()), ("autoload", "false")];
-        if let Some(size) = self
-            .get("/props", &props, key)
-            .await
-            .as_ref()
-            .and_then(llama_server)
-        {
+        if let Some(size) = get("/props", &props).await.as_ref().and_then(llama_server) {
             return Some(size);
         }
-        lm_studio(&self.get("/api/v1/models", &[], key).await?, &self.model)
+        lm_studio(&get("/api/v1/models", &[]).await?, &self.model)
     }
 
-    async fn get(&self, path: &str, query: &[(&str, &str)], key: Option<&str>) -> Option<Value> {
-        let client = match egress::on_this_computer(&self.address) {
-            true => crate::support::http::loopback_client(LIMIT),
-            false => crate::support::http::direct_client(LIMIT),
-        };
-        let mut request = client.ok()?.get(format!("{}{path}", self.address));
+    async fn get(
+        &self,
+        client: &reqwest::Client,
+        path: &str,
+        query: &[(&str, &str)],
+        key: Option<&str>,
+    ) -> Option<Value> {
+        let mut request = client.get(format!("{}{path}", self.address));
         if !query.is_empty() {
             request = request.query(query);
         }

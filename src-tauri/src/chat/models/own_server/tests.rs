@@ -8,16 +8,17 @@ use super::*;
 /// was asked: the path with its query, and the key.
 pub(crate) struct Fake {
     pub(crate) address: String,
-    asked: Arc<Mutex<Vec<(String, Option<String>)>>>,
+    asked: Asked,
     /// What it answers now, and what from the second request on.
     answers: Arc<Mutex<(Answers, Option<Answers>)>>,
 }
 
 type Answers = Vec<(&'static str, Value)>;
+type Asked = Arc<Mutex<Vec<(String, Option<String>)>>>;
 
 impl Fake {
     pub(crate) async fn start(answers: Answers) -> Fake {
-        let asked: Arc<Mutex<Vec<(String, Option<String>)>>> = Default::default();
+        let asked = Asked::default();
         let answers = Arc::new(Mutex::new((answers, None)));
         let (log, table) = (asked.clone(), answers.clone());
         let app = axum::Router::new().fallback(move |request: axum::extract::Request| async move {
