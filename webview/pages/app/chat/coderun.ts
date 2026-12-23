@@ -187,6 +187,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   // The code opens on a click; with advanced options on it is open while it runs.
   const codeBlock = runRow(
     part.callId,
+    code,
     running && showAdvanced.get(),
     [
       icon('terminal', 15),

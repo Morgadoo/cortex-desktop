@@ -13,13 +13,17 @@ import { argumentHint } from './tool-labels';
 /** The tool that runs one shell command. */
 export const RUN_COMMAND = 'bash__run';
 
-/** The runs the person opened or closed, by call, so the redraws of a running reply keep them. */
+/**
+ * The runs the person opened or closed, so the redraws of a running reply keep them. By call and
+ * by what it ran: some servers number their calls from one again in every reply.
+ */
 const opened = new Map<string, boolean>();
 
-/** A run's row, and what it opens on. `open` is how it starts, until the person chooses. */
-export function runRow(callId: string, open: boolean, row: (Node | null)[], body: HTMLElement | null): HTMLElement {
-  const details = h('details', { class: 'run-code', open: opened.get(callId) ?? open }, h('summary', { class: 'run-head' }, row), body);
-  details.querySelector('summary')!.addEventListener('click', () => opened.set(callId, !details.open));
+/** The row of the run of `ran`, and what it opens on. `open` is how it starts, until the person chooses. */
+export function runRow(callId: string, ran: string, open: boolean, row: (Node | null)[], body: HTMLElement | null): HTMLElement {
+  const key = `${callId} ${ran}`;
+  const details = h('details', { class: 'run-code', open: opened.get(key) ?? open }, h('summary', { class: 'run-head' }, row), body);
+  details.querySelector('summary')!.addEventListener('click', () => opened.set(key, !details.open));
   return details;
 }
 
@@ -52,6 +56,7 @@ export function runOutput(report: RunReport, failed: boolean): HTMLElement | nul
 export function renderCommand(part: Extract<Part, { kind: 'tool' }>, running: boolean, open: boolean): HTMLElement {
   const report = parseRunReport(part.output);
   const failed = !running && runEnd(part, report) !== 'ok' && !wasStopped(part);
+  const command = argumentHint({ command: part.arguments.command, script: part.arguments.script });
   const body = running
     ? null
     : report
@@ -61,11 +66,6 @@ export function renderCommand(part: Extract<Part, { kind: 'tool' }>, running: bo
   return h(
     'div',
     { class: `run-card${failed ? ' failed' : ''}` },
-    runRow(
-      part.callId,
-      open,
-      [icon('terminal', 15), h('code', { class: 'run-command no-translate', dir: 'ltr' }, argumentHint({ command: part.arguments.command, script: part.arguments.script })), h('span', { class: 'spacer' }), runStatus(part, report, running)],
-      body
-    )
+    runRow(part.callId, command, open, [icon('terminal', 15), h('code', { class: 'run-command no-translate', dir: 'ltr' }, command), h('span', { class: 'spacer' }), runStatus(part, report, running)], body)
   );
 }
