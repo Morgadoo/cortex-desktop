@@ -23,6 +23,22 @@ e2e/user-journeys/run.sh perf                     # no model; a measurement, not
 CORTEX_TEST_PROVIDERS=my-providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh all
 ```
 
+**The everyday suite.** `suite.sh` runs fifteen cases a person relies on from one day to the next
+(change `eval-suite-everyday`): what must still be so after closing Cortex, what it knows and where
+it sends it, and what is done by keyboard, declined, edited or written. Each is judged by what was
+saved or sent, never by what a reply says. Three parts run side by side, each with its own profile,
+ports (`CORTEX_SUITE_PORT`, default 4691, six of them) and display (`CORTEX_SUITE_DISPLAY`, default
+250, three). CI runs it after the journeys.
+
+```sh
+e2e/user-journeys/suite.sh                          # the debug build, out/suite
+CORTEX_APP=path/to/release/binary e2e/user-journeys/suite.sh
+```
+
+A failed case says what was expected and what was found, and `out/suite/<part>/report/<case>/`
+holds the state it read, a screenshot and `report.json`, in the headless run's format. The cases,
+with what each reads, are in the change's design.
+
 | Journey | Checks |
 |---|---|
 | `compatible` (test model) | Step two: change the server, check the key only at the new API prefix, choose a model, confirm replacement and send a chat. Restart with the same profile and keychain and verify the next chat uses the same server and model. |

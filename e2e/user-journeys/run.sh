@@ -32,6 +32,11 @@
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
 #               without `media-extra` is skipped
 #
+# The everyday suite, one part each (by name only; suite.sh runs the three side by side):
+#   suite-return  what survives closing Cortex: Private, a chat's file, a reminder and a routine
+#   suite-knows   what Cortex knows and where it goes: memory, projects, decisions, library, cost
+#   suite-hands   what a person does: by keyboard, declining, deleting, editing, Notes
+#
 # With no model at all (also in `ci`, except perf):
 #   projects    the project page (R4.1): creating a project opens it, its tabs by click and
 #               keyboard, Back and Forward over tabs, instructions saved, a project fact, the
@@ -84,7 +89,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|app-downloads|startup|suite-return|suite-knows|suite-hands|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -508,6 +513,37 @@ if wants projects; then
     start_driver
     python3 "$here/projects.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver projects
+fi
+if [ "$which" = suite-return ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    for phase in before after private; do
+        start_driver
+        python3 "$here/suite_return.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "suite-return-$phase"
+    done
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-knows ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    start_driver
+    python3 "$here/suite_knows.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-knows
+    unset OPENAI_API_KEY
+fi
+if [ "$which" = suite-hands ]; then
+    start_mock
+    profile mock
+    export OPENAI_API_KEY=sk-test-model
+    python3 "$here/code_fixture.py" > /dev/null
+    export PATH="$HOME/bin:$PATH"
+    start_driver
+    python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver suite-hands
+    unset OPENAI_API_KEY
 fi
 # A journey that stopped before printing a step has no FAIL line; its exit status still counts.
 if grep -q '^FAIL' "$OUT/summary.txt"; then status=1; fi
