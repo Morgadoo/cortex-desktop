@@ -14,5 +14,5 @@
 
 ## 4. Checks
 
-- [ ] 4.1 Journey: save, restart, another app, clear
-- [ ] 4.2 The checks in CONTRIBUTING.md under "Before you push"
+- [x] 4.1 Journey: save, restart, another app, clear
+- [x] 4.2 The checks in CONTRIBUTING.md under "Before you push"
