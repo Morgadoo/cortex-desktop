@@ -6,6 +6,7 @@
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button } from '../ui/ui';
+import { outdated } from './app-storage';
 import { APP_WINDOW_OPENED, appFrame } from './app-view';
 import { type Card, cardKey, type Choice, choose } from './live-app-choice';
 
@@ -171,6 +172,12 @@ class AppStage {
     if (elsewhere && this.running && !this.running.used) this.stop();
     const visible = slot !== undefined && !elsewhere && shown(slot);
     if (!this.running && visible && this.inView(slot)) this.start(cards[at]!);
+    // A copy kept out of sight that missed a save starts again with what is saved now.
+    const hidden = this.running?.host.querySelector('iframe');
+    if (hidden && this.running?.host.hidden && visible && outdated(hidden)) {
+      this.stop();
+      this.start(cards[at]!);
+    }
     const running = this.running;
     if (running) {
       // Hidden rather than removed: its state stays, and a hidden frame draws no animation.

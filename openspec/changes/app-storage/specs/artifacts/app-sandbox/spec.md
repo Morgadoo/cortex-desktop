@@ -55,3 +55,10 @@ When an app is open more than once, a copy that has not seen the latest save SHA
 #### Scenario: Two copies
 - **WHEN** one copy saves and then another, loaded before, saves
 - **THEN** the second save is refused and that copy says it is not being saved
+
+### Requirement: An older version does not write over the app's data
+An older version of an app SHALL read the app's saved data and SHALL NOT change it.
+
+#### Scenario: Running an older version
+- **WHEN** an older version stores something
+- **THEN** the saved data stays as it was and the person is told that this version is not saving

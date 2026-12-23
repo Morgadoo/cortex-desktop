@@ -5019,5 +5019,12 @@
  "Set up a free key": "إعداد مفتاح مجاني",
  "Test and use": "اختبار واستخدام",
  "The test runs one search. From then on, your searches go to Tavily.": "يُجري الاختبار عملية بحث واحدة. وبعدها تُرسل عمليات بحثك إلى Tavily.",
- "Your models are still loading. Try again in a moment.": "لا تزال نماذجك قيد التحميل. أعد المحاولة بعد لحظات."
+ "Your models are still loading. Try again in a moment.": "لا تزال نماذجك قيد التحميل. أعد المحاولة بعد لحظات.",
+ "“{0}” will open as new. This cannot be undone.": "سيُفتح «{0}» كأنه جديد. لا يمكن التراجع عن ذلك.",
+ "Clear saved data": "مسح البيانات المحفوظة",
+ "Clear saved data?": "مسح البيانات المحفوظة؟",
+ "Saved data cleared.": "مُسحت البيانات المحفوظة.",
+ "This app has no room left to save.": "لم تعد لدى هذا التطبيق مساحة للحفظ.",
+ "This app was saved somewhere else, so this copy is not saving.": "حُفظ هذا التطبيق في مكان آخر، لذا لا تحفظ هذه النسخة.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "نسخة أقدم: لا يُحفظ ما تفعله هنا. للاحتفاظ بالتغييرات، استعدها من السجل."
 }

@@ -12,6 +12,8 @@ App frames are sandboxed without `allow-same-origin`, so every storage API of th
 
 **D4. Limits.** 5 million characters of keys and values per app, 100 MB over all apps. The stand-in throws `QuotaExceededError` at once; the host checks again.
 
+**D8. An older version reads and does not write.** The data belongs to the app, not to a version: an older version run from a card or the history (`/<id>@<n>/`) sees it as it is now. It may expect an older format and would write it over the newer one, so its changes stay in the page, and the first one puts a line beside it: what you do here is not saved. To go on with an older version, restoring it makes it the current one, which saves. Alternative: let it write after keeping a copy of the data, rejected because it needs a way to see and bring back copies, which ordinary people would have to find after the loss. A new or restored version writes the data as it finds it.
+
 **D5. Two copies: a copy that missed a save does not write.** The data carries a revision and the copy that made it. A write is accepted when its copy loaded that revision or made it; otherwise it is refused whole and the host shows "This app was saved somewhere else…" with Reload beside that copy. Nothing is overwritten by an older copy without the person knowing. A used card kept hidden behind the panel (change `one-live-app`) loads again when it comes back after another copy saved, so it shows the newer save.
 
 Alternative, a choice for the owner: the last write wins per key and copies are told with `storage` events, as browser tabs do. It needs no message to the person, but a game that saves its whole world under one key would silently lose the other copy's progress. D5 is the default.

@@ -5019,5 +5019,12 @@
  "Set up a free key": "Configurar una clave gratuita",
  "Test and use": "Probar y usar",
  "The test runs one search. From then on, your searches go to Tavily.": "La prueba hace una búsqueda. A partir de entonces, tus búsquedas van a Tavily.",
- "Your models are still loading. Try again in a moment.": "Tus modelos aún se están cargando. Vuelve a intentarlo en un momento."
+ "Your models are still loading. Try again in a moment.": "Tus modelos aún se están cargando. Vuelve a intentarlo en un momento.",
+ "“{0}” will open as new. This cannot be undone.": "“{0}” se abrirá como nueva. No se puede deshacer.",
+ "Clear saved data": "Borrar los datos guardados",
+ "Clear saved data?": "¿Borrar los datos guardados?",
+ "Saved data cleared.": "Datos guardados borrados.",
+ "This app has no room left to save.": "Esta app no tiene más espacio para guardar.",
+ "This app was saved somewhere else, so this copy is not saving.": "Esta app se guardó en otro sitio, así que esta copia no está guardando.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versión antigua: lo que hagas aquí no se guarda. Para conservar cambios, restáurala en el Historial."
 }

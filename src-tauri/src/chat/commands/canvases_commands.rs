@@ -117,32 +117,21 @@ pub fn chat_restore_canvas(
 /// its window forward when it is open already.
 #[tauri::command]
 pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
+    use crate::chat::canvas::window;
     use tauri::Manager as _;
-    let canvas = crate::chat::canvas::load(&config_dir(&app)?, &id)?;
+    let dir = config_dir(&app)?;
+    let canvas = crate::chat::canvas::load(&dir, &id)?;
     if canvas.kind != "app" {
         return Err("Only apps open in a window of their own.".into());
     }
-    let label = format!(
-        "app-{}",
-        id.chars()
-            .filter(char::is_ascii_alphanumeric)
-            .take(24)
-            .collect::<String>()
-    );
+    let (label, page) =
+        window::window_page(&dir, &canvas.id, canvas.content()).map_err(String::from)?;
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.unminimize();
         return window.set_focus().map_err(|e| e.to_string());
     }
-    let base = if cfg!(windows) {
-        "http://cortexapp.localhost"
-    } else {
-        "cortexapp://localhost"
-    };
-    let url: tauri::Url = format!("{base}/window/{}", canvas.id)
-        .parse()
-        .map_err(|e: url::ParseError| e.to_string())?;
     let _window =
-        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::CustomProtocol(url))
+        tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::App(page.into()))
             .title(if canvas.title.is_empty() {
                 "App".to_string()
             } else {
@@ -155,6 +144,74 @@ pub fn chat_open_app_window(app: AppHandle, id: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     crate::pointer_lock::install(&_window);
     Ok(())
+}
+
+/// Takes what a copy of a mini app holds in its `localStorage` (change `app-storage`); `id` is
+/// the app whose frame the window made.
+#[tauri::command]
+pub async fn chat_app_storage_save(
+    app: AppHandle,
+    id: String,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    save_storage(&app, id, copy, revision, values).await
+}
+
+/// The same for an app's own window, which says nothing about which app it is: its label does.
+// IPC: own permission
+#[tauri::command]
+pub async fn chat_app_window_save(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    let id = crate::chat::canvas::window::window_app(window.label())
+        .ok_or("This window shows no app.")?;
+    save_storage(&app, id, copy, revision, values).await
+}
+
+/// What apps of temporary chats keep, in memory only.
+fn app_memory(app: &AppHandle) -> std::sync::Arc<crate::chat::canvas::storage::Memory> {
+    app.state::<ChatState>().part()
+}
+
+async fn save_storage(
+    app: &AppHandle,
+    id: String,
+    copy: String,
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+) -> Result<crate::chat::canvas::storage::SaveOutcome, String> {
+    use crate::chat::canvas::storage;
+    let (dir, memory) = (config_dir(app)?, app_memory(app));
+    tokio::task::spawn_blocking(move || storage::save(&dir, &memory, &id, &copy, revision, values))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// How many characters a mini app keeps.
+#[tauri::command]
+pub async fn chat_app_storage_size(app: AppHandle, id: String) -> Result<usize, String> {
+    let (dir, memory) = (config_dir(&app)?, app_memory(&app));
+    tokio::task::spawn_blocking(move || crate::chat::canvas::storage::size(&dir, &memory, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
+}
+
+/// Clears what a mini app keeps, after the person confirmed it.
+#[tauri::command]
+pub async fn chat_app_storage_clear(app: AppHandle, id: String) -> Result<(), String> {
+    let (dir, memory) = (config_dir(&app)?, app_memory(&app));
+    tokio::task::spawn_blocking(move || crate::chat::canvas::storage::clear(&dir, &memory, &id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(String::from)
 }
 
 /// What a chat made (canvases, apps, images, files), or with no id, what every chat made.
