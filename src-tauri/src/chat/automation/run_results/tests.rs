@@ -469,8 +469,8 @@ fn the_report_says_what_the_run_left_out() {
     };
     record(dir.path(), &run);
     let text = head_text(dir.path(), &reports(dir.path())[0]);
-    let said = "It did not publish your work: a routine may not do that by itself. Ask for it in \
-        the run's chat, where you can approve it.";
+    let said = "It did not publish your work: a routine may not do that by itself. Choose \
+        “Pause and notify me” in the routine to approve it while it runs.";
     assert!(
         text.contains(&format!("## What it did not do\n\n- {said}")),
         "{text}"
