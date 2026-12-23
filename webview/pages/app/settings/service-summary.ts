@@ -19,9 +19,12 @@ export function modelSummary(openPrivacy: () => void) {
   // The name is known at once; which of the local models answers may take a moment to ask.
   const known = currentModel();
   const current = h('div', {}, known ? h('strong', {}, modelName(known.reference)) : 'Checking…');
+  // Says whether Private is on: its bare name under an outside service read as "it stays here".
+  const privacy = h('div', {});
   void api
     .modelProfiles()
     .then((view) => {
+      privacy.append(button({ variant: 'link', icon: 'shield', label: view.settings.private ? 'Private is on' : 'Private is off', onClick: openPrivacy }));
       const profile = profileOf(state.model);
       const local = view.settings.private ? privateAnswer(view, state.model) : null;
       const chosen = profile ? choiceFor(view, profile) : null;
@@ -32,7 +35,7 @@ export function modelSummary(openPrivacy: () => void) {
       clear(current, h('strong', {}, name), provider ? h('div', { class: 'muted' }, provider) : null);
     })
     .catch(() => clear(current, known ? modelName(known.reference) : 'Not set'));
-  return card(h('h3', {}, 'Current model'), current, button({ variant: 'link', icon: 'shield', label: 'Private (on this computer)', onClick: openPrivacy }));
+  return card(h('h3', {}, 'Current model'), current, privacy);
 }
 
 /** Independent reads: an unavailable settings source must not hide the rest. */
