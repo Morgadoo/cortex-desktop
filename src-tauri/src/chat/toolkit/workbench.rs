@@ -20,10 +20,12 @@
 //! before.
 
 use crate::chat::error::ChatError;
+use crate::support::child::keep_container;
+use cortex_machines::task_shell::Keeper;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -122,14 +124,18 @@ pub(crate) fn podman_prefix() -> Option<&'static [OsString]> {
 /// A Podman command, or None where Podman cannot be reached. The agents' machines build their
 /// image with it too (`machines::image`).
 pub(in crate::chat::toolkit) fn podman() -> Option<tokio::process::Command> {
-    #[cfg(test)]
-    if let Some(program) = testing::podman() {
-        return Some(tokio::process::Command::new(program));
-    }
-    let prefix = podman_prefix()?;
+    let prefix = prefix()?;
     let mut c = tokio::process::Command::new(&prefix[0]);
     c.args(&prefix[1..]).stdin(Stdio::null());
     Some(c)
+}
+
+fn prefix() -> Option<Vec<OsString>> {
+    #[cfg(test)]
+    if let Some(program) = testing::podman() {
+        return Some(vec![program.into()]);
+    }
+    podman_prefix().map(<[OsString]>::to_vec)
 }
 
 async fn quiet(mut command: tokio::process::Command) -> bool {
@@ -324,19 +330,12 @@ pub(in crate::chat::toolkit) fn run_args(run: &Run<'_>, tag: &str) -> Vec<OsStri
     args
 }
 
-/// The run's command, or None where Podman cannot be reached.
-pub(in crate::chat::toolkit) fn command(run: &Run<'_>) -> Option<tokio::process::Command> {
-    let mut c = podman()?;
-    c.args(run_args(run, &image_tag()));
-    Some(c)
-}
-
-/// Removes a run's container (when it outlived its time).
-pub(in crate::chat::toolkit) async fn remove(name: &str) {
-    if let Some(mut c) = podman() {
-        c.args(["rm", "--force", "--ignore", name]);
-        let _ = quiet(c).await;
-    }
+/// The run's command and what ends its container, or None where Podman cannot be reached.
+pub(in crate::chat::toolkit) fn command(
+    run: &Run<'_>,
+) -> Option<std::io::Result<(tokio::process::Command, Arc<Keeper>)>> {
+    let args = run_args(run, &image_tag());
+    Some(keep_container(&prefix()?, run.name, args, None))
 }
 
 /// The file a run's environment goes in, for Podman to read: in the app's own folder, which no
