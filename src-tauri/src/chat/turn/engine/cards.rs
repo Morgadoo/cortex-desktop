@@ -86,6 +86,7 @@ pub(super) async fn ask_model(
         }
     };
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(max_tokens);
+    let request = crate::chat::connect::as_errand(&reference, request);
     if let Ok(dir) = host.config_dir() {
         crate::chat::connect::record_egress(&dir, what, "", None, &reference, &request, Vec::new());
     }

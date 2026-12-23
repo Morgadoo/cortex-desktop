@@ -725,6 +725,8 @@ mod language_tests;
 #[cfg(test)]
 mod lean_tools_tests;
 #[cfg(test)]
+mod local_model_tests;
+#[cfg(test)]
 mod machine_boundary_tests;
 #[cfg(test)]
 mod outage_tests;

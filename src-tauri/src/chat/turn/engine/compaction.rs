@@ -61,6 +61,7 @@ pub(super) async fn compact_if_needed(
         None => (context::summary_prompt(previous, &transcript), 1500u64, 120),
     };
     let call = CompletionRequest::new(Message::user(prompt)).max_tokens(most);
+    let call = crate::chat::connect::as_errand(reference, call);
     crate::chat::connect::record_egress(
         config_dir,
         "compaction",

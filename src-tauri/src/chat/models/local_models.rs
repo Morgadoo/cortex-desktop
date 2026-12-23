@@ -264,6 +264,13 @@ pub(in crate::chat) fn models(root: &Path) -> Vec<crate::chat::providers::ModelV
         .collect()
 }
 
+/// Whether `reference` names a built-in model of this computer.
+pub(in crate::chat) fn is_built_in(reference: &str) -> bool {
+    reference
+        .strip_prefix(VENDOR)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// The context of a chat model on candle.
 #[cfg(feature = "local-models")]
 fn candle_context() -> u32 {
