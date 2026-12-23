@@ -695,7 +695,7 @@ export class ChatView {
     if (!(await this.history.loadHistory())) return null;
     const c = this.conversation;
     if (!c) return null;
-    const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Conversation';
+    const title = this.header.querySelector('.crumb-title')?.textContent?.trim() || 'Chat';
     const body = document.createElement('div');
     for (const turn of c.turns) {
       if (turn.role === 'user') {

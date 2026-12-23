@@ -5231,5 +5231,20 @@
  "web search searxng brave tavily engine internet online rss atom feeds news opml": "ويب بحث محرك إنترنت أخبار خلاصات",
  "messengers telegram slack discord bot phone mobile channel message remote": "تطبيقات المراسلة هاتف جوال قناة رسالة رسائل بعد",
  "custom mcp context protocol servers openapi swagger rest api tool": "مخصص مخصصة بروتوكول خوادم خادم أداة",
- "Similar settings": "إعدادات مشابهة"
+ "Similar settings": "إعدادات مشابهة",
+ "(no folder)": "(بلا مجلد)",
+ "(no output yet)": "(لا مخرجات بعد)",
+ "(no output)": "(لا مخرجات)",
+ "*Nothing yet.*": "*لا شيء بعد.*",
+ "an untrusted source": "مصدر غير موثوق",
+ "Check the result so far": "التحقق من النتيجة حتى الآن",
+ "Empty page": "صفحة فارغة",
+ "link text": "نص الرابط",
+ "No description": "بلا وصف",
+ "No folder chosen": "لم يُختر أي مجلد",
+ "Nothing changed.": "لم يتغير شيء.",
+ "pasted image": "صورة ملصقة",
+ "Surprise me.": "فاجئني.",
+ "Tell me more about this.": "أخبرني بالمزيد عن هذا.",
+ "Your answer is ready.": "إجابتك جاهزة."
 }

@@ -121,7 +121,7 @@ export function importCodingSessions() {
                     'div',
                     { class: 'grow share-row' },
                     h('div', {}, h('strong', { class: 'no-translate' }, s.title || 'Untitled')),
-                    h('div', { class: 'muted small mono no-translate share-url' }, s.folder || '(no folder)'),
+                    h('div', { class: `muted small share-url${s.folder ? ' mono no-translate' : ''}` }, s.folder || '(no folder)'),
                     h(
                       'div',
                       { class: 'muted small' },

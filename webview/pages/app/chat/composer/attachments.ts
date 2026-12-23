@@ -368,7 +368,7 @@ const methods = {
     for (const file of files) {
       if (!current() || (!prepared && target !== this.attachments)) return;
       if (IMAGE_TYPES.includes(file.type)) {
-        const draft: Attachment = { name: file.name || 'pasted image', text: '', file: !pasted };
+        const draft: Attachment = { name: file.name || (translate('pasted image') ?? 'pasted image'), text: '', file: !pasted };
         target.push(draft);
         images.push(
           prepareImage(file, draft, () => current() && target.includes(draft)).then(() => {

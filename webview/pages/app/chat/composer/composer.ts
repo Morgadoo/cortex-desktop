@@ -36,7 +36,7 @@ import { openModelPicker } from './pickers';
 import { agentModel, composerModel } from './answering';
 import { readableName } from '../../core/model-list';
 import { escStopsReply } from '../esc-order';
-import { sentence } from '../../core/i18n';
+import { sentence, translate } from '../../core/i18n';
 import { setAiWorking } from '../../ui/glass-light';
 /** The message box and what it offers: menus, attachments, dictation and suggestions. */
 export { MODE_ORDER, MODES } from './modes';
@@ -461,7 +461,7 @@ export class Composer {
         .split('\n')
         .map((l) => `> ${l}`)
         .join('\n');
-      text = `${quoted}\n\n${text || 'Tell me more about this.'}`;
+      text = `${quoted}\n\n${text || (translate('Tell me more about this.') ?? 'Tell me more about this.')}`;
     }
     if (this.useCanvas) text = `Use a canvas for this.\n\n${text}`;
     if (this.image) text = imageDirective(this.image, text);

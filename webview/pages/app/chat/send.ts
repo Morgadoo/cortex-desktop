@@ -1,5 +1,6 @@
 /** Sending a message: one model, a comparison, or a regeneration, with the options the composer set. */
 import { composerModel } from './composer/answering';
+import { translate } from '../core/i18n';
 import { MODELS_LOADING, modelName, reloadModels } from '../core/models';
 import { api, newId } from '../core/api';
 import { clear, h } from '../ui/h';
@@ -255,7 +256,7 @@ export function imageDirective(img: { shape: string; count: number; template: st
   // i18n-ok: the message to the image model, in English whatever the interface language.
   const what = img.count > 1 ? `${img.count} images (variations)` : 'an image';
   // i18n-ok: the same message.
-  return `Create ${what} with generate_image (shape: ${img.shape}${img.count > 1 ? `, count: ${img.count}` : ''}).${t ? ` ${t.brief}` : ''}\n\n${text || 'Surprise me.'}`;
+  return `Create ${what} with generate_image (shape: ${img.shape}${img.count > 1 ? `, count: ${img.count}` : ''}).${t ? ` ${t.brief}` : ''}\n\n${text || (translate('Surprise me.') ?? 'Surprise me.')}`;
 }
 
 /** Connectors switched off from the + menu; every ready one is on unless listed here. */

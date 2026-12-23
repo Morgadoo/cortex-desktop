@@ -116,7 +116,7 @@ export async function printConversation(id: string, title: string) {
   // Long messages are shown whole on paper.
   const folded = [...transcript.querySelectorAll<HTMLElement>('.folded')];
   folded.forEach((el) => el.classList.remove('folded'));
-  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Conversation'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
+  const head = h('div', {}, h('h1', { class: 'print-title' }, title || 'Chat'), h('p', { class: 'print-meta' }, `Cortex · ${dateTime(new Date())}`));
   transcript.before(head);
   try {
     window.print();

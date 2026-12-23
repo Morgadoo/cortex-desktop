@@ -5231,5 +5231,20 @@
  "web search searxng brave tavily engine internet online rss atom feeds news opml": "web pesquisa pesquisar procurar motor internet notícias feeds",
  "messengers telegram slack discord bot phone mobile channel message remote": "mensageiros telemóvel telefone canal mensagem mensagens remoto",
  "custom mcp context protocol servers openapi swagger rest api tool": "personalizada personalizado protocolo servidores servidor ferramenta",
- "Similar settings": "Definições parecidas"
+ "Similar settings": "Definições parecidas",
+ "(no folder)": "(sem pasta)",
+ "(no output yet)": "(ainda sem resultados)",
+ "(no output)": "(sem resultados)",
+ "*Nothing yet.*": "*Ainda nada.*",
+ "an untrusted source": "uma fonte não fidedigna",
+ "Check the result so far": "Confirmar o resultado até agora",
+ "Empty page": "Página vazia",
+ "link text": "texto da ligação",
+ "No description": "Sem descrição",
+ "No folder chosen": "Nenhuma pasta escolhida",
+ "Nothing changed.": "Nada mudou.",
+ "pasted image": "imagem colada",
+ "Surprise me.": "Surpreende-me.",
+ "Tell me more about this.": "Fala-me mais sobre isto.",
+ "Your answer is ready.": "A tua resposta está pronta."
 }
