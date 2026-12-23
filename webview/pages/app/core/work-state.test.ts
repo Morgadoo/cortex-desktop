@@ -23,7 +23,7 @@ test('six states, each with a word and a meaning', () => {
 test('every code task status has one state', () => {
   const cases: [TaskActivity, WorkState, typeof never | typeof ran][] = [
     [{ kind: 'queued', position: 3 }, 'queued', never],
-    [{ kind: 'idle' }, 'queued', never],
+    [{ kind: 'idle' }, 'needsYou', never],
     [{ kind: 'idle' }, 'done', ran],
     [{ kind: 'running' }, 'working', never],
     [{ kind: 'needsYou', reason: 'approval' }, 'needsYou', ran],

@@ -82,7 +82,7 @@ const TONE: Record<WorkState, BadgeTone> = { queued: 'queued', working: 'running
 
 /**
  * How a status reads on its badge: a short label from the shared vocabulary, a sentence for the
- * tooltip, and its colour. `task` tells a task that never ran (Queued) from one that finished
+ * tooltip, and its colour. `task` tells a task that never ran (Not started) from one that finished
  * (Completed); `limit` is the number of tasks that run at once, for the queue's sentence.
  */
 export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = { lastRun: null }, limit = state.taskLimit): { label: string; title: string; tone: BadgeTone } {
@@ -92,7 +92,7 @@ export function badge(activity: TaskActivity, task: Pick<CodeTask, 'lastRun'> = 
     case 'queued':
       return { label: `Queued · ${activity.position}`, title: queueLine(activity.position, limit), tone: 'queued' };
     case 'idle':
-      return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : plain(queueLine(null, limit));
+      return task.lastRun ? plain(task.lastRun.end === 'failed' ? WORK_MEANING.interrupted : 'Its last run finished with nothing to review.') : { label: 'Not started', title: queueLine(null, limit), tone: 'queued' };
     case 'needsYou':
       if (activity.reason === 'unverified') return plain(task.lastRun?.unverified ? UNVERIFIED[task.lastRun.unverified] : 'Needs you');
       if (activity.reason === 'limit') return plain(limitText(task.lastRun?.limit));

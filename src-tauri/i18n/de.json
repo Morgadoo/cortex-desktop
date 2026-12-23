@@ -4308,7 +4308,6 @@
  "Its last run failed. Open it to see why; a new message goes on.": "Der letzte Lauf ist fehlgeschlagen. Öffne sie, um den Grund zu sehen; eine neue Nachricht macht weiter.",
  "Its last run finished with nothing to review.": "Der letzte Lauf endete ohne etwas zu prüfen.",
  "Not started yet: it waits for a free slot or for its first message.": "Noch nicht gestartet: wartet auf einen freien Platz oder ihre erste Nachricht.",
- "Not started yet: write what it should do to start it.": "Noch nicht gestartet: schreib, was sie tun soll, um sie zu starten.",
  "Nothing completed yet.": "Noch nichts abgeschlossen.",
  "Nothing interrupted.": "Nichts unterbrochen.",
  "Number {1} in the queue: it starts when one finishes (at most {0} at a time; change it in Settings).": "{0, plural, one {In der Warteschlange · Nr. {1}: startet, wenn eine fertig ist (höchstens # gleichzeitig; änderbar in den Einstellungen).} other {In der Warteschlange · Nr. {1}: startet, wenn eine fertig ist (höchstens # gleichzeitig; änderbar in den Einstellungen).}}",
@@ -5081,6 +5080,9 @@
  "This app has no room left to save.": "Diese App hat keinen Speicherplatz mehr.",
  "This app was saved somewhere else, so this copy is not saving.": "Diese App wurde an anderer Stelle gespeichert, deshalb speichert diese Kopie nicht.",
  "Older version: what you do here is not saved. To keep changes, restore it in History.": "Ältere Version: Was du hier tust, wird nicht gespeichert. Um Änderungen zu behalten, stelle sie im Verlauf wieder her.",
+ "Create and start": "Erstellen und starten",
+ "Not started": "Nicht gestartet",
+ "Not started yet: press Start, or write what it should do.": "Noch nicht gestartet: Drücke auf Starten oder schreibe, was zu tun ist.",
  "What you write, and the files you share, go to {0}, a program on this computer.": "Was du schreibst und welche Dateien du teilst, geht an {0}, ein Programm auf diesem Computer.",
  "You continued": "Du hast fortgesetzt"
 }
