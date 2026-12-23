@@ -177,6 +177,24 @@ fn a_stop_at_any_moment_leaves_nothing() {
     }
 }
 
+/// Whoever waits hears of the end when no process is left, also without a `.git` to see to.
+#[test]
+fn the_wait_lasts_until_no_process_is_left() {
+    if !bwrap_runs() {
+        return;
+    }
+    let tag = tag();
+    let mut held = hold(Moment::Running, &tag);
+    let (since, limit) = (Instant::now(), Duration::from_millis(300));
+    held.keeper.wait(limit);
+    assert!(since.elapsed() >= limit, "it did not wait");
+    held.keeper.stop();
+    held.keeper.wait(Duration::from_secs(10));
+    // Bubblewrap says the tag too, and is this process's own to collect.
+    held.bwrap.wait().unwrap();
+    assert_eq!(processes_with(&tag), []);
+}
+
 /// That these are the moments to look at: when only bubblewrap ends, a process stays at each of
 /// them, and after the third one the command runs.
 #[test]
