@@ -49,7 +49,7 @@ pub(super) fn on_context_status<'a>(
         let Ok(c) = store::load_conversation(r.config_dir, r.id) else {
             return tools::Outcome::err("The conversation could not be read.");
         };
-        let window = context::context_window(&r.request.model);
+        let window = crate::chat::local_models::context_window(&r.request.model);
         let status = serde_json::json!({
             "window": window,
             "lastRequest": c.usage.context_tokens,

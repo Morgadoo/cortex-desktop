@@ -451,7 +451,7 @@ pub fn chat_context_breakdown(
         c.summary.as_ref(),
         c.cleared_upto,
         c.usage.context_tokens,
-        crate::chat::context::context_window(&reference),
+        crate::chat::local_models::context_window(&reference),
         &c.prompt_parts,
     ))
 }

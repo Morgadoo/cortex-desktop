@@ -138,7 +138,7 @@ pub(super) fn on_fold_context<'a>(
     asked: bool,
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
-        let window = context::context_window(&r.request.model);
+        let window = crate::chat::local_models::context_window(&r.request.model);
         let used =
             store::load_conversation(r.config_dir, r.id).map_or(0, |c| c.usage.context_tokens);
         let full = used as f64 / room(window);
