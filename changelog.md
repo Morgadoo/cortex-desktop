@@ -10,6 +10,7 @@
 
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
+- A text a reply sets apart has the same Export button: Word, PDF, Markdown or print, for that text alone.
 - With the keyboard alone: the message box keeps the keyboard after the first message of a chat and after choosing a file, and the Export menu can be reached.
 - In a chat, Shift+Tab from an empty message box goes back in the page, instead of changing the permission mode without a word. With something typed, and in Code, it still changes the mode, and now says which.
 - The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
@@ -21,6 +22,10 @@
 ### Fixed
 
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
+- A window to save a file now opens in the last folder you saved to, or in Documents.
+- The tabs of a project page move to a second line instead of being cut off.
+- Menus in Arabic are aligned from the right.
+- The messages about a folder given to a chat name it instead of showing its whole path.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
 - Temporary chat says what it does where you turn it on.

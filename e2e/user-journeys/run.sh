@@ -483,7 +483,9 @@ if [ "$which" = package ]; then
     start_mock
     profile mock
     export OPENAI_API_KEY=sk-test-model
-    for visit in draw older newer back; do
+    for visit in draw older newer back reset kept-1 kept-2; do
+        # The reset starts from a profile with a service set up: the one before was left clean.
+        [ "$visit" = reset ] && profile mock
         [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
         [ "$visit" = newer ] || start_driver
         python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1
