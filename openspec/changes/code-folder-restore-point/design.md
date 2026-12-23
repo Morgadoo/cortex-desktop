@@ -20,31 +20,42 @@ Paths are relative to `src-tauri/`. What the code does today:
 
 ### Figures
 
-Measured on this design's development computer (btrfs on an encrypted disk, warm cache, load
-average 15 to 27 from other work, so the times are on the high side). The folders are public source
-code and packages, except the last, which is 100 generated files of 5 MB standing in for photos.
-"Walk" lists every file with its size and time. "Plain" and "sealed" hash each file, keep one copy
-per content and, sealed, encrypt it (ChaCha20-Poly1305, whole file). "Shared blocks" is a
-copy-on-write clone (btrfs; XFS and APFS have the same, ext4 and NTFS do not). All include flushing
-to disk.
+Measured with the store's own code (`toolkit/folder_points/`) built with the release settings, on
+this design's development computer: btrfs on a fast internal encrypted disk, one run at a time, load
+average 14 to 16 from other work. **Each cell is one run**, so the numbers say how long, not exactly
+how long. The first three folders are public source code and packages; the last is 100 generated
+files of 5 MB standing in for photos. The first picture includes flushing to disk. "Cold" means that
+the files' contents were dropped from memory, but not what the system keeps about the folders, so
+the first picture after a restart is slower.
 
-| Folder | Size | Walk | Plain | Sealed | Shared blocks |
-|---|---|---|---|---|---|
-| 100 files | 1 MB | under 0.01 s | 0.05 s | 0.3 s | 0.06 s |
-| 10,000 files | 243 MB | 0.09 s | 4.5 s | 3.1 s | 1.4 s |
-| 100,000 files | 2.2 GB | 0.9 s | 38 s | 44 s | 11 s |
-| 100 large files | 500 MB | under 0.01 s | 0.8 s | 1.7 s | 0.03 s |
+| Folder | Size | First picture, plain | First picture, sealed | Next picture |
+|---|---|---|---|---|
+| 100 files | 2 MB | 0.03 to 0.05 s | 0.04 s | 0.01 s |
+| 10,000 files | 273 MB | 1.1 to 1.2 s | 2.0 s | 0.1 s |
+| 100,000 files | 2.8 GB | 16 s, cold 28 s | 23 s, cold 30 s | 0.9 to 1.2 s |
+| 100 large files | 500 MB | 0.3 s | 1.4 to 1.6 s | under 0.01 s |
 
-A cold cache will be slower. The times come from a stand-alone script, not the app's code, and must
-be measured again with it (task 1.5).
+Checking that a key opens every sealed copy, as `at_rest` does at each start today, took 0.9 s for
+10,000 files and 22 to 24 s for 100,000 (see D7).
+
+Hard disks, USB disks and network folders are **not measured**. Nothing here may depend on a fast
+disk: a picture can be stopped, and the person can go on without it (D3).
 
 ## Decisions
 
 ### D1. Where the copies live
 
 `<settings folder>/chat/restore-points/<folder id>/` holds `objects/` (one file per distinct
-content) and `points/<n>.json`, one record per request. The folder id comes from the folder's real
-path. Nothing is written in the person's folder, `.git` included.
+content, in pieces of 4 MB) and `points/<n>/`, one record per request, written in steps while the
+request runs and made one file when it ends. The folder id comes from the folder's real path. Nothing
+is written in the person's folder, `.git` included, except while they go back, and then only the
+files of D5 and D6.
+
+A copy is on the disk before a record names it: copies are written, the disk is flushed once, the
+record is written beside its place and renamed, and the disk is flushed again before the folder
+changes. A copy that is missing or cut short all the same (another program, a damaged disk) makes the
+record unusable: going back says so and changes nothing, never putting back part of a file, and the
+next picture keeps that file again.
 
 A record holds the chat, the request, the depth (D2), and for each path it covers what it **found**
 and what it **left**: absent, or kind, size, time of change, file number, permissions and, where a
@@ -107,8 +118,9 @@ They are offered only where the folder is writable. They work on files, not on w
 
 A request that only reads takes no picture and waits for nothing. If the file tool already changed
 files in the request, the picture is taken then and the copies saved earlier stand for those files.
-A content already kept is not copied again. A file counts as unchanged when size, time of change and
-file number are the same.
+A content already kept is not copied again. A file counts as unchanged when its size, its file number
+and both times that the file system keeps (of its contents, and of anything about it) are the same.
+Where only those differ, the contents are compared, so that a file is not listed for nothing.
 
 When the request ends, and again when the last command it left running ends, Cortex records what it
 left.
@@ -116,9 +128,11 @@ left.
 ### D3. Limits
 
 A whole picture is made when the folder has at most 20,000 files and 2 GB, and no file over 256 MB.
-On the figures above that is under about 10 s the first time and under 0.3 s afterwards. All points
-together take at most 5 GB and never leave less than 2 GB free on the disk. These are defaults and
-advanced settings; task 1.5 measures them. Counting stops at the first limit passed.
+Worked out from the figures above, and **not measured**, a folder at the limits takes 5 to 10 s the
+first time and about 0.2 s afterwards, on a disk like that one. All points together take at most 5 GB
+and never leave less than 2 GB free on the disk. These are defaults and advanced settings. Counting
+stops at the first limit passed. The number of files is not higher because each later request pays
+for it too: the record of 100,000 files has 28 MB, that of 10,000 has 4 MB.
 
 **What Git ignores.** Everything is tried first. Only when a folder that is a Git repository is over
 the limits are its ignored **folders** left out (such as `node_modules` or `target`), never a single
@@ -127,11 +141,11 @@ ignored file such as `.env`. Git is asked through the app's hardened invocation
 left out, and the person is told them. Such a partial point can be used to go back, but it does not
 make a delete run without a card. Without Git, or still over the limits, there is no whole picture.
 
-The 256 MB per file also bounds a single saved copy, because sealing works on a whole file in
-memory. A move needs no copy and has no size limit.
+A move needs no copy and has no size limit.
 
 While a picture takes more than a second, the chat says "Saving a restore point". Stopping the reply
-stops it and keeps nothing of it.
+stops it and keeps nothing of it. When it takes more than a few seconds the person can choose "Go on
+without it": the request then has no picture, as in D4.
 
 ### D4. When something cannot be saved
 
@@ -185,12 +199,16 @@ assistant's. The dialog lists every path, so it can be unticked.
 
 A move is one line ("new name → old name"), following chains of renames. It is preselected only when
 the file at the new name is as it was left and the old name is free; an occupied name is never
-overwritten unless picked. Names that swap are moved through temporary names.
+overwritten unless picked. Names that swap are swapped in one step, where the disk can (D6);
+elsewhere they are reported as not put back.
 
 Created by those requests and unchanged since: removed, with the folders they made if left empty.
 
 If the app closed before recording what a request left, every path that differs is listed as
-possibly the person's and nothing is preselected. Where a request had no whole picture and a command
+possibly the person's and nothing is preselected. Going back is the exception: before the first file
+takes its place, what each path is to become is recorded, with the marks of the new files. After a
+crash every path is then recognised as it was found or as it was to be left, each file is whole under
+one of its names, and going back again finishes it. Where a request had no whole picture and a command
 ran, the dialog says that what commands did in it is not put back. Folders left out of a partial
 point are named.
 
@@ -212,17 +230,40 @@ contains it or is inside it.
 - A file open in another program is replaced on Linux and macOS, and that program may write its old
   copy back later; on Windows the replacement fails and the file is reported, the others go on.
 - No space: space is checked before. A copy interrupted by a full disk is removed. Going back writes
-  all new contents beside their places first and only then moves them; if writing fails, nothing has
-  changed.
+  all new contents beside their places first, under random names starting with `.cortex-`, and only
+  then moves them; if writing fails, they are removed and nothing has changed.
+- Each replacement compares what is there with what was saved. Whether the disk can exchange two files
+  in one step (`renameat2`) is tried with two empty files before the first move, once per disk. Where
+  it can, the new file and the old one change places, and what came out is compared: a file changed at
+  that very moment is given its place back. Where it cannot (some network folders, FUSE and external
+  disks), the comparison is made just before the replacement, and a change made between the two is
+  lost.
+- The random names are written down before the first is used. The next start, or the next use of the
+  folder, removes only files with one of those names that are a new file or one whose copy is kept. A
+  folder that is not there then (an external disk) keeps its record and its clean-up for when it is
+  back, and none of its files counts as removed.
 - Only the executable and write permissions are restored. Owners and extended attributes are not.
 
 ### D7. Data at rest
 
 Objects and records are written through `cortex_store::at_rest`, so they are sealed when "Encrypt
 data on this computer" is on, file names included, and converted with the rest when the switch
-changes. Object names are then keyed hashes, so they do not tell what a file contains. While the
+changes. Object names are keyed hashes, so they do not tell what a file contains. The key is random,
+made with the first copy and kept beside the copies, sealed like them; so turning the switch renames
+nothing. While the
 data is locked no point can be read or made (D4). Shared blocks cannot be used for sealed copies;
 with the switch off they may be used where the disk has them (a later optimisation).
+
+The contents (`objects/`) are treated apart, because there may be gigabytes of them:
+
+- the start does not check that the key opens each one, nor look for one left in the clear, unless a
+  conversion was cut short. They still count wherever the question is whether something here is sealed,
+  so no other key is made while only they are left;
+- the switch converts them one at a time, taking the lock that every save waits for once per file. A
+  mark on disk makes a conversion that was cut short go on at the next start, in the background, in
+  the direction the switch has by then. Reading, saving and going back work in the mixed state;
+- until the last one is done, Settings says "Still encrypting restore points" with what is left, and
+  not that everything is encrypted.
 
 A temporary chat's points are removed when it closes. A confidential chat keeps points like any
 other.
@@ -251,6 +292,12 @@ A yes keeps a grant for that chat and that real folder, read again at each call 
 D5). The added root becomes writable in `turn/scope.rs` and in the command sandbox. The folder's box
 says "Can change" instead of "Read only"; choosing it returns to read only from the next call.
 `decide()` is unchanged. The model cannot write the grant.
+
+### D10. In two parts
+
+The store, saving and going back can reach `master` before the screens of group 3. Until then a
+delete asks as it does today, and nothing in the app says that a change in such a folder can be
+undone. `fs_move` and `fs_delete` come with the card (group 4).
 
 ## Approval and sandbox
 
