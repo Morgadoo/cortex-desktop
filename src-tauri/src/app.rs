@@ -284,8 +284,10 @@ fn report_failed_reset(app: &App, message: String) {
     #[rustfmt::skip]
     let what = ui_text("Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.");
     let not_cancelled = ui_text("Could not cancel the reset");
+    // The reason itself is technical and in English.
+    let details = ui_text("Details");
     app.dialog()
-        .message(format!("{what}\n\n{message}"))
+        .message(format!("{what}\n\n{details}: {message}"))
         .title(ui_text("Reset failed"))
         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
         .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
