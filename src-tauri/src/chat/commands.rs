@@ -404,6 +404,10 @@ fn conversation_markdown(conversation: &store::Conversation) -> String {
     };
     let mut text = format!("# {title}\n\n");
     for turn in store::turns(conversation) {
+        let thought = |part: &store::Part| matches!(part, store::Part::Reasoning { .. });
+        if turn.parts.iter().all(thought) {
+            continue;
+        }
         text.push_str(if turn.role == "user" {
             "## You\n\n"
         } else {

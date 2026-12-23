@@ -16,7 +16,7 @@ When the person stops a reply, or it breaks off for good, the chat SHALL keep wh
 
 #### Scenario: Stop while the model thinks
 - **WHEN** the person stops a reply that had only thought
-- **THEN** the thought stays in the chat and is there after the app restarts
+- **THEN** the thought stays in the chat, also after the app restarts, and the message is still offered an answer
 
 #### Scenario: The message is asked again
 - **WHEN** the person asks for that reply again

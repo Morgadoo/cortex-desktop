@@ -634,6 +634,8 @@ def _():
     kept = lambda: js("return [...document.querySelectorAll('.turn-assistant:not(.live) .reasoning-text')].map((e) => e.textContent)")
     until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought in the chat", 5)
     assert "The second week is the quieter one" not in text_of(d, ".chat")
+    assert "No answer to this message" in text_of(d, ".chat"), "nothing offers an answer"
+    assert not js("return !!document.querySelector('.turn-assistant .turn-actions')"), "a thought is offered as an answer to rate or copy"
     j.shot("thought-kept")
     reload_in("en")
     until(lambda: any(t.startswith("First compare the dates.") for t in kept()), "the thought after the page starts again", 20)

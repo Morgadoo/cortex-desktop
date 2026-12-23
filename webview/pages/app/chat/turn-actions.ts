@@ -14,7 +14,7 @@ import { hostOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
 import { iconButton, modalHeader } from '../ui/ui';
 import { showAdvanced } from '../core/prefs';
-import { type EntryId, moreOf, visible } from './simple-mode';
+import { type EntryId, moreOf, newestWork, visible } from './simple-mode';
 import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { readyModel } from './ready-model';
@@ -430,7 +430,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
   if (busy) return null;
   if (failure) return failure;
   const last = conversation.turns[conversation.turns.length - 1];
-  if (last?.role !== 'user') return null;
+  if (last?.role !== 'user' && (!last || newestWork(last.parts))) return null;
   const why = ended?.how === 'stopped' ? 'You stopped it before the answer began.' : ended?.how === 'closed' ? 'Cortex closed before the answer began.' : 'It was stopped before the answer began, or Cortex closed first.';
   return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now', undefined, 'notice');
 }
@@ -455,9 +455,10 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   const stopped = isLast && !running && !conversation.interrupted && !state.live.has(conversation.id);
   if (stopped && conversation.limitStop?.at === turn.index) el.append(limitCard(conversation, conversation.limitStop.limit));
   // Nor when it failed: that card says why, and offers the same.
-  else if (stopped && conversation.unanswered?.how !== 'failed' && turn.parts[turn.parts.length - 1]?.kind === 'tool')
+  else if (stopped && conversation.unanswered?.how !== 'failed' && newestWork(turn.parts)?.kind === 'tool')
     el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, 'notice'));
-  if (!isLast || !running) {
+  // A thought alone is no answer to copy or rate: the card under it offers one.
+  if ((!isLast || !running) && newestWork(turn.parts)) {
     const notice = searchNotice(turn.parts);
     if (notice) el.append(notice);
     const sources = renderSources(sourcesOf(turn.parts), onlyWikipedia(turn.parts));

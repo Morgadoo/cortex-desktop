@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Part } from '../core/api';
-import { collapseActivity, conversationGroups, hidesStep, lastShown, leavesOut, moreOf, visible } from './simple-mode';
+import { collapseActivity, conversationGroups, hidesStep, lastShown, leavesOut, moreOf, newestWork, visible } from './simple-mode';
 import type { Segment } from './transcript';
 
 test('the + menu shows four entries and More… in simple mode, all fifteen in advanced', () => {
   assert.deepEqual(visible('plus', false), ['upload', 'folders', 'projects', 'web-search', 'more']);
   assert.deepEqual(visible('plus', true), ['upload', 'recent', 'improve', 'folders', 'skills', 'knowledge', 'connectors', 'projects', 'libraries', 'workflows', 'chats', 'canvas', 'image', 'tools', 'reset']);
   assert.ok(!visible('plus', true).includes('more'));
+});
+
+test('a thought alone is no answer, and a thought after a step does not hide that the reply stopped there', () => {
+  const thought: Part = { kind: 'reasoning', text: 'First compare the dates.' };
+  const said: Part = { kind: 'text', text: 'The second week.' };
+  const step = { kind: 'tool', callId: 'a', name: 'web_search', arguments: {}, output: '{}', isError: false } as Part;
+  assert.equal(newestWork([thought]), undefined);
+  assert.equal(newestWork([]), undefined);
+  assert.equal(newestWork([thought, step, thought]), step);
+  assert.equal(newestWork([step, thought, said]), said);
 });
 
 test('More… adds exactly the advanced entries simple mode does not show, in advanced order', () => {

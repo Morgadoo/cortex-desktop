@@ -67,6 +67,11 @@ export function lastShown(parts: readonly Part[], advanced: boolean): number {
   return at;
 }
 
+/** The newest part of a reply that is not a thought. None: the model was stopped before it said or did anything, so its message has no answer yet. */
+export function newestWork(parts: readonly Part[]): Part | undefined {
+  return parts.filter((p) => p.kind !== 'reasoning').pop();
+}
+
 /** Whether `part` is a step that the transcript leaves out. */
 export function leavesOut(part: Part, advanced: boolean): boolean {
   return part.kind === 'tool' && hidesStep(part.name, advanced);

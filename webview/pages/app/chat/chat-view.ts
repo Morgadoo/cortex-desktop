@@ -47,7 +47,7 @@ import { hostOf } from '../ui/favicon';
 import { trigger } from '../ui/ui';
 import { showContext } from './chat-settings';
 import { showAdvanced, showDisclaimer } from '../core/prefs';
-import { visible } from './simple-mode';
+import { newestWork, visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
 import { columnWidthButton } from './column-width';
 import { scrollBehavior } from '../ui/motion';
@@ -702,6 +702,7 @@ export class ChatView {
         body.append(h('section', { class: 'you' }, h('div', { class: 'who' }, 'You'), h('div', { class: 'bubble', dir: 'auto' }, textOf(turn.parts))));
         continue;
       }
+      if (!newestWork(turn.parts)) continue;
       const answer = h('div', { class: 'markdown' });
       for (const part of turn.parts) if (part.kind === 'text') answer.append(markdown(part.text));
       // Frames, buttons and hover-only bits do not travel; links and text do.
