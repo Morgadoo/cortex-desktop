@@ -8,7 +8,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
-import { state, workerStatus } from '../core/state';
+import { state, workerStatus, navigate } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
 import { editCount, renderCanvasCard } from '../canvas/canvas';
@@ -260,7 +260,9 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(allFailed ? 'close' : label.icon, 16)),
       h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
       failed && !allFailed ? h('span', { class: 'step-badge' }, failed === run.length ? 'Failed' : plural(failed, FAILED_COUNT)) : null,
-      seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
+      seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null,
+      // What was made is one click away.
+      first.name === 'schedule_task' && !running && !pending && failed < run.length ? button({ variant: 'link', size: 'sm', label: 'Open Routines', onClick: () => navigate({ kind: 'page', page: 'scheduled' }) }) : null
     ),
     commands
       ? h(
