@@ -1,6 +1,7 @@
 //! How the answers of Automatic's check are read. `auto_check_answers.txt` holds what one model
 //! said about the same 29 runs of code, three times each: `before` with room for 200 tokens, which
-//! its thinking could use up, and `after` with 1,000. Each line is a count and an answer.
+//! its thinking could use up, and `after` with 1,000. Each line is a count and an answer;
+//! `(nothing)` is an empty one.
 
 use super::*;
 
@@ -16,6 +17,7 @@ fn answers(part: &str) -> Vec<&'static str> {
     let mut all = Vec::new();
     for line in lines.take_while(|line| !line.starts_with('#')) {
         let (count, answer) = line.split_once('\t').unwrap();
+        let answer = if answer == "(nothing)" { "" } else { answer };
         all.extend(vec![answer; count.parse().unwrap()]);
     }
     assert_eq!(all.len(), 87);
