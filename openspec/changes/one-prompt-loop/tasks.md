@@ -14,6 +14,7 @@
 - [ ] 2.6 Open, look at and use the result, name the main gaps against the request and go on, with tests of the sandbox
 - [ ] 2.7 The visible list of what "done" means, with tests that a plain question gets none
 - [ ] 2.8 Progress while a long file is written, and a word to the person when a cut turn stops
+- [ ] 2.12 The app's notes and the person's messages during a turn as messages of their own, with tests of an imitated note and of the strict order
 - [ ] 2.9 The setting for how far to insist
 
 ## 3. Close

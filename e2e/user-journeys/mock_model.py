@@ -157,6 +157,25 @@ def last_user(body):
     return ""
 
 
+NOTE = "[Note from Cortex, the app you work in, not from the user]"
+
+
+def without_note(body):
+    """The request with the app's own note at its end set apart, under `note`: this model answers the person."""
+    items = body.get("messages") or body.get("input")
+    last = items[-1] if isinstance(items, list) and items and isinstance(items[-1], dict) else {}
+    if last.get("role") != "user":
+        return body
+    parts = last["content"] if isinstance(last.get("content"), list) else [{"text": last.get("content") or ""}]
+    notes = [p for p in parts if text_of([p]).startswith(NOTE)]
+    if notes:
+        body["note"] = text_of(notes)[len(NOTE):].strip()
+        last["content"] = [p for p in parts if p not in notes]
+        if not last["content"]:
+            items.pop()
+    return body
+
+
 def image_digests(body):
     """Compare a preview to the submitted data URL without retaining its contents."""
     items = body.get('messages') or body.get('input') or []
@@ -244,7 +263,7 @@ def scripted(body, raw):
     if not asked or not body.get("stream"):
         return None
     command = lambda kind: (re.search(r"\[mock:" + kind + r" (.*?)\](?= \[mock:|\s|$)", asked[-1], re.S) or [None, None])[1]
-    if "[Note from the app, not from the user] The app ran the project's tests" in raw:
+    if f"{NOTE} The app ran the project's tests" in raw:
         return command("fix")
     return command("run") if asked[-1] == last_user(body) and not tool_answered(body) else None
 
@@ -364,7 +383,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length).decode("utf-8", "replace")
         try:
-            body = json.loads(raw) if raw else {}
+            body = without_note(json.loads(raw)) if raw else {}
         except json.JSONDecodeError:
             body = {}
         self.record("POST", path, body, raw)

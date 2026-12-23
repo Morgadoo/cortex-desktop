@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
+use rig_core::test_utils::{MockCompletionModel, MockError, MockStreamEvent};
 use serde_json::json;
 
 use super::turn_tests::{calls, end, request, run, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
 
-const NOTE: &str = "from the app, not from the user";
+const NOTE: &str = cortex_kernel::finish::NOTE;
 /// A claim that the work is done, as a model makes it: several lines.
 const CLAIM: &str = "Done:\n- kv.proto has the field\n- the server is running";
 /// A final summary: more than a line, so it is not taken for one more announcement.
@@ -205,11 +205,17 @@ async fn a_model_that_keeps_announcing_ends_the_turn_all_the_same() {
         model.requests().len(),
         1 + cortex_kernel::finish::UNWATCHED_NUDGES + 1
     );
-    assert!(history(&model, 2).contains("[Note 1 from the app"));
-    assert!(history(&model, 3).contains("[Note 2 from the app"));
+    assert!(history(&model, 2).contains(&format!("{NOTE} Reminder 1: ")));
+    assert!(history(&model, 3).contains(&format!("{NOTE} Reminder 2: ")));
     assert_ne!(
-        history(&model, 2).split("[Note 1").nth(1).map(|t| &t[..60]),
-        history(&model, 3).split("[Note 2").nth(1).map(|t| &t[..60]),
+        history(&model, 2)
+            .split("Reminder 1: ")
+            .nth(1)
+            .map(|t| &t[..60]),
+        history(&model, 3)
+            .split("Reminder 2: ")
+            .nth(1)
+            .map(|t| &t[..60]),
     );
 }
 
@@ -462,6 +468,26 @@ async fn a_reply_cut_at_the_output_limit_is_not_the_answer() {
     assert!(!has_canvas(0) && has_canvas(1));
     // The note is not saved, and neither is the reply of which nothing arrived.
     assert_eq!(texts(&host), ["Write a list.", "Half of", "All."]);
+}
+
+/// After a tool's result the app's note is a message of its own: inside the result a model takes it
+/// for the tool's words. A service that refuses that order gets the note inside, at once.
+#[tokio::test]
+async fn a_note_after_a_result_is_its_own_message_unless_the_service_refuses() {
+    let host = Arc::new(TestHost::new());
+    let refusal = "Conversation roles must alternate user/assistant/user/assistant/...";
+    let refused = vec![MockStreamEvent::Error(MockError::provider(refusal))];
+    let turns = vec![plan(), cut(""), refused, says("All.")];
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    let asked = request("Write a list.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &asked).await, Ok(false));
+    let last = |n: usize| model.requests()[n].chat_history.last().unwrap().clone();
+    let in_own_words = |n: usize| context::message_text(&last(n)).starts_with(NOTE);
+    assert!(in_own_words(2) && !in_own_words(3));
+    assert!(serde_json::to_string(&last(3)).unwrap().contains(NOTE));
+    assert!(!history(&model, 3).contains("Message from the user"));
+    assert_eq!(texts(&host), ["Write a list.", "", "", "All."]);
 }
 
 /// The limit can fall inside a call: the model is told so and goes on in parts, and the person

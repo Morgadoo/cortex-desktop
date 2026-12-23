@@ -22,7 +22,7 @@ const GIT_LINES: usize = 20;
 /// Characters of the task repeated in the check; a longer one is pointed at instead.
 const TASK_CHARS: usize = 8_000;
 
-const EMPTY_DIFF: &str = "[Note from the app, not from the user] No changes detected. Complete the requested edits in this checkout and verify them, or explain why no change is needed. Respect all approval decisions.";
+const EMPTY_DIFF: &str = "No changes detected. Complete the requested edits in this checkout and verify them, or explain why no change is needed. Respect all approval decisions.";
 
 fn justified(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
@@ -73,17 +73,14 @@ const UNCLEAR: [&str; 2] = [
      step, or give the final summary of the finished work.",
 ];
 
-/// The `n`th note of a turn (from 0), from `texts`, marked as the app's.
+/// The `n`th note of a turn (from 0), from `texts`.
 fn note(texts: &[&str], n: usize) -> String {
-    format!(
-        "[Note {} from the app, not from the user] {}",
-        n + 1,
-        texts[n % texts.len()]
-    )
+    format!("Reminder {}: {}", n + 1, texts[n % texts.len()])
 }
 
 /// What the check asks, before the task's own text.
-const CHECK: &str = "[Automatic check before this run ends. Nobody has read your reply yet.]\n\
+const CHECK: &str =
+    "[Automatic check by Cortex before this run ends. Nobody has read your reply yet.]\n\
     Go through the task below once more, one requirement at a time, and compare each with what \
     is on disk and running now:\n\
     - every file, name, path, field, format and value must be exactly as the task writes it; \
@@ -99,7 +96,7 @@ const CHECK_END: &str = "If anything is missing, different or untested, fix it n
     tools and check again. When everything holds, reply with the final summary.";
 
 /// What the model is told after a reply its output limit cut.
-const CUT: &str = "[Note from the app, not from the user] Your last reply reached the limit of what \
+const CUT: &str = "Your last reply reached the limit of what \
     one reply can hold, thinking included, and was cut there. Only what you see of it above, if \
     anything, arrived, so the work is not finished. Go on now, and do not start the same reply again. \
     Think briefly, and work in parts: ";
@@ -140,7 +137,7 @@ fn untested_words(untested: Untested) -> String {
 /// What the model is told while it works, every few changes without a test run.
 fn tests_reminder(untested: Untested, command: &str) -> String {
     format!(
-        "[Note from the app, not from the user] {}. Run `{command}` now (one package, file or \
+        "{}. Run `{command}` now (one package, file or \
          test of it is faster), so that a mistake is found while it is small; then go on.",
         untested_words(untested)
     )
@@ -149,7 +146,7 @@ fn tests_reminder(untested: Untested, command: &str) -> String {
 /// What the model is told when its summary comes with changes no test has seen.
 fn tests_gate(untested: Untested, command: &str) -> String {
     format!(
-        "[Note from the app, not from the user] The run would end here, with {}. Run \
+        "The run would end here, with {}. Run \
          `{command}` now (or the part of it your changes touch) and the tests you added, fix \
          what your changes broke, and then give the final summary. If the tests cannot run \
          here, say why in the summary.",
@@ -304,6 +301,14 @@ impl TurnSteps<'_> {
         crate::chat::code::tests_command(std::path::Path::new(workdir))
     }
 
+    /// Has the next request end with `text` as a note of the app's, after any that wait.
+    pub(super) fn tell(&mut self, text: String) {
+        self.note = Some(match self.note.take() {
+            Some(waiting) => format!("{waiting}\n\n{text}"),
+            None => text,
+        });
+    }
+
     /// After a step's tool calls: every few file changes without a test run, the next request
     /// says so.
     pub(super) fn remind_of_tests(&mut self) {
@@ -312,7 +317,7 @@ impl TurnSteps<'_> {
         };
         if let Some(untested) = self.tests.reminder_due() {
             info!("chat turn: reminded of the tests ({untested:?})");
-            self.note = Some(tests_reminder(untested, &command));
+            self.tell(tests_reminder(untested, &command));
         }
     }
 

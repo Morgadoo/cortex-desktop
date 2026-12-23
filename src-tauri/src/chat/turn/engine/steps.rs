@@ -47,7 +47,6 @@ pub(super) struct TurnSteps<'a> {
     /// Independent of cost and time policy.
     pub(super) stuck: cortex_kernel::stuck::StuckGuard,
     pub(super) canvas_failures: super::canvas_guard::Failures,
-    pub(super) continuation: Option<String>,
     /// Captured before the summary itself adds cost and time.
     pub(super) limit: Option<store::TurnLimit>,
     pub(super) budget: super::limits::TurnBudget,
@@ -59,6 +58,8 @@ pub(super) struct TurnSteps<'a> {
     pub(super) go_on: bool,
     /// What the next request tells the model about its last reply; not saved.
     pub(super) note: Option<String>,
+    /// A command the app ran after the last reply, and what it printed: for the next request only.
+    pub(super) ran: Option<(ToolCall, String)>,
     /// The marks of the run's time the model was told of.
     pub(super) clock: cortex_kernel::clock::Clock,
     /// Starting HEAD, borrowed for review and consumed by the first accepted reply.
@@ -113,7 +114,7 @@ impl TurnSteps<'_> {
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
-        let about_last_reply = self.note.take();
+        let (note_for_model, ran) = (self.note.take(), self.ran.take());
         self.go_on = false;
         let TurnSteps {
             host,
@@ -172,11 +173,16 @@ impl TurnSteps<'_> {
             false => context::request_messages,
         };
         let mut carried = view(&conversation.messages, summary, conversation.cleared_upto);
-        if let Some(note) = about_last_reply {
-            cortex_kernel::finish::append_note(&mut carried, &note);
-        }
         // Mentioned artifacts are filled in here, for this request only, through the gate.
         carried = super::mentions::expand(carried, config_dir, gate);
+        // What the app itself adds belongs only to the request, never to the user's transcript.
+        if let Some((call, output)) = ran {
+            cortex_kernel::finish::append_call(&mut carried, call, &output);
+        }
+        if let Some(text) = note_for_model {
+            let text = cortex_kernel::finish::note(&text);
+            cortex_kernel::finish::append_note(&mut carried, &text);
+        }
         if gate.read_confidential() {
             conversation.confidential = true;
         }
@@ -193,10 +199,6 @@ impl TurnSteps<'_> {
         }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
-        }
-        // App guidance belongs only to the request, never to the user's transcript.
-        if let Some(prompt) = self.continuation.take() {
-            carried.push(Message::user(prompt));
         }
         let Some((prompt, history)) = carried.split_last() else {
             return Err(ChatError::Invalid("empty conversation".into()));
@@ -229,10 +231,13 @@ impl TurnSteps<'_> {
             .filter(|r| !r.is_empty())
         {
             if let Message::User { content } = &mut prompt {
-                if let Some(rig_core::completion::message::UserContent::Text(t)) = content
-                    .iter_mut()
-                    .find(|c| matches!(c, rig_core::completion::message::UserContent::Text(_)))
-                {
+                let typed = content.iter_mut().find_map(|c| match c {
+                    rig_core::completion::message::UserContent::Text(t) => {
+                        (!t.text.starts_with(cortex_kernel::finish::NOTE)).then_some(t)
+                    }
+                    _ => None,
+                });
+                if let Some(t) = typed {
                     t.text = format!("{}\n\n(Reminder: {reminder})", t.text);
                 }
             }
@@ -339,6 +344,7 @@ impl Steps for TurnSteps<'_> {
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff, as long as nothing reached the user yet.
         let mut attempt = 0u32;
+        let strict = host.chat_state().part::<super::roles::Strict>();
         let mut notice = RetryNotice::new(host, id);
         let call_started = std::time::Instant::now();
         // When the model started and stopped thinking, for "Thought for 4s".
@@ -347,8 +353,9 @@ impl Steps for TurnSteps<'_> {
         let response = loop {
             attempt += 1;
             sent_out(config_dir, id, run, model_ref, &call, gate);
+            let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
-                .stream(prompt_cache(call.clone(), model_ref))
+                .stream(prompt_cache(ordered, model_ref))
                 .map_err(ChatError::internal)?;
             let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
             let (was_cancelled, streamed_text, streamed_anything, thinking) =
@@ -369,6 +376,8 @@ impl Steps for TurnSteps<'_> {
                 Ok(response) => {
                     break response;
                 }
+                // Sent again at once, in the order this model takes.
+                Err(e) if !streamed_anything && strict.learned(model_ref, &e) => {}
                 Err(e) if retries.allow(retries.worth_a_try(&e), streamed_anything, attempt) => {
                     if notice.wait(&e, attempt, &retries, cancel).await {
                         keep_cancelled(config_dir, id, conversation, streamed_text)?;
@@ -482,7 +491,7 @@ impl Steps for TurnSteps<'_> {
         } = self;
         let (host, id) = (*host, *id);
         let config_dir = config_dir.as_path();
-        let mut stop = None;
+        let (mut stop, mut nudge) = (None, None);
         let mut canvas_stop = None;
         let writes = |call: &ToolCall| edits_files(call, offered);
         let mut changed = calls
@@ -493,7 +502,7 @@ impl Steps for TurnSteps<'_> {
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let (mut outcome, widget) = super::widget_gate::shown_widget(
+            let (outcome, widget) = super::widget_gate::shown_widget(
                 conversation,
                 call,
                 outcome.unwrap_or_else(cancelled_outcome),
@@ -513,7 +522,15 @@ impl Steps for TurnSteps<'_> {
                     .as_mut()
                     .filter(|_| writes(call))
                     .map(std::mem::take);
-                stop = guard_call(stuck, config_dir, conversation, call, &mut outcome, change);
+                stop = guard_call(
+                    stuck,
+                    config_dir,
+                    conversation,
+                    call,
+                    &outcome,
+                    change,
+                    &mut nudge,
+                );
             }
             let confirmed = widget.is_some();
             let end = super::widget_gate::tool_end(id, call, &outcome, widget);
@@ -552,6 +569,9 @@ impl Steps for TurnSteps<'_> {
             host.emit(end);
         }
         self.finish.worked();
+        if let Some(nudge) = nudge {
+            self.tell(nudge);
+        }
         self.remind_of_tests();
         self.remind();
 

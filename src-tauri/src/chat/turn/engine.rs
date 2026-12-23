@@ -466,7 +466,6 @@ async fn traced_turn(
         gate,
         stuck: Default::default(),
         canvas_failures: Default::default(),
-        continuation: request.continuation(),
         budget,
         finish: finish_guard(request),
         used_tools: false,
@@ -475,7 +474,8 @@ async fn traced_turn(
         pages: Default::default(),
         clock: Default::default(),
         base,
-        note: None,
+        note: request.continuation(),
+        ran: None,
     };
     if cortex_kernel::agent_loop::run(&mut steps, max_steps)
         .await
@@ -657,6 +657,7 @@ mod request;
 mod results;
 mod retry;
 mod review;
+mod roles;
 mod routing;
 mod runner;
 mod scheduled;

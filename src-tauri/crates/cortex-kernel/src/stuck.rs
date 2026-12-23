@@ -4,8 +4,6 @@ use serde_json::Value;
 use std::collections::{hash_map::DefaultHasher, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 
-pub const NUDGE_MARK: &str = "\n\n[Note from the app: ";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     Repeat,
@@ -133,7 +131,7 @@ impl StuckGuard {
 }
 
 fn nudge(text: &str) -> Verdict {
-    Verdict::Nudge(format!("{NUDGE_MARK}{text}]"))
+    Verdict::Nudge(text.into())
 }
 
 fn fingerprint(value: impl Hash) -> u64 {

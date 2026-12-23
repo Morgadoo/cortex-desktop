@@ -141,9 +141,7 @@ impl TurnSteps<'_> {
         // Also when the call fails: the turn does not try again and again.
         self.pages.opened = true;
         self.offer_canvas();
-        self.note = Some(format!(
-            "[Note from the app, not from the user] {place} {KEPT}"
-        ));
+        self.note = Some(format!("{place} {KEPT}"));
         Some(call)
     }
 
