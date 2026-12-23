@@ -78,10 +78,7 @@ for (const code of LANGUAGES) {
 }
 
 // What the settings search knows each setting and each group of Connections by.
-const searchWords = new Set([
-  ...settingKeywords(readFileSync(join(srcDir, 'core', 'generated', 'settings.ts'), 'utf8')),
-  ...connectionWords(readFileSync(join(srcDir, 'core', 'connections.ts'), 'utf8')),
-])
+const searchWords = new Set([...settingKeywords(readFileSync(join(srcDir, 'core', 'generated', 'settings.ts'), 'utf8')), ...connectionWords(readFileSync(join(srcDir, 'core', 'connections.ts'), 'utf8'))])
 
 // One name per concept: the glossary's forbidden words, in English (the catalog) and each language.
 {
