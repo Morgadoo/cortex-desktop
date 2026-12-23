@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import subprocess
 import time
 
@@ -51,19 +52,62 @@ def skip_welcome(d, timeout=5):
     return True
 
 
-def connect(size=(1280, 840), skip=True):
-    """Starts the app through tauri-driver, waits for its sidebar and, unless `skip` is False,
-    closes the welcome."""
+def connect(size=(1280, 840), skip=True, first=".sidebar"):
+    """Starts the app through tauri-driver, waits for its sidebar, or for what shows `first`, and,
+    unless `skip` is False, closes the welcome."""
     opts = ArgOptions()
     opts.set_capability("browserName", "wry")
     opts.set_capability("tauri:options", {"application": APP})
     d = webdriver.Remote(command_executor=f"http://127.0.0.1:{PORT}", options=opts)
     d.set_window_size(*size)
-    assert wait_for(lambda: d.execute_script("return !!document.querySelector('.sidebar')"), 60), "the app did not start"
+    assert wait_for(lambda: d.execute_script("return !!document.querySelector(arguments[0])", first), 60), "the app did not start"
     if skip:
         time.sleep(2)
         skip_welcome(d)
     return d
+
+
+def app_processes():
+    """The app's processes on this run's profile, never another one's."""
+    mine = f"XDG_CONFIG_HOME={os.environ['XDG_CONFIG_HOME']}".encode()
+    found = set()
+    for proc in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if os.path.realpath(proc / "exe") == os.path.realpath(APP) and mine in (proc / "environ").read_bytes().split(b"\0"):
+                found.add(int(proc.name))
+        except OSError:
+            continue
+    return found
+
+
+def restarts_by_itself(press):
+    """Runs `press`, which makes Cortex close and start again. The new process is outside the
+    driver, so it is ended here: `connect` starts the next one."""
+    before = app_processes()
+    assert before, "the app is not running"
+    press()
+    until(lambda: app_processes() and not app_processes() & before, "Cortex to start again", 40)
+    time.sleep(3)
+    after = app_processes()
+    assert after, "Cortex did not stay open"
+    for pid in after:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    until(lambda: not app_processes(), "the new process to end", 20)
+
+
+# What must not be on the screen while everything saved is locked: any way to start over.
+STARTING_OVER = ".sidebar, .composer, .welcome, .modal"
+
+
+def says_locked(d, cause):
+    """The page in place of the interface says that the data is there, and why it does not open."""
+    page = until(lambda: text_of(d, ".data-locked"), "the page about the locked data", 30)
+    for sentence in ("Your data is locked", "Nothing was deleted.", "Do not delete Cortex’s folder", cause):
+        assert sentence in page, f"{sentence!r} is not in {page!r}"
+    assert not d.execute_script("return document.querySelector(arguments[0])", STARTING_OVER), "there is a way to start over"
 
 
 def screenshot(d, path):

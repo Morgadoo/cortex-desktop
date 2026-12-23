@@ -1,7 +1,9 @@
 """An artifact asked for while the keychain cannot keep its key: the chat stops at the first failed
 save and says what to fix, once; Continue asks the model nothing until it is fixed; then one
 Continue in the same chat saves one encrypted version, still there after a restart. A model that
-never sends the content is stopped after three attempts, with one error on the page.
+never sends the content is stopped after three attempts, with one error on the page. Last, with
+"Encrypt data on this computer" on, Cortex starts while the keychain does not answer: one page says
+so in place of the chats, and "Try again" opens them once it does.
 
     python3 canvas_recovery.py OUT
 
@@ -17,7 +19,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, text_of, until, wait_for
+from common import Journey, click_text, connect, invoke, model_calls, reply, restarts_by_itself, says_locked, text_of, until, wait_for
 from mock_model import CHART, CHART_REPLY
 
 FOLDER = Path(os.environ["CORTEX_E2E_KEYRING"])
@@ -184,7 +186,38 @@ try:
         until(lambda: CHART_REPLY in text_of(d, ".transcript") and "Created an app" in text_of(d, ".transcript"), "the saved artifact in its chat", 20)
         assert not continue_buttons(), "the finished chat offers to resume"
         return "same single version, shown in its chat"
-finally:
+
+    invoke(d, "chat_set_encryption", {"on": True})
     d.quit()
+    keyring.stop()
+    time.sleep(3)
+    d = connect(skip=False, first=".data-locked, .sidebar")
+    j.d = d
+
+    @j.step("a keychain that does not answer at the start is said in place of the chats")
+    def _():
+        says_locked(d, "The keychain is locked, or it does not answer.")
+
+    @j.step("once the keychain answers, Try again starts Cortex again")
+    def _():
+        keyring.start(unlocked=True)
+        restarts_by_itself(lambda: click_text(d, "Try again", ".data-locked"))
+
+    try:
+        d.quit()
+    except Exception:  # noqa: BLE001 — the driver has no app left to close
+        pass
+    d = connect()
+    j.d = d
+
+    @j.step("the chats are back")
+    def _():
+        until(lambda: len(d.execute_script("return [...document.querySelectorAll('.sidebar .conv-link[data-chat-id]')]")) == 2, "both chats", 20)
+        assert len(invoke(d, "chat_list_canvases")) == 1
+finally:
+    try:
+        d.quit()
+    except Exception:  # noqa: BLE001 — already closed
+        pass
     keyring.stop()
 sys.exit(1 if j.failed() else 0)
