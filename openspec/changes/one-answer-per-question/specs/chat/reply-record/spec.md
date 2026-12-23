@@ -32,3 +32,10 @@ When no search of a reply reached the web, one quiet line under the answer SHALL
 #### Scenario: No connection
 - **WHEN** no search service could be reached
 - **THEN** the line says that there is no connection to the internet and offers no search key
+
+### Requirement: A question of the model's is asked in one place
+While a question to the person waits, its words SHALL be on its card only. The step that asks SHALL stay folded, and no other line of the reply SHALL say that it waits.
+
+#### Scenario: The model asks how to send a report
+- **WHEN** the model asks a question with four options
+- **THEN** the reply shows one line, "Asking you", and the card has the question and the options

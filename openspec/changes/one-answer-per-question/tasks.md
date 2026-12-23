@@ -10,6 +10,7 @@
 - [x] 2.1 Show the engine's check as a note in the reply. Test the transcript and the last message of the person's.
 - [x] 2.2 Keep a thought that was cut by Stop or by a broken connection. Test the engine, and the store after an edit, a copy and a deletion.
 - [x] 2.3 Say a failed search in one line, with its reason in words, and name a missing connection. Test the notice, the reasons and the sources.
+- [x] 2.4 Show a question of the model's on its card only, with room under its button. Test when a question waits.
 
 ## 3. Names and advanced options
 
