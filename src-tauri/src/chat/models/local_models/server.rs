@@ -24,7 +24,7 @@ pub(super) async fn connect_quietly(
     let root = root()?;
     if !installed(&root, id) {
         return Err(ChatError::Invalid(format!(
-            "Download {} first (Settings → Providers → Built-in models).",
+            "Download {} first (Settings → Model → Models on this computer).",
             entry(id).map_or(id, |e| e.name)
         )));
     }
