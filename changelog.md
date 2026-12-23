@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
 - Temporary chat says what it does where you turn it on.
