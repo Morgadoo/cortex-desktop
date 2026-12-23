@@ -614,7 +614,12 @@ impl Runner<'_> {
             })
             .unwrap_or_default();
         let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        tools::auto_check_verdict(&handlers::independent_review(self, &prompt).await)
+        let mut answer = handlers::independent_answer(self, &prompt).await;
+        // A model that thinks can spend the whole reply on that.
+        if answer.as_deref() == Some("") {
+            answer = handlers::independent_answer(self, &prompt).await;
+        }
+        tools::auto_check_verdict(&answer.unwrap_or_default())
     }
 
     /// Runs code once the user allows it ([`Runner::confirm_code`]).
