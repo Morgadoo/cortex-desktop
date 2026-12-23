@@ -3,7 +3,7 @@ import { clear, h } from '../ui/h';
 import { translate } from '../core/i18n';
 import { showAdvanced } from '../core/prefs';
 import { toast } from '../ui/overlay';
-import { button, card, switchInput } from '../ui/ui';
+import { button, card, field, switchInput } from '../ui/ui';
 import { audioApi, audioSettings, refreshAudioSettings, speakText, type AudioView } from '../voice/audio';
 import { microphoneId, setVoicePauseMs, voicePauseMs } from '../voice/dictation';
 import { voiceDiagnostics } from './voice-diagnostics';
@@ -102,7 +102,6 @@ async function audioForm() {
       : null;
     return h('div', { class: 'key-row' }, input, clearBtn);
   };
-  const field = (label: string, control: HTMLElement, hint?: string) => h('div', { class: 'field' }, h('label', { class: 'field-label' }, label), control, hint ? h('small', { class: 'field-hint' }, hint) : null);
 
   const sttBody = h('div', { class: 'audio-fields' });
   const serviceOptions = () => {
