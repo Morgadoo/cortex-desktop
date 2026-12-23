@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use cortex_machines::task_shell::{processes_with, PrefixRunner, Runner, DEFAULT_IMAGE};
 use serde_json::json;
+use tokio::time::timeout;
 
 use super::isolation::Backends;
 use super::tests::{task_scope, with_places};
