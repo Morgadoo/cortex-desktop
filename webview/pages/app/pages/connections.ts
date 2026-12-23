@@ -44,7 +44,7 @@ const EMAIL_CONNECTOR = 'email';
 /** Where Settings sets up a built-in connection that needs it: folders, and the shell. */
 const SET_UP_IN: Record<string, [Section, SettingId]> = {
   filesystem: ['privacy', 'files'],
-  bash: ['tools', 'terminal'],
+  bash: ['privacy', 'terminal'],
 };
 
 /** Connectors the user has expanded, kept while the list re-renders. */

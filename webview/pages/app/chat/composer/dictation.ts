@@ -223,7 +223,9 @@ const methods = {
       const blocked = blockedSentence(error);
       if (blocked) return showBlocked(blocked);
       toast(
-        openingMicrophone ? 'Allow microphone access or choose another microphone in Settings → Voice.' : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.',
+        openingMicrophone
+          ? 'Allow microphone access or choose another microphone in Settings → Voice.'
+          : 'Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.',
         'error'
       );
     } finally {

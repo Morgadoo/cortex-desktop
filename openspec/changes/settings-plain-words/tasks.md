@@ -6,8 +6,8 @@
 
 ## 2. What is behind the advanced line
 
-- [ ] 2.1 The line names the settings behind it
-- [ ] 2.2 Terminal, computer use, always allowed tools and "always ask before sending" in Privacy & permissions; code tasks in a section with that name
+- [x] 2.1 The line names the settings behind it
+- [x] 2.2 Terminal, computer use, always allowed tools and "always ask before sending" in Privacy & permissions; code tasks in a section with that name
 
 ## 3. Commands
 

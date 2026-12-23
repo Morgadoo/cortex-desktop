@@ -67,7 +67,6 @@
  "Microphone unavailable": "الميكروفون غير متاح",
  "No sound detected. Choose a microphone.": "لم يُكتشف صوت. اختر ميكروفونًا.",
  "System default": "الإعداد الافتراضي للنظام",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← النموذج ← النماذج المدمجة.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "تعذّر على Whisper تحويل التسجيل إلى نص. تحقق من الميكروفون والنموذج الذي نزّلته.",
  "Advanced: local speech service": "متقدم: خدمة الكلام المحلية",
  "Copy token": "نسخ الرمز",
@@ -1875,7 +1874,6 @@
  "Tool": "أداة",
  "Tools": "الأدوات",
  "Tools (empty for all), e.g. run_code, mcp-github": "الأدوات (فارغ للكل)، مثل run_code، mcp-github",
- "Tools and access": "الأدوات والوصول",
  "Tools it must call, comma-separated": "الأدوات التي يجب أن تستدعيها، مفصولة بفواصل",
  "Tools it must not call": "الأدوات التي يجب ألا تستدعيها",
  "Tools refreshed.": "تم تحديث الأدوات.",
@@ -4974,7 +4972,6 @@
  "The connection broke off {0} times, so the reply was not started again.": "انقطع الاتصال {0} مرات، لذلك لم يبدأ الرد من جديد.",
  "(estimate: a reply broke off)": "(تقدير: انقطع أحد الردود)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "انقطع أحد الردود قبل أن تذكر الخدمة ما استهلكه، لذا فإن تكلفته تقديرية.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النماذج ← أسعار النماذج.",
  "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "يقرأ صفحات Bing وDuckDuckGo بدون حساب. وهي الآن ترفض Cortex أو ترسل صفحات لا صلة لها في كثير من الأحيان؛ عندئذ يسأل Cortex ويكيبيديا، التي تغطي الحقائق لا الأخبار ولا الأسعار. عند تفعيل الوضع الخاص لا تُسأل ويكيبيديا.",
  "The search only looked in Wikipedia.": "اقتصر البحث على ويكيبيديا.",
  "The search only looked in Wikipedia. A free search key covers the whole web.": "اقتصر البحث على ويكيبيديا. مفتاح بحث مجاني يشمل الويب كله.",
@@ -5342,5 +5339,9 @@
  "updates and diagnostics privacy telemetry error reports crash bug report file": "التحديثات والتشخيص تحديثات تشخيص خصوصية قياس-عن-بُعد تقارير أخطاء تعطل مشكلة ملف",
  "export import backup delete history download chatgpt claude all chats clear everything": "تصدير استيراد نسخ احتياطي حذف مسح سجل تنزيل chatgpt claude كل المحادثات إفراغ الكل",
  "trash bin restore undo delete deleted remove chats conversations all everything": "سلة المهملات حذف محذوفة استعادة استرجاع تراجع إزالة محادثات الكل كل",
- "Delete chats": "حذف المحادثات"
+ "Delete chats": "حذف المحادثات",
+ "Code tasks": "مهام البرمجة",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النموذج ← أسعار النماذج.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← النموذج ← النماذج على هذا الحاسوب.",
+ "and more": "والمزيد"
 }

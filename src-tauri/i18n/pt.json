@@ -67,7 +67,6 @@
  "Microphone unavailable": "Microfone indisponível",
  "No sound detected. Choose a microphone.": "Não se ouve nada. Escolhe um microfone.",
  "System default": "Predefinição do sistema",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "O Whisper não arrancou. Verifica a ligação e o espaço livre e volta a tentar a transferência em Definições → Modelo → Modelos integrados.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "O Whisper não conseguiu transcrever a gravação. Verifica o microfone e o modelo que transferiste.",
  "Advanced: local speech service": "Avançado: serviço de voz local",
  "Copy token": "Copiar token",
@@ -1875,7 +1874,6 @@
  "Tool": "Ferramenta",
  "Tools": "Ferramentas",
  "Tools (empty for all), e.g. run_code, mcp-github": "Ferramentas (vazio para todas), por ex. run_code, mcp-github",
- "Tools and access": "Ferramentas e acesso",
  "Tools it must call, comma-separated": "Ferramentas que deve chamar, separadas por vírgulas",
  "Tools it must not call": "Ferramentas que não deve chamar",
  "Tools refreshed.": "Ferramentas atualizadas.",
@@ -4974,7 +4972,6 @@
  "The connection broke off {0} times, so the reply was not started again.": "A ligação caiu {0} vezes, por isso a resposta não voltou a ser começada.",
  "(estimate: a reply broke off)": "(estimativa: uma resposta foi interrompida)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "Uma resposta foi interrompida antes de o serviço dizer o que gastou, por isso o custo dela é uma estimativa.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Parte disto é uma estimativa: respostas interrompidas, ou um modelo sem preço conhecido, que o orçamento conta a um preço alto. Define os preços em Definições → Modelos → Preços dos modelos.",
  "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Lê páginas do Bing e do DuckDuckGo sem conta. Atualmente recusam muitas vezes o Cortex ou enviam páginas sem relação; nesse caso, o Cortex pergunta à Wikipédia, que cobre factos, mas não notícias nem preços. Com o Privado ligado, a Wikipédia não é consultada.",
  "The search only looked in Wikipedia.": "A pesquisa só consultou a Wikipédia.",
  "The search only looked in Wikipedia. A free search key covers the whole web.": "A pesquisa só consultou a Wikipédia. Uma chave de pesquisa gratuita dá acesso a toda a Web.",
@@ -5342,5 +5339,9 @@
  "updates and diagnostics privacy telemetry error reports crash bug report file": "atualizações e diagnóstico privacidade telemetria relatórios de erros falhas problema ficheiro",
  "export import backup delete history download chatgpt claude all chats clear everything": "exportar importar cópia de segurança apagar eliminar histórico descarregar chatgpt claude todos os chats limpar tudo",
  "trash bin restore undo delete deleted remove chats conversations all everything": "lixo reciclagem apagar apagados eliminar eliminados recuperar restaurar desfazer remover chats conversas todos tudo",
- "Delete chats": "Eliminar chats"
+ "Delete chats": "Eliminar chats",
+ "Code tasks": "Tarefas de código",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Parte disto é uma estimativa: respostas interrompidas, ou um modelo sem preço conhecido, que o orçamento conta a um preço alto. Define os preços em Definições → Modelo → Preços dos modelos.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "O Whisper não arrancou. Verifica a ligação e o espaço livre e volta a tentar a transferência em Definições → Modelo → Modelos neste computador.",
+ "and more": "e mais"
 }

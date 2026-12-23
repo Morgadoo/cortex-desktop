@@ -67,7 +67,6 @@
  "Microphone unavailable": "Microphone indisponible",
  "No sound detected. Choose a microphone.": "Aucun son détecté. Choisissez un microphone.",
  "System default": "Par défaut du système",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "Whisper n’a pas pu démarrer. Vérifiez la connexion et l’espace libre, puis relancez le téléchargement dans Paramètres → Modèle → Modèles intégrés.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "Whisper n’a pas pu transcrire l’enregistrement. Vérifiez le microphone et le modèle téléchargé.",
  "Advanced: local speech service": "Avancé : service vocal local",
  "Copy token": "Copier le jeton",
@@ -1875,7 +1874,6 @@
  "Tool": "Outil",
  "Tools": "Outils",
  "Tools (empty for all), e.g. run_code, mcp-github": "Outils (vide pour tous), par ex. run_code, mcp-github",
- "Tools and access": "Outils et accès",
  "Tools it must call, comma-separated": "Outils qu’elle doit appeler, séparés par des virgules",
  "Tools it must not call": "Outils qu’elle ne doit pas appeler",
  "Tools refreshed.": "Outils actualisés.",
@@ -4974,7 +4972,6 @@
  "The connection broke off {0} times, so the reply was not started again.": "La connexion a été coupée {0} fois, la réponse n’a donc pas été relancée.",
  "(estimate: a reply broke off)": "(estimation : une réponse a été coupée)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "Une réponse a été coupée avant que son service n’indique ce qu’elle a consommé, son coût est donc une estimation.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Une partie est une estimation : des réponses coupées, ou un modèle sans prix connu, que son budget compte à un prix élevé. Indiquez les prix dans Réglages → Modèles → Prix des modèles.",
  "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Lit des pages de Bing et de DuckDuckGo sans compte. Elles refusent souvent Cortex ou envoient des pages sans rapport ; Cortex interroge alors Wikipédia, qui couvre les faits, mais ni les actualités ni les prix. Quand Privé est activé, Wikipédia n’est pas interrogée.",
  "The search only looked in Wikipedia.": "La recherche n’a consulté que Wikipédia.",
  "The search only looked in Wikipedia. A free search key covers the whole web.": "La recherche n’a consulté que Wikipédia. Une clé de recherche gratuite couvre tout le Web.",
@@ -5342,5 +5339,9 @@
  "updates and diagnostics privacy telemetry error reports crash bug report file": "mises à jour et diagnostics confidentialité télémétrie rapports d’erreurs erreurs plantage problème fichier",
  "export import backup delete history download chatgpt claude all chats clear everything": "exporter importer sauvegarde effacer supprimer historique télécharger chatgpt claude toutes les discussions vider tout",
  "trash bin restore undo delete deleted remove chats conversations all everything": "corbeille poubelle supprimer supprimés effacer récupérer restaurer annuler retirer chats conversations toutes tout",
- "Delete chats": "Supprimer les discussions"
+ "Delete chats": "Supprimer les discussions",
+ "Code tasks": "Tâches de code",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Une partie est une estimation : des réponses coupées, ou un modèle sans prix connu, que son budget compte à un prix élevé. Indiquez les prix dans Réglages → Modèle → Prix des modèles.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "Whisper n’a pas pu démarrer. Vérifiez la connexion et l’espace libre, puis relancez le téléchargement dans Paramètres → Modèle → Modèles sur cet ordinateur.",
+ "and more": "et plus"
 }

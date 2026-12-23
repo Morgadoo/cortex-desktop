@@ -15,7 +15,7 @@ use types::{setting, SECTIONS};
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
+    Agents, Appearance, Code, Developer, Model, Privacy, Profile, Search, Shortcuts,
 };
 
 pub const SCHEMA: SettingsSchema = SettingsSchema {
@@ -82,6 +82,14 @@ const SETTINGS: &[SettingDef] = &[
     chat::ANSWER_WIDGETS,
     chat::TEMPORARY,
     chat::MISTAKES_NOTE,
+    setting(
+        "open-links-in-app",
+        Some(SettingsSection::Chat),
+        Advanced,
+        "Open links in Cortex’s browser",
+        "browser links integrated external open in app web page",
+        Switch { default: false },
+    ),
     setting(
         "language",
         Some(Appearance),
@@ -278,6 +286,16 @@ const SETTINGS: &[SettingDef] = &[
         "temperature top-p top_p max tokens reply length model parameters",
         Group,
     ),
+    // Audit M4: by default the occasional built-in tools load when the model asks for them, so
+    // a plain "Olá" is small; this sends them all with every request, as before.
+    setting(
+        "send-all-tools",
+        Some(Model),
+        Advanced,
+        "Send every tool with each request",
+        "tools definitions tokens cost request size lean load on demand find tools",
+        Switch { default: false },
+    ),
     voice::SPEECH_TO_TEXT,
     voice::TEXT_TO_SPEECH,
     voice::VOICE_CONVERSATION,
@@ -310,11 +328,95 @@ const SETTINGS: &[SettingDef] = &[
         Action,
     ),
     setting(
-        "uploaded-files",
+        "recently-deleted",
+        Some(Privacy),
+        Basic,
+        "Recently deleted",
+        "trash bin restore undo delete deleted remove chats conversations all everything",
+        Group,
+    ),
+    // Permissions, advanced: what asks first, then what Cortex may reach, then what it keeps.
+    // Chat and Code default to Automatic but keep separate preferences.
+    setting(
+        "chat-approval",
         Some(Privacy),
         Advanced,
-        "Uploaded files",
-        "files attachments images uploads remove search full library",
+        "Changes in chats",
+        "approval mode ask before acting permissions safe act on its own chat",
+        Choice {
+            options: &["ask", "auto"],
+            default: Some("auto"),
+        },
+    ),
+    // Sending messages and paying ask in every mode, scheduled runs included (R5.9). Advanced:
+    // the default (the Decisor asks in Full auto and Edits on its own) suits most people; the
+    // owner's rule is that a choice with several valid answers becomes an option.
+    setting(
+        "always-ask-to-send",
+        Some(Privacy),
+        Advanced,
+        "Always ask before sending messages and paying",
+        "approve approval email message send pay payment purchase scheduled tasks confirm",
+        Switch { default: false },
+    ),
+    setting(
+        "allowed-in-chats",
+        Some(Privacy),
+        Advanced,
+        "Allowed in chats",
+        "always allow approve grant revoke permission tool chat without asking",
+        Group,
+    ),
+    setting(
+        "always-allowed-tools",
+        Some(Privacy),
+        Advanced,
+        "Always allowed tools",
+        "approve allow trust without asking permission tools",
+        Group,
+    ),
+    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
+    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
+    setting(
+        "always-allow-live-panels",
+        Some(Privacy),
+        Advanced,
+        "“Always allow” also covers live panels",
+        "always allow live panel mini app interface refresh ask approval untrusted advanced",
+        Switch { default: false },
+    ),
+    setting(
+        "terminal",
+        Some(Privacy),
+        Advanced,
+        "Terminal",
+        "shell commands run bash",
+        Group,
+    ),
+    setting(
+        "computer-use",
+        Some(Privacy),
+        Advanced,
+        "Computer use",
+        "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
+        Group,
+    ),
+    // R6.10, decision B13: an app with both the model and a Ligação can pass text a Ligação
+    // returned to the model (prompt injection), so the two together are off unless chosen.
+    setting(
+        "apps-model-with-ligacoes",
+        Some(Privacy),
+        Advanced,
+        "Apps may use the model and tools together",
+        "apps mini app model connections ligações mcp prompt injection advanced both together",
+        Switch { default: false },
+    ),
+    setting(
+        "encrypt-data",
+        Some(Privacy),
+        Advanced,
+        "Encrypt data",
+        "encryption at rest encrypt security privacy keychain disk",
         Group,
     ),
     setting(
@@ -326,11 +428,11 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
-        "encrypt-data",
+        "uploaded-files",
         Some(Privacy),
         Advanced,
-        "Encrypt data",
-        "encryption at rest encrypt security privacy keychain disk",
+        "Uploaded files",
+        "files attachments images uploads remove search full library",
         Group,
     ),
     // R5.10: which models may read a new artifact. Internal (any model) is the envelope's
@@ -345,16 +447,6 @@ const SETTINGS: &[SettingDef] = &[
             options: &["public", "internal", "confidential", "restricted"],
             default: Some("internal"),
         },
-    ),
-    // R6.10, decision B13: an app with both the model and a Ligação can pass text a Ligação
-    // returned to the model (prompt injection), so the two together are off unless chosen.
-    setting(
-        "apps-model-with-ligacoes",
-        Some(Privacy),
-        Advanced,
-        "Apps may use the model and tools together",
-        "apps mini app model connections ligações mcp prompt injection advanced both together",
-        Switch { default: false },
     ),
     // R6.11: the one audit record of what the AI did. Advanced, as report 04 put it (Avançado →
     // Diagnóstico); "Your data" opens it for everyone.
@@ -379,32 +471,6 @@ const SETTINGS: &[SettingDef] = &[
         },
     ),
     setting(
-        "allowed-in-chats",
-        Some(Privacy),
-        Advanced,
-        "Allowed in chats",
-        "always allow approve grant revoke permission tool chat without asking",
-        Group,
-    ),
-    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
-    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
-    setting(
-        "always-allow-live-panels",
-        Some(Privacy),
-        Advanced,
-        "“Always allow” also covers live panels",
-        "always allow live panel mini app interface refresh ask approval untrusted advanced",
-        Switch { default: false },
-    ),
-    setting(
-        "recently-deleted",
-        Some(Privacy),
-        Basic,
-        "Recently deleted",
-        "trash bin restore undo delete deleted remove chats conversations all everything",
-        Group,
-    ),
-    setting(
         "storage-and-backups",
         Some(Privacy),
         Advanced,
@@ -412,31 +478,11 @@ const SETTINGS: &[SettingDef] = &[
         "backup restore damaged files space disk size",
         Group,
     ),
-    // Chat and Code default to Automatic but keep separate preferences.
-    setting(
-        "chat-approval",
-        Some(Privacy),
-        Advanced,
-        "Changes in chats",
-        "approval mode ask before acting permissions safe act on its own chat",
-        Choice {
-            options: &["ask", "auto"],
-            default: Some("auto"),
-        },
-    ),
-    setting(
-        "terminal",
-        Some(Tools),
-        Advanced,
-        "Terminal",
-        "shell commands run bash",
-        Group,
-    ),
     // How many code tasks' turns run at once; more wait in a queue (R3.3). Advanced: the
     // default suits everyone, and only someone running many tasks changes it.
     setting(
         "code-tasks-at-once",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Code tasks running at once",
         "code tasks parallel concurrent limit queue worktrees running at once",
@@ -450,7 +496,7 @@ const SETTINGS: &[SettingDef] = &[
     types::WITHOUT_ISOLATION,
     setting(
         "task-commands-network",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Network for code task commands",
         "container podman bubblewrap sandbox internet offline network code tasks commands shell",
@@ -461,7 +507,7 @@ const SETTINGS: &[SettingDef] = &[
     ),
     setting(
         "task-commands-image",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Container image for code task commands",
         "container podman image fedora sandbox isolation code tasks commands shell",
@@ -472,7 +518,7 @@ const SETTINGS: &[SettingDef] = &[
     // bubblewrap, so the project's tests run (change `code-run-in-worktree`, D2).
     setting(
         "task-commands-programs",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Programs for code task commands",
         "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
@@ -484,7 +530,7 @@ const SETTINGS: &[SettingDef] = &[
     // The sandbox is the default; host servers can be opened in the browser.
     setting(
         "task-background-commands",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Background commands in code tasks",
         "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
@@ -496,64 +542,19 @@ const SETTINGS: &[SettingDef] = &[
     // How far one turn of a code task may go (change `dogfood-fixes-1`): steps, cost and time.
     setting(
         "task-turn-limits",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Limits of a code task’s turn",
         "steps limit cost budget money time minutes turn code tasks long running stop",
         Group,
     ),
     setting(
-        "computer-use",
-        Some(Tools),
-        Advanced,
-        "Computer use",
-        "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
-        Group,
-    ),
-    setting(
-        "always-allowed-tools",
-        Some(Tools),
-        Advanced,
-        "Always allowed tools",
-        "approve allow trust without asking permission tools",
-        Group,
-    ),
-    // Sending messages and paying ask in every mode, scheduled runs included (R5.9). Advanced:
-    // the default (the Decisor asks in Full auto and Edits on its own) suits most people; the
-    // owner's rule is that a choice with several valid answers becomes an option.
-    setting(
-        "always-ask-to-send",
-        Some(Tools),
-        Advanced,
-        "Always ask before sending messages and paying",
-        "approve approval email message send pay payment purchase scheduled tasks confirm",
-        Switch { default: false },
-    ),
-    // Audit M4: by default the occasional built-in tools load when the model asks for them, so
-    // a plain "Olá" is small; this sends them all with every request, as before.
-    setting(
-        "send-all-tools",
-        Some(Tools),
-        Advanced,
-        "Send every tool with each request",
-        "tools definitions tokens cost request size lean load on demand find tools",
-        Switch { default: false },
-    ),
-    setting(
         "restore-points",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Restore points",
         "checkpoints undo go back revert code tasks worktree keep",
         Group,
-    ),
-    setting(
-        "open-links-in-app",
-        Some(Tools),
-        Advanced,
-        "Open links in Cortex’s browser",
-        "browser links integrated external open in app web page",
-        Switch { default: false },
     ),
     setting(
         "semantic-search",

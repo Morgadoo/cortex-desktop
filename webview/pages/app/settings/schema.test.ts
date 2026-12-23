@@ -9,7 +9,7 @@ import { themePref } from '../theme/stored-theme';
 import { vimEnabled } from '../ui/vim';
 import { escStopsReply } from '../chat/esc-order';
 import { suggestActions, programmer, showAdvanced, showDisclaimer } from '../core/prefs';
-import { SECTIONS, SETTINGS, hasAdvanced, searchSettings, sectionDef, sectionSettings, similarSettings, visibleSections } from './schema';
+import { SECTIONS, SETTINGS, advancedNames, hasAdvanced, searchSettings, sectionDef, sectionSettings, similarSettings, visibleSections } from './schema';
 
 test('the search finds every setting by its label and by each of its keywords', () => {
   for (const s of SETTINGS) {
@@ -97,7 +97,7 @@ test('with the switch on, every setting is in a listed section and drawn there',
   // Connections are set up in Ligações (R2.8), so there is no Connections section.
   assert.deepEqual(
     listed.filter((s) => s.level === 'advanced').map((s) => s.id),
-    ['tools', 'search', 'agents', 'shortcuts', 'developer']
+    ['code', 'search', 'agents', 'shortcuts', 'developer']
   );
   for (const s of SETTINGS) {
     if (s.section === null) continue;
@@ -202,4 +202,12 @@ test('ordinary words in Portuguese find a setting, with or without accents, in a
   assert.ok(similar('quanto gastei').includes('spent-this-month'));
   assert.deepEqual(similar('zzqx'), []);
   assert.deepEqual(similar('o a de'), []);
+});
+
+test('the closed advanced line names what is behind it, and leaves the sentences out', () => {
+  const behind = (section: 'privacy' | 'chat' | 'updates') => advancedNames(sectionSettings(section, true).filter((s) => s.level === 'advanced'));
+  const { names, more } = behind('privacy');
+  for (const label of ['Encrypt data', 'Shared links', 'Allowed in chats', 'Terminal', 'Computer use']) assert.ok(names.includes(label), label);
+  assert.ok(more && !names.includes('Always ask before sending messages and paying'));
+  assert.deepEqual(behind('chat'), { names: ['Open links in Cortex’s browser'], more: false });
 });

@@ -1,6 +1,6 @@
 /**
  * The settings dialog: navigation, levels and search from the settings schema (`./schema`), each
- * setting drawn by its card (`./cards`). Basic shows five sections and their basic settings; the
+ * setting drawn by its card (`./cards`). Basic shows seven sections and their basic settings; the
  * rest shows with "Show advanced options" (at the foot of the navigation), for one section when
  * asked, or when the search opens it. Connections are not settings: the search sends someone
  * looking for one to Ligações (`core/connections.ts`).
@@ -12,8 +12,8 @@ import { changed, state } from '../core/state';
 import { showAdvanced } from '../core/prefs';
 import { translate } from '../core/i18n';
 import { button, modalHeader } from '../ui/ui';
-import { cardContext, drawCard, drawSettings } from './cards';
-import { hasAdvanced, openAt, searchSettings, sectionDef, sectionSettings, settingDef, similarSettings, visibleSections, type SettingId } from './schema';
+import { cardContext, drawCard, drawnApart, drawSettings } from './cards';
+import { advancedNames, hasAdvanced, openAt, searchSettings, sectionDef, sectionSettings, settingDef, similarSettings, visibleSections, type Setting, type SettingId } from './schema';
 import type { SettingsSection } from '../core/generated/ipc';
 import { aboutContainerEngine, CONNECTION_GROUPS, connectionGroupFor, openConnections, openContainerEngine } from '../core/connections';
 import { userAvatar } from '../ui/user-avatar';
@@ -192,7 +192,7 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
           await drawSettings(content, ids(extra), ctx);
         } else if (hasAdvanced(current)) {
           const section = current;
-          const details = h('details', { open: revealed.has(section) }, h('summary', {}, 'Show advanced options for this section'));
+          const details = h('details', { open: revealed.has(section) }, advancedLine(extra));
           const cards = h('div', { class: 'settings-more' }, button({ variant: 'link', size: 'sm', label: 'Always show advanced options', onClick: alwaysShow }));
           details.append(cards);
           content.append(details);
@@ -225,6 +225,27 @@ export function openSettings(section: Section = 'profile', focus?: SettingId): P
     void renderBody();
     return h('div', { class: 'settings' }, nav, body);
   }, true);
+}
+
+/** The closed line at the foot of a section, with the names of what it shows. */
+function advancedLine(settings: readonly Setting[]): HTMLElement {
+  const { names, more } = advancedNames(settings.filter((s) => drawnApart(s.id)));
+  return h(
+    'summary',
+    { class: 'settings-more-line' },
+    h(
+      'span',
+      {},
+      h('span', {}, 'Show advanced options for this section'),
+      h(
+        'small',
+        { class: 'muted' },
+        // Each name a text of its own, so the interface language translates it.
+        names.flatMap((name, i) => [i ? ' · ' : null, h('span', {}, name)]),
+        more ? [names.length ? ' · ' : null, h('span', {}, 'and more')] : null
+      )
+    )
+  );
 }
 
 /** A setting drawn inside another's card: its heading or row, by its label in English or as shown. */

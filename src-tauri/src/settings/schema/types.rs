@@ -5,8 +5,8 @@
 
 use serde::Serialize;
 use SettingsSection::{
-    Agents, Appearance, Chat, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools,
-    Updates, Voice,
+    Agents, Appearance, Chat, Code, Developer, Model, Privacy, Profile, Search, Shortcuts, Updates,
+    Voice,
 };
 
 /// A section of the settings dialog, in the navigation's order: the basic ones of the
@@ -26,7 +26,8 @@ pub enum SettingsSection {
     Privacy,
     /// The version, and whether Cortex looks for a newer one.
     Updates,
-    Tools,
+    /// How code tasks run. What Cortex may do on this computer is in Privacy.
+    Code,
     Search,
     Agents,
     Shortcuts,
@@ -147,7 +148,7 @@ pub(super) const SECTIONS: &[SectionDef] = &[
     basic(Voice, "Voice", "mic"),
     basic(Privacy, "Privacy & permissions", "shield"),
     basic(Updates, "Updates", "download"),
-    advanced(Tools, "Tools and access", "tool", "Advanced"),
+    advanced(Code, "Code tasks", "terminal", "Advanced"),
     advanced(Search, "Search and documents", "search", "Advanced"),
     advanced(Agents, "Agents and automation", "workflow", "Advanced"),
     advanced(Shortcuts, "Shortcuts and keyboard", "bolt", "Advanced"),
@@ -183,7 +184,7 @@ pub(super) const APPROVE_OUTSIDE_RUNS: SettingDef = setting(
 
 pub(super) const ASK_MORE_OFTEN: SettingDef = setting(
     "code-ask-more",
-    Some(SettingsSection::Tools),
+    Some(SettingsSection::Code),
     SettingLevel::Advanced,
     "Ask more often",
     "code automatic approvals sandbox strict",
@@ -193,7 +194,7 @@ pub(super) const ASK_MORE_OFTEN: SettingDef = setting(
 /// The owner's default is one question for each chat (change `automatic-scope`).
 pub(super) const WITHOUT_ISOLATION: SettingDef = setting(
     "code-without-isolation",
-    Some(SettingsSection::Tools),
+    Some(SettingsSection::Code),
     SettingLevel::Advanced,
     "When work cannot be isolated",
     "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",

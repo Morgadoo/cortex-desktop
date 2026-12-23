@@ -16,6 +16,7 @@ export type SettingId =
   | "answer-widgets"
   | "new-chats-are-temporary"
   | "mistakes-note"
+  | "open-links-in-app"
   | "language"
   | "theme"
   | "readability"
@@ -38,6 +39,7 @@ export type SettingId =
   | "model-prices"
   | "images-and-voice"
   | "defaults-for-every-chat"
+  | "send-all-tools"
   | "speech-to-text"
   | "text-to-speech"
   | "voice-conversation"
@@ -48,19 +50,22 @@ export type SettingId =
   | "files"
   | "privacy-filter"
   | "your-data"
-  | "uploaded-files"
-  | "shared-links"
-  | "encrypt-data"
-  | "classification-of-new-artifacts"
+  | "recently-deleted"
+  | "chat-approval"
+  | "always-ask-to-send"
+  | "allowed-in-chats"
+  | "always-allowed-tools"
+  | "always-allow-live-panels"
+  | "terminal"
+  | "computer-use"
   | "apps-model-with-ligacoes"
+  | "encrypt-data"
+  | "shared-links"
+  | "uploaded-files"
+  | "classification-of-new-artifacts"
   | "activity-log"
   | "activity-log-retention"
-  | "allowed-in-chats"
-  | "always-allow-live-panels"
-  | "recently-deleted"
   | "storage-and-backups"
-  | "chat-approval"
-  | "terminal"
   | "code-tasks-at-once"
   | "code-ask-more"
   | "code-without-isolation"
@@ -69,12 +74,7 @@ export type SettingId =
   | "task-commands-programs"
   | "task-background-commands"
   | "task-turn-limits"
-  | "computer-use"
-  | "always-allowed-tools"
-  | "always-ask-to-send"
-  | "send-all-tools"
   | "restore-points"
-  | "open-links-in-app"
   | "semantic-search"
   | "document-extraction"
   | "agent-workbench"
@@ -151,9 +151,9 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "basic"
     },
     {
-      id: "tools",
-      label: "Tools and access",
-      icon: "tool",
+      id: "code",
+      label: "Code tasks",
+      icon: "terminal",
       group: "Advanced",
       level: "advanced"
     },
@@ -311,6 +311,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "basic",
       label: "Show the “AI can make mistakes” note",
       keywords: "disclaimer reminder warning check answers wrong",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "open-links-in-app",
+      section: "chat",
+      level: "advanced",
+      label: "Open links in Cortex’s browser",
+      keywords: "browser links integrated external open in app web page",
       value: {
         type: "switch",
         default: false
@@ -573,6 +584,17 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
+      id: "send-all-tools",
+      section: "model",
+      level: "advanced",
+      label: "Send every tool with each request",
+      keywords: "tools definitions tokens cost request size lean load on demand find tools",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
       id: "speech-to-text",
       section: "voice",
       level: "basic",
@@ -673,11 +695,109 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "uploaded-files",
+      id: "recently-deleted",
+      section: "privacy",
+      level: "basic",
+      label: "Recently deleted",
+      keywords: "trash bin restore undo delete deleted remove chats conversations all everything",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "chat-approval",
       section: "privacy",
       level: "advanced",
-      label: "Uploaded files",
-      keywords: "files attachments images uploads remove search full library",
+      label: "Changes in chats",
+      keywords: "approval mode ask before acting permissions safe act on its own chat",
+      value: {
+        type: "choice",
+        options: [
+          "ask",
+          "auto"
+        ],
+        default: "auto"
+      }
+    },
+    {
+      id: "always-ask-to-send",
+      section: "privacy",
+      level: "advanced",
+      label: "Always ask before sending messages and paying",
+      keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "allowed-in-chats",
+      section: "privacy",
+      level: "advanced",
+      label: "Allowed in chats",
+      keywords: "always allow approve grant revoke permission tool chat without asking",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "always-allowed-tools",
+      section: "privacy",
+      level: "advanced",
+      label: "Always allowed tools",
+      keywords: "approve allow trust without asking permission tools",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "always-allow-live-panels",
+      section: "privacy",
+      level: "advanced",
+      label: "“Always allow” also covers live panels",
+      keywords: "always allow live panel mini app interface refresh ask approval untrusted advanced",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "terminal",
+      section: "privacy",
+      level: "advanced",
+      label: "Terminal",
+      keywords: "shell commands run bash",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "computer-use",
+      section: "privacy",
+      level: "advanced",
+      label: "Computer use",
+      keywords: "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
+      value: {
+        type: "group"
+      }
+    },
+    {
+      id: "apps-model-with-ligacoes",
+      section: "privacy",
+      level: "advanced",
+      label: "Apps may use the model and tools together",
+      keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
+      value: {
+        type: "switch",
+        default: false
+      }
+    },
+    {
+      id: "encrypt-data",
+      section: "privacy",
+      level: "advanced",
+      label: "Encrypt data",
+      keywords: "encryption at rest encrypt security privacy keychain disk",
       value: {
         type: "group"
       }
@@ -693,11 +813,11 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "encrypt-data",
+      id: "uploaded-files",
       section: "privacy",
       level: "advanced",
-      label: "Encrypt data",
-      keywords: "encryption at rest encrypt security privacy keychain disk",
+      label: "Uploaded files",
+      keywords: "files attachments images uploads remove search full library",
       value: {
         type: "group"
       }
@@ -717,17 +837,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
           "restricted"
         ],
         default: "internal"
-      }
-    },
-    {
-      id: "apps-model-with-ligacoes",
-      section: "privacy",
-      level: "advanced",
-      label: "Apps may use the model and tools together",
-      keywords: "apps mini app model connections ligações mcp prompt injection advanced both together",
-      value: {
-        type: "switch",
-        default: false
       }
     },
     {
@@ -758,37 +867,6 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "allowed-in-chats",
-      section: "privacy",
-      level: "advanced",
-      label: "Allowed in chats",
-      keywords: "always allow approve grant revoke permission tool chat without asking",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-allow-live-panels",
-      section: "privacy",
-      level: "advanced",
-      label: "“Always allow” also covers live panels",
-      keywords: "always allow live panel mini app interface refresh ask approval untrusted advanced",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "recently-deleted",
-      section: "privacy",
-      level: "basic",
-      label: "Recently deleted",
-      keywords: "trash bin restore undo delete deleted remove chats conversations all everything",
-      value: {
-        type: "group"
-      }
-    },
-    {
       id: "storage-and-backups",
       section: "privacy",
       level: "advanced",
@@ -799,33 +877,8 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "chat-approval",
-      section: "privacy",
-      level: "advanced",
-      label: "Changes in chats",
-      keywords: "approval mode ask before acting permissions safe act on its own chat",
-      value: {
-        type: "choice",
-        options: [
-          "ask",
-          "auto"
-        ],
-        default: "auto"
-      }
-    },
-    {
-      id: "terminal",
-      section: "tools",
-      level: "advanced",
-      label: "Terminal",
-      keywords: "shell commands run bash",
-      value: {
-        type: "group"
-      }
-    },
-    {
       id: "code-tasks-at-once",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Code tasks running at once",
       keywords: "code tasks parallel concurrent limit queue worktrees running at once",
@@ -838,7 +891,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "code-ask-more",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Ask more often",
       keywords: "code automatic approvals sandbox strict",
@@ -849,7 +902,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "code-without-isolation",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "When work cannot be isolated",
       keywords: "sandbox isolation container bubblewrap ask once chat never approved folders automatic commands files computer",
@@ -864,7 +917,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-network",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Network for code task commands",
       keywords: "container podman bubblewrap sandbox internet offline network code tasks commands shell",
@@ -879,7 +932,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-image",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Container image for code task commands",
       keywords: "container podman image fedora sandbox isolation code tasks commands shell",
@@ -890,7 +943,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-commands-programs",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Programs for code task commands",
       keywords: "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
@@ -905,7 +958,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-background-commands",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Background commands in code tasks",
       keywords: "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
@@ -920,7 +973,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
     },
     {
       id: "task-turn-limits",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Limits of a code task’s turn",
       keywords: "steps limit cost budget money time minutes turn code tasks long running stop",
@@ -929,66 +982,13 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       }
     },
     {
-      id: "computer-use",
-      section: "tools",
-      level: "advanced",
-      label: "Computer use",
-      keywords: "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-allowed-tools",
-      section: "tools",
-      level: "advanced",
-      label: "Always allowed tools",
-      keywords: "approve allow trust without asking permission tools",
-      value: {
-        type: "group"
-      }
-    },
-    {
-      id: "always-ask-to-send",
-      section: "tools",
-      level: "advanced",
-      label: "Always ask before sending messages and paying",
-      keywords: "approve approval email message send pay payment purchase scheduled tasks confirm",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
-      id: "send-all-tools",
-      section: "tools",
-      level: "advanced",
-      label: "Send every tool with each request",
-      keywords: "tools definitions tokens cost request size lean load on demand find tools",
-      value: {
-        type: "switch",
-        default: false
-      }
-    },
-    {
       id: "restore-points",
-      section: "tools",
+      section: "code",
       level: "advanced",
       label: "Restore points",
       keywords: "checkpoints undo go back revert code tasks worktree keep",
       value: {
         type: "group"
-      }
-    },
-    {
-      id: "open-links-in-app",
-      section: "tools",
-      level: "advanced",
-      label: "Open links in Cortex’s browser",
-      keywords: "browser links integrated external open in app web page",
-      value: {
-        type: "switch",
-        default: false
       }
     },
     {

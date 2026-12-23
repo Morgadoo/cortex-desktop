@@ -67,7 +67,6 @@
  "Microphone unavailable": "Micrófono no disponible",
  "No sound detected. Choose a microphone.": "No se detecta sonido. Elige un micrófono.",
  "System default": "Predeterminado del sistema",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "Whisper no pudo iniciarse. Comprueba la conexión y el espacio libre y vuelve a descargarlo en Configuración → Modelo → Modelos integrados.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "Whisper no pudo transcribir la grabación. Comprueba el micrófono y el modelo descargado.",
  "Advanced: local speech service": "Avanzado: servicio de voz local",
  "Copy token": "Copiar token",
@@ -1875,7 +1874,6 @@
  "Tool": "Herramienta",
  "Tools": "Herramientas",
  "Tools (empty for all), e.g. run_code, mcp-github": "Herramientas (vacío para todas), p. ej. run_code, mcp-github",
- "Tools and access": "Herramientas y acceso",
  "Tools it must call, comma-separated": "Herramientas que debe llamar, separadas por comas",
  "Tools it must not call": "Herramientas que no debe llamar",
  "Tools refreshed.": "Herramientas actualizadas.",
@@ -4974,7 +4972,6 @@
  "The connection broke off {0} times, so the reply was not started again.": "La conexión se cortó {0} veces, así que la respuesta no se volvió a empezar.",
  "(estimate: a reply broke off)": "(estimación: una respuesta se cortó)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "Una respuesta se cortó antes de que el servicio dijera lo que usó, así que su coste es una estimación.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Parte de esto es una estimación: respuestas que se cortaron, o un modelo sin precio conocido, que su presupuesto cuenta a un precio alto. Fija los precios en Ajustes → Modelos → Precios de los modelos.",
  "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Lee páginas de Bing y DuckDuckGo sin cuenta. Ahora rechazan a menudo a Cortex o envían páginas sin relación; en ese caso Cortex pregunta a Wikipedia, que cubre datos, pero no noticias ni precios. Con Privado activado no se consulta Wikipedia.",
  "The search only looked in Wikipedia.": "La búsqueda solo consultó Wikipedia.",
  "The search only looked in Wikipedia. A free search key covers the whole web.": "La búsqueda solo consultó Wikipedia. Una clave de búsqueda gratuita abarca toda la Web.",
@@ -5342,5 +5339,9 @@
  "updates and diagnostics privacy telemetry error reports crash bug report file": "actualizaciones y diagnóstico privacidad telemetría informes de errores fallos problema archivo",
  "export import backup delete history download chatgpt claude all chats clear everything": "exportar importar copia de seguridad borrar eliminar historial descargar chatgpt claude todos los chats limpiar todo",
  "trash bin restore undo delete deleted remove chats conversations all everything": "papelera basura borrar borrados eliminar eliminados recuperar restaurar deshacer quitar chats conversaciones todos todo",
- "Delete chats": "Eliminar chats"
+ "Delete chats": "Eliminar chats",
+ "Code tasks": "Tareas de código",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Parte de esto es una estimación: respuestas que se cortaron, o un modelo sin precio conocido, que su presupuesto cuenta a un precio alto. Fija los precios en Ajustes → Modelo → Precios de los modelos.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "Whisper no pudo iniciarse. Comprueba la conexión y el espacio libre y vuelve a descargarlo en Configuración → Modelo → Modelos en este ordenador.",
+ "and more": "y más"
 }

@@ -394,7 +394,11 @@ function grantsCard(): HTMLElement {
 
 /** The cards of this module, by the schema's setting id (see `cards.ts`). */
 export const activityLogCards = {
-  'activity-log': activityLogCard,
+  'activity-log': async () => {
+    const log = activityLogCard();
+    log.querySelector('.card-actions')?.before(await retentionRow());
+    return log;
+  },
   'allowed-in-chats': grantsCard,
-  'activity-log-retention': retentionRow,
+  'activity-log-retention': { within: 'activity-log' },
 } satisfies Cards;

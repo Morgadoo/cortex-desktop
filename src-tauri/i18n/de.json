@@ -67,7 +67,6 @@
  "Microphone unavailable": "Mikrofon nicht verfügbar",
  "No sound detected. Choose a microphone.": "Kein Ton erkannt. Wähle ein Mikrofon.",
  "System default": "Systemstandard",
- "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Built-in models.": "Whisper konnte nicht starten. Prüfe die Verbindung und den freien Speicherplatz und wiederhole den Download unter Einstellungen → Modell → Integrierte Modelle.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.": "Whisper konnte die Aufnahme nicht transkribieren. Prüfe das Mikrofon und das heruntergeladene Modell.",
  "Advanced: local speech service": "Erweitert: lokaler Sprachdienst",
  "Copy token": "Token kopieren",
@@ -1875,7 +1874,6 @@
  "Tool": "Werkzeug",
  "Tools": "Werkzeuge",
  "Tools (empty for all), e.g. run_code, mcp-github": "Tools (leer für alle), z. B. run_code, mcp-github",
- "Tools and access": "Werkzeuge und Zugriff",
  "Tools it must call, comma-separated": "Werkzeuge, die sie aufrufen muss, durch Kommas getrennt",
  "Tools it must not call": "Werkzeuge, die sie nicht aufrufen darf",
  "Tools refreshed.": "Tools aktualisiert.",
@@ -4974,7 +4972,6 @@
  "The connection broke off {0} times, so the reply was not started again.": "Die Verbindung ist {0}-mal abgebrochen, daher wurde die Antwort nicht erneut begonnen.",
  "(estimate: a reply broke off)": "(Schätzung: Eine Antwort ist abgebrochen)",
  "A reply broke off before its service said what it used, so its cost is an estimate.": "Eine Antwort ist abgebrochen, bevor ihr Dienst den Verbrauch gemeldet hat, daher sind ihre Kosten geschätzt.",
- "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modelle → Modellpreise fest.",
  "Reads Bing and DuckDuckGo pages with no account. They often refuse Cortex or send unrelated pages now; Cortex then asks Wikipedia, which covers facts but not news or prices. With Private on, Wikipedia is not asked.": "Liest Seiten von Bing und DuckDuckGo ohne Konto. Sie lehnen Cortex derzeit oft ab oder senden unpassende Seiten; dann fragt Cortex Wikipedia, die Fakten abdeckt, aber keine Nachrichten oder Preise. Wenn „Privat“ eingeschaltet ist, wird Wikipedia nicht gefragt.",
  "The search only looked in Wikipedia.": "Die Suche hat nur Wikipedia durchsucht.",
  "The search only looked in Wikipedia. A free search key covers the whole web.": "Die Suche hat nur Wikipedia durchsucht. Ein kostenloser Suchschlüssel deckt das ganze Web ab.",
@@ -5342,5 +5339,9 @@
  "updates and diagnostics privacy telemetry error reports crash bug report file": "Updates und Diagnose Datenschutz Telemetrie Fehlerberichte Absturz Fehler Datei",
  "export import backup delete history download chatgpt claude all chats clear everything": "exportieren importieren sichern löschen verlauf herunterladen chatgpt claude alle Chats leeren alles",
  "trash bin restore undo delete deleted remove chats conversations all everything": "papierkorb löschen gelöscht wiederherstellen rückgängig entfernen chats unterhaltungen alle alles",
- "Delete chats": "Chats löschen"
+ "Delete chats": "Chats löschen",
+ "Code tasks": "Code-Aufgaben",
+ "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modell → Modellpreise fest.",
+ "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "Whisper konnte nicht starten. Prüfe die Verbindung und den freien Speicherplatz und wiederhole den Download unter Einstellungen → Modell → Modelle auf diesem Computer.",
+ "and more": "und mehr"
 }

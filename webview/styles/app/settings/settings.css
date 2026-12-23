@@ -16,6 +16,10 @@
 .settings-hit .tag { flex: none; }
 /* Where a basic section's advanced settings start while the switch is off. */
 .settings-advanced-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-muted); }
+details > .settings-more-line { align-items: flex-start; }
+.settings-more-line > .disclosure-marker { margin-block-start: 3px; }
+.settings-more-line small { display: block; padding-block: 2px 4px; font-size: var(--fs-sm); }
+details[open] > .settings-more-line small { display: none; }
 .settings-more { display: flex; flex-direction: column; gap: 16px; padding-block-start: 8px; }
 .settings-more > .btn-link { align-self: flex-start; }
 .settings-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
