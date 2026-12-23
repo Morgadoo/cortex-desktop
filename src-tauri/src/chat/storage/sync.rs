@@ -304,6 +304,10 @@ pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreE
 fn local_files(config_dir: &Path) -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     let mut add = |rel: String, full: PathBuf| {
+        // What a mini app stored stays on this computer (change `app-storage`).
+        if rel.ends_with(cortex_store::artifacts::APP_DATA) {
+            return;
+        }
         if std::fs::metadata(&full).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE) {
             out.insert(rel, full);
         }
@@ -363,20 +367,21 @@ fn allowed(path: &str) -> bool {
         .split('/')
         .any(|p| p.is_empty() || p == "." || p == ".." || p.contains('\\'))
         && !path.contains(':');
-    safe && (matches!(
-        path,
-        "chat/agents.json"
-            | "chat/memories.json"
-            | "chat/knowledge.json"
-            | "chat/projects.json"
-            | "chat/instructions.json"
-    ) || (path.starts_with("chat/conversations/")
-        && path.ends_with(".json")
-        && path.matches('/').count() == 2)
-        || path.starts_with("chat/agents/")
-        || path.starts_with("chat/artifact-store/")
-        || path.starts_with("chat/canvases/")
-        || path.starts_with("skills/"))
+    safe && !path.ends_with(cortex_store::artifacts::APP_DATA)
+        && (matches!(
+            path,
+            "chat/agents.json"
+                | "chat/memories.json"
+                | "chat/knowledge.json"
+                | "chat/projects.json"
+                | "chat/instructions.json"
+        ) || (path.starts_with("chat/conversations/")
+            && path.ends_with(".json")
+            && path.matches('/').count() == 2)
+            || path.starts_with("chat/agents/")
+            || path.starts_with("chat/artifact-store/")
+            || path.starts_with("chat/canvases/")
+            || path.starts_with("skills/"))
 }
 
 // ---- the sync itself -----------------------------------------------------------------------
@@ -1126,6 +1131,7 @@ mod tests {
                 && allowed("chat/artifact-store/blobs/sha256/ab/abcd")
         );
         for bad in [
+            "chat/artifact-store/artifacts/2026/x/app-data.json",
             "../x",
             "chat/conversations/../../x.json",
             "chat/providers.json",

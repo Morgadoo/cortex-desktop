@@ -5073,5 +5073,12 @@
  "Closing the window quits Cortex": "Fechar a janela sai do Cortex",
  "This computer has no tray icon for Cortex, so it can’t wait in the background. When you close the window it quits, and routines only run while it is open.": "Neste computador não há ícone do Cortex na bandeja, por isso não pode ficar à espera em segundo plano. Quando fechas a janela, o Cortex sai, e as rotinas só correm enquanto estiver aberto.",
  "Quit Cortex": "Sair do Cortex",
- "Keep it open": "Manter aberto"
+ "Keep it open": "Manter aberto",
+ "“{0}” will open as new. This cannot be undone.": "“{0}” vai abrir como novo. Não dá para anular.",
+ "Clear saved data": "Limpar os dados guardados",
+ "Clear saved data?": "Limpar os dados guardados?",
+ "Saved data cleared.": "Dados guardados limpos.",
+ "This app has no room left to save.": "Esta app já não tem espaço para guardar.",
+ "This app was saved somewhere else, so this copy is not saving.": "Esta app foi guardada noutro sítio, por isso esta cópia não está a guardar.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "Versão antiga: o que fizeres aqui não fica guardado. Para manter alterações, restaura-a no Histórico."
 }

@@ -127,7 +127,9 @@ def _():
 def _():
     js("document.querySelector('.side-panel [title=\"Close\"]').click()")
     send("[mock:change-game] Change the button")
-    until(lambda: len(js(CARDS)) == 3, "the card of the new version", 30)
+    # The call named neither kind nor title: the card is still the app's, not a document's.
+    until(lambda: len(js(CARDS)) == 3, "the app card of the new version", 30)
+    assert js("return [...document.querySelectorAll('.app-card[data-canvas] .canvas-title')].map(t => t.textContent)")[-1] == "Look around"
     until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply finished")
     # The change opens in the side panel for review; the chat's apps run once it is closed.
     js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")

@@ -157,7 +157,13 @@ fn serve_app_uri(
                 rest,
                 request.headers().get("range").and_then(|v| v.to_str().ok()),
             ),
-            None => chat::canvas::serve(&dir, request.uri().path()),
+            None => {
+                let path = request.uri().path();
+                let memory = app
+                    .state::<chat::ChatState>()
+                    .part::<chat::canvas::storage::Memory>();
+                chat::canvas::storage::served(&dir, &memory, path, chat::canvas::serve(&dir, path))
+            }
         },
         Err(_) => failed(),
     }

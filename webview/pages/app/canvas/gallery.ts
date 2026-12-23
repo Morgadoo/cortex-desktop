@@ -18,6 +18,7 @@
  * project page's Files tab (no page header, no Create row: a project's artifacts are made in its
  * chats); the delete question says when a plain-text copy of the artifact stays in a folder.
  */
+import { savedDataItem } from './app-storage';
 import { logInfo } from '../../../shared/logger';
 import { call, invoke, reportError } from '../core/call';
 import { interfaceLanguage, translate } from '../core/i18n';
@@ -491,6 +492,7 @@ export class GalleryPage {
           (c) => void this.classify(item, c)
         ),
         h('div', { class: 'menu-sep' }),
+        item.artifactType === 'app' ? savedDataItem(item.id, item.title, () => close()) : null,
         isSkill(item) ? entry('skill', 'Edit in Skills', () => void this.openSkill(item)) : entry('trash', 'Delete', () => void this.remove(item), true)
       ),
       'below',

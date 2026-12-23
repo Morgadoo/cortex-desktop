@@ -5073,5 +5073,12 @@
  "Closing the window quits Cortex": "إغلاق النافذة يُنهي Cortex",
  "This computer has no tray icon for Cortex, so it can’t wait in the background. When you close the window it quits, and routines only run while it is open.": "لا توجد على هذا الحاسوب أيقونة لـ Cortex في شريط النظام، لذا لا يمكنه الانتظار في الخلفية. عند إغلاق النافذة يتوقف، ولا تعمل المهام الروتينية إلا وهو مفتوح.",
  "Quit Cortex": "إنهاء Cortex",
- "Keep it open": "إبقاؤه مفتوحًا"
+ "Keep it open": "إبقاؤه مفتوحًا",
+ "“{0}” will open as new. This cannot be undone.": "سيُفتح «{0}» كأنه جديد. لا يمكن التراجع عن ذلك.",
+ "Clear saved data": "مسح البيانات المحفوظة",
+ "Clear saved data?": "مسح البيانات المحفوظة؟",
+ "Saved data cleared.": "مُسحت البيانات المحفوظة.",
+ "This app has no room left to save.": "لم تعد لدى هذا التطبيق مساحة للحفظ.",
+ "This app was saved somewhere else, so this copy is not saving.": "حُفظ هذا التطبيق في مكان آخر، لذا لا تحفظ هذه النسخة.",
+ "Older version: what you do here is not saved. To keep changes, restore it in History.": "نسخة أقدم: لا يُحفظ ما تفعله هنا. للاحتفاظ بالتغييرات، استعدها من السجل."
 }

@@ -45,3 +45,5 @@
 .chat.with-panel .usage-meter > span:last-child { display: none; }
 .app-frame { background: transparent; }
 
+/* Why a copy of an app is not saving, beside its frame. */
+.app-storage-problem { padding: 6px 12px; }
