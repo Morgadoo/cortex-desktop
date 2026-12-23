@@ -35,6 +35,8 @@
 #               sidebar, the board, Activity and the Agents badge all say "Needs you" for it
 #   attempt-check  the app's own run of a code task's tests against the test model: the command
 #               chosen, the wait, one correction, a result out of date, a changed test, Stop
+#   automatic   Automatic in a code task against the test model: twenty steps with no card, one card
+#               where nothing isolates the work, a push declined, a permission taken back
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -77,7 +79,7 @@ which="${1:-all}"
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|startup|ci) ;;
     *) echo "unknown journey: $which" >&2; exit 2 ;;
 esac
 export CORTEX_APP="${CORTEX_APP:-$root/src-tauri/target/debug/cortex-desktop}"
@@ -215,7 +217,7 @@ wants() {
     [ "$which" = "$1" ] && return 0
     case "$which:$1" in
         all:code-offline) return 1 ;;
-        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
+        all:*|ci:first-run|ci:compatible|ci:everyday|ci:live-runs|ci:local-day|ci:routine-versions|ci:open-run-output|ci:projects|ci:code-offline|ci:parallel|ci:attempt-check|ci:automatic|ci:turn-limit|ci:chat-images|ci:image-endpoint|ci:draft-recovery|ci:canvas-recovery|ci:startup) return 0 ;;
     esac
     return 1
 }
@@ -421,6 +423,24 @@ if wants attempt-check; then
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
     unset OPENAI_API_KEY
+fi
+if wants automatic; then
+    start_mock
+    usual_path=$PATH
+    for place in isolated open; do
+        profile mock
+        python3 "$here/code_fixture.py" > /dev/null
+        if [ "$place" = open ]; then
+            # What the app would isolate with is found first here, and does not work.
+            for program in bwrap podman flatpak-spawn distrobox-host-exec; do
+                printf '#!/bin/sh\nexit 1\n' > "$HOME/bin/$program"
+                chmod +x "$HOME/bin/$program"
+            done
+        fi
+        OPENAI_API_KEY=sk-test-model PATH="$HOME/bin:$usual_path" start_driver
+        python3 "$here/automatic.py" "$OUT" "$place" | tee -a "$OUT/summary.txt" || status=1
+        stop_driver "automatic-$place"
+    done
 fi
 if wants turn-limit; then
     start_mock

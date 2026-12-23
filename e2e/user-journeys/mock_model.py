@@ -31,6 +31,10 @@ What it answers, decided by markers in the conversation so a journey can ask for
   files with the same name in two folders, each saying WORD; then a one-line reply;
 - `[mock:run COMMAND]` in the last user message: a call that runs COMMAND, then a one-line reply;
   with `[mock:fix COMMAND]` too, that one when the app says its check of the tests failed;
+- `[mock:each COMMAND ;; COMMAND]` in the last user message: one call for each command, in order,
+  then the same reply;
+- `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
+  one-line reply;
 - `[mock:slow]` in the last user message: a longer reply streamed over about forty-five seconds, so
   a journey sees a task working while another waits, or watches a run while it works (`live_runs.py`).
 
@@ -76,6 +80,31 @@ ANIMATION = {
 ANIMATION_REPLY = "The animation was not made."
 FILES = ["beds.md", "tools.md", "north/notes.md", "south/notes.md"]
 FILES_REPLY = "The garden notes are ready."
+# Twenty steps of a small piece of work in a code task: read, write, try it, delete what was made on
+# the way and commit. A name of None is the offered tool that runs a command.
+WORK = [
+    ("filesystem__fs_read", {"path": "notes.txt"}),
+    (None, {"command": "ls"}),
+    ("filesystem__fs_write", {"path": "sum.sh", "content": "echo $(( $1 + $2 ))\n"}),
+    ("filesystem__fs_read", {"path": "sum.sh"}),
+    ("filesystem__fs_write", {"path": "check.sh", "content": 'test "$(sh sum.sh 2 2)" = 4 && echo passed\n'}),
+    (None, {"command": "sh check.sh"}),
+    (None, {"command": "mkdir -p build"}),
+    ("filesystem__fs_write", {"path": "build/out.txt", "content": "built\n"}),
+    (None, {"command": "cat build/out.txt"}),
+    ("run_code", {"language": "bash", "code": "sh sum.sh 3 4"}),
+    ("filesystem__fs_write", {"path": "notes.txt", "content": "one\ntwo\nthree\nfour\n"}),
+    (None, {"command": "grep -c four notes.txt"}),
+    (None, {"command": "cp notes.txt copy.txt"}),
+    ("terminal_start", {"command": "echo ready > ready.txt"}),
+    (None, {"command": "rm -rf build"}),
+    (None, {"command": "rm copy.txt"}),
+    (None, {"command": "sh check.sh | tail -1"}),
+    ("filesystem__fs_write", {"path": "sum.md", "content": "How to add two numbers.\n"}),
+    ("filesystem__fs_read", {"path": "sum.md"}),
+    (None, {"command": "git add sum.sh check.sh sum.md && git commit -qm 'Add a sum script'"}),
+]
+WORK_REPLY = "The sum script is ready and its check passes."
 MODELS = ["test-model"]
 # Between streamed pieces, so a reply is seen arriving rather than all at once.
 PIECE_DELAY = 0.02
@@ -242,6 +271,17 @@ def decide(body, raw):
             return "text", FILES_REPLY
         name = FILES[step]
         return "tool", ("filesystem__fs_write", {"path": name, "content": f"# {name}\n\nWritten by the {files[1]} run.\n"})
+    if "[mock:work]" in last_user(body) and body.get("stream"):
+        step = answers(body)
+        if step >= len(WORK):
+            return "text", WORK_REPLY
+        name, args = WORK[step]
+        return "tool", (name or shell_tool(body), args)
+    each = re.search(r"\[mock:each (.*?)\]", last_user(body), re.S)
+    if each and body.get("stream"):
+        commands = [c.strip() for c in each[1].split(";;")]
+        step = answers(body)
+        return ("tool", (shell_tool(body), {"command": commands[step]})) if step < len(commands) else ("text", RUN_REPLY)
     if script := scripted(body, raw):
         name = shell_tool(body)
         return ("tool", (name, {"command": script})) if name else ("text", "No command tool was offered.")
