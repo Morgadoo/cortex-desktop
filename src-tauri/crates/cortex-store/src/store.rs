@@ -523,6 +523,25 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
     Ok(())
 }
 
+/// Changes the chat as it is on disk, with no other save between the read and the write: for work
+/// that ends after a reply, when the next one may already be saving. `edit` says whether it changed
+/// anything; the answer is the chat as saved, or `None` when nothing was.
+pub fn update_conversation(
+    config_dir: &Path,
+    id: &str,
+    edit: impl FnOnce(&mut Conversation) -> bool,
+) -> Result<Option<Conversation>, StoreError> {
+    let path = conversation_path(config_dir, id)?;
+    let _writer = crate::file_lock::hold(&path);
+    let mut conversation = load_conversation(config_dir, id)?;
+    if !edit(&mut conversation) {
+        return Ok(None);
+    }
+    write_conversation(config_dir, &path, &conversation)?;
+    seen::saw(&conversation);
+    Ok(Some(conversation))
+}
+
 /// A state edit must read the latest messages under the same lock as a turn's save.
 pub fn update_widget_state<E: From<StoreError>>(
     config_dir: &Path,

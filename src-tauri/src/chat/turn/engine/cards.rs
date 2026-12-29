@@ -123,7 +123,7 @@ pub(super) async fn refresh_with(
     };
     // The chat may have moved on while the card was written: only the card changes, and a newer
     // card another refresh saved meanwhile stays.
-    let Ok(mut latest) = store::load_conversation(config_dir, &conversation.id) else {
+    let Ok(latest) = store::load_conversation(config_dir, &conversation.id) else {
         return false;
     };
     // Sharing turned off meanwhile: what was just summarised goes nowhere.
@@ -131,16 +131,18 @@ pub(super) async fn refresh_with(
         return false;
     }
     propose_decisions(host, config_dir, conversation, &decisions, model);
-    if latest
-        .card
-        .as_ref()
-        .is_some_and(|c| c.covers_upto > card.covers_upto && c.covers_upto <= latest.messages.len())
-    {
-        return false;
-    }
-    latest.card = Some(card);
-    match store::save_conversation(config_dir, &latest) {
-        Ok(()) => true,
+    let saved = store::update_conversation(config_dir, &conversation.id, |latest| {
+        let newer = latest.card.as_ref().is_some_and(|c| {
+            c.covers_upto > card.covers_upto && c.covers_upto <= latest.messages.len()
+        });
+        let keeps = !newer && keeps_card(config_dir, latest);
+        if keeps {
+            latest.card = Some(card);
+        }
+        keeps
+    });
+    match saved {
+        Ok(saved) => saved.is_some(),
         Err(e) => {
             warn!("could not save the card of chat {}: {e}", conversation.id);
             false
