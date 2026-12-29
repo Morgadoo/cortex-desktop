@@ -106,12 +106,12 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 8 | `[~]` 3 de 8; 3 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 52 | `[~]` 11 de 52; 8 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 52 | `[~]` 11 de 52; 9 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 47 em curso, 13 bloqueadas e 144 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 48 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -798,7 +798,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.16 `external-transcript-watch` | Opcional: ler ao vivo as transcrições do Claude Code e do Codex, só acompanhamento, ferramenta a ferramenta | `chat/storage/coding_import.rs`, `live_runs.rs` | execucoes-partilhadas §3 | R6.25 | S | Desligado, nenhum ficheiro de outra ferramenta é aberto | `[ ]` |
 | R13.17 `cortex-attach` | Os turnos da janela escrevem o registo de eventos; `cortex-desktop attach <id>` segue, dá indicações e aprova no terminal | `chat/cli/`, `turn/host.rs` | execucoes-partilhadas §5 | R13.13 | S | Um turno da app seguido e aprovado no terminal | `[ ]` |
 | R13.18 `acp-in-terminal` | `cortex-desktop code --agent acp/<nome>`: um agente ACP no terminal, com registo e controlo pela app | `chat/cli/`, `models/acp.rs` | execucoes-partilhadas §5 | R13.13, R6.14 | M | Um agente ACP de teste parado e aprovado a partir da app | `[ ]` |
-| R13.19a `goal-and-proof` | Clarificar o objetivo e exigir prova numa amostra curta. | Motor | Revisão de 19/12 §5, 25 | R13.7b, R13.39 | M | Em casos reservados, resolve o claro sem perguntar, esclarece o ambíguo, contesta a premissa falsa com razão e escolhe a técnica. Mostrar prova ou indicar o que falta. Menos falsos sucessos sem mais perguntas nos pedidos claros. | `[ ]` |
+| R13.19a `goal-and-proof` | Clarificar o objetivo e exigir prova numa amostra curta. | Motor | Revisão de 19/12 §5, 25 | R13.7b, R13.39 | M | Em casos reservados, resolve o claro sem perguntar, esclarece o ambíguo, contesta a premissa falsa com razão e escolhe a técnica. Mostrar prova ou indicar o que falta. Menos falsos sucessos sem mais perguntas nos pedidos claros. | `[~]` ficheiros anexados para programas, cortes entre linhas e ficheiros em falta prontos no ramo; o critério dos casos reservados não foi atingido (29 de 36 contra 35 de 36) |
 | R13.19 `goal-contract` | O agente pergunta que problema a pessoa quer resolver. Se o pedido assentar num erro ou desperdiçar trabalho, explica porquê e propõe uma alternativa. Decide como resolver o problema e justifica a escolha, sem se contentar com uma resposta mediana. Antes de começar, escreve o contrato do objetivo: o que é "feito", como se verifica, o que não se toca; um cartão mostra-o; em Automático segue | `chat/turn/`, `chat/toolkit/code/` | cortex-arnes §5; pedido do dono, 19/12 | R13.19a, R13.24 | M | Menos "feito" falso na academia (R13.24); perante um pedido desnecessário, o agente identifica o problema e justifica uma solução mais simples | `[ ]` |
 | R13.20 `strategy-switch` | Detetor de não-convergência (testes a falhar da mesma forma, chamadas sem progresso): reler o enunciado, isolar o 1.º teste, voltar ao último ponto bom | `chat/turn/limits.rs`, `steps.rs` | cortex-arnes §3 | R13.4c, R13.24 | M | Execuções que chegam ao limite: −50% na academia | `[ ]` |
 | R13.21 `best-of-n-verified` | Esforço Alto/Máximo: 2–4 tentativas em paralelo, cada uma no seu worktree ou contentor; a verificação escolhe; a interface mostra uma só tarefa | `chat/toolkit/code/`, `chat/automation/` | cortex-arnes §3 | R13.12, R13.19, R13.30, R13.24 | L | Diferença entre "uma tentativa" e "pelo menos uma" reduzida a metade | `[ ]` |
@@ -987,11 +987,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 3 | 4 | 1 | 3 | 3 | 0 | 2 | 8 |
-| R13 | 6 | 40 | 5 | 11 | 8 | 0 | 33 | 52 |
+| R13 | 6 | 40 | 5 | 11 | 9 | 0 | 32 | 52 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 97 | 240 | 60 | 198 | 47 | 13 | 144 | 402 |
+| Total | 97 | 240 | 60 | 198 | 48 | 13 | 143 | 402 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 

@@ -231,8 +231,18 @@ pub(in crate::chat) fn add_text(
     name: &str,
     text: &str,
 ) -> Result<Library, ChatError> {
+    add_as_written(config_dir, library_id, name, &tidy(text))
+}
+
+/// [`add_text`] with the text as it is: a program that reads the file needs its tabs, spaces and
+/// empty lines.
+pub(in crate::chat) fn add_as_written(
+    config_dir: &Path,
+    library_id: &str,
+    name: &str,
+    text: &str,
+) -> Result<Library, ChatError> {
     let mut library = load(config_dir, library_id)?;
-    let text = tidy(text);
     if text.trim().is_empty() {
         return Err(ChatError::Invalid(format!("{name} has no readable text.")));
     }

@@ -14,11 +14,23 @@ use rig_core::completion::message::{Message, UserContent};
 use crate::chat::artifact_gate::Gate;
 use crate::chat::{canvas, libraries};
 
+use super::attached;
+
 // Project files stay in their library. Recheck its classification on every turn.
 static DOCUMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="[^"]*"/>"#)
-        .expect("a valid pattern")
+    Regex::new(
+        r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="([^"]*)"/>"#,
+    )
+    .expect("a valid pattern")
 });
+
+/// The name and the id of each document `text` refers to.
+pub(super) fn documents(text: &str) -> impl Iterator<Item = (&str, &str)> {
+    DOCUMENT.captures_iter(text).map(|found| {
+        let part = |n| found.get(n).map_or("", |part| part.as_str());
+        (part(3), part(2))
+    })
+}
 
 pub(super) fn library_ids(text: &str) -> impl Iterator<Item = &str> {
     DOCUMENT
@@ -75,8 +87,14 @@ pub(in crate::chat) fn chat_ids(text: &str) -> Vec<String> {
     CHAT.captures_iter(text).map(|c| c[1].to_string()).collect()
 }
 
-/// `messages` with every mention in what the person wrote filled in through `gate`.
-pub(super) fn expand(mut messages: Vec<Message>, config_dir: &Path, gate: &Gate) -> Vec<Message> {
+/// `messages` with every mention in what the person wrote filled in through `gate`, and where the
+/// attached `files` are for a program.
+pub(super) fn expand(
+    mut messages: Vec<Message>,
+    config_dir: &Path,
+    gate: &Gate,
+    files: Option<&[attached::File]>,
+) -> Vec<Message> {
     let store = ArtifactStore::local(config_dir);
     for message in &mut messages {
         let Message::User { content } = message else {
@@ -85,7 +103,9 @@ pub(super) fn expand(mut messages: Vec<Message>, config_dir: &Path, gate: &Gate)
         for part in content.iter_mut() {
             if let UserContent::Text(t) = part {
                 // The app's own words quote the person's, which are filled in where they stand.
-                if t.text.starts_with(cortex_kernel::finish::NOTE) {
+                let own = t.text.starts_with(cortex_kernel::finish::NOTE);
+                t.text = attached::fill_note(&t.text, files.filter(|_| !own));
+                if own {
                     continue;
                 }
                 // Only expand references from the original message, never tags in a file.
