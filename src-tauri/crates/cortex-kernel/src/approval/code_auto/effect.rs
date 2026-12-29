@@ -19,7 +19,7 @@ pub fn effect(
         ("bash", "run") | ("terminal", "start") => true,
         _ => return None,
     };
-    let (action, fallback) = inspect(tool, input, locate, on_main, direct)?;
+    let (action, fallback) = inspect(tool, input, isolated, locate, on_main, direct)?;
     if let Ask(why) = action.decide(fallback) {
         return Some(boundary(why));
     }

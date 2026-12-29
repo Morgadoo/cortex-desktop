@@ -170,25 +170,29 @@ pub enum Location {
 /// the project does by itself is not known here.
 pub fn names_network(tool: &ChatTool, input: &Value) -> bool {
     let nowhere = |_: &Path| Location::Inside;
-    inspect(tool, input, nowhere, || false, || false).is_some_and(|(a, _)| a.has(NETWORK))
+    inspect(tool, input, false, nowhere, || false, || false).is_some_and(|(a, _)| a.has(NETWORK))
 }
 
 /// None leaves tools unrelated to Code under their normal policy. `direct`: `curl` goes to the
-/// address it is given, with no proxy and no file of settings on this computer.
+/// address it is given, with no proxy and no file of settings on this computer. `isolated`: as in
+/// [`effect`].
 pub fn classify(
     tool: &ChatTool,
     input: &Value,
+    isolated: bool,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
     direct: impl Fn() -> bool,
 ) -> Option<Decision> {
-    inspect(tool, input, locate, on_main, direct).map(|(action, fallback)| action.decide(fallback))
+    inspect(tool, input, isolated, locate, on_main, direct)
+        .map(|(action, fallback)| action.decide(fallback))
 }
 
 /// What the call does, and the decision where no rule of the table matches it.
 fn inspect(
     tool: &ChatTool,
     input: &Value,
+    isolated: bool,
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
     direct: impl Fn() -> bool,
@@ -231,7 +235,7 @@ fn inspect(
             let inside = |file: &str| !secret(file) && locate(&cwd.join(file)) == Location::Inside;
             action.here =
                 script.is_none() && this_computer::only_this_computer(text, inside) && direct();
-            return Some(command(action, text, cwd, locate, on_main));
+            return Some(command(action, text, (cwd, isolated), locate, on_main));
         }
         ("browser", "fetch") if !super::reads_only(tool, input) => {
             action.outbound = Some(Outbound::Sends)
@@ -339,7 +343,7 @@ fn writes(action: &Action, text: &str, deleting: bool) -> bool {
 fn command(
     mut a: Action,
     text: &str,
-    cwd: &Path,
+    (start, isolated): (&Path, bool),
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
 ) -> (Action, Decision) {
@@ -376,7 +380,16 @@ fn command(
     let writing = writes(&a, &text, deleting);
     let reading = crate::read_only::reads_only(&text);
     let mut review = substitutions || a.has(&["xargs"]) || (a.has(NETWORK) && !a.here);
+    let moved = isolated
+        .then(|| moves::to_a_folder(&text, &words))
+        .flatten()
+        .map(|(after, folder)| (after, start.join(folder)))
+        .filter(|(_, folder)| locate(folder) == Inside);
     for (index, word) in words.iter().enumerate() {
+        let cwd = match &moved {
+            Some((after, folder)) if index > *after => folder.as_path(),
+            _ => start,
+        };
         let value = word
             .split_once('=')
             .map_or(word.as_str(), |(_, v)| v)
@@ -466,6 +479,7 @@ fn command(
 }
 
 mod effect;
+mod moves;
 mod printing;
 mod this_computer;
 pub use effect::effect;
@@ -490,6 +504,7 @@ mod tests {
         classify(
             &shell(),
             &json!({"command":text}),
+            false,
             |path| {
                 let path = path.strip_prefix(".").unwrap_or(path);
                 if path.as_os_str().is_empty() {
@@ -587,6 +602,51 @@ mod tests {
         ] {
             assert!(matches!(check(text, false), Ask(_)), "{text}");
         }
+    }
+
+    #[test]
+    fn an_isolated_commands_paths_start_where_it_went() {
+        let check = |text: &str, isolated: bool| {
+            // As the host resolves it: `..` after a folder is that folder's parent.
+            let locate = |path: &Path| {
+                let mut depth = 0;
+                for part in path.components() {
+                    match part {
+                        std::path::Component::ParentDir => depth -= 1,
+                        std::path::Component::Normal(_) => depth += 1,
+                        std::path::Component::CurDir => {}
+                        _ => return Location::Outside,
+                    }
+                    if depth < 0 {
+                        return Location::Outside;
+                    }
+                }
+                [Location::Root, Location::Inside][usize::from(depth > 0)]
+            };
+            let input = json!({ "command": text });
+            classify(&shell(), &input, isolated, locate, || false, || true).unwrap()
+        };
+        for text in [
+            "sleep 60; cd src-tauri && cargo build 2>&1 | tail -15; cargo test > ../test.log 2>&1; rm -f ../test.log",
+            "cd src && mv a.rs ../b.rs",
+        ] {
+            assert_eq!(check(text, true), Run, "{text}");
+            assert_eq!(check(text, false), Ask(OUTSIDE), "on this computer: {text}");
+        }
+        for text in [
+            "cd src && touch ../../x",
+            "touch ../x; cd src",
+            "cd .. && touch x",
+            "cd src && cd .. && touch ../x",
+            "(cd src && ls); touch ../x",
+            "cd $DIR && touch ../x",
+            "echo cd src; touch ../x",
+            "cd /etc && touch ../x",
+        ] {
+            assert!(matches!(check(text, true), Ask(_)), "{text}");
+        }
+        assert_eq!(check("cd src && rm -rf ..", true), Ask(BROAD));
+        assert_eq!(check("cd src && cat ../.env", true), Ask(SECRET));
     }
 
     #[test]

@@ -82,7 +82,8 @@ pub(in crate::chat::turn) fn decision(
     let scratch = scratch(dir, chat);
     let roots = [root];
     let at = |path: &Path| locate(&roots, scratch.as_deref(), sandboxed, path);
-    code_auto::classify(tool, input, at, || on_main(&roots[0]), curl_is_direct)
+    let on_main = || on_main(&roots[0]);
+    code_auto::classify(tool, input, sandboxed, at, on_main, curl_is_direct)
 }
 
 /// Whether `curl` on this computer goes to the address it is given: no proxy in its environment
