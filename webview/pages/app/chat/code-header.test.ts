@@ -17,12 +17,12 @@ test('without git the bar holds only ⋯, and Files stays in it', () => {
   assert.equal(menu[0], 'files');
 });
 
-test('simple mode: ⋯ holds Files, the run group and Share', () => {
-  assert.deepEqual(codeHeader(false, true).menu, ['files', 'run', 'share']);
+test('simple mode: ⋯ holds Files, Restore points, the run group and Share', () => {
+  assert.deepEqual(codeHeader(false, true).menu, ['files', 'points', 'run', 'share']);
 });
 
 test('advanced mode: ⋯ holds every other header control', () => {
-  assert.deepEqual(codeHeader(true, true).menu, ['files', 'run', 'debug', 'usage', 'outline', 'bookmarks', 'outputs', 'pin', 'share']);
+  assert.deepEqual(codeHeader(true, true).menu, ['files', 'points', 'run', 'debug', 'usage', 'outline', 'bookmarks', 'outputs', 'pin', 'share']);
 });
 
 test('nothing in the bar is also in the menu', () => {
@@ -61,7 +61,11 @@ test('the modes have human labels, each with a line, in the same order', () => {
 
 test("a code task's bar names its model and cost first", () => {
   for (const advanced of [false, true]) assert.deepEqual(codeHeader(advanced, true, true).bar, ['meter', 'changes', 'terminal', 'more']);
-  assert.deepEqual(codeHeader(false, true, true).menu, codeHeader(false, true).menu, 'the menu is the same');
+  // Its restore points are in Changes; the rest of the menu is the same.
+  assert.deepEqual(
+    codeHeader(false, true, true).menu,
+    codeHeader(false, true).menu.filter((id) => id !== 'points')
+  );
 });
 
 test('"Asks before editing" is an advanced choice, unless it is the mode in use', () => {

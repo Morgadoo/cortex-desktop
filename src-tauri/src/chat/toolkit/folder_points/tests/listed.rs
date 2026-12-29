@@ -26,6 +26,25 @@ fn a_chat_sees_its_own_points_the_newest_first() {
     assert_eq!(numbers(&here, "chat")[0].1, None, "going back is one too");
 }
 
+/// The empty `.git` that an isolated command finds is not the person's, and a repository is.
+#[test]
+fn an_empty_git_folder_is_no_change() {
+    let here = Here::new();
+    here.command("chat", 1, || {
+        std::fs::create_dir(here.path(".git")).unwrap();
+        here.write("a", "new");
+    });
+    assert_eq!(numbers(&here, "chat"), [(1, Some(1), 1)]);
+    here.command("chat", 2, || {
+        std::fs::remove_dir(here.path(".git")).unwrap()
+    });
+    assert_eq!(numbers(&here, "chat").len(), 1, "nothing changed");
+    here.command("chat", 3, || {
+        here.write(".git/HEAD", "ref: refs/heads/main")
+    });
+    assert!(here.sure("chat", 2).contains(Path::new(".git/HEAD")));
+}
+
 /// Without a point in the middle, what it changed is no longer explained: it is not picked.
 #[test]
 fn a_deleted_point_is_not_guessed() {

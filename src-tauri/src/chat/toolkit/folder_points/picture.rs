@@ -137,6 +137,11 @@ impl Taking<'_> {
         })
     }
 
+    fn is_empty(&self, path: &Path) -> bool {
+        let listed = self.folder.hold(path).and_then(|held| held.list());
+        listed.is_ok_and(|mut entries| entries.next().is_none())
+    }
+
     /// Lists every path with its marks, up to the limits.
     pub(super) fn look(&self, objects: &Objects) -> Result<Look, NoPicture> {
         let mut found = Look {
@@ -166,6 +171,11 @@ impl Taking<'_> {
                 let (kind, marks) = (meta.file_type(), Marks::of(&meta));
                 let place = Place::from(path.as_path());
                 if kind.is_dir() {
+                    // Isolated commands find one there while they run (`KeptGit`), and to Git an
+                    // empty one is nothing.
+                    if path == Path::new(".git") && self.is_empty(&path) {
+                        continue;
+                    }
                     found.picture.states.insert(place, State::Folder { marks });
                     folders.push(path);
                 } else if kind.is_symlink() {
