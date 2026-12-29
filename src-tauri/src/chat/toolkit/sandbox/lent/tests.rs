@@ -43,9 +43,11 @@ fn records(dir: &Path) -> usize {
 }
 
 /// What `lent` put there as an app that was killed leaves it: the files and the record, and
-/// nobody who holds it.
+/// nobody who holds it. A process that another test starts at that moment has a copy of the lock
+/// until its program begins, so this waits until the lock is free.
 fn killed(mut lent: Lent) {
     lent.held = None;
+    File::open(&lent.path).unwrap().lock_shared().unwrap();
     std::mem::forget(lent);
 }
 
