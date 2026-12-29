@@ -23,6 +23,7 @@
 - When you ask for an app or a game, Cortex now tries it before it says that it is done: it opens it, uses it, and corrects what does not work. You can already use the app meanwhile, and a newer version waits until you choose to run it.
 - Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
 - Settings → Model shows what you spent this month, by model and by agent.
+- Cortex knows models launched since its last update of the list, such as Claude Opus 5.6: their context, prices and abilities come from a copy of models.dev inside the app. Nothing new is contacted.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
 
 ### Fixed

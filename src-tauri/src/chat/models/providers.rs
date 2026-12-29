@@ -15,9 +15,9 @@ mod naming;
 mod window;
 pub use compatible::CompatibleModels;
 
-use cortex_kernel::catalog::listed;
+use cortex_kernel::catalog::{catalog, listed};
 use futures::future::join_all;
-use rig_core::catalog::{Catalog, ModelSpec, ReasoningSupport};
+use rig_core::catalog::{ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
 use rig_core::DynModel;
@@ -379,7 +379,7 @@ fn catalog_models(vendor: &str) -> Vec<ModelView> {
         return Vec::new();
     };
     let label = info(vendor).map_or(vendor, |p| p.label);
-    let mut models: Vec<ModelView> = Catalog::builtin()
+    let mut models: Vec<ModelView> = catalog()
         .iter()
         .filter(|spec| spec.provider.vendor() == provider.vendor())
         .filter(|spec| !spec.deprecated && spec.input.text && spec.tools)
@@ -767,7 +767,7 @@ pub(in crate::chat::models) fn connect(
     if let Some(client) = crate::support::http::model_client() {
         options = options.http(rig_reqwest::ReqwestClient::from(client));
     }
-    Catalog::builtin()
+    catalog()
         .connect_with(reference, options)
         .map_err(ChatError::internal)
 }
