@@ -288,7 +288,7 @@ async fn shape_answer(
     webhook: Option<&Arc<scheduled::WebhookTurn>>,
 ) {
     use rig_core::completion::message::AssistantContent;
-    let Ok(mut c) = store::load_conversation(config_dir, id) else {
+    let Ok(c) = store::load_conversation(config_dir, id) else {
         return;
     };
     if c.confidential {
@@ -319,6 +319,17 @@ async fn shape_answer(
     if text.trim().is_empty() {
         return;
     }
+    // The person may have asked again while the hooks ran: only this answer changes.
+    let shape = |text: String| {
+        store::update_conversation(config_dir, id, |latest| {
+            let at = c.messages.len() - 1;
+            let same = latest.messages.get(at) == c.messages.last();
+            if same {
+                latest.messages[at] = Message::assistant(text);
+            }
+            same
+        })
+    };
     let model = c.model.clone().unwrap_or_default();
     let workdir = c.workdir.clone();
     let workdir = workdir.as_deref().map(std::path::Path::new);
@@ -327,13 +338,10 @@ async fn shape_answer(
     {
         Ok(changed) if changed != text => {
             let webhook = webhook.filter(|turn| turn.is_end(&c));
-            if let Some(last) = c.messages.last_mut() {
-                *last = Message::assistant(changed);
-            }
-            match store::save_conversation(config_dir, &c) {
-                Ok(()) => {
-                    if let Some(turn) = webhook {
-                        turn.capture_end(&c);
+            match shape(changed) {
+                Ok(saved) => {
+                    if let (Some(turn), Some(saved)) = (webhook, saved) {
+                        turn.capture_end(&saved);
                     }
                 }
                 Err(e) => log::warn!("could not save the filtered answer: {e}"),
@@ -341,10 +349,7 @@ async fn shape_answer(
         }
         Ok(_) => {}
         Err(reason) => {
-            if let Some(last) = c.messages.last_mut() {
-                *last = Message::assistant(format!("_The answer was withheld. {reason}_"));
-            }
-            if let Err(e) = store::save_conversation(config_dir, &c) {
+            if let Err(e) = shape(format!("_The answer was withheld. {reason}_")) {
                 log::warn!("could not save the filtered answer: {e}");
             }
         }

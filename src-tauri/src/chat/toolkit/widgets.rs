@@ -595,7 +595,7 @@ pub(crate) fn set_state(
 ) -> Checked {
     let state: TimerState =
         serde_json::from_value(state).map_err(|e| invalid(format!("Not a timer's state: {e}")))?;
-    crate::chat::store::update_widget_state(config_dir, conversation_id, |conversation| {
+    crate::chat::store::edit_conversation(config_dir, conversation_id, |conversation| {
         use rig_core::completion::message::{AssistantContent, Message};
         let timer = conversation.messages.iter().rev().find_map(|message| {
             let Message::Assistant(a) = message else {

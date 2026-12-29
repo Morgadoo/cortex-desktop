@@ -213,63 +213,66 @@ pub fn chat_set_conversation(
         return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &update.id)?;
-    if let Some(title) = update.title {
-        conversation.greeting_title = false;
-        conversation.stand_in_title = false;
-        conversation.title = crate::support::text::clip(title.trim(), 120);
-    }
-    if let Some(pinned) = update.pinned {
-        conversation.pinned = pinned;
-    }
-    if let Some(unread) = update.unread {
-        conversation.unread = unread;
-    }
-    if let Some(model) = update.model.filter(|m| !m.trim().is_empty()) {
-        conversation.model = Some(model);
-        conversation.chosen_model = None;
-    }
-    if let Some(tags) = update.tags {
-        conversation.tags = store::clean_tags(&tags);
-    }
-    if let Some(archived) = update.archived {
-        conversation.archived = archived;
-        if archived {
-            conversation.pinned = false;
+    let retract_from = store::edit_conversation(&dir, &update.id, |conversation| {
+        if let Some(title) = update.title {
+            conversation.greeting_title = false;
+            conversation.stand_in_title = false;
+            conversation.title = crate::support::text::clip(title.trim(), 120);
         }
-    }
-    if let Some(project_id) = update.project_id {
-        conversation.project_id = project_id;
-    }
-    // Turning sharing off retracts what the chat gave its project's notebook (R4.4).
-    let mut retract_from = None;
-    if let Some(share) = update.share_with_project {
-        if conversation.share_with_project && !share {
-            retract_from = conversation.project_id.clone();
+        if let Some(pinned) = update.pinned {
+            conversation.pinned = pinned;
         }
-        conversation.share_with_project = share;
-    }
-    if let Some((index, rating)) = update.rating {
-        conversation.ratings.retain(|(i, _)| *i != index);
-        if rating != 0 {
-            conversation.ratings.push((index, rating.signum()));
+        if let Some(unread) = update.unread {
+            conversation.unread = unread;
         }
-        // A rated-down answer waits in the regressions suite for the user's expectations.
-        if rating < 0 {
-            if let Err(e) = crate::chat::evals::regression_from_rating(&dir, &conversation, index) {
-                log::warn!("could not keep a regression case: {e}");
+        if let Some(model) = update.model.filter(|m| !m.trim().is_empty()) {
+            conversation.model = Some(model);
+            conversation.chosen_model = None;
+        }
+        if let Some(tags) = update.tags {
+            conversation.tags = store::clean_tags(&tags);
+        }
+        if let Some(archived) = update.archived {
+            conversation.archived = archived;
+            if archived {
+                conversation.pinned = false;
             }
         }
-        crate::chat::traces::feedback(
-            &dir,
-            &conversation.id,
-            index,
-            rating.signum() as i64,
-            conversation.model.as_deref(),
-            conversation.agent_id.as_deref(),
-        );
-    }
-    store::save_conversation(&dir, &conversation).map_err(String::from)?;
+        if let Some(project_id) = update.project_id {
+            conversation.project_id = project_id;
+        }
+        // Turning sharing off retracts what the chat gave its project's notebook (R4.4).
+        let mut retract_from = None;
+        if let Some(share) = update.share_with_project {
+            if conversation.share_with_project && !share {
+                retract_from = conversation.project_id.clone();
+            }
+            conversation.share_with_project = share;
+        }
+        if let Some((index, rating)) = update.rating {
+            conversation.ratings.retain(|(i, _)| *i != index);
+            if rating != 0 {
+                conversation.ratings.push((index, rating.signum()));
+            }
+            // A rated-down answer waits in the regressions suite for the user's expectations.
+            if rating < 0 {
+                if let Err(e) =
+                    crate::chat::evals::regression_from_rating(&dir, conversation, index)
+                {
+                    log::warn!("could not keep a regression case: {e}");
+                }
+            }
+            crate::chat::traces::feedback(
+                &dir,
+                &conversation.id,
+                index,
+                rating.signum() as i64,
+                conversation.model.as_deref(),
+                conversation.agent_id.as_deref(),
+            );
+        }
+        Ok::<_, String>(retract_from)
+    })?;
     if let Some(project) = retract_from {
         engine::notebook::retract_soon(
             std::sync::Arc::new(crate::chat::host::TauriHost::new(app)),
@@ -326,9 +329,10 @@ pub fn chat_try_now(state: State<'_, ChatState>, conversation_id: String) -> boo
 #[tauri::command]
 pub fn chat_keep_conversation(app: AppHandle, id: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    conversation.temporary = false;
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    store::edit_conversation(&dir, &id, |conversation| {
+        conversation.temporary = false;
+        Ok(())
+    })
 }
 
 fn follow_up_request_prompt(
@@ -439,9 +443,9 @@ pub fn chat_conversation_text(app: AppHandle, id: String) -> Result<String, Stri
 #[tauri::command]
 pub fn chat_bookmark(app: AppHandle, id: String, index: usize, on: bool) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    store::set_bookmark(&mut conversation, index, on)?;
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    store::edit_conversation(&dir, &id, |conversation| {
+        Ok(store::set_bookmark(conversation, index, on)?)
+    })
 }
 
 /// What the person did to an answer's timer (paused it, added a minute), so it comes back as
@@ -469,15 +473,16 @@ pub fn chat_rate_reason(
     reason: String,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
     let reason: String = crate::support::text::clip(reason.trim(), 500);
-    conversation.rating_reasons.retain(|(i, _)| *i != index);
-    // The reason also joins the rating in the trace, where the learning loop reads signals.
-    crate::chat::traces::feedback_reason(&dir, &id, index, &reason);
-    if !reason.is_empty() {
-        conversation.rating_reasons.push((index, reason));
-    }
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    store::edit_conversation(&dir, &id, |conversation| {
+        conversation.rating_reasons.retain(|(i, _)| *i != index);
+        // The reason also joins the rating in the trace, where the learning loop reads signals.
+        crate::chat::traces::feedback_reason(&dir, &id, index, &reason);
+        if !reason.is_empty() {
+            conversation.rating_reasons.push((index, reason));
+        }
+        Ok(())
+    })
 }
 
 /// "Should have used …" by a reply Automático routed: `profile` is `fast`, `balanced` or
@@ -491,9 +496,9 @@ pub(crate) fn chat_correct_route(
     profile: String,
 ) -> Result<Option<String>, String> {
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    let kind = crate::chat::decisor::routing::correct(&dir, &mut conversation, index, &profile)?;
-    store::save_conversation(&dir, &conversation)?;
+    let kind = store::edit_conversation(&dir, &id, |conversation| {
+        crate::chat::decisor::routing::correct(&dir, conversation, index, &profile)
+    })?;
     Ok(kind.map(|k| {
         match k {
             crate::chat::decisor::log::LabelKind::Confirmed => "confirmed",
@@ -643,10 +648,10 @@ pub fn chat_set_params(
     params: store::ChatParams,
 ) -> Result<store::ChatParams, String> {
     let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    conversation.params = params.clamped();
-    store::save_conversation(&dir, &conversation)?;
-    Ok(conversation.params)
+    store::edit_conversation(&dir, &id, |conversation| {
+        conversation.params = params.clamped();
+        Ok(conversation.params.clone())
+    })
 }
 
 /// Removes a message the user sent and the reply to it.

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 mod compatible;
 mod naming;
+mod window;
 pub use compatible::CompatibleModels;
 
 use cortex_kernel::catalog::listed;
@@ -21,6 +22,7 @@ use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
 use rig_core::DynModel;
 use serde::{Deserialize, Serialize};
+pub(in crate::chat) use window::listed_window;
 
 /// How a provider is shown, and where its key comes from.
 pub struct ProviderInfo {

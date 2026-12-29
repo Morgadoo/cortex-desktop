@@ -109,11 +109,12 @@ pub(super) async fn learn_from_turn(host: &dyn Host, id: &str) {
     let note = ui_text("{0} learned a skill: /{1}. It stays off until you review it under Skills.")
         .replace("{1}", &skill.name)
         .replace("{0}", &agent.name);
-    if let Ok(mut c) = store::load_conversation(&dir, id) {
+    let saved = store::update_conversation(&dir, id, |c| {
         c.notices.push((c.messages.len(), note.clone()));
-        if let Err(e) = store::save_conversation(&dir, &c) {
-            log::warn!("could not save a notice to conversation {id}: {e}");
-        }
+        true
+    });
+    if let Err(e) = saved {
+        log::warn!("could not save a notice to conversation {id}: {e}");
     }
     host.emit(ChatEvent::Notice {
         conversation_id: id.into(),

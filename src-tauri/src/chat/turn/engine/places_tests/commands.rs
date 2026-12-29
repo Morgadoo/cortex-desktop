@@ -316,8 +316,10 @@ async fn every_card_of_a_command_on_this_computer_says_so() {
         let modes = [ApprovalMode::Auto, ApprovalMode::Ask];
         modes
             .into_iter()
-            .flat_map(move |mode| [false, true].map(|agent| cards_say_computer(way, agent, mode)))
+            .flat_map(move |mode| [false, true].map(|agent| (way, agent, mode)))
     });
+    // Each on the heap: together they would leave a turn too little of the test's stack.
+    let cards = cards.map(|(way, agent, mode)| Box::pin(cards_say_computer(way, agent, mode)));
     futures::future::join_all(cards).await;
     if !sandbox_here() {
         return;

@@ -205,11 +205,10 @@ pub(crate) fn chat_delete_project(app: AppHandle, id: String) -> Result<Vec<Proj
         .map_err(String::from)?;
     crate::chat::project_folder::stop(&dir, &id)?;
     for summary in store::list_conversations(&dir) {
-        if summary.project_id.as_deref() == Some(id.as_str()) {
-            if let Ok(mut c) = store::load_conversation(&dir, &summary.id) {
-                c.project_id = None;
-                store::save_conversation(&dir, &c)?;
-            }
+        if summary.project_id.as_deref() == Some(id.as_str())
+            && store::load_conversation(&dir, &summary.id).is_ok()
+        {
+            store::update_conversation(&dir, &summary.id, |c| c.project_id.take().is_some())?;
         }
     }
     Ok(projects)
