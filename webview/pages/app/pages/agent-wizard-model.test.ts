@@ -300,3 +300,21 @@ test('the agent gets its own computer only with Podman ready, made once it is sa
   assert.deepEqual(made, [agent.id]);
   assert.equal(savedAgents.length, 1);
 });
+
+test('a routine needs only the connections the person chose, not those guessed from the text', async () => {
+  const guessed = harness();
+  guessed.wizard.setText(UX_47);
+  await guessed.wizard.next();
+  await guessed.wizard.next();
+  await guessed.wizard.create();
+  assert.equal(guessed.savedTasks[0]?.connections, undefined);
+
+  const chosen = harness();
+  chosen.wizard.setText(UX_47);
+  await chosen.wizard.next();
+  await chosen.wizard.connect('email');
+  chosen.wizard.toggle('calendar');
+  await chosen.wizard.next();
+  await chosen.wizard.create();
+  assert.deepEqual(chosen.savedTasks[0]?.connections, ['email', 'calendar']);
+});

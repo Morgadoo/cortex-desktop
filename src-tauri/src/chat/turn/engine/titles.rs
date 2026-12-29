@@ -88,7 +88,10 @@ fn topic(conversation: &Conversation) -> (usize, String) {
 }
 
 pub(super) fn prepare_title(c: &mut Conversation) -> bool {
-    if !c.title.is_empty() && !c.greeting_title {
+    // Nothing but this function and the model wrote a title that still reads as the first
+    // message: a rename, a branch or a task gives it other words.
+    let stand_in = c.stand_in_title && c.title == fallback_title(c);
+    if !c.title.is_empty() && !c.greeting_title && !stand_in {
         return false;
     }
     let provisional = greeting(&topic(c).1);
@@ -97,6 +100,7 @@ pub(super) fn prepare_title(c: &mut Conversation) -> bool {
     }
     c.greeting_title = provisional;
     c.title = fallback_title(c);
+    c.stand_in_title = true;
     true
 }
 
@@ -184,6 +188,7 @@ pub(super) async fn name_conversation(
         return;
     };
     let mut title = fallback_title(&conversation);
+    let mut named = false;
     // The whole opening, not the clipped fallback: a message that starts with instructions
     // ("Answer briefly, without tools: …") has its subject after them.
     let (start, subject) = topic(&conversation);
@@ -210,6 +215,7 @@ pub(super) async fn name_conversation(
         let text = text.trim().trim_matches(['"', '\'', '*', '#']).trim();
         if !text.is_empty() && text.chars().count() <= 80 {
             title = text.to_string();
+            named = true;
         }
     }
     // The conversation may have moved on while the title was written; only the title changes.
@@ -224,6 +230,8 @@ pub(super) async fn name_conversation(
         && latest.title == fallback_title(&latest)
     {
         latest.title.clone_from(&title);
+        // Without a name from a model, the next finished answer asks again.
+        latest.stand_in_title = !named;
         if store::save_conversation(&config_dir, &latest).is_ok() {
             host.emit(ChatEvent::Title {
                 conversation_id: latest.id,
@@ -250,7 +258,25 @@ fn greeting_title_yields_once_unless_renamed() {
     assert_eq!(renamed.title, "Mine");
     assert!(prepare_title(&mut c));
     assert_eq!(c.title, "Build a game");
+    // The answer finished and the model named the chat.
+    c.stand_in_title = false;
     c.messages.push(Message::user("Change it"));
     assert!(!prepare_title(&mut c));
     assert!(!greeting("Olá, cria um jogo"));
+}
+
+#[test]
+fn a_stand_in_name_is_asked_again_until_an_answer_finishes() {
+    let mut c = Conversation::new("chat".into(), None, None);
+    c.messages
+        .push(Message::user("Plan the dinners for the week"));
+    assert!(prepare_title(&mut c));
+    // The first answer was stopped, so no real name was written.
+    c.messages.push(Message::user("Go on"));
+    assert!(prepare_title(&mut c));
+    assert_eq!(c.title, "Plan the dinners for the week");
+    // A name the person wrote stays, even before any answer finished.
+    c.title = "Dinners".into();
+    assert!(!prepare_title(&mut c));
+    assert_eq!(c.title, "Dinners");
 }

@@ -471,6 +471,7 @@
  "A reply is running; the queue resumes and this goes next.",
  "A restore point keeps the machine’s home folder as it is now, so you can go back to it if something breaks.",
  "A restore point of the current files is made first, so you can undo this.",
+ "A run does not start while this is not connected.",
  "A search key is a long password that lets Cortex use a search service for you. We suggest Tavily: at the time of writing it gives 1,000 searches a month free and asks for no bank card.",
  "A search service was asked about your documents",
  "A search service was checked",

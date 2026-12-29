@@ -2383,7 +2383,12 @@ actOutside?: boolean,
  * Whether it did that by itself before `act_outside` existed, so its person is asked
  * ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
  */
-actOutsideAsked?: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
+actOutsideAsked?: boolean, 
+/**
+ * What a run cannot do anything without: it does not start while one of these is not
+ * connected. Chosen by the person or the assistant, never read from the routine's words.
+ */
+connections?: Array<Connection>, createdAt: string, lastRun: string | null, lastConversation: string | null, 
 /**
  * `ok`, `failed` or `running`.
  */

@@ -5549,5 +5549,6 @@
  "{0} action was not recorded between {1} and {2}.": "{0, plural, one {# Aktion wurde zwischen {1} und {2} nicht aufgezeichnet.} other {# Aktionen wurden zwischen {1} und {2} nicht aufgezeichnet.}}",
  "{0} actions were not recorded between {1} and {2}.": "{0, plural, one {# Aktion wurde zwischen {1} und {2} nicht aufgezeichnet.} other {# Aktionen wurden zwischen {1} und {2} nicht aufgezeichnet.}}",
  "{0} action was not recorded before {1}.": "{0, plural, one {# Aktion vor dem {1} wurde nicht aufgezeichnet.} other {# Aktionen vor dem {1} wurden nicht aufgezeichnet.}}",
- "{0} actions were not recorded before {1}.": "{0, plural, one {# Aktion vor dem {1} wurde nicht aufgezeichnet.} other {# Aktionen vor dem {1} wurden nicht aufgezeichnet.}}"
+ "{0} actions were not recorded before {1}.": "{0, plural, one {# Aktion vor dem {1} wurde nicht aufgezeichnet.} other {# Aktionen vor dem {1} wurden nicht aufgezeichnet.}}",
+ "A run does not start while this is not connected.": "Ein Lauf startet nicht, solange dies nicht verbunden ist."
 }
