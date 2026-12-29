@@ -151,7 +151,7 @@ async fn key(file: &ProvidersFile, vendor: &str) -> Result<String, ChatError> {
     saved
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
-        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Providers."))
+        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)
 }
 

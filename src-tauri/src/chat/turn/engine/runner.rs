@@ -149,6 +149,8 @@ pub(super) struct Runner<'a> {
     /// What the turn has left, which the workers it starts share as they spend it.
     pub(super) shared: Arc<crate::chat::turn::shared_budget::SharedBudget>,
     pub(super) host: &'a Arc<dyn Host>,
+    /// When the turn began: an app is tried only in the turn that made or changed it.
+    pub(super) began: std::time::SystemTime,
     /// The trace this turn records into.
     pub(super) run: &'a str,
     pub(super) config_dir: &'a std::path::Path,

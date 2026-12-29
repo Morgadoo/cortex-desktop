@@ -80,6 +80,8 @@ test('timing still follows the first reasoning delta after a routing notice', (t
 test('a tool call is pending, starts, and ends on its result', () => {
   send({ type: 'started' }, { type: 'toolPending', name: 'web_search', lines: 1 });
   assert.equal(live().pending, 'web_search');
+  send({ type: 'toolPending', name: 'web_search', lines: 40 });
+  assert.equal(live().written, 40, 'how much of the call there is so far');
   send({ type: 'toolStart', callId: 'c1', name: 'web_search', arguments: { q: 'x' } });
   assert.equal(live().pending, null);
   send({ type: 'toolEnd', callId: 'c1', output: 'found', isError: false });

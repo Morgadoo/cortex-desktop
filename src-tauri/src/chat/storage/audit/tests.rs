@@ -195,6 +195,23 @@ fn a_full_segment_rotates_and_writing_never_stops() {
     assert_eq!(v.entries as usize, chain_segment_entries() + 3);
 }
 
+/// A key is held by the whole test process. One held for another test's profile, however briefly,
+/// used to make the writes of every unsealed profile fail, and `record` only logs that.
+#[test]
+fn a_key_held_for_another_profile_drops_no_entry() {
+    if !isolated("a_key_held_for_another_profile_drops_no_entry") {
+        return;
+    }
+    let (profile, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = profile.path();
+    record(root, entry("before", Outcome::Ok));
+    crate::chat::at_rest::hold(other.path(), crate::chat::at_rest::new_key());
+    record(root, entry("meanwhile", Outcome::Ok));
+    let tools: Vec<_> = entries(root, None).into_iter().map(|e| e.tool).collect();
+    assert_eq!(tools, ["before", "meanwhile"]);
+    assert!(verify(root).ok);
+}
+
 #[test]
 fn a_writer_recovers_an_interrupted_head_promotion() {
     if !isolated("a_writer_recovers_an_interrupted_head_promotion") {
@@ -258,6 +275,178 @@ fn window_and_cli_append_to_the_same_profile() {
             assert_eq!(all.iter().filter(|e| e.tool == name).count(), 1);
         }
     }
+}
+
+#[test]
+fn a_prune_that_cannot_read_an_old_file_keeps_the_new_entry() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    chain::append(root, at(50, "expired")).unwrap();
+    chain::append(root, at(1, "kept")).unwrap();
+    set_retention(root, Retention::Days30).unwrap();
+    let expired = segment_files(root).remove(0);
+    std::fs::write(&expired, [crate::chat::at_rest::MAGIC, b"damaged"].concat()).unwrap();
+    record(root, at(0, "after"));
+    assert!(entries(root, None).iter().any(|e| e.tool == "after"));
+}
+
+#[test]
+fn an_old_file_that_will_not_go_costs_no_entry() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    chain::append(root, at(50, "expired")).unwrap();
+    chain::append(root, at(1, "kept")).unwrap();
+    set_retention(root, Retention::Days30).unwrap();
+    let expired = segment_files(root).remove(0);
+    chain::prune_for_test(root).unwrap();
+    // A directory cannot be unlinked as a file, even when running as root.
+    std::fs::create_dir(&expired).unwrap();
+    record(root, at(0, "after"));
+    record(root, at(0, "and after"));
+    let tools: Vec<_> = entries(root, None).into_iter().map(|e| e.tool).collect();
+    assert!(
+        tools.ends_with(&["after".into(), "and after".into()]),
+        "{tools:?}"
+    );
+    assert!(verify(root).ok);
+}
+
+#[test]
+fn a_log_too_damaged_to_continue_can_still_be_cleared() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    five(root);
+    let segment = segment_files(root).pop().unwrap();
+    tamper(&segment, |lines| {
+        lines.pop();
+    });
+    assert!(clear(root).is_err());
+    start_over(root).unwrap();
+    record(root, entry("after", Outcome::Ok));
+    let all = entries(root, None);
+    assert_eq!(
+        all.iter().map(|e| e.kind).collect::<Vec<_>>(),
+        [Kind::Cleared, Kind::Tool]
+    );
+    assert!(verify(root).ok);
+}
+
+/// Takes the last line off the segment, so that no write can follow it; returns what was there.
+fn break_tail(root: &Path) -> Vec<u8> {
+    let segment = segment_files(root).pop().unwrap();
+    let saved = std::fs::read(&segment).unwrap();
+    tamper(&segment, |lines| {
+        lines.pop();
+    });
+    saved
+}
+
+#[test]
+fn what_could_not_be_written_is_said_by_one_entry_once_it_can() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    five(root);
+    let saved = break_tail(root);
+    for tool in ["one", "two", "three"] {
+        record(root, entry(tool, Outcome::Ok));
+    }
+    let waiting = gap(root).unwrap();
+    assert_eq!(waiting.missed, Some(3));
+    // Kept in a file, so that a restart does not lose the number.
+    assert!(root.join(".activity-gap.json").is_file());
+    std::fs::write(segment_files(root).pop().unwrap(), saved).unwrap();
+    record(root, entry("again", Outcome::Ok));
+    assert!(gap(root).is_none());
+    let all = entries(root, None);
+    let [.., said, last] = all.as_slice() else {
+        panic!("{all:?}");
+    };
+    assert_eq!((said.kind, said.outcome), (Kind::Gap, Outcome::Missed));
+    assert_eq!(said.missed, Some(3));
+    assert_eq!(
+        (said.since, said.until),
+        (waiting.since, Some(waiting.until))
+    );
+    assert_eq!(last.tool, "again");
+    assert!(verify(root).ok);
+    let shown = lines(
+        &all,
+        &Chats {
+            titles: Default::default(),
+        },
+    );
+    assert!(shown
+        .iter()
+        .any(|line| line.missed == Some(3) && line.since == waiting.since));
+}
+
+#[test]
+fn a_gap_whose_number_could_not_be_kept_is_some_since_the_last_entry() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    five(root);
+    // What a full disk leaves: the file, with nothing in it.
+    std::fs::write(root.join(".activity-gap.json"), "").unwrap();
+    assert_eq!(gap(root).unwrap().missed, None);
+    let last = entries(root, None).pop().unwrap().at;
+    mend(root);
+    let said = entries(root, None).pop().unwrap();
+    assert_eq!(
+        (said.kind, said.missed, said.since),
+        (Kind::Gap, None, Some(last))
+    );
+    assert!(gap(root).is_none());
+}
+
+#[test]
+fn with_no_key_nothing_is_written_and_the_gap_is_said_when_one_appears() {
+    if !isolated("with_no_key_nothing_is_written_and_the_gap_is_said_when_one_appears") {
+        return;
+    }
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    crate::chat::at_rest::unlock(root.to_path_buf(), None);
+    record(root, entry("unseen", Outcome::Ok));
+    mend(root);
+    assert_eq!(
+        gap(root).map(|g| (g.reason, g.missed)),
+        Some((Reason::NoKey, Some(1)))
+    );
+    assert!(segment_files(root).is_empty());
+    crate::chat::at_rest::hold(root, crate::chat::at_rest::new_key());
+    mend(root);
+    let all = entries(root, None);
+    assert_eq!(all.len(), 1);
+    assert_eq!((all[0].kind, all[0].missed), (Kind::Gap, Some(1)));
+    assert!(gap(root).is_none() && verify(root).ok);
+}
+
+#[test]
+fn a_part_that_cannot_be_read_is_named_by_the_times_around_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = profile.path();
+    for days in [3, 2, 1] {
+        record(root, at(days, "old"));
+    }
+    assert!(holes_of(root).is_empty());
+    let times: Vec<_> = entries(root, None).iter().map(|e| e.at).collect();
+    let segments = segment_files(root);
+    tamper(&segments[1], |lines| lines[0] = "not a line".into());
+    assert_eq!(
+        holes_of(root),
+        [Hole {
+            from: Some(times[0]),
+            to: Some(times[2])
+        }]
+    );
+    std::fs::remove_file(&segments[2]).unwrap();
+    assert_eq!(
+        holes_of(root),
+        [Hole {
+            from: Some(times[0]),
+            to: None
+        }]
+    );
 }
 
 fn chain_segment_entries() -> usize {

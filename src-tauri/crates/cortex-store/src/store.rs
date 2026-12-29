@@ -105,6 +105,9 @@ pub struct Conversation {
     /// Only automatic titles based on small talk can be replaced on a later turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub greeting_title: bool,
+    /// The title is the first message standing in, until an answer finishes and gets a name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stand_in_title: bool,
     #[serde(default)]
     pub project_id: Option<String>,
     /// The model that answered last.
@@ -337,6 +340,7 @@ impl Conversation {
             id,
             title: String::new(),
             greeting_title: false,
+            stand_in_title: false,
             project_id,
             model,
             chosen_model: None,

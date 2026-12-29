@@ -80,6 +80,8 @@ struct Running {
     under_grant: bool,
     /// What ends it when it runs isolated.
     keeper: Option<Arc<Keeper>>,
+    /// Its output is still being read from the file it writes to.
+    followed: bool,
 }
 
 /// How a command is started, and with it who ends it.
@@ -323,6 +325,7 @@ impl Terminals {
                 pid,
                 under_grant: false,
                 keeper: keeper.clone(),
+                followed: log.is_some(),
             },
         );
         let stdout = child.stdout.take();
@@ -394,12 +397,10 @@ impl Terminals {
         let id = id.to_string();
         let terminals = self.clone();
         tauri::async_runtime::spawn(async move {
-            let Ok(mut file) = tokio::fs::File::open(&log).await else {
-                return;
-            };
+            let mut file = tokio::fs::File::open(&log).await.ok();
             let mut buffer = vec![0u8; 16 * 1024];
             let mut ended = false;
-            loop {
+            while let Some(file) = &mut file {
                 match file.read(&mut buffer).await {
                     Ok(0) if ended => break,
                     Ok(0) => {
@@ -413,7 +414,25 @@ impl Terminals {
                     Err(_) => break,
                 }
             }
+            if let Some(r) = terminals.lock().get_mut(&id) {
+                r.followed = false;
+            }
         });
+    }
+
+    /// Waits until command `id` has ended and what it printed was read, `limit` at most.
+    pub(in crate::chat) async fn settled(&self, id: &str, limit: std::time::Duration) {
+        let done = || {
+            let running = self.lock();
+            let command = running.get(id);
+            command.is_none_or(|r| r.view.status != CommandStatus::Running && !r.followed)
+        };
+        let _ = tokio::time::timeout(limit, async {
+            while !done() {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
     }
 
     /// Ends every running command and what it started, synchronously: the app is quitting.
@@ -787,6 +806,7 @@ mod tests {
                 pid: None,
                 under_grant: false,
                 keeper: None,
+                followed: false,
             },
         );
         let result = terminals
@@ -984,8 +1004,38 @@ mod tests {
         let left = terminals
             .start("conv-l", folder, "sleep 5 & echo last", &[], false)
             .unwrap();
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let limit = std::time::Duration::from_secs(3);
+        terminals.settled(&left, limit).await;
         assert_eq!(terminals.get(&left).unwrap().status, CommandStatus::Exited);
+    }
+
+    /// The assistant is told of a command that ended at once without waiting for the moment a
+    /// server gets for its first lines.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_command_that_ended_is_not_waited_for() {
+        use std::time::{Duration, Instant};
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_str().unwrap();
+        let terminals = Arc::new(Terminals::default());
+        let start = |line| terminals.start("conv-m", folder, line, &[], false).unwrap();
+        let (short, long) = (start("seq 5000; echo last"), start("echo first; sleep 60"));
+        let since = Instant::now();
+        terminals.settled(&short, Duration::from_secs(60)).await;
+        assert!(since.elapsed() < Duration::from_secs(50));
+        let view = terminals.get(&short).unwrap();
+        assert_eq!(view.status, CommandStatus::Exited);
+        assert!(view.output.ends_with("5000\nlast\n"));
+        let since = Instant::now();
+        terminals.settled(&long, Duration::from_millis(300)).await;
+        assert!(since.elapsed() >= Duration::from_millis(300));
+        assert_eq!(terminals.get(&long).unwrap().status, CommandStatus::Running);
+        terminals.stop(&long).unwrap();
+        // One whose output goes through a file is done once the file was read to its end.
+        terminals.lock().get_mut(&short).unwrap().followed = true;
+        let since = Instant::now();
+        terminals.settled(&short, Duration::from_millis(300)).await;
+        assert!(since.elapsed() >= Duration::from_millis(300));
     }
 
     #[test]

@@ -40,3 +40,10 @@ export function profileReference(profile: Profile): string {
 export function choiceFor(view: ProfilesView, profile: Profile): ProfileChoice | undefined {
   return (view.settings.private ? view.local : view.cloud).find((c) => c.profile === profile);
 }
+
+/** The one choice behind all three profiles, or null when they differ: offering it three times says nothing. */
+export function oneModel(view: ProfilesView): ProfileChoice | null {
+  const choices = PROFILES.map((p) => choiceFor(view, p));
+  const first = choices[0];
+  return first?.reference && choices.every((c) => c?.reference === first.reference) ? first : null;
+}

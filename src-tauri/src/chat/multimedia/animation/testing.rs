@@ -47,12 +47,7 @@ echo script > node_modules/hyperframes/bin/hyperframes.mjs
 }
 
 fn program(path: &Path, script: &str) {
-    std::fs::write(path, format!("#!/bin/sh\n{script}")).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    cortex_machines::testing::program(path, &format!("#!/bin/sh\n{script}"));
 }
 
 fn started_log(config_dir: &Path) -> PathBuf {

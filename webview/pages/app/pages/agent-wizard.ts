@@ -8,7 +8,7 @@
  * Podman (change `agent-computer-ux`); Web and Files say where they run.
  */
 import { assign } from './assign-project';
-import { modelOptionLabel } from '../core/model-list';
+import { modelOptions } from '../core/model-list';
 import { api, newId, type Agent } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -324,7 +324,7 @@ export function agentWizard(openFullForm: (preset: WizardPreset, saved: () => vo
         'select',
         { class: 'input small', 'aria-label': 'Model' },
         h('option', { value: '' }, 'The default model'),
-        state.models.map((m) => h('option', { value: m.reference, selected: wizard.model === m.reference }, modelOptionLabel(m)))
+        modelOptions(state.models, wizard.model).map((o) => h('option', { value: o.value, selected: o.selected }, o.label))
       );
       model.addEventListener('change', () => (wizard.model = model.value || null));
       const task = h('textarea', { class: 'input textarea', rows: 2 }, wizard.taskPrompt);

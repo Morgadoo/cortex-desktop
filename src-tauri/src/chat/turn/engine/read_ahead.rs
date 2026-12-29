@@ -94,7 +94,15 @@ pub(super) fn opening(
         return Ok(None);
     }
     let programs = attached::reach_programs(&offered, request, &scope, &dir);
-    let messages = carried(&mut conversation, request, window, &dir, &gate, programs);
+    let messages = carried(
+        &mut conversation,
+        request,
+        window,
+        &dir,
+        &gate,
+        &[],
+        programs,
+    );
     let Some((prompt, history)) = messages.split_last() else {
         return Ok(None);
     };

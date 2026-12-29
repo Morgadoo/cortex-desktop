@@ -30,7 +30,7 @@ export function actOutsideRow(saved: boolean | undefined, place: keyof typeof HE
       if (!settings.always_ask_to_send) return;
       input.checked = false;
       input.disabled = true;
-      el.querySelector('small')!.textContent = 'Off, because you chose “Always ask before sending messages and paying” in Settings, under Tools and access.';
+      el.querySelector('small')!.textContent = 'Off, because you chose “Always ask before sending messages and paying” in Settings, under Privacy & permissions.';
     },
     // Already shown; the app still asks where that setting is on.
     () => undefined

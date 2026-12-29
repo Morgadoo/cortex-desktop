@@ -54,6 +54,9 @@ function renderMath(root: DocumentFragment, formulas: Formula[]) {
 
 const RUNNABLE: Record<string, string> = { python: 'python', py: 'python', python3: 'python', javascript: 'javascript', js: 'javascript', node: 'javascript', bash: 'bash', sh: 'bash', shell: 'bash' };
 
+/** What a text the reply set apart offers besides copying, connected like `codeBlocks` (canvas/document-export.ts). */
+export const writingBlocks: { exportButton?: (text: string) => HTMLElement } = {};
+
 /**
  * What a code block offers besides copying. Rendering stays free of backend calls: the shell
  * connects these at start (shell/code-blocks.ts).
@@ -151,7 +154,14 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
       void navigator.clipboard.writeText(body.trim());
       showCopied(copy, 14);
     });
-    slot.replaceWith(h('div', { class: 'writing-block' }, h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Text'), copy), h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))));
+    slot.replaceWith(
+      h(
+        'div',
+        { class: 'writing-block' },
+        h('div', { class: 'writing-head' }, icon('pencil', 13), h('span', { class: 'app-text' }, 'Text'), copy, writingBlocks.exportButton?.(body.trim())),
+        h('div', { class: 'writing-body' }, markdown(body, { breaks: true }))
+      )
+    );
   }
   for (const pre of template.content.querySelectorAll('pre')) {
     const code = pre.querySelector('code');

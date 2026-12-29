@@ -103,6 +103,19 @@ pub(super) fn result_content(
             }
         }
     }
+    if call.function.name.as_str() == builtins::CANVAS {
+        let waiting = host
+            .chat_state()
+            .part::<crate::chat::canvas::trial::Pictures>();
+        for picture in waiting.take(id, &call.id.to_string()) {
+            use base64::Engine;
+            content.push(ToolResultContent::image_base64(
+                base64::engine::general_purpose::STANDARD.encode(picture),
+                Some(rig_core::completion::message::ImageMediaType::JPEG),
+                None,
+            ));
+        }
+    }
     // Computer use: the screenshot goes with the result; older ones leave the history.
     if call.function.name.as_str() == crate::chat::computer::TOOL {
         if let Some(data) = crate::chat::computer::take_image(

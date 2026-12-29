@@ -329,6 +329,22 @@ def _():
     return "files → Back → memories → Forward → files"
 
 
+@step("a reference file's name has room beside its button")
+def _():
+    js("document.querySelector(\".project-tabs [data-tab='files']\").click()")
+    assert wait_for(lambda: js("return !!document.querySelector('.project-references .doc-list')"), 10), "no reference list"
+    # Drawn as project-files.ts draws a row: choosing a file needs the system's window.
+    width = js("""const row = document.createElement('div');
+                  row.className = 'doc-row compact';
+                  row.innerHTML = '<svg width="15" height="15"></svg><span class="doc-name">Orcamento-da-cozinha.pdf</span><button class="btn">Use with</button>';
+                  document.querySelector('.project-references .doc-list').append(row);
+                  const width = row.querySelector('.doc-name').getBoundingClientRect().width;
+                  row.remove();
+                  return width""")
+    assert width > 200, f"the name is {width}px wide"
+    return f"name {width:.0f}px"
+
+
 @step("editing the instructions saves them")
 def _():
     text = "We are planning a vegetable garden.\nKeep answers short."

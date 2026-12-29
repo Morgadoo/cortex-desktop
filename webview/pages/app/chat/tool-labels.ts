@@ -2,6 +2,21 @@
 import type { Part } from '../core/api';
 import type { PluralForms } from '../core/plural';
 
+/** How a run of the same tool reads, by count. */
+export const RUN_LABELS: Record<string, PluralForms> = {
+  browser__navigate: { one: 'Opened {0} web page', other: 'Opened {0} web pages' },
+  browser__fetch: { one: 'Read {0} web page', other: 'Read {0} web pages' },
+  web_search: { one: 'Searched the web · {0} query', other: 'Searched the web · {0} queries' },
+  filesystem__fs_read: { one: 'Read {0} file', other: 'Read {0} files' },
+  filesystem__fs_search: { one: 'Searched files · {0} search', other: 'Searched files · {0} searches' },
+  filesystem__fs_write: { one: 'Wrote {0} file', other: 'Wrote {0} files' },
+  filesystem__fs_edit: { one: 'Edited {0} file', other: 'Edited {0} files' },
+  bash__run: { one: 'Ran {0} command', other: 'Ran {0} commands' },
+  canvas_read: { one: 'Read an artifact', other: 'Read an artifact {0} times' },
+  canvas_try: { one: 'Tried the app', other: 'Tried the app {0} times' },
+  remember: { one: 'Saved {0} fact to knowledge', other: 'Saved {0} facts to knowledge' },
+};
+
 export const CONNECTOR_LABELS: Record<string, string> = {
   filesystem: 'Files',
   bash: 'Terminal',
@@ -57,6 +72,8 @@ const STEPS: Record<string, readonly [did: string, doing: string]> = {
   knowledge_search: ['Searched knowledge', 'Searching knowledge'],
   save_skill: ['Saved a skill', 'Saving a skill'],
   canvas: ['Made a document or an app', 'Making a document or an app'],
+  canvas_read: ['Read an artifact', 'Reading an artifact'],
+  canvas_try: ['Tried the app', 'Trying the app'],
   delegate: ['Ran sub-agents', 'Running sub-agents'],
   manage_agents: ['Managed your agents', 'Managing your agents'],
   schedule_task: ['Created a routine', 'Creating a routine'],
@@ -120,6 +137,8 @@ const BUILTIN_ICONS: Record<string, string> = {
   update_plan: 'check',
   show: 'chart',
   canvas: 'file',
+  canvas_read: 'file',
+  canvas_try: 'play',
   delegate: 'workflow',
   manage_agents: 'workflow',
   schedule_task: 'clock',

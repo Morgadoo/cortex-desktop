@@ -1,0 +1,188 @@
+"""An app made in a chat is tried before the turn ends: its card is there first, the chat says that it
+is being tried, the model reads what went wrong beside the person's own words and repairs it, and a
+change that breaks the app does not stay. Stop ends a trial and keeps the app.
+
+    python3 app_check.py OUT
+
+The apps and the model's replies come from the test model (`[mock:long]`, `[mock:repair]`,
+`[mock:spoil]`)."""
+import re
+import sys
+import time
+
+from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
+
+from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY
+
+CARD = ".app-card[data-canvas]"
+RUNNING = ".app-stage iframe.app-frame"
+PANEL = ".side-panel iframe.app-frame"
+TRYING = "Trying the app"
+UNDONE = "This change was undone."
+BACK = "The last change made the app fail as it opened, so the version from before it is back."
+NEWER = "There is a newer version."
+TESTING = "Cortex is testing this app. You can use it already."
+ASKED = "Make a counter for my shop door"
+
+d = connect()
+js = d.execute_script
+j = Journey("app-check", sys.argv[1], d)
+
+
+def ask(text):
+    js("document.querySelector('.sidebar [data-nav=new]').click()")
+    until(lambda: not js("return !!document.querySelector('.turn-user')"), "an empty chat", 10)
+    box = until(lambda: d.find_element(By.CSS_SELECTOR, "textarea.composer-input"), "the message box")
+    box.click()
+    box.send_keys(text)
+    box.send_keys(Keys.RETURN)
+
+
+def app():
+    """The newest chat's app, as the record has it."""
+    chat = max(invoke(d, "chat_list_conversations"), key=lambda c: c["updatedAt"])["id"]
+    mine = [c["id"] for c in invoke(d, "chat_list_canvases") if c["conversationId"] == chat]
+    assert len(mine) == 1, f"{len(mine)} apps in the chat"
+    return invoke(d, "chat_get_canvas", {"id": mine[0]})
+
+
+def shown(css):
+    """The heading of the app that the last frame matching `css` runs, or nothing when there is none."""
+    frames = d.find_elements(By.CSS_SELECTOR, css)
+    if not frames:
+        return None
+    d.switch_to.frame(frames[-1])
+    try:
+        return js("return document.getElementById('count').textContent")
+    finally:
+        d.switch_to.default_content()
+
+
+def tried():
+    return TRYING in text_of(d, ".turn-assistant.live")
+
+
+def ended():
+    return not js("return !!document.querySelector('.send-btn.stop')")
+
+
+@j.step("a long page is seen to grow while it is written")
+def _():
+    ask("[mock:long] A page with my songs")
+    seen, line = [], None
+    end = time.time() + 30
+    while LONG_REPLY not in text_of(d, ".transcript") and time.time() < end:
+        found = js("""const s = document.querySelector('.turn-assistant.live .status-line');
+            return s && s.innerText.includes('Writing…') ? [s, s.innerText] : null""")
+        if found and (count := re.search(r"([\d,]+) lines", found[1])):
+            assert line in (None, found[0]), "the line was drawn again"
+            line = found[0]
+            if not seen:
+                screenshot(d, j.out / "app-check-writing.png")
+            seen.append(int(count[1].replace(",", "")))
+        time.sleep(0.2)
+    reply(d, LONG_REPLY)
+    assert len(set(seen)) > 1 and seen == sorted(seen) and 0 < seen[-1] <= LONG_LINES, seen
+    return f"{seen[0]} to {seen[-1]} lines"
+
+
+@j.step("the card comes first, and the chat says that the app is being tried")
+def _():
+    ask(f"[mock:repair] {ASKED}")
+    until(tried, "the line about the trial", 30)
+    until(lambda: js("return !!document.querySelector(arguments[0]) && !!document.querySelector(arguments[1])", CARD, RUNNING), "its card, with the app running", 5)
+    assert tried(), "the trial was over before the card"
+    assert COUNTER_REPLY in text_of(d, ".turn-assistant.live")
+    screenshot(d, j.out / "app-check-trying.png")
+
+
+@j.step("the model reads the error beside the person's words and repairs the app")
+def _():
+    reply(d, REPAIRED_REPLY)
+    assert "begin();" not in app()["versions"][-1]["content"]
+    until(lambda: shown(RUNNING) == "0", "the repaired app running in the chat", 15)
+    notes = [r["note"] for r in model_calls() if "[mock:repair]" in r["user"] and r["note"]]
+    assert len(notes) == 1, f"{len(notes)} looks by the model"
+    assert ASKED in notes[0], notes[0]
+    assert not js("return !!document.querySelector(arguments[0])", PANEL), "the repair opened the panel"
+    assert "Tried the app" in text_of(d, "body")
+    screenshot(d, j.out / "app-check-repaired.png")
+    return "one look, one repair, and the last opening cost no reply"
+
+
+@j.step("whoever has the app open keeps it running and is offered the newer version")
+def _():
+    ask(f"[mock:repair] {ASKED} again")
+    until(tried, "the line about the trial", 30)
+    click_text(d, "Open app", ".app-card")
+    until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the app in the panel", 10)
+    until(lambda: NEWER in text_of(d, ".toast"), "the offer", 30)
+    assert shown(PANEL) == "Counter", "the panel changed under the person"
+    click_text(d, "Show", ".toast")
+    until(lambda: shown(PANEL) == "0", "the newer version in the panel", 10)
+    reply(d, REPAIRED_REPLY)
+
+
+@j.step("an app being used in the chat goes on where it is, and its heading says what Cortex does")
+def _():
+    js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
+    ask(f"[mock:repair] {ASKED} to play now")
+    until(tried, "the line about the trial", 30)
+    until(lambda: shown(RUNNING) == "Counter", "the first version running", 10)
+    d.switch_to.frame(d.find_element(By.CSS_SELECTOR, RUNNING))
+    try:
+        d.find_element(By.ID, "count").click()
+        js("window.kept = 'yes'")
+    finally:
+        d.switch_to.default_content()
+    heading = lambda: js("return document.querySelector('.canvas-card:has(.app-slot.running) .app-note')?.innerText ?? ''")
+    top = lambda: js("return document.querySelector(arguments[0]).getBoundingClientRect().top", RUNNING)
+    assert TESTING in heading(), heading()
+    js("document.querySelector('.canvas-card:has(.app-slot.running)').scrollIntoView({ block: 'start' })")
+    time.sleep(0.5)
+    before = top()
+    screenshot(d, j.out / "app-check-heading.png")
+    reply(d, REPAIRED_REPLY)
+    waiting = ".app-slot[data-version='2']:not(.running) .app-run"
+    until(lambda: js("return !!document.querySelector(arguments[0])", waiting), "the newer version offered", 10)
+    d.switch_to.frame(d.find_element(By.CSS_SELECTOR, RUNNING))
+    try:
+        assert js("return window.kept") == "yes", "the app was loaded again"
+    finally:
+        d.switch_to.default_content()
+    until(lambda: NEWER in heading(), "the heading's word about the newer version", 5)
+    screenshot(d, j.out / "app-check-playing.png")
+    assert abs(top() - before) <= 2, f"the app moved from {before} to {top()}"
+    click_text(d, "Show", ".app-note")
+    until(lambda: shown(RUNNING) == "0", "the newer version running once asked for", 15)
+
+
+@j.step("a change that breaks the app does not stay, and the chat says so")
+def _():
+    ask(f"[mock:spoil] {ASKED}")
+    reply(d, LOOKED_REPLY, 90)
+    assert BACK in text_of(d, ".transcript"), text_of(d, ".transcript")[-600:]
+    versions = [v["content"] for v in app()["versions"]]
+    assert len(versions) == 3 and versions[2] == versions[0] and "begin();" in versions[1], len(versions)
+    until(lambda: UNDONE in text_of(d, ".transcript"), "the change marked as undone", 10)
+    until(lambda: shown(RUNNING) == "0", "the version from before running", 10)
+    screenshot(d, j.out / "app-check-back.png")
+
+
+@j.step("Stop ends the trial and keeps the app")
+def _():
+    ask(f"[mock:repair] {ASKED} and stop")
+    until(tried, "the line about the trial", 30)
+    start = time.time()
+    js("document.querySelector('.send-btn.stop').click()")
+    until(ended, "the end of the turn", 5)
+    took = time.time() - start
+    assert len(app()["versions"]) == 1
+    assert len([r for r in model_calls() if "and stop" in r["user"] and r["stream"]]) == 2, "the model was asked again"
+    return f"stopped in {took:.1f} s"
+
+
+d.quit()
+sys.exit(1 if j.failed() else 0)

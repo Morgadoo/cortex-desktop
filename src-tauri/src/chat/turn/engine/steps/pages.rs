@@ -8,6 +8,8 @@
 use super::*;
 use rig_core::completion::message::{AssistantContent, ToolFunction, ToolName};
 
+mod looks;
+
 /// A shorter page is an example, which stays in the message.
 const SMALLEST_APP: usize = 3_000;
 
@@ -20,9 +22,15 @@ const KEPT: &str = "is now the app above, and the user opens it here with one cl
 
 /// What a turn knows about the pages it made.
 pub(in crate::chat::turn::engine) struct Pages {
-    began: std::time::SystemTime,
+    pub(super) began: std::time::SystemTime,
     /// The person has an app, or anything else in a canvas, from this turn.
     opened: bool,
+    looks: looks::Looks,
+    /// Work for the rest of the turn, told with the next request; not saved.
+    task: Option<String>,
+    /// The work told so far, which every later request carries where it was told: a model that no
+    /// longer reads it takes the first step that went well for the end of it.
+    tasks: Vec<context::PlacedNote>,
 }
 
 impl Default for Pages {
@@ -30,16 +38,34 @@ impl Default for Pages {
         Self {
             began: std::time::SystemTime::now(),
             opened: false,
+            looks: looks::Looks::default(),
+            task: None,
+            tasks: Vec::new(),
         }
     }
 }
 
 impl Pages {
     /// Sees a call that ran.
-    pub(super) fn observe(&mut self, call: &ToolCall, failed: bool) {
-        let canvas = call.function.name.as_str() == builtins::CANVAS;
-        let only_read = canvas::reading::asked(&call.function.arguments).is_some();
-        self.opened |= canvas && !only_read && !failed;
+    pub(super) fn observe(&mut self, call: &ToolCall, outcome: &tools::Outcome) {
+        let arguments = &call.function.arguments;
+        if call.function.name.as_str() != builtins::CANVAS
+            || outcome.is_error
+            || canvas::reading::asked(arguments).is_some()
+        {
+            return;
+        }
+        if let Some(steps) = canvas::trial::asked(arguments) {
+            self.looks.tried(steps, &outcome.text);
+            return;
+        }
+        self.opened = true;
+        // A hook may add lines after the result.
+        let first = outcome.text.lines().next().unwrap_or_default();
+        let saved: Value = serde_json::from_str(first).unwrap_or_default();
+        if saved["kind"] == "app" {
+            self.looks.saved(&saved);
+        }
     }
 }
 
@@ -113,12 +139,23 @@ fn canvas_call(arguments: Value) -> Option<ToolCall> {
 
 impl TurnSteps<'_> {
     /// The model's `calls`. Where it made none and the turn `may` go on, the call that keeps a page
-    /// it would leave.
-    pub(super) fn or_keep_page(&mut self, calls: Vec<ToolCall>, may: bool) -> Vec<ToolCall> {
-        if !calls.is_empty() || !may {
+    /// it would leave, or the one that shows it the app it made.
+    /// A reply that was `cut` goes on first.
+    pub(super) async fn or_keep_page(
+        &mut self,
+        calls: Vec<ToolCall>,
+        may: bool,
+        cut: bool,
+    ) -> Vec<ToolCall> {
+        if !calls.is_empty() {
             return calls;
         }
-        self.keep_page().into_iter().collect()
+        let kept = if may { self.keep_page() } else { None };
+        let call = match kept {
+            None if !cut => self.look_at_app(may).await,
+            kept => kept,
+        };
+        call.into_iter().collect()
     }
 
     /// The page this turn would leave in its message or in the work folder, as a call added to the

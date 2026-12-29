@@ -201,6 +201,8 @@ dbus = "0.9"
 libloading = "0.7"
 dbus-secret-service = { version = "4.1", features = ["crypto-rust"] }
 webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# Already in the build through webkit2gtk; writes the headers of the pages an app trial opens.
+soup3 = "0.5"
 # Opens a file from the folder it was checked in (`support::folder`); already in the build
 # through cortex-machines. Ends a program with those it started (`toolkit::code::task_status`).
 rustix = { version = "1", features = ["fs", "process"] }
@@ -211,6 +213,7 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_
 
 [dev-dependencies]
 cortex-machines = { workspace = true, features = ["test-utils"] }
+cortex-sandbox = { workspace = true, features = ["test-utils"] }
 cortex-tools = { workspace = true, features = ["test-utils"] }
 rig-core = { workspace = true, features = ["test-utils"] }
 tokio = { workspace = true, features = ["test-util"] }
@@ -260,6 +263,23 @@ opt-level = 3
 [profile.dev.package.rand_distr]
 opt-level = 3
 [profile.dev.package.safetensors]
+opt-level = 3
+# The compiler of the script engine, for the same reason: unoptimized, it takes over a minute of
+# processor time to prepare the engine, the first time a debug app or a test runs a tool.
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+[profile.dev.package.regalloc2]
+opt-level = 3
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+# Pictures: a screenshot made smaller for a model takes seconds unoptimized.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
 opt-level = 3
 [profile.release.package.candle-core]
 opt-level = 3

@@ -78,7 +78,7 @@ export function limitCard(conversation: Pick<Conversation, 'id' | 'agentId' | 's
   const agent = conversation.agentId;
   if (limit === 'monthly') return h('div', { class: 'error-card' }, h('button', { class: 'btn btn-link', on: { click: () => navigate(agent ? { kind: 'agent', id: agent } : { kind: 'page', page: 'agents' }) } }, 'Open agent budget'));
   const change = async () => {
-    await openSettings('tools', 'task-turn-limits');
+    await openSettings('code', 'task-turn-limits');
     const current = await api.conversation(conversation.id).catch(shown);
     const hint = card.querySelector('.hint');
     if (hint && current?.resumeLimits && current.stopKey === conversation.stopKey) hint.textContent = current.resumeLimits;

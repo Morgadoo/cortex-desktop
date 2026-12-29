@@ -1370,13 +1370,10 @@ mod act_tests {
     async fn a_browser_that_exits_is_explained() {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("fake-browser");
-        std::fs::write(
+        cortex_machines::testing::program(
             &fake,
             "#!/bin/sh\necho 'Missing X server or $DISPLAY' >&2\nexit 1\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
+        );
         let err = launch(&fake, dir.path(), false).await.unwrap_err();
         assert!(
             err.to_string().contains("before it exited")

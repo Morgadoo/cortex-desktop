@@ -365,10 +365,8 @@ fn pushes_a_new_branch_for_a_pull_request() {
     // is the page to finish the pull request on.
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
         let hook = remote.join("hooks/post-receive");
-        crate::chat::at_rest::write(&hook, "#!/bin/sh\necho\necho \"Create a new pull request for 'ai/use-three':\"\necho \"  https://git.example.org/me/app/compare/main...ai/use-three\"\n").unwrap();
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        cortex_machines::testing::program(&hook, "#!/bin/sh\necho\necho \"Create a new pull request for 'ai/use-three':\"\necho \"  https://git.example.org/me/app/compare/main...ai/use-three\"\n");
         sh(&work, &["switch", "-q", "main"]);
         crate::chat::at_rest::write(work.join("a.txt"), "three\n").unwrap();
         commit(work.to_str().unwrap(), "Third").unwrap();
@@ -701,14 +699,27 @@ fn nested_repository_cannot_be_committed_as_a_link() {
     sh(&tree, &["config", "user.email", "fixture"]);
     assert!(commit(tree.to_str().unwrap(), "nested").is_err());
     assert!(out(&tree, &["ls-files", "--stage", "child"]).is_empty());
+    // The snapshot leaves it out, so the question says that no copy of it is kept.
+    std::fs::write(tree.join("draft"), "mine").unwrap();
+    let Removal::AtRisk {
+        uncommitted: 1,
+        lost,
+        ..
+    } = remove_worktree(tree.to_str().unwrap(), &record, false).unwrap()
+    else {
+        panic!("expected a question")
+    };
+    assert_eq!(lost.names, ["child/"]);
     let Removal::Removed {
         snapshot: Some(snapshot),
+        ..
     } = remove_worktree(tree.to_str().unwrap(), &record, true).unwrap()
     else {
         panic!("expected a snapshot")
     };
     assert!(!tree.exists());
     assert!(out(&repo, &["ls-tree", &snapshot, "child"]).is_empty());
+    assert!(!out(&repo, &["ls-tree", &snapshot, "draft"]).is_empty());
 }
 
 #[test]
@@ -751,7 +762,10 @@ fn removal_is_refused_with_work_that_exists_nowhere_else() {
         remove_worktree(dir, &record, false).unwrap(),
         Removal::AtRisk {
             uncommitted: 2,
-            unpushed: 0
+            unpushed: 0,
+            branch: "cortex/a-task".into(),
+            loose: 0,
+            lost: Lost::default(),
         }
     );
     assert!(tree.join("new.txt").exists());
@@ -762,7 +776,10 @@ fn removal_is_refused_with_work_that_exists_nowhere_else() {
         remove_worktree(dir, &record, false).unwrap(),
         Removal::AtRisk {
             uncommitted: 0,
-            unpushed: 1
+            unpushed: 1,
+            branch: "cortex/a-task".into(),
+            loose: 0,
+            lost: Lost::default(),
         }
     );
     assert!(tree.join("new.txt").exists());
@@ -779,7 +796,10 @@ fn removal_is_refused_with_work_that_exists_nowhere_else() {
     sh(&tree, &["push", "-q", "origin", "cortex/a-task"]);
     assert_eq!(
         remove_worktree(dir, &record, false).unwrap(),
-        Removal::Removed { snapshot: None }
+        Removal::Removed {
+            snapshot: None,
+            kept: None
+        }
     );
     assert!(!tree.exists());
 }
@@ -795,6 +815,7 @@ fn removal_after_confirmation_keeps_the_branch_and_a_snapshot() {
     crate::chat::at_rest::write(tree.join("draft.txt"), "half done").unwrap();
     let Removal::Removed {
         snapshot: Some(snapshot),
+        ..
     } = remove_worktree(dir, &record, true).unwrap()
     else {
         panic!("removed with a snapshot");
@@ -827,7 +848,8 @@ fn removal_after_confirmation_keeps_the_branch_and_a_snapshot() {
     assert_eq!(
         removal,
         Removal::Removed {
-            snapshot: Some("refs/cortex/archive/cortex/a-task-2".into())
+            snapshot: Some("refs/cortex/archive/cortex/a-task-2".into()),
+            kept: None
         }
     );
 }

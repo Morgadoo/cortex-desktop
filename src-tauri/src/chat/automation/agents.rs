@@ -250,7 +250,6 @@ mod templates;
 pub use budget::*;
 pub use bundles::*;
 pub(in crate::chat) use drafting::*;
-pub(in crate::chat) use needs::detect;
 pub(in crate::chat) use needs::{local_decisor, needs};
 pub use needs::{AgentNeeds, Connection};
 pub use notebook::*;
@@ -445,6 +444,7 @@ mod tests {
             allow_changes: false,
             act_outside: None,
             act_outside_asked: None,
+            connections: Vec::new(),
             created_at: chrono::Utc::now(),
             last_run: None,
             last_conversation: None,

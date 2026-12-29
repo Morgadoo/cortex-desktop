@@ -1,13 +1,18 @@
 /** Reduce saved service metadata to display names and payloads, never full addresses. */
 import type { ProviderView } from './generated/ipc';
 
+/** Whether a host is this computer itself. The whole name is compared: `127.0.0.1.example.org` is elsewhere. */
+export function isThisComputer(host?: string | null): boolean {
+  return /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test((host ?? '').replace(/\.$/, ''));
+}
+
 export function remoteHost(value?: string | null): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return null;
     const host = url.hostname.replace(/\.$/, '');
-    return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(host) ? null : host || null;
+    return isThisComputer(host) ? null : host || null;
   } catch {
     return null;
   }

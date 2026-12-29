@@ -1,0 +1,270 @@
+//! Turns that make an app (change `one-prompt-loop`): before the turn ends the app is opened out
+//! of sight, and what it showed goes back to the model with a question about what is missing.
+
+use std::sync::Arc;
+
+use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
+use serde_json::json;
+
+use super::turn_tests::{calls, request, run, says};
+use super::*;
+use crate::chat::canvas::trial::Look;
+use crate::chat::host::testing::TestHost;
+
+const COMPARE: &str = "what would the person who wrote them miss first?";
+const AGAIN: &str = "how the app opens now, after your changes";
+
+/// What an app that throws as it opens gives.
+fn broken(error: &str) -> Look {
+    Look {
+        reports: vec![json!({ "error": error, "line": 3 })],
+        ..Look::default()
+    }
+}
+
+fn edit(id: &str, find: &str, with: &str) -> Vec<MockStreamEvent> {
+    let edit = json!({ "op": "replace", "find": find, "with": with });
+    calls(builtins::CANVAS, json!({ "id": id, "edits": [edit] }))
+}
+
+/// A chat that already has an app, with a number to change.
+fn with_app(host: &TestHost) -> String {
+    let dir = host.config_dir().unwrap();
+    let (chat, title) = ("chat-1", Some("Clock"));
+    let app = canvas::write_kind(
+        &dir,
+        chat,
+        None,
+        title,
+        "<b>0</b>",
+        "assistant",
+        Some("app"),
+    );
+    app.unwrap().id
+}
+
+/// A host where `looks` trials work, and whose model makes `turns`.
+fn host(
+    looks: Vec<Look>,
+    turns: Vec<Vec<MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel) {
+    let host = Arc::new(TestHost::new());
+    *host.looks.lock().unwrap() = looks;
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    (host, model)
+}
+
+fn seen(model: &MockCompletionModel, request: usize) -> String {
+    serde_json::to_string(&model.requests()[request].chat_history).unwrap()
+}
+
+fn clock() -> Vec<MockStreamEvent> {
+    let page = json!({ "kind": "app", "title": "Clock", "content": "<html><b id=t>12</b></html>" });
+    calls(builtins::CANVAS, page)
+}
+
+/// The id the engine gave the one app of the chat.
+fn made(host: &TestHost) -> String {
+    crate::chat::outputs::all(host.dir.path())[0].id.clone()
+}
+
+#[tokio::test]
+async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends() {
+    let look = Look {
+        pictures: vec![vec![1, 2, 3]],
+        ..broken("tick is not defined")
+    };
+    let turns = vec![clock(), says("Here is it."), says("The clock is ready.")];
+    let (host, model) = host(vec![look], turns);
+    let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(*host.tried.lock().unwrap(), vec![Vec::<Value>::new()]);
+    assert_eq!(model.requests().len(), 3, "one more reply, once");
+    let last = seen(&model, 2);
+    assert!(last.contains("tick is not defined (line 3)"), "{last}");
+    assert!(last.contains(COMPARE), "{last}");
+    assert_eq!(
+        last.matches("Make me a clock for the kitchen.").count(),
+        2,
+        "the request is quoted beside what the app shows"
+    );
+    assert!(last.contains("AQID"), "the picture goes with the result");
+    assert!(host.approvals.lock().unwrap().is_empty(), "nobody is asked");
+}
+
+/// A turn that changes the chat's app once for every one of `looks`, which say how it opens after
+/// each change. The app's content at the end, with the model and the host.
+async fn changed(looks: Vec<Look>) -> (Arc<TestHost>, MockCompletionModel, canvas::Canvas) {
+    let times = looks.len();
+    let (host, _) = host(looks, Vec::new());
+    let id = with_app(&host);
+    let mut turns = Vec::new();
+    for n in 0..times {
+        let (from, to) = (format!("<b>{n}</b>"), format!("<b>{}</b>", n + 1));
+        turns.push(edit(&id, &from, &to));
+        turns.push(says("Changed."));
+    }
+    let model = MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make the number bigger.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let app = canvas::load(&host.config_dir().unwrap(), &id).unwrap();
+    (host, model, app)
+}
+
+#[tokio::test]
+async fn a_small_change_that_opens_well_costs_no_reply() {
+    let (host, model, app) = changed(vec![Look::default()]).await;
+    assert_eq!(host.tried.lock().unwrap().len(), 1);
+    assert_eq!(model.requests().len(), 2);
+    assert_eq!(app.versions.len(), 2);
+}
+
+#[tokio::test]
+async fn a_change_that_opens_worse_does_not_stay() {
+    // How it opens after each change, and once more each time the model is shown it.
+    let two = || Look {
+        reports: vec![json!({ "error": "a" }), json!({ "error": "b" })],
+        ..Look::default()
+    };
+    let looks = vec![broken("a"), broken("a"), two(), two(), two()];
+    let (host, _) = host(looks, Vec::new());
+    let id = with_app(&host);
+    let model = MockCompletionModel::from_stream_turns(vec![
+        edit(&id, "<b>0</b>", "<b>1</b>"),
+        says("Changed."),
+        edit(&id, "<b>1</b>", "<b>2</b>"),
+        says("Changed again."),
+        edit(&id, "<b>2</b>", "<b>3</b>"),
+        says("And again."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make the number bigger.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let shown = seen(&model, 2);
+    assert!(shown.contains(AGAIN) && !shown.contains(COMPARE), "{shown}");
+    assert_eq!(model.requests().len(), 6, "two rounds and no more");
+    let app = canvas::load(&host.config_dir().unwrap(), &id).unwrap();
+    assert_eq!(app.content(), "<b>1</b>", "the version that opened best");
+    assert_eq!(app.versions.len(), 5, "and every other one is kept");
+    let events = host.events.lock().unwrap();
+    let said = |event: &ChatEvent| matches!(event, ChatEvent::Notice { text, .. } if text.contains("the version from before it is back"));
+    assert!(events.iter().any(said), "the chat says so");
+}
+
+/// The question outlives the steps the model makes to answer it: without it, a try that went well
+/// read as the end of the task, and what was missing stayed missing.
+#[tokio::test]
+async fn the_question_is_still_there_after_the_model_used_the_app() {
+    let turns = vec![
+        clock(),
+        says("Here is it."),
+        calls("get_datetime", json!({})),
+        calls("get_datetime", json!({})),
+        says("Ready."),
+    ];
+    let (host, model) = host(vec![Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 5);
+    for request in 2..5 {
+        let sent = seen(&model, request);
+        assert_eq!(
+            sent.matches(COMPARE).count(),
+            1,
+            "request {request}: {sent}"
+        );
+    }
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let saved = serde_json::to_string(&saved.messages).unwrap();
+    assert!(!saved.contains(COMPARE), "it is not part of the chat");
+}
+
+#[tokio::test]
+async fn the_model_uses_the_app_with_its_own_steps() {
+    let (host, model) = host(
+        (0..2).map(|_| Look::default()).collect(),
+        vec![clock(), says("Here is it."), says("Ready.")],
+    );
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    let id = made(&host);
+    drop(model);
+    // A later turn did not make this app: it cannot be tried there.
+    let steps = json!({ "id": id, "try": [{ "click": "Start" }] });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        calls(builtins::CANVAS, steps),
+        says("It cannot be tried."),
+    ]);
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Try it.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert!(seen(&model, 1).contains("Only an app made or changed in this turn"));
+    assert_eq!(host.tried.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn nothing_is_looked_at_where_no_app_was_made_or_none_can_be_opened() {
+    let note = json!({ "kind": "document", "title": "Notes", "content": "# Notes" });
+    let turns = vec![calls(builtins::CANVAS, note), says("Written.")];
+    let (written, model) = host(vec![Look::default()], turns);
+    let ask = request("Write my notes.", ApprovalMode::Auto);
+    run(&written, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 2);
+    assert!(written.tried.lock().unwrap().is_empty());
+
+    let (elsewhere, model) = host(Vec::new(), vec![clock(), says("Here is it.")]);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&elsewhere, &ask).await.unwrap();
+    assert_eq!(
+        model.requests().len(),
+        2,
+        "the turn ends as before where apps cannot be tried"
+    );
+}
+
+/// A turn whose model goes on using tools after it was shown its app, and the first look at the
+/// app takes `minutes`.
+async fn a_long_check(minutes: u64) -> (Arc<TestHost>, MockCompletionModel) {
+    let mut turns = vec![clock(), says("Here is it.")];
+    turns.extend((0..3).map(|_| calls("get_datetime", json!({}))));
+    turns.push(says("Ready."));
+    let (host, model) = host(vec![Look::default()], turns);
+    *host.look_takes.lock().unwrap() = std::time::Duration::from_secs(minutes * 60);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    (host, model)
+}
+
+const FINISH: &str = "This check has had its time";
+
+#[tokio::test(start_paused = true)]
+async fn a_check_that_had_its_share_is_told_to_finish_and_then_gets_no_tools() {
+    let (host, model) = a_long_check(6).await;
+    let requests = model.requests();
+    assert_eq!(requests.len(), 6);
+    assert!(!seen(&model, 1).contains(FINISH));
+    for request in 2..6 {
+        assert_eq!(seen(&model, request).matches(FINISH).count(), 1);
+    }
+    assert!(!requests[4].tools.is_empty(), "three replies to finish in");
+    assert!(requests[5].tools.is_empty(), "and then the answer");
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(
+        saved.limit_stop.is_none(),
+        "the turn stopped at no limit of the person's"
+    );
+    assert!(serde_json::to_string(&saved.messages)
+        .unwrap()
+        .contains("Ready."));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_has_five_minutes_before_it_is_told_anything() {
+    let (_, model) = a_long_check(4).await;
+    assert_eq!(model.requests().len(), 6);
+    assert!(!seen(&model, 5).contains(FINISH));
+    assert!(!model.requests()[5].tools.is_empty());
+}

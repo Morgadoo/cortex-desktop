@@ -60,6 +60,7 @@ test('a call waiting for approval says what it wants to do, not that it did it (
   assert.equal(wantsLabel('bash__run'), 'Wants to run a command');
   assert.equal(wantsLabel('filesystem__fs_edit'), 'Wants to edit a file');
   assert.equal(wantsLabel('some_mcp__tool'), 'Waiting for your approval');
+  assert.deepEqual(pendingLabel('canvas_try', 1), { connector: '', action: 'Trying the app', counted: false });
 });
 
 test('a long call says what is being written, and counts from five lines on', () => {

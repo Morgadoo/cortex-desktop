@@ -217,7 +217,7 @@ function refreshGlassNow() {
   refreshGlass({ material: storedMaterial(), backdrop, backdropCss: BACKDROPS.find((b) => b.id === backdrop)?.css ?? '', veil: backdrop === 'custom' ? backdropVeil() : 0 });
 }
 
-/** Transparente, Normal or Fosco (Settings → Appearance → Material, with Liquid Glass). */
+/** Transparente, Normal or Fosco (Settings → Appearance → Glass effect, with Liquid Glass). */
 export function setGlassMaterial(m: GlassMaterial) {
   glassMaterialPref.set(m);
   refreshGlassNow();

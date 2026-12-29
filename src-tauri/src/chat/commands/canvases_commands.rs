@@ -123,7 +123,7 @@ pub fn chat_restore_canvas(
     id: String,
     version: usize,
 ) -> Result<crate::chat::canvas::Canvas, String> {
-    crate::chat::canvas::restore(&config_dir(&app)?, &id, version).map_err(String::from)
+    crate::chat::canvas::restore(&config_dir(&app)?, &id, version, "user").map_err(String::from)
 }
 
 /// Opens an app canvas in a window of its own (LibreChat's artifact in a new window), or brings
@@ -324,7 +324,7 @@ pub async fn chat_save_output(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let Some(target) =
-        crate::support::dialogs::save_file(app.dialog().file().set_file_name(&name)).await?
+        crate::support::dialogs::save_file(&app, app.dialog().file().set_file_name(&name)).await?
     else {
         return Ok(false);
     };

@@ -1,4 +1,4 @@
-/** The words of a model's price in Settings → Models → Model prices, without the page. */
+/** The words of a model's price in Settings → Model → Model prices, without the page. */
 import type { ModelPriceView } from '../core/generated/ipc';
 import { money as amount } from '../core/locale';
 

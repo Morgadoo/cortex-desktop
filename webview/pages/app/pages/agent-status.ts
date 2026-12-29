@@ -55,7 +55,7 @@ export function spentValue(spend: AgentSpend | undefined): string {
 
 /** The line under the spend when part of it is an estimate; empty otherwise. */
 export function spendNote(spend: AgentSpend | undefined): string {
-  return (spend?.estimatedCost ?? 0) > 0 ? 'Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Models → Model prices.' : '';
+  return (spend?.estimatedCost ?? 0) > 0 ? 'Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.' : '';
 }
 
 /** The card's short spend line; empty when there is nothing to say. */

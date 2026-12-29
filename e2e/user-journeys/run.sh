@@ -24,8 +24,11 @@
 #               was written during a reply survives its failure, Stop and a restart, unsent
 #               and work done outlives a service that goes away and Cortex closing meanwhile
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
+#   activity-gaps    with no keychain the activity log says it records nothing; with one, one entry
+#               says between which times activity is missing
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
+#   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
 #             drawn, an old data folder kept, a newer one refused; only by name
@@ -113,8 +116,8 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
-    "draft-recovery canvas-recovery parallel attempt-check automatic automatic-routines allowed-folders first-use"
-    "first-run compatible image-endpoint one-app live-runs code-offline turn-limit projects startup"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines allowed-folders first-use"
+    "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -144,7 +147,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|animation-card|app-mouse|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -423,12 +426,52 @@ EOF
     bus=""
     DBUS_SESSION_BUS_ADDRESS="$run_bus"
 fi
+if wants activity-gaps; then
+    start_mock
+    profile mock-local
+    # A bus of its own with nothing to activate: the journey stops and starts the keyring itself,
+    # and an activated one would open the keyrings of the person running this.
+    CORTEX_E2E_KEYRING=$(mktemp -d)
+    homes+=("$CORTEX_E2E_KEYRING")
+    export CORTEX_E2E_KEYRING
+    cat > "$CORTEX_E2E_KEYRING/bus.conf" <<EOF
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:dir=$CORTEX_E2E_KEYRING</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+EOF
+    run_bus="$DBUS_SESSION_BUS_ADDRESS"
+    dbus-daemon --config-file="$CORTEX_E2E_KEYRING/bus.conf" --nofork --print-address=3 \
+        3> "$CORTEX_E2E_KEYRING/address" > "$OUT/gaps-bus.log" 2>&1 &
+    bus=$!
+    for _ in $(seq 1 50); do
+        [ -s "$CORTEX_E2E_KEYRING/address" ] && break
+        sleep 0.1
+    done
+    DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
+    if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+        echo "FAIL  activity-gaps: no private bus; see $OUT/gaps-bus.log" | tee -a "$OUT/summary.txt"
+        status=1
+    else
+        start_driver
+        python3 "$here/activity_gaps.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    fi
+    stop_driver activity-gaps
+    kill "$bus" 2>/dev/null || true
+    bus=""
+    DBUS_SESSION_BUS_ADDRESS="$run_bus"
+fi
 if wants app-mouse; then
     start_mock
     profile mock-local
     start_driver
     python3 "$here/app_mouse.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-mouse
+fi
+if wants app-check; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/app_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver app-check
 fi
 if wants one-app; then
     start_mock
@@ -483,7 +526,9 @@ if [ "$which" = package ]; then
     start_mock
     profile mock
     export OPENAI_API_KEY=sk-test-model
-    for visit in draw older newer back; do
+    for visit in draw older newer back reset kept-1 kept-2; do
+        # The reset starts from a profile with a service set up: the one before was left clean.
+        [ "$visit" = reset ] && profile mock
         [ "$visit" = older ] && { export CORTEX_PRE_V1=move; python3 "$here/../package-smoke/checks.py" "$OUT" older-setup || status=1; }
         [ "$visit" = newer ] || start_driver
         python3 "$here/../package-smoke/checks.py" "$OUT" "$visit" | tee -a "$OUT/summary.txt" || status=1

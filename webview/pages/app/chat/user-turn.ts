@@ -3,7 +3,7 @@ import type { Part, Turn } from '../core/api';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { showCopied } from '../ui/motion';
-import { timeLabel } from '../core/clock';
+import { sentLabel } from '../core/clock';
 import { attachedFiles } from './attached-files';
 import { STEERED } from './queue';
 import { IMAGE_TEMPLATES } from './send';
@@ -106,7 +106,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
       copy,
       turn.index >= 0 ? bookmarkButton(turn, conversationId, 15) : null,
       turn.index >= 0 ? deleteExchangeButton(turn, conversationId) : null,
-      h('span', { class: 'turn-time' }, timeLabel(turn.time))
+      h('span', { class: 'turn-time' }, sentLabel(turn.time))
     )
   );
 }

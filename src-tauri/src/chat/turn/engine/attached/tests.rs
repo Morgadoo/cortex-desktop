@@ -110,6 +110,28 @@ fn the_note_says_where_a_program_finds_the_file() {
     assert_eq!(fill_note(&plain, Some(&files)), plain);
 }
 
+/// The app's own words quote the request. The path is said once, where the person attached the
+/// file, and no words of the app give the model an id.
+#[test]
+fn the_apps_own_words_quote_an_attachment_without_its_id_or_its_path() {
+    let written = format!("How many?\n\n{}", note(&format!("\"readings.csv\" [{ID}]")));
+    let quoted = format!("{} It asked: {written}", cortex_kernel::finish::NOTE);
+    let files = listed(&[Message::user(written.clone())]);
+    let dir = tempfile::tempdir().unwrap();
+    let gate = Gate::new(crate::chat::artifact_gate::Reader::Cloud);
+    let sent = mentions::expand(
+        vec![Message::user(written), Message::user(quoted)],
+        dir.path(),
+        &gate,
+        Some(&files),
+    );
+    let sent: Vec<&str> = sent.iter().flat_map(texts).collect();
+    assert_eq!(sent.len(), 2);
+    assert!(sent[0].contains("attachments/readings.csv"));
+    assert!(sent[1].contains("readings.csv") && !sent[1].contains("attachments/"));
+    assert!(sent.iter().all(|text| !text.contains(ID)));
+}
+
 #[test]
 fn what_the_model_may_not_read_and_what_is_too_large_stay_out() {
     let dir = tempfile::tempdir().unwrap();

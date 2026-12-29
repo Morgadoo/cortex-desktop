@@ -21,6 +21,8 @@ pub mod rfb;
 pub mod snapshots;
 pub mod status;
 pub mod task_shell;
+#[cfg(any(test, feature = "test-utils"))]
+pub mod testing;
 
 use serde::{Deserialize, Serialize};
 

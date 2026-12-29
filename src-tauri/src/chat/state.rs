@@ -147,6 +147,10 @@ impl ChatState {
             "title" | "usage" | "notebook" => {}
             _ => {
                 let events = replay.entry(id.to_string()).or_default();
+                // Only how much of the call there is now, not each step on the way.
+                if kind == "toolPending" && events.last().is_some_and(|last| last["type"] == kind) {
+                    events.pop();
+                }
                 if let (Some(last), Some(text)) = (
                     events.last_mut(),
                     event.get("text").and_then(serde_json::Value::as_str),
@@ -253,6 +257,20 @@ mod tests {
         state.record(&json!({"type": "done", "conversationId": "c"}));
         assert!(state.replay("c").is_empty());
         assert!(state.replay("other").is_empty());
+    }
+
+    #[test]
+    fn a_growing_call_is_replayed_once() {
+        use serde_json::json;
+        let state = ChatState::default();
+        let _rx = state.begin("c").unwrap();
+        state.record(&json!({"type": "started", "conversationId": "c"}));
+        for lines in 0..3 {
+            state.record(&json!({"type": "toolPending", "conversationId": "c", "name": "canvas", "lines": lines}));
+        }
+        let r = state.replay("c");
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[1]["lines"], 2, "how much there is now");
     }
 
     #[test]

@@ -90,6 +90,7 @@ Also in the data folder, and not formats of their own:
 |---|---|---|
 | `data-format.json` | the manifest | it is the versions |
 | `data-notice.json` | the notice the window shows once | read once and deleted |
+| `.activity-gap.json` | two times, a number and a reason: what the activity log could not record and has not yet said, never what was done; plain, as the reason may be that there is no key | read, or counted as unknown when it cannot be; deleted once the log says it (a `gap` entry, which versions before it report as damaged) |
 | `no-tray-notice-seen` | an empty mark: on a computer with no tray icon, closing the window was explained | its presence is all it says |
 | `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
 | `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |

@@ -137,10 +137,8 @@ impl World {
     /// An executable script `name` with `body` (after `#!/bin/sh`).
     #[cfg(unix)]
     pub(super) fn script(&self, name: &str, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt as _;
         let path = self.base.path().join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        cortex_machines::testing::program(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 

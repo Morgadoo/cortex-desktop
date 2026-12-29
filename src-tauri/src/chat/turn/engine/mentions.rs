@@ -102,7 +102,12 @@ pub(super) fn expand(
         };
         for part in content.iter_mut() {
             if let UserContent::Text(t) = part {
-                t.text = attached::fill_note(&t.text, files);
+                // The app's own words quote the person's, which are filled in where they stand.
+                let own = t.text.starts_with(cortex_kernel::finish::NOTE);
+                t.text = attached::fill_note(&t.text, files.filter(|_| !own));
+                if own {
+                    continue;
+                }
                 // Only expand references from the original message, never tags in a file.
                 if DOCUMENT.is_match(&t.text) {
                     let mut out = String::new();

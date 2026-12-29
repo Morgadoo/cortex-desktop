@@ -8,7 +8,14 @@
 //! retention removes whole segments and moves the head's anchor past them, so what is left still
 //! verifies. Every file here is sealed (`at_rest::ALWAYS_SEALED`).
 
+mod gaps;
 mod publication;
+
+#[cfg(test)]
+pub(crate) use gaps::clear;
+#[cfg(test)]
+pub(crate) use gaps::Hole;
+pub(crate) use gaps::{holes_of, mend, missed, start_over, writable};
 
 use std::path::{Path, PathBuf};
 
@@ -385,7 +392,14 @@ fn cleanup(config_dir: &Path, head: &Head, files: &LogFiles) -> Result<(), Store
         return Err(needs_recovery());
     }
     for &n in &files.segments[..obsolete] {
-        remove(&segment_path(config_dir, n))?;
+        if let Err(e) = remove(&segment_path(config_dir, n)) {
+            // What the person cleared must be gone before anything else is written; what has
+            // only passed its time is tried again, and must not cost a new entry.
+            if first.kind == Kind::Cleared {
+                return Err(e);
+            }
+            log::warn!("could not remove an old part of the activity log: {e}");
+        }
     }
     // Retention leaves legacy monthly logs alone. Clear always starts a new
     // segment at the anchor, so its intent survives even the last segment unlink.
@@ -504,7 +518,9 @@ fn prune(config_dir: &Path, head: &mut Head, now: DateTime<Utc>) -> Result<(), S
     let cutoff = now - chrono::Duration::days(days);
     let mut removed = 0u64;
     let files = files(config_dir)?;
-    for &n in &files.segments {
+    // A file that would not go last time is below the anchor and no longer part of the log.
+    let first = head.anchor.segment;
+    for &n in files.segments.iter().filter(|&&n| n >= first) {
         if n >= head.segment {
             break;
         }
@@ -554,12 +570,23 @@ pub(super) fn prune_for_test(config_dir: &Path) -> Result<(), StoreError> {
     prune(config_dir, &mut head, Utc::now())
 }
 
-/// Appends `entry` (already masked) to the chain.
+/// Appends `entry` (already masked) to the chain, after saying any gap before it.
 pub(super) fn append(config_dir: &Path, entry: Entry) -> Result<(), StoreError> {
-    let (_writer, head) = writer(config_dir)?;
+    let (mut lock, head) = writer(config_dir)?;
     let mut head = head_for_writing(config_dir, head)?;
-    prune(config_dir, &mut head, entry.at)?;
-    write_one(config_dir, &mut head, entry)
+    if let Err(e) = prune(config_dir, &mut head, entry.at) {
+        // Old entries that will not go must not cost the new one. The failure may have left a
+        // staged write, so start again from what is on disk.
+        log::warn!("could not remove old entries of the activity log: {e}");
+        drop(lock);
+        let (again, committed) = writer(config_dir)?;
+        lock = again;
+        head = head_for_writing(config_dir, committed)?;
+    }
+    gaps::say(config_dir, &mut head)?;
+    let written = write_one(config_dir, &mut head, entry);
+    drop(lock);
+    written
 }
 
 /// Readers wait out a writer's segment/head replacement. Only writers recover
@@ -729,35 +756,6 @@ fn verify_segments<T: AsRef<str>>(
         at: None,
         head: Some(head.hash.clone()),
     }
-}
-
-/// Removes every entry and leaves one `cleared` entry that continues the chain and says how many
-/// went. Files of the old monthly format go too.
-pub(crate) fn clear(config_dir: &Path) -> Result<(), StoreError> {
-    let (_writer, head) = writer(config_dir)?;
-    let mut head = head_for_writing(config_dir, head)?;
-    // Clear starts in a new segment, so write_one cannot check the old tail for us.
-    if head.next != 0 {
-        check_tail(&head, &read_text(&segment_path(config_dir, head.segment))?)?;
-    }
-    let removed = head
-        .next
-        .checked_sub(head.anchor.seq)
-        .ok_or_else(needs_recovery)?;
-    let old = files(config_dir)?;
-    head.segment = head.segment.checked_add(1).ok_or_else(needs_recovery)?;
-    head.segment_day = None;
-    head.anchor = Anchor {
-        seq: head.next,
-        prev: head.hash.clone(),
-        segment: head.segment,
-    };
-    let entry = Entry {
-        detail: format!("{removed} entries removed"),
-        ..Entry::new(Kind::Cleared, Outcome::Cleared, "", "")
-    };
-    write_one(config_dir, &mut head, entry)?;
-    cleanup(config_dir, &head, &old)
 }
 
 /// How long entries are kept.

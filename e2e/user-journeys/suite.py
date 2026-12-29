@@ -36,7 +36,7 @@ REAL = {
 FIELDS = ("prompt", "model", "folder", "place", "ending", "exit_code", "message", "answer",
           "model_calls", "tool_calls", "failed_tool_calls", "stuck_nudges", "stuck_stopped",
           "input_tokens", "output_tokens", "cached_tokens", "cost", "priced_cost", "seconds",
-          "diff", "steps")
+          "diff", "kept", "steps")
 MODEL = f"local/{os.environ['CORTEX_REAL_MODEL']}" if os.environ.get("CORTEX_REAL_MODEL") else "openai/test-model"
 
 
@@ -177,7 +177,7 @@ def write_report(out, name, seconds, failure="", prompt="", model_calls=0):
               "message": failure, "answer": "", "model_calls": model_calls, "tool_calls": 0,
               "failed_tool_calls": 0, "stuck_nudges": 0, "stuck_stopped": False, "input_tokens": 0,
               "output_tokens": 0, "cached_tokens": 0, "cost": 0.0, "priced_cost": None,
-              "seconds": round(seconds, 1), "diff": "", "steps": []}
+              "seconds": round(seconds, 1), "diff": "", "kept": None, "steps": []}
     (folder / "report.json").write_text(json.dumps({k: values[k] for k in FIELDS}, indent=2), encoding="utf-8")
     return folder
 

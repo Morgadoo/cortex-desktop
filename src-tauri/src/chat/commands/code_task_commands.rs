@@ -206,17 +206,19 @@ pub(crate) async fn chat_task_merge(
     Ok(task)
 }
 
-/// Cleans up a merged task without deleting work that exists nowhere else.
+/// Cleans up a merged task. With files of which no copy is kept it changes nothing and names them,
+/// until called with `confirmed`.
 #[tauri::command]
 pub(crate) async fn chat_task_cleanup(
     app: AppHandle,
     state: State<'_, ChatState>,
     task_id: String,
+    confirmed: bool,
 ) -> Result<code::Cleanup, String> {
     let config = config_dir(&app)?;
     stop_task_work(&state, &code::load_task(&config, &task_id)?)?;
     let id = task_id.clone();
-    let done = blocking(move || code::cleanup_task(&config, &id)).await?;
+    let done = blocking(move || code::cleanup_task(&config, &id, confirmed)).await?;
     if let Ok(task) = code::load_task(&config_dir(&app)?, &task_id) {
         changed(&app, &task);
     }

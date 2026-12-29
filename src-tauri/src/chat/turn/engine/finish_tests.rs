@@ -578,6 +578,20 @@ async fn a_note_after_a_result_is_its_own_message_unless_the_service_refuses() {
     assert_eq!(texts(&host), ["Write a list.", "", "", "All."]);
 }
 
+#[tokio::test]
+async fn a_turn_whose_replies_are_all_cut_says_that_the_answer_is_incomplete() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns((1..=4).map(|n| cut(&format!("Part {n}"))));
+    host.model("mock/main", model.clone().erase());
+    run(&host, &request("Write a list.", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    assert_eq!(model.requests().len(), 4);
+    let events = host.events();
+    let said = |event: &&ChatEvent| matches!(event, ChatEvent::Notice { text, .. } if text.contains("is incomplete"));
+    assert_eq!(events.iter().filter(said).count(), 1);
+}
+
 /// The limit can fall inside a call: the model is told so and goes on in parts, and the person
 /// gets what it makes then.
 #[tokio::test]

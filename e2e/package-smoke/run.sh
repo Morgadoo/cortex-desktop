@@ -67,7 +67,7 @@ default="journeys suite package"
 for part in ${CORTEX_SMOKE_STEPS:-$default}; do
     case "$part" in
         journeys)
-            for journey in first-run everyday projects one-app app-storage app-mouse; do
+            for journey in first-run everyday projects one-app app-storage app-mouse reset; do
                 step "$journey" env OUT="$out/$journey" "$journeys/run.sh" "$journey"
             done ;;
         suite) step everyday-suite env OUT="$out/suite" "$journeys/suite.sh" ;;

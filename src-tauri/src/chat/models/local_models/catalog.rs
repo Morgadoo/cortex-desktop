@@ -456,10 +456,10 @@ pub const CATALOG: &[Entry] = &[
     },
     Entry {
         id: "minilm-l6",
-        name: "MiniLM L6 (embeddings)",
+        name: "MiniLM L6",
         kind: Kind::Embedding,
         size_mb: 90,
-        note: "Semantic search for your libraries, on this computer (English first).",
+        note: "Search by meaning in your libraries, on this computer (English first).",
         files: &[
             ModelFile::weights(
                 "sentence-transformers/all-MiniLM-L6-v2",
@@ -483,10 +483,10 @@ pub const CATALOG: &[Entry] = &[
     },
     Entry {
         id: HARRIER,
-        name: "Harrier 0.6B (embeddings)",
+        name: "Harrier 0.6B",
         kind: Kind::Embedding,
         size_mb: 640,
-        note: "Semantic search in Portuguese and 90+ other languages, on this computer.",
+        note: "Search by meaning in Portuguese and 90+ other languages, on this computer.",
         files: &[
             // mradermacher/harrier-oss-v1-0.6b-GGUF @ d79decec1ab9442e969e79804515b9c31683d30e.
             // Reviewed in R5.4 (2026-12-17): Microsoft publishes only the safetensors, and
@@ -540,7 +540,7 @@ pub const CATALOG: &[Entry] = &[
     },
     Entry {
         id: LAYA,
-        name: "Laya (Decisor)",
+        name: "Laya",
         kind: Kind::Decision,
         size_mb: 449,
         note: "Picks the profile, spots personal data and judges the risk of an action, on the processor.",

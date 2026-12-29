@@ -23,12 +23,14 @@ pub async fn chat_export_audit(
     } else {
         (crate::chat::audit::to_jsonl(&dir, since), "jsonl")
     };
-    let Some(target) =
-        crate::support::dialogs::save_file(app.dialog().file().set_file_name(format!(
+    let Some(target) = crate::support::dialogs::save_file(
+        &app,
+        app.dialog().file().set_file_name(format!(
             "cortex-activity-{}.{ext}",
             chrono::Local::now().format("%Y-%m-%d")
-        )))
-        .await?
+        )),
+    )
+    .await?
     else {
         return Ok(false);
     };
@@ -71,6 +73,7 @@ pub async fn chat_export_conversation(app: AppHandle, id: String) -> Result<bool
     let ui_text = crate::chat::ui_language::shown_text(&config_dir(&app)?);
     let text = conversation_markdown(&conversation, &ui_text);
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!("{}.md", sanitize_file_name(&conversation.title)))
@@ -101,7 +104,7 @@ pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, Stri
             .file()
             .set_file_name(format!("{}.{extension}", sanitize_file_name(&canvas.title)))
             .add_filter(extension.to_uppercase(), &[extension.as_str()]);
-        let Some(path) = crate::support::dialogs::save_file(dialog).await? else {
+        let Some(path) = crate::support::dialogs::save_file(&app, dialog).await? else {
             return Ok(false);
         };
         let path = path.into_path().map_err(|e| e.to_string())?;
@@ -132,7 +135,7 @@ pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, Stri
             .set_file_name(format!("{}.md", sanitize_file_name(&canvas.title)))
             .add_filter("Markdown", &["md"])
     };
-    let Some(path) = crate::support::dialogs::save_file(dialog).await? else {
+    let Some(path) = crate::support::dialogs::save_file(&app, dialog).await? else {
         return Ok(false);
     };
     let path = path.into_path().map_err(|e| e.to_string())?;
@@ -181,6 +184,7 @@ pub async fn chat_export_document(
     let title = crate::chat::document_export::title(&dir, &id)?;
     let ext = format.extension();
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!("{}.{ext}", sanitize_file_name(&title)))
@@ -200,6 +204,36 @@ pub async fn chat_export_document(
     .map_err(String::from)
 }
 
+/// Saves a text the reply set apart, alone, as Word, PDF or (with no `format`) Markdown, to a
+/// file the user picks. `None` when the user cancels.
+#[tauri::command]
+pub(crate) async fn chat_export_text(
+    app: AppHandle,
+    text: String,
+    format: Option<crate::chat::document_export::DocumentFormat>,
+) -> Result<Option<crate::chat::document_export::DocumentExport>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let title = crate::chat::document_export::text_title(&text);
+    let (ext, filter) = format.map_or(("md", "Markdown"), |f| (f.extension(), f.filter()));
+    let Some(path) = crate::support::dialogs::save_file(
+        &app,
+        app.dialog()
+            .file()
+            .set_file_name(format!("{}.{ext}", sanitize_file_name(&title)))
+            .add_filter(filter, &[ext]),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || crate::chat::document_export::text_to(&text, format, &path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(Some)
+        .map_err(String::from)
+}
+
 /// Exports a presentation to PDF (one page per slide) or to its Marp Markdown, to a file the user
 /// picks, and records the export in its envelope. `None` when the user cancels.
 #[tauri::command]
@@ -213,6 +247,7 @@ pub async fn chat_export_presentation(
     let title = crate::chat::presentation::title(&dir, &id)?;
     let ext = format.extension();
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!("{}.{ext}", sanitize_file_name(&title)))
@@ -267,6 +302,7 @@ pub async fn chat_export_diagnostics(app: AppHandle) -> Result<bool, String> {
         "createdAt": chrono::Utc::now(),
     });
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name("cortex-diagnostics.json")
@@ -335,6 +371,7 @@ pub async fn chat_export_agent(app: AppHandle, id: String) -> Result<bool, Strin
         .collect();
     bundle.mcp_servers = crate::chat::agents::shareable_mcp_servers(&bundle.agent, servers);
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!(
@@ -363,6 +400,7 @@ pub async fn chat_export_conversation_json(app: AppHandle, id: String) -> Result
     let conversation = store::load_conversation(&config_dir(&app)?, &id)?;
     let view = store::view(&conversation);
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!("{}.json", sanitize_file_name(&conversation.title)))
@@ -447,6 +485,7 @@ pub async fn chat_save_shared_page(
         return Err("The conversation is too large to save as one page.".into());
     }
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(format!("{}.html", sanitize_file_name(&title)))

@@ -1,7 +1,7 @@
 //! Computer use: the assistant sees the screen and uses the mouse and keyboard, as OpenBot and
 //! Anthropic's computer-use tool allow.
 //!
-//! Off by default (Settings → Permissions). Screenshots are reads; every other action goes
+//! Off by default (Settings → Privacy & permissions). Screenshots are reads; every other action goes
 //! through the same approval gate as any connector tool, so in Ask mode each click asks, and in
 //! Auto each one is checked against the request. After an action the screen is captured again,
 //! so the model sees what happened. Screenshots go to the model scaled to at most
@@ -81,7 +81,7 @@ pub(in crate::chat::toolkit) fn app_allowed(
     let w = window.to_lowercase();
     let has = |rule: &String| !rule.trim().is_empty() && w.contains(&rule.trim().to_lowercase());
     if let Some(rule) = settings.blocked_apps.iter().find(|r| has(r)) {
-        return Err(ChatError::Invalid(format!("Computer use is not allowed in “{window}” (it matches “{}” in Settings → Permissions → Computer use). Ask the user to do this step.", rule.trim())));
+        return Err(ChatError::Invalid(format!("Computer use is not allowed in “{window}” (it matches “{}” in Settings → Privacy & permissions → Computer use). Ask the user to do this step.", rule.trim())));
     }
     let only: Vec<&String> = settings
         .only_apps
@@ -89,7 +89,7 @@ pub(in crate::chat::toolkit) fn app_allowed(
         .filter(|r| !r.trim().is_empty())
         .collect();
     if !only.is_empty() && !only.iter().any(|r| has(r)) {
-        return Err(ChatError::Invalid(format!("Computer use is only allowed in {} (Settings → Permissions → Computer use), and “{window}” is in front. Ask the user to bring the right window forward.", only.iter().map(|r| format!("“{}”", r.trim())).collect::<Vec<_>>().join(", "))));
+        return Err(ChatError::Invalid(format!("Computer use is only allowed in {} (Settings → Privacy & permissions → Computer use), and “{window}” is in front. Ask the user to bring the right window forward.", only.iter().map(|r| format!("“{}”", r.trim())).collect::<Vec<_>>().join(", "))));
     }
     Ok(())
 }

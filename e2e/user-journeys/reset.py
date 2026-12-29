@@ -24,7 +24,7 @@ from pathlib import Path
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, reply, restarts_by_itself, says_locked, text_of, until
+from common import Journey, click_text, connect, invoke, reply, reply_ends, restarts_by_itself, says_locked, text_of, until
 from mock_model import CHART_REPLY
 
 APP = "io.github.morgadoo.cortex-desktop"
@@ -83,6 +83,7 @@ def before():
         box.send_keys("[mock:chart] Rainfall by month")
         box.send_keys(Keys.RETURN)
         reply(d, CHART_REPLY)
+        reply_ends(d)
         until(lambda: invoke(d, "chat_list_canvases"), "the artifact")
         invoke(d, "chat_set_encryption", {"on": ENCRYPTED})
         invoke(d, "chat_save_provider", {"provider": PROVIDER})

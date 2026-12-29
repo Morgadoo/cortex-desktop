@@ -176,8 +176,8 @@ pub(crate) struct Prepared {
 
 /// Where to build or name an image with more tools: one place for the notice and the hint.
 const MORE_TOOLS: &str =
-    "build the agent workbench (Settings → Agents → Agent workbench), or name \
-                          an image under Settings → Tools → Container image for code task commands";
+    "prepare the isolated space for code (Settings → Agents and automation → Isolated space for code), or name \
+                          an image under Settings → Code tasks → Container image for code task commands";
 
 /// What is said once about the image chosen: that it was downloaded, and that the plain image
 /// has no build tools (so `npm test` or `cargo test` would not be found).
@@ -213,7 +213,7 @@ pub(crate) fn not_found_hint(isolation: Isolation, image: Option<&ChosenImage>) 
                 // The workbench is already there: only another image can add the tool.
                 Some(i) if i.kind == ImageKind::Workbench => (
                     i.image.as_str(),
-                    "name an image that has it under Settings → Tools → Container image for code \
+                    "name an image that has it under Settings → Code tasks → Container image for code \
                      task commands"
                         .to_string(),
                 ),
@@ -691,7 +691,7 @@ mod tests {
         assert!(plain[0].1.contains("Downloaded the container image img"));
         let (notice, text) = &plain[1];
         assert_eq!(*notice, Notice::NoBuildTools);
-        assert!(text.contains("without build tools") && text.contains("Agent workbench"));
+        assert!(text.contains("without build tools") && text.contains("Isolated space for code"));
         assert!(text.contains("Container image for code task commands"));
         // One sentence.
         assert_eq!(text.matches(". ").count(), 0, "{text}");
@@ -717,11 +717,11 @@ mod tests {
         };
         let plain = not_found_hint(Isolation::Container, Some(&image(ImageKind::Plain))).unwrap();
         assert!(plain.contains("img") && plain.contains("Do not retry"));
-        assert!(plain.contains("Agent workbench"));
+        assert!(plain.contains("Isolated space for code"));
         // In the workbench already, the fix is another image, not the workbench.
         let bench = not_found_hint(Isolation::Container, Some(&image(ImageKind::Workbench)));
         let bench = bench.unwrap();
-        assert!(!bench.contains("Agent workbench"));
+        assert!(!bench.contains("Isolated space for code"));
         assert!(bench.contains("Container image for code task commands"));
         assert!(not_found_hint(Isolation::Bubblewrap, None)
             .unwrap()

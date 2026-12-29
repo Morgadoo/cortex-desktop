@@ -512,6 +512,7 @@ mod environment;
 mod folder_git;
 mod folders;
 mod generated;
+mod head;
 mod integration;
 mod lfs;
 mod overlaps;
@@ -523,6 +524,7 @@ mod task_pr;
 mod task_runs;
 mod task_status;
 mod tasks;
+mod unsaved;
 mod workspace;
 mod worktrees;
 pub(in crate::chat) use agent_runs::{
@@ -539,6 +541,7 @@ pub(in crate::chat) use environment::{
 pub use environment::{SetupState, TaskCommand, TaskEnvironmentView};
 pub(in crate::chat) use folder_git::{git_at, git_in};
 pub use folders::*;
+pub(in crate::chat) use head::unseen;
 pub use integration::*;
 pub use overlaps::*;
 pub use pull_requests::*;
@@ -548,11 +551,15 @@ pub use task_pr::*;
 pub use task_runs::*;
 pub(in crate::chat) use task_status::{remember_tip, TaskRefresh};
 pub use tasks::*;
+pub(in crate::chat) use unsaved::unsaved;
+pub use unsaved::Lost;
 pub use workspace::*;
 pub use worktrees::*;
 
 #[cfg(all(test, unix))]
 mod folder_programs_tests;
+#[cfg(test)]
+mod head_tests;
 #[cfg(test)]
 mod prompt_tests;
 #[cfg(test)]
@@ -561,3 +568,5 @@ mod submodule_tests;
 mod testing;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unsaved_tests;

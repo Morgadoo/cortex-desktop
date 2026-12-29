@@ -1,4 +1,4 @@
-/** Settings → Tools and access: when Automatic asks in Code, and saving the code tasks' settings. */
+/** Settings → Code tasks: when Automatic asks in Code, and saving the code tasks' settings. */
 import { call, invoke, shown } from '../core/call';
 import type { TaskSettings, WithoutIsolation } from '../core/generated/ipc';
 import { h } from '../ui/h';
