@@ -157,6 +157,9 @@ async fn a_command_stopped_at_any_moment_leaves_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_background_command_is_stopped_once_nothing_of_it_is_left() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     let s = setup();
     let scope = task_scope(s.tree.path(), Network::Off);
     let (config, cache) = (s.base.path().join("config"), s.base.path().join("cache"));

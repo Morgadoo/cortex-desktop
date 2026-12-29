@@ -159,6 +159,21 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
         .as_ref()
 }
 
+/// Whether a test of isolated commands can run here. It cannot in a task of Cortex itself, which
+/// is isolated already and may make no sandbox of its own; CI says that it has to be there.
+#[cfg(test)]
+pub(crate) fn here_for_test() -> bool {
+    let here = bubblewrap().is_some();
+    assert!(
+        here || std::env::var("CORTEX_REQUIRE_BWRAP").as_deref() != Ok("1"),
+        "Bubblewrap required but unavailable"
+    );
+    if !here {
+        eprintln!("SKIP: bubblewrap unavailable");
+    }
+    here
+}
+
 /// Whether bubblewrap mounts a folder that it is given open (`--bind-fd`), and not only by its
 /// path. It is asked once what it can do. Blocks the first time.
 pub(crate) fn mounts_open_folders() -> bool {
@@ -827,7 +842,8 @@ mod permission_tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
-        if !interpreters().contains_key("bash") {
+        // On Linux the runs of this test are isolated or refused.
+        if !interpreters().contains_key("bash") || cfg!(target_os = "linux") && !here_for_test() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();

@@ -187,7 +187,7 @@ impl Setup {
     }
 
     /// Runs a program that says where it is, in the way `tool` runs one: [`ISOLATED`],
-    /// [`COMPUTER`], or what the assistant was told instead.
+    /// [`computer`], or what the assistant was told instead.
     async fn probe(&self, worker: bool, tool: &str) -> String {
         let outside = self.base.path().canonicalize().unwrap();
         let program = format!(
@@ -221,11 +221,20 @@ impl Setup {
 
 /// It sees and changes its own folder only.
 const ISOLATED: &str = "keys=no reads=no network=no writes=no";
-/// It runs with the person's own access, and still without the app's variables.
-const COMPUTER: &str = "keys=no reads=yes network=yes writes=yes";
+/// It runs with the person's own access, and still without the app's variables. Its network is
+/// the one these tests have: none in a task of Cortex itself.
+fn computer() -> String {
+    let devices = std::fs::read_to_string("/proc/net/dev").unwrap_or_default();
+    let network = if devices.lines().count() > 3 {
+        "yes"
+    } else {
+        "no"
+    };
+    format!("keys=no reads=yes network={network} writes=yes")
+}
 
 fn sandbox_here() -> bool {
-    crate::chat::sandbox::bubblewrap().is_some()
+    crate::chat::sandbox::here_for_test()
 }
 
 /// Every way a command starts, where commands can be isolated: isolated and without a card, but
@@ -258,7 +267,7 @@ async fn a_command_runs_isolated_in_a_task_and_in_a_code_folder() {
     }
     let s = setup(Chat);
     s.answer(ApprovalDecision::Once);
-    assert_eq!(s.probe(false, RUN).await, COMPUTER);
+    assert_eq!(s.probe(false, RUN).await, computer());
     assert!(s.card_says_computer());
 }
 
@@ -281,7 +290,7 @@ async fn without_isolation_a_command_asks_and_runs_on_this_computer() {
         let said = s.probe(surface == Worker, tool).await;
         assert_eq!(
             (said.as_str(), s.cards()),
-            (COMPUTER, 1),
+            (computer().as_str(), 1),
             "{surface:?} {tool}"
         );
         assert!(s.card_says_computer(), "{surface:?} {tool}");
@@ -299,6 +308,9 @@ async fn without_isolation_a_command_asks_and_runs_on_this_computer() {
 /// covers a push.
 #[tokio::test]
 async fn a_folder_chat_works_on_this_computer_once_the_person_allows_it() {
+    if !sandbox_here() {
+        return;
+    }
     for tool in [RUN, terminal::START] {
         let s = setup(Folder);
         let made = |name: &str| s.folder.join(name).exists();
@@ -364,7 +376,7 @@ async fn a_dev_server_for_the_browser_asks_and_runs_on_this_computer() {
     settings.background = TaskBackground::Computer;
     crate::chat::code::save_settings(s.host.dir.path(), settings).unwrap();
     s.answer(ApprovalDecision::Once);
-    assert_eq!(s.probe(false, terminal::START).await, COMPUTER);
+    assert_eq!(s.probe(false, terminal::START).await, computer());
     assert!(s.cards() == 1 && s.last_reason().contains(OUTSIDE_SANDBOX));
 }
 
