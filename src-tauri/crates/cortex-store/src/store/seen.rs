@@ -175,4 +175,54 @@ mod tests {
         let saved = load_conversation(dir, "chat").unwrap();
         assert!(saved.confidential && saved.unread && saved.pinned);
     }
+
+    /// A bookmark or a rating is set while a reply saves its steps: neither takes the other back.
+    #[test]
+    fn a_change_a_person_makes_never_takes_back_what_a_reply_saved() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut turn = turn_starts(dir);
+        let ended = std::sync::atomic::AtomicBool::new(false);
+        let lost = std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut on = false;
+                while !ended.load(std::sync::atomic::Ordering::Relaxed) {
+                    on = !on;
+                    edit_conversation::<_, StoreError>(dir, "chat", |c| {
+                        c.pinned = on;
+                        Ok(())
+                    })
+                    .unwrap();
+                    std::thread::sleep(std::time::Duration::from_micros(200));
+                }
+            });
+            let mut lost = 0;
+            for i in 0..300 {
+                turn.messages.push(Message::assistant(format!("Step {i}")));
+                save_conversation(dir, &turn).unwrap();
+                std::thread::sleep(std::time::Duration::from_micros(300));
+                let saved = load_conversation(dir, "chat").unwrap();
+                lost += usize::from(saved.messages.len() < turn.messages.len());
+            }
+            ended.store(true, std::sync::atomic::Ordering::Relaxed);
+            lost
+        });
+        assert_eq!(lost, 0, "saves a person's change took back");
+    }
+
+    #[test]
+    fn a_change_that_is_refused_writes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        turn_starts(dir);
+        let refused = edit_conversation::<(), StoreError>(dir, "chat", |c| {
+            c.pinned = true;
+            Err(StoreError::NotFound {
+                kind: "message",
+                id: "9".into(),
+            })
+        });
+        assert!(refused.is_err());
+        assert!(!load_conversation(dir, "chat").unwrap().pinned);
+    }
 }
