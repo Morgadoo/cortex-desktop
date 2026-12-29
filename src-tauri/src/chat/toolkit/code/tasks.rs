@@ -157,15 +157,6 @@ pub(crate) fn task_repository(config_dir: &Path, tree: &Path) -> Option<(PathBuf
     Some((root, task.branch, task.base_commit))
 }
 
-/// The folders of the active tasks, and those that the other tasks had.
-pub(crate) fn task_folders(config_dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let (active, gone): (Vec<_>, Vec<_>) = list_tasks(config_dir, None)
-        .into_iter()
-        .partition(|task| task.state == TaskState::Active);
-    let folders = |tasks: Vec<CodeTask>| tasks.into_iter().map(|t| t.worktree.into()).collect();
-    (folders(active), folders(gone))
-}
-
 pub(super) fn find_repo(config_dir: &Path, repo_id: &str) -> Result<Repo, ChatError> {
     list_repos(config_dir)
         .into_iter()
