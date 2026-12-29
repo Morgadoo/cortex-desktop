@@ -93,7 +93,16 @@ pub(super) fn opening(
     if compaction::due(&conversation, window, request, 0).is_some() {
         return Ok(None);
     }
-    let messages = carried(&mut conversation, request, window, &dir, &gate, &[]);
+    let programs = attached::reach_programs(&offered, request, &scope, &dir);
+    let messages = carried(
+        &mut conversation,
+        request,
+        window,
+        &dir,
+        &gate,
+        &[],
+        programs,
+    );
     let Some((prompt, history)) = messages.split_last() else {
         return Ok(None);
     };

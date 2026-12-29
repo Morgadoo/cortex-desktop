@@ -1,4 +1,5 @@
 # For a model that is not listed it compares names with the whole catalog, to suggest others.
 disallowed-methods = [
+    { path = "rig_core::catalog::Catalog::builtin", reason = "older than the app's own; use cortex_kernel::catalog::catalog" },
     { path = "rig_core::catalog::Catalog::resolve", reason = "slow for a model that is not listed; use cortex_kernel::catalog::listed" },
 ]

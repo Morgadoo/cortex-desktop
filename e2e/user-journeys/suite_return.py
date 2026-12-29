@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
+from code_ui import CodeUI
 from common import click_text, invoke, text_of, until
 from mock_model import SAVER_REPLY
 from suite import Part, Ui, chat_file, config_dir, requests_with, saved_chat, turn_request
@@ -195,6 +196,59 @@ def app_after(case, _):
     shows(3)
 
 
+def pill():
+    return text_of(d, ".composer .mode-pill").strip()
+
+
+def modes(chat, code):
+    """The mode on the pill of a new chat, on the Code home's and in Settings, against what is said."""
+    # Code is one of the advanced options, which the other cases go without.
+    code_shown = lambda: js("return !!document.querySelector(\".sidebar [data-nav='code']\")")  # noqa: E731
+    # From a new chat: the keyboard may still be in an app that the case before used.
+    ui.new_chat()
+    CodeUI(d).palette("Show advanced options")
+    until(code_shown, "Code in the sidebar", 10)
+    seen = {"chat": pill()}
+    ui.nav("code")
+    until(lambda: js("return !!document.querySelector('.code-home-actions') && !!document.querySelector('.composer .mode-pill')"),
+          "the Code home with its message box", 15)
+    seen["code"] = pill()
+    # Behind the advanced options, so it is looked for as a person does.
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+    search = until(lambda: d.find_element(By.CSS_SELECTOR, "input.settings-search"), "Settings", 10)
+    search.send_keys("When Cortex asks first")
+    choice = "select[aria-label='When Cortex asks first']"
+    until(lambda: js("""if (document.querySelector(arguments[0])) return true;
+                        const hit = [...document.querySelectorAll('.settings button')].find((b) => b.textContent.includes('When Cortex asks first'));
+                        if (hit) hit.click(); return false;""", choice), "the choice in Settings", 10)
+    seen["settings"] = js("const s = document.querySelector(arguments[0]); return s.options[s.selectedIndex].textContent", choice)
+    ui.close_settings()
+    until(lambda: not js("return !!document.querySelector('.settings')"), "Settings to close", 10)
+    ui.new_chat()
+    CodeUI(d).palette("Hide advanced options")
+    until(lambda: not code_shown(), "Code to leave the sidebar", 10)
+    wanted = {"chat": chat, "code": code, "settings": chat}
+    return seen, wanted
+
+
+def mode_before(case):
+    seen, wanted = modes("Automatic", "Automatic")
+    case.keep("new-profile", seen)
+    case.check(seen == wanted, f"a new profile in {wanted}", seen)
+    ui.new_chat()
+    # With something typed, the shortcut changes the mode of a chat.
+    ui.box().send_keys("x")
+    ui.box().send_keys(Keys.SHIFT, Keys.TAB)
+    until(lambda: pill() == "Asks before editing", "the chosen mode on the pill", 10)
+    ui.box().send_keys(Keys.BACKSPACE)
+
+
+def mode_after(case, _):
+    seen, wanted = modes("Asks before editing", "Automatic")
+    case.keep("after-reopening", seen)
+    case.check(seen == wanted, f"the choice kept for chats alone, {wanted}", seen)
+
+
 def private_before(case):
     ui.new_chat()
     ui.private()
@@ -216,6 +270,8 @@ def private_after(case, _):
 
 
 if phase == "before":
+    # First: it says what a new profile shows.
+    part.arrange("mode-kept", mode_before)
     part.arrange("attachment-after-restart", attach)
     part.arrange("app-keeps-progress", app_before)
     part.arrange("routine-missed-fails", routines)
@@ -225,6 +281,7 @@ elif phase == "after":
     part.judge("routine-missed-fails", routines_after)
     part.judge("attachment-after-restart", attachment_after)
     part.judge("app-keeps-progress", app_after)
+    part.judge("mode-kept", mode_after)
     part.case("trash-and-back", trash_and_back)
     part.arrange("private-after-restart", private_before)
 else:

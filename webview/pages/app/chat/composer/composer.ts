@@ -522,8 +522,8 @@ export class Composer {
       }
       if (searchInstead(file.text.length)) {
         try {
-          await invoke<string>('chat_upload_to_library', { name: file.name, text: file.text });
-          searched.push(file.name);
+          const id = await invoke<string>('chat_upload_to_library', { name: file.name, text: file.text });
+          searched.push(`"${file.name.replace(/"/g, "'")}" [${id}]`);
           continue;
         } catch (e) {
           toast(`${file.name} goes in full: ${String(e)}`, 'error');
@@ -532,7 +532,7 @@ export class Composer {
       text += `\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
     }
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
-    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.map((n) => `"${n}"`).join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
+    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
     if (!current() || this.textarea.value.trim() !== typed) return;
     const images = files.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).

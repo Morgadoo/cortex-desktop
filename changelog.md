@@ -8,6 +8,7 @@
 
 ### Added
 
+- A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
 - A text a reply sets apart has the same Export button: Word, PDF, Markdown or print, for that text alone.
@@ -22,10 +23,19 @@
 - When you ask for an app or a game, Cortex now tries it before it says that it is done: it opens it, uses it, and corrects what does not work. You can already use the app meanwhile, and a newer version waits until you choose to run it.
 - Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
 - Settings → Model shows what you spent this month, by model and by agent.
+- Cortex knows models launched since its last update of the list, such as Claude Opus 5.6: their context, prices and abilities come from a copy of models.dev inside the app. Nothing new is contacted.
+- The Automatic mode says what it does: it works in the folders you gave it, and asks before sending, publishing, paying or deleting for good, and when it is not sure. Settings and the message box now call each mode by the same name.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
 
 ### Fixed
 
+- What the commands of a code task built, which can take tens of gigabytes, is deleted when the task is archived or cleaned up. What tasks archived before left behind goes the next time Cortex opens.
+- In Code with Automatic, a command that only reads no longer asks whether it may change files outside the folder, and a file written after `cd` into a subfolder of the task counts as inside it.
+- The assistant can wait for a background command to end, such as a build, instead of pausing for a fixed time.
+- The line "No explicit risk detected" no longer follows every group of commands.
+- A long file or result that the assistant reads in parts is cut between lines, so an amount is never read in half.
+- When a file is not there, the assistant is told so, with the names close to it, instead of "access denied". A search by name finds `Orçamento` when you write `orcamento`.
+- If Cortex is killed while a program runs, what the program was given is removed at the next start.
 - Archiving a code task or cleaning it up no longer deletes files that Git ignores, such as a `.env` you wrote there, without asking. The question names them and says that no copy is kept. A repository of its own inside the folder is told the same way.
 - A `--code` run keeps its worktree when it holds files that are in no commit and not in the report, and says where it is.
 - Archiving a code task or cleaning it up no longer loses commits made on a detached HEAD: they get a branch first, and the question names it. If the branch cannot be made, nothing is deleted. A task folder you deleted yourself leaves its commits the same way.

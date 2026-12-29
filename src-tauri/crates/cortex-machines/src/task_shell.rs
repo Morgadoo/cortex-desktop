@@ -271,6 +271,25 @@ pub fn environment(worktree: &Path) -> Vec<(String, String)> {
     .collect()
 }
 
+/// Deletes what the commands of a task that is gone built in `cache`, the folder mounted at
+/// [`CACHE`]: its `target` can take tens of gigabytes. Not those of a worktree in `kept`, which
+/// may have the same name. Blocks. `tasks` is the open folder: a command could have put a link in
+/// its place.
+pub fn remove_built(tasks: &Path, gone: &[PathBuf], kept: &[PathBuf]) -> std::io::Result<()> {
+    let kept: Vec<String> = kept.iter().map(|tree| task_key(tree)).collect();
+    let mut done = Ok(());
+    for key in gone.iter().map(|tree| task_key(tree)) {
+        if key.is_empty() || kept.contains(&key) {
+            continue;
+        }
+        match std::fs::remove_dir_all(tasks.join(&key)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => done = Err(e),
+            _ => {}
+        }
+    }
+    done
+}
+
 /// A folder name for the task working in `worktree`: its last two path parts (the repository's
 /// folder and the task's), in letters, digits, `.`, `_` and `-`.
 fn task_key(worktree: &Path) -> String {

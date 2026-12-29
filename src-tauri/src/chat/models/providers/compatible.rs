@@ -1,7 +1,7 @@
 //! What the welcome offers from a compatible server's model list: only models that can hold a
 //! chat, the ones worth choosing first, and the one to choose when that is clear.
 
-use rig_core::catalog::Catalog;
+use cortex_kernel::catalog::catalog;
 use serde::{Deserialize, Serialize};
 
 /// One entry of a `/models` listing. Services add fields of their own; only these are read.
@@ -123,7 +123,7 @@ fn for_code(id: &str) -> bool {
 /// Whether the bundled catalog has the model, by its name without the service's prefix.
 fn well_known(id: &str) -> bool {
     let name = id.rsplit('/').next().unwrap_or(id);
-    Catalog::builtin()
+    catalog()
         .iter()
         .any(|spec| !spec.deprecated && spec.tools && spec.id == name)
 }
@@ -135,7 +135,7 @@ fn middle_price(entries: &[Entry]) -> Option<String> {
         .filter(|e| !for_code(&e.id))
         .filter_map(|e| {
             let name = e.id.rsplit('/').next().unwrap_or(&e.id);
-            let price = Catalog::builtin()
+            let price = catalog()
                 .iter()
                 .find(|s| !s.deprecated && s.tools && s.id == name && s.pricing.is_some())?
                 .pricing
@@ -212,7 +212,7 @@ mod tests {
     }
 
     fn known() -> String {
-        Catalog::builtin()
+        catalog()
             .iter()
             .find(|s| !s.deprecated && s.tools)
             .unwrap()
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn among_several_known_models_without_dates_the_middle_price_is_suggested_and_said() {
-        let mut priced: Vec<(f64, &str)> = Catalog::builtin()
+        let mut priced: Vec<(f64, &str)> = catalog()
             .iter()
             .filter(|s| !s.deprecated && s.tools && !for_code(&s.id))
             .filter_map(|s| Some((s.pricing.as_ref()?.output, s.id.as_str())))

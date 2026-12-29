@@ -251,6 +251,9 @@ async fn a_worker_cannot_restore_a_terminal_disabled_by_the_parent() {
 
 #[tokio::test]
 async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     for args in [
         json!({"command":"true", "network":true}),
         json!({"command":"git reset --hard"}),
@@ -606,6 +609,9 @@ async fn code_auto_background_checks_the_effect_even_on_the_host() {
 
 #[tokio::test]
 async fn automatic_reviews_background_commands_before_starting() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     let Some((host, chat, tree, _base)) = task_with("mkdir src") else {
         return;
     };
@@ -652,6 +658,9 @@ async fn after_outside_content_a_background_command_that_can_send_asks() {
 /// reply. The card says whether the check asked or gave no clear answer.
 #[tokio::test]
 async fn an_empty_answer_of_the_check_is_asked_for_once_more() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     let unclear = cortex_kernel::approval::NO_CLEAR_ANSWER;
     let asks = "the reviewer model you chose wants you to look at it";
     for (answers, times, reason) in [
@@ -744,4 +753,39 @@ async fn a_headless_run_offers_the_tools_its_prompt_names() {
             .unwrap();
         assert!(terminals.running_in(&["headless-test".into()]).is_empty());
     }
+}
+
+/// In a trial the model waited for its build with `sleep 840`, however soon the build ended.
+#[cfg(unix)]
+#[tokio::test]
+async fn reading_a_background_command_can_wait_for_its_end() {
+    let Some((host, chat, worktree, _base)) = task_with("true") else {
+        return;
+    };
+    let terminals = host.state.part::<terminal::Terminals>();
+    let start = |line: &str| {
+        let dir = worktree.to_str().unwrap();
+        terminals.start(&chat, dir, line, &[], false).unwrap()
+    };
+    for (line, wait, says_ended) in [
+        ("sleep 1; echo built", 60, true),
+        ("sleep 30; echo built", 1, false),
+    ] {
+        let id = start(line);
+        let read = json!({ "id": id, "wait": wait });
+        let model = MockCompletionModel::from_stream_turns(vec![
+            calls(terminal::READ, read),
+            says("Done."),
+        ]);
+        host.model(MODEL, model.clone().erase());
+        let began = std::time::Instant::now();
+        let mut asked = request("Build it", ApprovalMode::Auto);
+        asked.conversation_id.clone_from(&chat);
+        run(&host, &asked).await.unwrap();
+        assert!(began.elapsed() < std::time::Duration::from_secs(20));
+        let sent = serde_json::to_string(model.requests()[1].chat_history.last().unwrap()).unwrap();
+        assert_eq!(sent.contains("exited (exit 0)"), says_ended, "{sent}");
+        assert_eq!(sent.contains("Status: running"), !says_ended, "{sent}");
+    }
+    terminals.stop_all();
 }

@@ -102,3 +102,12 @@ test('Cortex’s own preparation is no step of a reply without advanced options'
 test('nothing done for the person is left out', () => {
   for (const name of ['web_search', 'browser__fetch', 'bash__run', 'filesystem__fs_read', 'canvas', 'delegate', 'use_skill', 'mcp-notion__search_pages']) assert.ok(!hidesStep(name, false), name);
 });
+
+test('a command that ran by itself with nothing to say leaves no line, and one with a reason does', () => {
+  const said = (text: string): Part => ({ kind: 'notice', text });
+  for (const advanced of [false, true]) {
+    assert.ok(leavesOut(said('Allowed automatically: No explicit risk detected'), advanced));
+    assert.ok(!leavesOut(said('Allowed automatically: this goes beyond what you asked'), advanced));
+    assert.ok(!leavesOut(said('Blocked automatically: it sends your data elsewhere'), advanced));
+  }
+});

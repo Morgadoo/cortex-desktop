@@ -86,6 +86,8 @@ fn before_any_window() -> data_folder::Startup {
         crate::chat::script_tools::unlock_signing(&config_dir);
         // Trial copies of the data that a crash or a quit left behind.
         crate::chat::evals::sweep_trials(&config_dir);
+        // And the plain copies of files that a program was given.
+        crate::chat::sandbox::clear_what_was_left(&config_dir);
     }
     // Command-line modes can run built-in models without ever reaching window setup.
     if let Some(dir) = crate::reporting::early_local_data_dir() {
@@ -444,7 +446,13 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
     chat::slack::start(app);
     chat::discord::start(app);
     if let Ok(cache) = app.path().app_cache_dir() {
-        std::thread::spawn(move || tools::connectors::bash::remove_left(&cache));
+        let config = crate::settings::get_config_dir(app);
+        std::thread::spawn(move || {
+            tools::connectors::bash::remove_left(&cache);
+            if let Ok(config) = config {
+                tools::connectors::bash::remove_built(&cache, &config);
+            }
+        });
     }
     tray::create(app)?;
     updater::startup(app);

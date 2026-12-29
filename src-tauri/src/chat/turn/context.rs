@@ -12,6 +12,6 @@ pub fn context_window(reference: &str) -> u64 {
     if local_models::is_built_in(reference) {
         local_models::built_in_window()
     } else {
-        cortex_kernel::context::context_window(reference)
+        crate::chat::providers::listed_window(reference).unwrap_or(DEFAULT_WINDOW)
     }
 }

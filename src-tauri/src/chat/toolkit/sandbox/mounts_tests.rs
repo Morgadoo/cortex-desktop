@@ -4,7 +4,7 @@ use std::os::unix::fs::symlink;
 
 use serde_json::{json, Value};
 
-use super::super::{agent_env, bubblewrap, interpreters, run, run_in, workspace, Bench};
+use super::super::{agent_env, interpreters, run, run_in, workspace, Attachments, Bench};
 use super::*;
 
 // The layouts: folders set up as another system has them.
@@ -361,22 +361,26 @@ fn a_list_that_cannot_be_made_stops_the_run() {
 
 /// Whether runs can be tried here; CI says when bubblewrap has to be there.
 fn can_run(language: &str) -> bool {
-    let here = bubblewrap().is_some();
-    assert!(
-        here || std::env::var("CORTEX_REQUIRE_BWRAP").as_deref() != Ok("1"),
-        "Bubblewrap required but unavailable"
-    );
-    let ready = here && interpreters().contains_key(language);
-    if !ready {
-        eprintln!("SKIP: bubblewrap or {language} unavailable");
+    let known = interpreters().contains_key(language);
+    if !known {
+        eprintln!("SKIP: {language} unavailable");
     }
-    ready
+    super::super::here_for_test() && known
 }
 
 /// Runs `code` and returns its report.
 async fn report(dir: &Path, language: &str, code: &str, env: Option<&AgentEnv>) -> Value {
     let args = json!({ "language": language, "code": code, "timeout_seconds": 120 });
-    let out = run_in(&Bench::default(), dir, "conv", &args, env, true).await;
+    let out = run_in(
+        &Bench::default(),
+        dir,
+        "conv",
+        &args,
+        env,
+        true,
+        &Attachments::default(),
+    )
+    .await;
     let report: Value = serde_json::from_str(&out.text).unwrap_or_else(|_| panic!("{}", out.text));
     assert_eq!(report["isolated"], true);
     report

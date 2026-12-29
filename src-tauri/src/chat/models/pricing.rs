@@ -37,7 +37,7 @@ impl ModelPrice {
     }
 }
 
-/// What a model with no known price is counted at, per million input and output tokens: above
+/// What a model with no known price, nor one of the version before it, is counted at, per million input and output tokens: above
 /// every model rig's catalog lists but a few "pro" reasoning ones, so a budget errs on stopping
 /// early rather than late.
 pub(crate) const ESTIMATE: ModelPrice = ModelPrice {
@@ -123,7 +123,10 @@ fn settle_with(own: &BTreeMap<String, ModelPrice>, reference: &str, usage: &mut 
             usage.cost = pricing.cost(usage);
             0.0
         }
-        (PriceSource::Unknown, None) => ESTIMATE.pricing().cost(usage).map_or(0.0, |c| c.total),
+        (PriceSource::Unknown, None) => providers::price_before(reference)
+            .unwrap_or_else(|| ESTIMATE.pricing())
+            .cost(usage)
+            .map_or(0.0, |c| c.total),
         _ => 0.0,
     }
 }
@@ -176,6 +179,21 @@ pub(crate) fn set(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_model_newer_than_the_catalog_is_estimated_at_the_version_before() {
+        let none = BTreeMap::new();
+        let mut listed = usage(1_000_000, 100_000);
+        assert_eq!(
+            settle_with(&none, "openai/claude-opus-5-5", &mut listed),
+            0.0
+        );
+        let mut newer = usage(1_000_000, 100_000);
+        let estimate = settle_with(&none, "openai/claude-opus-5-99", &mut newer);
+        assert_eq!(Some(estimate), listed.cost.map(|c| c.total));
+        // It stays an estimate: nobody said this model's price.
+        assert!(newer.cost.is_none());
+    }
 
     #[test]
     fn cached_input_is_discounted_but_still_charged() {

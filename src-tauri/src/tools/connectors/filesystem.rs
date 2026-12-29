@@ -183,9 +183,15 @@ impl FilesystemCore {
         let canonical = if allow_missing_leaf && !resolved.exists() && !leaf_is_symlink {
             new_path(&resolved).map_err(not_used)?
         } else {
-            resolved
-                .canonicalize()
-                .map_err(|e| not_used(ToolError::AccessDenied(format!("invalid path: {e}"))))?
+            resolved.canonicalize().map_err(|e| {
+                let missing = (e.kind() == std::io::ErrorKind::NotFound)
+                    .then(|| self.missing(&resolved, reach))
+                    .flatten();
+                not_used(
+                    missing
+                        .unwrap_or_else(|| ToolError::AccessDenied(format!("invalid path: {e}"))),
+                )
+            })?
         };
 
         if reach.hidden.covers(&resolved) || reach.hidden.covers(&canonical) {
@@ -718,6 +724,7 @@ fn compact_diff(before: &str, after: &str) -> String {
 
 mod descriptions;
 mod hidden;
+mod missing;
 mod operations;
 mod target;
 mod text_edits;

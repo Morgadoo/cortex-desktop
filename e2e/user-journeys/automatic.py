@@ -18,7 +18,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 import code_fixture as world
-from code_ui import CodeUI
+from code_ui import CodeUI, isolates
 from common import Journey, click_text, connect, invoke, reply, screenshot, text_of, until
 from mock_model import LIBRARY_REPLY, RUN_REPLY, WEBSITE_REPLY, WORK, WORK_REPLY
 
@@ -30,15 +30,6 @@ SINCE = "After you let this chat work on this computer, it read content from out
 SITE = "planner.example.org"
 SINCE_THERE = "You let this chat act here before. Since then it read content from somewhere else"
 GRANT = "Edit files and run commands without isolation"
-
-
-def isolates():
-    """Whether bubblewrap runs here, asked as the app does."""
-    probe = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--unshare-all", "--die-with-parent", "--new-session", "--", "true"]
-    try:
-        return subprocess.run(probe, capture_output=True, check=False).returncode == 0
-    except OSError:
-        return False
 
 
 if PLACE == "isolated" and not isolates():

@@ -489,7 +489,7 @@ pub fn may_summarize_results(config_dir: &Path, id: &str) -> Option<bool> {
 pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Result<(), StoreError> {
     let path = conversation_path(config_dir, &conversation.id)?;
     let _writer = crate::file_lock::hold(&path);
-    // Turns keep a snapshot across model calls. Only update_widget_state edits existing
+    // Turns keep a snapshot across model calls. Only a widget's own state edits existing
     // records; carry those edits forward without restoring deleted or replaced calls.
     let mut current = std::borrow::Cow::Borrowed(conversation);
     if !conversation.widgets.is_empty() {
@@ -523,17 +523,38 @@ pub fn save_conversation(config_dir: &Path, conversation: &Conversation) -> Resu
     Ok(())
 }
 
-/// A state edit must read the latest messages under the same lock as a turn's save.
-pub fn update_widget_state<E: From<StoreError>>(
+/// Changes the chat as it is on disk, with no other save between the read and the write: for work
+/// that ends after a reply, when the next one may already be saving. `edit` says whether it changed
+/// anything; the answer is the chat as saved, or `None` when nothing was.
+pub fn update_conversation(
     config_dir: &Path,
     id: &str,
-    edit: impl FnOnce(&mut Conversation) -> Result<(), E>,
-) -> Result<(), E> {
+    edit: impl FnOnce(&mut Conversation) -> bool,
+) -> Result<Option<Conversation>, StoreError> {
     let path = conversation_path(config_dir, id)?;
     let _writer = crate::file_lock::hold(&path);
     let mut conversation = load_conversation(config_dir, id)?;
-    edit(&mut conversation)?;
-    Ok(write_conversation(config_dir, &path, &conversation)?)
+    if !edit(&mut conversation) {
+        return Ok(None);
+    }
+    write_conversation(config_dir, &path, &conversation)?;
+    seen::saw(&conversation);
+    Ok(Some(conversation))
+}
+
+/// As [`update_conversation`], for a change a person asks for, which can be refused: then nothing
+/// is written. A reply may be saving the same chat. `edit` must not save a chat itself.
+pub fn edit_conversation<T, E: From<StoreError>>(
+    config_dir: &Path,
+    id: &str,
+    edit: impl FnOnce(&mut Conversation) -> Result<T, E>,
+) -> Result<T, E> {
+    let path = conversation_path(config_dir, id)?;
+    let _writer = crate::file_lock::hold(&path);
+    let mut conversation = load_conversation(config_dir, id)?;
+    let done = edit(&mut conversation)?;
+    write_conversation(config_dir, &path, &conversation)?;
+    Ok(done)
 }
 
 fn write_conversation(

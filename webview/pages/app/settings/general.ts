@@ -7,6 +7,7 @@ import { showAdvanced, showDisclaimer, suggestActions } from '../core/prefs';
 import { card, switchInput } from '../ui/ui';
 import { SHORTCUTS, bindingFor, comboOf, display, setBinding } from '../core/shortcuts';
 import { setVimEnabled, vimEnabled } from '../ui/vim';
+import { MODES } from '../chat/composer/modes';
 import { escStopsReply } from '../chat/esc-order';
 import { call, invoke, reported, shown } from '../core/call';
 import { apiServerCard } from './integrations';
@@ -183,15 +184,11 @@ function chatApprovalRow(): HTMLElement {
   const select = h(
     'select',
     { class: 'input select-sm', 'aria-label': 'When Cortex asks first' },
-    h('option', { value: 'ask', selected: chatApproval.get() === 'ask' }, 'Ask before acting'),
-    h('option', { value: 'auto', selected: chatApproval.get() === 'auto' }, 'Act on its own')
+    h('option', { value: 'ask', selected: chatApproval.get() === 'ask' }, MODES.ask.label),
+    h('option', { value: 'auto', selected: chatApproval.get() === 'auto' }, MODES.auto.label)
   );
   select.addEventListener('change', () => chatApproval.set(select.value === 'auto' ? 'auto' : 'ask'));
-  return row(
-    'When Cortex asks first',
-    'Before the assistant changes something through a connection (sends, writes, deletes), it asks you. Act on its own: it asks only for what is hard to undo, such as sending or paying. Reading never asks. Code has its own modes.',
-    select
-  );
+  return row('When Cortex asks first', 'For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.', select);
 }
 
 function temporaryRow(): HTMLElement {

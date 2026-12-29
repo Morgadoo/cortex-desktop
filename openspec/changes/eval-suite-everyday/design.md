@@ -10,7 +10,7 @@ Test code only, in `e2e/user-journeys/`: `suite.sh` (runner), `suite.py` (case b
 
 Running commands, files and approvals: every case works in a throwaway home folder on a virtual display and a session bus of its own, as the journeys do. The only command a case lets the model ask for is declined.
 
-## The sixteen cases
+## The nineteen cases
 
 "Sent" means what the test model received. The parts are balanced so that they end together.
 
@@ -24,6 +24,7 @@ Part `suite-return` (closes Cortex and opens it again on the same profile, twice
 | `routine-missed-fails` | the routines file, the failed run's chat | a routine due while closed never runs, or fails without keeping why, or takes the other with it |
 | `trash-and-back` | the chat file, the trash | a deleted chat cannot be brought back whole |
 | `app-keeps-progress` | what the app made in the chat reads back from its storage | the progress in an app is gone after closing Cortex. The `app-storage` journey also covers reopening; here it is part of the ordinary day, on the packaged build too |
+| `mode-kept` | the mode on the pill in Chat and in Code, and in Settings | a new profile is not in Automatic, a saved choice is lost, or one pillar changes the other (`automatic-default`) |
 
 Part `suite-knows`:
 
@@ -44,10 +45,8 @@ Part `suite-hands`:
 | `keyboard-task` | the person's task list | a task cannot be added and completed without a mouse |
 | `keyboard-decline` | the focus, the mode, the file the command would write, the chat file | Decline takes more than one Shift+Tab from the message box, or declining runs the command anyway |
 | `edit-keeps-earlier` | the chat file, sent | editing a message destroys the earlier answer, or sends the old text too |
-
-One place is kept free, outside the sixteen:
-
-- the cases about the Automatic mode, added once R13.8b is merged;
+| `automatic-no-card` | the cards shown, the files in the task's folder | twenty reversible steps in a new task stop to ask (`automatic-default`). Not checked where bubblewrap cannot run; the run says so |
+| `automatic-push-declined` | the branches of the remote, the cards shown | publishing goes ahead without asking, or after Decline (`automatic-default`) |
 
 The vault case goes through the system's folder dialog, typed into with `xdotool`: the dialog opens on the run's throwaway home, and the vault is created there.
 

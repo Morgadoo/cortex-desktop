@@ -160,6 +160,30 @@ impl Redactions {
     }
 }
 
+/// Redacts what the tools named in `tools` gave back in `messages`: [`redact_messages`] leaves tool
+/// results as they are, also when a tool returns what the user wrote or attached.
+pub fn redact_results(messages: &mut [Message], tools: &[&str], redactions: &mut Redactions) {
+    use rig_core::completion::message::ToolResultContent;
+    for message in messages {
+        let Message::User { content } = message else {
+            continue;
+        };
+        for part in content.iter_mut() {
+            let UserContent::ToolResult(result) = part else {
+                continue;
+            };
+            if !tools.contains(&result.name.as_str()) {
+                continue;
+            }
+            for part in result.content.iter_mut() {
+                if let ToolResultContent::Text(text) = part {
+                    text.text = redactions.redact(&text.text);
+                }
+            }
+        }
+    }
+}
+
 /// Redacts the text the user typed in `messages` (not tool results, which come from the user's
 /// own machine and services and are needed verbatim).
 pub fn redact_messages(messages: &[Message], redactions: &mut Redactions) -> Vec<Message> {

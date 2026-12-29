@@ -23,6 +23,7 @@ use cortex_kernel::tool::{ChatTool, Outcome};
 
 mod command;
 mod files;
+mod lent;
 mod limits;
 mod mounts;
 #[cfg(feature = "media-extra")]
@@ -30,6 +31,9 @@ pub(in crate::chat) mod render;
 mod serving;
 use command::*;
 pub(in crate::chat) use files::Workspace;
+pub(crate) use lent::clear_what_was_left;
+use lent::Lent;
+pub(in crate::chat) use lent::{attached_in, Attachments, ATTACHED};
 use limits::*;
 pub(crate) use mounts::command_mounts;
 #[cfg(target_os = "linux")]
@@ -153,6 +157,21 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
             works.then_some(bwrap)
         })
         .as_ref()
+}
+
+/// Whether a test of isolated commands can run here. It cannot in a task of Cortex itself, which
+/// is isolated already and may make no sandbox of its own; CI says that it has to be there.
+#[cfg(test)]
+pub(crate) fn here_for_test() -> bool {
+    let here = bubblewrap().is_some();
+    assert!(
+        here || std::env::var("CORTEX_REQUIRE_BWRAP").as_deref() != Ok("1"),
+        "Bubblewrap required but unavailable"
+    );
+    if !here {
+        eprintln!("SKIP: bubblewrap unavailable");
+    }
+    here
 }
 
 /// Whether bubblewrap mounts a folder that it is given open (`--bind-fd`), and not only by its
@@ -377,43 +396,22 @@ pub(in crate::chat) fn reset_agent_env(config_dir: &Path, id: &str) -> Result<()
     }
 }
 
-/// A run's program, a file of its own in the workspace: the programs that a model starts in one
-/// step run at once. The file goes when the run ends, a stopped one too.
-struct Cell {
-    files: Workspace,
-    name: String,
-    ext: &'static str,
-}
-
-impl Cell {
-    fn write(
-        files: Workspace,
-        run_id: &str,
-        ext: &'static str,
-        code: &str,
-    ) -> Result<Self, ChatError> {
-        let name = format!(".cell-{run_id}.{ext}");
-        files.save(&name, code.as_bytes())?;
-        Ok(Self { files, name, ext })
-    }
-}
-
-impl Drop for Cell {
-    fn drop(&mut self) {
-        // The last two are where earlier versions kept the program and the workbench's
-        // environment.
-        let earlier = format!(".cell.{}", self.ext);
-        for name in [self.name.as_str(), earlier.as_str(), ".cell.env"] {
-            let _ = self.files.remove(name);
-        }
-    }
-}
-
 pub async fn run(bench: &Bench, config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
-    run_in(bench, config_dir, conversation_id, args, None, false).await
+    let attached = Attachments::default();
+    run_in(
+        bench,
+        config_dir,
+        conversation_id,
+        args,
+        None,
+        false,
+        &attached,
+    )
+    .await
 }
 
-/// Runs code in the conversation's workspace, inside an agent's environment when given.
+/// Runs code in the conversation's workspace, inside an agent's environment when given. The
+/// `attached` files are there for as long as it runs.
 pub(in crate::chat) async fn run_in(
     bench: &Bench,
     config_dir: &Path,
@@ -421,6 +419,7 @@ pub(in crate::chat) async fn run_in(
     args: &Value,
     env: Option<&AgentEnv>,
     isolated_only: bool,
+    attached: &Attachments,
 ) -> Outcome {
     let err = |text: String| Outcome {
         text,
@@ -451,18 +450,21 @@ pub(in crate::chat) async fn run_in(
         Ok(d) => d,
         Err(e) => return err(e.to_string()),
     };
-    let files = match Workspace::open(config_dir, conversation_id) {
-        Ok(files) => files,
-        Err(e) => return err(format!("Could not create the workspace: {e}")),
-    };
     let run_id = uuid::Uuid::new_v4().simple().to_string();
     let run_name = format!("cortex-run-{run_id}");
     // Gone when this ends, however it ends.
-    let cell = match Cell::write(files, &run_id, lang.ext, code) {
-        Ok(cell) => cell,
-        Err(e) => return err(format!("Could not write the program: {e}")),
+    let lent = match Lent::put(
+        config_dir,
+        conversation_id,
+        &run_id,
+        lang.ext,
+        code,
+        attached,
+    ) {
+        Ok(lent) => lent,
+        Err(e) => return err(format!("Could not prepare the run's files: {e}")),
     };
-    let before = snapshot(&dir);
+    let before = lent.not_attached(snapshot(&dir));
 
     // Gone when this ends, however it ends.
     let env_file = match bench.map(|_| crate::chat::workbench::env_file(config_dir)) {
@@ -480,7 +482,7 @@ pub(in crate::chat) async fn run_in(
         bench.zip(env_file.as_deref()),
         &RunFiles {
             dir: &dir,
-            script: &dir.join(&cell.name),
+            script: &dir.join(lent.program()),
             name: &run_name,
         },
         timeout,
@@ -530,11 +532,9 @@ pub(in crate::chat) async fn run_in(
             Err(_) => (None, String::new(), String::new(), true),
         };
     end_run(keeper, timed_out).await;
-    drop(cell);
+    let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
 
-    let files = changed_files(&before, &snapshot(&dir));
-
-    let report = json!({
+    let mut report = json!({
         "language": lang.name,
         "exit_code": exit_code,
         "timed_out": timed_out,
@@ -547,6 +547,8 @@ pub(in crate::chat) async fn run_in(
         "gpu": bench == Some(true),
         "memory_limit_mb": memory_limit.map(|bytes| bytes >> 20),
     });
+    lent.tell(&mut report);
+    drop(lent);
     let failed = timed_out || exit_code != Some(0);
     let mut text = serde_json::to_string_pretty(&report).unwrap_or_default();
     if timed_out {
@@ -840,7 +842,8 @@ mod permission_tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
-        if !interpreters().contains_key("bash") {
+        // On Linux the runs of this test are isolated or refused.
+        if !interpreters().contains_key("bash") || cfg!(target_os = "linux") && !here_for_test() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
@@ -854,6 +857,7 @@ mod permission_tests {
             &write,
             Some(&a),
             true,
+            &Attachments::default(),
         )
         .await;
         assert!(!out.is_error, "{}", out.text);
@@ -866,7 +870,8 @@ mod permission_tests {
             "chat-2",
             &read,
             Some(&a),
-            true
+            true,
+            &Attachments::default()
         )
         .await
         .text
@@ -877,7 +882,8 @@ mod permission_tests {
             "chat-3",
             &read,
             Some(&b),
-            true
+            true,
+            &Attachments::default()
         )
         .await
         .text

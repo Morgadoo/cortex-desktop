@@ -26,6 +26,8 @@ pub const STOP: &str = "terminal_stop";
 
 /// Characters of output kept per command.
 const OUTPUT_CHARS: usize = 64_000;
+/// The longest one `terminal_read` waits for a command to end, in seconds.
+pub(crate) const MAX_WAIT_SECS: u64 = 600;
 /// Commands running at once, across conversations.
 const MAX_RUNNING: usize = 8;
 
@@ -172,8 +174,10 @@ pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
         tool(START, &about, start, false),
         tool(
             READ,
-            "Read the latest output and status of a background command.",
-            json!({ "type": "object", "properties": { "id": { "type": "string" }, "chars": { "type": "integer", "default": 4000 } }, "required": ["id"] }),
+            "Read the latest output and status of a background command. With `wait`, it answers as \
+             soon as the command ends, or after that many seconds: use it instead of `sleep` when \
+             you need the result to go on.",
+            json!({ "type": "object", "properties": { "id": { "type": "string" }, "chars": { "type": "integer", "default": 4000 }, "wait": { "type": "integer", "minimum": 0, "maximum": MAX_WAIT_SECS, "default": 0 } }, "required": ["id"] }),
             true,
         ),
         tool(

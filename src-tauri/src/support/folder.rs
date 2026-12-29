@@ -187,17 +187,24 @@ impl Folder {
         }
     }
 
-    /// What is in the folder `of`.
-    fn entries(&self, of: &Entry) -> io::Result<Vec<Entry>> {
-        Ok(std::fs::read_dir(self.under(&of.relative, true)?.at)?
+    /// What is in the folder at `relative`, not what is further down, and at most `most` of it:
+    /// a folder can hold more than there is time to read. A link is listed, never followed.
+    pub fn list(&self, relative: &Path, most: usize) -> io::Result<Vec<Entry>> {
+        self.entries(relative, relative.components().count(), most)
+    }
+
+    /// What is in the folder at `of`, `depth` folders below where the walk started.
+    fn entries(&self, of: &Path, depth: usize, most: usize) -> io::Result<Vec<Entry>> {
+        Ok(std::fs::read_dir(self.under(of, true)?.at)?
             .filter_map(Result::ok)
             .filter_map(|entry| {
                 Some(Entry {
-                    relative: of.relative.join(entry.file_name()),
+                    relative: of.join(entry.file_name()),
                     kind: entry.file_type().ok()?,
-                    depth: of.depth + 1,
+                    depth: depth + 1,
                 })
             })
+            .take(most)
             .collect())
     }
 }
@@ -221,7 +228,10 @@ impl<K: FnMut(&Entry) -> bool> Iterator for Walk<'_, K> {
             }
         };
         if entry.kind.is_dir() {
-            let inside = self.folder.entries(&entry).unwrap_or_default();
+            let inside = self
+                .folder
+                .entries(&entry.relative, entry.depth, usize::MAX)
+                .unwrap_or_default();
             self.waiting.extend(inside.into_iter().rev());
         }
         Some(entry)

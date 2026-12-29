@@ -32,6 +32,8 @@ pub const KEY_NAME: &str = "at-rest-key";
 /// Under the settings folder, never sealed.
 const PLAIN: &[&str] = &[
     "chat/sandbox",
+    // Locked for as long as a run lives, so not to be replaced either. Names only as hashes.
+    "chat/sandbox-runs",
     "chat/agent-runs",
     "chat/encryption.json",
     // Activity history writers take an OS lock on this inode before saving.

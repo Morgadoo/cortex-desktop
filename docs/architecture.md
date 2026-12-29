@@ -129,7 +129,9 @@ manifest `data-format.json` that records them, and what start does with a folder
 or from a newer version are in [data-formats.md](data-formats.md). Files under `chat/` are sealed
 when the user turns on encryption at rest (`storage/at_rest.rs`; `chat/artifact-store` always
 is), except the folders other
-programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
+programs read (`chat/sandbox`, `chat/agent-runs`, `skills`) and `chat/sandbox-runs`. What a run is
+given in `chat/sandbox` (its program, the chat's attached files) is removed when it ends, or, after
+Cortex was killed, at the next start or before the chat's next run (`toolkit/sandbox/lent.rs`).
 
 | Path | Owner |
 |---|---|
@@ -140,7 +142,7 @@ programs read (`chat/sandbox`, `chat/agent-runs`, `skills`).
 | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `instructions.json` | `storage/store.rs`, `index.rs`, `backup.rs` |
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
 | `chat/agents.json`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json` | `automation/` |
-| `chat/sandbox/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
+| `chat/sandbox/`, `sandbox-runs/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
 | `chat/restore-points/` | `toolkit/folder_points/`; never in a backup, an export, a sync or a trial copy |
 | `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`); the versions of agents, workflows, tools, memories, pages, instructions, notebooks and scheduled tasks are its items (`storage/versions.rs`; restoring is `automation/history.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |

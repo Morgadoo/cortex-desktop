@@ -317,9 +317,12 @@ mod tests {
     /// `/bin` is a link on systems with one folder for programs.
     #[test]
     fn the_systems_own_links_are_no_change() {
+        use std::os::unix::fs::MetadataExt as _;
         let link = Path::new("/bin");
-        let root = rustix::process::geteuid().is_root();
-        if !link.is_symlink() || root {
+        let me = rustix::process::geteuid();
+        // In a sandbox, as a task of Cortex has, the link is made by the person's own bubblewrap.
+        let mine = || link.symlink_metadata().unwrap().uid() == me.as_raw();
+        if !link.is_symlink() || me.is_root() || mine() {
             return;
         }
         let way = follow(link).unwrap();
