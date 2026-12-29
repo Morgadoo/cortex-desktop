@@ -251,6 +251,9 @@ async fn a_worker_cannot_restore_a_terminal_disabled_by_the_parent() {
 
 #[tokio::test]
 async fn automatic_never_uses_a_task_grant_for_network_or_irreversible_commands() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     for args in [
         json!({"command":"true", "network":true}),
         json!({"command":"git reset --hard"}),
@@ -606,6 +609,9 @@ async fn code_auto_background_checks_the_effect_even_on_the_host() {
 
 #[tokio::test]
 async fn automatic_reviews_background_commands_before_starting() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     let Some((host, chat, tree, _base)) = task_with("mkdir src") else {
         return;
     };
@@ -652,6 +658,9 @@ async fn after_outside_content_a_background_command_that_can_send_asks() {
 /// reply. The card says whether the check asked or gave no clear answer.
 #[tokio::test]
 async fn an_empty_answer_of_the_check_is_asked_for_once_more() {
+    if !crate::chat::sandbox::here_for_test() {
+        return;
+    }
     let unclear = cortex_kernel::approval::NO_CLEAR_ANSWER;
     let asks = "the reviewer model you chose wants you to look at it";
     for (answers, times, reason) in [

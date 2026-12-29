@@ -1,7 +1,7 @@
 //! Reconcile task outcomes on list refresh without making the window wait for the network.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,6 +14,15 @@ use super::{
     Merged, PrState, Repo, TaskState,
 };
 use crate::chat::egress::{self, Purpose};
+
+/// The folders of the active tasks, and those that the other tasks had.
+pub(crate) fn task_folders(config_dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (active, gone): (Vec<_>, Vec<_>) = list_tasks(config_dir, None)
+        .into_iter()
+        .partition(|task| task.state == TaskState::Active);
+    let folders = |tasks: Vec<CodeTask>| tasks.into_iter().map(|t| t.worktree.into()).collect();
+    (folders(active), folders(gone))
+}
 
 #[derive(Default)]
 pub(in crate::chat) struct TaskRefresh(Mutex<HashMap<String, Instant>>);

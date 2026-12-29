@@ -36,7 +36,21 @@ def xdo(*args):
 
 def window_at(name):
     """The newest visible window whose title holds `name`, and where it is on the display."""
-    window = xdo("search", "--onlyvisible", "--name", name).split()[-1]
+    # Once, on CI, the search found nothing just after another window was asked to close, although
+    # Cortex's was there. Why is not known, so what xdotool says is kept for the next time.
+    said = []
+
+    def find():
+        ran = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", name], check=False, capture_output=True, text=True)
+        said[:] = [f"exit {ran.returncode}: {ran.stderr.strip()}"]
+        return ran.stdout.split()
+
+    try:
+        window = until(find, f"a window named {name!r}", 10)[-1]
+    except Exception as e:
+        raise AssertionError(f"{e}; xdotool: {said}") from e
+    if said != ["exit 0: "]:
+        print(f"note  app-mouse: xdotool, looking for {name!r}: {said}", flush=True)
     place = dict(line.split("=") for line in xdo("getwindowgeometry", "--shell", window).split())
     return window, int(place["X"]), int(place["Y"])
 
