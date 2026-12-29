@@ -227,6 +227,23 @@ export class ChatView {
     if (popOptimistic(this.conversation?.turns)) this.renderTranscript();
   }
 
+  /**
+   * An edit was sent: the old question and everything after it leave the screen at once, with
+   * the new one in their place (the earlier version stays behind its arrows). Returns what puts
+   * them back when the send is refused.
+   */
+  replaceFrom(index: number, text: string): () => void {
+    const c = this.conversation;
+    if (!c) return () => {};
+    const before = c.turns;
+    c.turns = before.filter((t) => t.index < index);
+    this.addOptimistic(text);
+    return () => {
+      c.turns = before;
+      if (this.conversation === c) this.renderTranscript();
+    };
+  }
+
   addOptimistic(text: string, images: { mediaType: string; data: string }[] = []) {
     this.conversation?.turns.push({ role: 'user', parts: userParts(text, images), index: -1, time: new Date().toISOString(), rating: 0 });
     this.renderTranscript();

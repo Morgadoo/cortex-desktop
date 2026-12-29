@@ -54,7 +54,7 @@ macro_rules! settings {
 }
 
 settings! {
-    [title: String, greeting_title: bool]
+    [title: String, greeting_title: bool, stand_in_title: bool]
     [model: Option<String>, chosen_model: Option<String>]
     [pinned: bool]
     [unread: bool]

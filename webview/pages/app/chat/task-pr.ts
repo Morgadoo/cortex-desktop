@@ -64,6 +64,27 @@ export function lostLines(lost: Lost, folder: string): (string | (Node | string)
   return ['No copy of these is kept. They are deleted for good:', [...names, ...more], sentence('To keep them, copy them from {0} first.', own(folder))];
 }
 
+/** What to say when a task's folder is gone and its commits are on a new branch. */
+export function keptMessage(kept: string, snapshot: string | null): string {
+  if (snapshot) return `Task folder removed. Its commits are on the branch ${kept}, and its uncommitted changes in ${snapshot}.`;
+  return `Task folder removed. Its commits are on the branch ${kept}.`;
+}
+
+/** The branch that is made for a folder's commits that are on none; nothing without such commits. */
+export function looseLine(commits: number, branch: string): string[] {
+  if (!commits) return [];
+  return [
+    plural(
+      commits,
+      {
+        one: 'One commit is on no branch. Cortex first makes the branch {1} for it, on this computer only.',
+        other: '{0} commits are on no branch. Cortex first makes the branch {1} for them, on this computer only.',
+      },
+      branch
+    ),
+  ];
+}
+
 /** What cleaning up did, as one sentence. */
 export function cleanupMessage(done: Exclude<Cleanup, { kind: 'atRisk' }>, branch: string): string {
   if (done.kind === 'unmerged')
@@ -75,6 +96,7 @@ export function cleanupMessage(done: Exclude<Cleanup, { kind: 'atRisk' }>, branc
       },
       branch
     );
+  if (done.kept) return keptMessage(done.kept, done.snapshot);
   if (done.snapshot) return `Task cleaned up. Its uncommitted changes are kept in ${done.snapshot}, and the branch ${branch} stays so restoring brings them back.`;
   if (done.branchDeleted && done.remoteBranchDeleted) return `Task folder and restore points removed. Branch ${branch} deleted here and on the remote.`;
   if (done.branchDeleted) return `Task folder, branch ${branch} and restore points removed.`;
@@ -204,7 +226,9 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
     const clean = (confirmed: boolean) => attempted(invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed }), CODE_FAILURES.cleanUpTask);
     let done = await clean(false);
     if (done.kind === 'atRisk') {
-      if (!(await confirmDialog('This task has files that are not saved elsewhere', lostLines(done.lost, task.worktree), 'Delete them and clean up'))) return false;
+      const deleted = lostLines(done.lost, task.worktree);
+      const [title, go] = deleted.length ? (['This task has files that are not saved elsewhere', 'Delete them and clean up'] as const) : (['This task has commits that are on no branch', 'Keep them and clean up'] as const);
+      if (!(await confirmDialog(title, [...deleted, ...looseLine(done.loose, done.branch)], go))) return false;
       done = await clean(true);
     }
     if (done.kind === 'atRisk') return false;

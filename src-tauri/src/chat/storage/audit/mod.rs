@@ -13,6 +13,7 @@
 
 mod chain;
 mod export;
+mod gap;
 mod lines;
 mod origin;
 
@@ -22,10 +23,14 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub(crate) use chain::{clear, entries, set_retention, summary, Retention};
 #[cfg(test)]
-pub(crate) use chain::{retention, verify};
+pub(crate) use chain::Hole;
+#[cfg(test)]
+pub(crate) use chain::{clear, retention, verify};
+pub(crate) use chain::{entries, set_retention, summary, Retention};
+pub(crate) use chain::{holes_of, mend, start_over, writable};
 pub(crate) use export::{to_csv, to_jsonl};
+pub(crate) use gap::{pending as gap, reason as why, Reason};
 pub(crate) use lines::{lines, ActivityLine, Chats};
 pub(crate) use origin::{from, in_run, mark_temporary, run, searching};
 
@@ -64,6 +69,8 @@ pub(crate) enum Kind {
     Machine,
     /// A request an agent's machine made through its proxy (R6.12), let through or refused.
     MachineNetwork,
+    /// Some activity before this entry could not be recorded.
+    Gap,
 }
 
 /// How it ended.
@@ -86,6 +93,7 @@ pub(crate) enum Outcome {
     Cleared,
     Pruned,
     Rebuilt,
+    Missed,
 }
 
 /// Who decided an approval.
@@ -222,6 +230,15 @@ pub(crate) struct Entry {
     /// From a temporary chat: no words or file names are kept.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub temporary: bool,
+    /// For a gap: the first action not recorded, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<DateTime<Utc>>,
+    /// For a gap: when the last action not recorded happened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<DateTime<Utc>>,
+    /// For a gap: how many actions were not recorded, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<u64>,
 }
 
 impl Entry {
@@ -254,6 +271,9 @@ impl Entry {
             services_logged: false,
             about: None,
             temporary: false,
+            since: None,
+            until: None,
+            missed: None,
         }
     }
 }
@@ -344,6 +364,7 @@ fn withheld(arguments: &serde_json::Value, result: &str) -> (String, String) {
 pub(crate) fn record(config_dir: &Path, entry: Entry) {
     if let Err(e) = append_masked(config_dir, entry) {
         log::warn!("could not add to the activity log: {e}");
+        chain::missed(config_dir, &e);
     }
 }
 
@@ -359,6 +380,7 @@ pub(crate) fn record_confidential_tool(
     (entry.arguments, entry.detail) = withheld(arguments, result);
     if let Err(e) = append_clean(config_dir, entry) {
         log::warn!("could not add to the activity log: {e}");
+        chain::missed(config_dir, &e);
     }
 }
 
@@ -414,7 +436,8 @@ fn without_words(entry: &mut Entry) {
     }
 }
 
-/// A required receipt must also fail before startup or with a different profile loaded.
+/// A required receipt must also fail before startup or with a different profile loaded. What it
+/// stands for does not happen when it cannot be written, so nothing is counted as a gap.
 pub(crate) fn receipt(
     config_dir: &Path,
     entry: Entry,

@@ -799,5 +799,22 @@ if shutil.which("xdotool"):
         return f"added: {added} / taken off: {taken}"
 
 
+@j.step("an edited message replaces the old one and its answer at once")
+def _():
+    new_chat()
+    send("Name a bird")
+    reply(d, "Hello from the test model")
+    chat = "document.querySelector('.transcript').textContent"
+    js("document.querySelector('.turn-user button[title=Edit]').click()")
+    js("""const a = document.querySelector('.edit-area'); a.value = 'Name a fish [mock:slow]';
+          document.querySelector('.edit-box .btn-primary').click()""")
+    until(lambda: js(f"return !!document.querySelector('.send-btn.stop') && {chat}.includes('Name a fish')"), "the edited message", 10)
+    shown = js(f"return {chat}")
+    screenshot(d, j.out / "edited-while-answering.png")
+    assert "Name a bird" not in shown and "Hello from the test model" not in shown, shown
+    until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply to end", 90)
+    assert js("return !!document.querySelector('.versions')"), "the earlier version is not reachable"
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)

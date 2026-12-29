@@ -3,6 +3,7 @@ import type { Composer } from './composer';
 import { invoke } from '../../core/call';
 import { blobToBase64 } from '../../core/format';
 import { blockedSentence, showBlocked } from '../../core/privado';
+import { recordRefusal } from '../../core/record';
 import { toast } from '../../ui/overlay';
 import { audioSettings } from '../../voice/audio';
 import type { Recording } from '../../voice/dictation';
@@ -38,6 +39,8 @@ export async function finishDictation(this: Composer, sendAfter = audioSettings?
     if (this.dictated !== draft) return;
     const blocked = blockedSentence(error);
     if (blocked) return showBlocked(blocked);
+    const unrecorded = recordRefusal(error);
+    if (unrecorded) return void toast(unrecorded, 'error');
     return void toast(
       this.localDictation ? 'Whisper could not transcribe the recording. Check the microphone and the downloaded model.' : 'The speech service failed. Check its key or select Built-in in Settings → Voice → Dictation.',
       'error'

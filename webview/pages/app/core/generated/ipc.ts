@@ -2,7 +2,7 @@
 
 export type Access = "view" | "comment" | "edit" | "manage";
 
-export type ActivityKind = "message" | "routine" | "request" | "service";
+export type ActivityKind = "message" | "routine" | "request" | "service" | "gap";
 
 export type ActivityLine = { at: string, kind: ActivityKind, 
 /**
@@ -21,6 +21,10 @@ about: string | null, to: Array<ActivityRecipient>, files: Array<string>,
  * Sent before file names were recorded.
  */
 filesUnrecorded: boolean, images: number, searches: Array<ActivitySearch>, 
+/**
+ * For a gap: the first and the last action not recorded, and how many, when known.
+ */
+since: string | null, until: string | null, missed: number | null, 
 /**
  * Sites a page was asked from.
  */
@@ -402,7 +406,7 @@ export type Classification = "public" | "internal" | "confidential" | "restricte
 /**
  * What cleaning up a merged task did, or why it did nothing.
  */
-export type Cleanup = { "kind": "cleaned", snapshot: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, } | { "kind": "atRisk", lost: Lost, };
+export type Cleanup = { "kind": "cleaned", snapshot: string | null, kept: string | null, branchDeleted: boolean, remoteBranchDeleted: boolean, pointsDeleted: number, } | { "kind": "unmerged", commits: number, } | { "kind": "atRisk", lost: Lost, loose: number, branch: string, };
 
 export type CodeHighlight = { tokens: Array<[number, number, SyntaxKind]>, };
 
@@ -488,7 +492,11 @@ export type Comment = { at: string, text: string, };
 /**
  * The chat models of a server, best first, and the one to have already chosen.
  */
-export type CompatibleModels = { models: Array<string>, suggested: string | null, };
+export type CompatibleModels = { models: Array<string>, suggested: string | null, 
+/**
+ * Why that one, for the person to read.
+ */
+why: SuggestedWhy | null, };
 
 /**
  * A connection an agent can need, as the wizard offers it.
@@ -1917,7 +1925,15 @@ export type Relation = "transformed" | "summarized" | "translated" | "excerpted"
 /**
  * What removing a worktree did, or why it did not.
  */
-export type Removal = { "kind": "removed", snapshot: string | null, } | { "kind": "atRisk", uncommitted: number, unpushed: number, lost: Lost, };
+export type Removal = { "kind": "removed", snapshot: string | null, kept: string | null, } | { "kind": "atRisk", uncommitted: number, unpushed: number, 
+/**
+ * The branch that the commits stay on, which may be another than the task's.
+ */
+branch: string, 
+/**
+ * How many of them are on no branch: then `branch` is made for them first.
+ */
+loose: number, lost: Lost, };
 
 /**
  * Hints for the viewer; never needed to read the content.
@@ -2325,6 +2341,8 @@ backupDays: number, newestBackup: string | null,
  */
 bytes: number, keepDays: number, };
 
+export type SuggestedWhy = "only" | "known" | "newest" | "middlePrice";
+
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
@@ -2371,7 +2389,12 @@ actOutside?: boolean,
  * Whether it did that by itself before `act_outside` existed, so its person is asked
  * ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
  */
-actOutsideAsked?: boolean, createdAt: string, lastRun: string | null, lastConversation: string | null, 
+actOutsideAsked?: boolean, 
+/**
+ * What a run cannot do anything without: it does not start while one of these is not
+ * connected. Chosen by the person or the assistant, never read from the routine's words.
+ */
+connections?: Array<Connection>, createdAt: string, lastRun: string | null, lastConversation: string | null, 
 /**
  * `ok`, `failed` or `running`.
  */

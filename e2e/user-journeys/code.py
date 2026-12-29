@@ -493,7 +493,7 @@ def _():
     return f"badges {pr_badge!r} then {merged_badge!r}; remote main has the change; branch, worktree and points removed"
 
 
-@step("archive another task: its branch stays")
+@step("archive another task: its branch stays, and a commit on no branch gets one")
 def _():
     t = task(LOG)
     open_code_home()
@@ -506,16 +506,22 @@ def _():
     click("Archive", ".popover .menu")
     assert "Archive this task?" in dialog_text(), dialog_text()
     own = own_env(t)
+    # A commit that only the folder has: a branch is made for it, and the question names it.
+    git("checkout", "-q", "--detach", cwd=t["worktree"])
+    git("commit", "-q", "--allow-empty", "-m", "Work on no branch", cwd=t["worktree"])
+    loose, kept = git("rev-parse", "HEAD", cwd=t["worktree"]).strip(), t["branch"] + "-kept"
     confirm()
     # Its uncommitted changelog is work that exists nowhere else: a second, explicit question. The
     # ignored file is told apart, as the snapshot does not have it.
     risky = wait_for(lambda: "not saved elsewhere" in dialog_text(), 10)
     assert risky and "No copy of these is kept" in dialog_text() and ".env" in dialog_text(), dialog_text()
-    assert own.exists(), "deleted before the answer"
+    assert f"Cortex first makes the branch {kept} for it" in dialog_text(), dialog_text()
+    assert own.exists() and not git("branch", "--list", kept), "done before the answer"
     screenshot(d, OUT / "code-own-files-archive.png")
     confirm()
     assert wait_for(lambda: task(LOG)["state"] == "archived", 15), task(LOG)["state"]
     assert not pathlib.Path(t["worktree"]).exists() and git("rev-parse", "--verify", "-q", t["branch"]), "the folder stayed or the branch went"
+    assert git("rev-parse", kept).strip() == loose, "the commit on no branch was lost"
     snapshot = task(LOG).get("snapshot")
     assert wait_for(lambda: LOG not in badges(), 10), badges()
     return f"second warning: {bool(risky)}; snapshot {snapshot}; branch {t['branch']} kept"

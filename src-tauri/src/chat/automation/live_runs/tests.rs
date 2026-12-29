@@ -530,3 +530,26 @@ fn another_process_writes_while_this_one_follows() {
     let again = events_so_far(dir.path(), &run.id);
     assert_eq!(kinds(&again).last().map(String::as_str), Some("done"));
 }
+
+#[test]
+fn a_run_that_was_taken_up_again_and_finished_is_no_longer_listed_as_interrupted() {
+    let dir = tempfile::tempdir().unwrap();
+    let dead = dead_pid();
+    planted(dir.path(), "a", |r| {
+        r.pid = dead;
+        r.pid_started_at = None;
+        r.conversation_id = Some("letter".into());
+        r.started_at = Utc::now() - Span::minutes(2);
+    });
+    let listed = || super::watch::outside_runs(dir.path());
+    assert!(listed().iter().any(|r| r.id == "a" && r.interrupted));
+    // This window goes on with it; its own runs are not in the list.
+    let folder = planted(dir.path(), "b", |r| {
+        r.conversation_id = Some("letter".into());
+    });
+    assert_eq!(listed().len(), 1, "still going: the first end stands");
+    let mut again = read_run(&folder).unwrap();
+    again.state = State::Done;
+    write_run(&folder, &again).unwrap();
+    assert_eq!(listed(), Vec::new());
+}

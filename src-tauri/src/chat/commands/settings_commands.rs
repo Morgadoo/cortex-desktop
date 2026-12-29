@@ -387,6 +387,17 @@ pub fn chat_audit_summary(
     if let Some(r) = retention {
         crate::chat::audit::set_retention(&dir, r).map_err(String::from)?;
     }
+    // A gap is said as soon as the log can be written again, this look included.
+    crate::chat::audit::mend(&dir);
+    let not_recording = crate::chat::audit::gap(&dir)
+        .map(|g| g.reason)
+        .or_else(|| {
+            crate::chat::at_rest::held_key_for(&dir)
+                .is_none()
+                .then_some(crate::chat::audit::Reason::NoKey)
+        })
+        .or_else(|| crate::chat::audit::writable(&dir).err());
+    let unread = crate::chat::audit::holes_of(&dir);
     let (all, verified, policy) = crate::chat::audit::summary(&dir);
     let count =
         |f: &dyn Fn(&crate::chat::audit::Entry) -> bool| all.iter().filter(|e| f(e)).count();
@@ -403,8 +414,10 @@ pub fn chat_audit_summary(
         // Requests of agent machines their proxy refused (R6.12), apart from approvals.
         "netBlocked": count(&|e| e.kind == Kind::MachineNetwork && e.outcome == Outcome::Denied),
         "verified": verified,
-        // No key in hand: nothing can be written to the log (it is always sealed).
-        "locked": crate::chat::at_rest::held_key_for(&dir).is_none(),
+        // Why new activity is not being recorded, when it is not.
+        "notRecording": not_recording,
+        // Parts that are there and cannot be read, by the times around them.
+        "unread": unread,
         "retention": policy,
     }))
 }
@@ -509,7 +522,7 @@ pub(crate) fn chat_grants(
 #[tauri::command]
 pub fn chat_clear_audit(app: AppHandle) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    crate::chat::audit::clear(&dir).map_err(String::from)?;
+    crate::chat::audit::start_over(&dir).map_err(String::from)?;
     crate::chat::page_reads::clear(&dir).map_err(String::from)
 }
 

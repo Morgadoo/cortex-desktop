@@ -367,6 +367,8 @@ fn archiving_keeps_the_branch_and_restoring_brings_the_work_back() {
         Removal::AtRisk {
             uncommitted: 2,
             unpushed: 1,
+            branch: task.branch.clone(),
+            loose: 0,
             lost: Lost::default(),
         }
     );
@@ -377,6 +379,7 @@ fn archiving_keeps_the_branch_and_restoring_brings_the_work_back() {
     );
     let Removal::Removed {
         snapshot: Some(snapshot),
+        ..
     } = archive_task(&w.config, &task.id, true).unwrap()
     else {
         panic!("archived with a snapshot");
@@ -444,7 +447,10 @@ fn a_worktree_deleted_by_hand_archives_and_a_deleted_branch_does_not_restore() {
     std::fs::remove_dir_all(&gone.worktree).unwrap();
     assert_eq!(
         archive_task(&w.config, &gone.id, false).unwrap(),
-        Removal::Removed { snapshot: None }
+        Removal::Removed {
+            snapshot: None,
+            kept: None
+        }
     );
     let listed = out(&w.repo, &["worktree", "list", "--porcelain"]);
     assert!(!listed.contains("gone"), "{listed}");

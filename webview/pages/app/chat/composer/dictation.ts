@@ -12,10 +12,11 @@ import { phrases } from '../../voice/phrases';
 import { loading, warmSpeech } from '../../voice/warm';
 import { captions, silenceHint, speechModel } from '../../voice/feedback';
 import { downloadEnded, downloadRing } from '../../ui/download-ring';
-import { toast } from '../../ui/overlay';
+import { confirmDialog, toast } from '../../ui/overlay';
+import { readySpeechModel } from '../../voice/speech-download';
 import { openSettings } from '../../settings/index';
 import { startRecording, type Recording } from '../../voice/dictation';
-import { blobToBase64 } from '../../core/format';
+import { blobToBase64, fileSize } from '../../core/format';
 import { liveCapable } from '../../voice/live';
 import { audioApi, audioSettings } from '../../voice/audio';
 import { textOf } from '../transcript';
@@ -26,33 +27,35 @@ import { dictatedText } from './dictated-text';
 import { Composer } from './composer';
 import { speechStream } from '../../voice/service';
 
-async function prepareWhisper(el: HTMLElement) {
-  const models = await invoke<LocalModel[]>('chat_local_models');
-  if (models.some((m) => m.kind === 'speech' && m.installed)) return;
-  let id: string;
-  if (models.some((m) => m.id === 'parakeet-v3-int8')) {
-    id = await invoke<string>('chat_speech_recommendation');
-  } else {
-    const hw = await invoke<ThisComputer>('chat_this_computer')
-      .then((v) => v.hardware)
-      .catch(() => null);
-    id = speechModel(
-      hw?.ramTotalMb ?? 0,
-      Boolean(hw?.appleSilicon || hw?.gpus.length),
-      models.some((m) => m.id === 'whisper-turbo-q5')
-    );
-  }
-  const ring = downloadRing('Downloading the speech model…');
-  clear(el, h('span', {}, 'Downloading the speech model…', ring.el));
-  const unsubscribe = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
-    if (p.id === id) ring.update(p.done, p.total);
+function prepareWhisper(el: HTMLElement, models: LocalModel[]) {
+  return readySpeechModel({
+    models,
+    pick: async () => {
+      if (models.some((m) => m.id === 'parakeet-v3-int8')) return invoke<string>('chat_speech_recommendation');
+      const hw = await invoke<ThisComputer>('chat_this_computer')
+        .then((v) => v.hardware)
+        .catch(() => null);
+      return speechModel(
+        hw?.ramTotalMb ?? 0,
+        Boolean(hw?.appleSilicon || hw?.gpus.length),
+        models.some((m) => m.id === 'whisper-turbo-q5')
+      );
+    },
+    ask: (sizeMb) => confirmDialog('Download the speech model?', `It is ${fileSize(sizeMb * 1_000_000)}. After that, dictation works without the internet.`, 'Download', false, 'Not now'),
+    download: async (id) => {
+      const ring = downloadRing('Downloading the speech model…');
+      clear(el, h('span', {}, 'Downloading the speech model…', ring.el));
+      const unsubscribe = await listen<{ id: string; done: number; total: number }>('local-model-progress', (p) => {
+        if (p.id === id) ring.update(p.done, p.total);
+      });
+      try {
+        await invoke('chat_download_local_model', { id });
+      } finally {
+        unsubscribe();
+        downloadEnded(id);
+      }
+    },
   });
-  try {
-    await invoke('chat_download_local_model', { id });
-  } finally {
-    unsubscribe();
-    downloadEnded(id);
-  }
 }
 
 function meter() {
@@ -184,7 +187,7 @@ const methods = {
       }
       this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
       if (this.localDictation) {
-        await prepareWhisper(this.liveEl);
+        if (!(await prepareWhisper(this.liveEl, await invoke<LocalModel[]>('chat_local_models')))) return this.endLive();
         void warmSpeech();
       }
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return this.endLive();

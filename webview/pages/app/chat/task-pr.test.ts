@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ciSummary, cleanupLines, cleanupMessage, commitDraft, fixCiMessage, isOpen, mergeMethods, reviewAction } from './task-pr';
+import { ciSummary, cleanupLines, cleanupMessage, looseLine, commitDraft, fixCiMessage, isOpen, mergeMethods, reviewAction } from './task-pr';
 import type { CheckState, CodeTask, TaskPr } from '../core/generated/ipc';
 
 const pr = (ci: TaskPr['ci'], states: CheckState[], state: TaskPr['state'] = 'open'): TaskPr => ({
@@ -88,9 +88,18 @@ test('cleanup says what it will do and what it did', () => {
   const branch = t.branch;
   assert.equal(cleanupMessage({ kind: 'unmerged', commits: 1 }, branch), 'Nothing was cleaned up: one commit on cortex/add-a-login-page is not merged. Merge it, or archive the task instead.');
   assert.match(cleanupMessage({ kind: 'unmerged', commits: 3 }, branch), /^Nothing was cleaned up: 3 commits/);
-  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: 'refs/cortex/archive/x', branchDeleted: false, remoteBranchDeleted: false, pointsDeleted: 2 }, branch), /kept in refs\/cortex\/archive\/x/);
-  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: true, pointsDeleted: 0 }, branch), /Branch cortex\/add-a-login-page deleted here and on the remote/);
-  assert.match(cleanupMessage({ kind: 'cleaned', snapshot: null, branchDeleted: true, remoteBranchDeleted: false, pointsDeleted: 0 }, branch), /Task folder, branch cortex\/add-a-login-page and restore points removed/);
+  assert.match(cleanupMessage({ kind: 'cleaned', kept: null, snapshot: 'refs/cortex/archive/x', branchDeleted: false, remoteBranchDeleted: false, pointsDeleted: 2 }, branch), /kept in refs\/cortex\/archive\/x/);
+  assert.match(cleanupMessage({ kind: 'cleaned', kept: null, snapshot: null, branchDeleted: true, remoteBranchDeleted: true, pointsDeleted: 0 }, branch), /Branch cortex\/add-a-login-page deleted here and on the remote/);
+  assert.match(cleanupMessage({ kind: 'cleaned', kept: null, snapshot: null, branchDeleted: true, remoteBranchDeleted: false, pointsDeleted: 0 }, branch), /Task folder, branch cortex\/add-a-login-page and restore points removed/);
+});
+
+test('commits on no branch: the question and the message name the branch made for them', () => {
+  assert.deepEqual(looseLine(0, 'cortex/a'), []);
+  assert.deepEqual(looseLine(1, 'cortex/a-kept'), ['One commit is on no branch. Cortex first makes the branch cortex/a-kept for it, on this computer only.']);
+  assert.match(looseLine(2, 'cortex/a-kept')[0]!, /^2 commits are on no branch/);
+  const done = { kind: 'cleaned', kept: 'cortex/a-kept', branchDeleted: true, remoteBranchDeleted: false, pointsDeleted: 0 } as const;
+  assert.equal(cleanupMessage({ ...done, snapshot: null }, 'cortex/a'), 'Task folder removed. Its commits are on the branch cortex/a-kept.');
+  assert.match(cleanupMessage({ ...done, snapshot: 'refs/x' }, 'cortex/a'), /uncommitted changes in refs\/x/);
 });
 
 test('"Fix CI" names each failing check and fences its log as data', () => {

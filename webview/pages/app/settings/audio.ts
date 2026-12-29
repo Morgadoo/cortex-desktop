@@ -345,6 +345,8 @@ async function audioForm() {
   void loadVoices();
 
   const persist = async () => {
+    // Saving the form asks again about a voice service declined before.
+    s.tts.notTo = '';
     view = await audioApi.save(s, keys);
     Object.assign(s, structuredClone(view.settings));
     keys.sttKey = keys.ttsKey = '';
@@ -371,7 +373,7 @@ async function audioForm() {
   return {
     intro: h('p', { class: 'muted intro' }, 'The built-in option and the system voice work on this computer, and nothing you say leaves it. The other choices send your voice, or the text to read, to the service or server you pick.'),
     stt: card(h('h3', {}, 'Dictation'), h('p', { class: 'muted' }, 'Speak instead of typing, with the microphone in the message box.'), sttBody, h('div', { class: 'card-actions' }, save())),
-    tts: card(h('h3', {}, 'Reading aloud'), h('p', { class: 'muted' }, 'Hear an answer, with the speaker under it.'), ttsBody, h('div', { class: 'card-actions' }, test, save())),
+    tts: card(h('h3', {}, 'Reading aloud'), h('p', { class: 'muted' }, 'Hear an answer with Read aloud, in the menu under it.'), ttsBody, h('div', { class: 'card-actions' }, test, save())),
     instructions: instructionsCard(s, persist),
     conversation: card(
       h('h3', {}, 'Voice chat'),
