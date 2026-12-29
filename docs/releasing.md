@@ -49,6 +49,13 @@ The release workflow stops at its first step, with a message, until the key and 
 
 ## Making a release
 
+First update the copy of [models.dev](https://models.dev) that the app ships, so that it knows the
+models launched since, and review the diff: it has one model a line. The app never fetches it.
+
+```sh
+python3 scripts/sync-model-catalog.py
+```
+
 ```sh
 node scripts/set-version.mjs 0.6.0-beta.1   # or 0.6.0 for a stable release
 git commit -am "Cortex 0.6.0-beta.1"

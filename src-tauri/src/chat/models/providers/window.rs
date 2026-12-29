@@ -1,7 +1,8 @@
 //! How much one request to a model of a service may hold, also when the bundled catalog does not
 //! list the model where it is served: a gateway's, or one newer than the catalog.
 
-use rig_core::catalog::{Catalog, ModelSpec, Pricing};
+use cortex_kernel::catalog::catalog;
+use rig_core::catalog::{ModelSpec, Pricing};
 
 use super::{catalog_spec, info, split_reference, MAKERS};
 
@@ -33,7 +34,7 @@ pub(in crate::chat) fn price_before(reference: &str) -> Option<Pricing> {
 /// Claude Opus 5.5 for 5.6. Another major version or another variant can hold much less.
 fn version_before(id: &str) -> Option<&'static ModelSpec> {
     let (family, minor) = version(id)?;
-    Catalog::builtin()
+    catalog()
         .iter()
         .filter(|spec| {
             MAKERS.contains(&spec.provider.vendor()) && spec.provider.vendor() != "ollama"
