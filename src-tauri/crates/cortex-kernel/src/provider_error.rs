@@ -147,6 +147,8 @@ fn reason(status: u16, lower: &str) -> Option<&'static str> {
             "context length",
             "maximum context",
             "too many tokens",
+            // Anthropic
+            "prompt is too long",
             // llama.cpp
             "exceeds the available context size",
         ],
@@ -406,6 +408,7 @@ mod tests {
             (401, "", KEY_REFUSED),
             (429, "", LIMITING),
             (400, r#"{"message":"maximum context length is 8192 tokens"}"#, TOO_LONG),
+            (400, r#"{"error":{"message":"prompt is too long: 1220192 tokens > 1000000 maximum"}}"#, TOO_LONG),
             (400, r#"{"message":"unknown field"}"#, UNKNOWN),
         ];
         for (status, body, sentence) in table {
