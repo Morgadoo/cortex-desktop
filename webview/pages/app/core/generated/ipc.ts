@@ -492,7 +492,11 @@ export type Comment = { at: string, text: string, };
 /**
  * The chat models of a server, best first, and the one to have already chosen.
  */
-export type CompatibleModels = { models: Array<string>, suggested: string | null, };
+export type CompatibleModels = { models: Array<string>, suggested: string | null, 
+/**
+ * Why that one, for the person to read.
+ */
+why: SuggestedWhy | null, };
 
 /**
  * A connection an agent can need, as the wizard offers it.
@@ -2336,6 +2340,8 @@ backupDays: number, newestBackup: string | null,
  * Bytes under `chat/`, backups included.
  */
 bytes: number, keepDays: number, };
+
+export type SuggestedWhy = "only" | "known" | "newest" | "middlePrice";
 
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 

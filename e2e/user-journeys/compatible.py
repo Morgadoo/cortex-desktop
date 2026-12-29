@@ -38,12 +38,13 @@ if visit == 'setup':
         key.send_keys('synthetic-welcome')
         assert len(mock_requests()) == before
         key.send_keys(Keys.RETURN)
-        until(lambda: field('select[name=model]').is_displayed(), 'model list')
+        until(lambda: field('.welcome-suggestion').is_displayed(), 'the suggested model')
         assert [(r['method'], r['path']) for r in mock_requests()[before:]] == [('GET', '/team/v1/models')]
-        assert js("return document.activeElement.name === 'model'")
-        model = field('select[name=model]')
-        model.send_keys(Keys.ARROW_DOWN, Keys.RETURN)
-        assert model.get_property('value') == 'test-model'
+        # The only model is put forward with why, and the next step has the keyboard.
+        assert 'It is the only model this server offers.' in text_of(d, '.welcome-suggestion')
+        assert field('select[name=model]').get_property('value') == 'test-model'
+        assert js("return document.activeElement.textContent.trim() === 'Save and continue'")
+        d.switch_to.active_element.send_keys(Keys.RETURN)
         assert not next(p for p in invoke(d, 'chat_list_providers') if p['vendor'] == 'openai')['settings']['enabled']
         return 'one listing; not saved yet'
 

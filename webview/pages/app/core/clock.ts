@@ -11,6 +11,16 @@ export function timeLabel(at: string | number | Date | null | undefined): string
   return clockTime(at);
 }
 
+/** When a message was sent: the time for today's, with the day before it for an earlier one. */
+export function sentLabel(at: string | number | Date | null | undefined, now: Date = new Date()): string {
+  const time = timeLabel(at);
+  if (!time) return '';
+  const when = new Date(at!);
+  if (when.toDateString() === now.toDateString()) return time;
+  const year = when.getFullYear() === now.getFullYear() ? {} : ({ year: 'numeric' } as const);
+  return `${formatWhen(when, { day: 'numeric', month: 'short', ...year })} · ${time}`;
+}
+
 /** The home page's greeting for the hour `at`, with the user's name when there is one. */
 export function greeting(name: string, at: Date = new Date()): string {
   const hour = at.getHours();

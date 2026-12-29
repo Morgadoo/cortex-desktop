@@ -7,7 +7,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
-import { timeLabel } from '../core/clock';
+import { sentLabel } from '../core/clock';
 import { approvalNow, changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
 import { hostOf, siteIcon } from '../ui/favicon';
@@ -597,7 +597,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
           icon('info', 14)
         )
       : null,
-    h('span', { class: 'turn-time' }, timeLabel(turn.time))
+    h('span', { class: 'turn-time' }, sentLabel(turn.time))
   );
   return actions;
 }

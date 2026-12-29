@@ -18,7 +18,7 @@ from selenium.webdriver.support.ui import Select
 
 import code_fixture as world
 from code_ui import CodeUI
-from common import Journey, connect, invoke, model_calls, skip_welcome, text_of, until, untranslated
+from common import Journey, click_text, connect, invoke, model_calls, skip_welcome, text_of, until, untranslated
 
 d = connect(skip=False)
 j = Journey('first-use', sys.argv[1], d)
@@ -80,7 +80,10 @@ def _():
     key = field('input[type=password]')
     key.send_keys('synthetic-welcome')
     key.send_keys(Keys.RETURN)
-    until(lambda: field('select[name=model]').is_displayed(), 'model list')
+    until(lambda: field('.welcome-suggestion').is_displayed(), 'the suggested model')
+    assert 'gpt-5-mini' in text_of(d, '.welcome-suggestion')
+    assert not field('select[name=model]').is_displayed()
+    click_text(d, 'Outros modelos', '.welcome-suggestion')
     time.sleep(1)
     j.shot('models')
     notice = text_of(d, '.welcome-notice')

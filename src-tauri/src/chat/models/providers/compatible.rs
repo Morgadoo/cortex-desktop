@@ -25,6 +25,18 @@ pub(super) struct Entry {
 pub struct CompatibleModels {
     pub models: Vec<String>,
     pub suggested: Option<String>,
+    /// Why that one, for the person to read.
+    pub why: Option<SuggestedWhy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum SuggestedWhy {
+    Only,
+    Known,
+    Newest,
+    MiddlePrice,
 }
 
 /// Words in a model's name that say it does something other than chat.
@@ -116,6 +128,27 @@ fn well_known(id: &str) -> bool {
         .any(|spec| !spec.deprecated && spec.tools && spec.id == name)
 }
 
+/// Of the chat models the bundled catalog prices, the middle one (the cheaper of two).
+fn middle_price(entries: &[Entry]) -> Option<String> {
+    let mut priced: Vec<(f64, &str)> = entries
+        .iter()
+        .filter(|e| !for_code(&e.id))
+        .filter_map(|e| {
+            let name = e.id.rsplit('/').next().unwrap_or(&e.id);
+            let price = Catalog::builtin()
+                .iter()
+                .find(|s| !s.deprecated && s.tools && s.id == name && s.pricing.is_some())?
+                .pricing
+                .as_ref()?
+                .output;
+            Some((price, e.id.as_str()))
+        })
+        .collect();
+    priced.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)));
+    let middle = priced.len().checked_sub(1)? / 2;
+    Some(priced[middle].1.to_string())
+}
+
 /// Orders `entries` for a person: the well-known models first, then the newest when the service
 /// dates its models differently, else by name. A list with nothing that looks like a chat model
 /// is offered as it is, so an unusual name never leaves a person with nothing.
@@ -149,11 +182,23 @@ pub(super) fn offer(mut entries: Vec<Entry>) -> CompatibleModels {
         .iter()
         .filter(|e| well_known(&e.id) && !for_code(&e.id))
         .count();
-    let clear = entries.len() == 1 || known == 1 || (known > 1 && dated);
+    let first = entries.first().map(|e| e.id.clone());
+    let (suggested, why) = if entries.len() == 1 {
+        (first, Some(SuggestedWhy::Only))
+    } else if known == 1 {
+        (first, Some(SuggestedWhy::Known))
+    } else if known > 1 && dated {
+        (first, Some(SuggestedWhy::Newest))
+    } else {
+        // Several that Cortex knows and nothing to tell their age: the one in the middle by
+        // price, never whichever comes first by name.
+        let middle = middle_price(&entries);
+        let why = middle.is_some().then_some(SuggestedWhy::MiddlePrice);
+        (middle, why)
+    };
     CompatibleModels {
-        suggested: clear
-            .then(|| entries.first().map(|e| e.id.clone()))
-            .flatten(),
+        suggested,
+        why,
         models: entries.into_iter().map(|e| e.id).collect(),
     }
 }
@@ -215,6 +260,29 @@ mod tests {
                 "codestral-2508"
             ]
         );
+    }
+
+    #[test]
+    fn among_several_known_models_without_dates_the_middle_price_is_suggested_and_said() {
+        let mut priced: Vec<(f64, &str)> = Catalog::builtin()
+            .iter()
+            .filter(|s| !s.deprecated && s.tools && !for_code(&s.id))
+            .filter_map(|s| Some((s.pricing.as_ref()?.output, s.id.as_str())))
+            .collect();
+        priced.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(b.1)));
+        priced.dedup_by(|a, b| a.1 == b.1);
+        let three = [
+            priced[0],
+            priced[priced.len() / 2],
+            priced[priced.len() - 1],
+        ];
+        let listed: Vec<_> = three
+            .iter()
+            .map(|(_, id)| serde_json::json!({"id": id}))
+            .collect();
+        let got = offer(entries(serde_json::Value::Array(listed)));
+        assert_eq!(got.why, Some(SuggestedWhy::MiddlePrice));
+        assert_eq!(got.suggested.as_deref(), Some(three[1].1));
     }
 
     #[test]
