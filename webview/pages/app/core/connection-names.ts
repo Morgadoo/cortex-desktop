@@ -20,6 +20,16 @@ export function connectionPurpose(c: Named): string | null {
   return c.description || BUILT_IN[c.id]?.purpose || null;
 }
 
+/** Why the app's own connections are not ready, as the engine says it, in the words of the page. */
+const NOT_READY: Record<string, string> = {
+  'Add folders first': 'Share a folder first.',
+  'Add a folder to grant access': 'Share a folder first.',
+  'Enable shell access': 'Turn commands on first.',
+  'Not connected': 'Not connected yet.',
+};
+
+export const notReady = (reason: string): string => NOT_READY[reason] ?? reason;
+
 /** The app's own first, in one order, then the person's by name: the engine lists them in any order. */
 export function byConnection(a: Named, b: Named): number {
   const place = (c: Named) => (BUILT_IN[c.id] ? Object.keys(BUILT_IN).indexOf(c.id) : Number.MAX_SAFE_INTEGER);

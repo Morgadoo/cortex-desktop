@@ -265,6 +265,38 @@ def in_view_from_the_top(d, card):
     until(top, f"the top of {card} in view", 10)
 
 
+class Keyring:
+    """gnome-keyring on this run's private bus, its files and control socket in a throwaway folder."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.process = None
+
+    def start(self, unlocked):
+        self.stop()
+        env = {**os.environ, "HOME": str(self.folder), "XDG_DATA_HOME": str(self.folder), "XDG_RUNTIME_DIR": str(self.folder)}
+        env.pop("GNOME_KEYRING_CONTROL", None)
+        command = ["gnome-keyring-daemon", "--foreground", "--components=secrets", f"--control-directory={self.folder}"]
+        self.process = subprocess.Popen(command + (["--unlock"] if unlocked else []), env=env, stdin=subprocess.PIPE,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.process.stdin.write(b"cortex-e2e" if unlocked else b"")
+        self.process.stdin.close()
+        until(self.owned, "the Secret Service", 10)
+
+    def stop(self):
+        if self.process:
+            self.process.terminate()
+            self.process.wait(10)
+            self.process = None
+            until(lambda: not self.owned(), "the Secret Service to go", 10)
+
+    @staticmethod
+    def owned():
+        ask = ["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus", "/org/freedesktop/DBus",
+               "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.secrets"]
+        return "boolean true" in subprocess.run(ask, capture_output=True, text=True, check=False).stdout
+
+
 def pick(path):
     """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
     def x(*args):
@@ -292,6 +324,14 @@ def click_text(d, text, scope="body", tag="button"):
            if (!b || b.disabled) return false; b.scrollIntoView({ block: 'center' }); b.click(); return true;""",
         text, scope, tag)
     assert ok, f"no {tag} {text!r} in {scope}"
+
+
+def reply_ends(d, timeout=60):
+    """Waits until the reply on the screen is over. Its words can be there before that: an app it
+    made is still being tried, and the chat takes the time of its end. Says how long it took."""
+    began = time.time()
+    until(lambda: not d.find_elements("css selector", ".send-btn.stop"), "the reply to end", timeout)
+    return f"{time.time() - began:.1f}s"
 
 
 def text_of(d, css):

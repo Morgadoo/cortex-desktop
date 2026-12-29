@@ -72,7 +72,7 @@ pub(super) fn run_command(
             }
             None => {
                 return Err(ChatError::Invalid(
-                    "The agent workbench cannot be reached.".into(),
+                    "The isolated space for code cannot be reached.".into(),
                 ))
             }
         }

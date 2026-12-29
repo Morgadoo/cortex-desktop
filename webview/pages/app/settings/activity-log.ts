@@ -19,8 +19,9 @@ import { fileSize } from '../core/format';
 import { dateTime, shortDate } from '../core/locale';
 import { showAdvanced } from '../core/prefs';
 import { activityLines } from './activity-lines';
+import { gapSentence, holeSentence, NOT_RECORDING, type NotRecording } from '../core/record';
 
-type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network';
+type Kind = 'tool' | 'approval' | 'route' | 'egress' | 'grant' | 'revoke' | 'agent_run' | 'external_tool' | 'cleared' | 'retention' | 'rebuilt' | 'machine' | 'machine_network' | 'gap';
 type Retention = '30' | '90' | '365' | 'forever';
 type Problem = 'edited' | 'broken_link' | 'missing_segment' | 'missing_tail' | 'damaged' | 'no_head';
 
@@ -42,7 +43,8 @@ interface Summary {
   timedOut: number;
   egress: number;
   verified: Verified;
-  locked: boolean;
+  notRecording: NotRecording | null;
+  unread: { from: string | null; to: string | null }[];
   retention: Retention;
 }
 
@@ -62,12 +64,15 @@ interface Entry {
   /** Where an approval was decided (R6.21), and which messenger chat decided it. */
   channel?: 'app' | 'telegram' | 'terminal';
   by?: string;
-  model?: { model: string; provider: string; local: boolean; profile?: string; reason?: string; decision?: string };
+  model?: { model: string; provider: string; host?: string | null; local: boolean; profile?: string; reason?: string; decision?: string };
   messages?: number;
   bytes?: number;
   artifacts?: { id: string; sha256?: string }[];
   run?: string;
   report?: string;
+  since?: string;
+  until?: string;
+  missed?: number;
 }
 
 interface GrantRow {
@@ -93,6 +98,7 @@ const KIND_ICON: Record<Kind, string> = {
   rebuilt: 'reset',
   machine: 'monitor',
   machine_network: 'globe',
+  gap: 'shield',
 };
 
 const KIND_LABEL: Record<Kind, string> = {
@@ -109,6 +115,7 @@ const KIND_LABEL: Record<Kind, string> = {
   rebuilt: 'Index rebuilt',
   machine: 'In the agent’s machine',
   machine_network: 'Agent machine’s network',
+  gap: 'Not recorded',
 };
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -127,6 +134,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   cleared: 'Cleared',
   pruned: 'Removed',
   rebuilt: 'Rebuilt',
+  missed: 'Missed',
 };
 
 const PROBLEM_TEXT: Record<Problem, string> = {
@@ -138,12 +146,61 @@ const PROBLEM_TEXT: Record<Problem, string> = {
   no_head: 'The log’s index is missing.',
 };
 
-/** One sentence on whether the chain verifies. */
-function chainLine(v: Verified): HTMLElement {
-  if (v.ok) {
-    return h('p', { class: 'activity-chain ok' }, icon('check', 14), plural(v.entries, { one: 'Intact: {0} entry checked, none changed or missing.', other: 'Intact: {0} entries checked, none changed or missing.' }));
-  }
-  return h('p', { class: 'activity-chain bad', role: 'alert' }, icon('shield', 14), h('span', {}, PROBLEM_TEXT[v.problem ?? 'damaged']), v.at === null ? null : h('span', { class: 'no-translate' }, ` #${v.at}`));
+const warning = (text: string, ...rest: (Node | null)[]) => h('p', { class: 'activity-chain bad', role: 'alert' }, icon('shield', 14), h('span', {}, text), ...rest);
+
+/**
+ * What the log's state is: whether it records, what cannot be read and whether the chain verifies.
+ * "Intact" speaks only of entries that are there, and only `always` asks for it.
+ */
+function stateLines(s: Summary, always: boolean): (HTMLElement | null)[] {
+  const v = s.verified;
+  // A part that cannot be read is already named by its days.
+  const named = v.problem === 'damaged' && s.unread.length > 0;
+  const chain = !v.ok
+    ? named
+      ? null
+      : warning(PROBLEM_TEXT[v.problem ?? 'damaged'], v.at === null ? null : h('span', { class: 'no-translate' }, ` #${v.at}`))
+    : always && v.entries > 0
+      ? h(
+          'p',
+          { class: 'activity-chain ok' },
+          icon('check', 14),
+          s.notRecording
+            ? plural(v.entries, { one: 'The {0} entry that is there is unchanged.', other: 'The {0} entries that are there are unchanged.' })
+            : plural(v.entries, { one: 'Intact: {0} entry checked, none changed or missing.', other: 'Intact: {0} entries checked, none changed or missing.' })
+        )
+      : null;
+  return [s.notRecording ? warning(NOT_RECORDING[s.notRecording]) : null, ...s.unread.map((u) => warning(holeSentence(u.from, u.to))), chain];
+}
+
+const clearLog = async () => {
+  if (!(await confirmDialog('Clear the activity log?', 'Every recorded entry and page read is removed from this computer. One entry stays, saying the log was cleared and when.', 'Clear'))) return false;
+  await call('chat_clear_audit').catch(shown);
+  return true;
+};
+
+/** The state above a list; a damaged log can be cleared from here, then `again` redraws. */
+function statusOf(status: HTMLElement, always: boolean, again: () => void): void {
+  void invoke<Summary>('chat_audit_summary').then(
+    (s) =>
+      clear(
+        status,
+        ...stateLines(s, always),
+        s.notRecording === 'damaged'
+          ? button({
+              variant: 'secondary',
+              label: 'Clear',
+              onClick: () =>
+                void clearLog().then((done) => {
+                  if (!done) return;
+                  statusOf(status, always, again);
+                  again();
+                }),
+            })
+          : null
+      ),
+    (e) => clear(status, h('p', { class: 'error-text' }, String(e)))
+  );
 }
 
 const exportLog = (format: 'jsonl' | 'csv') => async () => {
@@ -169,10 +226,11 @@ export function activityLogCard(): HTMLElement {
                   { class: 'muted' },
                   `${s.count} entries since ${shortDate(s.since!)}: ${s.tools} tool calls (${s.errors} failed), ${s.approvals} approvals (${s.denied} declined, ${s.timedOut} unanswered) and ${s.egress} requests sent to the cloud.`
                 )
-              : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
+              : s.notRecording
+                ? null
+                : h('p', { class: 'muted' }, 'Nothing yet. What the assistant does is recorded here as it happens.'),
           advanced && s.netBlocked ? h('p', { class: 'muted' }, `Agent machines’ network: ${s.netBlocked} requests blocked.`) : null,
-          advanced || !s.verified.ok ? chainLine(s.verified) : null,
-          s.locked ? h('p', { class: 'error-text' }, 'The keychain did not give the key, so nothing can be recorded until it does.') : null
+          ...stateLines(s, advanced)
         );
       })
       .catch((e) => clear(summary, h('p', { class: 'error-text' }, String(e))));
@@ -180,9 +238,7 @@ export function activityLogCard(): HTMLElement {
     variant: 'secondary',
     label: 'Clear',
     onClick: async () => {
-      if (!(await confirmDialog('Clear the activity log?', 'Every recorded entry and page read is removed from this computer. One entry stays, saying the log was cleared and when.', 'Clear'))) return;
-      await call('chat_clear_audit').catch(shown);
-      load();
+      if (await clearLog()) load();
     },
   });
   load();
@@ -217,7 +273,7 @@ function chatName(id: string): string {
 function what(e: Entry): string {
   switch (e.kind) {
     case 'egress':
-      return [e.model?.model, e.tool, e.model ? '' : e.arguments, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
+      return [e.model?.model, e.model?.host, e.tool, e.model ? '' : e.arguments, e.bytes !== undefined ? fileSize(e.bytes) : '', ...(e.artifacts ?? []).map((a) => a.id)].filter(Boolean).join(' · ');
     case 'route':
       return [e.model?.model, e.model?.profile, e.model?.reason].filter(Boolean).join(' · ');
     case 'machine_network':
@@ -234,6 +290,7 @@ function what(e: Entry): string {
 
 /** The translated part of a model entry: where it ran, and how many messages left. */
 function note(e: Entry): HTMLElement | null {
+  if (e.kind === 'gap') return h('div', { class: 'small' }, gapSentence(e.since, e.until ?? e.at, e.missed));
   if (e.kind === 'route') return h('div', { class: 'muted small' }, e.model?.local ? 'On this computer' : 'Outside this computer');
   if (e.kind === 'egress' && e.messages !== undefined) return h('div', { class: 'muted small' }, plural(e.messages, { one: '{0} message sent, no content kept', other: '{0} messages sent, no content kept' }));
   return null;
@@ -274,12 +331,9 @@ export function openActivityLog(): Promise<void> {
 /** What was sent and done, in everyday words. */
 function openLines(): Promise<void> {
   return modal((close) => {
-    const { list, more } = activityLines();
+    const { list, more, reload } = activityLines();
     const status = h('div', {});
-    void invoke<Summary>('chat_audit_summary').then(
-      (s) => clear(status, s.verified.ok ? null : chainLine(s.verified)),
-      (e) => clear(status, h('p', { class: 'error-text' }, String(e)))
-    );
+    statusOf(status, false, reload);
     return h(
       'div',
       { class: 'dialog-small wide activity-dialog' },
@@ -340,10 +394,7 @@ function openEveryEntry(): Promise<void> {
       window.clearTimeout(typing);
       typing = window.setTimeout(() => void load(), 250);
     });
-    void invoke<Summary>('chat_audit_summary').then(
-      (s) => clear(status, chainLine(s.verified)),
-      (e) => clear(status, h('p', { class: 'error-text' }, String(e)))
-    );
+    statusOf(status, true, () => void load());
     void load();
     return h(
       'div',
@@ -427,7 +478,11 @@ function grantsCard(): HTMLElement {
 
 /** The cards of this module, by the schema's setting id (see `cards.ts`). */
 export const activityLogCards = {
-  'activity-log': activityLogCard,
+  'activity-log': async () => {
+    const log = activityLogCard();
+    log.querySelector('.card-actions')?.before(await retentionRow());
+    return log;
+  },
   'allowed-in-chats': grantsCard,
-  'activity-log-retention': retentionRow,
+  'activity-log-retention': { within: 'activity-log' },
 } satisfies Cards;

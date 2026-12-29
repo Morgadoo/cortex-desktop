@@ -43,19 +43,23 @@ export function speechChoice(settings: SttSettings): HTMLElement {
     settings.idleMinutes = Number(idle.value);
   };
   let models: LocalModel[] = [];
+  // Automatic names no model: with none here yet, this is the one its button downloads.
+  let recommended = '';
   const compare = comparison(settings, results, choose, () => models);
   const draw = () => {
     const model = models.find((m) => m.id === select.value);
-    const missing = model && !model.installed;
+    const wanted = model ?? (models.some((m) => m.installed) ? undefined : models.find((m) => m.id === recommended));
+    const missing = wanted && !wanted.installed;
     clear(
       controls,
       model ? h('p', { class: 'muted small' }, h('span', {}, model.note), ' · ', h('span', {}, 'Multilingual, including Portuguese'), model.speechDevice ? ` · ${model.speechDevice}` : '') : null,
-      missing ? button({ label: model.downloading ? 'Cancel' : 'Download', onClick: () => void download(model).catch(shown) }) : null
+      missing ? button({ label: wanted.downloading ? 'Cancel' : model ? 'Download' : `Download the speech model (${fileSize(wanted.sizeMb * 1_000_000)})`, onClick: () => void download(wanted).catch(shown) }) : null
     );
     compare.disabled = !models.some((m) => m.installed);
   };
   const load = async () => {
     models = (await call<LocalModel[]>('chat_local_models')).filter((m) => m.kind === 'speech');
+    recommended = await call<string>('chat_speech_recommendation').catch(() => '');
     clear(
       select,
       h('option', { value: '' }, 'Automatic'),

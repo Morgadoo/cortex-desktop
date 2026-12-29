@@ -70,6 +70,11 @@ impl TurnBudget {
             && self.warn_steps.is_none_or(|max| steps < max)
     }
 
+    /// The time and the US dollars the turn has used.
+    pub(super) fn so_far(&self, cost_now: f64) -> (Duration, f64) {
+        (self.started.elapsed(), cost_now - self.cost_at_start)
+    }
+
     /// The time left before a limit that ends the turn, where there is one.
     pub(super) fn time_left(&self) -> Option<Duration> {
         self.max_time

@@ -232,7 +232,7 @@ function materialCard(ctx: CardContext): HTMLElement {
     )
   );
   return card(
-    h('h3', {}, 'Material'),
+    h('h3', {}, 'Glass effect'),
     h('p', { class: 'muted' }, 'Liquid Glass gives the message box, menus, dialogs and question cards a light glass finish: what is behind them shows through, blurred, under a thin bright rim. Solid keeps them opaque.'),
     materialRow,
     storedMaterial() === 'glass' ? glassOptions(ctx) : null

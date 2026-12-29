@@ -1,5 +1,5 @@
 /**
- * Settings → Models → Model prices (change `agent-computer-ux`): what each cloud model costs, as
+ * Settings → Model → Model prices (change `agent-computer-ux`): what each cloud model costs, as
  * budgets count it. A model the catalog prices shows that price; a gateway's model takes its
  * maker's; one nobody prices is counted at a high estimate, and the person can enter its price
  * here (US dollars per million tokens), which then wins over the catalog's.

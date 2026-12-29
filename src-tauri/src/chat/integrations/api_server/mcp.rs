@@ -147,7 +147,7 @@ pub(super) async fn mcp_answer(ctx: &Ctx, message: &Value) -> Option<Value> {
 }
 
 /// Says what was left out of a library search for a client of the local API.
-const CONFIDENTIAL_LEFT_OUT: &str = "Confidential libraries were left out: they stay on this computer. The person can allow them under Settings → Local API.";
+const CONFIDENTIAL_LEFT_OUT: &str = "Confidential libraries were left out: they stay on this computer. The person can allow them under Settings → Developer → Local API.";
 
 /// `search_libraries`: passages of the libraries (or the one named), without confidential
 /// libraries' unless the person allowed them for the local API. Its client runs on this computer

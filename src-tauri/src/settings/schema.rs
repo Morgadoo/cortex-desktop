@@ -7,14 +7,15 @@ use super::DEFAULT_SEARCH_SHORTCUT;
 
 mod chat;
 mod types;
+mod updates;
 mod voice;
 pub use types::*;
-use types::{setting, SECTIONS};
+use types::{setting, specialist, SECTIONS};
 
 use SettingLevel::{Advanced, Basic};
 use SettingValue::{Action, Choice, Group, Number, Switch, Text};
 use SettingsSection::{
-    Agents, Appearance, Developer, Model, Privacy, Profile, Search, Shortcuts, Tools, Updates,
+    Agents, Appearance, Code, Developer, Model, Privacy, Profile, Search, Shortcuts,
 };
 
 pub const SCHEMA: SettingsSchema = SettingsSchema {
@@ -82,6 +83,14 @@ const SETTINGS: &[SettingDef] = &[
     chat::TEMPORARY,
     chat::MISTAKES_NOTE,
     setting(
+        "open-links-in-app",
+        Some(SettingsSection::Chat),
+        Advanced,
+        "Open links in Cortex’s browser",
+        "browser links integrated external open in app web page",
+        Switch { default: false },
+    ),
+    setting(
         "language",
         Some(Appearance),
         Basic,
@@ -125,7 +134,7 @@ const SETTINGS: &[SettingDef] = &[
         "material",
         Some(Appearance),
         Advanced,
-        "Material",
+        "Glass effect",
         "liquid glass apple translucent blur frosted material solid transparent intensity",
         Choice { options: &["glass", "solid"], default: Some("glass") },
     ),
@@ -164,6 +173,15 @@ const SETTINGS: &[SettingDef] = &[
         "key account connect chatgpt claude gemini openai anthropic mistral xai ollama llama.cpp lm studio model default base url",
         Group,
     ),
+    // The sum the sidebar's foot shows, where people look for it (change `settings-plain-words`).
+    setting(
+        "spent-this-month",
+        Some(Model),
+        Basic,
+        "Spent this month",
+        "spend spent spending cost money month usage statistics tokens price bill by model by agent",
+        Group,
+    ),
     setting(
         "built-in-models",
         Some(Model),
@@ -176,8 +194,8 @@ const SETTINGS: &[SettingDef] = &[
         "model-profiles",
         Some(Model),
         Advanced,
-        "Model profiles",
-        "fast balanced smart private profile tier gateway local model map",
+        "Which model each profile uses",
+        "model profiles adaptive router strong fast balanced smart private profile tier gateway local model map",
         Group,
     ),
     // Privado blocks every destination outside this computer (`chat/models/egress.rs`); this
@@ -223,17 +241,17 @@ const SETTINGS: &[SettingDef] = &[
     // default, as measured; Laya, faster and less accurate, and "off" one choice away (the
     // owner's rule). R5.13 adds "vectors": harrier centroids first for routing. Saved with
     // `chat_set_decisor_model`.
-    setting(
+    specialist(setting(
         "decisor-model",
         Some(Model),
         Advanced,
-        "Decisor model",
+        "Model for quick decisions",
         "decisor decider flash laya decision router routing privacy risk approval local model generative off vectors harrier fast",
         Choice {
             options: &["generative", "vectors", "laya", "flash", "off"],
             default: Some("generative"),
         },
-    ),
+    )),
     setting(
         "backup-model",
         Some(Model),
@@ -268,6 +286,16 @@ const SETTINGS: &[SettingDef] = &[
         "temperature top-p top_p max tokens reply length model parameters",
         Group,
     ),
+    // Audit M4: by default the occasional built-in tools load when the model asks for them, so
+    // a plain "Olá" is small; this sends them all with every request, as before.
+    specialist(setting(
+        "send-all-tools",
+        Some(Model),
+        Advanced,
+        "Send every tool with each request",
+        "tools definitions tokens cost request size lean load on demand find tools",
+        Switch { default: false },
+    )),
     voice::SPEECH_TO_TEXT,
     voice::TEXT_TO_SPEECH,
     voice::VOICE_CONVERSATION,
@@ -296,15 +324,99 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Basic,
         "Your data",
-        "export import backup delete history download chatgpt claude",
+        "export import backup delete history download chatgpt claude all chats clear everything",
         Action,
     ),
     setting(
-        "uploaded-files",
+        "recently-deleted",
+        Some(Privacy),
+        Basic,
+        "Recently deleted",
+        "trash bin restore undo delete deleted remove chats conversations all everything",
+        Group,
+    ),
+    // Permissions, advanced: what asks first, then what Cortex may reach, then what it keeps.
+    // Chat and Code default to Automatic but keep separate preferences.
+    setting(
+        "chat-approval",
         Some(Privacy),
         Advanced,
-        "Uploaded files",
-        "files attachments images uploads remove search full library",
+        "When Cortex asks first",
+        "changes in chats approval mode ask before acting permissions safe act on its own chat",
+        Choice {
+            options: &["ask", "auto"],
+            default: Some("auto"),
+        },
+    ),
+    // Sending messages and paying ask in every mode, scheduled runs included (R5.9). Advanced:
+    // the default (the Decisor asks in Full auto and Edits on its own) suits most people; the
+    // owner's rule is that a choice with several valid answers becomes an option.
+    setting(
+        "always-ask-to-send",
+        Some(Privacy),
+        Advanced,
+        "Always ask before sending messages and paying",
+        "approve approval email message send pay payment purchase scheduled tasks confirm",
+        Switch { default: false },
+    ),
+    setting(
+        "allowed-in-chats",
+        Some(Privacy),
+        Advanced,
+        "Allowed in chats",
+        "always allow approve grant revoke permission tool chat without asking",
+        Group,
+    ),
+    setting(
+        "always-allowed-tools",
+        Some(Privacy),
+        Advanced,
+        "Always allowed tools",
+        "approve allow trust without asking permission tools",
+        Group,
+    ),
+    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
+    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
+    specialist(setting(
+        "always-allow-live-panels",
+        Some(Privacy),
+        Advanced,
+        "“Always allow” also covers live panels",
+        "always allow live panel mini app interface refresh ask approval untrusted advanced",
+        Switch { default: false },
+    )),
+    setting(
+        "terminal",
+        Some(Privacy),
+        Advanced,
+        "Terminal",
+        "shell commands run bash",
+        Group,
+    ),
+    setting(
+        "computer-use",
+        Some(Privacy),
+        Advanced,
+        "Computer use",
+        "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
+        Group,
+    ),
+    // R6.10, decision B13: an app with both the model and a Ligação can pass text a Ligação
+    // returned to the model (prompt injection), so the two together are off unless chosen.
+    setting(
+        "apps-model-with-ligacoes",
+        Some(Privacy),
+        Advanced,
+        "Apps may use the model and tools together",
+        "apps mini app model connections ligações mcp prompt injection advanced both together",
+        Switch { default: false },
+    ),
+    setting(
+        "encrypt-data",
+        Some(Privacy),
+        Advanced,
+        "Encrypt data",
+        "encryption at rest encrypt security privacy keychain disk",
         Group,
     ),
     setting(
@@ -316,11 +428,11 @@ const SETTINGS: &[SettingDef] = &[
         Group,
     ),
     setting(
-        "encrypt-data",
+        "uploaded-files",
         Some(Privacy),
         Advanced,
-        "Encrypt data",
-        "encryption at rest encrypt security privacy keychain disk",
+        "Uploaded files",
+        "files attachments images uploads remove search full library",
         Group,
     ),
     // R5.10: which models may read a new artifact. Internal (any model) is the envelope's
@@ -335,16 +447,6 @@ const SETTINGS: &[SettingDef] = &[
             options: &["public", "internal", "confidential", "restricted"],
             default: Some("internal"),
         },
-    ),
-    // R6.10, decision B13: an app with both the model and a Ligação can pass text a Ligação
-    // returned to the model (prompt injection), so the two together are off unless chosen.
-    setting(
-        "apps-model-with-ligacoes",
-        Some(Privacy),
-        Advanced,
-        "Apps may use the model and tools together",
-        "apps mini app model connections ligações mcp prompt injection advanced both together",
-        Switch { default: false },
     ),
     // R6.11: the one audit record of what the AI did. Advanced, as report 04 put it (Avançado →
     // Diagnóstico); "Your data" opens it for everyone.
@@ -369,32 +471,6 @@ const SETTINGS: &[SettingDef] = &[
         },
     ),
     setting(
-        "allowed-in-chats",
-        Some(Privacy),
-        Advanced,
-        "Allowed in chats",
-        "always allow approve grant revoke permission tool chat without asking",
-        Group,
-    ),
-    // R6.10: a live panel's tool, set to run without asking, still asks after the chat read
-    // outside content, as the model's calls do, unless the person extends "Always allow" to it.
-    setting(
-        "always-allow-live-panels",
-        Some(Privacy),
-        Advanced,
-        "“Always allow” also covers live panels",
-        "always allow live panel mini app interface refresh ask approval untrusted advanced",
-        Switch { default: false },
-    ),
-    setting(
-        "recently-deleted",
-        Some(Privacy),
-        Basic,
-        "Recently deleted",
-        "trash bin restore undo delete deleted remove chats conversations",
-        Group,
-    ),
-    setting(
         "storage-and-backups",
         Some(Privacy),
         Advanced,
@@ -402,31 +478,11 @@ const SETTINGS: &[SettingDef] = &[
         "backup restore damaged files space disk size",
         Group,
     ),
-    // Chat and Code default to Automatic but keep separate preferences.
-    setting(
-        "chat-approval",
-        Some(Privacy),
-        Advanced,
-        "Changes in chats",
-        "approval mode ask before acting permissions safe act on its own chat",
-        Choice {
-            options: &["ask", "auto"],
-            default: Some("auto"),
-        },
-    ),
-    setting(
-        "terminal",
-        Some(Tools),
-        Advanced,
-        "Terminal",
-        "shell commands run bash",
-        Group,
-    ),
     // How many code tasks' turns run at once; more wait in a queue (R3.3). Advanced: the
     // default suits everyone, and only someone running many tasks changes it.
     setting(
         "code-tasks-at-once",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Code tasks running at once",
         "code tasks parallel concurrent limit queue worktrees running at once",
@@ -440,7 +496,7 @@ const SETTINGS: &[SettingDef] = &[
     types::WITHOUT_ISOLATION,
     setting(
         "task-commands-network",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Network for code task commands",
         "container podman bubblewrap sandbox internet offline network code tasks commands shell",
@@ -449,20 +505,20 @@ const SETTINGS: &[SettingDef] = &[
             default: Some("agent"),
         },
     ),
-    setting(
+    specialist(setting(
         "task-commands-image",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Container image for code task commands",
         "container podman image fedora sandbox isolation code tasks commands shell",
         // Empty: the agent workbench's image when it is built, else a plain Fedora.
         Text { default: "" },
-    ),
+    )),
     // With only the plain image, offline commands use this computer's programs under
     // bubblewrap, so the project's tests run (change `code-run-in-worktree`, D2).
-    setting(
+    specialist(setting(
         "task-commands-programs",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Programs for code task commands",
         "container podman bubblewrap python node tests programs toolchain code tasks commands shell",
@@ -470,11 +526,11 @@ const SETTINGS: &[SettingDef] = &[
             options: &["computer", "image"],
             default: Some("computer"),
         },
-    ),
+    )),
     // The sandbox is the default; host servers can be opened in the browser.
     setting(
         "task-background-commands",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Background commands in code tasks",
         "background dev server watcher sandbox bubblewrap this computer code tasks commands terminal",
@@ -486,71 +542,26 @@ const SETTINGS: &[SettingDef] = &[
     // How far one turn of a code task may go (change `dogfood-fixes-1`): steps, cost and time.
     setting(
         "task-turn-limits",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Limits of a code task’s turn",
         "steps limit cost budget money time minutes turn code tasks long running stop",
         Group,
     ),
     setting(
-        "computer-use",
-        Some(Tools),
-        Advanced,
-        "Computer use",
-        "screen mouse keyboard screenshot click agent machine irreversible review pause countdown",
-        Group,
-    ),
-    setting(
-        "always-allowed-tools",
-        Some(Tools),
-        Advanced,
-        "Always allowed tools",
-        "approve allow trust without asking permission tools",
-        Group,
-    ),
-    // Sending messages and paying ask in every mode, scheduled runs included (R5.9). Advanced:
-    // the default (the Decisor asks in Full auto and Edits on its own) suits most people; the
-    // owner's rule is that a choice with several valid answers becomes an option.
-    setting(
-        "always-ask-to-send",
-        Some(Tools),
-        Advanced,
-        "Always ask before sending messages and paying",
-        "approve approval email message send pay payment purchase scheduled tasks confirm",
-        Switch { default: false },
-    ),
-    // Audit M4: by default the occasional built-in tools load when the model asks for them, so
-    // a plain "Olá" is small; this sends them all with every request, as before.
-    setting(
-        "send-all-tools",
-        Some(Tools),
-        Advanced,
-        "Send every tool with each request",
-        "tools definitions tokens cost request size lean load on demand find tools",
-        Switch { default: false },
-    ),
-    setting(
         "restore-points",
-        Some(Tools),
+        Some(Code),
         Advanced,
         "Restore points",
         "checkpoints undo go back revert code tasks worktree keep",
         Group,
     ),
     setting(
-        "open-links-in-app",
-        Some(Tools),
-        Advanced,
-        "Open links in Cortex’s browser",
-        "browser links integrated external open in app web page",
-        Switch { default: false },
-    ),
-    setting(
         "semantic-search",
         Some(Search),
         Advanced,
-        "Semantic search",
-        "embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
+        "Search by meaning",
+        "semantic search embeddings libraries vector rag rerank reranker reranking vector database store qdrant minilm built-in",
         Group,
     ),
     setting(
@@ -565,21 +576,21 @@ const SETTINGS: &[SettingDef] = &[
         "agent-workbench",
         Some(Agents),
         Advanced,
-        "Agent workbench",
-        "workbench container podman sandbox run code python gpu",
+        "Isolated space for code",
+        "agent workbench container podman sandbox run code python gpu",
         Group,
     ),
     // The agent wizard may put a description's unclear hints to the local model the app already
     // serves (R6.7); never the cloud. The owner's rule: several valid behaviours, the user picks.
     // Kept in the window's preferences (`cortex.agentNeedsLocalModel`) and sent with each request.
-    setting(
+    specialist(setting(
         "agent-needs-local-model",
         Some(Agents),
         Advanced,
         "Understand unclear agent descriptions with the local model",
         "agent wizard new agent connections detect local model decisor private",
         Switch { default: true },
-    ),
+    )),
     // The Activity list (R6.18) approves simple steps from its row; off, every approval opens
     // its card. The owner's rule: two valid behaviours, the recommended default and a setting.
     // Kept in the window's preferences (`cortex.approveFromActivity`).
@@ -592,15 +603,15 @@ const SETTINGS: &[SettingDef] = &[
         Switch { default: true },
     ),
     // Kept in the window's preferences (`cortex.showOutsideRuns`), R6.25.
-    setting(
+    specialist(setting(
         "show-outside-runs",
         Some(Agents),
         Advanced,
         "Show runs started outside the app",
         "activity terminal command line headless running live runs outside routines",
         Switch { default: true },
-    ),
-    types::APPROVE_OUTSIDE_RUNS,
+    )),
+    specialist(types::APPROVE_OUTSIDE_RUNS),
     setting(
         "vault",
         Some(Agents),
@@ -641,38 +652,11 @@ const SETTINGS: &[SettingDef] = &[
         "vim keybindings normal mode editor hjkl modal",
         Switch { default: false },
     ),
-    setting(
-        "updates-and-diagnostics",
-        Some(Updates),
-        Advanced,
-        "Updates and diagnostics",
-        "privacy telemetry error reports crash updates diagnostics",
-        Group,
-    ),
-    setting(
-        "update-channel",
-        Some(Updates),
-        Advanced,
-        "Update channel",
-        "updates stable preview beta pre-release releases upgrade version",
-        Choice { options: &["stable", "preview"], default: None },
-    ),
-    setting(
-        "check-for-updates-at-start",
-        Some(Updates),
-        Advanced,
-        "Check for updates automatically",
-        "update upgrade new version startup automatic check now",
-        Switch { default: false },
-    ),
-    setting(
-        "reset",
-        Some(Updates),
-        Advanced,
-        "Reset",
-        "reset start over connectors tools configuration danger",
-        Action,
-    ),
+    updates::VERSION,
+    updates::CHECK_AT_START,
+    updates::CHANNEL,
+    updates::DIAGNOSTICS,
+    updates::RESET,
     setting(
         "your-tools",
         Some(Developer),
@@ -956,8 +940,9 @@ mod tests {
 
     /// Chat joined the four original sections for the draft privacy control; Voice left Model,
     /// where it had grown to four screens (change `settings-in-order`, replacing decision B8).
+    /// Updates is where people look for the version (change `settings-plain-words`).
     #[test]
-    fn the_basic_sections_are_six_with_chat_and_voice() {
+    fn the_basic_sections_are_seven_with_chat_voice_and_updates() {
         let basic: Vec<_> = SCHEMA
             .sections
             .iter()
@@ -972,7 +957,8 @@ mod tests {
                 Appearance,
                 Model,
                 SettingsSection::Voice,
-                Privacy
+                Privacy,
+                SettingsSection::Updates
             ]
         );
         // In the navigation's order: the basic sections first, under no heading.
@@ -1017,6 +1003,7 @@ mod tests {
                 "accent-colour",
                 "loading-animation",
                 "providers-and-api-keys",
+                "spent-this-month",
                 "built-in-models",
                 "speech-to-text",
                 "text-to-speech",
@@ -1024,6 +1011,8 @@ mod tests {
                 "privacy-filter",
                 "your-data",
                 "recently-deleted",
+                "app-version",
+                "check-for-updates-at-start",
                 "show-advanced-options",
             ]
         );
@@ -1046,6 +1035,14 @@ mod tests {
                 "voice-instructions",
             ]
         );
+    }
+
+    /// Simple mode never shows one, and the group is only at the end of what advanced options show.
+    #[test]
+    fn settings_for_specialists_are_advanced() {
+        let special: Vec<_> = SCHEMA.settings.iter().filter(|s| s.specialist).collect();
+        assert_eq!(special.len(), 8);
+        assert!(special.iter().all(|s| s.level == Advanced));
     }
 
     /// A basic setting in an advanced section could only be reached through the search.

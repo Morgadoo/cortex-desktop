@@ -261,6 +261,11 @@ pub(in crate::chat) fn voice_model(file: &ProvidersFile) -> Option<String> {
     pick(file, saved_voice_model(file).as_ref(), VOICE_DEFAULTS)
 }
 
+/// Whether the voice model in use is one the person saved, not the app's own pick.
+pub(in crate::chat) fn chose_voice_model(file: &ProvidersFile) -> bool {
+    saved_voice_model(file).is_some_and(|saved| voice_model(file).as_ref() == Some(&saved))
+}
+
 /// A saved OpenAI voice model that OpenAI retires on 2027-01-06 read as its successor, so the
 /// next save writes the new name (not a migration: the value is replaced where it is read).
 fn current_voice_model(reference: &str) -> String {
@@ -336,7 +341,7 @@ fn client(
     let key = key
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
-        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Providers."))
+        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)?;
     let mut config = OpenAIConfig::with_key(dialect, key);
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
@@ -408,7 +413,7 @@ async fn speak_realtime(
         .filter(|k| !k.is_empty())
         .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
         .ok_or_else(|| {
-            ChatError::Invalid("Add an API key for openai in Settings → Providers.".into())
+            ChatError::Invalid("Add an API key for openai in Settings → Model.".into())
         })?;
     let base_url = settings
         .base_url
@@ -653,7 +658,7 @@ pub(in crate::chat::multimedia) async fn speak(
 ) -> Result<(Vec<u8>, String), ChatError> {
     let reference = voice_model(&providers::load(config_dir)).ok_or_else(|| {
         ChatError::Invalid(
-            "Read aloud needs a provider with text-to-speech (OpenAI or xAI) in Settings → Providers."
+            "Read aloud needs a provider with text-to-speech (OpenAI or xAI) in Settings → Model."
                 .into(),
         )
     })?;
@@ -700,7 +705,7 @@ pub(in crate::chat::multimedia) async fn transcribe(
     providers: &ProvidersFile,
 ) -> Result<String, ChatError> {
     let reference = speech_model(providers)
-        .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Providers.".into()))?;
+        .ok_or_else(|| ChatError::Invalid("Voice input needs a provider with speech-to-text (OpenAI or Groq) in Settings → Model.".into()))?;
     let (client, model) =
         connect_from(config_dir, &reference, Operation::Transcribe, providers).await?;
     let request = TranscriptionRequestBuilder::new(audio)
@@ -717,6 +722,37 @@ pub(in crate::chat::multimedia) async fn transcribe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_answer_is_not_read_by_a_service_nobody_chose_for_voice() {
+        use crate::chat::audio;
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let mut file = providers::load(dir);
+        file.providers.insert(
+            "openai".into(),
+            ProviderSettings {
+                enabled: true,
+                has_key: true,
+                base_url: Some("http://127.0.0.1:9/v1".into()),
+                ..Default::default()
+            },
+        );
+        providers::save(dir, &file).unwrap();
+        let mut tts = audio::TtsSettings::default();
+        let asked = audio::unasked_voice(dir, &tts).expect("a voice to ask about");
+        let refused = audio::speak(dir, "private words", &tts, None).await;
+        assert!(refused.unwrap_err().to_string().contains("was not chosen"));
+        // Agreeing when asked, or saving it as the voice model, is choosing it.
+        tts.send_to = asked.clone();
+        assert_eq!(audio::unasked_voice(dir, &tts), None);
+        file.voice_model = Some(asked);
+        providers::save(dir, &file).unwrap();
+        assert_eq!(
+            audio::unasked_voice(dir, &audio::TtsSettings::default()),
+            None
+        );
+    }
 
     #[tokio::test]
     async fn private_image_turn_logs_only_the_selected_destination() {

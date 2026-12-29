@@ -10,6 +10,7 @@
 
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
+- A text a reply sets apart has the same Export button: Word, PDF, Markdown or print, for that text alone.
 - With the keyboard alone: the message box keeps the keyboard after the first message of a chat and after choosing a file, and the Export menu can be reached.
 - In a chat, Shift+Tab from an empty message box goes back in the page, instead of changing the permission mode without a word. With something typed, and in Code, it still changes the mode, and now says which.
 - The welcome explains who receives your messages. Choose a model on your computer or connect a service. You can skip setup and look around first.
@@ -18,9 +19,34 @@
 - More results on Today lists the files a routine run made. Each opens as that run left it, even if you changed it later, and Back returns you to the same button.
 - Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Chat → Widgets in answers turns them off.
 
+- When you ask for an app or a game, Cortex now tries it before it says that it is done: it opens it, uses it, and corrects what does not work. You can already use the app meanwhile, and a newer version waits until you choose to run it.
+- Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
+- Settings → Model shows what you spent this month, by model and by agent.
+- Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
+
 ### Fixed
 
+- Archiving a code task or cleaning it up no longer deletes files that Git ignores, such as a `.env` you wrote there, without asking. The question names them and says that no copy is kept. A repository of its own inside the folder is told the same way.
+- A `--code` run keeps its worktree when it holds files that are in no commit and not in the report, and says where it is.
+- Archiving a code task or cleaning it up no longer loses commits made on a detached HEAD: they get a branch first, and the question names it. If the branch cannot be made, nothing is deleted. A task folder you deleted yourself leaves its commits the same way.
+- The question before archiving names the branch that your commits are really on, which may not be the task's.
+- An app you are using in a chat is no longer replaced by a newer version when the part you clicked takes no typing.
+- The activity log says when it cannot record (no keychain, a full disk, a damaged log) and what to do, and once it can again, one entry says between which times activity is missing. A part that cannot be read is named by its days, an old file that will not go no longer costs a new entry, and a damaged log can be cleared. What cannot be sent for want of a record now says why.
+- A routine is no longer stopped because its text names a service, such as one that says not to send emails: only a connection chosen as needed by the routine stops it.
+- Sending an edited message takes the old question and answer off the screen at once.
+- A reply that was interrupted, continued and finished no longer shows in Activity as interrupted.
+- A chat whose first answer was stopped gets its real name after the first answer that finishes.
+- A project's reference files show their names again, instead of one letter.
+- Dictation says how large its model is and waits for your answer before downloading it, and Settings → Voice has the button.
+- Reading aloud no longer sends an answer to a service you did not choose for voice: the computer's own voice reads, and without one you are asked first.
+- Setting up a server puts one model forward and says why, with the others behind a button, and the model list shows one entry when Fast, Balanced and Smart are the same model.
+- A message from an earlier day shows the day, and a routine made in a chat has a button that opens Routines.
 - When the assistant runs two programs at the same time, each one gives its own result. The first could run the second one's code and report that result as its own.
+- A window to save a file now opens in the last folder you saved to, or in Documents.
+- The tabs of a project page move to a second line instead of being cut off.
+- Menus in Arabic are aligned from the right.
+- The messages about a folder given to a chat name it instead of showing its whole path.
+- In a narrow window, a card in Settings no longer cuts its last button when the translated buttons take one more line.
 - A routine run you finish with “Continue” is no longer marked as failed; its history says it failed first.
 - A compatible server is named by its address in the model lists and in the button that sends to it, not as OpenAI.
 - Temporary chat says what it does where you turn it on.
@@ -39,6 +65,12 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
+- The line that shows a section's advanced options names what is behind it. Terminal, computer use and the tools you always allow are now in Privacy & permissions.
+- "Set up" on Commands opens a small window with its switch and the folders it needs.
+- One card says which model each profile uses, and the lists of models tell the versions of a model apart.
+- Settings that few people need are in "For specialists", at the end of each section.
+- The activity log says "a server on this computer" instead of its address. The address is in the full list, with advanced options.
 - Settings → Model lists the models of this computer once and says in words how each does here: "Answers fast", "Slow on this computer" or "Does not fit on this computer". Advanced options add the tokens per second.
 - Voice has its own section in Settings, and the switches about chats are together in Settings → Chat. The search still finds each one by its old name.
 - Every connection is a row with one next step, and it keeps its place once it is set up.

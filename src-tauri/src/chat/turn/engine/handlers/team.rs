@@ -179,6 +179,9 @@ pub(super) fn on_canvas<'a>(
                 Err(e) => canvas_failure(e),
             };
         }
+        if let Some(steps) = arguments.as_object().and_then(canvas::trial::asked) {
+            return try_app(r, call, id, steps).await;
+        }
         // Targeted edits change part of an existing canvas instead of rewriting it.
         match edits_of(&arguments) {
             Ok(None) => {}
@@ -256,6 +259,45 @@ pub(super) fn on_canvas<'a>(
             Err(e) => canvas_failure(e),
         }
     })
+}
+
+/// Opens an app this turn made or changed, out of sight, and says what happened in it.
+async fn try_app(
+    r: &Runner<'_>,
+    call: &ToolCall,
+    id: Option<String>,
+    steps: &Value,
+) -> tools::Outcome {
+    let Some(id) = id else {
+        return tools::Outcome::err("To try an app, give its `id`.");
+    };
+    let steps = match canvas::trial::steps_of(steps) {
+        Ok(steps) => steps,
+        Err(e) => return tools::Outcome::err(e),
+    };
+    let app = match canvas::load(r.config_dir, &id) {
+        Ok(app) => app,
+        Err(e) => return canvas_failure(e),
+    };
+    if app.kind != "app" {
+        return tools::Outcome::err("Only an app can be tried.");
+    }
+    let began = chrono::DateTime::<Utc>::from(r.began);
+    let of_this_turn = app.versions.last().is_some_and(|v| v.at >= began);
+    if app.conversation_id != r.id || !of_this_turn {
+        return tools::Outcome::err("Only an app made or changed in this turn can be tried.");
+    }
+    let Some(mut look) = r.host.try_app(r.config_dir, &id, &steps).await else {
+        return tools::Outcome::err("Apps cannot be tried on this computer.");
+    };
+    let report = canvas::trial::report(&look, &steps);
+    let pictures = r.host.chat_state().part::<canvas::trial::Pictures>();
+    pictures.put(
+        r.id,
+        &call.id.to_string(),
+        std::mem::take(&mut look.pictures),
+    );
+    tools::Outcome::ok(report)
 }
 
 /// The result of a call that saved `c`. An app that loads code from the internet is told that it

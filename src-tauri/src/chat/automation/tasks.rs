@@ -111,6 +111,14 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub act_outside_asked: Option<bool>,
+    /// What a run cannot do anything without: it does not start while one of these is not
+    /// connected. Chosen by the person or the assistant, never read from the routine's words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        feature = "typescript",
+        ts(as = "Option<Vec<crate::chat::agents::Connection>>", optional)
+    )]
+    pub connections: Vec<crate::chat::agents::Connection>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub last_run: Option<DateTime<Utc>>,

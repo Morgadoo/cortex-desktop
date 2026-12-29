@@ -335,6 +335,14 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         .and_then(Value::as_str)
         .filter(|_| args.get("in_this_chat").and_then(Value::as_bool) == Some(true))
         .map(str::to_string);
+    // A value the schema does not offer names no connection, so it cannot stop a run.
+    let connections = args
+        .get("connections")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| serde_json::from_value(c.clone()).ok())
+        .collect();
     let task = tasks::Task {
         id: uuid::Uuid::new_v4().to_string(),
         title: s("title"),
@@ -346,6 +354,7 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        connections,
         created_at: chrono::Utc::now(),
         last_run: None,
         last_conversation: None,
@@ -391,5 +400,17 @@ mod tests {
         let done = schedule(dir.path(), &args);
         assert!(!done.is_error, "{}", done.text);
         assert!(done.text.contains("Routines page"), "{}", done.text);
+    }
+
+    #[test]
+    fn a_routine_keeps_the_connections_the_assistant_chose_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = json!({"title": "Inbox", "prompt": "Summarise what arrived", "frequency": "daily",
+            "time": "08:00", "connections": ["email", "telepathy"]});
+        assert!(!schedule(dir.path(), &args).is_error);
+        assert_eq!(
+            crate::chat::tasks::load(dir.path())[0].connections,
+            [crate::chat::agents::Connection::Email]
+        );
     }
 }

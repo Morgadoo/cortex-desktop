@@ -41,6 +41,8 @@ function repeatOf(f: Frequency): RepeatKind {
 const WEBHOOK_HELP = 'Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message';
 
 /** The editor for a new or existing task; `preset` fills a new one. */
+const CONNECTION_NAMES = { email: 'Email', calendar: 'Calendar', web: 'Web', files: 'Files' } as const;
+
 export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void, preset?: Partial<Task>): Promise<void> {
   return modal((close) => {
     const base = existing ?? (preset as Task | undefined);
@@ -144,6 +146,8 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       h('option', { value: '' }, 'Default assistant'),
       state.agents.map((a) => h('option', { value: a.id, selected: base?.agentId === a.id }, `${avatarPrefix(a.avatar)}${a.name}`))
     );
+    // What the assistant or the person chose as needed, here to be taken back.
+    const connections = (base?.connections ?? []).map((id) => ({ id, box: h('input', { type: 'checkbox', class: 'switch', checked: true }) }));
     const allowChanges = h('input', { type: 'checkbox', class: 'switch', checked: base?.allowChanges ?? false });
     const actOutside = actOutsideRow(base?.actOutside, 'routine');
     const policy = runOptions(base?.policy ?? DEFAULT_POLICY);
@@ -192,6 +196,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
             frequency,
             agentId: agent.value || null,
             model: existing?.model ?? null,
+            connections: connections.filter((c) => c.box.checked).map((c) => c.id),
             enabled: existing?.enabled ?? true,
             allowChanges: allowChanges.checked,
             // Saving here is the person's answer; pausing the routine is not.
@@ -228,6 +233,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
       showWebhook ? webhook : null,
       h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, 'Allow changes'), h('small', { class: 'muted' }, 'Let runs write files or run commands without asking. Off: a run asks you first.')), allowChanges),
       actOutside.el,
+      connections.map((c) => h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, CONNECTION_NAMES[c.id]), h('small', { class: 'muted' }, 'A run does not start while this is not connected.')), c.box)),
       existing?.needsChoice ? h('p', { class: 'hint', role: 'status' }, 'This routine used to do that by itself. Turn it on or leave it off, then save.') : null,
       showAdvanced.get() ? policy.el : null,
       error,

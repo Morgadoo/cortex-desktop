@@ -107,3 +107,16 @@ test('the words of a call that broke off are taken back, and only those', () => 
   assert.deepEqual(shown(), ['Before. ', 'tool']);
   state.live.delete(conversationId);
 });
+
+test('a page the chat keeps as an app leaves the message it was written in', () => {
+  const conversationId = 'kept-page';
+  const page = '<!doctype html>\n<html><script>1</script></html>';
+  const texts = () => state.live.get(conversationId)!.parts.map((p) => (p.kind === 'text' ? p.text : p.kind));
+  applyEvent({ type: 'text', conversationId, text: `Here is the page:\n\n\`\`\`html\n${page}\n\`\`\`\n\nOpen it.` });
+  applyEvent({ type: 'toolStart', conversationId, callId: 'other', name: 'canvas', arguments: { id: 'a', try: [] } });
+  assert.match(texts()[0]!, /doctype/, 'another call takes nothing out');
+  applyEvent({ type: 'toolStart', conversationId, callId: 'keep', name: 'canvas', arguments: { kind: 'app', content: page } });
+  assert.deepEqual(texts(), ['Here is the page:\n\nOpen it.', 'tool', 'tool']);
+  assert.equal(state.live.get(conversationId)!.rewound, 1, 'what was drawn goes');
+  state.live.delete(conversationId);
+});

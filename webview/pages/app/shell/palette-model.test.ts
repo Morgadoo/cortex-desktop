@@ -95,7 +95,7 @@ test('a task runs now; its agent opens, and Mod+Enter chats with it', () => {
   assert.equal(first('correr', [], portuguese), 'task:t1');
   assert.equal(first('correr morning', [], portuguese), 'task:t1');
   // The verb starts the title: a word-start match elsewhere does not rank above it.
-  const busy = input({ settings: [{ id: 'code-tasks-at-once' as never, section: 'tools', label: 'Code tasks running at once', keywords: '', sectionLabel: 'Tools' }] });
+  const busy = input({ settings: [{ id: 'code-tasks-at-once' as never, section: 'code', label: 'Code tasks running at once', keywords: '', sectionLabel: 'Tools' }] });
   assert.equal(ids(paletteSections(paletteItems(busy), 'run', [], english))[0], 'task:t1');
 });
 

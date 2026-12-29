@@ -95,8 +95,9 @@ fn closing(run: &LiveRun) -> Value {
 pub(crate) fn outside_runs(config_dir: &Path) -> Vec<LiveRun> {
     let now = Utc::now();
     let me = std::process::id();
-    list(config_dir)
-        .into_iter()
+    let runs = list(config_dir);
+    let finished = finished_here(&runs, me);
+    runs.into_iter()
         .filter(|(_, r)| r.pid != me)
         .map(|(_, mut r)| {
             if health(&r, now) == Health::Interrupted {
@@ -105,7 +106,36 @@ pub(crate) fn outside_runs(config_dir: &Path) -> Vec<LiveRun> {
             }
             r
         })
+        .filter(|r| !taken_up_again(r, &finished))
         .collect()
+}
+
+/// The chats this window has finished a reply in, with when the latest such reply started.
+fn finished_here(
+    runs: &[(std::path::PathBuf, LiveRun)],
+    me: u32,
+) -> HashMap<String, DateTime<Utc>> {
+    let mut latest = HashMap::new();
+    for (_, run) in runs {
+        if run.pid != me || run.state != State::Done {
+            continue;
+        }
+        if let Some(chat) = &run.conversation_id {
+            let at = latest.entry(chat.clone()).or_insert(run.started_at);
+            *at = (*at).max(run.started_at);
+        }
+    }
+    latest
+}
+
+/// An interrupted run whose chat went on to a finished reply is no unfinished work.
+fn taken_up_again(run: &LiveRun, finished: &HashMap<String, DateTime<Utc>>) -> bool {
+    run.interrupted
+        && run
+            .conversation_id
+            .as_ref()
+            .and_then(|chat| finished.get(chat))
+            .is_some_and(|at| *at > run.started_at)
 }
 
 /// Everything run `id` streamed so far, for a window that opens it mid-run, ending with its end
@@ -139,7 +169,9 @@ impl Watched {
         let mut scan = Scan::default();
         let mut runs = self.runs.lock().unwrap_or_else(|p| p.into_inner());
         let mut outside = Vec::new();
-        for (dir, mut run) in list(config_dir).into_iter().filter(|(_, r)| r.pid != me) {
+        let all = list(config_dir);
+        let finished = finished_here(&all, me);
+        for (dir, mut run) in all.into_iter().filter(|(_, r)| r.pid != me) {
             let health = health(&run, now);
             if health == Health::Interrupted {
                 close_interrupted(&dir, &mut run, now);
@@ -164,7 +196,9 @@ impl Watched {
                 }
             }
             scan.busy |= !run.state.ended();
-            outside.push(run);
+            if !taken_up_again(&run, &finished) {
+                outside.push(run);
+            }
         }
         runs.retain(|id, _| outside.iter().any(|r| &r.id == id));
         let mut last = self.last_list.lock().unwrap_or_else(|p| p.into_inner());

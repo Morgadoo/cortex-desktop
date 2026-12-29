@@ -221,7 +221,7 @@ else:
     @j.step("Never ask in approved folders: no card, and a push still asks")
     def _():
         def setting():
-            settings("Tools and access")
+            settings("Code tasks")
             in_view("When work cannot be isolated")
 
         count = len(asked())

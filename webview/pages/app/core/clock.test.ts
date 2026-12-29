@@ -3,7 +3,7 @@ import test from 'node:test';
 import de from '../../../../src-tauri/i18n/de.json';
 import fr from '../../../../src-tauri/i18n/fr.json';
 import pt from '../../../../src-tauri/i18n/pt.json';
-import { dateLabel, daysAgo, greeting, nextRunLabel, timeLabel, weeklyLabel } from './clock';
+import { dateLabel, daysAgo, greeting, nextRunLabel, sentLabel, timeLabel, weeklyLabel } from './clock';
 import { load, translate } from './i18n';
 
 const at = (hour: number) => new Date(2026, 11, 16, hour, 0);
@@ -83,4 +83,14 @@ test('a day is written as the interface language writes dates, never as ISO', ()
   if (has('de')) assert.equal(dateLabel('2026-12-17', 'de'), '17.12.2026');
   if (has('fr')) assert.equal(dateLabel('2026-12-17', 'fr'), '17/12/2026');
   if (has('ar')) assert.notEqual(dateLabel('2026-12-17', 'ar'), '2026-12-17');
+});
+
+test('a message from an earlier day says which day it was', () => {
+  const now = at(10);
+  assert.equal(sentLabel(at(9), now), timeLabel(at(9)));
+  const earlier = sentLabel(new Date(2026, 11, 12, 9, 0), now);
+  assert.match(earlier, /12/);
+  assert.ok(earlier.endsWith(timeLabel(at(9))));
+  assert.match(sentLabel(new Date(2025, 0, 3, 9, 0), now), /2025/);
+  assert.equal(sentLabel(null, now), '');
 });

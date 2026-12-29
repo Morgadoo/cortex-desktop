@@ -87,6 +87,7 @@ pub async fn chat_save_bytes(app: AppHandle, name: String, data: String) -> Resu
         .map_err(|e| e.to_string())?;
     let ext = name.rsplit('.').next().unwrap_or("bin").to_string();
     let Some(path) = crate::support::dialogs::save_file(
+        &app,
         app.dialog()
             .file()
             .set_file_name(&name)

@@ -199,6 +199,15 @@ pub enum SpeechOut {
         rate: f32,
         voice: String,
     },
+    /// Only a service the person has not chosen for voice could read it: the page uses the
+    /// computer's voice, or asks before anything is sent.
+    Ask {
+        to: String,
+        declined: bool,
+        text: String,
+        rate: f32,
+        voice: String,
+    },
 }
 
 #[derive(serde::Serialize)]

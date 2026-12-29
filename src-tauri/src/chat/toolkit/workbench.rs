@@ -15,7 +15,7 @@
 //! `flatpak-spawn --host` or `distrobox-host-exec`; paths under the home folder are the same there.
 //! Finding Podman is `cortex_machines::detect`'s, shared with the Ligação "Podman / Docker".
 //!
-//! The image is built only when the user asks (Settings → Permissions → Agent workbench): it is
+//! The image is built only when the user asks (Settings → Agents and automation → Isolated space for code): it is
 //! a large download. Until then, and wherever Podman is missing, `run_code` uses bubblewrap as
 //! before.
 

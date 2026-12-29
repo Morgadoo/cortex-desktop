@@ -52,6 +52,16 @@ export function hasAdvanced(section: SettingsSection): boolean {
   return SETTINGS.some((s) => s.section === section && s.level === 'advanced');
 }
 
+/**
+ * The names the closed line at the foot of a section gives (change `settings-plain-words`): what
+ * its advanced settings are about, so nobody has to open it to know. A name that is a sentence
+ * ("Turning off Private in a refused message also sends it") is left out, and `more` says so.
+ */
+export function advancedNames(settings: readonly Pick<Setting, 'label'>[]): { names: string[]; more: boolean } {
+  const names = settings.map((s) => s.label).filter((label) => label.length <= 30);
+  return { names, more: names.length < settings.length };
+}
+
 type Translated = (text: string) => string | null;
 
 /** What a search reads of a setting: its label and keywords, in English and as shown. */

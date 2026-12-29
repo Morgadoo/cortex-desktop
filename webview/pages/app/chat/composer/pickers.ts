@@ -14,10 +14,11 @@ import { reloadModels } from '../../core/models';
 import { activityLine } from '../../ui/activity';
 import type { Recovery } from '../recovery-models';
 import { composer } from './current';
+import { folderLabel } from './folder-chip';
 import { privateView, readProfiles } from './private-badge';
 import { showAdvanced } from '../../core/prefs';
 import { modelGroups, readableName } from '../../core/model-list';
-import { AUTO_LABEL, choiceFor, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
+import { AUTO_LABEL, choiceFor, oneModel, PROFILE_LABEL, PROFILE_PROMISE, PROFILES, profileOf, profileReference } from '../../core/profiles';
 import { offerLabel, privateOffers } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 
@@ -37,7 +38,8 @@ export async function grantFolder() {
   if (id) await reported(api.addChatFolder(id, dir));
   else if (!folders.includes(dir)) folders.push(dir);
   await composer.loadGrants();
-  toast(composer.running() ? `This chat can read ${dir} from your next message.` : `This chat can now read ${dir}.`);
+  const label = folderLabel(dir, composer.granted);
+  toast(composer.running() ? `This chat can read ${label} from your next message.` : `This chat can now read ${label}.`);
   // The menu entry that had the focus is gone when the picker closes: the message comes next.
   composer.focus();
 }
@@ -135,6 +137,22 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
       h('span', { class: 'mode-text' }, h('span', { class: 'profile-head' }, h('strong', {}, AUTO_LABEL)), h('small', {}, 'Picks Fast, Balanced or Smart for each message, and says why.')),
       h('span', { class: 'mode-check' }, autoOn ? icon('check', 16) : null)
     );
+    // One model behind all three: shown once, with nothing to adapt between.
+    const single = view ? oneModel(view) : null;
+    const chosen = autoOn || current !== null;
+    const singleRow = single
+      ? h(
+          'button',
+          { class: `menu-item rich mode-item profile-item one-model${chosen ? ' selected' : ''}`, on: { click: () => pick(profileReference('balanced')) } },
+          h(
+            'span',
+            { class: 'mode-text' },
+            h('span', { class: 'profile-head' }, h('strong', { class: 'no-translate' }, single.name)),
+            h('small', {}, 'Answers every message. Settings → Model can set different ones for quick and hard work.')
+          ),
+          h('span', { class: 'mode-check' }, chosen ? icon('check', 16) : null)
+        )
+      : null;
     const privateRow = h(
       'button',
       {
@@ -182,8 +200,7 @@ export function openModelPicker(anchor: HTMLElement, onPick: () => void, recover
     );
     clear(
       body,
-      autoRow,
-      ...rows,
+      ...(singleRow ? [singleRow] : [autoRow, ...rows]),
       h('div', { class: 'menu-sep' }),
       privateRow,
       ...offerRows,

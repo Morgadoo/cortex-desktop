@@ -3,6 +3,10 @@
 //! The dialog plugin answers through a callback; each function here turns that into a value, so
 //! a command reads `let Some(path) = dialogs::save_file(builder).await? else { … }`.
 
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{FileDialogBuilder, FilePath};
 use tokio::sync::oneshot;
 
@@ -14,14 +18,41 @@ async fn answer<T>(open: impl FnOnce(oneshot::Sender<T>)) -> Result<T, String> {
     rx.await.map_err(|e| e.to_string())
 }
 
+/// The folder the person last saved to, for as long as the app runs.
+#[derive(Default)]
+struct SavedIn(Mutex<Option<PathBuf>>);
+
+/// Where a save dialog opens: the last folder saved to, else Documents. Left to the system it
+/// opened wherever the app happened to be started from.
+fn starting_folder(last: Option<PathBuf>, documents: Option<PathBuf>) -> Option<PathBuf> {
+    last.filter(|dir| dir.is_dir())
+        .or_else(|| documents.filter(|dir| dir.is_dir()))
+}
+
 /// Where to save a file.
-pub async fn save_file(dialog: Builder) -> Result<Option<FilePath>, String> {
-    answer(|tx| {
+pub async fn save_file(app: &AppHandle, dialog: Builder) -> Result<Option<FilePath>, String> {
+    // Keeps the one already there when this is not the first save.
+    app.manage(SavedIn::default());
+    let saved_in = app.state::<SavedIn>();
+    let last = saved_in.0.lock().map_or(None, |dir| dir.clone());
+    let dialog = match starting_folder(last, app.path().document_dir().ok()) {
+        Some(dir) => dialog.set_directory(dir),
+        None => dialog,
+    };
+    let picked = answer(|tx| {
         dialog.save_file(move |path| {
             let _ = tx.send(path);
         })
     })
-    .await
+    .await?;
+    let folder = picked
+        .clone()
+        .and_then(|file| file.into_path().ok())
+        .and_then(|file| file.parent().map(PathBuf::from));
+    if let (Some(folder), Ok(mut dir)) = (folder, saved_in.0.lock()) {
+        *dir = Some(folder);
+    }
+    Ok(picked)
 }
 
 /// One file to open.
@@ -105,7 +136,18 @@ fn percent_decoded(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::decoded_path;
+    use super::{decoded_path, starting_folder};
+
+    #[test]
+    fn a_save_starts_in_the_last_folder_saved_to_and_otherwise_in_documents() {
+        let (last, documents) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (last, documents) = (last.path().to_path_buf(), documents.path().to_path_buf());
+        let both = |a: &std::path::Path| starting_folder(Some(a.into()), Some(documents.clone()));
+        assert_eq!(both(&last), Some(last.clone()));
+        // A folder that is gone since is not asked for.
+        assert_eq!(both(&last.join("gone")), Some(documents.clone()));
+        assert_eq!(starting_folder(None, None), None);
+    }
 
     const REAL: &str = "/home/ana/Pasta Preços";
 

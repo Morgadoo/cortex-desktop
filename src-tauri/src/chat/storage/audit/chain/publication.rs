@@ -12,8 +12,14 @@ fn publish(
     text: &str,
     commit: impl FnOnce(&[u8]) -> io::Result<()>,
 ) -> Result<(), StoreError> {
-    // Legacy tests use uninitialised stores for best-effort records only.
-    let fixture = cfg!(test) && at_rest::held_key().is_none();
+    // Legacy tests use uninitialised stores for best-effort records only. Ask about this profile:
+    // a key held for another test's profile must not drop these entries.
+    // Every file here is `<profile>/chat/audit/<name>`.
+    let fixture = cfg!(test)
+        && path
+            .ancestors()
+            .nth(3)
+            .is_some_and(|profile| at_rest::held_key_for(profile).is_none());
     at_rest::with_stored_bytes(path, text.as_bytes(), |bytes| {
         if !fixture && !bytes.starts_with(at_rest::MAGIC) {
             return Err(io::ErrorKind::PermissionDenied.into());

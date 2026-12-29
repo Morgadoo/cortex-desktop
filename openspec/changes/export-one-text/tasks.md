@@ -1,0 +1,3 @@
+- [x] Export a set-apart text as Word, PDF, Markdown or print
+- [x] Open save dialogs in the last folder saved to, else Documents
+- [x] Wrap the project page's tabs

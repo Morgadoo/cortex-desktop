@@ -17,6 +17,15 @@ pub async fn chat_speak(
     if prose.is_empty() {
         return Err("There is nothing to read.".into());
     }
+    if let Some(to) = crate::chat::audio::unasked_voice(&dir, &settings) {
+        return Ok(SpeechOut::Ask {
+            declined: settings.not_to == to,
+            to,
+            text: prose,
+            rate: settings.speed,
+            voice: settings.voice,
+        });
+    }
     Ok(
         match crate::chat::audio::speak(&dir, &prose, &settings, ui_language.as_deref()).await? {
             Some((audio, mime)) => SpeechOut::Audio {

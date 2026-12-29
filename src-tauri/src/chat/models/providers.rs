@@ -751,7 +751,7 @@ pub(in crate::chat::models) fn connect(
         None if env_key(vendor).is_some() => {}
         None if requires_key(vendor) => {
             return Err(ChatError::Invalid(format!(
-                "Add an API key for {} in Settings → Providers.",
+                "Add an API key for {} in Settings → Model.",
                 info(vendor).map_or(vendor, |p| p.label)
             )))
         }

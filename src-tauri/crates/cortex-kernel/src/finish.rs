@@ -166,16 +166,18 @@ pub fn note(text: &str) -> String {
     format!("{NOTE} {text}")
 }
 
-/// Adds `note` to the end of a request's messages: before what the user just wrote, as a part of its
-/// own, and after a tool's results or the assistant as a message of its own. Never inside a result,
-/// where a model takes it for text the tool brought ([`crate::context::in_order`]).
-pub fn append_note(messages: &mut Vec<Message>, note: &str) {
+/// Puts `note` among a request's messages where the first `at` of them end: before what the user
+/// just wrote, as a part of its own, and after a tool's results or the assistant as a message of its
+/// own. Never inside a result, where a model takes it for text the tool brought
+/// ([`crate::context::in_order`]).
+pub fn place_note(messages: &mut Vec<Message>, at: usize, note: &str) {
     let result = |c: &UserContent| matches!(c, UserContent::ToolResult(_));
-    match messages.last_mut() {
+    let at = at.min(messages.len());
+    match at.checked_sub(1).map(|before| &mut messages[before]) {
         Some(Message::User { content }) if !content.iter().any(result) => {
             content.insert(0, UserContent::text(note))
         }
-        _ => messages.push(Message::user(note)),
+        _ => messages.insert(at, Message::user(note)),
     }
 }
 
@@ -236,19 +238,19 @@ mod tests {
         use rig_core::completion::message::{CallId, ToolName};
         // After the assistant's announcement: a message of its own.
         let mut messages = vec![Message::user("go"), Message::assistant("Let me look:")];
-        append_note(&mut messages, "note");
+        place_note(&mut messages, 2, "note");
         assert_eq!(messages.len(), 3);
         assert_eq!(crate::context::message_text(&messages[2]), "note");
         // After tool results (an empty reply was dropped): also a message of its own.
         let result =
             Message::tool_result(CallId::from_wire("c"), ToolName::new("run").unwrap(), "ok");
         let mut messages = vec![Message::user("go"), result.clone()];
-        append_note(&mut messages, "note");
+        place_note(&mut messages, 2, "note");
         assert_eq!(messages[1], result);
         assert_eq!(crate::context::message_text(&messages[2]), "note");
         // Before what the user just wrote, whose words come last.
         let mut messages = vec![Message::user("go")];
-        append_note(&mut messages, "note");
+        place_note(&mut messages, 1, "note");
         assert_eq!(crate::context::message_text(&messages[0]), "note\ngo");
     }
 
@@ -259,7 +261,8 @@ mod tests {
         let ran = ToolCall::from_wire("", ToolFunction::new(ToolName::new("run").unwrap(), args));
         let mut messages = vec![Message::user("go"), Message::assistant("Done.")];
         append_call(&mut messages, ran.clone(), "1 failed");
-        append_note(&mut messages, &note("The tests fail."));
+        let end = messages.len();
+        place_note(&mut messages, end, &note("The tests fail."));
         assert_eq!(messages.len(), 4);
         let result = ran.result(vec![ToolResultContent::text("1 failed")]);
         assert_eq!(messages[2], Message::tool_results(vec![result]));

@@ -15,6 +15,7 @@ import { permissionCards } from './permissions';
 import { profileCards } from './profile';
 import { providerCards } from './providers';
 import type { SettingId } from './schema';
+import { updateCards } from './updates';
 
 export const CARDS: Record<SettingId, Card> = {
   ...profileCards,
@@ -25,7 +26,11 @@ export const CARDS: Record<SettingId, Card> = {
   ...audioCards,
   ...permissionCards,
   ...generalCards,
+  ...updateCards,
 };
+
+/** Whether a setting has a card or a row of its own, rather than a place in another's card. */
+export const drawnApart = (id: SettingId): boolean => typeof CARDS[id] === 'function';
 
 /** A context for one drawing: shared data is loaded once, `redraw` draws everything again. */
 export function cardContext(redraw: () => void, close: () => void): CardContext {

@@ -260,6 +260,7 @@ commands.allow = [
   "chat_export_diagnostics",
   "chat_export_document",
   "chat_export_presentation",
+  "chat_export_text",
   "chat_import_archive",
   "chat_import_conversations",
   "chat_save_shared_page",

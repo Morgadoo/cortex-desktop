@@ -19,6 +19,8 @@ pub enum ActivityKind {
     Routine,
     Request,
     Service,
+    /// Some activity could not be recorded.
+    Gap,
 }
 
 /// Who received a request.
@@ -62,6 +64,13 @@ pub struct ActivityLine {
     pub files_unrecorded: bool,
     pub images: u32,
     pub searches: Vec<ActivitySearch>,
+    /// For a gap: the first and the last action not recorded, and how many, when known.
+    #[cfg_attr(feature = "typescript", ts(type = "string | null"))]
+    pub since: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "typescript", ts(type = "string | null"))]
+    pub until: Option<DateTime<Utc>>,
+    #[cfg_attr(feature = "typescript", ts(type = "number | null"))]
+    pub missed: Option<u64>,
     /// Sites a page was asked from.
     pub pages: Vec<String>,
     /// Connections and programs used, whose requests the log does not see.
@@ -170,6 +179,13 @@ pub(crate) fn lines(entries: &[Entry], chats: &Chats) -> Vec<ActivityLine> {
                 }
             }
             Kind::Egress => sent(&mut all, entry, chats),
+            Kind::Gap => {
+                let at = all.open(entry, ActivityKind::Gap, chats);
+                let line = &mut all.lines[at];
+                line.since = entry.since;
+                line.until = entry.until;
+                line.missed = entry.missed;
+            }
             Kind::Tool => called(&mut all, entry, chats),
             Kind::ExternalTool => {
                 let at = all.line(entry, chats);
@@ -207,7 +223,7 @@ pub(crate) fn lines(entries: &[Entry], chats: &Chats) -> Vec<ActivityLine> {
 
 impl ActivityLine {
     fn says_something(&self) -> bool {
-        self.kind == ActivityKind::Routine
+        matches!(self.kind, ActivityKind::Routine | ActivityKind::Gap)
             || self.refused
             || !self.to.is_empty()
             || !self.searches.is_empty()

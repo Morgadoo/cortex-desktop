@@ -1,6 +1,7 @@
 /** Audio: speech-to-text for voice input and text-to-speech for reading answers aloud. */
 import { invoke } from '../core/call';
 import { interfaceLanguage } from '../core/i18n';
+import { recordRefusal } from '../core/record';
 
 export interface SttSettings {
   loadAtStart?: boolean;
@@ -30,6 +31,9 @@ export interface TtsSettings {
   hasKey: boolean;
   /** For realtime voices: replaces the accent part of the app's instructions; empty keeps it. */
   instructions: string;
+  /** The provider's model the person agreed to send answers to, and the one they declined. */
+  sendTo: string;
+  notTo: string;
 }
 
 export interface AudioView {
@@ -39,7 +43,7 @@ export interface AudioView {
   providerVoiceModel: string | null;
 }
 
-type SpeechOut = { kind: 'audio'; data: string; mime: string } | { kind: 'browser'; text: string; rate: number; voice: string };
+type SpeechOut = { kind: 'audio'; data: string; mime: string } | { kind: 'browser'; text: string; rate: number; voice: string } | { kind: 'ask'; to: string; declined: boolean; text: string; rate: number; voice: string };
 
 export const audioApi = {
   get: () => invoke<AudioView>('chat_audio_settings'),
@@ -120,22 +124,60 @@ export function shortError(e: unknown): string {
 let fallbackNoticeShown = false;
 
 /** Speaks `text` with the chosen engine; when that service fails, with the system voice. */
+/** Whether the computer has a voice of its own; the list can arrive a moment after the first look. */
+async function systemVoice(): Promise<boolean> {
+  if (!('speechSynthesis' in window)) return false;
+  if (speechSynthesis.getVoices().length) return true;
+  await new Promise<void>((resolve) => {
+    speechSynthesis.addEventListener('voiceschanged', () => resolve(), { once: true });
+    setTimeout(resolve, 1000);
+  });
+  return speechSynthesis.getVoices().length > 0;
+}
+
+let question: Promise<boolean> | null = null;
+
+/** Asks once, naming what would get the text, and keeps the answer. */
+function askVoice(to: string): Promise<boolean> {
+  question ??= (async () => {
+    const { confirmDialog } = await import('../ui/overlay');
+    const yes = await confirmDialog(`Read aloud with ${to}?`, 'This computer has no voice of its own. The text of each answer you listen to is sent to this service to be turned into speech.', 'Use this service', false, 'Not now');
+    const view = await audioApi.get();
+    await audioApi.save({ ...view.settings, tts: { ...view.settings.tts, ...(yes ? { sendTo: to } : { notTo: to }) } }, {});
+    await refreshAudioSettings();
+    return yes;
+  })().finally(() => {
+    question = null;
+  });
+  return question;
+}
+
 export async function speakText(text: string, signal?: AbortSignal, started?: () => void): Promise<Playback> {
   let out: SpeechOut;
   try {
     out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
   } catch (e) {
     signal?.throwIfAborted();
-    if (!('speechSynthesis' in window)) throw new Error(`Reading aloud failed: ${shortError(e)}. Settings → Voice chooses another voice.`);
+    if (!('speechSynthesis' in window)) throw new Error(recordRefusal(e) ?? 'The voice service did not answer. Settings → Voice chooses another voice.');
     // Keep talking: the system voice stands in, and the reason is shown once.
     if (!fallbackNoticeShown) {
       fallbackNoticeShown = true;
       const { toast } = await import('../ui/overlay');
-      toast(`The voice service failed (${shortError(e)}); using the system voice. Settings → Voice changes it.`, 'error');
+      toast(recordRefusal(e) ?? 'The voice service did not answer, so this computer’s voice is reading. Settings → Voice changes it.', 'error');
     }
     out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '' };
   }
   signal?.throwIfAborted();
+  // Nobody chose a service for voice: the computer's own reads, and only without one is it asked.
+  if (out.kind === 'ask') {
+    if (await systemVoice()) out = { kind: 'browser', text: out.text, rate: out.rate, voice: out.voice };
+    else {
+      if (out.declined || !(await askVoice(out.to))) throw new Error('This computer has no voice of its own. Choose one in Settings → Voice.');
+      out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
+      if (out.kind === 'ask') throw new Error('Choose a voice in Settings → Voice.');
+    }
+    signal?.throwIfAborted();
+  }
   if (out.kind === 'audio') {
     const audio = new Audio(`data:${out.mime};base64,${out.data}`);
     const level = meter(audio);
@@ -154,7 +196,7 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     }
     return { stop: () => audio.pause(), done, level };
   }
-  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another engine in Settings → Voice.');
+  if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another option in Settings → Voice.');
   const utterance = new SpeechSynthesisUtterance(out.text);
   if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;

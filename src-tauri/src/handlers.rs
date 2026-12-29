@@ -153,6 +153,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_export_document,
         crate::chat::commands::chat_export_opml,
         crate::chat::commands::chat_export_presentation,
+        crate::chat::commands::chat_export_text,
         crate::chat::commands::chat_extraction,
         crate::chat::commands::chat_favicon,
         crate::chat::commands::chat_feeds,

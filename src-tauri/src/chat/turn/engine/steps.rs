@@ -107,7 +107,9 @@ impl TurnSteps<'_> {
     /// compacted when the window is filling, and the system prompt and the newest message get
     /// what this step adds to them.
     async fn prepare_request(&mut self, last: bool) -> Result<CompletionRequest, ChatError> {
-        let (note_for_model, ran) = (self.note.take(), self.ran.take());
+        let ran = self.ran.take();
+        let check_over = self.check_over().filter(|_| last);
+        let notes = self.notes_now();
         self.go_on = false;
         let TurnSteps {
             host,
@@ -153,14 +155,10 @@ impl TurnSteps<'_> {
                 Compaction::Done | Compaction::NotNeeded => {}
             }
         }
-        let mut carried = carried(conversation, request, window, config_dir, gate);
+        let mut carried = carried(conversation, request, window, config_dir, gate, &notes);
         // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);
-        }
-        if let Some(text) = note_for_model {
-            let text = cortex_kernel::finish::note(&text);
-            cortex_kernel::finish::append_note(&mut carried, &text);
         }
         if gate.read_confidential() {
             conversation.confidential = true;
@@ -187,7 +185,9 @@ impl TurnSteps<'_> {
         if filter {
             step_system = redactions.redact(&step_system);
         }
-        if last_step {
+        if let Some(over) = check_over {
+            step_system.push_str(over);
+        } else if last_step {
             self.limit = Some(
                 self_budget
                     .which(conversation.usage.charged())
@@ -231,6 +231,7 @@ impl TurnSteps<'_> {
             worker_usage: Default::default(),
             shared: Arc::new(shared),
             host: self.host,
+            began: self.pages.began,
             run: self.run,
             config_dir: &self.config_dir,
             offered: &self.offered,
@@ -411,7 +412,7 @@ impl Steps for TurnSteps<'_> {
         let replied = keep_reply(conversation, message, thought_ms);
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
-        let calls = self.or_keep_page(calls, !last && replied);
+        let calls = self.or_keep_page(calls, !last && replied, cut).await;
         if calls.is_empty() {
             let answered = self.conversation.messages.len() - 1;
             self.conversation.times.push((answered, Utc::now()));
@@ -470,7 +471,7 @@ impl Steps for TurnSteps<'_> {
             );
             self.evidence.observe(call, &outcome.text);
             let name = call.function.name.as_str();
-            self.pages.observe(call, outcome.is_error);
+            self.pages.observe(call, &outcome);
             if name == builtins::CANVAS {
                 canvas_stop = self.canvas_failures.observe(&outcome);
             }
@@ -537,6 +538,7 @@ impl Steps for TurnSteps<'_> {
         }
         self.remind_of_tests();
         self.remind();
+        self.end_check();
 
         Ok(*self.cancel.borrow())
     }
@@ -553,7 +555,8 @@ impl Steps for TurnSteps<'_> {
     }
 
     fn over_budget(&self) -> bool {
-        self.budget.spent(self.conversation.usage.charged())
+        let spent = self.budget.spent(self.conversation.usage.charged());
+        spent || self.check_over().is_some()
     }
 }
 
