@@ -449,11 +449,7 @@ pub(in crate::chat) async fn run_in(
         Ok(lent) => lent,
         Err(e) => return err(format!("Could not prepare the run's files: {e}")),
     };
-    let made = |mut files: HashMap<String, _>| {
-        files.retain(|path: &String, _| !lent.is_attached(path));
-        files
-    };
-    let before = made(snapshot(&dir));
+    let before = lent.not_attached(snapshot(&dir));
 
     // Gone when this ends, however it ends.
     let env_file = match bench.map(|_| crate::chat::workbench::env_file(config_dir)) {
@@ -521,9 +517,7 @@ pub(in crate::chat) async fn run_in(
             Err(_) => (None, String::new(), String::new(), true),
         };
     end_run(keeper, timed_out).await;
-    let files = changed_files(&before, &made(snapshot(&dir)));
-    let (given, left_out) = (lent.attached.clone(), lent.left_out.clone());
-    drop(lent);
+    let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
 
     let mut report = json!({
         "language": lang.name,
@@ -538,12 +532,8 @@ pub(in crate::chat) async fn run_in(
         "gpu": bench == Some(true),
         "memory_limit_mb": memory_limit.map(|bytes| bytes >> 20),
     });
-    if !given.is_empty() {
-        report[ATTACHED] = json!(given);
-    }
-    if !left_out.is_empty() {
-        report["attachments_not_given"] = json!(left_out);
-    }
+    lent.tell(&mut report);
+    drop(lent);
     let failed = timed_out || exit_code != Some(0);
     let mut text = serde_json::to_string_pretty(&report).unwrap_or_default();
     if timed_out {

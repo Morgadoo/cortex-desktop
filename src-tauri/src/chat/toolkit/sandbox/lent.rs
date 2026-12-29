@@ -6,12 +6,13 @@
 //! lock when Cortex ends, however it ends. A record that nobody holds is a run that was cut off,
 //! and what it names is removed when Cortex starts and before the chat's next run.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use super::files::Workspace;
 use crate::chat::audit::sha256;
@@ -248,9 +249,22 @@ impl Lent {
         &self.record.program
     }
 
-    /// Whether `path`, from the workspace, is one of the attached files.
-    pub(super) fn is_attached(&self, path: &str) -> bool {
-        attached_name(path).is_some_and(|name| self.attached.iter().any(|there| there == name))
+    /// The files of the workspace without the attached ones, which the program did not make.
+    pub(super) fn not_attached<T>(&self, mut files: HashMap<String, T>) -> HashMap<String, T> {
+        files.retain(|path, _| {
+            !attached_name(path).is_some_and(|name| self.attached.iter().any(|there| there == name))
+        });
+        files
+    }
+
+    /// Adds to a run's report the attached files that were there and those that were not.
+    pub(super) fn tell(&self, report: &mut Value) {
+        if !self.attached.is_empty() {
+            report[ATTACHED] = json!(self.attached);
+        }
+        if !self.left_out.is_empty() {
+            report["attachments_not_given"] = json!(self.left_out);
+        }
     }
 }
 
