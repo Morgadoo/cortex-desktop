@@ -76,8 +76,12 @@ export function newestWork(parts: readonly Part[]): Part | undefined {
   return parts.filter((p) => p.kind !== 'reasoning').pop();
 }
 
-/** Whether `part` is a step that the transcript leaves out. */
+/** Said after every command that runs in Automatic without a reason to stop: it tells the person nothing. */
+const NOTHING_TO_SAY = /^Allowed automatically: No explicit risk detected$/;
+
+/** Whether `part` is something that the transcript leaves out. */
 export function leavesOut(part: Part, advanced: boolean): boolean {
+  if (part.kind === 'notice') return NOTHING_TO_SAY.test(part.text);
   return part.kind === 'tool' && hidesStep(part.name, advanced);
 }
 

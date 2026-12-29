@@ -1,7 +1,7 @@
 //! How much one request to a model of a service may hold, also when the bundled catalog does not
 //! list the model where it is served: a gateway's, or one newer than the catalog.
 
-use rig_core::catalog::{Catalog, ModelSpec};
+use rig_core::catalog::{Catalog, ModelSpec, Pricing};
 
 use super::{catalog_spec, info, split_reference, MAKERS};
 
@@ -20,6 +20,13 @@ pub(in crate::chat) fn listed_window(reference: &str) -> Option<u64> {
             .or_else(|| version_before(name))
     }?;
     spec.max_input_tokens.or(spec.context_window).map(u64::from)
+}
+
+/// The price of the version just before `reference`, for a model that nobody prices yet: what it
+/// costs is then an estimate, but not one several times too high.
+pub(in crate::chat) fn price_before(reference: &str) -> Option<Pricing> {
+    let (_, id) = split_reference(reference)?;
+    version_before(id.rsplit('/').next().unwrap_or(id))?.pricing
 }
 
 /// The newest model a maker lists that differs from `id` only by an earlier minor version:

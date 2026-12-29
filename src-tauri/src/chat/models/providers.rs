@@ -22,7 +22,7 @@ use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
 use rig_core::DynModel;
 use serde::{Deserialize, Serialize};
-pub(in crate::chat) use window::listed_window;
+pub(in crate::chat) use window::{listed_window, price_before};
 
 /// How a provider is shown, and where its key comes from.
 pub struct ProviderInfo {

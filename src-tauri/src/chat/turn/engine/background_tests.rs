@@ -745,3 +745,38 @@ async fn a_headless_run_offers_the_tools_its_prompt_names() {
         assert!(terminals.running_in(&["headless-test".into()]).is_empty());
     }
 }
+
+/// In a trial the model waited for its build with `sleep 840`, however soon the build ended.
+#[cfg(unix)]
+#[tokio::test]
+async fn reading_a_background_command_can_wait_for_its_end() {
+    let Some((host, chat, worktree, _base)) = task_with("true") else {
+        return;
+    };
+    let terminals = host.state.part::<terminal::Terminals>();
+    let start = |line: &str| {
+        let dir = worktree.to_str().unwrap();
+        terminals.start(&chat, dir, line, &[], false).unwrap()
+    };
+    for (line, wait, says_ended) in [
+        ("sleep 1; echo built", 60, true),
+        ("sleep 30; echo built", 1, false),
+    ] {
+        let id = start(line);
+        let read = json!({ "id": id, "wait": wait });
+        let model = MockCompletionModel::from_stream_turns(vec![
+            calls(terminal::READ, read),
+            says("Done."),
+        ]);
+        host.model(MODEL, model.clone().erase());
+        let began = std::time::Instant::now();
+        let mut asked = request("Build it", ApprovalMode::Auto);
+        asked.conversation_id.clone_from(&chat);
+        run(&host, &asked).await.unwrap();
+        assert!(began.elapsed() < std::time::Duration::from_secs(20));
+        let sent = serde_json::to_string(model.requests()[1].chat_history.last().unwrap()).unwrap();
+        assert_eq!(sent.contains("exited (exit 0)"), says_ended, "{sent}");
+        assert_eq!(sent.contains("Status: running"), !says_ended, "{sent}");
+    }
+    terminals.stop_all();
+}

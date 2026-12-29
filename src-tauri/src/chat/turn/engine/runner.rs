@@ -505,7 +505,7 @@ impl Runner<'_> {
         };
         match name {
             // Never a command the user started with the task's local settings (`for_model`).
-            terminal::READ => match self.terminals().for_model(&arg("id"), self.id) {
+            terminal::READ => match self.ended_or_waited(&arg("id"), arguments).await {
                 Ok(view) => {
                     self.read_from_shell();
                     let chars = arguments
@@ -536,6 +536,23 @@ impl Runner<'_> {
             },
             _ => self.start_background(arguments).await,
         }
+    }
+
+    /// The background command `id`, once it has ended or `wait` seconds have passed. Stopping the
+    /// reply ends the wait, as it ends every call.
+    async fn ended_or_waited(
+        &self,
+        id: &str,
+        arguments: &Value,
+    ) -> Result<terminal::CommandView, ChatError> {
+        let view = self.terminals().for_model(id, self.id)?;
+        let wait = arguments.get("wait").and_then(Value::as_u64).unwrap_or(0);
+        if wait == 0 {
+            return Ok(view);
+        }
+        let limit = std::time::Duration::from_secs(wait.min(terminal::MAX_WAIT_SECS));
+        self.terminals().settled(&view.id, limit).await;
+        self.terminals().for_model(id, self.id)
     }
 
     /// Whether the person chose a reviewer model that may see this turn's calls. A run in a

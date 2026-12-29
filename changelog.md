@@ -27,6 +27,9 @@
 
 ### Fixed
 
+- In Code with Automatic, a command that only reads no longer asks whether it may change files outside the folder, and a file written after `cd` into a subfolder of the task counts as inside it.
+- The assistant can wait for a background command to end, such as a build, instead of pausing for a fixed time.
+- The line "No explicit risk detected" no longer follows every group of commands.
 - A long file or result that the assistant reads in parts is cut between lines, so an amount is never read in half.
 - When a file is not there, the assistant is told so, with the names close to it, instead of "access denied". A search by name finds `Orçamento` when you write `orcamento`.
 - If Cortex is killed while a program runs, what the program was given is removed at the next start.
