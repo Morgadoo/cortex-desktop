@@ -1,0 +1,3 @@
+{
+  "setup": ["bash scripts/prepare-task.sh"]
+}

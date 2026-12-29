@@ -29,6 +29,14 @@ cargo test -p cortex --features cortex/test-utils,cortex/media-extra --lib -- vi
 cargo test -p cortex --features cortex/test-utils,cortex/local-models --lib -- local_models embeddings build_features
 ```
 
+Without a network, as in a Cortex code task, Cargo takes the speech libraries from the folder that `scripts/prepare-task.sh` filled. Set this first. If the folder is missing, ask for the task's setup (⋯ → Prepare) to be run instead of looking for another way:
+
+```sh
+export SHERPA_ONNX_ARCHIVE_DIR="$(git rev-parse --show-toplevel)/src-tauri/target/prebuilt"
+```
+
+A task is isolated already, so tests that make a sandbox of their own skip there; CI runs them.
+
 See `CONTRIBUTING.md` and `.github/workflows/ci.yml` for the remaining checks. Never weaken or delete tests to make them pass.
 
 ## OpenSpec change → branch → PR

@@ -549,6 +549,7 @@ pub use repo_graph::*;
 pub(in crate::chat) use staging::apart;
 pub use task_pr::*;
 pub use task_runs::*;
+pub(crate) use task_status::task_folders;
 pub(in crate::chat) use task_status::{remember_tip, TaskRefresh};
 pub use tasks::*;
 pub(in crate::chat) use unsaved::unsaved;

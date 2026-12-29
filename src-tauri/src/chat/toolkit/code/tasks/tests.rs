@@ -465,6 +465,34 @@ fn a_worktree_deleted_by_hand_archives_and_a_deleted_branch_does_not_restore() {
     assert!(!Path::new(&gone.worktree).exists());
 }
 
+/// The build of an archived task goes, that of an active one stays.
+#[test]
+fn what_an_archived_task_built_is_deleted() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let repo = w.add();
+    let (done, active) = (w.task(&repo, "Done"), w.task(&repo, "Active"));
+    let cache = w.base.path().join("cache");
+    // Where a command of the task has its `target`, seen from outside the sandbox.
+    let built = |task: &CodeTask| {
+        let env = cortex_machines::task_shell::environment(Path::new(&task.worktree));
+        let target = env.iter().find(|(name, _)| name == "CARGO_TARGET_DIR");
+        let inside = Path::new(&target.unwrap().1).strip_prefix("/").unwrap();
+        cache.join("task-shell").join(inside)
+    };
+    let forget = || crate::tools::connectors::bash::remove_built(&cache, &w.config);
+    forget();
+    for task in [&done, &active] {
+        std::fs::create_dir_all(built(task).join("debug")).unwrap();
+    }
+    forget();
+    assert!(built(&done).exists() && built(&active).exists());
+    archive_task(&w.config, &done.id, true).unwrap();
+    forget();
+    assert!(!built(&done).exists() && built(&active).exists());
+}
+
 #[test]
 fn a_repository_with_active_tasks_is_not_removed() {
     let Some(w) = World::new() else {

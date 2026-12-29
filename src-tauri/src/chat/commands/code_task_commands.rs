@@ -222,6 +222,7 @@ pub(crate) async fn chat_task_cleanup(
     if let Ok(task) = code::load_task(&config_dir(&app)?, &task_id) {
         changed(&app, &task);
     }
+    super::code_commands::forget_built(&app);
     Ok(done)
 }
 
