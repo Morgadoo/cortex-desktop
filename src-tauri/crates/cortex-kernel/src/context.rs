@@ -208,9 +208,9 @@ pub fn code_command_output(text: &str, saved_id: Option<&str>) -> String {
         CODE_COMMAND_CHARS,
         3_800,
         7_600,
-        |hidden, total| match saved_id {
-            Some(id) => saved_note(id, 3_800, hidden, total),
-            None => unsaved_note(hidden, total),
+        |head, hidden, total| match saved_id {
+            Some(id) => saved_note(id, head, hidden, total),
+            None => unsaved_note(head, hidden, total),
         },
     )
 }
@@ -232,7 +232,7 @@ fn cut_middle(text: &str, call_id: &str, head_chars: usize, tail_chars: usize) -
         MAX_RESULT_CHARS,
         head_chars,
         tail_chars,
-        |hidden, total| saved_note(call_id, head_chars, hidden, total),
+        |head, hidden, total| saved_note(call_id, head, hidden, total),
     )
 }
 
@@ -255,27 +255,56 @@ pub fn head_and_tail_unsaved(text: &str) -> String {
     )
 }
 
-fn unsaved_note(hidden: usize, total: usize) -> String {
+fn unsaved_note(_head: usize, hidden: usize, total: usize) -> String {
     format!(
         "{hidden} characters not shown of {total}. This output was not kept whole; run the \
              tool again, asking for less, if you need the rest"
     )
 }
 
+/// `part`, the first of a longer text, up to the end of its last whole line. A line longer than a
+/// fifth of the part is cut inside.
+pub fn whole_lines(part: &str) -> &str {
+    let end = part.rfind('\n').map_or(0, |at| at + 1);
+    match part[end..].chars().count() <= part.chars().count() / 5 {
+        true => &part[..end],
+        false => part,
+    }
+}
+
+/// `part`, the last of a longer text, from the start of its first whole line, by the same rule.
+fn from_whole_line(part: &str) -> &str {
+    let start = part.find('\n').map_or(part.len(), |at| at + 1);
+    match part[..start].chars().count() <= part.chars().count() / 5 {
+        true => &part[start..],
+        false => part,
+    }
+}
+
+/// `text` as its start and its end, each of whole lines, with a `note` between them, which gets
+/// the characters of the start, those left out and all of them.
 fn cut_with(
     text: &str,
     limit: usize,
     head_chars: usize,
     tail_chars: usize,
-    note: impl FnOnce(usize, usize) -> String,
+    note: impl FnOnce(usize, usize, usize) -> String,
 ) -> String {
     let total = text.chars().count();
     if total <= limit || total <= head_chars + tail_chars {
         return text.to_string();
     }
     let head: String = text.chars().take(head_chars).collect();
-    let tail: String = text.chars().skip(total - tail_chars).collect();
-    let note = note(total - head_chars - tail_chars, total);
+    let head = whole_lines(&head);
+    // One character before the tail says whether it begins with a line.
+    let tail: String = text.chars().skip(total - tail_chars - 1).collect();
+    let tail = match tail.strip_prefix('\n') {
+        Some(whole) => whole,
+        None => from_whole_line(&tail[tail.chars().next().map_or(0, char::len_utf8)..]),
+    };
+    let shown = head.chars().count();
+    let note = note(shown, total - shown - tail.chars().count(), total);
+    let head = head.strip_suffix('\n').unwrap_or(head);
     format!("{head}\n[… {note} …]\n{tail}")
 }
 
@@ -842,6 +871,37 @@ mod tests {
         assert!(shown.contains("10000 characters not shown of 30000"));
         assert!(shown.contains("read_tool_output(call_id=\"call_7\", offset=16000)"));
         assert_eq!(head_and_tail("short", "x"), "short");
+    }
+
+    /// A table read in parts: each row is whole in one of them, and none is in both.
+    #[test]
+    fn a_long_result_is_cut_between_lines() {
+        let rows: Vec<String> = (0..2_000)
+            .map(|n| format!("{n};2026-03-01;12,50"))
+            .collect();
+        let table = rows.join("\n");
+        let shown = head_and_tail(&table, "c1");
+        let (head, rest) = shown.split_once("\n[… ").unwrap();
+        let (note, tail) = rest.split_once(" …]\n").unwrap();
+        let last = head.lines().last().unwrap();
+        assert!(rows.iter().any(|row| row == last), "{last}");
+        assert!(rows.iter().any(|row| row == tail.lines().next().unwrap()));
+        // The note's offset is where the row after the last one shown begins.
+        let offset = note.split("offset=").nth(1).unwrap().trim_end_matches(')');
+        let offset: usize = offset.parse().unwrap();
+        let next: String = table.chars().skip(offset).collect();
+        let after = rows.iter().position(|row| row == last).unwrap() + 1;
+        assert_eq!(next.lines().next().unwrap(), rows[after]);
+        let hidden = table.chars().count() - offset - tail.chars().count();
+        assert!(
+            note.starts_with(&format!("{hidden} characters not shown")),
+            "{note}"
+        );
+
+        // One long line among short ones is cut inside, so that no part is almost empty.
+        let long = format!("title\n{}", "x".repeat(30_000));
+        assert!(head_and_tail(&long, "c1").contains("offset=16000)"));
+        assert_eq!(whole_lines("a\nb\n"), "a\nb\n");
     }
 
     #[test]

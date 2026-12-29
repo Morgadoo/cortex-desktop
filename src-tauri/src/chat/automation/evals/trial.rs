@@ -11,6 +11,7 @@ pub(super) const NOT_COPIED: &[&str] = &[
     "cache",
     "chat/conversations",
     "chat/sandbox",
+    "chat/sandbox-runs",
     "chat/tool-outputs",
     "chat/backups",
     "chat/previews",

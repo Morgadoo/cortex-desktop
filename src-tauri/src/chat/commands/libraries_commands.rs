@@ -306,7 +306,7 @@ pub fn chat_delete_upload(
 }
 
 /// Puts a large attachment in the "Uploads" library (made when missing), for the assistant to
-/// search instead of reading it all; returns the library's name.
+/// search instead of reading it all; returns the document's id.
 #[tauri::command]
 pub fn chat_upload_to_library(
     app: AppHandle,
@@ -325,8 +325,9 @@ pub fn chat_upload_to_library(
             "Large files attached in chats, searched instead of sent in full.",
         )?,
     };
-    crate::chat::libraries::add_text(&dir, &library.id, &name, &text)?;
-    Ok(library.name)
+    let library = crate::chat::libraries::add_as_written(&dir, &library.id, &name, &text)?;
+    let added = library.documents.last().map(|doc| doc.id.clone());
+    Ok(added.unwrap_or_default())
 }
 
 /// Sets who may read a library (R5.10): a confidential one goes to models on this computer only

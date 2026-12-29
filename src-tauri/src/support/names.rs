@@ -23,6 +23,20 @@ pub fn slug(name: &str, max: usize) -> String {
     cut.trim_matches('-').to_string()
 }
 
+/// `text` in lower case and without accents, to compare names: what a person types is often
+/// neither as the file has it. An accent kept as a character of its own (macOS) goes too.
+pub fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars().flat_map(char::to_lowercase) {
+        match plain_latin(c) {
+            Some(plain) => out.push_str(plain),
+            None if ('\u{300}'..='\u{36F}').contains(&c) => {}
+            None => out.push(c),
+        }
+    }
+    out
+}
+
 /// The plain ASCII letters for a lowercase Latin letter with an accent or a ligature; `None`
 /// for anything else. Covers Latin-1 and Latin Extended-A, the letters of the interface's
 /// European languages and their neighbours.
@@ -58,7 +72,14 @@ fn plain_latin(c: char) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::slug;
+    use super::{plain, slug};
+
+    #[test]
+    fn names_compare_without_case_or_accents() {
+        assert_eq!(plain("Orçamento COZINHA.txt"), "orcamento cozinha.txt");
+        assert_eq!(plain("orc\u{327}amento"), "orcamento");
+        assert_eq!(plain("日本 2.txt"), "日本 2.txt");
+    }
 
     #[test]
     fn slugs_are_lowercase_words_joined_by_single_hyphens() {

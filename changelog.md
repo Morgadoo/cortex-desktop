@@ -8,6 +8,7 @@
 
 ### Added
 
+- A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
 - A text a reply sets apart has the same Export button: Word, PDF, Markdown or print, for that text alone.
@@ -26,6 +27,9 @@
 
 ### Fixed
 
+- A long file or result that the assistant reads in parts is cut between lines, so an amount is never read in half.
+- When a file is not there, the assistant is told so, with the names close to it, instead of "access denied". A search by name finds `Orçamento` when you write `orcamento`.
+- If Cortex is killed while a program runs, what the program was given is removed at the next start.
 - Archiving a code task or cleaning it up no longer deletes files that Git ignores, such as a `.env` you wrote there, without asking. The question names them and says that no copy is kept. A repository of its own inside the folder is told the same way.
 - A `--code` run keeps its worktree when it holds files that are in no commit and not in the report, and says where it is.
 - Archiving a code task or cleaning it up no longer loses commits made on a detached HEAD: they get a branch first, and the question names it. If the branch cannot be made, nothing is deleted. A task folder you deleted yourself leaves its commits the same way.

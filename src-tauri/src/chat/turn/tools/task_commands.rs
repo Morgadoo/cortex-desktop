@@ -84,6 +84,16 @@ pub(in crate::chat::turn) fn in_task(scope: &SessionScope) -> bool {
         .any(|r| r.shell && r.origin == crate::tools::session_scope::RootOrigin::Worktree)
 }
 
+/// Whether `run_code` runs in the chat's own folder, as the Shell command it becomes there, and not
+/// in the workspace: in tasks and interactive Code Auto.
+pub(in crate::chat::turn) fn code_runs_in_folder(
+    mode: super::ApprovalMode,
+    scope: &SessionScope,
+    config_dir: &std::path::Path,
+) -> bool {
+    in_task(scope) || super::code_auto::enabled(mode, scope, config_dir)
+}
+
 /// Whether `tool` is a code task's `run` while the user switched the Shell off: it is offered
 /// only because it runs in the task's sandbox (change `sandboxed-background`, D4), so it runs
 /// there or not at all, never on this computer.
