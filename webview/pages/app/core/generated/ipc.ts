@@ -931,6 +931,32 @@ leftOut: Array<string>,
 notFiles: Array<string>, };
 
 /**
+ * A point to go back to, as the list shows it.
+ */
+export type FolderPoint = { n: number, at: string, 
+/**
+ * Which request of the chat it was made before, from 1; `None` before going back.
+ */
+request: number | null, 
+/**
+ * How many files, links and folders changed since, until the next point.
+ */
+paths: number, 
+/**
+ * What the earlier contents of those files take, each counted whole.
+ */
+bytes: number, 
+/**
+ * Commands ran without a picture of the folder: what they did cannot be put back.
+ */
+unseen: boolean, };
+
+/**
+ * All the points kept on this computer.
+ */
+export type FolderPointsTotal = { points: number, bytes: number, };
+
+/**
  * Why a folder was not taken; the page says each in the person's language.
  */
 export type FolderRefusal = "notFolder" | "insideData" | "git" | "noProject";

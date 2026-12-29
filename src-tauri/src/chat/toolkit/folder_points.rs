@@ -32,7 +32,7 @@ mod store;
 
 pub(crate) use place::Place;
 pub(crate) use request::{NotSaved, Request};
-pub(crate) use shown::{FolderPick, FolderPlan, WentBack};
+pub(crate) use shown::{FolderPick, FolderPlan, FolderPoint, FolderPointsTotal, WentBack};
 pub(crate) use store::ROOT;
 
 /// How big a folder may be for a whole picture, and how long and how much is kept.
@@ -103,6 +103,73 @@ pub(crate) fn go_back(
         return Err(NotSaved::NoRoom);
     }
     Ok(back::go_back(&store, &open, &lines, chat, before)?.into())
+}
+
+/// The points of `chat` in `folder`, the newest first.
+pub(crate) fn list(
+    config_dir: &Path,
+    folder: &AllowedFolder,
+    chat: &str,
+) -> Result<Vec<FolderPoint>, NotSaved> {
+    let Some(store) = kept_for(config_dir, folder)? else {
+        return Ok(Vec::new());
+    };
+    let Some(_held) = store.hold(&|| false)? else {
+        return Err(NotSaved::Stopped);
+    };
+    let records = store.records()?.into_iter().rev();
+    let own = records.filter(|record| record.head.chat == chat);
+    Ok(own.map(|record| FolderPoint::from(&record)).collect())
+}
+
+/// Deletes the point `n` of `chat` in `folder`. The folder stays as it is.
+pub(crate) fn delete(
+    config_dir: &Path,
+    folder: &AllowedFolder,
+    chat: &str,
+    n: u32,
+) -> Result<(), NotSaved> {
+    let Some(store) = kept_for(config_dir, folder)? else {
+        return Ok(());
+    };
+    let Some(_held) = store.hold(&|| false)? else {
+        return Err(NotSaved::Stopped);
+    };
+    back::tidy(&store)?;
+    store.remove(|record| record.n == n && record.head.chat == chat)?;
+    Ok(store.remove_empty()?)
+}
+
+/// The records of `folder`, when there are any: looking makes none.
+fn kept_for(config_dir: &Path, folder: &AllowedFolder) -> Result<Option<Store>, NotSaved> {
+    let mut stores = Store::all(config_dir)?.into_iter();
+    Ok(stores.find(|store| store.folder.path == folder.path))
+}
+
+/// How many points every chat has in every folder, and what they take on the disk.
+pub(crate) fn total(config_dir: &Path) -> Result<FolderPointsTotal, NotSaved> {
+    let mut points = 0;
+    for store in Store::all(config_dir)? {
+        if let Some(_held) = store.hold(&|| false)? {
+            points += store.records()?.len();
+        }
+    }
+    let bytes = if points == 0 {
+        0
+    } else {
+        store::size(config_dir)
+    };
+    Ok(FolderPointsTotal { points, bytes })
+}
+
+/// Deletes the points of every folder, but for those of the chats that are `busy`.
+pub(crate) fn delete_all(config_dir: &Path, busy: &dyn Fn(&str) -> bool) {
+    each(config_dir, false, |store| {
+        // What a folder that is not there still has of it cannot be tidied, and the points go.
+        let tidied = back::tidy(store);
+        store.remove(|record| !busy(&record.head.chat))?;
+        tidied
+    });
 }
 
 /// Removes what is kept for `chat`, which is deleted.

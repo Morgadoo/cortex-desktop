@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use super::*;
-use crate::chat::folder_points::{self, FolderPick, FolderPlan, WentBack};
+use crate::chat::folder_points::{
+    self, FolderPick, FolderPlan, FolderPoint, FolderPointsTotal, WentBack,
+};
 use crate::chat::terminal::Terminals;
 use crate::tools::allowed_folder::AllowedFolder;
 
@@ -25,12 +27,24 @@ fn meet(one: &Path, other: &Path) -> bool {
     one.starts_with(other) || other.starts_with(one)
 }
 
-/// Whether any chat has a reply or a command left running in `folder`, one around it or one in it.
-fn in_use(dir: &Path, state: &ChatState, folder: &Path) -> bool {
-    let mut working = crate::chat::live_runs::live_conversations(dir);
+/// The chats that have a reply or a command left running.
+fn working(dir: &Path, state: &ChatState) -> Vec<String> {
+    let mut working: Vec<String> = Vec::new();
+    working.extend(crate::chat::live_runs::live_conversations(dir));
     working.extend(state.running_chats());
     working.extend(state.part::<Terminals>().chats_running());
-    working.iter().any(|id| {
+    working
+}
+
+/// Whether chat `id` works now, itself or through a worker.
+fn works(dir: &Path, state: &ChatState, id: &str) -> bool {
+    let all = working(dir, state);
+    all.iter().any(|other| store::owner_chat(other) == id)
+}
+
+/// Whether any chat has a reply or a command left running in `folder`, one around it or one in it.
+fn in_use(dir: &Path, state: &ChatState, folder: &Path) -> bool {
+    working(dir, state).iter().any(|id| {
         // One that cannot be read may be working anywhere.
         let Ok(chat) = store::load_conversation(dir, store::owner_chat(id)) else {
             return true;
@@ -38,6 +52,59 @@ fn in_use(dir: &Path, state: &ChatState, folder: &Path) -> bool {
         let mut folders = chat.workdir.iter().chain(&chat.folders).map(Path::new);
         folders.any(|other| meet(folder, other))
     })
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, folder_points::NotSaved> + Send + 'static,
+) -> Result<T, String> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+/// The points of the chat's own folder, the newest first.
+#[tauri::command]
+pub(crate) async fn chat_folder_points(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<FolderPoint>, String> {
+    let dir = config_dir(&app)?;
+    let folder = folder_of(&app, &dir, &id)?;
+    blocking(move || folder_points::list(&dir, &folder, &id)).await
+}
+
+/// Deletes one point of the chat's own folder, and leaves the folder as it is.
+#[tauri::command]
+pub(crate) async fn chat_folder_point_delete(
+    app: AppHandle,
+    id: String,
+    n: u32,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    let folder = folder_of(&app, &dir, &id)?;
+    if works(&dir, &app.state::<ChatState>(), &id) {
+        return Err(IN_USE.into());
+    }
+    blocking(move || folder_points::delete(&dir, &folder, &id, n)).await
+}
+
+/// How many points all chats have, and what they take on the disk.
+#[tauri::command]
+pub(crate) async fn chat_folder_points_total(app: AppHandle) -> Result<FolderPointsTotal, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || folder_points::total(&dir)).await
+}
+
+/// Deletes the points of all chats that do not work now, and says what is left.
+#[tauri::command]
+pub(crate) async fn chat_folder_points_delete_all(
+    app: AppHandle,
+) -> Result<FolderPointsTotal, String> {
+    let dir = config_dir(&app)?;
+    blocking(move || {
+        folder_points::delete_all(&dir, &|id| works(&dir, &app.state::<ChatState>(), id));
+        folder_points::total(&dir)
+    })
+    .await
 }
 
 /// What going back in the chat's folder to before its request `before` would do.
@@ -49,9 +116,7 @@ pub(crate) async fn chat_folder_plan(
 ) -> Result<FolderPlan, String> {
     let dir = config_dir(&app)?;
     let folder = folder_of(&app, &dir, &id)?;
-    let plan = move || folder_points::plan_for(&dir, &folder, &id, before);
-    let plan = tokio::task::spawn_blocking(plan).await;
-    plan.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    blocking(move || folder_points::plan_for(&dir, &folder, &id, before)).await
 }
 
 /// Goes back in the chat's folder to before its request `before`, at the `picked` paths.

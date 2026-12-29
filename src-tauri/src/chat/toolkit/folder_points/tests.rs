@@ -10,6 +10,7 @@ use crate::chat::at_rest;
 
 mod ended;
 mod kept;
+mod listed;
 
 /// The person's folder, another one next to it, and Cortex's data.
 struct Here {

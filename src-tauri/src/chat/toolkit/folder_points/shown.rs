@@ -2,12 +2,42 @@
 
 use std::path::Path;
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::back::Done;
 use super::place::Place;
 use super::plan::{Doubt, Line, Plan};
+use super::record::{Made, Record};
 use super::state::seen;
+
+/// A point to go back to, as the list shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct FolderPoint {
+    pub n: u32,
+    pub at: DateTime<Utc>,
+    /// Which request of the chat it was made before, from 1; `None` before going back.
+    pub request: Option<u32>,
+    /// How many files, links and folders changed since, until the next point.
+    pub paths: usize,
+    /// What the earlier contents of those files take, each counted whole.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub bytes: u64,
+    /// Commands ran without a picture of the folder: what they did cannot be put back.
+    pub unseen: bool,
+}
+
+/// All the points kept on this computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct FolderPointsTotal {
+    pub points: usize,
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    pub bytes: u64,
+}
 
 /// What going back would do.
 #[derive(Debug, Clone, Serialize)]
@@ -90,6 +120,24 @@ pub struct WentBack {
 
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+impl From<&Record> for FolderPoint {
+    fn from(record: &Record) -> Self {
+        let found = record.changes.values().filter_map(|c| c.found.as_ref());
+        let kept = found.filter(|state| state.is_kept());
+        Self {
+            n: record.n,
+            at: record.head.at,
+            request: match record.head.made {
+                Made::Request { turn } => Some(turn),
+                Made::Back { .. } => None,
+            },
+            paths: record.changes.len(),
+            bytes: kept.map(|state| state.marks().size).sum(),
+            unseen: record.covers.unseen,
+        }
+    }
 }
 
 impl From<Plan> for FolderPlan {
