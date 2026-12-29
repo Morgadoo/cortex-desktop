@@ -60,14 +60,3 @@ When a file tool is given a file that does not exist, the answer SHALL say that 
 #### Scenario: Nothing close
 - **WHEN** the model reads `plan.md` in a folder with only photos
 - **THEN** the answer says that there is no such file, and names none
-
-### Requirement: The person is asked only what only the person can know
-The question tool SHALL be described as one for a request that can be read in ways that lead to different results, and SHALL say that how to build something is for the model to choose and to state in one line. A change to its description SHALL be measured on requests that need a question and on requests that do not.
-
-#### Scenario: Two plans and one price
-- **WHEN** a person says "change the price to 12 euros" and the page has two plans
-- **THEN** the person is asked which one, before a file changes
-
-#### Scenario: How to build it
-- **WHEN** a person asks for a small app and does not say with which technology
-- **THEN** the model chooses, says so in one line, and does not ask

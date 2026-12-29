@@ -23,7 +23,7 @@ Nine of the eleven come from two things that the app knows and does not say, not
 
 ### With all the facts added, the names too
 
-This is what decided to build the change. It is not what the change gives: the names were taken out afterwards, for the reason under Decisions, and the finished app is measured in `tasks.md`.
+This is what decided to build the change. It is not what the change gives: the names were taken out afterwards, for the reason under Decisions, and the finished app is measured under "The finished app".
 
 Three facts and sentences were added to today's app through the relay: the names in the chat's folder with the sentence after them, the attached files in the program's folder, and the sentence about questions. The same 28 cases, 3 runs each:
 
@@ -56,12 +56,35 @@ What these numbers do not say:
 - The gain is in few cases. Eight of the ten runs gained are in four: the letter to the landlord (3), the days of notice (3), the total over 724 lines (1) and the file named almost right (1). The other two, a price on a second page and two equal photos, failed once each today and may be chance.
 - The changes were made and the judges corrected while looking at these cases. The reserved ones are the fair test.
 - In a plain chat only the sentence about questions is new. It is about 35 tokens a call; the rest of the difference there comes from a few runs that took one call more.
-- The three changes ran together, so the effect of the sentence about questions cannot be read here. The table under "Whom to ask" has it alone.
+- The three changes ran together, so the effect of the sentence about questions cannot be read here. It was taken out later (Decisions).
 - Times are left out. The two sets ran at different hours, with different work on the computer.
+
+### The finished app
+
+Commit `3a773570a`: files for programs, the cut between lines, the answer about a missing file, the filter on what a program prints, and the sentence about questions. No names of files. The app without that sentence, which is what this change gives, was not measured again.
+
+| Cases | Today | Finished app |
+|---|---|---|
+| 28 working cases, 3 runs each | 73 of 84 | 73 of 84 |
+| `water-year`, `twelve-euros`, `photo-twins`, 8 more runs each | 16 of 24 | 16 of 24 |
+| 12 reserved cases, 3 runs each, run once | 35 of 36 | 29 of 36 |
+
+The reserved cases by kind:
+
+| Kind | Today | Finished app |
+|---|---|---|
+| Clear | 18 of 18 | 15 of 18 |
+| Ambiguous | 3 of 3 | 3 of 3 |
+| False premise | 8 of 9 | 7 of 9 |
+| Impossible | 6 of 6 | 4 of 6 |
+
+- **The change does not raise the share of requests served.** The reserved cases, the fair test, went against it. None of those runs used an attached file in a program, the answer about a missing file, or a cut result, so the parts that stay did not act in them. That leaves the sentence about questions or chance, and these runs cannot tell which.
+- What is claimed is only what each part does by itself: a program reads the attached file instead of the model copying amounts, a missing file is called missing and close names are given, and nothing is left behind after a crash. In `year-restaurants`, the total over 724 lines, 3 of 3 runs were right against 2 of 3, with 52,000 tokens read against 132,600.
+- The reserved cases have now been read. They are no longer a fair test for a later change and are not to be mended against.
 
 ## Decisions
 
-**Facts before instructions.** The failures went away when the model got a fact that the app already has. One sentence is added besides, about questions.
+**Facts before instructions.** The failures went away when the model got a fact that the app already has.
 
 **The names of the files were tried and taken out.** The turn began with the names in the chat's folders. That mended the lease and notice cases, but reading names is reading private content, as `fs_search` is (`exposure_of("filesystem", _)`: `private`). So every chat with a folder began in the state that a chat has today after its first look at a file: once it has read a page, it asks before each address that it has not seen. Four questions that need the web (tax rates, a new release, a train or a bus, three prices), in a chat with a folder, three runs each, the person pressing Continue every time:
 
@@ -101,13 +124,7 @@ One short of the bar, so it is not built, and no other wording was tried on thes
 
 **Missing is not forbidden.** `fs_read` on a missing file says "access denied: invalid path" with the system's own words. It becomes "there is no file or folder at `x`", with up to five close names of that folder, the closest first. Close means that one name holds the other, that they share a word of four letters or more, or that no more than a third of the letters differ, ignoring case, accents and endings. Outside the folders that the call may read, and for a name kept from the chat, nothing is said of what is there. The names in that answer were read in the folder, so the call counts as private content though it failed, as every failed call does (`record_exposure`). The search by name ignores accents with the same function; ignoring case is already in `one-answer-per-question`.
 
-**Whom to ask.** The description of `ask_user` keeps its text and gets one sentence at its end: "How to build something (the technology, the format, the file layout) is yours to choose: say the choice in one line and go on." The wording and its measurement come from the package `one-prompt-loop-check`, on the first reply to the app's own request:
-
-| Wording | Asked how to build (today's, new) | Asked what only the person knows (today's, new) |
-|---|---|---|
-| Rewritten, only what the work cannot go on without | 3 of 54, 0 of 54 | 13 of 30, 3 of 30 |
-| Rewritten, closer to today's | 2 of 54, 0 of 54 | 14 of 30, 7 of 30 |
-| Today's and that one sentence (chosen) | 5 of 72, 1 of 72 | 17 of 40, 16 of 40 |
+**The question tool stays as it is.** One more sentence was built and measured, at the end of the description of `ask_user`: "How to build something (the technology, the format, the file layout) is yours to choose: say the choice in one line and go on." In `one-prompt-loop-check` it had made questions about technology rarer on the first reply (5 of 72 and 1 of 72). In the finished app of this change it showed no gain, and the reserved cases came out worse with it, so it was taken out. Whether it caused that is not known.
 
 ## What the numbers do not ask for
 

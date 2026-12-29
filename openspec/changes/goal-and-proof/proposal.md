@@ -18,21 +18,21 @@ The ideas were shaped on these same 28 cases, so 12 others, which the author has
 - A program that the model runs finds the files attached in that chat in `attachments/`, only while it runs. Two programs at once no longer share a file.
 - A long result is cut between lines.
 - A missing file is answered with "there is no such file" and the names close to it, not with "access denied". A search by name also ignores accents.
-- The question tool says that how to build something is the model's to choose and to state in one line. This sentence comes from `one-prompt-loop-check`, with its measurement, and leaves that package.
+The start of a chat reads as it does today. No second model is asked.
 
-Every chat reads one sentence more, the one about questions. No second model is asked.
+This does not raise the share of requests served in the cases measured: 73 of 84 before and after, and 29 of 36 against 35 of 36 in the reserved ones, measured with a sentence about questions that was then taken out. `design.md` has the tables and what may be claimed.
 
 ## Capabilities
 
 ### New Capabilities
-- `chat/work-facts`: what a program finds of the chat's attachments, what the app says of a file that is not there, and what the model may ask the person.
+- `chat/work-facts`: what a program finds of the chat's attachments, and what the app says of a file that is not there.
 
 ### Modified Capabilities
 - `chat/long-tool-results`: where a long result is cut.
 
 ## Impact
 
-`chat/toolkit/sandbox`, `chat/turn/engine/{attached,mentions,runner,tool_output}`, `chat/turn/tools.rs`, `chat/storage/uploads.rs`, `chat/grounding/libraries.rs`, `cortex-kernel/src/context.rs`, `tools/connectors/filesystem`, and the note about a large attachment in the message box. No new dependency, service, network address, permission or setting. One new stored folder, `chat/sandbox-runs/`, with a small record for as long as a program runs. No new text for people. Nothing more is sent than today, and nothing of the attached files stays on the disk after Cortex was killed.
+`chat/toolkit/sandbox`, `chat/turn/engine/{attached,mentions,runner,tool_output}`, `chat/storage/uploads.rs`, `chat/grounding/libraries.rs`, `cortex-kernel/src/context.rs`, `tools/connectors/filesystem`, and the note about a large attachment in the message box. No new dependency, service, network address, permission or setting. One new stored folder, `chat/sandbox-runs/`, with a small record for as long as a program runs. No new text for people. Nothing more is sent than today, and nothing of the attached files stays on the disk after Cortex was killed.
 
 Linux, macOS and Windows alike. Where nothing isolates a program, the attached files are in its folder in the same way.
 
@@ -42,6 +42,7 @@ M, in one package. It is built on #321, which has the search that ignores case a
 
 ## Out of scope
 
+- What the model may ask the person. One sentence was measured and taken out; `design.md` has why.
 - Telling the model that the chat has a folder, or what is in it. Both ways measured are in `design.md`; a new attempt is a change of its own.
 - A check of the final answer against what the calls did. In 39 runs with a folder nothing would have been caught; `design.md` has the numbers.
 - Whether an app made in the turn does what was asked: `one-prompt-loop-check`.
