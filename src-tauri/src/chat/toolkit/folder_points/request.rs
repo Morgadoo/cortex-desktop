@@ -200,7 +200,11 @@ impl Request {
 
     /// Saves the file at `relative` before a tool writes, moves or removes it. Called again for
     /// the same file, it does nothing: what the request found is what counts.
-    pub(crate) fn before_change(&self, folder: &AllowedFolder, relative: &Path) -> Result<(), NotSaved> {
+    pub(crate) fn before_change(
+        &self,
+        folder: &AllowedFolder,
+        relative: &Path,
+    ) -> Result<(), NotSaved> {
         self.with(folder, |running, open| {
             let unreadable = || NotSaved::Unreadable(relative.to_path_buf());
             let mut found = States::new();
