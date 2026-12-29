@@ -63,6 +63,9 @@ pub(in crate::chat::toolkit) fn files(config_dir: &Path, conversation_id: &str) 
     };
     let mut found = Vec::new();
     walk(&dir, &dir, 0, &mut found);
+    // The files the person attached are there while a program runs; the chat did not make them.
+    let attached = crate::chat::sandbox::attached_in(config_dir, conversation_id);
+    found.retain(|(path, _)| !attached(path));
     found
         .into_iter()
         .map(|(rel, meta)| {

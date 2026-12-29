@@ -685,6 +685,11 @@ pub(super) fn tools_for_turn(
         });
     }
     terminal::say_if_only_shell(&mut offered);
+    if attached::any(&conversation.messages)
+        && attached::reach_programs(&offered, request, scope, state.dir())
+    {
+        attached::describe(&mut offered);
+    }
     // Past a few dozen connector tools, the rest load on demand (Vibe's "Found tools"); so do the
     // occasional built-ins, unless the person asked for every tool or the tools are chosen.
     let all = state.send_all_tools() || agent.is_some() || request.only_tools.is_some();

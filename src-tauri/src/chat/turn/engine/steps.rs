@@ -131,6 +131,7 @@ impl TurnSteps<'_> {
             reasoning,
             gate,
             budget: self_budget,
+            scope,
             ..
         } = self;
         let (host, request, id) = (*host, *request, *id);
@@ -155,7 +156,16 @@ impl TurnSteps<'_> {
                 Compaction::Done | Compaction::NotNeeded => {}
             }
         }
-        let mut carried = carried(conversation, request, window, config_dir, gate, &notes);
+        let programs = attached::reach_programs(offered, request, scope, config_dir);
+        let mut carried = carried(
+            conversation,
+            request,
+            window,
+            config_dir,
+            gate,
+            &notes,
+            programs,
+        );
         // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);
@@ -176,6 +186,11 @@ impl TurnSteps<'_> {
         }
         if filter {
             carried = privacy::redact_messages(&carried, redactions);
+            if attached::any(&conversation.messages) {
+                // A program can print what the message carries only through the filter.
+                let programs = [sandbox::RUN_CODE, READ_TOOL_OUTPUT];
+                privacy::redact_results(&mut carried, &programs, redactions);
+            }
         }
         let Some((prompt, history)) = carried.split_last() else {
             return Err(ChatError::Invalid("empty conversation".into()));
