@@ -359,6 +359,36 @@ fn test_tools_write_their_caches_outside_the_worktree() {
         .any(|(_, v)| v.contains("/cache/tasks/calc-2ce5-other/")));
 }
 
+/// What a task that is gone built goes; another task's stays, and so does what a link leads to.
+#[test]
+fn what_a_task_built_goes_with_it() {
+    let base = tempfile::tempdir().unwrap();
+    let (tasks, away) = (base.path().join("tasks"), base.path().join("away"));
+    let trees: Vec<PathBuf> = ["done", "same", "work", "link"]
+        .iter()
+        .map(|name| Path::new("/w/calc-2ce5").join(name))
+        .collect();
+    for tree in &trees[..3] {
+        std::fs::create_dir_all(tasks.join(task_key(tree)).join("target/debug")).unwrap();
+    }
+    std::fs::create_dir(&away).unwrap();
+    std::fs::write(away.join("mine"), "x").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&away, tasks.join(task_key(&trees[3]))).unwrap();
+    let gone = [trees[0].clone(), trees[1].clone(), trees[3].clone()];
+    // An archived task and an active one can have had the same folder.
+    let kept = [trees[1].clone(), trees[2].clone()];
+    for _ in 0..2 {
+        remove_built(&tasks, &gone, &kept).unwrap();
+        let left = |tree: &Path| tasks.join(task_key(tree)).symlink_metadata().is_ok();
+        assert_eq!(
+            trees.iter().map(|t| left(t)).collect::<Vec<_>>(),
+            [false, true, true, false]
+        );
+        assert!(away.join("mine").exists());
+    }
+}
+
 /// A worktree with a `.git` file, as `git worktree add` makes it, in a temporary folder under
 /// the user's cache (so the host's Podman sees the same path from a toolbox).
 pub(super) fn real_tree() -> Option<(tempfile::TempDir, PathBuf)> {

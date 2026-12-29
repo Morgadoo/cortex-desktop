@@ -245,7 +245,18 @@ pub(crate) async fn chat_task_archive(
     if let Ok(task) = crate::chat::code::load_task(&config_dir(&app)?, &task.id) {
         crate::chat::task_slots::announce(&app, &task);
     }
+    forget_built(&app);
     Ok(removal)
+}
+
+/// Deletes, in the background, what the commands of tasks that are gone built.
+pub(super) fn forget_built(app: &AppHandle) {
+    use tauri::Manager as _;
+    if let (Ok(cache), Ok(config)) = (app.path().app_cache_dir(), config_dir(app)) {
+        std::thread::spawn(move || {
+            crate::tools::connectors::bash::remove_built(&cache, &config);
+        });
+    }
 }
 
 /// Restores an archived code task: its worktree again from its branch, with the uncommitted

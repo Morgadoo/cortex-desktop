@@ -446,7 +446,13 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
     chat::slack::start(app);
     chat::discord::start(app);
     if let Ok(cache) = app.path().app_cache_dir() {
-        std::thread::spawn(move || tools::connectors::bash::remove_left(&cache));
+        let config = crate::settings::get_config_dir(app);
+        std::thread::spawn(move || {
+            tools::connectors::bash::remove_left(&cache);
+            if let Ok(config) = config {
+                tools::connectors::bash::remove_built(&cache, &config);
+            }
+        });
     }
     tray::create(app)?;
     updater::startup(app);
