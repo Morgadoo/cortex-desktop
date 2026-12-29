@@ -301,7 +301,7 @@ fn arguments(text: &str, substitutions: bool) -> Vec<String> {
 
 fn writes(action: &Action, text: &str, deleting: bool) -> bool {
     deleting
-        || text.contains('>')
+        || printing::without_quiet_redirections(text).contains('>')
         || action.has(&[
             "mv",
             "cp",
@@ -344,7 +344,7 @@ fn command(
     on_main: impl Fn() -> bool,
 ) -> (Action, Decision) {
     use Location::*;
-    let text = executable(text);
+    let text = printing::without_sed_that_prints(&executable(text));
     let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
     #[cfg(windows)]
     let normalized = normalized.replace('\\', "/");
@@ -466,6 +466,7 @@ fn command(
 }
 
 mod effect;
+mod printing;
 mod this_computer;
 pub use effect::effect;
 
@@ -563,6 +564,28 @@ mod tests {
                 named,
                 "{text}"
             );
+        }
+    }
+
+    /// The line of the trial of 29/12, and others that only read, never ask for a change.
+    #[test]
+    fn reading_never_asks_as_a_change_elsewhere() {
+        for text in [
+            "grep -n 'a' src/a.rs | head -40; sed -n '/cfg(test)/,$p' src/a.rs | head -90; (time cargo --version) 2>&1; echo $CARGO_TARGET_DIR; ls $CARGO_TARGET_DIR",
+            "ls /usr/lib 2>/dev/null",
+            "sed -n '/^fn a/,/^}/p' src/a.rs; cargo --version",
+        ] {
+            assert!(!matches!(check(text, false), Ask(_)), "{text}");
+        }
+        for text in [
+            "ls; sed -n '/a/w ../out' src/a.rs",
+            "ls; sed -n '/a/p' -i ../a.rs",
+            "ls; sed -i 's/a/b/' ../a.rs",
+            "sed -n '/a/p' src/a.rs > ../out 2>&1",
+            "sed -n '/a/p' src/a.rs | tee ../out",
+            "sed -n '5p' .env",
+        ] {
+            assert!(matches!(check(text, false), Ask(_)), "{text}");
         }
     }
 

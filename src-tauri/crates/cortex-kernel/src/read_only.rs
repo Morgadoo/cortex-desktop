@@ -244,9 +244,9 @@ pub(crate) fn allowed(argv: &[String]) -> bool {
     }
 }
 
-/// `sed -n` with one script that only prints line ranges (`10,20p`, `5p`, `$p`, joined by `;`),
+/// `sed -n` with one script that only prints lines (`10,20p`, `/fn main/,$p`, joined by `;`),
 /// and files: no `-i`, no `w` or `e` commands.
-fn sed_prints_only(args: &[String]) -> bool {
+pub(crate) fn sed_prints_only(args: &[String]) -> bool {
     let mut quiet = false;
     let mut script = None;
     for arg in args {
@@ -261,16 +261,31 @@ fn sed_prints_only(args: &[String]) -> bool {
     quiet && script.is_some_and(|s| s.split(';').all(prints_a_range))
 }
 
-/// `N`, `N,M`, `$` or `N,$` followed by `p`.
+/// One address or two, each a line's number, `$` or `/a pattern/`, followed by `p` and no more.
 fn prints_a_range(command: &str) -> bool {
-    let Some(address) = command.trim().strip_suffix('p') else {
+    let Some(rest) = after_address(command.trim()) else {
         return false;
     };
-    let line = |a: &str| a == "$" || (!a.is_empty() && a.bytes().all(|b| b.is_ascii_digit()));
-    match address.split_once(',') {
-        Some((from, to)) => line(from.trim()) && line(to.trim()),
-        None => line(address.trim()),
+    let rest = match rest.trim_start().strip_prefix(',') {
+        Some(second) => after_address(second.trim_start()),
+        None => Some(rest),
+    };
+    rest.is_some_and(|rest| rest.trim() == "p")
+}
+
+/// What follows the address that `text` starts with.
+fn after_address(text: &str) -> Option<&str> {
+    if let Some(rest) = text.strip_prefix('$') {
+        return Some(rest);
     }
+    if let Some(pattern) = text.strip_prefix('/') {
+        // In brackets a `/` may be part of the pattern: where it ends is not told here.
+        let end = pattern.find('/')?;
+        let (pattern, rest) = (&pattern[..end], &pattern[end + 1..]);
+        return (!pattern.contains(['\\', '[', '\n'])).then_some(rest);
+    }
+    let rest = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    (rest.len() < text.len()).then_some(rest)
 }
 
 /// A reading subcommand first (no option before it: `git -c` can run a program), and none of the
@@ -321,6 +336,8 @@ mod tests {
             "wc -l a.ts b.ts",
             "sed -n '700,760p' webview/pages/app/pages/agents.ts",
             "sed -n 5p file; ",
+            "sed -n '/cfg(test)/,$p' src/a.rs",
+            "sed -n '/^fn a/,/^}/p' src/a.rs | head",
             "git status --short",
             "git log --oneline -5",
             "git diff HEAD~1 -- src",
@@ -356,6 +373,14 @@ mod tests {
             "sed -i 's/a/b/' f",
             "sed -n 'w out' f",
             "sed -n '1e date' f",
+            "sed -n '/a/w out' f",
+            "sed -n '/a/,/b/w /tmp/p' f",
+            "sed -n '/a/e date' f",
+            "sed -n '/[/]w x/p' f",
+            "sed -n '/a\\/w x/p' f",
+            "sed -n '/a/p' -i f",
+            "sed -n '/a/p w' f",
+            "sed '/a/p' f",
             "sed 's/a/b/' f",
             "find . -name x -delete",
             "find . -exec rm {} \\;",
