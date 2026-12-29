@@ -25,9 +25,9 @@
 
 - [x] 5.1 Run the 28 working cases three times with the built app and compare with today: served, needless questions, calls, tokens, cost and time. Result: 73 of 84 both.
 - [x] 5.2 Run the reserved cases three times with today's app and with the new one, once, after 5.1 is done and nothing changes any more. Result: today's app 35 of 36, the new one 29 of 36. The sentence of 4.1 was taken out after this, and the app was not measured again.
-- [ ] 5.3 Run the everyday, folder, code and attachment journeys that touch the change.
+- [x] 5.3 Run the everyday, folder, code and attachment journeys that touch the change.
 
 ## 6. Checks
 
-- [ ] 6.1 Update the changelog, `track.md` and the plan.
-- [ ] 6.2 Run the checks listed in CONTRIBUTING.md under Before you push.
+- [x] 6.1 Update the changelog, `track.md` and the plan.
+- [x] 6.2 Run the checks listed in CONTRIBUTING.md under Before you push.
