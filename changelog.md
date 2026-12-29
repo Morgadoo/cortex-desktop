@@ -28,6 +28,7 @@
 
 ### Fixed
 
+- The picker that adds documents to a library, and the library made for the files of a project or an agent, are named in the language of the interface. Libraries you already have keep their name.
 - In Code with Automatic, a command that only reads no longer asks whether it may change files outside the folder, and a file written after `cd` into a subfolder of the task counts as inside it.
 - The assistant can wait for a background command to end, such as a build, instead of pausing for a fixed time.
 - The line "No explicit risk detected" no longer follows every group of commands.

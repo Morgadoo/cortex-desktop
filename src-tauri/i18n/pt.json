@@ -5565,5 +5565,9 @@
  "The voice service did not answer. Settings → Voice chooses another voice.": "O serviço de voz não respondeu. Escolhe outra voz em Definições → Voz.",
  "This computer has no voice of its own. Choose one in Settings → Voice.": "Este computador não tem voz própria. Escolhe uma em Definições → Voz.",
  "This computer has no voice of its own. The text of each answer you listen to is sent to this service to be turned into speech.": "Este computador não tem voz própria. O texto de cada resposta que ouvires é enviado a este serviço para ser transformado em fala.",
- "Use this service": "Usar este serviço"
+ "Use this service": "Usar este serviço",
+ "Files of the project {0}": "Ficheiros do projeto {0}",
+ "Files of the project": "Ficheiros do projeto",
+ "Files of the agent {0}": "Ficheiros do agente {0}",
+ "Context for the agent {0}: it searches these before answering.": "Contexto para o agente {0}: procura aqui antes de responder."
 }

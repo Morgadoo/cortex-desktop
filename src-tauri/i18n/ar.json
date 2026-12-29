@@ -5565,5 +5565,9 @@
  "The voice service did not answer. Settings → Voice chooses another voice.": "لم تستجب خدمة الصوت. اختر صوتًا آخر من الإعدادات ← الصوت.",
  "This computer has no voice of its own. Choose one in Settings → Voice.": "ليس لهذا الحاسوب صوت خاص به. اختر صوتًا من الإعدادات ← الصوت.",
  "This computer has no voice of its own. The text of each answer you listen to is sent to this service to be turned into speech.": "ليس لهذا الحاسوب صوت خاص به. يُرسل نص كل إجابة تستمع إليها إلى هذه الخدمة لتحويله إلى كلام.",
- "Use this service": "استخدام هذه الخدمة"
+ "Use this service": "استخدام هذه الخدمة",
+ "Files of the project {0}": "ملفات المشروع {0}",
+ "Files of the project": "ملفات المشروع",
+ "Files of the agent {0}": "ملفات الوكيل {0}",
+ "Context for the agent {0}: it searches these before answering.": "سياق للوكيل {0}: يبحث هنا قبل الإجابة."
 }
