@@ -225,6 +225,25 @@ test('a sent message counts as answering until its turn starts, and after', () =
   state.live.delete(id);
 });
 
+test('a new profile is in Automatic in Chat and in Code, and a saved choice stays', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = { storage: g.localStorage, conversations: state.conversations };
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  try {
+    state.conversations = [{ id: 'code', workdir: '/w/a' }, { id: 'plain' }] as typeof state.conversations;
+    assert.deepEqual([approvalNow('plain'), approvalNow('code')], ['auto', 'auto']);
+    // As a start reads them from this computer. One pillar's choice is not the other's.
+    store.set('cortex.chatApproval', 'ask');
+    assert.deepEqual([approvalNow('plain'), approvalNow('code')], ['ask', 'auto']);
+    store.set('cortex.mode', 'plan');
+    assert.deepEqual([approvalNow('plain'), approvalNow('code')], ['ask', 'plan']);
+  } finally {
+    g.localStorage = before.storage;
+    state.conversations = before.conversations;
+  }
+});
+
 test('each Code chat keeps its own mode; a new one starts with the last picked outside a chat', () => {
   const store = new Map<string, string>();
   const g = globalThis as { localStorage?: unknown };
