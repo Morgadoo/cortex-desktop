@@ -5616,5 +5616,11 @@
  "This chat has no folder that Cortex may change.": "Este chat não tem nenhuma pasta que o Cortex possa alterar.",
  "Too big or not readable then, so there is no copy:": "Eram demasiado grandes ou não se conseguiam ler, por isso não há cópia:",
  "What is there now is saved first, so you can undo this.": "O que lá está agora é guardado primeiro, para que possas desfazer isto.",
- "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Os teus ficheiros ficam como estão. O que o Cortex alterou neles deixa de poder ser reposto. Os pontos de um chat que esteja a trabalhar agora ficam."
+ "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Os teus ficheiros ficam como estão. O que o Cortex alterou neles deixa de poder ser reposto. Os pontos de um chat que esteja a trabalhar agora ficam.",
+ "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)": "não se pode desfazer, porque a pasta é demasiado grande para um ponto de restauro (mais de 20 000 ficheiros ou 2 GB, ou um ficheiro com mais de 256 MB)",
+ "it cannot be undone, because the file is too big for a restore point (over 256 MB)": "não se pode desfazer, porque o ficheiro é demasiado grande para um ponto de restauro (mais de 256 MB)",
+ "it cannot be undone, because there is no space left for a restore point": "não se pode desfazer, porque já não há espaço para um ponto de restauro",
+ "it cannot be undone, because Cortex could not read a file it has to save first": "não se pode desfazer, porque o Cortex não conseguiu ler um ficheiro que tem de guardar primeiro",
+ "it cannot be undone, because the restore point leaves out folders that Git ignores": "não se pode desfazer, porque o ponto de restauro não inclui as pastas que o Git ignora",
+ "it cannot be undone, because the restore point could not be saved": "não se pode desfazer, porque não foi possível guardar o ponto de restauro"
 }

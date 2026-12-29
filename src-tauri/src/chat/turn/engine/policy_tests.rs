@@ -700,6 +700,7 @@ fn decided(
         mode: asked.approval,
         target: &crate::chat::computer::Target::Host,
         restore_point: surface == Surface::Task,
+        unsaved: None,
         isolated: !case.needs.without_sandbox(),
         quiet: false,
         confidential: false,

@@ -460,6 +460,7 @@ impl Runner<'_> {
             mode: self.request.approval,
             target,
             restore_point: self.restore_point,
+            unsaved: None,
             isolated: false,
             quiet: self.quiet,
             confidential: self.gate.read_confidential(),

@@ -598,6 +598,12 @@ fn without_room_nothing_is_kept_and_nothing_changes() {
     assert_eq!(request.before_change(&folder, a), Err(NotSaved::NoRoom));
     assert_eq!(request.before_command(&folder), Err(NotSaved::NoRoom));
     assert_eq!(here.copies().len(), 0);
+    // One yes covers the rest of this request, and no other.
+    use crate::tools::session_scope::{Saving, Unsaved};
+    assert_eq!(request.try_change(&folder, a), Err(Unsaved::NoRoom));
+    assert!(!request.goes_on());
+    request.go_on();
+    assert!(request.goes_on() && !here.request("chat", 2).goes_on());
     here.settings.keeping.bytes = 1_000_000;
     here.command("chat", 2, || here.write("a", "11111"));
     let n = here.records().last().unwrap().n;

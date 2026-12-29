@@ -5616,5 +5616,11 @@
  "This chat has no folder that Cortex may change.": "ليس لهذه المحادثة مجلد يمكن لـ Cortex تغييره.",
  "Too big or not readable then, so there is no copy:": "كانت كبيرة جدًا أو غير قابلة للقراءة، لذلك لا توجد نسخة:",
  "What is there now is saved first, so you can undo this.": "يُحفظ الموجود الآن أولًا لتتمكن من التراجع عن هذا.",
- "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "تبقى ملفاتك كما هي. لن يمكن بعد ذلك استعادة ما غيّره Cortex فيها. تبقى نقاط المحادثة التي تعمل الآن."
+ "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "تبقى ملفاتك كما هي. لن يمكن بعد ذلك استعادة ما غيّره Cortex فيها. تبقى نقاط المحادثة التي تعمل الآن.",
+ "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)": "لا يمكن التراجع عنه، لأن المجلد أكبر من أن تُحفظ له نقطة استعادة (أكثر من 20,000 ملف أو 2 غيغابايت، أو ملف يتجاوز 256 ميغابايت)",
+ "it cannot be undone, because the file is too big for a restore point (over 256 MB)": "لا يمكن التراجع عنه، لأن الملف أكبر من أن تُحفظ له نقطة استعادة (أكثر من 256 ميغابايت)",
+ "it cannot be undone, because there is no space left for a restore point": "لا يمكن التراجع عنه، لعدم وجود مساحة لنقطة استعادة",
+ "it cannot be undone, because Cortex could not read a file it has to save first": "لا يمكن التراجع عنه، لأن Cortex لم يتمكن من قراءة ملف يجب حفظه أولًا",
+ "it cannot be undone, because the restore point leaves out folders that Git ignores": "لا يمكن التراجع عنه، لأن نقطة الاستعادة لا تشمل المجلدات التي يتجاهلها Git",
+ "it cannot be undone, because the restore point could not be saved": "لا يمكن التراجع عنه، لتعذّر حفظ نقطة الاستعادة"
 }

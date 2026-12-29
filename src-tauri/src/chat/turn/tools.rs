@@ -340,6 +340,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         mode: ApprovalMode::Ask,
         target: &Target::Host,
         restore_point: false,
+        unsaved: None,
         isolated: false,
         quiet: false,
         confidential: false,
@@ -455,6 +456,7 @@ mod arguments;
 pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
+mod saved;
 mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;

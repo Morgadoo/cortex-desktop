@@ -16,7 +16,7 @@ pub(in crate::chat::turn) fn enabled(mode: ApprovalMode, scope: &SessionScope, d
 }
 
 /// Resolve links before parent components, also for outputs that do not yet exist.
-fn resolved(path: &Path) -> Option<PathBuf> {
+pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
     let mut result = PathBuf::new();
     for component in path.components() {
         match component {

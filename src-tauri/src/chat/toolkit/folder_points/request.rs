@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use chrono::Utc;
@@ -16,7 +17,7 @@ use super::store::{make_room, Held, Keeping, Known, Store};
 use super::{ignored, Settings};
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::AllowedFolder;
-use crate::tools::session_scope::Saving;
+use crate::tools::session_scope::{Saving, Unsaved};
 
 /// Why something was not saved, or not put back.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -68,6 +69,19 @@ impl From<NoPicture> for NotSaved {
     }
 }
 
+impl From<NotSaved> for Unsaved {
+    fn from(why: NotSaved) -> Self {
+        match why {
+            NotSaved::FolderTooBig => Self::FolderTooBig,
+            NotSaved::FileTooBig => Self::FileTooBig,
+            NotSaved::NoRoom => Self::NoRoom,
+            NotSaved::Unreadable(_) => Self::Unreadable,
+            NotSaved::Stopped => Self::Stopped,
+            NotSaved::Damaged | NotSaved::ChangedSince | NotSaved::Failed(_) => Self::Failed,
+        }
+    }
+}
+
 /// One request of a chat, in every folder it changes.
 pub(crate) struct Request {
     config_dir: PathBuf,
@@ -78,6 +92,8 @@ pub(crate) struct Request {
     settings: Settings,
     stopped: Box<dyn Fn() -> bool + Send + Sync>,
     folders: Mutex<HashMap<PathBuf, Running>>,
+    /// The person said yes to going on without space for copies.
+    goes_on: AtomicBool,
 }
 
 impl Running {
@@ -127,6 +143,25 @@ impl Saving for Request {
             log::warn!("no picture of the folder before a command: {why}");
         }
     }
+
+    fn try_change(&self, folder: &AllowedFolder, file: &Path) -> Result<(), Unsaved> {
+        Ok(Request::before_change(self, folder, file)?)
+    }
+
+    fn try_command(&self, folder: &AllowedFolder) -> Result<(), Unsaved> {
+        match self.picture_of(folder)? {
+            true => Ok(()),
+            false => Err(Unsaved::LeftOut),
+        }
+    }
+
+    fn go_on(&self) {
+        self.goes_on.store(true, Ordering::Relaxed);
+    }
+
+    fn goes_on(&self) -> bool {
+        self.goes_on.load(Ordering::Relaxed)
+    }
 }
 
 impl Request {
@@ -146,6 +181,7 @@ impl Request {
             settings,
             stopped,
             folders: Mutex::default(),
+            goes_on: AtomicBool::new(false),
         }
     }
 
@@ -281,9 +317,18 @@ impl Request {
     /// Takes a picture of all of `folder` before the request's first command there that may
     /// change it.
     pub(crate) fn before_command(&self, folder: &AllowedFolder) -> Result<(), NotSaved> {
+        let taken = self.picture_of(folder);
+        if taken.as_ref().is_err_and(|why| *why != NotSaved::Stopped) {
+            self.not_seen(folder);
+        }
+        taken.map(|_| ())
+    }
+
+    /// Takes the picture, once in a request. Whether it leaves nothing out.
+    fn picture_of(&self, folder: &AllowedFolder) -> Result<bool, NotSaved> {
         self.with(folder, |running, open| {
             if running.record.covers.whole {
-                return Ok(());
+                return Ok(running.record.covers.left_out.is_empty());
             }
             let taken = match &running.refused {
                 Some(why) => Err(why.clone()),
@@ -292,12 +337,11 @@ impl Request {
             if let Err(why) = &taken {
                 if running.refused.is_none() && *why != NotSaved::Stopped {
                     running.refused = Some(why.clone());
-                    running.not_seen()?;
                 }
                 // What it kept until then is no use.
                 running.store.remove_unused()?;
             }
-            taken
+            taken.map(|()| running.record.covers.left_out.is_empty())
         })
     }
 

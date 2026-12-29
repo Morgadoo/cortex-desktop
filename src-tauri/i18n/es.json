@@ -5616,5 +5616,11 @@
  "This chat has no folder that Cortex may change.": "Este chat no tiene ninguna carpeta que Cortex pueda cambiar.",
  "Too big or not readable then, so there is no copy:": "Eran demasiado grandes o no se podían leer, así que no hay copia:",
  "What is there now is saved first, so you can undo this.": "Lo que hay ahora se guarda primero, para que puedas deshacerlo.",
- "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Tus archivos se quedan como están. Lo que Cortex cambió en ellos ya no se podrá restaurar. Los puntos de un chat que esté trabajando ahora se quedan."
+ "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Tus archivos se quedan como están. Lo que Cortex cambió en ellos ya no se podrá restaurar. Los puntos de un chat que esté trabajando ahora se quedan.",
+ "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)": "no se puede deshacer, porque la carpeta es demasiado grande para un punto de restauración (más de 20 000 archivos o 2 GB, o un archivo de más de 256 MB)",
+ "it cannot be undone, because the file is too big for a restore point (over 256 MB)": "no se puede deshacer, porque el archivo es demasiado grande para un punto de restauración (más de 256 MB)",
+ "it cannot be undone, because there is no space left for a restore point": "no se puede deshacer, porque no queda espacio para un punto de restauración",
+ "it cannot be undone, because Cortex could not read a file it has to save first": "no se puede deshacer, porque Cortex no pudo leer un archivo que tiene que guardar antes",
+ "it cannot be undone, because the restore point leaves out folders that Git ignores": "no se puede deshacer, porque el punto de restauración no incluye las carpetas que Git ignora",
+ "it cannot be undone, because the restore point could not be saved": "no se puede deshacer, porque no se pudo guardar el punto de restauración"
 }

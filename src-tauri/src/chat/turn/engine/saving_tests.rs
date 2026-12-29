@@ -174,3 +174,55 @@ async fn a_deleted_chats_points_go_with_it() {
     folder_points::sweep(dir, &|id| store::is_gone(dir, id));
     assert_eq!(lines("chat-1"), 0);
 }
+
+/// Whether isolated commands run here; without them the chat's one question still comes.
+fn isolates(chat: &Chat) -> bool {
+    let found = crate::tools::connectors::bash::Backends::detect_for(chat.host.dir.path()).any();
+    if !found {
+        eprintln!("not checked here: no sandbox runs on this computer");
+    }
+    found
+}
+
+/// A delete by name runs without a card once the folder is saved, and it goes back.
+#[tokio::test]
+async fn a_saved_folder_lets_a_delete_run_without_a_card() {
+    let base = tempfile::tempdir().unwrap();
+    let Some(chat) = chat(base.path()).filter(isolates) else {
+        return;
+    };
+    chat.sh("rm a.txt").await;
+    assert_eq!(chat.host.cards.lock().unwrap().len(), 0);
+    assert!(chat.text("a.txt").is_none());
+    assert!(chat.back(1) > 0);
+    assert_eq!(chat.text("a.txt").unwrap(), "a\n");
+    // A pattern names no file, so what it deletes is not known before.
+    chat.sh("rm a.*").await;
+    assert_eq!(chat.host.cards.lock().unwrap().len(), 1);
+}
+
+/// One file over the limit: there is no picture, so a delete asks and says why. Other commands
+/// follow the Code folder's rules, and so does the file tool with what it can save.
+#[tokio::test]
+async fn without_a_picture_a_delete_asks_and_says_why() {
+    let base = tempfile::tempdir().unwrap();
+    let Some(chat) = chat(base.path()).filter(isolates) else {
+        return;
+    };
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257 * 1024 * 1024).unwrap();
+    let cards = || chat.host.cards.lock().unwrap().len();
+    chat.sh("echo b > b.txt").await;
+    let write = |name: &str| json!({ "path": chat.folder.join(name), "content": "new" });
+    chat.turn("filesystem__fs_write", write("a.txt")).await;
+    assert_eq!(cards(), 0);
+    chat.sh("rm a.txt").await;
+    assert_eq!(cards(), 1);
+    // The file tool asks only about the file that it cannot save.
+    chat.turn("filesystem__fs_write", write("big.bin")).await;
+    assert_eq!(cards(), 2);
+    let shown = serde_json::to_string(&*chat.host.shown.lock().unwrap()).unwrap();
+    for why in ["the folder is too big for a restore point", "the file is too big for a restore point"] {
+        assert!(shown.contains(why), "{why}: {shown}");
+    }
+}

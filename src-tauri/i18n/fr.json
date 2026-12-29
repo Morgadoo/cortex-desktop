@@ -5616,5 +5616,11 @@
  "This chat has no folder that Cortex may change.": "Cette discussion n’a aucun dossier que Cortex puisse modifier.",
  "Too big or not readable then, so there is no copy:": "Trop volumineux ou illisibles à ce moment-là, donc sans copie :",
  "What is there now is saved first, so you can undo this.": "Ce qui s’y trouve maintenant est d’abord enregistré, pour que tu puisses annuler.",
- "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Tes fichiers restent tels quels. Ce que Cortex y a modifié ne pourra plus être rétabli. Les points d’une discussion qui travaille en ce moment restent."
+ "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Tes fichiers restent tels quels. Ce que Cortex y a modifié ne pourra plus être rétabli. Les points d’une discussion qui travaille en ce moment restent.",
+ "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)": "cela ne peut pas être annulé, car le dossier est trop volumineux pour un point de restauration (plus de 20 000 fichiers ou 2 Go, ou un fichier de plus de 256 Mo)",
+ "it cannot be undone, because the file is too big for a restore point (over 256 MB)": "cela ne peut pas être annulé, car le fichier est trop volumineux pour un point de restauration (plus de 256 Mo)",
+ "it cannot be undone, because there is no space left for a restore point": "cela ne peut pas être annulé, car il n’y a plus de place pour un point de restauration",
+ "it cannot be undone, because Cortex could not read a file it has to save first": "cela ne peut pas être annulé, car Cortex n’a pas pu lire un fichier qu’il doit d’abord enregistrer",
+ "it cannot be undone, because the restore point leaves out folders that Git ignores": "cela ne peut pas être annulé, car le point de restauration n’inclut pas les dossiers que Git ignore",
+ "it cannot be undone, because the restore point could not be saved": "cela ne peut pas être annulé, car le point de restauration n’a pas pu être enregistré"
 }

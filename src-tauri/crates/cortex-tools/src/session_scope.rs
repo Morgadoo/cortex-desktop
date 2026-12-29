@@ -46,6 +46,28 @@ pub trait Saving: Send + Sync + std::fmt::Debug {
     /// A command that may change anything in `folder` is about to start. Takes as long as saving
     /// the folder does.
     fn before_command(&self, folder: &AllowedFolder);
+    /// [`Self::before_change`] while it is not decided yet whether the change is made. Nothing
+    /// notes that it could not be saved.
+    fn try_change(&self, folder: &AllowedFolder, file: &Path) -> Result<(), Unsaved>;
+    /// The same for a command. `Ok`: all that is in `folder` is saved.
+    fn try_command(&self, folder: &AllowedFolder) -> Result<(), Unsaved>;
+    /// The person lets the rest of the request go on where there is no space for copies.
+    fn go_on(&self);
+    fn goes_on(&self) -> bool;
+}
+
+/// Why something was not saved, for the card that asks about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsaved {
+    FolderTooBig,
+    FileTooBig,
+    NoRoom,
+    Unreadable,
+    /// The folder was saved without what Git ignores.
+    LeftOut,
+    /// The reply was stopped, so nobody is asked.
+    Stopped,
+    Failed,
 }
 
 /// [`Saving`], shared by the turn's calls and its workers'.

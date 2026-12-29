@@ -5616,5 +5616,11 @@
  "This chat has no folder that Cortex may change.": "Dieser Chat hat keinen Ordner, den Cortex ändern darf.",
  "Too big or not readable then, so there is no copy:": "Damals zu groß oder nicht lesbar, daher gibt es keine Kopie:",
  "What is there now is saved first, so you can undo this.": "Was jetzt da ist, wird zuerst gesichert, damit du das rückgängig machen kannst.",
- "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Deine Dateien bleiben, wie sie sind. Was Cortex darin geändert hat, lässt sich nicht mehr wiederherstellen. Die Punkte eines Chats, der gerade arbeitet, bleiben."
+ "Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.": "Deine Dateien bleiben, wie sie sind. Was Cortex darin geändert hat, lässt sich nicht mehr wiederherstellen. Die Punkte eines Chats, der gerade arbeitet, bleiben.",
+ "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)": "es lässt sich nicht rückgängig machen, weil der Ordner für einen Wiederherstellungspunkt zu groß ist (über 20.000 Dateien oder 2 GB, oder eine Datei über 256 MB)",
+ "it cannot be undone, because the file is too big for a restore point (over 256 MB)": "es lässt sich nicht rückgängig machen, weil die Datei für einen Wiederherstellungspunkt zu groß ist (über 256 MB)",
+ "it cannot be undone, because there is no space left for a restore point": "es lässt sich nicht rückgängig machen, weil kein Platz für einen Wiederherstellungspunkt mehr da ist",
+ "it cannot be undone, because Cortex could not read a file it has to save first": "es lässt sich nicht rückgängig machen, weil Cortex eine Datei nicht lesen konnte, die zuerst gesichert werden muss",
+ "it cannot be undone, because the restore point leaves out folders that Git ignores": "es lässt sich nicht rückgängig machen, weil der Wiederherstellungspunkt die von Git ignorierten Ordner auslässt",
+ "it cannot be undone, because the restore point could not be saved": "es lässt sich nicht rückgängig machen, weil der Wiederherstellungspunkt nicht gesichert werden konnte"
 }

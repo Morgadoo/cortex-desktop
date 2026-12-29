@@ -55,7 +55,11 @@ pub(in crate::chat::turn) type Card<'a> = BoxFuture<'a, Result<Value, Outcome>>;
 type Untrusted<'a> = &'a (dyn Fn(&SessionScope) -> Option<ApprovalReason> + Sync);
 
 /// The call's facts now, within `turn`'s scope.
-async fn read(call: &Call<'_>, turn: &SessionScope, opinion: Option<Raised>) -> (Current, Facts) {
+pub(super) async fn read(
+    call: &Call<'_>,
+    turn: &SessionScope,
+    opinion: Option<Raised>,
+) -> (Current, Facts) {
     // The first look for a sandbox asks Podman; the answer is kept.
     let _ = tokio::task::spawn_blocking(crate::tools::connectors::bash::sandbox_available).await;
     let now = current(call.host, call.dir, call.chat, turn);
@@ -82,6 +86,7 @@ pub(in crate::chat::turn) async fn may_ask(
         isolated: sandbox,
         ..*call
     };
+    let call = super::saved::before(&call, turn).await;
     let (_, facts) = read(&call, turn, None).await;
     matches!(decide(&facts), Verdict::Ask { .. })
 }
@@ -95,6 +100,7 @@ pub(in crate::chat::turn) async fn admit(
     untrusted: Untrusted<'_>,
     made: Option<Card<'_>>,
 ) -> Result<Admitted, Outcome> {
+    let call = &super::saved::before(call, turn).await;
     let (mut now, mut facts) = read(call, turn, None).await;
     if let Some(why) = facts::folder_refused(call, &now) {
         return Err(Outcome::err(why));
@@ -171,6 +177,7 @@ pub(in crate::chat::turn) async fn admit(
     {
         remember(call, &now, &facts, verdict, said);
     }
+    super::saved::allowed(turn, verdict);
     // The card may have waited for hours: what the chat may use is read again. The person saw this
     // very call, so what a worker read meanwhile is for the next one.
     let (now, facts) = read(call, turn, heard.raised()).await;

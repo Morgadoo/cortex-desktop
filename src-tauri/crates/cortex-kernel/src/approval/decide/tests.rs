@@ -27,7 +27,7 @@ const EFFECTS: [Effect; 14] = [
     Effect::Authority,
     Effect::Unknown,
 ];
-const RAISED: [Option<Raised>; 7] = [
+const RAISED: [Option<Raised>; 8] = [
     None,
     Some(Raised::AskFirst),
     Some(Raised::AskMore),
@@ -35,6 +35,7 @@ const RAISED: [Option<Raised>; 7] = [
     Some(Raised::Reviewer),
     Some(Raised::NoClearAnswer),
     Some(Raised::Stated),
+    Some(Raised::NoRestorePoint(NoPoint::NoRoom)),
 ];
 const ALL_HELD: u8 = 1 << 7;
 
