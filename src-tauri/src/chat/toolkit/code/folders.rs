@@ -320,12 +320,12 @@ pub(crate) fn add_to_chat(
     dir: &str,
 ) -> Result<Vec<String>, ChatError> {
     let dir = picked(chosen, dir)?;
-    let mut conversation = crate::chat::store::load_conversation(config_dir, conversation_id)?;
-    if !conversation.folders.contains(&dir) {
-        conversation.folders.push(dir);
-        crate::chat::store::save_conversation(config_dir, &conversation)?;
-    }
-    Ok(conversation.folders)
+    crate::chat::store::edit_conversation(config_dir, conversation_id, |conversation| {
+        if !conversation.folders.contains(&dir) {
+            conversation.folders.push(dir);
+        }
+        Ok(conversation.folders.clone())
+    })
 }
 
 /// Takes a folder off a chat's own folders: it can no longer be read there.
@@ -334,10 +334,10 @@ pub(crate) fn remove_from_chat(
     conversation_id: &str,
     dir: &str,
 ) -> Result<Vec<String>, ChatError> {
-    let mut conversation = crate::chat::store::load_conversation(config_dir, conversation_id)?;
-    conversation.folders.retain(|kept| kept != dir);
-    crate::chat::store::save_conversation(config_dir, &conversation)?;
-    Ok(conversation.folders)
+    crate::chat::store::edit_conversation(config_dir, conversation_id, |conversation| {
+        conversation.folders.retain(|kept| kept != dir);
+        Ok(conversation.folders.clone())
+    })
 }
 
 #[cfg(test)]

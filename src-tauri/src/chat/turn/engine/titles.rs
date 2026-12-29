@@ -182,7 +182,7 @@ pub(super) async fn name_conversation(
     host: Arc<dyn Host>,
     reference: String,
     ui_language: Option<String>,
-    mut conversation: Conversation,
+    conversation: Conversation,
 ) {
     let Ok(config_dir) = host.config_dir() else {
         return;
@@ -219,25 +219,24 @@ pub(super) async fn name_conversation(
         }
     }
     // The conversation may have moved on while the title was written; only the title changes.
-    let mut latest = store::load_conversation(&config_dir, &conversation.id).unwrap_or_else(|_| {
-        conversation.title.clone_from(&title);
-        conversation.clone()
-    });
-    // Untitled, or still the first message standing in while the answer ran: the user has not
-    // renamed it, so the model's title takes its place.
-    if latest.greeting_title == conversation.greeting_title
-        && latest.title == conversation.title
-        && latest.title == fallback_title(&latest)
-    {
-        latest.title.clone_from(&title);
-        // Without a name from a model, the next finished answer asks again.
-        latest.stand_in_title = !named;
-        if store::save_conversation(&config_dir, &latest).is_ok() {
-            host.emit(ChatEvent::Title {
-                conversation_id: latest.id,
-                title,
-            });
+    let saved = store::update_conversation(&config_dir, &conversation.id, |latest| {
+        // Untitled, or still the first message standing in while the answer ran: the user has not
+        // renamed it, so the model's title takes its place.
+        let ours = latest.greeting_title == conversation.greeting_title
+            && latest.title == conversation.title
+            && latest.title == fallback_title(latest);
+        if ours {
+            latest.title.clone_from(&title);
+            // Without a name from a model, the next finished answer asks again.
+            latest.stand_in_title = !named;
         }
+        ours
+    });
+    if matches!(saved, Ok(Some(_))) {
+        host.emit(ChatEvent::Title {
+            conversation_id: conversation.id,
+            title,
+        });
     }
 }
 
@@ -279,4 +278,41 @@ fn a_stand_in_name_is_asked_again_until_an_answer_finishes() {
     c.title = "Dinners".into();
     assert!(!prepare_title(&mut c));
     assert_eq!(c.title, "Dinners");
+}
+
+/// A title is written after its answer ended, when the person may already have asked again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_title_never_takes_back_what_the_next_reply_saved() {
+    let host = Arc::new(crate::chat::host::testing::TestHost::new());
+    let dir = host.dir.path().to_path_buf();
+    let mut chat = Conversation::new("chat-1".into(), None, Some("mock/main".into()));
+    chat.messages.push(Message::user("Plan the dinners"));
+    assert!(prepare_title(&mut chat));
+    store::save_conversation(&dir, &chat).unwrap();
+    let ended = std::sync::atomic::AtomicBool::new(false);
+    let lost = std::thread::scope(|s| {
+        let reply = s.spawn(|| {
+            let mut turn = store::load_conversation(&dir, "chat-1").unwrap();
+            let mut lost = 0;
+            for i in 0..400 {
+                turn.messages.push(Message::assistant(format!("Step {i}")));
+                store::save_conversation(&dir, &turn).unwrap();
+                std::thread::sleep(std::time::Duration::from_micros(500));
+                let saved = store::load_conversation(&dir, "chat-1").unwrap();
+                lost += usize::from(saved.messages.len() < turn.messages.len());
+            }
+            ended.store(true, std::sync::atomic::Ordering::Relaxed);
+            lost
+        });
+        tokio::task::block_in_place(|| {
+            let runtime = tokio::runtime::Handle::current();
+            while !ended.load(std::sync::atomic::Ordering::Relaxed) {
+                let named = chat.clone();
+                let host: Arc<dyn Host> = host.clone();
+                runtime.block_on(name_conversation(host, "mock/main".into(), None, named));
+            }
+        });
+        reply.join().unwrap()
+    });
+    assert_eq!(lost, 0, "saves a title took back");
 }

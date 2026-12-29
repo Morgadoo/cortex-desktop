@@ -256,13 +256,7 @@ impl Retries {
 /// of its failure. The chat says it once it is opened again.
 pub(super) fn keep_end(host: &dyn Host, id: &str, how: store::Unanswered) {
     let Ok(dir) = host.config_dir() else { return };
-    let Ok(mut chat) = store::load_conversation(&dir, id) else {
-        return;
-    };
-    if !chat.turn_ended(how) {
-        return;
-    }
-    if let Err(e) = store::save_conversation(&dir, &chat) {
+    if let Err(e) = store::update_conversation(&dir, id, |chat| chat.turn_ended(how)) {
         warn!("could not keep how the turn ended: {e}");
     }
 }
@@ -316,18 +310,17 @@ fn unchanged(dir: &std::path::Path, base: &str) -> bool {
 /// Gives a conversation whose first reply failed a name in the sidebar.
 pub(super) fn name_unanswered(host: &dyn Host, id: &str) {
     let Ok(dir) = host.config_dir() else { return };
-    let Ok(mut chat) = store::load_conversation(&dir, id) else {
-        return;
-    };
-    if !chat.title.is_empty() || chat.messages.is_empty() {
-        return;
-    }
-    chat.title = fallback_title(&chat);
-    let title = chat.title.clone();
-    if store::save_conversation(&dir, &chat).is_ok() {
+    let saved = store::update_conversation(&dir, id, |chat| {
+        let unnamed = chat.title.is_empty() && !chat.messages.is_empty();
+        if unnamed {
+            chat.title = fallback_title(chat);
+        }
+        unnamed
+    });
+    if let Ok(Some(chat)) = saved {
         host.emit(ChatEvent::Title {
             conversation_id: id.into(),
-            title,
+            title: chat.title,
         });
     }
 }
