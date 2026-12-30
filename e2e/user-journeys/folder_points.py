@@ -18,6 +18,8 @@ from mock_model import RUN_REPLY
 
 NOTES = pathlib.Path(os.environ["HOME"]) / "notes"
 RECIPES = pathlib.Path(os.environ["HOME"]) / "recipes"
+PHOTOS = pathlib.Path(os.environ["HOME"]) / "photos"
+MANY = 500
 SOUPS = {"soup.txt": "carrots\n", "cake.txt": "flour\n"}
 BEFORE = {"plan.txt": "the first plan\n", "old.txt": "an old list\n", "keep.txt": "never touched\n", "bin.txt": "to be deleted\n"}
 
@@ -31,8 +33,15 @@ if sys.argv[2] == "prepare":
     app = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop"
     (app / "chat" / "conversations").mkdir(parents=True, exist_ok=True)
     when = "2026-05-01T10:00:00Z"
-    chat = {"schema": 2, "id": "recipes", "title": "Recipes", "folders": [str(RECIPES)], "createdAt": when, "updatedAt": when, "messages": []}
-    (app / "chat" / "conversations" / "recipes.json").write_text(json.dumps(chat))
+    PHOTOS.mkdir()
+    for i in range(MANY):
+        (PHOTOS / f"{i}.txt").write_text(f"photo {i}\n")
+    # Over the limits of a restore point of the whole folder.
+    with open(PHOTOS / "film.bin", "wb") as film:
+        film.truncate(257 * 1024 * 1024)
+    for name, folder in (("Recipes", RECIPES), ("Photos", PHOTOS)):
+        chat = {"schema": 2, "id": name.lower(), "title": name, "folders": [str(folder)], "createdAt": when, "updatedAt": when, "messages": []}
+        (app / "chat" / "conversations" / f"{name.lower()}.json").write_text(json.dumps(chat))
     account = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop" / "accounts" / "local"
     account.mkdir(parents=True)
     (account / "settings.json").write_text(json.dumps({"code_folders": [str(NOTES)]}))
@@ -266,6 +275,39 @@ def _():
     time.sleep(1)
     assert files(RECIPES) == SOUPS, files(RECIPES)
     assert "Read only" in chip(), chip()
+
+
+@j.step("in a folder too big to save, 500 files get new names after one card, and go back")
+def _():
+    js("document.querySelector(\".conv-link[data-chat-id='photos']\").click()")
+    until(lambda: "photos" in chip() and "Read only" in chip(), "the folder's box", 15)
+    names = lambda: {p.name for p in PHOTOS.iterdir()}
+    before = names()
+    box = qs("textarea.composer-input")[0]
+    box.click()
+    box.send_keys(f"[mock:rename {PHOTOS} {MANY}] Sort the photos.", Keys.RETURN)
+    until(lambda: qs(".approval-card"), "the card", 30)
+    said = text_of(d, ".approval-card")
+    assert "Cortex can undo what it changes itself" in said and "asks before it runs a command" in said, said
+    shot("card-big-light")
+    click_text(d, "Allow in this chat", ".approval-card")
+    until(lambda: RUN_REPLY in text_of(d, ".transcript") and not qs(".send-btn.stop"), "the reply to end", 60)
+    assert not qs(".approval-card")
+    assert names() == {"film.bin", "sorted"}, sorted(names())[:5]
+    assert len(list((PHOTOS / "sorted").iterdir())) == MANY
+    assert invoke(d, "chat_folder_points_total")["points"] > 0
+    until(lambda: "Can change" in chip(), "the box to say so", 10)
+    click_text(d, "Can change", ".chips")
+    click_text(d, "Restore points", ".popover")
+    until(lambda: points() == ["Before request 1"], "its restore point", 15)
+    before_request(1)
+    told = text_of(d, ".fp-will")
+    assert "500 files get their earlier names" in told, told
+    shot("plan-many-light")
+    click_text(d, "Go back", ".fp-body .dialog-actions")
+    until(lambda: names() == before, "the names to come back", 60)
+    assert (PHOTOS / "7.txt").read_text() == "photo 7\n"
+    return told.replace("\n", " ")
 
 
 d.quit()

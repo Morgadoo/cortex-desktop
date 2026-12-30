@@ -232,3 +232,75 @@ async fn the_card_says_when_commands_cannot_be_undone() {
     chat.turn("chat-1", vec![chat.asks()]).await;
     assert_eq!(chat.cards()[0]["undoesCommands"], json!(false));
 }
+
+/// Files are moved and deleted by the file tool in a folder too big to save, with the one card.
+#[tokio::test]
+async fn many_files_are_moved_and_deleted_after_one_card_and_come_back() {
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257_000_000).unwrap();
+    for i in 0..500 {
+        std::fs::write(chat.folder.join(format!("{i}.txt")), format!("{i}")).unwrap();
+    }
+    let at = |name: String| chat.folder.join(name);
+    let moves: Vec<_> = (0..500)
+        .map(|i| json!({ "from": at(format!("{i}.txt")), "to": at(format!("done/{i}.md")) }))
+        .chain([json!({ "from": at("big.bin".into()), "to": at("done/big.bin".into()) })])
+        .collect();
+    let steps = vec![
+        chat.asks(),
+        calls("filesystem__fs_move", json!({ "moves": moves })),
+        calls(
+            "filesystem__fs_delete",
+            json!({ "paths": [at("a.txt".into()), at("done/7.md".into())] }),
+        ),
+    ];
+    let ends = chat.turn("chat-1", steps).await;
+    assert!(ends.iter().all(|(_, failed)| !failed), "{ends:?}");
+    assert!(chat.has("done/8.md") && chat.has("done/big.bin") && !chat.has("8.txt"));
+    assert!(!chat.has("a.txt") && !chat.has("done/7.md"));
+    assert_eq!(chat.cards().len(), 1, "{:?}", chat.cards());
+    let (dir, folder) = (chat.host.dir.path(), chat.folder.clone().into());
+    let plan = crate::chat::folder_points::plan_for(dir, &folder, "chat-1", 1).unwrap();
+    assert!(!plan.damaged && !plan.unseen);
+    let picked: Vec<_> = plan
+        .lines
+        .into_iter()
+        .map(|line| crate::chat::folder_points::FolderPick {
+            path: line.path,
+            seen: line.seen,
+        })
+        .collect();
+    let settings = Default::default();
+    crate::chat::folder_points::go_back(dir, &folder, "chat-1", 1, &picked, &settings).unwrap();
+    assert!(chat.has("7.txt") && chat.has("8.txt") && chat.has("big.bin") && chat.has("a.txt"));
+    assert!(!chat.has("done"));
+}
+
+#[tokio::test]
+async fn deleting_a_file_that_cannot_be_saved_asks_and_says_why() {
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257_000_000).unwrap();
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    *chat.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let paths = json!({ "paths": [chat.folder.join("a.txt"), chat.folder.join("big.bin")] });
+    let ends = chat
+        .turn("chat-1", vec![calls("filesystem__fs_delete", paths)])
+        .await;
+    assert!(
+        ends[0].1 && chat.has("a.txt") && chat.has("big.bin"),
+        "{ends:?}"
+    );
+    assert_eq!(chat.cards().len(), 2);
+    let reasons = chat.host.reasons.lock().unwrap().clone();
+    assert!(
+        reasons
+            .last()
+            .unwrap()
+            .contains("too big for a restore point"),
+        "{reasons:?}"
+    );
+}

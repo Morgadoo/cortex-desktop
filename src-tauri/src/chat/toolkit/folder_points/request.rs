@@ -150,6 +150,31 @@ impl Saving for Request {
         Request::after_change(self, folder, file);
     }
 
+    fn before_changes(&self, folder: &AllowedFolder, files: &[PathBuf]) {
+        if Request::before_changes(self, folder, files).is_err() {
+            // One that cannot be saved does not keep the others from it.
+            for file in files {
+                Saving::before_change(self, folder, file);
+            }
+        }
+    }
+
+    fn after_changes(&self, folder: &AllowedFolder, files: &[PathBuf]) {
+        Request::after_changes(self, folder, files, true);
+    }
+
+    fn before_moves(&self, folder: &AllowedFolder, moves: &[(PathBuf, PathBuf)]) {
+        if let Err(why) = Request::before_moves(self, folder, moves) {
+            log::warn!("a move was not written down before it was made: {why}");
+            self.not_seen(folder);
+        }
+    }
+
+    fn after_moves(&self, folder: &AllowedFolder, moves: &[(PathBuf, PathBuf)]) {
+        let ends: Vec<_> = moves.iter().flat_map(|(from, to)| [from, to]).collect();
+        Request::after_changes(self, folder, &ends, false);
+    }
+
     fn before_command(&self, folder: &AllowedFolder) {
         if let Err(why) = Request::before_command(self, folder) {
             log::warn!("no picture of the folder before a command: {why}");
@@ -158,6 +183,10 @@ impl Saving for Request {
 
     fn try_change(&self, folder: &AllowedFolder, file: &Path) -> Result<(), Unsaved> {
         Ok(Request::before_change(self, folder, file)?)
+    }
+
+    fn try_changes(&self, folder: &AllowedFolder, files: &[PathBuf]) -> Result<(), Unsaved> {
+        Ok(Request::before_changes(self, folder, files)?)
     }
 
     fn try_command(&self, folder: &AllowedFolder) -> Result<(), Unsaved> {
@@ -275,50 +304,86 @@ impl Request {
         Ok(())
     }
 
-    /// Saves the file at `relative` before a tool writes, moves or removes it. Called again for
-    /// the same file, it does nothing: what the request found is what counts.
+    /// Saves the files before a tool writes or removes them. Called again for the same file, it
+    /// does nothing: what the request found is what counts.
+    pub(crate) fn before_changes<P: AsRef<Path>>(
+        &self,
+        folder: &AllowedFolder,
+        files: &[P],
+    ) -> Result<(), NotSaved> {
+        self.with(folder, |running, open| {
+            let mut found = States::new();
+            for file in files {
+                self.find(running, open, file.as_ref(), &mut found)?;
+            }
+            write_found(running, found)
+        })
+    }
+
     pub(crate) fn before_change(
         &self,
         folder: &AllowedFolder,
         relative: &Path,
     ) -> Result<(), NotSaved> {
+        self.before_changes(folder, &[relative])
+    }
+
+    /// Writes down what is at both ends of each move, without a copy: the file itself has the
+    /// contents. One that changes later in the request is copied then.
+    pub(crate) fn before_moves(
+        &self,
+        folder: &AllowedFolder,
+        moves: &[(PathBuf, PathBuf)],
+    ) -> Result<(), NotSaved> {
         self.with(folder, |running, open| {
-            let unreadable = || NotSaved::Unreadable(relative.to_path_buf());
             let mut found = States::new();
-            // The folders that a new file brings with it are new too.
-            let mut above = relative.parent();
-            while let Some(path) = above.filter(|path| !path.as_os_str().is_empty()) {
-                if look(open, path).map_err(|_| unreadable())?.is_some() {
-                    break;
+            for path in moves.iter().flat_map(|(from, to)| [from, to]) {
+                new_above(running, open, path, &mut found)?;
+                let place = Place::from(path.as_path());
+                if !running.record.changes.contains_key(&place) && !found.contains_key(&place) {
+                    found.insert(place, seen_at(open, path)?);
                 }
-                found.insert(Place::from(path), None);
-                above = path.parent();
             }
-            let place = Place::from(relative);
-            if !running.record.changes.contains_key(&place) {
-                let now = look(open, relative).map_err(|_| unreadable())?;
-                let size = now.as_ref().map_or(0, |state| state.marks().size);
-                if let Some(State::File { .. }) = &now {
-                    if size > self.settings.limits.file {
-                        return Err(NotSaved::FileTooBig);
-                    }
-                    self.room(running, size)?;
-                }
-                let kept =
-                    keep(open, relative, &running.store.objects).map_err(|why| match why {
-                        NotKept::NotWritten(e) => e.into(),
-                        NotKept::Changing | NotKept::Unreadable(_) => unreadable(),
-                    })?;
-                found.insert(place, kept);
-            }
-            found.retain(|place, _| !running.record.changes.contains_key(place));
-            if !found.is_empty() {
-                running.store.flush()?;
-                running.record.found(found, None)?;
-                running.store.flush()?;
-            }
-            Ok(())
+            write_found(running, found)
         })
+    }
+
+    /// Adds to `found` what is at `relative`, with a copy, where the record does not have it yet.
+    fn find(
+        &self,
+        running: &mut Running,
+        open: &Folder,
+        relative: &Path,
+        found: &mut States,
+    ) -> Result<(), NotSaved> {
+        new_above(running, open, relative, found)?;
+        let mut place = Place::from(relative);
+        if found.contains_key(&place) {
+            return Ok(());
+        }
+        let now = seen_at(open, relative)?;
+        if running.record.changes.contains_key(&place) {
+            // A move left the file here, or found it here, with no copy.
+            let Some(origin) = without_copy(&running.record, now.as_ref()) else {
+                return Ok(());
+            };
+            place = origin;
+        }
+        if let Some(state @ State::File { .. }) = &now {
+            let size = state.marks().size;
+            if size > self.settings.limits.file {
+                return Err(NotSaved::FileTooBig);
+            }
+            self.room(running, size)?;
+        }
+        let kept = keep(open, relative, &running.store.objects).map_err(|why| match why {
+            NotKept::NotWritten(e) => e.into(),
+            NotKept::Changing | NotKept::Unreadable(_) => {
+                NotSaved::Unreadable(relative.to_path_buf())
+            }
+        })?;
+        found.insert(place, kept);
+        Ok(())
     }
 
     fn not_seen(&self, folder: &AllowedFolder) {
@@ -327,21 +392,26 @@ impl Request {
         }
     }
 
-    /// Writes down what a tool left at `relative`. Not doing so costs only that going back shows
-    /// the file as one that may be the person's.
-    pub(crate) fn after_change(&self, folder: &AllowedFolder, relative: &Path) {
+    /// Writes down what a tool left at each path, with a copy unless it only moved files. Not
+    /// doing so costs only that going back shows a file as one that may be the person's.
+    pub(crate) fn after_changes<P: AsRef<Path>>(
+        &self,
+        folder: &AllowedFolder,
+        files: &[P],
+        copy: bool,
+    ) {
         let done = self.with(folder, |running, open| {
             let changes = &running.record.changes;
             let mut left = States::new();
-            for path in relative.ancestors() {
+            for path in files.iter().flat_map(|file| file.as_ref().ancestors()) {
                 let place = Place::from(path);
-                if !changes.contains_key(&place) {
+                if !changes.contains_key(&place) || left.contains_key(&place) {
                     continue;
                 }
                 let now = look(open, path)?;
                 let size = now.as_ref().map_or(0, |state| state.marks().size);
                 let small = size <= self.settings.limits.file && size <= running.room;
-                let kept = match small {
+                let kept = match copy && small {
                     true => keep(open, path, &running.store.objects).unwrap_or(now),
                     false => now,
                 };
@@ -353,6 +423,10 @@ impl Request {
         if let Err(why) = done {
             log::warn!("what a tool left was not written down: {why}");
         }
+    }
+
+    pub(crate) fn after_change(&self, folder: &AllowedFolder, relative: &Path) {
+        self.after_changes(folder, &[relative], true);
     }
 
     /// Takes a picture of all of `folder` before the request's first command there that may
@@ -410,6 +484,8 @@ impl Request {
         for (place, state) in &picture.states {
             if !running.record.changes.contains_key(place) {
                 found.insert(place.clone(), Some(state.clone()));
+            } else if let Some(origin) = without_copy(&running.record, Some(state)) {
+                found.insert(origin, Some(state.clone()));
             }
         }
         let covers = Covers {
@@ -534,6 +610,52 @@ impl Request {
         }
         Ok((new, left))
     }
+}
+
+/// What is at `path`, without a copy.
+fn seen_at(open: &Folder, path: &Path) -> Result<Option<State>, NotSaved> {
+    look(open, path).map_err(|_| NotSaved::Unreadable(path.to_path_buf()))
+}
+
+/// Adds the folders that `path` brings with it: they are new too.
+fn new_above(
+    running: &Running,
+    open: &Folder,
+    path: &Path,
+    found: &mut States,
+) -> Result<(), NotSaved> {
+    let mut above = path.parent();
+    while let Some(path) = above.filter(|path| !path.as_os_str().is_empty()) {
+        let place = Place::from(path);
+        if found.contains_key(&place) || seen_at(open, path)?.is_some() {
+            break;
+        }
+        if !running.record.changes.contains_key(&place) {
+            found.insert(place, None);
+        }
+        above = path.parent();
+    }
+    Ok(())
+}
+
+/// Where the request found the file `now`, when it kept no copy of it because it only moved it.
+fn without_copy(record: &Record, now: Option<&State>) -> Option<Place> {
+    let Some(State::File { marks, .. }) = now else {
+        return None;
+    };
+    let is_it = |found: &Option<State>| matches!(found, Some(State::File { marks: then, contents: None }) if then.is_same_file(marks));
+    let mut changes = record.changes.iter();
+    let (place, _) = changes.find(|(_, change)| is_it(&change.found))?;
+    Some(place.clone())
+}
+
+fn write_found(running: &mut Running, found: States) -> Result<(), NotSaved> {
+    if !found.is_empty() {
+        running.store.flush()?;
+        running.record.found(found, None)?;
+        running.store.flush()?;
+    }
+    Ok(())
 }
 
 /// The limits and what is kept, as far as the person did not choose otherwise.

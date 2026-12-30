@@ -86,6 +86,31 @@ impl Target {
         Ok(ours)
     }
 
+    /// [`Self::tell`] for several targets, those of a folder together.
+    pub(super) async fn tell_all<T: Send + 'static>(
+        targets: Vec<(&Self, T)>,
+        reach: &Reach,
+        what: fn(&dyn Saving, &AllowedFolder, &[T]),
+    ) {
+        let mut folders: Vec<(AllowedFolder, Vec<T>)> = Vec::new();
+        for (target, item) in targets {
+            match folders.iter_mut().find(|(f, _)| f.path == target.root.path) {
+                Some((_, items)) => items.push(item),
+                None => folders.push((target.root.clone(), vec![item])),
+            }
+        }
+        for (folder, items) in folders {
+            let Some(saves) = reach.scope.saves_in(&folder.path).cloned() else {
+                continue;
+            };
+            let done =
+                tokio::task::spawn_blocking(move || what(saves.as_ref(), &folder, &items)).await;
+            if let Err(e) = done {
+                log::warn!("saving files for the restore point failed: {e}");
+            }
+        }
+    }
+
     async fn tell(&self, reach: &Reach, what: fn(&dyn Saving, &AllowedFolder, &Path)) {
         let Some(saves) = reach.scope.saves_in(&self.root.path).cloned() else {
             return;
@@ -95,6 +120,44 @@ impl Target {
         if let Err(e) = done.await {
             log::warn!("saving a file for the restore point failed: {e}");
         }
+    }
+
+    /// Whether both are in the same allowed folder.
+    pub(super) fn shares_folder(&self, other: &Self) -> bool {
+        self.root.path == other.root.path
+    }
+
+    /// Gives this file the name of `to`, a path of the same folder that nothing has. The folders
+    /// it needs are made.
+    pub(super) fn move_to(&self, to: &Self, hidden: &Hidden) -> Result<(), ToolError> {
+        self.hold_file(hidden)?;
+        let taken = || {
+            let taken = "something already has that name; nothing was replaced";
+            ToolError::InvalidInput(taken.into())
+        };
+        if to.hold(hidden)?.is_some() {
+            return Err(taken());
+        }
+        let ((from, name), (above, new_name)) = (self.ends()?, to.ends()?);
+        let into = to.folder.make_folders(above).map_err(|e| to.failed(&e))?;
+        let from = self.folder.hold(from).map_err(|e| self.failed(&e))?;
+        from.give(name, &into, new_name)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => taken(),
+                _ => self.failed(&e),
+            })
+    }
+
+    pub(super) fn remove(&self, hidden: &Hidden) -> Result<(), ToolError> {
+        self.hold_file(hidden)?;
+        let (above, name) = self.ends()?;
+        let above = self.folder.hold(above).map_err(|e| self.failed(&e))?;
+        above.remove(name).map_err(|e| self.failed(&e))
+    }
+
+    fn ends(&self) -> Result<(&Path, &std::ffi::OsStr), ToolError> {
+        let ends = self.relative.parent().zip(self.relative.file_name());
+        ends.ok_or_else(|| not_a_file(&self.path()))
     }
 
     /// Its path, as the answers name it.

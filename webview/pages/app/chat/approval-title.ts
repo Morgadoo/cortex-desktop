@@ -50,6 +50,8 @@ interface Ask {
 const ASKS: Record<string, Ask> = {
   filesystem__fs_write: { assistant: 'Allow the assistant to write a file?', agent: (n) => `Allow the agent ${n} to write a file?` },
   filesystem__fs_edit: { assistant: 'Allow the assistant to edit a file?', agent: (n) => `Allow the agent ${n} to edit a file?` },
+  filesystem__fs_move: { assistant: 'Allow the assistant to move files?', agent: (n) => `Allow the agent ${n} to move files?` },
+  filesystem__fs_delete: { assistant: 'Allow the assistant to delete files?', agent: (n) => `Allow the agent ${n} to delete files?` },
   bash__run: { assistant: 'Allow the assistant to run a command?', agent: (n) => `Allow the agent ${n} to run a command?` },
   sandbox__run_code: { assistant: 'Allow the assistant to run this code?', agent: (n) => `Allow the agent ${n} to run this code?` },
   sandbox__make_animation: { assistant: 'Allow the assistant to run this animation’s code?', agent: (n) => `Allow the agent ${n} to run this animation’s code?` },

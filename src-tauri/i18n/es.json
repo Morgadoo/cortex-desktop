@@ -5643,5 +5643,18 @@
  "Allow the agent {0} to change files in {1}?": "¿Permitir que el agente {0} cambie archivos en {1}?",
  "This chat can only read {0} now.": "Este chat ahora solo puede leer {0}.",
  "You can undo what each request changes. To make the folder read only again, use its box in the message box.": "Puedes deshacer lo que cambia cada petición. Para que la carpeta vuelva a ser de solo lectura, usa su recuadro en el cuadro de mensaje.",
- "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "Cortex puede deshacer lo que cambia él mismo. No puede guardar la carpeta entera, así que pregunta antes de ejecutar un comando en ella. Para que la carpeta vuelva a ser de solo lectura, usa su recuadro en el cuadro de mensaje."
+ "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "Cortex puede deshacer lo que cambia él mismo. No puede guardar la carpeta entera, así que pregunta antes de ejecutar un comando en ella. Para que la carpeta vuelva a ser de solo lectura, usa su recuadro en el cuadro de mensaje.",
+ "Moved files": "Movió archivos",
+ "Moving files": "Moviendo archivos",
+ "Deleted files": "Eliminó archivos",
+ "Deleting files": "Eliminando archivos",
+ "Move files": "Mover archivos",
+ "Wants to move files": "Quiere mover archivos",
+ "Wants to delete files": "Quiere eliminar archivos",
+ "Allow the assistant to move files?": "¿Permitir que el asistente mueva archivos?",
+ "Allow the assistant to delete files?": "¿Permitir que el asistente elimine archivos?",
+ "Allow the agent {0} to move files?": "¿Permitir que el agente {0} mueva archivos?",
+ "Allow the agent {0} to delete files?": "¿Permitir que el agente {0} elimine archivos?",
+ "Moved files {0} times": "{0, plural, one {Movió archivos} many {Movió archivos # veces} other {Movió archivos # veces}}",
+ "Deleted files {0} times": "{0, plural, one {Eliminó archivos} many {Eliminó archivos # veces} other {Eliminó archivos # veces}}"
 }

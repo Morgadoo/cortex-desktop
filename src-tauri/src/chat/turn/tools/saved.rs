@@ -52,6 +52,14 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
                 ..*call
             }
         }
+        Effect::Delete { restorable: true } => {
+            let unsaved = files(call, &now, folders).await;
+            Call {
+                restore_point: unsaved == Ok(()),
+                unsaved: unsaved.err().flatten(),
+                ..*call
+            }
+        }
         Effect::Code if asks && facts::runs_command(call.tool) && added(&now) => Call {
             unsaved: all(folders).await.err().and_then(no_point),
             ..*call
@@ -101,6 +109,35 @@ async fn all(folders: Folders) -> Result<(), Unsaved> {
     };
     let done = tokio::task::spawn_blocking(save).await;
     done.unwrap_or(Err(Unsaved::Failed))
+}
+
+/// Saves the files that the file tool is about to delete. `Err`: not all of them could be, and why
+/// where the person should know. One in a folder open to every chat is not saved.
+async fn files(call: &Call<'_>, now: &Current, folders: Folders) -> Result<(), Option<NoPoint>> {
+    let first = &now.scope.roots.first().ok_or(None)?.folder.path;
+    let paths = cortex_kernel::approval::code_auto::file_paths(call.input);
+    let paths: Vec<_> = paths.map(|path| first.join(path)).collect();
+    let save = move || {
+        let mut found: Vec<Vec<PathBuf>> = vec![Vec::new(); folders.len()];
+        for path in paths {
+            let path = resolved(&path).ok_or(None)?;
+            let mut each = folders.iter().zip(&mut found);
+            let inside = each.find_map(|((folder, _), files)| {
+                Some((path.strip_prefix(&folder.path).ok()?.to_path_buf(), files))
+            });
+            let (file, files) = inside.ok_or(None)?;
+            files.push(file);
+        }
+        for ((folder, saves), files) in folders.iter().zip(&found) {
+            if !files.is_empty() {
+                saves.try_changes(folder, files).map_err(Some)?;
+            }
+        }
+        Ok(())
+    };
+    let done = tokio::task::spawn_blocking(save).await;
+    let done: Result<(), Option<Unsaved>> = done.unwrap_or(Err(Some(Unsaved::Failed)));
+    done.map_err(|why| why.and_then(no_point))
 }
 
 /// Saves the file that the file tool is about to write; why not, where the person should know.

@@ -5643,5 +5643,18 @@
  "Allow the agent {0} to change files in {1}?": "Permitir que o agente {0} altere ficheiros em {1}?",
  "This chat can only read {0} now.": "Este chat agora só pode ler {0}.",
  "You can undo what each request changes. To make the folder read only again, use its box in the message box.": "Podes desfazer o que cada pedido altera. Para a pasta voltar a ser só de leitura, usa a caixa dela na caixa de mensagem.",
- "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "O Cortex pode desfazer o que ele próprio altera. Não consegue guardar a pasta inteira, por isso pergunta antes de correr um comando lá. Para a pasta voltar a ser só de leitura, usa a caixa dela na caixa de mensagem."
+ "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "O Cortex pode desfazer o que ele próprio altera. Não consegue guardar a pasta inteira, por isso pergunta antes de correr um comando lá. Para a pasta voltar a ser só de leitura, usa a caixa dela na caixa de mensagem.",
+ "Moved files": "Moveu ficheiros",
+ "Moving files": "A mover ficheiros",
+ "Deleted files": "Apagou ficheiros",
+ "Deleting files": "A apagar ficheiros",
+ "Move files": "Mover ficheiros",
+ "Wants to move files": "Quer mover ficheiros",
+ "Wants to delete files": "Quer apagar ficheiros",
+ "Allow the assistant to move files?": "Permitir que o assistente mova ficheiros?",
+ "Allow the assistant to delete files?": "Permitir que o assistente apague ficheiros?",
+ "Allow the agent {0} to move files?": "Permitir que o agente {0} mova ficheiros?",
+ "Allow the agent {0} to delete files?": "Permitir que o agente {0} apague ficheiros?",
+ "Moved files {0} times": "{0, plural, one {Moveu ficheiros} many {Moveu ficheiros # vezes} other {Moveu ficheiros # vezes}}",
+ "Deleted files {0} times": "{0, plural, one {Apagou ficheiros} many {Apagou ficheiros # vezes} other {Apagou ficheiros # vezes}}"
 }
