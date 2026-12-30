@@ -32,6 +32,8 @@
 
 ### Fixed
 
+- A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
+- When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
 - While one chat waits for your answer to a question, a new chat still has its message box. It was missing until you went back and answered.
 - In Settings, the choice “When a limit is reached” shows its value, and the closed line of advanced options names four settings and counts the others. Why a web search failed is said in the language of the interface.
 - The picker that adds documents to a library, and the library made for the files of a project or an agent, are named in the language of the interface. Libraries you already have keep their name.

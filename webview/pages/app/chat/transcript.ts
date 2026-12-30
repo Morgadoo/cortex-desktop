@@ -8,6 +8,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { markdown } from '../ui/markdown';
+import { keepTicks } from './ticks';
 import { state, workerStatus, navigate } from '../core/state';
 import { elapsed } from '../ui/loader';
 import { openLibrary } from '../core/library';
@@ -724,7 +725,9 @@ export function renderParts(parts: Part[], live: boolean, key: string, durations
   return segments.map((segment) => {
     if (segment.kind === 'group') return renderGroup(parts, segment.indices, live, key, groups++, durations);
     const el = renderStandalone(parts[segment.index]!, live, conversationId);
-    if (live && segment.index === parts.length - 1 && parts[segment.index]!.kind === 'text') el.classList.add('streaming');
+    const part = parts[segment.index]!;
+    if (live && segment.index === parts.length - 1 && part.kind === 'text') el.classList.add('streaming');
+    if (!live && part.kind === 'text') keepTicks(el, part, conversationId, Number(key.split(':')[1]));
     return el;
   });
 }

@@ -422,6 +422,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_terminal_stop,
         crate::chat::commands::chat_test_model,
         crate::chat::commands::chat_this_computer,
+        crate::chat::commands::chat_tick,
         crate::chat::commands::chat_toggle_openapi_server,
         crate::chat::commands::chat_transcribe,
         crate::chat::commands::chat_translate,

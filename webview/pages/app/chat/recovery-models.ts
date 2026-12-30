@@ -28,7 +28,8 @@ const AGAIN_FIRST: readonly string[] = [
 /** Whether the main action after `error` is to go on with the same model. */
 export function continuesFirst(error: string): boolean {
   const provider = providerError(error);
-  return provider !== null && AGAIN_FIRST.includes(provider.said);
+  // No connection: another model would not answer either, and the card says to press Continue.
+  return provider ? AGAIN_FIRST.includes(provider.said) : errorKind(error) === 'offline';
 }
 
 /** Whether another model may answer the reply that failed with `error`. */

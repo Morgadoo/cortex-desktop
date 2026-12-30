@@ -7,6 +7,9 @@
 import { marked } from 'marked';
 
 marked.setOptions({ gfm: true, breaks: false });
+// The sanitiser takes every input out of model output: a list's boxes go through as a mark, which
+// ui/markdown.ts turns into boxes of the app's own.
+marked.use({ renderer: { checkbox: ({ checked }) => `<span data-task="${checked ? 'done' : 'open'}"></span>` } });
 
 /** A formula taken out of the text, drawn where its `@@MATHn@@` placeholder is. */
 export interface Formula {
