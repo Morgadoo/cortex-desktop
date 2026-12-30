@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use cortex_kernel::approval::code_auto as reader;
 use cortex_kernel::approval::decide::{
-    Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
+    Effect, Facts, Held, Mode, NoPoint, Outward, Place, Presence, Raised,
 };
 use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
 use cortex_tools::exposure::outside::{COMPUTER, SEND};
@@ -35,9 +35,11 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub input: &'a Value,
     pub mode: ApprovalMode,
     pub target: &'a Target,
-    /// Whether the turn's restore point of the task's worktree was saved, so a delete can be put
-    /// back.
+    /// Whether a delete can be put back: the turn's restore point of the task's worktree was
+    /// saved, or all of the folder it is in ([`super::saved`]).
     pub restore_point: bool,
+    /// Why what the call changes in such a folder could not be saved.
+    pub unsaved: Option<NoPoint>,
     /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
     /// start isolated. Read from the launch, never guessed: without it the call runs here.
     pub isolated: bool,
@@ -175,6 +177,27 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         Some(effect) => effect,
         None => Effect::Unknown,
     }
+}
+
+/// Whether every path that a command deletes is in `saved`, which has the folder it starts in.
+/// The folders open to every chat are not saved, and neither is the chat's scratch folder.
+pub(super) fn deletes_only_in(
+    call: &Call<'_>,
+    now: &Current,
+    place: Place,
+    saved: &[PathBuf],
+) -> bool {
+    let first = usable(now).find(|root| root.shell).map(|r| &r.folder.path);
+    if first.is_none() || first != saved.first() {
+        return false;
+    }
+    let isolated = place == Place::Isolated;
+    let locate = |path: &Path| code_auto::locate(saved, None, isolated, path);
+    let on_main = || saved.first().is_none_or(|root| code_auto::on_main(root));
+    let tool = as_connector(call.tool);
+    let direct = code_auto::curl_is_direct;
+    let effect = reader::effect(&tool, call.input, isolated, locate, on_main, direct);
+    effect == Some(Effect::Delete { restorable: true })
 }
 
 /// The chat's own folders that can be used now: one that is off, or replaced, stays the chat's and
@@ -580,6 +603,10 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     [
         (stated, Raised::Stated),
         (more(), Raised::AskMore),
+        (
+            call.unsaved.is_some(),
+            Raised::NoRestorePoint(call.unsaved.unwrap_or(NoPoint::Failed)),
+        ),
         (
             now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
             Raised::AskFirst,

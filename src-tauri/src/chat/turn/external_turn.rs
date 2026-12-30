@@ -192,6 +192,10 @@ pub(in crate::chat) async fn run(
         resume: sessions.stored(task.as_ref(), &id, reference),
     };
     info!("running {name} in {}", cwd.display());
+    crate::chat::engine::saving::all(host, request, &conversation, &cancel).await;
+    if *cancel.borrow() {
+        return Ok(true);
+    }
 
     let mut text = String::new();
     let ran = match &agent {

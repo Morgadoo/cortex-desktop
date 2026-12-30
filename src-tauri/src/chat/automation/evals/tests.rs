@@ -37,6 +37,19 @@ fn the_first_nightly_run_has_the_starter_suite_to_run() {
     assert_eq!(cases(&copy.dir, STARTER).len(), 3);
 }
 
+/// What is kept to go back in the person's folders can take gigabytes and is not needed.
+#[test]
+fn a_trial_leaves_the_restore_points() {
+    let dir = tempfile::tempdir().unwrap();
+    let points = dir.path().join("chat/restore-points");
+    std::fs::create_dir_all(&points).unwrap();
+    std::fs::write(points.join("a"), "a copy").unwrap();
+    std::fs::write(dir.path().join("chat/settings.json"), "{}").unwrap();
+    let copy = trial_folder(dir.path()).unwrap();
+    assert!(copy.dir.join("chat/settings.json").exists());
+    assert!(!copy.dir.join("chat/restore-points").exists());
+}
+
 /// A top-level link that leads back up to the data folder, or above it, is left out of a
 /// trial's copy rather than copying the copy into itself.
 #[test]

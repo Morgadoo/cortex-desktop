@@ -24,6 +24,7 @@ pub(crate) async fn assessed_turn(
 ) -> Result<Finish, ChatError> {
     let run = uuid::Uuid::new_v4().to_string();
     let outcome = traced_turn(host, request, cancel, &run).await;
+    saving::ended(host, &request.conversation_id).await;
     if let Ok(dir) = host.config_dir() {
         let ending = match &outcome {
             Ok(Finish::Verified) => "done",

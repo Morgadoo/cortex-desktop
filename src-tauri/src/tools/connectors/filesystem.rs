@@ -97,6 +97,7 @@ impl FilesystemCore {
             code: scope.roots.iter().any(|root| root.shell),
             roots: self.roots_for(scope),
             hidden: Hidden::new(&scope.hidden),
+            scope: scope.clone(),
         }
     }
 
@@ -282,6 +283,7 @@ struct Reach {
     code: bool,
     roots: Vec<Root>,
     hidden: Hidden,
+    scope: SessionScope,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

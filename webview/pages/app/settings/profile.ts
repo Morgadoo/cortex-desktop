@@ -24,7 +24,7 @@ import { dateTime, formatWhen } from '../core/locale';
 
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
-  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number };
+  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number; converting: number };
   const box = card();
   const render = (s: Status | null) => {
     const busy = h('p', { class: 'muted small' });
@@ -41,7 +41,7 @@ export function encryptionCard(): HTMLElement {
       } catch {
         // Already shown.
       }
-      render(await invoke<Status>('chat_encryption_status').catch(() => null));
+      await refresh();
     });
     clear(
       box,
@@ -62,9 +62,23 @@ export function encryptionCard(): HTMLElement {
             : 'Off: files are plain JSON on this computer.',
         sw
       ),
+      s?.converting && !s.locked
+        ? h(
+            'p',
+            { class: 'muted small' },
+            activity('loading'),
+            ' ',
+            s.enabled
+              ? plural(s.converting, { one: 'Still encrypting restore points: {0} copy left.', other: 'Still encrypting restore points: {0} copies left.' })
+              : plural(s.converting, { one: 'Still decrypting restore points: {0} copy left.', other: 'Still decrypting restore points: {0} copies left.' })
+          )
+        : null,
       busy
     );
+    // The app goes on with them by itself, also after a restart.
+    if (s?.converting) setTimeout(() => box.isConnected && void refresh(), 2000);
   };
+  const refresh = async () => render(await invoke<Status>('chat_encryption_status').catch(() => null));
   render(null);
   void invoke<Status>('chat_encryption_status')
     .then(render)

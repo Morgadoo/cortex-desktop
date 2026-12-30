@@ -16,7 +16,8 @@ import { vaultCard } from './vault';
 import { agentNeedsLocalModel, approveFromActivity, approveOutsideRuns, showAdvanced, showOutsideRuns } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards } from './card';
-import type { Classification, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
+import { fileSize } from '../core/format';
+import type { Classification, FolderPointsTotal, ShellNetwork, ShellPrograms, TaskBackground, TaskSettings } from '../core/generated/ipc';
 import { CLASSIFICATION_LABEL, CLASSIFICATIONS } from '../canvas/classification';
 
 /** Computer use: the assistant may see the screen and use the mouse and keyboard. */
@@ -415,6 +416,27 @@ async function filesCard(ctx: CardContext): Promise<HTMLElement> {
   );
 }
 
+/** What the restore points of ordinary folders take, and deleting them all. */
+async function folderPointsRow(): Promise<HTMLElement> {
+  const about = h('span', { class: 'muted' });
+  const remove = button({ size: 'sm', variant: 'danger', label: 'Delete all' });
+  const show = (total: FolderPointsTotal) => {
+    clear(about, plural(total.points, { one: '{0} point', other: '{0} points' }), ' · ', h('span', { class: 'no-translate' }, fileSize(total.bytes)));
+    remove.disabled = total.points === 0;
+  };
+  show(await invoke<FolderPointsTotal>('chat_folder_points_total'));
+  remove.addEventListener('click', async () => {
+    const ok = await confirmDialog('Delete all restore points of folders?', 'Your files stay as they are. What Cortex changed in them can no longer be put back. The points of a chat that is working now stay.', 'Delete all');
+    if (!ok) return;
+    await call<FolderPointsTotal>('chat_folder_points_delete_all').then(show).catch(shown);
+  });
+  return row(
+    'Restore points of folders',
+    'In a folder that is not a code task, Cortex keeps a copy of what each request changes: up to 20 requests per chat, for 30 days, and 5 GB in all. The copies stay on this computer.',
+    h('div', { class: 'row-actions' }, about, remove)
+  );
+}
+
 /** How many restore points each code task keeps (R3.6); older ones are deleted. */
 async function restorePointsCard(): Promise<HTMLElement> {
   const { keep } = await invoke<{ keep: number }>('chat_checkpoint_settings');
@@ -430,7 +452,11 @@ async function restorePointsCard(): Promise<HTMLElement> {
       .then(() => toast('Saved.'))
       .catch(shown);
   });
-  return card(h('h3', {}, 'Restore points'), row('Restore points kept per task', 'A code task gets a restore point before each turn in which the agent edits files, and before going back or reverting. Older ones are deleted.', select));
+  return card(
+    h('h3', {}, 'Restore points'),
+    await folderPointsRow(),
+    row('Restore points kept per task', 'A code task gets a restore point before each turn in which the agent edits files, and before going back or reverting. Older ones are deleted.', select)
+  );
 }
 
 function terminalRow(settings: AppSettings, persist: (next: AppSettings) => Promise<void>): HTMLElement {

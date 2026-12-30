@@ -267,6 +267,19 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-folder-points-commands"
+description = "Going back in a chat's own folder (change code-folder-restore-point). (src/chat/commands/folder_points_commands.rs)"
+commands.allow = [
+  "chat_folder_go_back",
+  "chat_folder_plan",
+  "chat_folder_point_delete",
+  "chat_folder_point_skip",
+  "chat_folder_points",
+  "chat_folder_points_delete_all",
+  "chat_folder_points_total",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-highlight-commands"
 description = "Highlight code on blocking workers, sharing grammars and cached ranges across calls. (src/chat/commands/highlight_commands.rs)"
 commands.allow = [
