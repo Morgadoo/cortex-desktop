@@ -86,7 +86,7 @@ pub(super) async fn message_agent(
         let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
-        c.confidential = crate::chat::artifact_gate::carries(&model, stay_here)?;
+        c.confidential = crate::chat::artifact_gate::carries(config_dir, &model, stay_here)?;
         c.title = format!(
             "From {sender}: {}",
             s("message").chars().take(50).collect::<String>()
@@ -394,10 +394,10 @@ pub(super) async fn classification_route_on(
     use crate::chat::artifact_gate::{self, Reader};
     use crate::chat::decisor::routing::{self, Mode};
     use crate::chat::decisor::Choice;
-    if artifact_gate::reader_of(&request.model) == Reader::Here {
+    let dir = host.config_dir()?;
+    if artifact_gate::reader_of(&dir, &request.model) == Reader::Here {
         return Ok(request);
     }
-    let dir = host.config_dir()?;
     if crate::chat::external_turn::External::find(&dir, &request.model).is_some() {
         return Ok(request);
     }
@@ -488,7 +488,7 @@ fn record_route(
         .map(|a| a.name);
     host.act_as(agent.as_deref());
     use crate::chat::audit::{Entry, Kind, ModelUse, Outcome};
-    let mut model = ModelUse::of(&request.model, reader_of(&request.model) == Reader::Here);
+    let mut model = ModelUse::of(&request.model, reader_of(config_dir, &request.model) == Reader::Here);
     if let Some(route) = &request.route {
         model.profile = Some(route.profile.clone());
         model.reason = serde_json::to_value(route.reason)

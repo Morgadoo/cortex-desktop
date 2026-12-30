@@ -31,6 +31,7 @@ import { blockedSentence } from '../core/privado';
 import { MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
 import { modelIds, toggleModel } from './model-choices';
 import { spentMonthRow } from './spent-month';
+import { remoteHost } from '../core/remote-services';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -305,14 +306,16 @@ export function providerCard(provider: Provider): HTMLElement {
   };
   showStatus();
   const compatible = provider.vendor === 'openai';
+  // Ollama and the others count as here only while their address is this computer.
+  const here = provider.local && !remoteHost(provider.settings.baseUrl);
   details.append(
     h(
       'summary',
       {},
-      icon(provider.local ? 'monitor' : 'globe', 18),
+      icon(here ? 'monitor' : 'globe', 18),
       // Written here too, so its "or" is translated; the others are names.
       h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.vendor === 'llamacpp' ? 'llama.cpp, LM Studio or vLLM' : provider.label),
-      provider.local ? h('span', { class: 'tag' }, 'on this device') : null,
+      here ? h('span', { class: 'tag' }, 'on this device') : null,
       h('span', { class: 'spacer' }),
       status,
       test

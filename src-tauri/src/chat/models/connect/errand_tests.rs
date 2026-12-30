@@ -184,6 +184,9 @@ impl Rungs for FakeRungs {
     fn private(&self) -> bool {
         self.private
     }
+    fn runs_here(&self, model: &str) -> bool {
+        crate::chat::profiles::runs_here(&Default::default(), model)
+    }
     async fn model(&self, _: Profile) -> Option<String> {
         Some(CLOUD.into())
     }

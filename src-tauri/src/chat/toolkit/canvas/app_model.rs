@@ -236,13 +236,13 @@ pub(in crate::chat) async fn ask(
     let rapido = models
         .rapido()
         .await
-        .filter(|m| Gate::for_model(m).admits(class));
+        .filter(|m| Gate::for_model(config_dir, m).admits(class));
     let reference = match rapido {
         Some(m) => m,
         None => models.here().await.unwrap_or_default(),
     };
     // The app's text is its own content: the gate decides, as for any artifact.
-    let gate = Gate::for_model(&reference);
+    let gate = Gate::for_model(config_dir, &reference);
     let text = crate::support::text::clip(text, MAX_CHARS);
     let Some(text) = gate
         .pass_artifact(&envelope.id.to_string(), &envelope.title, class, text)

@@ -52,8 +52,9 @@ impl OwnServer {
         })
     }
 
-    pub(crate) fn address(&self) -> &str {
-        &self.address
+    /// Whether the server is on this computer; a LAN address is another machine.
+    pub(crate) fn is_here(&self) -> bool {
+        egress::on_this_computer(&self.address)
     }
 
     /// The tokens the server loaded the model with; `None` when it does not say, is not
@@ -62,7 +63,7 @@ impl OwnServer {
         egress::check_in(config_dir, Purpose::Model, &self.address).ok()?;
         // Neither client follows a redirect, and what is on this computer never goes through a
         // proxy. Made before the time counts: making one can take longer than the answer.
-        let client = match egress::on_this_computer(&self.address) {
+        let client = match self.is_here() {
             true => crate::support::http::loopback_client(LIMIT),
             false => crate::support::http::direct_client(LIMIT),
         }

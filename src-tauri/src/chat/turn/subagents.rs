@@ -539,7 +539,7 @@ async fn work(
         steps,
     };
     let mut c = store::Conversation::new(id.to_string(), None, Some(reference.to_string()));
-    c.confidential = match crate::chat::artifact_gate::carries(reference, stay_here) {
+    c.confidential = match crate::chat::artifact_gate::carries(config_dir, reference, stay_here) {
         Ok(flag) => flag,
         Err(e) => return failed(e.to_string(), 0),
     };
@@ -695,7 +695,7 @@ pub(in crate::chat::turn) async fn run_all(
         let reference = match agent.as_ref().and_then(|a| a.model.clone()) {
             Some(own)
                 if (!stay_here
-                    || crate::chat::artifact_gate::reader_of(&own)
+                    || crate::chat::artifact_gate::reader_of(config_dir, &own)
                         == crate::chat::artifact_gate::Reader::Here)
                     && host.connect_model(&own).await.is_ok() =>
             {

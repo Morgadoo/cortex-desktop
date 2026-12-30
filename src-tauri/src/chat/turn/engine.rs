@@ -369,6 +369,17 @@ fn turn_fallback(
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
+/// Whether the privacy filter applies to a turn: it is on, and the model or the backup that may
+/// take over its request is not on this computer.
+fn filtered(config_dir: &std::path::Path, model: &str, fallback: Option<&str>) -> bool {
+    let file = providers::load(config_dir);
+    privacy::load(config_dir).enabled
+        && [Some(model), fallback]
+            .into_iter()
+            .flatten()
+            .any(|m| !crate::chat::profiles::runs_here(&file, m))
+}
+
 /// A run nobody watches checks its own work before it ends, unless the task turned that off.
 fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
     match request.unwatched {
@@ -393,7 +404,7 @@ async fn traced_turn(
         from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
-    let gate = Arc::new(Gate::for_turn(&request.model, &conversation)?);
+    let gate = Arc::new(Gate::for_turn(&config_dir, &request.model, &conversation)?);
     scheduled::watch_gate(host, &gate);
     scheduled::capture_start(host, &conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
@@ -471,6 +482,7 @@ async fn traced_turn(
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let usage_at_start = conversation.usage.clone();
+    let filter = filtered(&config_dir, &request.model, fallback.as_deref());
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         images: Default::default(),
@@ -495,9 +507,7 @@ async fn traced_turn(
         agent,
         id,
         window,
-        filter: privacy::load(&config_dir).enabled
-            && providers::split_reference(&request.model)
-                .is_some_and(|(vendor, _)| privacy::is_cloud(vendor)),
+        filter,
         reasoning: providers::supports_reasoning(&request.model),
         config_dir,
         run,

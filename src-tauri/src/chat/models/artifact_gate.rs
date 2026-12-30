@@ -10,6 +10,7 @@
 //! decides. What it keeps back is named in one sentence, and what it lets through to a model here
 //! is remembered, so the turn can mark its chat confidential.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -50,17 +51,18 @@ impl Gate {
 
     /// The gate for the model `reference` (`vendor/model`). A profile or Automático that is not
     /// resolved yet counts as the cloud: it may become one.
-    pub(crate) fn for_model(reference: &str) -> Self {
-        Gate::new(reader_of(reference))
+    pub(crate) fn for_model(config_dir: &Path, reference: &str) -> Self {
+        Gate::new(reader_of(config_dir, reference))
     }
 
     /// The gate for a turn on `reference` in `chat`. A chat that already read
     /// confidential content goes to no model elsewhere, whatever answers in its place: refused.
     pub(crate) fn for_turn(
+        config_dir: &Path,
         reference: &str,
         chat: &crate::chat::store::Conversation,
     ) -> Result<Self, crate::chat::error::ChatError> {
-        let gate = Gate::for_model(reference);
+        let gate = Gate::for_model(config_dir, reference);
         if !gate.chat(&chat.title, chat.confidential) {
             return Err(crate::chat::error::ChatError::Invalid(STOPPED.into()));
         }
@@ -167,15 +169,20 @@ impl Gate {
 
     /// Whether a fallback model may take over this reader's request: after confidential content
     /// went to a model here, only another model here.
-    pub(crate) fn fallback_allowed(&self, reference: &str) -> bool {
-        !self.read_confidential() || reader_of(reference) == Reader::Here
+    pub(crate) fn fallback_allowed(&self, config_dir: &Path, reference: &str) -> bool {
+        !self.read_confidential() || reader_of(config_dir, reference) == Reader::Here
     }
 
     /// Later tool reads must use the actual recipient after an allowed fallback.
     /// Keep the gate (including its confidential flag) for a same-class switch.
-    pub(crate) fn switch_reader(self: &mut std::sync::Arc<Self>, reference: &str) {
-        if self.reader != reader_of(reference) {
-            *self = std::sync::Arc::new(Self::for_model(reference));
+    pub(crate) fn switch_reader(
+        self: &mut std::sync::Arc<Self>,
+        config_dir: &Path,
+        reference: &str,
+    ) {
+        let reader = reader_of(config_dir, reference);
+        if self.reader != reader {
+            *self = std::sync::Arc::new(Self::new(reader));
         }
     }
 }
@@ -184,10 +191,11 @@ impl Gate {
 /// after the chat read confidential content (`stay_here`), only to a model here, and the new chat
 /// is confidential too (the answer). Refused otherwise.
 pub(crate) fn carries(
+    config_dir: &Path,
     reference: &str,
     stay_here: bool,
 ) -> Result<bool, crate::chat::error::ChatError> {
-    if stay_here && reader_of(reference) != Reader::Here {
+    if stay_here && reader_of(config_dir, reference) != Reader::Here {
         return Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()));
     }
     Ok(stay_here)
@@ -197,7 +205,7 @@ pub(crate) fn carries(
 /// the gate lets it, else the model on this computer nearest to `profile`, searched over R5.8's
 /// rungs; `None` when there is none, and then nothing is sent.
 pub(crate) async fn model_for(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: Option<String>,
     class: Classification,
     profile: crate::chat::profiles::Profile,
@@ -213,7 +221,7 @@ pub(crate) async fn model_on(
     class: Classification,
     profile: crate::chat::profiles::Profile,
 ) -> Option<String> {
-    if let Some(r) = reference.filter(|r| Gate::for_model(r).admits(class)) {
+    if let Some(r) = reference.filter(|r| !class.stays_here() || rungs.runs_here(r)) {
         return Some(r);
     }
     crate::chat::decisor::routing::stay_here(rungs, profile)
@@ -225,7 +233,7 @@ pub(crate) async fn model_on(
 /// AI"), asked for on `reference`: that model when it may read the artifact, else the nearest
 /// model here; an error with the one sentence when there is none.
 pub(crate) async fn for_errand(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: &str,
     artifact_id: Option<String>,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
@@ -235,7 +243,8 @@ pub(crate) async fn for_errand(
             .load(&id)
             .ok()
     }) else {
-        return Ok((concrete.clone(), Gate::for_model(&concrete)));
+        let gate = Gate::for_model(config_dir, &concrete);
+        return Ok((concrete, gate));
     };
     let class = envelope.classification;
     let model = model_for(
@@ -245,7 +254,7 @@ pub(crate) async fn for_errand(
         crate::chat::profiles::Profile::Fast,
     )
     .await;
-    let gate = Gate::for_model(model.as_deref().unwrap_or_default());
+    let gate = Gate::for_model(config_dir, model.as_deref().unwrap_or_default());
     match (gate.pass(&envelope.title, class, ()), model) {
         (Some(()), Some(model)) => Ok((model, gate)),
         _ => Err(crate::chat::error::ChatError::Invalid(
@@ -259,13 +268,13 @@ pub(crate) async fn for_errand(
 /// reflection) asked for on `reference`: refused when the chat read confidential content and
 /// the model is not on this computer. The gate then keeps a cloud backup model out too.
 pub(crate) async fn for_chat(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: &str,
     title: &str,
     confidential: bool,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
-    let gate = Gate::for_model(&concrete);
+    let gate = Gate::for_model(config_dir, &concrete);
     if gate.chat(title, confidential) {
         Ok((concrete, gate))
     } else {
@@ -273,9 +282,10 @@ pub(crate) async fn for_chat(
     }
 }
 
-/// Where `reference` runs.
-pub(crate) fn reader_of(reference: &str) -> Reader {
-    if crate::chat::profiles::runs_here(reference) {
+/// Where `reference` runs, with the settings in `config_dir`.
+pub(crate) fn reader_of(config_dir: &Path, reference: &str) -> Reader {
+    let file = crate::chat::providers::load(config_dir);
+    if crate::chat::profiles::runs_here(&file, reference) {
         Reader::Here
     } else {
         Reader::Cloud
@@ -347,6 +357,7 @@ mod tests {
 
     #[test]
     fn a_local_reader_reads_and_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
         let here = Gate::new(Reader::Here);
         assert_eq!(
             here.pass("Salaries", Classification::Confidential, 2),
@@ -354,8 +365,8 @@ mod tests {
         );
         assert!(here.read_confidential());
         assert!(here.sentence().is_none());
-        assert!(!here.fallback_allowed("anthropic/claude-haiku-5-5"));
-        assert!(here.fallback_allowed("local/qwen3.5-0.8b"));
+        assert!(!here.fallback_allowed(dir.path(), "anthropic/claude-haiku-5-5"));
+        assert!(here.fallback_allowed(dir.path(), "local/qwen3.5-0.8b"));
     }
 
     #[test]
@@ -367,10 +378,12 @@ mod tests {
 
     #[test]
     fn unresolved_references_count_as_the_cloud() {
-        assert_eq!(reader_of("profile/fast"), Reader::Cloud);
-        assert_eq!(reader_of("auto/router"), Reader::Cloud);
-        assert_eq!(reader_of("anthropic/claude-haiku-5-5"), Reader::Cloud);
-        assert_eq!(reader_of("local/qwen3.5-0.8b"), Reader::Here);
+        let dir = tempfile::tempdir().unwrap();
+        let of = |reference| reader_of(dir.path(), reference);
+        assert_eq!(of("profile/fast"), Reader::Cloud);
+        assert_eq!(of("auto/router"), Reader::Cloud);
+        assert_eq!(of("anthropic/claude-haiku-5-5"), Reader::Cloud);
+        assert_eq!(of("local/qwen3.5-0.8b"), Reader::Here);
     }
 
     #[test]

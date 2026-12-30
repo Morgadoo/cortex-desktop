@@ -354,7 +354,7 @@ async fn errands_outside_turns_ask_the_gate() {
     // Whatever this machine has installed, the cloud model never gets it: the nearest model here
     // or the sentence.
     match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone())).await {
-        Ok((model, _)) => assert!(model != CLOUD && crate::chat::profiles::runs_here(&model)),
+        Ok((model, _)) => assert!(model != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &model)),
         Err(err) => assert!(err.to_string().contains("Salaries"), "{err}"),
     }
     // With the rungs given: none here, nothing; one here, that one.
@@ -376,7 +376,7 @@ async fn errands_outside_turns_ask_the_gate() {
         Some(Classification::Confidential)
     );
     let reader = super::notebook::notebook_reader(&dir, PROJECT, CLOUD.into()).await;
-    assert!(reader.is_none_or(|m| m != CLOUD && crate::chat::profiles::runs_here(&m)));
+    assert!(reader.is_none_or(|m| m != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &m)));
     assert_eq!(
         super::notebook::notebook_reader(&dir, PROJECT, HERE.into())
             .await
@@ -399,6 +399,9 @@ struct Here(Option<&'static str>);
 impl crate::chat::decisor::routing::Rungs for Here {
     fn private(&self) -> bool {
         false
+    }
+    fn runs_here(&self, model: &str) -> bool {
+        crate::chat::profiles::runs_here(&Default::default(), model)
     }
     async fn model(&self, _: crate::chat::profiles::Profile) -> Option<String> {
         None

@@ -40,9 +40,7 @@ pub(crate) trait Eyes: Send + Sync {
     /// The models on this computer that read images, best first.
     async fn here(&self) -> Vec<String>;
     /// Whether `model` runs on this computer.
-    fn runs_here(&self, model: &str) -> bool {
-        profiles::runs_here(model)
-    }
+    fn runs_here(&self, model: &str) -> bool;
 }
 
 /// The model that may read an image of `class`: the asked one when nothing has to stay here;
@@ -86,7 +84,7 @@ pub(crate) async fn for_image(
         asked,
     };
     let model = choose(&eyes, class).await?;
-    let gate = Gate::for_model(&model);
+    let gate = Gate::for_model(config_dir, &model);
     gate.pass(title, class, ())
         .ok_or_else(|| ChatError::Invalid(CONFIDENTIAL_NO_EYES.into()))?;
     Ok((model, gate))
@@ -152,6 +150,10 @@ struct AppEyes {
 impl Eyes for AppEyes {
     fn private(&self) -> bool {
         providers::load(&self.dir).profiles.private
+    }
+
+    fn runs_here(&self, model: &str) -> bool {
+        profiles::runs_here(&providers::load(&self.dir), model)
     }
 
     async fn asked(&self) -> Option<String> {

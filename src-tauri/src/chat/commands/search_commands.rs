@@ -49,7 +49,7 @@ pub async fn chat_answer_from_results(
     let dir = config_dir(&app)?;
     // A confidential chat or library is answered from only by a model here (R5.10).
     let model = crate::chat::connect::concrete(&dir, &model).await?;
-    let gate = crate::chat::artifact_gate::Gate::for_model(&model);
+    let gate = crate::chat::artifact_gate::Gate::for_model(&dir, &model);
     let cards = crate::chat::search_all::readable(&dir, cards, &gate);
     if cards.is_empty() {
         return Err(gate

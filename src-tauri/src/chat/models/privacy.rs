@@ -3,8 +3,8 @@
 //!
 //! Emails, phone numbers, IBANs and card numbers in what the user typed are replaced with
 //! `[EMAIL_1]`-style placeholders in the request only; the stored conversation keeps the real
-//! text, and the model's reply is restored before the user sees it. Local providers (Ollama,
-//! llama.cpp) never leave the machine, so nothing is filtered for them.
+//! text, and the model's reply is restored before the user sees it. Nothing is
+//! filtered for a model on this computer (`profiles::runs_here`).
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;

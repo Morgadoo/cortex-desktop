@@ -180,7 +180,7 @@ impl TurnSteps<'_> {
         // After confidential content went to a model here, only a model here takes over.
         if fallback
             .as_deref()
-            .is_some_and(|f| !gate.fallback_allowed(f))
+            .is_some_and(|f| !gate.fallback_allowed(config_dir, f))
         {
             *fallback = None;
         }
@@ -377,7 +377,7 @@ impl Steps for TurnSteps<'_> {
                     warn!("model call failed ({e}); switching to {backup}");
                     match host.connect_model(&backup).await {
                         Ok(next) => {
-                            gate.switch_reader(&backup);
+                            gate.switch_reader(config_dir, &backup);
                             scheduled::watch_gate(host, gate);
                             *model = next;
                             failed.unanswered = 0;

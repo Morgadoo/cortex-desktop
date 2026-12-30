@@ -25,6 +25,9 @@ impl Eyes for FakeEyes {
     fn private(&self) -> bool {
         self.private
     }
+    fn runs_here(&self, model: &str) -> bool {
+        crate::chat::profiles::runs_here(&Default::default(), model)
+    }
     async fn asked(&self) -> Option<String> {
         self.asked.map(String::from)
     }

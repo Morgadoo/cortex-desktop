@@ -561,7 +561,7 @@ impl Runner<'_> {
     fn has_reviewer(&self) -> bool {
         self.request.unwatched != Some(Unwatched::Container)
             && handlers::reviewer_reference(self.config_dir, &self.request.model)
-                .is_some_and(|reference| self.gate.fallback_allowed(&reference))
+                .is_some_and(|reference| self.gate.fallback_allowed(self.config_dir, &reference))
     }
 
     /// Whether that reviewer asks for a card about one change, and why the card says so.

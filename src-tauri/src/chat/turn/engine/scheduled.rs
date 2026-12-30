@@ -817,7 +817,10 @@ mod tests {
         captured.capture_end(&chat);
         assert_eq!(captured.share(&chat), Share::Answer);
         assert!(!gate.chat("TITLE-MARKER", true));
-        gate.switch_reader(super::super::classification_tests::HERE);
+        gate.switch_reader(
+            tempfile::tempdir().unwrap().path(),
+            super::super::classification_tests::HERE,
+        );
         captured.watch(&gate);
         assert!(gate.withheld().is_empty());
         assert_eq!(captured.share(&chat), Share::State);

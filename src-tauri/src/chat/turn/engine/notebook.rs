@@ -115,7 +115,11 @@ pub(super) async fn notebook_model(
     config_dir: &std::path::Path,
     chat_models: Vec<String>,
 ) -> Option<String> {
-    if let Some(local) = chat_models.into_iter().find(|m| profiles::runs_here(m)) {
+    let file = providers::load(config_dir);
+    if let Some(local) = chat_models
+        .into_iter()
+        .find(|m| profiles::runs_here(&file, m))
+    {
         return Some(local);
     }
     profiles::resolve(config_dir, Profile::Fast).await.ok()

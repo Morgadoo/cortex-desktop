@@ -31,10 +31,11 @@ pub(super) async fn card_model(
     config_dir: &std::path::Path,
     conversation: &Conversation,
 ) -> Option<String> {
+    let file = providers::load(config_dir);
     if let Some(own) = conversation
         .model
         .as_deref()
-        .filter(|m| profiles::runs_here(m))
+        .filter(|m| profiles::runs_here(&file, m))
     {
         return Some(own.to_string());
     }

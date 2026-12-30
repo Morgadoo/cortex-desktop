@@ -434,6 +434,7 @@ async fn doc_vectors(
 /// kept on this computer unless the model runs here too (as its card is not sent to a cloud
 /// summariser).
 fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> Vec<bool> {
+    let file = crate::chat::providers::load(config_dir);
     let local_chats: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
@@ -442,7 +443,7 @@ fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> V
             s.confidential
                 || s.model
                     .as_deref()
-                    .is_some_and(crate::chat::profiles::runs_here)
+                    .is_some_and(|m| crate::chat::profiles::runs_here(&file, m))
         })
         .map(|s| s.id)
         .collect();

@@ -66,7 +66,7 @@ pub(super) fn opening(
     conversation.model = Some(request.model.clone());
     let agent = turn_agent(&dir, &mut conversation, request);
     apply_request(&mut conversation, request, PLACEHOLDER)?;
-    let gate = Gate::for_turn(&request.model, &conversation)?;
+    let gate = Gate::for_turn(&dir, &request.model, &conversation)?;
 
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(&dir);

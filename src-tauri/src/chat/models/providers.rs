@@ -12,11 +12,13 @@ use std::time::Duration;
 
 mod compatible;
 mod naming;
+mod ready;
 mod window;
 pub use compatible::CompatibleModels;
 
 use cortex_kernel::catalog::{catalog, listed};
 use futures::future::join_all;
+pub(in crate::chat::models) use ready::{local_provider_models, ready_cloud_vendors};
 use rig_core::catalog::{ModelSpec, ReasoningSupport};
 use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
@@ -31,7 +33,8 @@ pub struct ProviderInfo {
     pub label: &'static str,
     /// Where the user gets a key; empty for local servers.
     pub key_url: &'static str,
-    /// Runs on the user's machine.
+    /// A server the person runs, on this computer unless its address says otherwise
+    /// (`profiles::runs_here` decides).
     pub local: bool,
 }
 
@@ -652,33 +655,6 @@ async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -
     naming::by_server(models, provider.vendor, settings)
 }
 
-/// The ready providers that run on this computer (`local`) or in the cloud (`!local`).
-fn ready(
-    file: &ProvidersFile,
-    local: bool,
-) -> impl Iterator<Item = (&'static ProviderInfo, &ProviderSettings)> {
-    PROVIDERS
-        .iter()
-        .filter(move |p| p.local == local)
-        .filter_map(|p| {
-            file.providers
-                .get(p.vendor)
-                .filter(|s| is_ready(p.vendor, s))
-                .map(|s| (p, s))
-        })
-}
-
-/// The vendors of the ready cloud providers, in [`PROVIDERS`] order.
-pub(in crate::chat::models) fn ready_cloud_vendors(file: &ProvidersFile) -> Vec<&'static str> {
-    ready(file, false).map(|(p, _)| p.vendor).collect()
-}
-
-/// The models of the ready providers on this computer (Ollama, llama.cpp-compatible servers).
-pub(in crate::chat::models) async fn local_provider_models(file: &ProvidersFile) -> Vec<ModelView> {
-    let asked = ready(file, true).map(|(provider, settings)| provider_models(provider, settings));
-    join_all(asked).await.concat()
-}
-
 /// The models of one cloud provider, without asking the network: its catalogue and the ids the
 /// user typed.
 pub(in crate::chat::models) fn cloud_provider_models(
@@ -774,6 +750,11 @@ pub(in crate::chat::models) fn connect(
     }
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
         options = options.base_url(normalize_base_url(vendor, base_url));
+    } else if info(vendor).is_some_and(|p| p.local) {
+        // Said, so that no variable of the environment gives an address the settings do not show.
+        if let Some(own) = default_base_url(vendor) {
+            options = options.base_url(own);
+        }
     }
     if let Some(client) = crate::support::http::model_client() {
         options = options.http(rig_reqwest::ReqwestClient::from(client));

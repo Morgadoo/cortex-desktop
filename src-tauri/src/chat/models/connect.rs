@@ -46,7 +46,7 @@ pub(crate) fn record_egress(
     artifacts: Vec<String>,
 ) {
     use crate::chat::artifact_gate::{reader_of, Reader};
-    if reader_of(reference) == Reader::Cloud {
+    if reader_of(config_dir, reference) == Reader::Cloud {
         crate::chat::audit::egress(
             config_dir,
             purpose,
@@ -138,7 +138,8 @@ pub(crate) async fn refuse_turn(
 
 /// Whether the backup model `backup` may take over a turn: with Privado on, only one here.
 pub(crate) fn may_take_over(config_dir: &std::path::Path, backup: &str) -> bool {
-    !providers::load(config_dir).profiles.private || crate::chat::profiles::runs_here(backup)
+    let file = providers::load(config_dir);
+    !file.profiles.private || crate::chat::profiles::runs_here(&file, backup)
 }
 
 /// Whether a turn on `reference` must be refused before anything is sent: Privado is on and
@@ -293,9 +294,10 @@ pub(crate) async fn ask_text_gated(
     let private = file.profiles.private;
     match file
         .backup_model
+        .clone()
         .filter(|b| b != reference)
-        .filter(|b| !private || crate::chat::profiles::runs_here(b))
-        .filter(|b| gate.is_none_or(|g| g.fallback_allowed(b)))
+        .filter(|b| !private || crate::chat::profiles::runs_here(&file, b))
+        .filter(|b| gate.is_none_or(|g| g.fallback_allowed(config_dir, b)))
     {
         Some(backup) => {
             log::warn!("{reference} failed ({first}); trying the backup model {backup}");

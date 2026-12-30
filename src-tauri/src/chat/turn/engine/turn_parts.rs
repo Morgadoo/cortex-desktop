@@ -30,14 +30,15 @@ pub(super) fn with_breaks(
     }
 }
 
-/// What runs `model`, when that is on this computer.
+/// What runs `model`, when that is on this computer, for the words of an error; what may be sent
+/// there is `profiles::runs_here`'s to say.
 pub(super) fn runs_here(config_dir: &std::path::Path, model: &str) -> Option<Here> {
-    use crate::chat::{egress, models::own_server::OwnServer};
+    use crate::chat::models::own_server::OwnServer;
     if crate::chat::local_models::is_built_in(model) {
         return Some(Here::BuiltIn);
     }
     let own = OwnServer::of(&providers::load(config_dir), model)?;
-    egress::on_this_computer(own.address()).then_some(Here::OwnServer)
+    own.is_here().then_some(Here::OwnServer)
 }
 
 /// A missed routine can resume at startup and surface its failure outside the chat.

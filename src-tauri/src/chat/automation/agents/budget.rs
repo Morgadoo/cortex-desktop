@@ -27,13 +27,16 @@ pub struct Spend {
 
 /// Whether a chat's tokens went to a model elsewhere at a price nobody reported: counted at an
 /// estimate, or from before the estimate existed.
-fn unpriced(c: &crate::chat::store::ConversationSummary) -> bool {
+fn unpriced(
+    file: &crate::chat::providers::ProvidersFile,
+    c: &crate::chat::store::ConversationSummary,
+) -> bool {
     c.estimated_cost > 0.0
         || (c.tokens > 0
             && c.cost <= 0.0
             && c.model
                 .as_deref()
-                .is_some_and(|m| !crate::chat::profiles::runs_here(m)))
+                .is_some_and(|m| !crate::chat::profiles::runs_here(file, m)))
 }
 
 pub(in crate::chat) fn spend_this_month(
@@ -41,6 +44,7 @@ pub(in crate::chat) fn spend_this_month(
 ) -> std::collections::HashMap<String, Spend> {
     use chrono::Datelike;
     let now = Utc::now();
+    let file = crate::chat::providers::load(config_dir);
     let mut out: std::collections::HashMap<String, Spend> = Default::default();
     for c in crate::chat::store::list_conversations(config_dir) {
         let Some(agent) = c.agent_id.clone() else {
@@ -54,7 +58,7 @@ pub(in crate::chat) fn spend_this_month(
         entry.tokens += c.tokens;
         entry.cost += c.cost;
         entry.estimated_cost += c.estimated_cost;
-        if unpriced(&c) {
+        if unpriced(&file, &c) {
             entry.unpriced_tokens += c.tokens;
         }
     }
