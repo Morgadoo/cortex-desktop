@@ -77,9 +77,9 @@ struct Running {
     view: CommandView,
     kill: Option<tokio::sync::oneshot::Sender<()>>,
     pid: Option<u32>,
-    /// The model started it on this computer under the chat's `without_isolation` grant
-    /// (change `automatic-scope`), so it stops when the person takes that back.
-    under_grant: bool,
+    /// The grants of the chat under which the model started it (`without_isolation`, on this
+    /// computer; `change_folder`, in that folder): it stops when the person takes one back.
+    grants: Vec<&'static str>,
     /// What ends it when it runs isolated.
     keeper: Option<Arc<Keeper>>,
     /// Its output is still being read from the file it writes to.
@@ -327,7 +327,7 @@ impl Terminals {
                 },
                 kill: Some(kill_tx),
                 pid,
-                under_grant: false,
+                grants: Vec::new(),
                 keeper: keeper.clone(),
                 followed: log.is_some(),
             },
@@ -473,9 +473,9 @@ impl Terminals {
         }
     }
 
-    /// Takes the grant `id` back. Without the permission to work without isolation, what the
-    /// model left running under it in that chat stops too; other chats' commands go on, and so
-    /// do those the user started.
+    /// Takes the grant `id` back. What the model left running in that chat under the permission to
+    /// work without isolation, or to change a folder, stops with it; other chats' commands go on,
+    /// and so do those the user started.
     pub(crate) fn revoke_grant(
         &self,
         config_dir: &std::path::Path,
@@ -484,8 +484,10 @@ impl Terminals {
         use crate::chat::grants;
         let gone = grants::list(config_dir).into_iter().find(|g| g.id == id);
         grants::revoke(config_dir, id)?;
-        if let Some(gone) = gone.filter(|g| g.tool == grants::WITHOUT_ISOLATION) {
-            self.stop_under_grant(|chat| of_chat(chat, &gone.conversation));
+        for key in [grants::WITHOUT_ISOLATION, grants::CHANGE_FOLDER] {
+            if let Some(gone) = gone.as_ref().filter(|g| g.tool == key) {
+                self.stop_under_grant(key, |chat| of_chat(chat, &gone.conversation));
+            }
         }
         Ok(())
     }
@@ -496,14 +498,14 @@ impl Terminals {
         use crate::chat::{grants, store::owner_chat};
         let kept =
             |chat: &str| grants::allowed(config_dir, owner_chat(chat), grants::WITHOUT_ISOLATION);
-        self.stop_under_grant(|chat| !kept(chat));
+        self.stop_under_grant(grants::WITHOUT_ISOLATION, |chat| !kept(chat));
     }
 
-    fn stop_under_grant(&self, of: impl Fn(&str) -> bool) {
+    fn stop_under_grant(&self, key: &'static str, of: impl Fn(&str) -> bool) {
         let left: Vec<String> = self
             .lock()
             .values()
-            .filter(|r| r.under_grant && of(&r.view.conversation_id))
+            .filter(|r| r.grants.contains(&key) && of(&r.view.conversation_id))
             .map(|r| r.view.id.clone())
             .collect();
         for id in left {
@@ -512,10 +514,10 @@ impl Terminals {
         }
     }
 
-    /// Marks command `id` as started because the chat may work without isolation.
-    pub(crate) fn started_under_grant(&self, id: &str) {
+    /// Marks command `id` as started because the chat holds the grant `key`.
+    pub(crate) fn started_under_grant(&self, id: &str, key: &'static str) {
         if let Some(r) = self.lock().get_mut(id) {
-            r.under_grant = true;
+            r.grants.push(key);
         }
     }
 
@@ -527,6 +529,15 @@ impl Terminals {
                     && chats.iter().any(|c| of_chat(&r.view.conversation_id, c))
             })
             .map(|r| r.view.id.clone())
+            .collect()
+    }
+
+    /// The chats, or their workers, that have a command running.
+    pub(crate) fn chats_running(&self) -> Vec<String> {
+        self.lock()
+            .values()
+            .filter(|r| r.view.status == CommandStatus::Running)
+            .map(|r| r.view.conversation_id.clone())
             .collect()
     }
 
@@ -732,7 +743,7 @@ mod tests {
                 .start(chat, folder, "sleep 30", &[], private)
                 .unwrap();
             if under_grant {
-                terminals.started_under_grant(&id);
+                terminals.started_under_grant(&id, grants::WITHOUT_ISOLATION);
             }
             id
         };
@@ -808,7 +819,7 @@ mod tests {
                 },
                 kill: None,
                 pid: None,
-                under_grant: false,
+                grants: Vec::new(),
                 keeper: None,
                 followed: false,
             },

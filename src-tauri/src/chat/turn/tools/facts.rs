@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use cortex_kernel::approval::code_auto as reader;
 use cortex_kernel::approval::decide::{
-    Effect, Facts, Held, Mode, Outward, Place, Presence, Raised,
+    Effect, Facts, Held, Mode, NoPoint, Outward, Place, Presence, Raised,
 };
 use cortex_kernel::approval::{names_protected, sends_or_pays, Outbound, PROTECTED};
 use cortex_tools::exposure::outside::{COMPUTER, SEND};
@@ -23,7 +23,7 @@ use crate::chat::{
 };
 use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash;
-use crate::tools::session_scope::{Network, ScopedRoot, SessionScope};
+use crate::tools::session_scope::{Network, RootOrigin, ScopedRoot, SessionScope};
 
 /// A call as its turn makes it.
 #[derive(Clone, Copy)]
@@ -35,9 +35,11 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub input: &'a Value,
     pub mode: ApprovalMode,
     pub target: &'a Target,
-    /// Whether the turn's restore point of the task's worktree was saved, so a delete can be put
-    /// back.
+    /// Whether a delete can be put back: the turn's restore point of the task's worktree was
+    /// saved, or all of the folder it is in ([`super::saved`]).
     pub restore_point: bool,
+    /// Why what the call changes in such a folder could not be saved.
+    pub unsaved: Option<NoPoint>,
     /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
     /// start isolated. Read from the launch, never guessed: without it the call runs here.
     pub isolated: bool,
@@ -175,6 +177,27 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         Some(effect) => effect,
         None => Effect::Unknown,
     }
+}
+
+/// Whether every path that a command deletes is in `saved`, which has the folder it starts in.
+/// The folders open to every chat are not saved, and neither is the chat's scratch folder.
+pub(super) fn deletes_only_in(
+    call: &Call<'_>,
+    now: &Current,
+    place: Place,
+    saved: &[PathBuf],
+) -> bool {
+    let first = usable(now).find(|root| root.shell).map(|r| &r.folder.path);
+    if first.is_none() || first != saved.first() {
+        return false;
+    }
+    let isolated = place == Place::Isolated;
+    let locate = |path: &Path| code_auto::locate(saved, None, isolated, path);
+    let on_main = || saved.first().is_none_or(|root| code_auto::on_main(root));
+    let tool = as_connector(call.tool);
+    let direct = code_auto::curl_is_direct;
+    let effect = reader::effect(&tool, call.input, isolated, locate, on_main, direct);
+    effect == Some(Effect::Delete { restorable: true })
 }
 
 /// The chat's own folders that can be used now: one that is off, or replaced, stays the chat's and
@@ -379,7 +402,7 @@ pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -
 /// what kind of chat it is. `isolated_only` then keeps it there.
 pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let online = now.scope.network == Network::Open;
-    let shell_online = online || now.code.shell_network == code::ShellNetwork::Always;
+    let shell_online = online || always_online(now);
     match named(call.tool) {
         (Some("bash"), _) => match bash::place(&now.scope, call.dir, call.input) {
             bash::Place::Isolated => Place::Isolated,
@@ -391,6 +414,8 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
         (Some("filesystem"), _) if isolates(&now.scope, call.dir) && in_own_folder(call, now) => {
             Place::Isolated
         }
+        // The person allowed exactly this, whatever runs the commands here.
+        (Some("filesystem"), _) if in_allowed_folder(call, now) => Place::Isolated,
         (Some("terminal"), _) if !call.isolated => Place::Host,
         (Some("terminal"), _) if shell_online || asks_network(call.input) => Place::IsolatedOnline,
         (Some("terminal"), _) => Place::Isolated,
@@ -409,6 +434,11 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     }
 }
 
+/// "Network for code task commands: Always on", which is not about a folder added to a chat.
+fn always_online(now: &Current) -> bool {
+    now.code.shell_network == code::ShellNetwork::Always && bash::added_folder(&now.scope).is_none()
+}
+
 /// Whether the commands of the chat's folder are isolated here, but for one that asks to leave.
 pub(super) fn isolates(scope: &SessionScope, dir: &Path) -> bool {
     bash::place(scope, dir, &Value::Null) != bash::Place::Computer
@@ -419,6 +449,23 @@ fn in_own_folder(call: &Call<'_>, now: &Current) -> bool {
     let (scope, tool) = (&now.scope, call.tool);
     let decision = code_auto::decision(scope, call.dir, call.chat, tool, call.input, false);
     decision == Some(reader::Decision::Run)
+}
+
+/// Whether a file call stays in a folder that the person added to the chat and lets it change.
+fn in_allowed_folder(call: &Call<'_>, now: &Current) -> bool {
+    use super::code_auto::locate;
+    use cortex_kernel::approval::code_auto::Location;
+    let roots = &now.scope.roots;
+    let (Some(first), Some(path)) = (roots.first(), call.input["path"].as_str()) else {
+        return false;
+    };
+    let path = first.folder.path.join(path);
+    usable(now)
+        .filter(|root| root.write && root.origin == RootOrigin::AddedToChat)
+        .any(|root| {
+            let folder = std::slice::from_ref(&root.folder.path);
+            locate(folder, None, false, &path) == Location::Inside
+        })
 }
 
 /// Whether a command of a Code folder asks to leave the isolation it has. One left running also
@@ -479,7 +526,8 @@ fn covered_by_changes(call: &Call<'_>, now: &Current) -> bool {
 /// The advanced choice for every folder approved for Code, where work cannot be isolated.
 fn never_asks(call: &Call<'_>, now: &Current) -> bool {
     now.code.without_isolation == code::WithoutIsolation::Never
-        && usable(now).any(|r| r.shell)
+        // One added to a chat was not approved for Code.
+        && usable(now).any(|r| r.shell && r.origin != RootOrigin::AddedToChat)
         && !leaves(call, now)
 }
 
@@ -534,7 +582,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
             && matches!(connector, Some("bash" | "terminal"))
-            && now.code.shell_network == code::ShellNetwork::Always))
+            && always_online(now)))
         && !(left_running && asks_network(call.input));
     Held {
         folder,
@@ -580,6 +628,10 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     [
         (stated, Raised::Stated),
         (more(), Raised::AskMore),
+        (
+            call.unsaved.is_some(),
+            Raised::NoRestorePoint(call.unsaved.unwrap_or(NoPoint::Failed)),
+        ),
         (
             now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
             Raised::AskFirst,

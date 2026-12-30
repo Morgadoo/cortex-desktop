@@ -44,11 +44,21 @@ pub fn chat_add_chat_folder(
 #[tauri::command]
 pub fn chat_remove_chat_folder(
     app: AppHandle,
+    state: State<'_, ChatState>,
     conversation_id: String,
     dir: String,
 ) -> Result<Vec<String>, String> {
-    crate::chat::code::remove_from_chat(&config_dir(&app)?, &conversation_id, &dir)
-        .map_err(String::from)
+    let config = config_dir(&app)?;
+    // Added again later, it is read only again.
+    let place = crate::tools::allowed_folder::AllowedFolder::stored(dir.as_ref()).path;
+    let grants = crate::chat::grants::list(&config).into_iter();
+    for grant in grants.filter(|g| g.conversation == conversation_id && g.is_for(&place)) {
+        state
+            .part::<crate::chat::terminal::Terminals>()
+            .revoke_grant(&config, &grant.id)
+            .map_err(String::from)?;
+    }
+    crate::chat::code::remove_from_chat(&config, &conversation_id, &dir).map_err(String::from)
 }
 
 #[tauri::command]
@@ -301,7 +311,11 @@ pub fn chat_delete_conversation(
     id: String,
 ) -> Result<(), String> {
     state.cancel(&id);
-    store::delete_conversation(&config_dir(&app)?, &id).map_err(String::from)
+    let dir = config_dir(&app)?;
+    store::delete_conversation(&dir, &id).map_err(String::from)?;
+    // It waits for a reply that is still being stopped.
+    std::thread::spawn(move || crate::chat::folder_points::remove_chat(&dir, &id));
+    Ok(())
 }
 
 /// Adds guidance to a running turn; it joins the conversation at the turn's next step.

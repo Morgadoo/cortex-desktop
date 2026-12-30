@@ -18,8 +18,8 @@ pub(crate) use isolation::{cargo_note, remove_built, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    on_computer_property, on_this_computer, place, sandbox_available, Place, ISOLATED_ONLY,
-    ON_COMPUTER, SCRIPT,
+    added_folder, on_computer_property, on_this_computer, place, sandbox_available, Place,
+    ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;
@@ -494,6 +494,41 @@ struct Call {
     workdir: Option<String>,
 }
 
+impl Call {
+    /// Whether it is known to change nothing, `isolated` or on this computer.
+    fn only_reads(&self, isolated: bool) -> bool {
+        self.script.is_none()
+            && match isolated {
+                true => cortex_kernel::read_only::reads_only(&self.command),
+                false => cortex_kernel::read_only::reads_only_here(&self.command),
+            }
+    }
+}
+
+/// Has the session's own folders saved before a command that may change them, so that the person
+/// can go back. It takes as long as the folders are big, and is not part of the command's time.
+pub(crate) async fn save_before(scope: &SessionScope) {
+    let folders: Vec<_> = (scope.roots.iter())
+        .filter_map(|root| {
+            Some((
+                root.folder.clone(),
+                scope.saves_in(&root.folder.path)?.clone(),
+            ))
+        })
+        .collect();
+    if folders.is_empty() {
+        return;
+    }
+    let done = tokio::task::spawn_blocking(move || {
+        for (folder, saves) in folders {
+            saves.before_command(&folder);
+        }
+    });
+    if let Err(e) = done.await {
+        log::warn!("saving a folder for the restore point failed: {e}");
+    }
+}
+
 fn parse_call(input: &Value) -> Result<Call, ToolError> {
     let script = input.get(SCRIPT);
     let command = input
@@ -616,6 +651,9 @@ impl BashConnector {
         let call = parse_call(&input)?;
         let roots = self.shell_roots(scope);
         if work_root(scope).is_some_and(|root| asks_for_computer(root, &input)) {
+            if !call.only_reads(false) {
+                save_before(scope).await;
+            }
             let mut out = self.run_command(input, &roots).await?;
             out["isolation"] = isolation::Isolation::None.as_str().into();
             return Ok(out);
@@ -648,6 +686,9 @@ impl BashConnector {
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };
+        if !call.only_reads(prepared.isolation != isolation::Isolation::None) {
+            save_before(scope).await;
+        }
         let keeper = prepared.keeper.as_ref();
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
         if let Some(keeper) = keeper {
@@ -1073,10 +1114,15 @@ mod tests {
             bwrap: Some(bwrap.clone()),
             mounts_open: crate::chat::sandbox::mounts_open_folders(),
         };
+        // Neither is what Cortex keeps to go back in the person's folders.
+        let copy = base.path().join("config/chat/restore-points/f/copies/c");
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, "a kept copy").unwrap();
+        let extra = format!("env; cat '{}' || echo copy-hidden", copy.display());
         // The worktree can be below HOME, so its ancestors exist as empty mount points.
         let out = connector
             .run_task_command_with(
-                write_probe(base.path(), "env"),
+                write_probe(base.path(), &extra),
                 &task_scope(tree.path(), Network::Open),
                 &backends,
             )
@@ -1087,6 +1133,7 @@ mod tests {
         assert!(!base.path().join("x").exists());
         assert!(stdout.contains("home-write-fails"), "{out}");
         assert!(stdout.contains("home-hidden"), "{out}");
+        assert!(stdout.contains("copy-hidden"), "{out}");
         assert!(stdout.contains("/nonexistent"), "{out}");
         assert!(!stdout.contains("API_KEY"), "{out}");
         assert_eq!(

@@ -13,18 +13,18 @@ import { visible } from './simple-mode';
 export type CodeBarId = 'meter' | 'changes' | 'terminal' | 'more';
 
 /** The ⋯ menu's entries, in order. `run` is the task's run commands (Prepare, Run, Tests). */
-export type CodeMenuId = 'files' | 'run' | 'debug' | 'usage' | 'outline' | 'bookmarks' | 'outputs' | 'pin' | 'share';
+export type CodeMenuId = 'files' | 'points' | 'run' | 'debug' | 'usage' | 'outline' | 'bookmarks' | 'outputs' | 'pin' | 'share';
 
 /**
  * The bar and the ⋯ menu of a Code chat. Changes and Terminal need git (`hasGit`); the menu
- * holds Files, the run group, then the header's other entries the mode shows.
+ * holds Files, the folder's restore points (a task has its own in Changes), the run group, then the header's other entries the mode shows.
  */
 export function codeHeader(advanced: boolean, hasGit: boolean, task = false): { bar: CodeBarId[]; menu: CodeMenuId[] } {
   const bar: CodeBarId[] = hasGit ? ['changes', 'terminal', 'more'] : ['more'];
   // A code task names its model, tokens and cost first (change `dogfood-fixes-1`).
   if (task) bar.unshift('meter');
   const rest = visible('header', advanced).filter((id): id is Exclude<typeof id, 'title' | 'code'> => id !== 'title' && id !== 'code');
-  return { bar, menu: ['files', 'run', ...rest] };
+  return { bar, menu: ['files', ...(task ? [] : (['points'] as const)), 'run', ...rest] };
 }
 
 /** The folder's last name; both separators, for Windows paths. */

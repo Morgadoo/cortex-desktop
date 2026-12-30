@@ -76,6 +76,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   `[mock:run on-computer: COMMAND]` asks for it to run on this computer;
 - `[mock:each COMMAND ;; COMMAND]` in the last user message: one call for each command, in order,
   then the same reply;
+- `[mock:change FOLDER ;; COMMAND ;; COMMAND]` in the last user message: a `request_capability` call
+  for FOLDER, then one call for each command, then the same reply;
 - `[mock:work]` in the last user message: the twenty ordinary steps of WORK, one call each, then a
   one-line reply;
 - `[mock:website URL]` in the last user message: a `browser_act` call with one click at URL, then a
@@ -514,6 +516,17 @@ def decide(body, raw):
             return "text", WORK_REPLY
         name, args = WORK[step]
         return "tool", (name or shell_tool(body), args)
+    change = re.search(r"\[mock:change (.*?)\]", last_user(body), re.S)
+    if change and body.get("stream"):
+        folder, *commands = [c.strip() for c in change[1].split(";;")]
+        step = answers(body)
+        if step == 0:
+            return "tool", ("request_capability", {"folder": folder, "reason": "To tidy the files you asked about."})
+        name = shell_tool(body)
+        if step > len(commands):
+            return "text", RUN_REPLY
+        # Offered from the step after the yes.
+        return ("tool", (name, {"command": commands[step - 1]})) if name else ("text", "No command tool was offered.")
     each = re.search(r"\[mock:each (.*?)\]", last_user(body), re.S)
     if each and body.get("stream"):
         commands = [c.strip() for c in each[1].split(";;")]

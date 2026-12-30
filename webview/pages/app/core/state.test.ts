@@ -129,6 +129,13 @@ test('steering, compaction and notices are recorded on the live turn', () => {
   assert.deepEqual(part(0), { kind: 'notice', text: 'Learned a skill' });
 });
 
+test('saving a restore point stands on the live turn until it is over', () => {
+  send({ type: 'started' }, { type: 'savingPoint', saving: true });
+  assert.ok(live().savingPoint);
+  send({ type: 'savingPoint', saving: false });
+  assert.equal(live().savingPoint, undefined);
+});
+
 test('a retry stands on the live turn until the service answers, or the turn ends', () => {
   const retrying = { type: 'retrying', reason: 'unreachable', attempt: 2, attempts: 3, until: 5000 } as const;
   send({ type: 'started' }, { type: 'toolPending', name: 'web_search', lines: 1 }, retrying);

@@ -26,9 +26,12 @@
 - Cortex knows models launched since its last update of the list, such as Claude Opus 5.6: their context, prices and abilities come from a copy of models.dev inside the app. Nothing new is contacted.
 - The Automatic mode says what it does: it works in the folders you gave it, and asks before sending, publishing, paying or deleting for good, and when it is not sure. Settings and the message box now call each mode by the same name.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
+- Go back in a Code folder that is not a code task: “Restore points”, in the ⋯ menu of the chat, undoes a request and the later ones after showing what happens to each file. What you changed since stays. Deleting files by name there no longer asks once the folder is saved, and when it cannot be saved the card says why.
+- A chat can change files in a folder you added to it, after you allow it once on a card. The folder’s box in the message box then says “Can change”: from there you go back to before a request, or make the folder read only again.
 
 ### Fixed
 
+- In Settings, the choice “When a limit is reached” shows its value, and the closed line of advanced options names four settings and counts the others. Why a web search failed is said in the language of the interface.
 - The picker that adds documents to a library, and the library made for the files of a project or an agent, are named in the language of the interface. Libraries you already have keep their name.
 - What the commands of a code task built, which can take tens of gigabytes, is deleted when the task is archived or cleaned up. What tasks archived before left behind goes the next time Cortex opens.
 - In Code with Automatic, a command that only reads no longer asks whether it may change files outside the folder, and a file written after `cd` into a subfolder of the task counts as inside it.

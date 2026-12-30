@@ -453,6 +453,10 @@ impl Steps for TurnSteps<'_> {
         self.used_tools = true;
         emit_starts(self.host.as_ref(), self.id, &calls);
         let outcomes = self.run_batch(&calls, false).await;
+        let asked = crate::chat::script_tools::REQUEST_CAPABILITY;
+        if calls.iter().any(|call| call.function.name == asked) {
+            self.take_in_grants();
+        }
         let TurnSteps {
             host,
             cancel,

@@ -29,6 +29,7 @@ pub(super) const NOT_COPIED: &[&str] = &[
     "chat/trash",
     "chat/quarantine",
     "chat/libraries",
+    "chat/restore-points",
     "chat/shares",
 ];
 

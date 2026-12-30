@@ -118,13 +118,17 @@ pub(super) fn on_retire_tool<'a>(
     })
 }
 
-/// `request_capability`: more access for a tool, for a time, with a reason; it always asks.
+/// `request_capability`: to change a folder of the chat ([`super::change_folder`]), or more access
+/// for a tool, for a time, with a reason; it always asks.
 #[allow(unused_variables)]
 pub(super) fn on_request_capability<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
 ) -> BoxFuture<'a, tools::Outcome> {
+    if arguments.get("folder").is_some() {
+        return Box::pin(super::change_folder::ask(r, arguments));
+    }
     Box::pin(async move {
         use crate::chat::script_tools;
         let refuse = |text: &str| tools::Outcome::err(text);

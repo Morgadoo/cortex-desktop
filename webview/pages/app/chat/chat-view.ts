@@ -6,6 +6,7 @@ import { enableAskAboutSelection } from '../canvas/canvas';
 import { closePanel, setPanelHost } from '../canvas/side-panel';
 import { closePanelOnEsc } from './stop-on-esc';
 import { loadChanges, openChanges, openFiles, openDebug } from './changes';
+import { openFolderPoints } from './folder-points';
 import { openTerminal } from './terminal';
 import { environmentItems, loadEnvironment } from './task-environment';
 import type { TaskEnvironmentView } from '../core/generated/ipc';
@@ -574,6 +575,8 @@ export class ChatView {
         switch (id) {
           case 'files':
             return [item('folder', 'Files', () => openFiles(this.id, labels.folder))];
+          case 'points':
+            return [item('clock', 'Restore points', () => void openFolderPoints(this.id, labels.folderTip))];
           case 'run': {
             const actions = [...this.runItems];
             if (state.codeTasks.some((task) => task.conversations.includes(this.id) && task.state === 'active')) {

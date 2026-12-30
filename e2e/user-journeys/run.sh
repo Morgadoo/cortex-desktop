@@ -116,7 +116,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines allowed-folders first-use"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines allowed-folders folder-points first-use"
     "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -147,7 +147,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -710,6 +710,14 @@ if wants allowed-folders; then
     OPENAI_API_KEY=sk-test-model start_driver
     python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver allowed-folders
+fi
+if wants folder-points; then
+    start_mock
+    profile mock
+    python3 "$here/folder_points.py" "$OUT" prepare
+    OPENAI_API_KEY=sk-test-model start_driver
+    python3 "$here/folder_points.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver folder-points
 fi
 if wants turn-limit; then
     start_mock

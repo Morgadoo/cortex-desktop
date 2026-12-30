@@ -10,6 +10,8 @@
 //! code sandboxes and agent-run folders (Python, Node and agent CLIs open those files), and
 //! skills (their scripts run from disk). Files outside the settings folder are never sealed.
 //!
+//! The copies in restore points can take gigabytes, so [`apart`] checks and converts them its own way.
+//!
 //! The artifact store (`chat/artifact-store`) is sealed whatever the switch says (decision B5:
 //! artifacts are encrypted by default), and so is the activity log (`chat/audit`, R6.11). The app holds the same key with the switch off
 //! ([`hold`]), and then only the folders in [`ALWAYS_SEALED`] are sealed.
@@ -23,6 +25,8 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 
 pub const MAGIC: &[u8] = b"CRTXREST1\0";
+/// What sealing adds to the length of a file: how it starts, the nonce and the tag.
+pub const SEALING: usize = MAGIC.len() + 24 + 16;
 /// The keychain entry the key is kept under.
 pub const KEY_NAME: &str = "at-rest-key";
 /// Under the settings folder, never sealed.
@@ -48,7 +52,10 @@ pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store", "chat/audit"];
 /// ([`seal_line`]), which a whole-file rewrite would break, and its runs last a day at most.
 const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 
+mod apart;
 mod evidence;
+use apart::is_apart;
+pub use apart::{convert_apart, left_to_convert};
 use evidence::{has_sealed_data, live_file_needs_key, Evidence};
 pub use evidence::{needs_key, opens};
 
@@ -131,6 +138,9 @@ pub struct Status {
     pub locked: bool,
     pub sealed: usize,
     pub plain: usize,
+    /// Copies in restore points that are still to be converted since the switch changed; not among
+    /// the others.
+    pub converting: usize,
 }
 
 fn marker_path(config_dir: &Path) -> PathBuf {
@@ -360,7 +370,9 @@ fn covered(config_dir: &Path, all: bool) -> io::Result<Vec<PathBuf>> {
         .into_iter()
         .filter_entry(|e| {
             e.depth() == 0
-                || !not_converted(config_dir, e.path()) && sealed_path(config_dir, e.path(), all)
+                || !not_converted(config_dir, e.path())
+                    && !is_apart(config_dir, e.path())
+                    && sealed_path(config_dir, e.path(), all)
         })
     {
         let entry = entry?;
@@ -425,6 +437,11 @@ fn writes_blocked(root: &Path) -> bool {
         .any(|(dir, all)| *all && dir == root)
 }
 
+/// Whether the switch is on, by its mark alone.
+fn status_mode(config_dir: &Path) -> bool {
+    !matches!(read_marker(config_dir), Ok(Some(Marker { enabled: false })))
+}
+
 /// Whether nothing can be read or written, not only what is always sealed.
 pub fn is_locked(config_dir: &Path) -> bool {
     writes_blocked(config_dir) || (marker(config_dir).enabled && !is_unlocked_for(config_dir))
@@ -440,6 +457,7 @@ pub fn status(config_dir: &Path) -> Status {
         locked,
         sealed,
         plain: files.len() - sealed,
+        converting: left_to_convert(config_dir),
     }
 }
 
@@ -503,6 +521,7 @@ fn save_marker(config_dir: &Path, enabled: bool) -> io::Result<()> {
 pub fn enable_with(config_dir: &Path, key: [u8; 32]) -> Result<usize, String> {
     let _mode = mode_lock(config_dir).map_err(|e| e.to_string())?;
     verify_candidate(config_dir, &key)?;
+    apart::begin(config_dir).map_err(|e| e.to_string())?;
     save_marker(config_dir, true).map_err(|e| e.to_string())?;
     KEYS.write().unwrap().install(config_dir, key);
     seal_plain_files(config_dir, &key, true)
@@ -543,8 +562,11 @@ fn disable_mode(config_dir: &Path, keep_key: bool) -> Result<usize, String> {
         replace(&path, &plain).map_err(|e| e.to_string())?;
         n += 1;
     }
+    apart::begin(config_dir).map_err(|e| e.to_string())?;
     save_marker(config_dir, false).map_err(|e| e.to_string())?;
     if !keep_key {
+        // Without the key there is no later.
+        apart::convert_now(config_dir, &key).map_err(|e| e.to_string())?;
         KEYS.write().unwrap().lock(config_dir, false);
     }
     Ok(n)

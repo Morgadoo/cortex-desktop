@@ -143,6 +143,7 @@ Cortex was killed, at the next start or before the chat's next run (`toolkit/san
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
 | `chat/agents.json`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json` | `automation/` |
 | `chat/sandbox/`, `sandbox-runs/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
+| `chat/restore-points/` | `toolkit/folder_points/`; never in a backup, an export, a sync or a trial copy |
 | `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`); the versions of agents, workflows, tools, memories, pages, instructions, notebooks and scheduled tasks are its items (`storage/versions.rs`; restoring is `automation/history.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
 | `chat/privacy.json`, `acp-agents.json`, `decisor-log.json` | `models/` (`decisor-log.json`: the Decisor's decisions, their corrections and its calibration; a hash of each state, never its text) |

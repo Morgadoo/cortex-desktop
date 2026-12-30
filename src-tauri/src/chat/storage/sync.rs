@@ -412,11 +412,7 @@ fn hostname() -> Option<String> {
 }
 
 /// Syncs the config folder with `<folder>/Cortex Sync` under `key`.
-pub(in crate::chat::storage) fn sync_once(
-    config_dir: &Path,
-    remote: &Path,
-    key: &[u8; 32],
-) -> Report {
+pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32]) -> Report {
     let mut report = Report::default();
     // Also protect the local chat tree before a profile has been initialized.
     if remote.starts_with(config_dir.join("chat")) {

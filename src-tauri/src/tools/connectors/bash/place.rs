@@ -59,11 +59,19 @@ pub(crate) fn place(scope: &SessionScope, config_dir: &Path, input: &Value) -> P
 }
 
 /// Whether the commands of `scope` may use the network: the session's rule, or always when the
-/// user chose so in the code tasks' settings.
+/// user chose so in the code tasks' settings, which say nothing of a folder added to a chat.
 pub(super) fn online(scope: &SessionScope, config_dir: &Path) -> bool {
     scope.network == Network::Open
-        || crate::chat::code::load_settings(config_dir).shell_network
-            == crate::chat::code::ShellNetwork::Always
+        || (added_folder(scope).is_none()
+            && crate::chat::code::load_settings(config_dir).shell_network
+                == crate::chat::code::ShellNetwork::Always)
+}
+
+/// The folder added to a chat that its commands work in and can change, when it is that one.
+pub(crate) fn added_folder(scope: &SessionScope) -> Option<&Path> {
+    work_root(scope)
+        .filter(|root| root.write && root.origin == RootOrigin::AddedToChat)
+        .map(|root| root.folder.path.as_path())
 }
 
 /// Whether a code task's commands in `scope` run isolated and offline.
@@ -84,11 +92,12 @@ pub(crate) fn on_this_computer(connector_id: &str, tool_name: &str, input: &Valu
 }
 
 /// The folder the session's commands work in, and the only one they can change when isolated: a
-/// code task's worktree, or the Code folder of a chat.
+/// code task's worktree, the Code folder of a chat, or the folder the person lets it change.
 pub(super) fn work_root(scope: &SessionScope) -> Option<&ScopedRoot> {
-    scope.roots.iter().find(|root| {
-        root.shell && matches!(root.origin, RootOrigin::Worktree | RootOrigin::ChatFolder)
-    })
+    scope
+        .roots
+        .iter()
+        .find(|root| root.shell && root.origin != RootOrigin::TaskFolder)
 }
 
 /// The code task's worktree, when the session is a code task's (R3.2).
@@ -99,7 +108,7 @@ pub(super) fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
 /// Whether the command asks to run on this computer. A code task's never does: its settings say
 /// where its commands run.
 pub(super) fn asks_for_computer(root: &ScopedRoot, input: &Value) -> bool {
-    root.origin == RootOrigin::ChatFolder && input.get(ON_COMPUTER) == Some(&Value::Bool(true))
+    root.origin != RootOrigin::Worktree && input.get(ON_COMPUTER) == Some(&Value::Bool(true))
 }
 
 #[cfg(test)]
@@ -117,6 +126,17 @@ mod tests {
             network: Network::Off,
             ..SessionScope::global()
         }
+    }
+
+    #[test]
+    fn the_network_of_code_tasks_is_not_for_a_folder_added_to_a_chat() {
+        let (data, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut code = crate::chat::code::load_settings(data.path());
+        code.shell_network = crate::chat::code::ShellNetwork::Always;
+        crate::chat::code::save_settings(data.path(), code).unwrap();
+        let on = |origin| online(&scope(folder.path(), origin), data.path());
+        assert!(on(RootOrigin::ChatFolder) && on(RootOrigin::Worktree));
+        assert!(!on(RootOrigin::AddedToChat));
     }
 
     #[test]
@@ -146,11 +166,13 @@ mod tests {
             place(&scope(data.path(), chat), &inside, &Value::Null),
             Place::Computer
         );
-        // No folder of its own to be isolated in.
-        assert_eq!(
-            at(folder.path(), RootOrigin::AddedToChat, Value::Null),
-            Place::Computer
-        );
+        // One the person lets the chat change is as its own; one it only reads has no commands.
+        let added = RootOrigin::AddedToChat;
+        assert_eq!(at(folder.path(), added, Value::Null), expected);
+        assert_eq!(at(folder.path(), added, asking()), Place::Computer);
+        let mut reading = scope(folder.path(), added);
+        (reading.roots[0].write, reading.roots[0].shell) = (false, false);
+        assert_eq!(place(&reading, data.path(), &Value::Null), Place::Computer);
         assert_eq!(
             place(&SessionScope::global(), data.path(), &Value::Null),
             Place::Computer

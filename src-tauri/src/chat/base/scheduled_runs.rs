@@ -264,6 +264,11 @@ impl ScheduledRuns {
             .map(|(task, _)| task.clone())
     }
 
+    /// Whether a routine or a messenger works in `conversation` now, with nobody at the chat.
+    pub(crate) fn unattended(&self, conversation: &str) -> bool {
+        self.attached(conversation) || self.message(conversation).is_some()
+    }
+
     pub(crate) fn attached(&self, conversation: &str) -> bool {
         self.task_in(conversation).is_some()
     }

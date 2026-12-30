@@ -440,7 +440,7 @@ async fn traced_turn(
     let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
-            let scope = turn_scope(host, &state, &conversation, agent.as_ref());
+            let scope = saving::scope(host, &state, request, &conversation, &agent, &cancel);
             let (mut offered, defer, note_source) = tools_for_turn(
                 host.registry(),
                 host,
@@ -720,6 +720,8 @@ mod review;
 mod roles;
 mod routing;
 mod runner;
+pub(in crate::chat::turn) mod saving;
+pub(in crate::chat) use saving::go_without;
 mod scheduled;
 mod steps;
 mod time;
@@ -727,6 +729,7 @@ mod titles;
 mod tool_output;
 mod turn_parts;
 mod verification;
+mod widen;
 mod widget_gate;
 mod written;
 use compaction::*;
@@ -759,6 +762,8 @@ mod background_tests;
 mod budget_tests;
 #[cfg(test)]
 mod cache_tests;
+#[cfg(test)]
+mod change_folder_tests;
 #[cfg(test)]
 mod classification_tests;
 #[cfg(test)]
@@ -799,6 +804,8 @@ mod privado_tests;
 mod read_ahead_tests;
 #[cfg(test)]
 mod restore_point_tests;
+#[cfg(test)]
+mod saving_tests;
 #[cfg(test)]
 mod sending_after_reading_tests;
 #[cfg(test)]

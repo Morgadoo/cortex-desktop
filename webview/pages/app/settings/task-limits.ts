@@ -34,7 +34,7 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
   const field = (label: string, input: HTMLElement) => h('label', { class: 'row-inline' }, h('span', { class: 'muted' }, label), input);
   const controls = h(
     'div',
-    { class: 'row-inline' },
+    { class: 'limit-fields' },
     field('When a limit is reached:', policy),
     field(
       'Steps',
@@ -49,5 +49,12 @@ export async function taskTurnLimitsRow(): Promise<HTMLElement> {
       limitInput('Minutes', limits.maxMinutes, '5', 1, (n) => void saveTurnLimits({ maxMinutes: n }))
     )
   );
-  return row('Limits of a code task’s turn', 'Zero disables a limit. Tasks always stop by 1,000 steps. With warnings, they stop sooner if they reach five times the step limit. Chats use the same choice every 24 steps.', controls);
+  const limitsRow = row(
+    'Limits of a code task’s turn',
+    'Zero disables a limit. Tasks always stop by 1,000 steps. With warnings, they stop sooner if they reach five times the step limit. Chats use the same choice every 24 steps.',
+    controls
+  );
+  // Four fields do not fit beside the words.
+  limitsRow.classList.add('setting-row-stacked');
+  return limitsRow;
 }

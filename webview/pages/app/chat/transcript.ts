@@ -29,7 +29,7 @@ import { hidePseudoCalls } from './pseudo-calls';
 import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
-import { fromWikipedia, withoutCode } from './search-notice';
+import { fromWikipedia, searchReasons } from './search-notice';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -212,11 +212,17 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean, quiet:
     ),
   ];
 }
+/** What went wrong in a call: the app's own sentences where it has them, else the program's words. */
+function errorText(output: string, most: number): HTMLElement {
+  const reasons = searchReasons(output);
+  if (reasons) return h('div', { class: 'app-text' }, ...reasons.map((reason) => h('p', {}, reason)));
+  return h('pre', { class: 'step-pre' }, output.length > most ? `${output.slice(0, most)}\n…` : output);
+}
 /** What opens under a run of calls: with advanced options each call as it was made, else why the failed ones failed. */
 function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): HTMLElement {
-  const text = (output: string) => h('pre', { class: 'step-pre' }, output.length > 3000 ? `${output.slice(0, 3000)}\n…` : output);
+  const text = (output: string) => errorText(output, 3000);
   const details = h('details', { class: 'step-raw' }, h('summary', { class: 'app-text' }, advanced ? 'Details' : 'Error details'));
-  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => withoutCode(p.output ?? '')))].map(text));
+  if (!advanced) details.append(...[...new Set(run.filter((p) => p.isError && !wasStopped(p)).map((p) => p.output ?? ''))].map(text));
   else
     run.forEach((p, i) => {
       details.append(h('div', { class: 'step-label app-text' }, `Call ${i + 1}`), h('pre', { class: 'step-pre' }, JSON.stringify(p.arguments, null, 2)), p.output === null ? '' : text(p.output));
@@ -436,9 +442,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   raw.append(h('summary', { class: 'app-text' }, results ? 'Details' : failed ? 'Error details' : 'Input and result'));
   if (args !== '{}') raw.append(h('div', { class: 'step-label app-text' }, 'Input'), h('pre', { class: 'step-pre' }, args));
   if (part.output !== null) {
-    const shown = withoutCode(part.output);
-    const output = shown.length > 6000 ? `${shown.slice(0, 6000)}\n…` : shown;
-    raw.append(advanced ? h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result') : '', h('pre', { class: 'step-pre' }, output));
+    raw.append(advanced ? h('div', { class: 'step-label app-text' }, failed ? 'Error' : 'Result') : '', errorText(part.output, 6000));
   }
   if (args !== '{}' || part.output !== null) step.append(h('div', { class: 'step-content' }, raw));
   return step;

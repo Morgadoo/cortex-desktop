@@ -62,6 +62,35 @@ export function withoutCode(output: string): string {
   return output.startsWith(CODE) ? output.slice(CODE.length + 1).replace(FOR_THE_MODEL, '') : output;
 }
 
+/** What the backend says after a service's name (`Refusal`, `UNREACHED`), as a sentence to translate. */
+const REASONS: [RegExp, (service: string, detail: string) => string][] = [
+  [/^(\S+) could not be reached$/, (service) => `${service} could not be reached.`],
+  [/^(\S+) returned no results$/, (service) => `${service} returned no results.`],
+  [/^(\S+) sent a page about something else$/, (service) => `${service} sent a page about something else.`],
+  [/^(\S+) asked for a robot check$/, (service) => `${service} wanted to check that you are not a robot.`],
+  [/^(\S+) refused the search \(HTTP (\d+)\)$/, (service, status) => `${service} refused the search (HTTP ${status}).`],
+];
+
+/**
+ * Why a web search failed, a sentence for each service, so that each is translated; `null` for any
+ * other output. A reason that is not in the list stays as the program gave it.
+ */
+export function searchReasons(output: string): string[] | null {
+  if (!output.startsWith(CODE)) return null;
+  const offline = 'There is no connection to the internet.';
+  if (OFFLINE.test(output)) return [offline];
+  const said = withoutCode(output)
+    .replace(/^The web search did not work: /, '')
+    .replace(/\.$/, '');
+  return said.split('; ').map((reason) => {
+    for (const [form, sentence] of REASONS) {
+      const found = reason.match(form);
+      if (found) return sentence(found[1]!, found[2] ?? '');
+    }
+    return reason;
+  });
+}
+
 export function searchNotice(parts: Part[], open: () => void = () => openConnections('web-search'), isPrivate: () => Promise<boolean> = privateNow): HTMLElement | null {
   const wikipedia = onlyWikipedia(parts);
   const failed = failedSearches(parts);

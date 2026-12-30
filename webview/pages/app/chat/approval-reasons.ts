@@ -59,6 +59,14 @@ export const KERNEL_REASONS = [
   'it sends or pays, or it does not say what it does',
   'the reviewer model you chose wants you to look at it',
   'it got no clear answer from its check',
+  'it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)',
+  'it cannot be undone, because the file is too big for a restore point (over 256 MB)',
+  'it cannot be undone, because there is no space left for a restore point',
+  'it cannot be undone, because Cortex could not read a file it has to save first',
+  'it cannot be undone, because the restore point leaves out folders that Git ignores',
+  'it cannot be undone, because you chose to go on without a restore point',
+  'it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone',
+  'it cannot be undone, because the restore point could not be saved',
 ] as const;
 
 /** The reason as it may be shown: one of the list, or a general one for anything else. */

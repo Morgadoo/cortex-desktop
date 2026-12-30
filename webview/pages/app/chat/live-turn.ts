@@ -40,9 +40,10 @@ interface Slot {
 }
 
 /** What the status line under the parts says, as data, so it is redrawn only when that changes. */
-function statusOf(live: LiveTurn): { kind: 'compacting' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[]; counted?: boolean } | null {
+function statusOf(live: LiveTurn): { kind: 'compacting' | 'saving' | 'question' | 'retrying' | 'pending' | 'busy'; text: string; hint: string; pieces?: string[]; counted?: boolean } | null {
   if (live.ended) return null;
   if (live.compacting) return { kind: 'compacting', text: 'Summarizing earlier messages to make room', hint: '' };
+  if (live.savingPoint && !live.error) return { kind: 'saving', text: 'Saving a restore point', hint: '' };
   // A sign-in that an agent program asks for has no step of its own.
   if (live.question) return asksNow(live.parts[live.parts.length - 1]) ? null : { kind: 'question', text: 'Waiting for your answer', hint: '' };
   // The words are the notice's own (retry-notice.ts), and so is what the person can do.
@@ -261,10 +262,23 @@ export class LiveTurnView {
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
       ...renderStatus(live, status, this.retry, waiting, this.written),
+      ...(status?.kind === 'saving' ? [goOnWithout(this.conversationId, live.savingPoint!)] : []),
       ...renderError(this.conversationId, live),
     ];
     this.el.append(...this.foot);
   }
+}
+
+/** The way out of a restore point that takes more than a few seconds. */
+function goOnWithout(id: string, since: number): HTMLElement {
+  const go = button({ variant: 'secondary', size: 'sm', label: 'Go on without it', title: 'What commands change in this request cannot be put back' });
+  go.hidden = true;
+  setTimeout(() => (go.hidden = false), Math.max(0, since + 3000 - Date.now()));
+  go.addEventListener('click', () => {
+    go.disabled = true;
+    void reported(invoke('chat_folder_point_skip', { id })).catch(shown);
+  });
+  return go;
 }
 
 /** How long each part's text is; 0 for a part without any. */

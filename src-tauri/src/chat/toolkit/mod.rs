@@ -7,6 +7,7 @@ pub mod canvas_edits;
 pub mod code;
 pub mod computer;
 pub mod document_export;
+pub(crate) mod folder_points;
 pub mod gallery;
 pub mod highlight;
 pub mod machines;

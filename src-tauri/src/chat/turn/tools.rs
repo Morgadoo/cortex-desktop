@@ -304,15 +304,43 @@ pub(in crate::chat::turn) async fn execute(
         call.input.clone(),
     );
     let gated = !admitted.confirmed && untrusted(&admitted.scope).is_some();
-    let done = if is_external(connector_id) {
-        execute_external(host, tool, input, approved, context, call.target, call.mode).await
-    } else {
-        dispatch_connector(host, tool, input, approved, context, reads, Some(call.dir)).await
+    let running = async {
+        if is_external(connector_id) {
+            execute_external(host, tool, input, approved, context, call.target, call.mode).await
+        } else {
+            dispatch_connector(host, tool, input, approved, context, reads, Some(call.dir)).await
+        }
+    };
+    let added = crate::tools::connectors::bash::added_folder(&admitted.scope);
+    let done = match added.filter(|_| connector_id == "bash") {
+        // Letting go of the command stops it, as Stop does.
+        Some(folder) => tokio::select! {
+            biased;
+            done = running => done,
+            () = taken_back(call, folder) => return Outcome::err(
+                "The command was stopped: the user made the folder read only. What it changed \
+                 until then stays.",
+            ),
+        },
+        None => running.await,
     };
     done.unwrap_or_else(|e| match e {
         ToolError::ApprovalDenied if gated => admit::declined_after_reading(call),
         e => Outcome::err(e.to_ipc_string()),
     })
+}
+
+/// Waits until the chat may no longer change `folder`.
+async fn taken_back(call: &Call<'_>, folder: &std::path::Path) {
+    use crate::chat::{grants, store};
+    let chat = store::owner_chat(call.chat);
+    let held = || {
+        let mut kept = grants::list(call.dir).into_iter();
+        kept.any(|g| g.conversation == chat && g.is_for(folder))
+    };
+    while held() {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
 }
 
 /// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
@@ -340,6 +368,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         mode: ApprovalMode::Ask,
         target: &Target::Host,
         restore_point: false,
+        unsaved: None,
         isolated: false,
         quiet: false,
         confidential: false,
@@ -455,6 +484,7 @@ mod arguments;
 pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
+mod saved;
 mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;

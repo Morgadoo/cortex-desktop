@@ -511,6 +511,7 @@ pub(crate) fn chat_grants(
                     "title": titles.get(&g.conversation).cloned().unwrap_or_default(),
                     "tool": g.tool,
                     "agent": g.agent,
+                    "folder": g.folder.map(|f| f.chosen.unwrap_or(f.path)),
                     "at": g.at,
                 })
             })
