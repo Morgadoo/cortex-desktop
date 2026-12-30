@@ -5563,5 +5563,9 @@
  "Use this service": "استخدام هذه الخدمة",
  "Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure": "يعمل في المجلدات التي منحتها له. يسأل قبل الإرسال أو النشر أو الدفع أو الحذف النهائي، وعندما لا يكون متأكدًا",
  "For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.": "للمحادثات خارج الكود. في الوضع التلقائي، لا يسأل Cortex إلا عمّا يصعب التراجع عنه، مثل الإرسال أو الدفع، وعندما لا يكون متأكدًا. القراءة لا تسأل أبدًا. للكود أوضاعه الخاصة.",
- "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "التغييرات في المحادثات موافقة وضع السؤال قبل التصرف أذونات آمن التصرف وحده محادثة تلقائي تعديل"
+ "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "التغييرات في المحادثات موافقة وضع السؤال قبل التصرف أذونات آمن التصرف وحده محادثة تلقائي تعديل",
+ "Files of the agent {0}": "ملفات الوكيل {0}",
+ "Files of the project {0}": "ملفات المشروع {0}",
+ "Context for the agent {0}: it searches these before answering.": "سياق للوكيل {0}: يبحث هنا قبل الإجابة.",
+ "Files of the project": "ملفات المشروع"
 }

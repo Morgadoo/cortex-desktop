@@ -5563,5 +5563,9 @@
  "Use this service": "Diesen Dienst verwenden",
  "Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure": "Arbeitet in den Ordnern, die du freigegeben hast. Fragt vor dem Senden, Veröffentlichen, Bezahlen oder endgültigen Löschen und wenn etwas unklar ist",
  "For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.": "Für Chats außerhalb von Code. Im Modus „Automatisch“ fragt Cortex nur bei dem, was schwer rückgängig zu machen ist, etwa Senden oder Bezahlen, und wenn etwas unklar ist. Lesen fragt nie. Code hat eigene Modi.",
- "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "änderungen in chats freigabe modus vor dem handeln fragen berechtigungen sicher selbstständig handeln chat automatisch bearbeiten"
+ "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "änderungen in chats freigabe modus vor dem handeln fragen berechtigungen sicher selbstständig handeln chat automatisch bearbeiten",
+ "Files of the agent {0}": "Dateien des Agenten {0}",
+ "Files of the project {0}": "Dateien des Projekts {0}",
+ "Context for the agent {0}: it searches these before answering.": "Kontext für den Agenten {0}: Er sucht hier, bevor er antwortet.",
+ "Files of the project": "Dateien des Projekts"
 }
