@@ -13,6 +13,9 @@ De onde vem cada número:
   É só o chat longo. Mostra o que a aplicação faz, nunca se o modelo responde bem ou depressa;
 - **contas**: um número calculado a partir de outros, dito como tal.
 
+**Acrescentado a 30/12/2026:** as onze situações do dia a dia, três vezes cada uma, com o Qwen3.5 4B. Têm
+secção própria perto do fim. Tudo o resto é da ronda de 23/12, com o Qwen3.5 9B.
+
 ## Como se fez
 
 - Aplicação real, com perfil vazio e interface em português, escrita e lida como faz uma pessoa. O
@@ -174,12 +177,49 @@ Os dois casos estão corrigidos no ramo (R5.20):
 - O resultado da ferramenta das rotinas chamava "Scheduled" à página, e o modelo repetia o nome em inglês.
   Usa agora o nome que a pessoa vê na barra lateral.
 
+## As situações do dia a dia (30/12/2026, Qwen3.5 4B)
+
+As onze situações que têm versão com um modelo real correram três vezes cada uma, na aplicação real em
+inglês, com o Qwen3.5 4B numa placa gráfica portátil de 4 GB e contexto de 32 768 *tokens*.
+**Passaram 29 de 33.** São três repetições de um só modelo: mostram problemas, não dão uma taxa de sucesso.
+
+| Situação | Passou |
+|---|---|
+| Lembrar-se de um facto e esquecê-lo | 3 de 3 |
+| O que é de um projeto fica nele | 3 de 3 |
+| Encontrar uma decisão noutro chat | 3 de 3 |
+| Responder com a fonte da biblioteca | 3 de 3 |
+| Fazer um documento que diz de onde veio | **1 de 3** |
+| Editar uma mensagem e guardar a anterior | **1 de 3** |
+| Respeitar uma autorização recusada | 3 de 3 |
+| Guardar o uso e o custo | 3 de 3 |
+| Anexo depois de reiniciar | 3 de 3 |
+| Rotina em atraso | 3 de 3 |
+| Privado depois de reiniciar | 3 de 3 |
+
+As quatro falhas, por causa:
+
+- **A aplicação (uma, corrigida).** O modelo fez uma pergunta e ela ficou por responder. O chat novo aberto
+  a seguir não tinha caixa de mensagem, e a situação do documento não pôde começar. O percurso `first-use`
+  tem agora um passo que falha sem a correção.
+- **O ensaio (uma, corrigida).** Depois da edição, o modelo perguntou de que segunda-feira se tratava, e esta
+  situação não respondia a perguntas. As outras já o faziam. Foi esta pergunta que levou à falha anterior.
+- **O modelo (uma).** Disse que sair na segunda e viajar dois dias dá terça-feira. A mensagem editada e a
+  anterior ficaram bem guardadas.
+- **A escolha da ferramenta (uma, por resolver).** Pedido um documento «que eu possa abrir aqui», o modelo
+  gravou uma página de conhecimento. A página existe e a resposta dizia a verdade, mas não é o documento
+  pedido. A ferramenta dos documentos não ia no pedido: o modelo tinha de a procurar com `find_tools`.
+  Falta decidir se deve ir logo nos pedidos que falam de um documento.
+
+As correções **não foram medidas de novo com o modelo**. Os segundos de cada situação não se publicam: outros
+testes e compilações correram no mesmo computador.
+
 ## O que falta
 
 1. Os mesmos pedidos ao modelo depois das correções: títulos, sugestões e tempo de espera.
 2. Resumo de documento, gráfico (outra vez), pesquisa, criar e mudar uma aplicação.
 3. O chat longo, com os sete relatórios, num modelo.
-4. As 11 situações do dia a dia, três vezes cada uma.
+4. Repetir as 11 situações do dia a dia depois das correções, com o computador livre, para ter tempos.
 5. As revisões do modo Automático com um modelo incorporado: quantas ficam sem resposta, quanto demoram e
    se decidem bem, com e sem pensar.
 6. Tudo isto com o Gemma 4 12B, dizendo que parte ficou no processador.
