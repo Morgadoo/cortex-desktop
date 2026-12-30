@@ -22,14 +22,14 @@ Pede «Lembra-me de pagar a água no dia 6 de janeiro» para marcares um lembret
 
 Sem um serviço de pesquisa configurado, há dias em que só a Wikipédia responde. O Cortex diz-te quando isso acontece.
 
-Para veres quem pode receber o quê, abre **Definições → Privacidade e permissões**. O **Registo de atividade** mostra cada envio, ainda numa linguagem técnica.
+Para veres quem pode receber o quê, abre **Definições → Privacidade e permissões**. O **Registo de atividade** diz o que foi enviado, para quem e quando, com uma linha por cada mensagem tua e por cada rotina.
 
 Um chat eliminado fica 30 dias em **Eliminados recentemente**, no mesmo ecrã.
 
 ## O que ainda não está bem
 
-- Uma rotina que falhou e foi retomada com **Continuar** continua marcada como falhada.
-- Não há um botão para imprimir um documento. Exporta-o em PDF, no ícone por cima dele, e imprime o PDF.
+- Um modelo pequeno no teu computador engana-se em contas simples e pode guardar um documento como página de conhecimento. Confirma o que for importante.
+- Telegram, Slack e Discord ainda não foram experimentados com contas verdadeiras.
 
 ## Da conversa ao que tens para fazer
 
