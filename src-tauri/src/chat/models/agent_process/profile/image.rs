@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use gtk::gio::{self, prelude::FileExt};
 
-use super::{Command, Digest, Identity, Sha256};
+use super::{Child, Command, Digest, Identity, Sha256};
 
 #[derive(Default, PartialEq, Eq)]
 pub(super) struct Stamp {
@@ -211,6 +211,21 @@ impl Image {
         command
     }
 
+    /// Starts the copy. A program that the app starts at the same moment holds, until it runs, the
+    /// files the app had open, and Linux does not run a file that is still open for writing: the
+    /// copy is tried again for up to a quarter of a second.
+    pub(super) fn start(command: &mut Command) -> io::Result<Child> {
+        for _ in 0..50 {
+            match command.spawn() {
+                Err(e) if e.kind() == io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                started => return started,
+            }
+        }
+        command.spawn()
+    }
+
     pub(super) fn check(&self, approved: &Identity, command: &Command) -> io::Result<()> {
         require(command.as_std().get_program() == self.launch.as_os_str())?;
         approved.source.check(&self.source, &approved.path)
@@ -321,7 +336,26 @@ mod tests {
             fs::rename(&path, dir.path().join("old")).unwrap();
             script(&path);
             fs::write(&path, b"#!/bin/sh\nexit 12\n").unwrap();
-            assert!(cmd.status().await.unwrap().success());
+            let mut child = Image::start(&mut cmd).unwrap();
+            assert!(child.wait().await.unwrap().success());
         }
+    }
+
+    #[tokio::test]
+    async fn a_copy_still_open_for_writing_elsewhere_starts_once_it_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent");
+        script(&path);
+        let writer = OpenOptions::new().write(true).open(&path).unwrap();
+        let mut cmd = Command::new(&path);
+        let busy = cmd.spawn().unwrap_err();
+        assert_eq!(busy.kind(), io::ErrorKind::ExecutableFileBusy);
+        let closing = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            drop(writer);
+        });
+        let mut child = Image::start(&mut cmd).unwrap();
+        assert!(child.wait().await.unwrap().success());
+        closing.join().unwrap();
     }
 }

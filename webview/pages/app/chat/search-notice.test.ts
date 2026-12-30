@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 import type { Part } from '../core/api';
-import { fromWikipedia, nothingRead, onlyWikipedia, searchFailed, searchNotice, withoutCode } from './search-notice';
+import { fromWikipedia, nothingRead, onlyWikipedia, searchFailed, searchNotice, searchReasons, withoutCode } from './search-notice';
 
 const search = (output: string | null, isError: boolean): Part => ({ kind: 'tool', callId: 'a', name: 'web_search', arguments: {}, output, isError }) as Part;
 const failed = search('[web-search-failed] The web search did not work: Bing sent a page about something else.', true);
@@ -36,6 +36,15 @@ test('the step gives the reason to the person and leaves out what the model is t
   const output = '[web-search-failed] The web search did not work: Bing could not be reached. There are no results to cite. Tell the user in one short sentence.';
   assert.equal(withoutCode(output), 'The web search did not work: Bing could not be reached.');
   assert.equal(withoutCode('edit failed. There are no results to cite.'), 'edit failed. There are no results to cite.');
+});
+
+test('each reason of a failed search is a sentence of the interface', () => {
+  const said = (why: string) => searchReasons(`[web-search-failed] The web search did not work: ${why} There are no results to cite. Tell the user.`);
+  assert.deepEqual(said('Bing asked for a robot check; DuckDuckGo refused the search (HTTP 403).'), ['Bing wanted to check that you are not a robot.', 'DuckDuckGo refused the search (HTTP 403).']);
+  assert.deepEqual(said('Bing could not be reached; DuckDuckGo returned no results.'), ['Bing could not be reached.', 'DuckDuckGo returned no results.']);
+  assert.deepEqual(said('there is no connection to the internet.'), ['There is no connection to the internet.']);
+  assert.deepEqual(said('Bing: operation timed out.'), ['Bing: operation timed out']);
+  assert.equal(searchReasons('edit failed.'), null);
 });
 
 test('without a connection the notice names it, and offers no key', async () => {

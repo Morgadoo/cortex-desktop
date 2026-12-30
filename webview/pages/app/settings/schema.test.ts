@@ -204,12 +204,14 @@ test('ordinary words in Portuguese find a setting, with or without accents, in a
   assert.deepEqual(similar('o a de'), []);
 });
 
-test('the closed advanced line names what is behind it, and leaves the sentences out', () => {
+test('the closed advanced line names the four people look for most, and counts the others', () => {
   const behind = (section: 'privacy' | 'chat' | 'updates') => advancedNames(sectionSettings(section, true).filter((s) => s.level === 'advanced'));
   const { names, more } = behind('privacy');
-  for (const label of ['Encrypt data', 'Shared links', 'Allowed in chats', 'Terminal', 'Computer use']) assert.ok(names.includes(label), label);
-  assert.ok(more && !names.includes('Always ask before sending messages and paying'));
-  assert.deepEqual(behind('chat'), { names: ['Open links in Cortex’s browser'], more: false });
+  assert.deepEqual([...names].sort(), ['Activity log', 'Computer use', 'Encrypt data', 'Storage and backups']);
+  assert.equal(more, sectionSettings('privacy', true).filter((s) => s.level === 'advanced').length - 4);
+  // A sentence is never a name, and is counted.
+  assert.deepEqual(advancedNames([{ id: 'always-ask-to-send', label: 'Always ask before sending messages and paying' }]), { names: [], more: 1 });
+  assert.deepEqual(behind('chat'), { names: ['Open links in Cortex’s browser'], more: 0 });
 });
 
 test('what is for specialists is advanced, and stays findable by its old name', () => {
