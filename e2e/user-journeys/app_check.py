@@ -14,7 +14,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
-from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY
+from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY, SCRIPT_LINES, SCRIPT_REPLY
 
 CARD = ".app-card[data-canvas]"
 RUNNING = ".app-stage iframe.app-frame"
@@ -86,6 +86,38 @@ def _():
     reply(d, LONG_REPLY)
     assert len(set(seen)) > 1 and seen == sorted(seen) and 0 < seen[-1] <= LONG_LINES, seen
     return f"{seen[0]} to {seen[-1]} lines"
+
+
+@j.step("a long code block shows its last lines while it is written, then folds, and opens on a click")
+def _():
+    ask("[mock:script] A script that plays my songs")
+    seen, tallest, block = [], 0, None
+    end = time.time() + 60
+    while SCRIPT_REPLY not in text_of(d, ".transcript") and time.time() < end:
+        now = js("""const b = document.querySelector('.turn-assistant.live .code-block.writing');
+            return b && [b, b.querySelector('.code-lines').textContent, b.querySelector('code').textContent.trimEnd().split('\\n'), b.offsetHeight]""")
+        if now:
+            assert block in (None, now[0]), "the block was drawn again"
+            block = now[0]
+            count = int(re.search(r"\d+", now[1])[0])
+            assert len(now[2]) <= 14 and f"song {count}" in now[2][-1], now[1:3]
+            seen.append(count)
+            tallest = max(tallest, now[3])
+            if len(seen) == 3:
+                screenshot(d, j.out / "long-code-writing.png")
+        time.sleep(0.1)
+    reply(d, SCRIPT_REPLY)
+    assert len(set(seen)) > 2 and seen == sorted(seen) and seen[-1] > 100, seen
+    whole = "return document.querySelector('.turn-assistant .code-block code').textContent.trimEnd().split('\\n').length"
+    assert js(whole) == SCRIPT_LINES, "the folded block lost lines"
+    height = "return document.querySelector('.turn-assistant .code-block').offsetHeight"
+    folded = js(height)
+    screenshot(d, j.out / "long-code-folded.png")
+    click_text(d, f"Show all {SCRIPT_LINES} lines", ".turn-assistant")
+    opened = js(height)
+    click_text(d, "Show less", ".turn-assistant")
+    assert max(tallest, folded) < 480 < opened and js(height) == folded, (tallest, folded, opened)
+    return f"{seen[0]} to {seen[-1]} lines, {tallest} points high while written, {folded} folded, {opened} open"
 
 
 @j.step("the card comes first, and the chat says that the app is being tried")
