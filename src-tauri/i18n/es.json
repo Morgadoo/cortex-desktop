@@ -5626,5 +5626,9 @@
  "it cannot be undone, because you chose to go on without a restore point": "no se puede deshacer, porque elegiste seguir sin un punto de restauración",
  "Saving a restore point": "Guardando un punto de restauración",
  "Go on without it": "Seguir sin él",
- "What commands change in this request cannot be put back": "Lo que cambien los comandos en esta petición no se podrá restaurar"
+ "What commands change in this request cannot be put back": "Lo que cambien los comandos en esta petición no se podrá restaurar",
+ "Files of the agent {0}": "Archivos del agente {0}",
+ "Files of the project {0}": "Archivos del proyecto {0}",
+ "Context for the agent {0}: it searches these before answering.": "Contexto para el agente {0}: busca aquí antes de responder.",
+ "Files of the project": "Archivos del proyecto"
 }

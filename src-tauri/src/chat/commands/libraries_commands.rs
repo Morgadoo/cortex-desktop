@@ -70,25 +70,31 @@ pub fn chat_delete_library(app: AppHandle, id: String) -> Result<(), String> {
     crate::chat::libraries::delete(&config_dir(&app)?, &id).map_err(String::from)
 }
 
+/// The file picker's title and what it calls the documents it shows, in the interface's language.
+fn picker_words(dir: &std::path::Path) -> (String, String) {
+    let ui_text = crate::chat::ui_language::shown_text(dir);
+    (ui_text("Add documents"), ui_text("Documents"))
+}
+
 /// Asks for files and adds each to the library, reporting the ones that could not be read.
 #[tauri::command]
 pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<AddResult>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let Some(paths) = crate::support::dialogs::pick_files(
-        app.dialog().file().set_title("Add documents").add_filter(
-            "Documents",
+    let dir = config_dir(&app)?;
+    let (title, documents) = picker_words(&dir);
+    let Some(paths) =
+        crate::support::dialogs::pick_files(app.dialog().file().set_title(title).add_filter(
+            documents,
             &[
                 "pdf", "docx", "pptx", "odt", "odp", "md", "txt", "html", "htm", "csv", "json",
                 "yaml", "yml", "xml", "rs", "py", "js", "ts", "go", "java", "c", "cpp", "h", "sql",
                 "log", "png", "jpg", "jpeg", "webp", "gif",
             ],
-        ),
-    )
-    .await?
+        ))
+        .await?
     else {
         return Ok(None);
     };
-    let dir = config_dir(&app)?;
     let mut errors: Vec<String> = Vec::new();
     for path in paths {
         let Ok(path) = path.into_path() else { continue };
@@ -432,24 +438,46 @@ pub fn chat_project_library(
         .state::<ChatState>()
         .part::<project_ownership::Ownership>();
     let _guard = lock.lock().map_err(|e| e.to_string())?;
-    let mut projects = store::load_projects(&dir);
+    project_library(&dir, &project_id)
+}
+
+/// The library of project `project_id`: the one it has, as it is named, or a new one. The caller
+/// holds the projects' lock.
+fn project_library(
+    dir: &std::path::Path,
+    project_id: &str,
+) -> Result<crate::chat::libraries::Library, String> {
+    let mut projects = store::load_projects(dir);
     let project = projects
         .iter_mut()
         .find(|p| p.id == project_id)
         .ok_or("No such project.")?;
     if let Some(id) = &project.library_id {
-        if let Ok(library) = crate::chat::libraries::load(&dir, id) {
+        if let Ok(library) = crate::chat::libraries::load(dir, id) {
             return Ok(library);
         }
     }
+    let ui_text = crate::chat::ui_language::shown_text(dir);
     let library = crate::chat::libraries::create(
-        &dir,
-        &format!("{} files", project.name),
-        "Files of the project",
+        dir,
+        &project_library_name(dir, &project.name),
+        &ui_text("Files of the project"),
     )?;
     project.library_id = Some(library.id.clone());
-    store::save_projects(&dir, &projects)?;
+    store::save_projects(dir, &projects)?;
     Ok(library)
+}
+
+/// The name of a project's new library, in the interface's language.
+fn project_library_name(dir: &std::path::Path, project: &str) -> String {
+    let ui_text = crate::chat::ui_language::shown_text(dir);
+    // Not "{0} files": the catalog has that as a count, whose translations are plural expressions.
+    let name = ui_text("Files of the project {0}");
+    if name == "Files of the project {0}" {
+        // English, or a language without the translation.
+        return format!("{project} files");
+    }
+    name.replace("{0}", project)
 }
 
 /// Whether a library has enough headings for the retrieval self-test, and its last result.
@@ -474,4 +502,79 @@ pub(crate) async fn chat_library_self_test(
     crate::chat::self_test::run(&config_dir(&app)?, &id)
         .await
         .map_err(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::ui_language::{remember_shown, untranslated};
+
+    fn with_project(name: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let projects: Vec<Project> =
+            serde_json::from_value(serde_json::json!([{ "id": "p", "name": name }])).unwrap();
+        store::save_projects(dir.path(), &projects).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_document_picker_speaks_the_interface_language() {
+        let dir = tempfile::tempdir().unwrap();
+        for (code, name) in [
+            ("", "Documents"),
+            ("pt", "Documentos"),
+            ("es", "Documentos"),
+            ("fr", "Documents"),
+            ("de", "Dokumente"),
+            ("ar", "المستندات"),
+        ] {
+            remember_shown(dir.path(), code);
+            let (title, documents) = picker_words(dir.path());
+            assert_eq!(documents, name, "{code}");
+            assert_eq!(title == "Add documents", code.is_empty(), "{code}: {title}");
+        }
+        for english in ["Add documents", "Documents"] {
+            assert_eq!(untranslated(english), Vec::<&str>::new());
+        }
+    }
+
+    #[test]
+    fn a_project_library_is_named_in_the_interface_language() {
+        for (code, name) in [
+            ("", "Lisbon files"),
+            ("en", "Lisbon files"),
+            ("it", "Lisbon files"),
+            ("pt", "Ficheiros do projeto Lisbon"),
+            ("es", "Archivos del proyecto Lisbon"),
+            ("fr", "Fichiers du projet Lisbon"),
+            ("de", "Dateien des Projekts Lisbon"),
+            ("ar", "ملفات المشروع Lisbon"),
+        ] {
+            let dir = with_project("Lisbon");
+            remember_shown(dir.path(), code);
+            let library = project_library(dir.path(), "p").unwrap();
+            assert_eq!(library.name, name, "{code}");
+            let translated = !matches!(code, "" | "en" | "it");
+            assert_eq!(
+                library.description != "Files of the project",
+                translated,
+                "{code}"
+            );
+        }
+        for english in ["Files of the project {0}", "Files of the project"] {
+            assert_eq!(untranslated(english), Vec::<&str>::new());
+        }
+    }
+
+    #[test]
+    fn a_project_library_that_exists_keeps_its_name() {
+        let dir = with_project("Lisbon");
+        let made = project_library(dir.path(), "p").unwrap();
+        assert_eq!(made.name, "Lisbon files");
+        remember_shown(dir.path(), "pt");
+        let again = project_library(dir.path(), "p").unwrap();
+        assert_eq!((again.id, again.name), (made.id, made.name));
+        assert_eq!(crate::chat::libraries::list(dir.path()).len(), 1);
+        assert!(project_library(dir.path(), "other").is_err());
+    }
 }

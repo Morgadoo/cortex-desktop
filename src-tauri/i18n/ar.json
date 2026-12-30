@@ -5626,5 +5626,9 @@
  "it cannot be undone, because you chose to go on without a restore point": "لا يمكن التراجع عنه، لأنك اخترت المتابعة دون نقطة استعادة",
  "Saving a restore point": "جارٍ حفظ نقطة استعادة",
  "Go on without it": "المتابعة من دونها",
- "What commands change in this request cannot be put back": "لا يمكن استعادة ما تغيّره الأوامر في هذا الطلب"
+ "What commands change in this request cannot be put back": "لا يمكن استعادة ما تغيّره الأوامر في هذا الطلب",
+ "Files of the agent {0}": "ملفات الوكيل {0}",
+ "Files of the project {0}": "ملفات المشروع {0}",
+ "Context for the agent {0}: it searches these before answering.": "سياق للوكيل {0}: يبحث هنا قبل الإجابة.",
+ "Files of the project": "ملفات المشروع"
 }

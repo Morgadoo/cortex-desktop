@@ -137,6 +137,17 @@ pub(crate) fn shown_text(config_dir: &Path) -> impl Fn(&str) -> String {
     move |english| all.get(english).cloned().unwrap_or_else(|| english.into())
 }
 
+/// `english`, then its translation in each language that has one, for finding what the app named
+/// while the window was in another language.
+pub(in crate::chat) fn in_every_language(config_dir: &Path, english: &str) -> Vec<String> {
+    let translated = LANGUAGES
+        .iter()
+        .filter_map(|(code, _)| translations(config_dir, code).remove(english));
+    std::iter::once(english.to_string())
+        .chain(translated)
+        .collect()
+}
+
 /// What to do about the keychain, in the window's language.
 pub(in crate::chat) fn keychain_help(
     dir: &Path,
