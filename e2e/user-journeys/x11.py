@@ -29,7 +29,8 @@ def _open():
 
 
 def windows():
-    """The named top-level windows: {id: title}."""
+    """The named top-level windows: {id: title}. Without those that a web view's process keeps for
+    itself, 10 by 10 and never shown: the WebKit of an AppImage has one for each web view."""
     x, display = _open()
     root, parent, children, count = c_ulong(), c_ulong(), ctypes.POINTER(c_ulong)(), c_uint()
     x.XQueryTree(display, x.XDefaultRootWindow(display), byref(root), byref(parent), byref(children), byref(count))
@@ -37,7 +38,9 @@ def windows():
     for child in children[: count.value]:
         name = c_char_p()
         if x.XFetchName(display, child, byref(name)) and name.value:
-            named[child] = name.value.decode(errors="replace")
+            title = name.value.decode(errors="replace")
+            if title != "WebKitWebProcess":
+                named[child] = title
             x.XFree(name)
     x.XCloseDisplay(display)
     return named

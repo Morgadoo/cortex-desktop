@@ -13,6 +13,10 @@
 #   flatpak install --user --bundle Cortex.flatpak      # brings the GNOME runtime
 # Removing $D removes all of it. The part "local" is not run for a Flatpak.
 #
+# An AppImage brings its own WebKit, which only a WebKitWebDriver of the same version can drive: with
+# another one every step says that the app did not start. CORTEX_SMOKE_DRIVER names the
+# webdriver.tar.gz that CI builds beside the AppImage; without it, this system's driver is used.
+#
 # Needs what e2e/user-journeys/run.sh needs. Ports from CORTEX_SMOKE_PORT (default 4681, two) and
 # CORTEX_SUITE_PORT, displays from CORTEX_SMOKE_DISPLAY (default 240) and CORTEX_SUITE_DISPLAY.
 # CORTEX_SMOKE_MODEL, a small GGUF, adds the part "local": no model, then an answer from that one, in
@@ -46,6 +50,12 @@ mkdir -p "$out"
 tmp=$(mktemp -d "${CORTEX_SMOKE_TMP:-${TMPDIR:-/tmp}}/cortex-smoke.XXXXXX")
 export TMPDIR="$tmp"
 trap 'rm -rf "$tmp"' EXIT
+if [ -n "${CORTEX_SMOKE_DRIVER:-}" ]; then
+    mkdir "$tmp/webdriver"
+    tar -xzf "$CORTEX_SMOKE_DRIVER" -C "$tmp/webdriver" || exit 2
+    export PATH="$tmp/webdriver:$PATH"
+    WebKitWebDriver --help > /dev/null 2>&1 || { echo "the driver in $CORTEX_SMOKE_DRIVER does not run here" >&2; exit 2; }
+fi
 
 rows=""
 full=""
@@ -90,6 +100,7 @@ repo="$here/../.."
     echo "- SHA-256: $(sha256sum "$package" | cut -d' ' -f1)"
     echo "- Commit: ${CORTEX_SMOKE_COMMIT:-$(git -C "$repo" rev-parse --short HEAD)}"
     echo "- Built: ${CORTEX_SMOKE_BUILT:-not said (set CORTEX_SMOKE_BUILT)}"
+    echo "- Driver: WebKitWebDriver $(cat "$tmp/webdriver/VERSION" 2>/dev/null || echo "of this system")"
     echo "- A package built outside CI proves the procedure; the one to hand over comes from CI."
     echo "- Every step ran with no tray host: the virtual display has none, so no tray icon could be shown."
     echo

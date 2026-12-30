@@ -6,6 +6,9 @@ name: Release smoke
 # answered by the test model, and with Privado on and the network blocked for the app, a
 # built-in model answers on the llama-server the package carries (R5.12).
 #
+# Asked for by name, `linux` builds the AppImage as the release does and keeps it, driving nothing:
+# e2e/package-smoke/run.sh proves that file on a Linux computer (V1.3L).
+#
 # Runs by hand (Actions → Release smoke → Run workflow) and on pull requests labelled `smoke`.
 # Never on tags or pushes: it is a check, not a release. A manual run can reuse the installers
 # of an earlier run (`installers_from_run`) to try the checks again without building.
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       platforms:
-        description: 'Comma-separated: windows, macos-arm64, macos-x64'
+        description: 'Comma-separated: windows, macos-arm64, macos-x64, linux'
         default: 'windows,macos-arm64,macos-x64'
       installers_from_run:
         description: 'Reuse the installers of this earlier run (its id); empty builds them'
@@ -52,6 +55,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.pick.outputs.matrix }}
+      drive: ${{ steps.pick.outputs.drive }}
+      drives: ${{ steps.pick.outputs.drives }}
       reuse: ${{ steps.pick.outputs.reuse }}
     steps:
       - id: pick
@@ -63,11 +68,15 @@ jobs:
           all='[
             {"platform":"windows","os":"windows-latest","target":"x86_64-pc-windows-msvc"},
             {"platform":"macos-arm64","os":"macos-latest","target":"aarch64-apple-darwin"},
-            {"platform":"macos-x64","os":"macos-15-intel","target":"x86_64-apple-darwin"}
+            {"platform":"macos-x64","os":"macos-15-intel","target":"x86_64-apple-darwin"},
+            {"platform":"linux","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}
           ]'
           wanted=$(jq -cn --arg w "$WANTED" '$w | split(",") | map(gsub("^\\s+|\\s+$"; ""))')
           matrix=$(jq -c --argjson w "$wanted" '{include: map(select(.platform as $p | $w | index($p)))}' <<< "$all")
           echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"
+          drive=$(jq -c '{include: (.include | map(select(.platform != "linux")))}' <<< "$matrix")
+          echo "drive=$drive" | tee -a "$GITHUB_OUTPUT"
+          echo "drives=$(jq '.include | length > 0' <<< "$drive")" | tee -a "$GITHUB_OUTPUT"
 
   build:
     name: Build (${{ matrix.platform }})
@@ -80,6 +89,13 @@ jobs:
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
+      # The same two steps as the release's Linux job.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: System libraries and the shader compiler
+        if: runner.os == 'Linux'
+        run: scripts/linux-release-deps.sh
       # As in release.yml: the compiler rust-toolchain.toml pins, with this build's target.
       - name: Rust toolchain, with the target
         shell: bash
@@ -114,6 +130,8 @@ jobs:
             if (process.env.RUNNER_OS === "Windows") {
               conf.bundle.targets = ["nsis", "msi"];
               conf.bundle.windows = { ...conf.bundle.windows, wix: { version: version.split("-")[0] } };
+            } else if (process.env.RUNNER_OS === "Linux") {
+              conf.bundle.targets = ["appimage"];
             } else {
               conf.bundle.targets = ["app", "dmg"];
             }
@@ -130,7 +148,7 @@ jobs:
         run: |
           bundle=src-tauri/target/${{ matrix.target }}/release/bundle
           mkdir -p installers
-          find "$bundle" -maxdepth 2 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) -exec cp {} installers/ \;
+          find "$bundle" -maxdepth 2 -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' \) -exec cp {} installers/ \;
           {
             echo "| ${{ matrix.platform }} installer | MB |"
             echo "|---|---|"
@@ -138,6 +156,25 @@ jobs:
               printf '| %s | %s |\n' "$(basename "$f")" "$(node -p "(require('fs').statSync(process.argv[1]).size / 1e6).toFixed(1)" "$f")"
             done
           } | tee installers/sizes.md >> "$GITHUB_STEP_SUMMARY"
+      # A WebKitWebDriver of another version starts the app and never sees its page, so the one of
+      # the WebKit inside the package goes with it, with the ICU that newer systems do not have.
+      - name: The driver of the package's WebKit, and the checksums
+        if: runner.os == 'Linux'
+        run: |
+          version=$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)
+          mkdir -p driver/lib && cd driver
+          apt-get download "webkit2gtk-driver=$version"
+          dpkg -x webkit2gtk-driver_*.deb unpacked
+          mv unpacked/usr/bin/WebKitWebDriver lib/
+          cp -L /usr/lib/x86_64-linux-gnu/libicu{data,uc,i18n}.so.70 lib/
+          rm -r unpacked webkit2gtk-driver_*.deb
+          echo "$version" > VERSION
+          printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$(readlink -f "$0")")/lib' \
+            'LD_LIBRARY_PATH="$lib" exec "$lib/WebKitWebDriver" "$@"' > WebKitWebDriver
+          chmod +x WebKitWebDriver
+          ./WebKitWebDriver --help > /dev/null
+          cd .. && tar -czf installers/webdriver.tar.gz -C driver .
+          cd installers && sha256sum ./*.AppImage webdriver.tar.gz | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}
@@ -149,11 +186,11 @@ jobs:
     name: Smoke (${{ matrix.platform }})
     needs: [plan, build]
     if: >-
-      always() && needs.plan.result == 'success' &&
+      always() && needs.plan.result == 'success' && needs.plan.outputs.drives == 'true' &&
       (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.plan.outputs.reuse != ''))
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.drive) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:

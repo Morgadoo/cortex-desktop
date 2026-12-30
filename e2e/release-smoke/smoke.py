@@ -477,7 +477,13 @@ class Smoke:
         def says():
             self.skip_welcome()
             self.ui.send(PRIVATE_MESSAGE)
-            card = until(lambda: self.ui.text(".private-card").strip() or self.ui.text(".error-card").strip(), "a card about the missing model", 60)
+            def card_text():
+                return self.ui.text(".private-card").strip() or self.ui.text(".error-card").strip()
+
+            until(card_text, "a card about the missing model", 60)
+            # It first says only that nothing was sent, until the app knows which models are here.
+            wait_for(lambda: "model" in card_text().lower(), 30, 0.5)
+            card = card_text()
             self.shot("2b-no-model")
             assert "model" in card.lower(), f"expected the card to speak of a model; found {card[:200]!r}"
             asked = self.mock_asked()[self.asked_before :]
