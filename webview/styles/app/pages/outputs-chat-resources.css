@@ -36,7 +36,7 @@
 .image-tile img.fresh{animation:image-in var(--dur-slow) var(--ease-out)}
 @keyframes image-in{from{opacity:0;transform:scale(calc(1 - .03 * var(--motion-distance)))}}
 .image-controls .input{width:auto;flex:0 0 auto}
-.row-inline{display:flex;gap:8px;align-items:center}.row-inline .input{flex:1}.row-inline select.input{flex:1 0 auto}
+.row-inline{display:flex;gap:8px;align-items:center}.row-inline .input{flex:1}
 .chip-clickable{cursor:pointer}
 .image-menu{min-width:240px}
 .count-row{display:flex;gap:6px;padding:4px 10px 8px}
