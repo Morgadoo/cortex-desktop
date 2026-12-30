@@ -125,6 +125,24 @@ fn warm_up_all(app_handle: &AppHandle) {
     }
 }
 
+/// Ends the sessions of the servers on another machine, once Privado is on. The gate already
+/// refuses what they would send (`connectors/mcp/gated.rs`); this closes what they left open.
+pub async fn close_remote_sessions(connectors: Vec<Arc<registry::ConnectorHandle>>) {
+    let away = connectors.iter().filter_map(|connector| {
+        let auth::AuthMechanism::McpServer {
+            transport: auth::McpTransportInfo::Http { url },
+        } = connector.descriptor().auth
+        else {
+            return None;
+        };
+        (!crate::chat::egress::on_this_computer(&url))
+            .then(|| connector.as_session())
+            .flatten()
+    });
+    // Each waits for the call under way on it, not for another server's.
+    futures::future::join_all(away.map(|session| session.drop_session())).await;
+}
+
 /// Attempts one connector on a task of its own.
 fn warm_up(app_handle: &AppHandle, connector_id: &str) {
     let handle = app_handle.clone();

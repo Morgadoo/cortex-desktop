@@ -16,6 +16,9 @@ pub const BROWSER_USER_AGENT: &str =
 /// that is thinking, or a local server still loading its model, has already been reached.
 pub const CONNECT_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 12 });
 
+/// As many as reqwest itself follows.
+const MAX_REDIRECTS: usize = 10;
+
 /// The client every model call is sent with: a limit on connecting and none on the reply.
 /// `None` when reqwest cannot build one, and the caller keeps rig's own.
 pub(crate) fn model_client() -> Option<reqwest::Client> {
@@ -70,6 +73,21 @@ pub fn browser_client(timeout: Duration) -> Result<reqwest::Client, String> {
             .timeout(timeout)
             .user_agent(BROWSER_USER_AGENT),
     )
+}
+
+/// Follows a redirect on the same origin (scheme, host and port) only. What was sent, and the
+/// keys sent with it, reach no other server; the caller gets the redirect itself instead.
+pub fn same_origin() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let start = attempt.previous().first().map(reqwest::Url::origin);
+        if start != Some(attempt.url().origin()) {
+            attempt.stop()
+        } else if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
 }
 
 fn build(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {

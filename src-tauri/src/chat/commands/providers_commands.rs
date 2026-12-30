@@ -186,7 +186,14 @@ pub fn chat_set_model_profiles(
     let dir = config_dir(&app)?;
     let mut file = providers::load(&dir);
     file.profiles = settings.cleaned();
-    providers::save(&dir, &file).map_err(String::from)
+    providers::save(&dir, &file)?;
+    if file.profiles.private {
+        let connectors = app
+            .state::<crate::tools::registry::ToolRegistry>()
+            .connectors();
+        tauri::async_runtime::spawn(crate::tools::close_remote_sessions(connectors));
+    }
+    Ok(())
 }
 
 /// Sends one tiny request, so the settings page can confirm a key and base URL work.

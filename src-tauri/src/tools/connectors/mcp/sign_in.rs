@@ -15,11 +15,10 @@ impl McpConnector {
         &self,
         oauth_base: &str,
     ) -> Result<AuthorizationManager, String> {
-        let http_client =
-            default_oauth_http_client().map_err(|e| format!("OAuth init failed: {e}"))?;
+        let http_client = GatedOAuthClient::new().map_err(|e| format!("OAuth init failed: {e}"))?;
         let mut manager = AuthorizationManager::new_with_oauth_http_client(
             oauth_base.to_string(),
-            std::sync::Arc::new(UserAgentOAuthHttpClient(http_client)),
+            std::sync::Arc::new(http_client),
         )
         .await
         .map_err(|e| format!("OAuth init failed: {e}"))?;
@@ -90,6 +89,7 @@ impl McpConnector {
         client_id: Option<&str>,
         authorize_params: &HashMap<String, String>,
     ) -> Result<(), AuthError> {
+        allowed(oauth_base).map_err(AuthError::Failed)?;
         let listener = bind_oauth_callback(&MCP_OAUTH_REDIRECT_PORTS).await?;
         let redirect_uri = Self::oauth_redirect_uri(
             listener
@@ -126,6 +126,8 @@ impl McpConnector {
         let auth_url = Self::append_authorize_params(&auth_url, authorize_params)
             .map_err(AuthError::Failed)?;
         let auth_url = browser_url(&auth_url)?.to_string();
+        // The page may be on another machine than the server itself.
+        allowed(&auth_url).map_err(AuthError::Failed)?;
         open::that(&auth_url)
             .map_err(|e| AuthError::Failed(format!("failed to open browser: {:?}", e.kind())))?;
         let (code, state, issuer) = wait_for_oauth_callback(listener).await?;

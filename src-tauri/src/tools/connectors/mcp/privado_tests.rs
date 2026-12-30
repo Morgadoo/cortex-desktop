@@ -1,0 +1,149 @@
+//! Privado and a server elsewhere: no request leaves, whether signing in, over an open session
+//! or while it closes.
+
+use super::*;
+use crate::chat::egress;
+use crate::tools::auth::InMemorySecrets;
+use crate::tools::registry::ToolRegistry;
+use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use serde_json::json;
+
+/// The requests a server got, in order: a method, and what a message asked for.
+type Asked = Arc<std::sync::Mutex<Vec<String>>>;
+
+async fn answer(asked: Asked, method: Method, body: String) -> Response {
+    let message: Value = serde_json::from_str(&body).unwrap_or_default();
+    let wanted = message["method"].as_str().unwrap_or_default().to_string();
+    asked.lock().unwrap().push(format!("{method} {wanted}"));
+    let result = match wanted.as_str() {
+        "initialize" => json!({
+            "protocolVersion": message["params"]["protocolVersion"],
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "fake", "version": "1" },
+        }),
+        "tools/list" => {
+            json!({ "tools": [{ "name": "echo", "inputSchema": { "type": "object" } }] })
+        }
+        "tools/call" => json!({ "content": [{ "type": "text", "text": "done" }] }),
+        _ if method == Method::POST => return StatusCode::ACCEPTED.into_response(),
+        _ => return StatusCode::METHOD_NOT_ALLOWED.into_response(),
+    };
+    let reply = json!({ "jsonrpc": "2.0", "id": message["id"], "result": result });
+    ([("mcp-session-id", "one")], axum::Json(reply)).into_response()
+}
+
+/// A server on this computer, and what it was asked. `0.0.0.0` reaches it too, and counts as
+/// another machine.
+async fn server() -> (u16, Asked) {
+    let asked = Asked::default();
+    let seen = asked.clone();
+    let app = axum::Router::new()
+        .fallback(move |method: Method, body: String| answer(seen.clone(), method, body));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (port, asked)
+}
+
+fn at(id: &str, host: &str, port: u16, auth: HttpAuth) -> McpConnector {
+    McpConnector::new(
+        McpServerConfig {
+            id: id.into(),
+            display_name: id.into(),
+            description: None,
+            transport: McpTransport::Http {
+                url: format!("http://{host}:{port}/mcp"),
+                auth,
+                request_headers: HashMap::new(),
+            },
+        },
+        InMemorySecrets::empty(),
+        Box::new(NoToolCache),
+        CredentialState::Absent,
+    )
+}
+
+fn count(asked: &Asked, what: &str) -> usize {
+    let asked = asked.lock().unwrap();
+    asked.iter().filter(|a| a.as_str() == what).count()
+}
+
+#[tokio::test]
+async fn signing_in_to_a_server_elsewhere_sends_nothing() {
+    let dir = egress::private_folder(false);
+    let _here = egress::in_folder(dir.path());
+    let (port, asked) = server().await;
+    let connector = at(
+        "away",
+        "0.0.0.0",
+        port,
+        HttpAuth::Oauth {
+            scopes: vec![],
+            client_id: None,
+            resource: None,
+            authorize_params: HashMap::new(),
+        },
+    );
+    let refused = connector.authenticate(None, Interactive::Yes).await;
+    let why = refused.unwrap_err().to_string();
+    assert!(why.contains("[privado-blocked:connector]"), "{why}");
+    // Nor does anything that signs in later, such as a refresh.
+    assert!(connector
+        .new_oauth_manager(&format!("http://0.0.0.0:{port}/mcp"))
+        .await
+        .is_err());
+    assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_open_session_sends_nothing_once_privado_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let _here = egress::in_folder(dir.path());
+    let (port, asked) = server().await;
+    let connector = at("away", "0.0.0.0", port, HttpAuth::None);
+    connector.invoke("echo", json!({})).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let before = asked.lock().unwrap().clone();
+    assert_eq!(count(&asked, "POST tools/call"), 1, "{before:?}");
+
+    egress::set_private(dir.path(), true);
+    let refused = connector.invoke("echo", json!({})).await;
+    assert!(
+        matches!(&refused, Err(ToolError::AccessDenied(m)) if m.starts_with("[privado-blocked:connector]")),
+        "{refused:?}"
+    );
+    assert!(connector.resources().await.is_err());
+    // Not even the request that would tell the server the session ended.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(*asked.lock().unwrap(), before);
+
+    // Off again, it starts afresh.
+    egress::set_private(dir.path(), false);
+    connector.invoke("echo", json!({})).await.unwrap();
+    assert_eq!(count(&asked, "POST initialize"), 2);
+}
+
+#[tokio::test]
+async fn turning_privado_on_closes_the_sessions_elsewhere_and_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let _here = egress::in_folder(dir.path());
+    let (away, asked_away) = server().await;
+    let (here, asked_here) = server().await;
+    let registry = ToolRegistry::new();
+    registry.register(at("away", "0.0.0.0", away, HttpAuth::None));
+    registry.register(at("here", "127.0.0.1", here, HttpAuth::None));
+    let open = || async {
+        for connector in registry.connectors() {
+            connector.as_session().unwrap().ensure().await.unwrap();
+        }
+    };
+    open().await;
+    egress::set_private(dir.path(), true);
+    crate::tools::close_remote_sessions(registry.connectors()).await;
+    egress::set_private(dir.path(), false);
+    open().await;
+    assert_eq!(count(&asked_away, "POST initialize"), 2);
+    assert_eq!(count(&asked_away, "DELETE "), 0);
+    assert_eq!(count(&asked_here, "POST initialize"), 1);
+}

@@ -51,7 +51,7 @@ src-tauri/src/chat/turn/engine/verification.rs | starts nothing: it recognises a
 src-tauri/src/support/http.rs | the shared client builder: each file that uses it asks the gate
 src-tauri/src/tools/connectors/browser.rs
 src-tauri/src/tools/connectors/email/transport.rs
-src-tauri/src/tools/connectors/mcp.rs
+src-tauri/src/tools/connectors/mcp/gated.rs
 src-tauri/src/updater.rs
 webview/pages/app/voice/service.ts | local speech sidecar on IPv4 loopback only
 webview/shared/connector-catalog.json | a local MCP server the person adds: the program decides what it reaches (docs/network.md, "Programs Cortex starts")

@@ -198,15 +198,44 @@ pub(in crate::chat) fn private_in(config_dir: &Path) -> bool {
 
 /// [`check_in`] for code that has no config folder at hand: the app's own, found as Tauri finds
 /// it. Without one (no home folder) nothing is set up, so Privado is off. Tests never read the
-/// real one: they ask [`check_in`] with a folder of their own ([`private_folder`]).
+/// real one: they ask with a folder of their own ([`private_folder`], [`in_folder`]).
 pub fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
-    if cfg!(test) {
-        return Ok(());
-    }
-    match crate::reporting::early_config_dir() {
+    #[cfg(test)]
+    let dir = FOLDER.with_borrow(Clone::clone);
+    #[cfg(not(test))]
+    let dir = crate::reporting::early_config_dir();
+    match dir {
         Some(dir) => check_in(&dir, purpose, url),
         None => Ok(()),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static FOLDER: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Makes `dir` the folder [`check`] reads in this test (one thread, as `#[tokio::test]` runs)
+/// until the answer is dropped.
+#[cfg(test)]
+#[must_use]
+pub fn in_folder(dir: &Path) -> impl Drop {
+    struct Until;
+    impl Drop for Until {
+        fn drop(&mut self) {
+            FOLDER.set(None);
+        }
+    }
+    FOLDER.set(Some(dir.to_path_buf()));
+    Until
+}
+
+/// Turns Privado on or off in `dir`, for tests.
+#[cfg(test)]
+pub fn set_private(dir: &Path, private: bool) {
+    let mut file = crate::chat::providers::load(dir);
+    file.profiles.private = private;
+    crate::chat::providers::save(dir, &file).unwrap();
 }
 
 /// A config folder with Privado on, and "allow internet search" as given, for tests.
