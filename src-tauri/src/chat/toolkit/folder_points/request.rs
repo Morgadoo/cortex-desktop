@@ -439,7 +439,7 @@ impl Request {
             known,
             stopped: &stopped,
         };
-        let look = taking.look(&running.store.objects)?;
+        let look = taking.look(Some(&running.store.objects))?;
         self.room(running, look.needed())?;
         Ok(taking.keep(look, &running.store.objects)?)
     }
@@ -506,7 +506,7 @@ impl Request {
                 known: &known,
                 stopped: &|| false,
             }
-            .look(&running.store.objects)?
+            .look(Some(&running.store.objects))?
             .marks(),
         };
         let mut left = States::new();

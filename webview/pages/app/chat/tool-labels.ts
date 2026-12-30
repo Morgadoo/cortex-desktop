@@ -226,6 +226,7 @@ const GRANTS: Record<string, string> = {
   agent_task_commands: 'Isolated commands in the chat’s folder',
   network_commands: 'Isolated commands that can use the network',
   without_isolation: 'Edit files and run commands without isolation',
+  change_folder: 'Change files in a folder',
   site: 'Act on a website',
   machine: 'Act on websites from the agent’s machine',
   bash__run: 'Run commands',

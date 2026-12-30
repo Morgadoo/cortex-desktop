@@ -9,6 +9,7 @@ use std::path::Path;
 use super::*;
 use crate::chat::code::{TaskBackground, WithoutIsolation};
 use crate::tools::connectors::bash;
+use crate::tools::session_scope::RootOrigin;
 
 impl Runner<'_> {
     /// Starts the background command in `arguments` in the session's folder, after the gate.
@@ -71,7 +72,8 @@ impl Runner<'_> {
             Err(e) => return fail(&e.to_string()),
         };
         if !sandboxed && admitted.facts.held.without_isolation {
-            self.terminals().started_under_grant(&id);
+            self.terminals()
+                .started_under_grant(&id, crate::chat::grants::WITHOUT_ISOLATION);
             // Taken back while it started.
             let chat = store::owner_chat(self.id);
             let key = crate::chat::grants::WITHOUT_ISOLATION;
@@ -82,6 +84,18 @@ impl Runner<'_> {
                 return fail(
                     "This command was stopped: this chat may no longer work without isolation.",
                 );
+            }
+        }
+        let mut roots = admitted.scope.roots.iter();
+        let folder = roots.find(|r| r.shell && r.origin == RootOrigin::AddedToChat);
+        if let Some(folder) = folder {
+            let key = crate::chat::grants::CHANGE_FOLDER;
+            self.terminals().started_under_grant(&id, key);
+            // Taken back while it started.
+            let mut held = granted(self.config_dir, self.id).into_iter();
+            if !held.any(|g| g.is_for(&folder.folder.path)) {
+                let _ = self.terminals().stop(&id);
+                return fail("This command was stopped: this chat may only read the folder now.");
             }
         }
         let note = sandboxed.then(|| bash::cargo_note(&command)).flatten();

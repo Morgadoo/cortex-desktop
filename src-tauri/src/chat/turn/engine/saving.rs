@@ -34,7 +34,7 @@ pub(super) fn scope(
 
 /// `scope`, with who saves the folders in it. A worker's has its chat's already. Nothing is saved
 /// before something is about to change.
-fn saved(
+pub(super) fn saved(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
     conversation: &Conversation,

@@ -16,6 +16,12 @@ test("a folder's chip names it, says it is read only and can be taken off", () =
   assert.equal(taken, 1);
 });
 
+test('the chip of a folder that the chat may change says so, with no words of reading only', () => {
+  const card = folderChip('/home/someone/Notes', () => {}, { points: () => {}, readOnly: () => {} });
+  assert.equal(byClass(card, 'attachment-details')[0]!.textContent, 'Can change');
+  assert.equal(byTag(card, 'small').length, 0);
+});
+
 test('a sentence names a folder as its chip does, and by its path only when another has the same name', () => {
   const school = '/home/someone/School';
   assert.equal(folderLabel(school, [school, '/home/someone/Accounts']), 'School');

@@ -12,9 +12,21 @@ use crate::tools::allowed_folder::AllowedFolder;
 const IN_USE: &str =
     "A chat is working in this folder. Wait for it to finish, or stop it, and try again.";
 
-/// The folder of chat `id`, while the person still lets chats work in it.
-fn folder_of(app: &AppHandle, dir: &Path, id: &str) -> Result<AllowedFolder, String> {
+/// The folder of chat `id`, while the person still lets chats work in it; or `added`, one they
+/// added to it, also after they took back that the chat may change it: going back is theirs.
+fn folder_of(
+    app: &AppHandle,
+    dir: &Path,
+    id: &str,
+    added: Option<&str>,
+) -> Result<AllowedFolder, String> {
     let chat = store::load_conversation(dir, id)?;
+    if let Some(added) = added {
+        let mut folders = chat.folders.iter();
+        let folder = folders.find(|folder| *folder == added);
+        let folder = folder.ok_or("This folder is not one of the chat's.")?;
+        return Ok(AllowedFolder::stored(folder.as_ref()));
+    }
     let own = chat.workdir.as_deref().map(Path::new);
     crate::settings::code_folders(app)
         .into_iter()
@@ -72,9 +84,10 @@ pub(crate) fn chat_folder_point_skip(state: State<'_, ChatState>, id: String) ->
 pub(crate) async fn chat_folder_points(
     app: AppHandle,
     id: String,
+    added: Option<String>,
 ) -> Result<Vec<FolderPoint>, String> {
     let dir = config_dir(&app)?;
-    let folder = folder_of(&app, &dir, &id)?;
+    let folder = folder_of(&app, &dir, &id, added.as_deref())?;
     blocking(move || folder_points::list(&dir, &folder, &id)).await
 }
 
@@ -84,9 +97,10 @@ pub(crate) async fn chat_folder_point_delete(
     app: AppHandle,
     id: String,
     n: u32,
+    added: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let folder = folder_of(&app, &dir, &id)?;
+    let folder = folder_of(&app, &dir, &id, added.as_deref())?;
     if works(&dir, &app.state::<ChatState>(), &id) {
         return Err(IN_USE.into());
     }
@@ -119,9 +133,10 @@ pub(crate) async fn chat_folder_plan(
     app: AppHandle,
     id: String,
     before: u32,
+    added: Option<String>,
 ) -> Result<FolderPlan, String> {
     let dir = config_dir(&app)?;
-    let folder = folder_of(&app, &dir, &id)?;
+    let folder = folder_of(&app, &dir, &id, added.as_deref())?;
     blocking(move || folder_points::plan_for(&dir, &folder, &id, before)).await
 }
 
@@ -132,9 +147,10 @@ pub(crate) async fn chat_folder_go_back(
     id: String,
     before: u32,
     picked: Vec<FolderPick>,
+    added: Option<String>,
 ) -> Result<WentBack, String> {
     let dir = config_dir(&app)?;
-    let folder = folder_of(&app, &dir, &id)?;
+    let folder = folder_of(&app, &dir, &id, added.as_deref())?;
     let work = move || {
         if in_use(&dir, &app.state::<ChatState>(), &folder.path) {
             return Err(IN_USE.to_string());

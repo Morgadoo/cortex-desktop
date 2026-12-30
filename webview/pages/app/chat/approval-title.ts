@@ -93,8 +93,18 @@ function screenTitle(act: ScreenAct, asker: Asker | null): string {
   return 'Allow the assistant to use your screen?';
 }
 
+/** The folder a chat asks to change, and whether what its commands do there can be undone. */
+export function changeFolder(request: Pick<ApprovalRequest, 'tool_name' | 'input'>): { path: string; name: string; undoesCommands: boolean } | null {
+  const input = (request.input ?? {}) as { changeFolder?: unknown; undoesCommands?: unknown };
+  if (request.tool_name !== 'request_capability' || typeof input.changeFolder !== 'string') return null;
+  const path = input.changeFolder;
+  return { path, name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, undoesCommands: input.undoesCommands === true };
+}
+
 /** The card's question for `request`, asked by `asker` (null: the assistant itself). */
 export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 'tool_name' | 'input'>, asker: Asker | null): string {
+  const folder = changeFolder(request);
+  if (folder) return asker ? `Allow the agent ${asker.name} to change files in ${folder.name}?` : `Allow this chat to change files in ${folder.name}?`;
   if (request.connector_id === 'computer') return screenTitle(screenAct(request.input), asker);
   // An agent machine's proxy refused a domain (R6.12): who tried, and where.
   if (request.connector_id === 'machine' && request.tool_name === 'allow_domain') {

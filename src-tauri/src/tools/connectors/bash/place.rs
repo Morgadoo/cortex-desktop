@@ -84,11 +84,12 @@ pub(crate) fn on_this_computer(connector_id: &str, tool_name: &str, input: &Valu
 }
 
 /// The folder the session's commands work in, and the only one they can change when isolated: a
-/// code task's worktree, or the Code folder of a chat.
+/// code task's worktree, the Code folder of a chat, or the folder the person lets it change.
 pub(super) fn work_root(scope: &SessionScope) -> Option<&ScopedRoot> {
-    scope.roots.iter().find(|root| {
-        root.shell && matches!(root.origin, RootOrigin::Worktree | RootOrigin::ChatFolder)
-    })
+    scope
+        .roots
+        .iter()
+        .find(|root| root.shell && root.origin != RootOrigin::TaskFolder)
 }
 
 /// The code task's worktree, when the session is a code task's (R3.2).
@@ -99,7 +100,7 @@ pub(super) fn task_root(scope: &SessionScope) -> Option<&ScopedRoot> {
 /// Whether the command asks to run on this computer. A code task's never does: its settings say
 /// where its commands run.
 pub(super) fn asks_for_computer(root: &ScopedRoot, input: &Value) -> bool {
-    root.origin == RootOrigin::ChatFolder && input.get(ON_COMPUTER) == Some(&Value::Bool(true))
+    root.origin != RootOrigin::Worktree && input.get(ON_COMPUTER) == Some(&Value::Bool(true))
 }
 
 #[cfg(test)]
@@ -146,11 +147,13 @@ mod tests {
             place(&scope(data.path(), chat), &inside, &Value::Null),
             Place::Computer
         );
-        // No folder of its own to be isolated in.
-        assert_eq!(
-            at(folder.path(), RootOrigin::AddedToChat, Value::Null),
-            Place::Computer
-        );
+        // One the person lets the chat change is as its own; one it only reads has no commands.
+        let added = RootOrigin::AddedToChat;
+        assert_eq!(at(folder.path(), added, Value::Null), expected);
+        assert_eq!(at(folder.path(), added, asking()), Place::Computer);
+        let mut reading = scope(folder.path(), added);
+        (reading.roots[0].write, reading.roots[0].shell) = (false, false);
+        assert_eq!(place(&reading, data.path(), &Value::Null), Place::Computer);
         assert_eq!(
             place(&SessionScope::global(), data.path(), &Value::Null),
             Place::Computer

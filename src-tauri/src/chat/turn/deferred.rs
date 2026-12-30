@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use crate::chat::tool_names::CANVAS;
 use crate::chat::tools::ChatTool;
+use crate::tools::session_scope::{RootOrigin, ScopedRoot};
 
 pub const FIND_TOOLS: &str = "find_tools";
 /// Connector tools offered before the rest are loaded on demand.
@@ -75,6 +76,13 @@ pub struct Deferral {
     pub connectors: bool,
     /// The [`OCCASIONAL`] built-ins: unless the person asked for every tool (audit M4).
     pub occasional: bool,
+    /// The chat has a folder it may only read, and has to know how to ask for more.
+    pub asks_to_change: bool,
+}
+
+/// Whether the chat may ask to change files in this folder of its own.
+pub(in crate::chat::turn) fn may_ask_to_change(root: &ScopedRoot) -> bool {
+    root.origin == RootOrigin::AddedToChat && !root.write
 }
 
 impl Deferral {
@@ -97,6 +105,9 @@ fn occasional(tool: &ChatTool) -> bool {
 
 /// Whether a tool waits to be loaded under `mode`.
 pub(in crate::chat::turn) fn deferrable(tool: &ChatTool, mode: Deferral) -> bool {
+    if mode.asks_to_change && tool.name == crate::chat::script_tools::REQUEST_CAPABILITY {
+        return false;
+    }
     (mode.connectors && deferrable_connector(tool)) || (mode.occasional && occasional(tool))
 }
 
@@ -112,6 +123,7 @@ pub(in crate::chat::turn) fn deferral(offered: &[ChatTool], all: bool) -> Deferr
     Deferral {
         connectors: offered.iter().filter(|t| deferrable_connector(t)).count() > DEFER_OVER,
         occasional: !all && offered.iter().any(occasional),
+        asks_to_change: false,
     }
 }
 
@@ -340,7 +352,8 @@ mod lean_tests {
             lean,
             Deferral {
                 connectors: false,
-                occasional: true
+                occasional: true,
+                asks_to_change: false,
             }
         );
         let waiting: Vec<&str> = offered

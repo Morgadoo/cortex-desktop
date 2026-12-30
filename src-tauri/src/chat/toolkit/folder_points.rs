@@ -42,6 +42,22 @@ pub(crate) struct Settings {
     keeping: store::Keeping,
 }
 
+/// Whether all that is in `folder` can be saved before a command: it is within the limits, and all
+/// of it can be read. Keeps nothing.
+pub(crate) fn fits(folder: &AllowedFolder) -> bool {
+    let Ok(open) = Folder::allowed(folder) else {
+        return false;
+    };
+    let taking = picture::Taking {
+        folder: &open,
+        left_out: &[],
+        limits: Settings::default().limits,
+        known: &Default::default(),
+        stopped: &|| false,
+    };
+    taking.look(None).is_ok()
+}
+
 /// What going back in `folder` to before the record `before` of `chat` would do.
 pub(crate) fn plan_for(
     config_dir: &Path,

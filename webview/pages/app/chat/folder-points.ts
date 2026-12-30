@@ -20,37 +20,43 @@ import { CHANGED_SINCE } from './folder-refusals';
 /** Rows drawn at once: a folder can have thousands. */
 const PAGE = 200;
 
-export function openFolderPoints(id: string, folder: string): Promise<void> {
+/** A chat, and the folder added to it that is meant; without one, its own Code folder. */
+interface Of {
+  id: string;
+  added: string | undefined;
+}
+
+export function openFolderPoints(id: string, folder: string, added?: string): Promise<void> {
   return modal((close) => {
     const body = h('div', { class: 'fp-body' });
-    void showList(id, body);
+    void showList({ id, added }, body);
     return h('div', { class: 'dialog-small fp-dialog' }, modalHeader('Restore points', close, { flush: true }), h('p', { class: 'muted no-translate fp-folder' }, folder), body);
   });
 }
 
-async function showList(id: string, body: HTMLElement): Promise<void> {
+async function showList(of: Of, body: HTMLElement): Promise<void> {
   let points: FolderPoint[];
   try {
-    points = await call<FolderPoint[]>('chat_folder_points', { id });
+    points = await call<FolderPoint[]>('chat_folder_points', { ...of });
   } catch {
-    clear(body, h('p', { class: 'muted' }, 'The restore points could not be read. Nothing in the folder changed.'), button({ label: 'Try again', onClick: () => void showList(id, body) }));
+    clear(body, h('p', { class: 'muted' }, 'The restore points could not be read. Nothing in the folder changed.'), button({ label: 'Try again', onClick: () => void showList(of, body) }));
     return;
   }
   if (!points.length) {
     clear(body, emptyState('clock', 'No restore points yet', 'Cortex saves what a request changes in this folder, so that you can go back. The first point appears after a request that changes something.'));
     return;
   }
-  const rows = points.map((point) => pointRow(id, point, body));
+  const rows = points.map((point) => pointRow(of, point, body));
   clear(body, h('p', { class: 'muted' }, 'Going back undoes a request and the later ones of this chat. You see what it does before anything changes.'), h('ul', { class: 'fp-list' }, rows));
 }
 
-function pointRow(id: string, point: FolderPoint, body: HTMLElement): HTMLElement {
+function pointRow(of: Of, point: FolderPoint, body: HTMLElement): HTMLElement {
   const label = point.request === null ? 'Before going back' : `Before request ${formatNumber(point.request)}`;
   const remove = async () => {
     const ok = await confirmDialog('Delete this restore point?', 'The files in the folder stay as they are. What this request changed can no longer be put back.', 'Delete');
     if (!ok) return;
-    await call('chat_folder_point_delete', { id, n: point.n }).catch(shown);
-    await showList(id, body);
+    await call('chat_folder_point_delete', { ...of, n: point.n }).catch(shown);
+    await showList(of, body);
   };
   return h(
     'li',
@@ -68,7 +74,7 @@ function pointRow(id: string, point: FolderPoint, body: HTMLElement): HTMLElemen
         h('span', { class: 'no-translate' }, fileSize(point.bytes))
       )
     ),
-    button({ size: 'sm', icon: 'undo', label: 'Go back…', onClick: () => void showPlan(id, point, body) }),
+    button({ size: 'sm', icon: 'undo', label: 'Go back…', onClick: () => void showPlan(of, point, body) }),
     iconButton({ icon: 'trash', size: 'sm', title: 'Delete restore point', onClick: () => void remove() })
   );
 }
@@ -135,16 +141,16 @@ function summary(picked: ReadonlySet<PlanRow>): string[] {
   ].filter(Boolean);
 }
 
-async function showPlan(id: string, point: FolderPoint, body: HTMLElement): Promise<void> {
+async function showPlan(of: Of, point: FolderPoint, body: HTMLElement): Promise<void> {
   clear(body, h('p', { class: 'muted shimmer' }, 'Looking at the folder…'));
   let plan: FolderPlan;
   try {
-    plan = await call<FolderPlan>('chat_folder_plan', { id, before: point.n });
+    plan = await call<FolderPlan>('chat_folder_plan', { ...of, before: point.n });
   } catch {
-    await showList(id, body);
+    await showList(of, body);
     return;
   }
-  const back = button({ label: 'Back to the list', onClick: () => void showList(id, body) });
+  const back = button({ label: 'Back to the list', onClick: () => void showList(of, body) });
   if (plan.damaged) {
     clear(body, h('p', {}, 'A copy that is needed is missing or damaged, so nothing was put back.'), dialogActions(back));
     return;
@@ -165,18 +171,18 @@ async function showPlan(id: string, point: FolderPoint, body: HTMLElement): Prom
   const run = async () => {
     go.disabled = true;
     try {
-      const done = await invoke<WentBack>('chat_folder_go_back', { id, before: point.n, picked: [...picked].flatMap((row) => row.picks) });
+      const done = await invoke<WentBack>('chat_folder_go_back', { ...of, before: point.n, picked: [...picked].flatMap((row) => row.picks) });
       toast(
         done.notDone.length
           ? plural(done.notDone.length, { one: 'The folder went back, but {0} file stayed as it was.', other: 'The folder went back, but {0} files stayed as they were.' })
           : 'The folder went back. The newest restore point undoes this.',
         done.notDone.length ? 'error' : undefined
       );
-      await showList(id, body);
+      await showList(of, body);
     } catch (e) {
       reportError(e);
       // What was seen is no longer so: show how it is now.
-      if (String(e).includes(CHANGED_SINCE)) await showPlan(id, point, body);
+      if (String(e).includes(CHANGED_SINCE)) await showPlan(of, point, body);
       else said();
     }
   };
