@@ -16,13 +16,14 @@ import shutil
 import sys
 import time
 
-# The sixteen cases, by part. A case with no report counts as failed.
+# The nineteen cases, by part. A case with no report counts as failed.
 CASES = {
     "return": ["private-after-restart", "attachment-after-restart", "reminder-missed",
-               "routine-missed-fails", "trash-and-back", "app-keeps-progress"],
+               "routine-missed-fails", "trash-and-back", "app-keeps-progress", "mode-kept"],
     "knows": ["memory-used-and-forgotten", "project-stays-inside", "decision-from-another-chat",
               "library-source", "cost-saved", "result-origin", "vault-note"],
-    "hands": ["keyboard-task", "keyboard-decline", "edit-keeps-earlier"],
+    "hands": ["keyboard-task", "keyboard-decline", "edit-keeps-earlier", "automatic-no-card",
+              "automatic-push-declined"],
 }
 # The cases asked of a real model too (suite.sh --real), judged also by what it answered. Left out,
 # because they ask the model nothing or only a test model can do it: trash-and-back, reminder-missed,

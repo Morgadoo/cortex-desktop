@@ -24,6 +24,7 @@
 - Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
 - Settings → Model shows what you spent this month, by model and by agent.
 - Cortex knows models launched since its last update of the list, such as Claude Opus 5.6: their context, prices and abilities come from a copy of models.dev inside the app. Nothing new is contacted.
+- The Automatic mode says what it does: it works in the folders you gave it, and asks before sending, publishing, paying or deleting for good, and when it is not sure. Settings and the message box now call each mode by the same name.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
 
 ### Fixed

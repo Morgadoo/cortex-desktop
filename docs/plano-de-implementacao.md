@@ -106,12 +106,12 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R12 Estrutura | Entidades e relações propostas pela IA, confirmadas por pessoas | R9 | 5 | `[ ]` 0 de 5 |
 | W Componentes de resposta | Dados validados e texto acessível | R2.11 | 2 | `[~]` 1 de 2 |
 | V1 Versão pessoal 1 | Decidir se a candidata Linux pode ser publicada | Marco 4 | 8 | `[~]` 3 de 8; 3 em curso |
-| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 52 | `[~]` 11 de 52; 9 em curso |
+| R13 Agentes mais capazes | Medir, retomar e verificar cada tentativa | Por pacote | 52 | `[~]` 11 de 52; 10 em curso |
 | R14 Computação remota | Distribuir trabalho se houver vantagem | R6.29 | 11 | `[ ]` 0 de 11 |
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 48 em curso, 13 bloqueadas e 143 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 49 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -787,7 +787,7 @@ F2 era do controlador de testes. F5 não cria uma fila. A espera pertence a R3.2
 | R13.8a2 `automatic-scope-unattended` | Dar a cada rotina e a cada mensageiro uma autorização própria, desligada por defeito, para enviar mensagens e agir em sites sem perguntar. Até lá, isso depende de «Permitir alterações». | Rotinas e mensageiros | Divisão de R13.8a; decisão do dono de 22/12 | R13.8a | S | Com a autorização desligada, a rotina pergunta ou recusa e o destino não recebe nada. Ligada, envia e age em sites, mas não publica nem paga. Uma rotina que leu conteúdo de fora e não pode perguntar recusa logo. | `[~]` feito no ramo, com a pergunta às rotinas que já enviavam e a autorização no próprio Telegram. Faltam a revisão de segurança, a integração e a CI |
 | R13.8a3 `code-folder-restore-point` | Guardar um ponto de restauro também numa pasta de Código que não é uma tarefa, antes da primeira alteração de cada pedido, e poder voltar a ele como numa tarefa. Protege de qualquer engano do assistente, não só de apagar. | `turn/engine/restore_point.rs`, pontos de restauro, Código | Divisão de R13.8a; `rm -f` numa pasta de Código pergunta sempre porque não há como voltar atrás | R13.8a, R3.6 | M | Voltar ao ponto repõe o que o assistente alterou ou apagou e não toca no que a pessoa mudou depois sem perguntar. Com o ponto guardado e o trabalho isolado, apagar ficheiros com nome corre sem cartão. Uma pasta sem Git, demasiado grande ou onde o ponto falhou di-lo e continua a perguntar. A pasta e o histórico de Git da pessoa ficam como estavam. | `[ ]` |
 | R13.8a4 `routine-recipients` | «Todas as manhãs lê o meu correio e manda-me um resumo» sem um cartão por dia. Duas metades: (1) a app entrega o resultado da rotina no mensageiro emparelhado ou no endereço que a pessoa escolheu na própria rotina, e não o modelo; (2) uma mensagem só para destinatários escritos nas instruções é enviada sem perguntar, mesmo depois de a execução ler conteúdo de fora, porque a app compara ela mesma o destinatário da chamada com esses endereços. | Rotinas, mensageiros, `tools/facts.rs` | Pedido na revisão de R13.8a2, 23/12; é o primeiro pedido de uma pessoa comum | R13.8a2, R13.8b | M | O resultado chega ao destino escolhido uma vez por execução, com o que ficou por fazer; um chat confidencial ou com o Privado ligado não entrega nada. Um destinatário a mais, em cópia ou parecido faz perguntar; um que só apareceu no que a rotina leu nunca conta. Hoje existem a notificação do fim, o relatório e o chat na app, e o webhook da própria rotina (avançado; o Slack e o Discord leem-no). Não há entrega a um mensageiro emparelhado nem a um endereço de correio, nem leitura dos destinatários por serviço. | `[ ]` |
-| R13.8b `automatic-default` | Dar o mesmo comportamento a quem começa no Chat e em Código. | Chat e Código | Revisão de 19/12 §5, 15 | R13.8a, R13.8a2, R0.8 | S | Perfil novo usa Automático nos dois. Uma escolha guardada mantém-se. O modo simples explica o âmbito sem jargão; a rotina sem resposta não autoriza. | `[ ]` |
+| R13.8b `automatic-default` | Dar o mesmo comportamento a quem começa no Chat e em Código. | Chat e Código | Revisão de 19/12 §5, 15 | R13.8a, R13.8a2, R0.8 | S | Perfil novo usa Automático nos dois. Uma escolha guardada mantém-se. O modo simples explica o âmbito sem jargão; a rotina sem resposta não autoriza. | `[~]` feito no ramo, com três casos na bateria do dia a dia. Faltam a integração e a CI |
 | R13.9 `step-routing` | No perfil Automático, cada passo vai primeiro para o local quando a classe foi medida como suficiente; sobe para Haiku ou Sonnet quando o detetor dispara, a verificação falha ou a classe é difícil; nunca com conteúdo confidencial nem no Privado (aí pergunta); a barra da execução diz porquê | `chat/turn/engine/routing.rs`, `chat/models/`, `webview/pages/app/pages/agent*.ts` | 05 §8.1; roadmap-agentes §3.6 | R13.2, R13.4c, R5.7 | M | Teste: com o Privado, nada sobe; R13.2 mostra custo menor com a mesma taxa de acerto | `[ ]` |
 | R13.10 `today-proactive` | Até 3 sugestões por manhã com motivo (tarefa atrasada, reunião a preparar, decisão parada), feitas em segundo plano pelo modelo local com orçamento fixo; Aceitar ou Dispensar; definições "Sugestões no Hoje" e "Usar a cloud para as sugestões" | `webview/pages/app/pages/today*.ts`, `chat/automation/` | decisão de 17/12 (agente pessoal); roadmap-agentes §3.5 | R6.22, R13.6, R13.9 | M | Nada é enviado nem marcado sem aceitar; captura do Hoje com sugestões; o custo de CPU em segundo plano medido | `[ ]` |
 | R13.11 `agent-browser-local` | Chromium sem janela gerido pela app, perfil próprio vazio, por CDP; lista de domínios por proxy da R6.12; ecrã ao vivo e "Assumir controlo"; ensaio curto contra o Cua antes de construir | `src-tauri/src/tools/connectors/browser/`, `toolkit/machines/proxy.rs` | 07 §4, §6; roadmap-agentes §3.9 | R6.12, R13.4c | L | Só se houver procura: em Linux sem Podman, confirmar o isolamento de ficheiros, perfil e rede. | `[ ]` |
@@ -987,11 +987,11 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R12 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
 | W | 0 | 2 | 0 | 1 | 0 | 0 | 1 | 2 |
 | V1 | 3 | 4 | 1 | 3 | 3 | 0 | 2 | 8 |
-| R13 | 6 | 40 | 5 | 11 | 9 | 0 | 32 | 52 |
+| R13 | 6 | 40 | 5 | 11 | 10 | 0 | 31 | 52 |
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 97 | 240 | 60 | 198 | 48 | 13 | 143 | 402 |
+| Total | 97 | 240 | 60 | 198 | 49 | 13 | 142 | 402 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
