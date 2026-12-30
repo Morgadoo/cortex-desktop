@@ -12,7 +12,8 @@
 //! Not to be confused with [`exposure::Scope`](crate::exposure::Scope), which keys what a
 //! conversation has been exposed to.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::allowed_folder::AllowedFolder;
 
@@ -31,7 +32,57 @@ pub struct SessionScope {
     /// task's copied `.env` and the like, there for the task's own processes. Only ever takes
     /// away from what the folders give.
     pub hidden: Vec<PathBuf>,
+    /// Who saves what the session's tools are about to change; nobody outside a chat's request.
+    pub saves: Option<Saves>,
 }
+
+/// Saves what a request finds in a folder before its tools change it, so that the person can go
+/// back. A change goes on when it could not be saved: whoever saves notes that.
+pub trait Saving: Send + Sync + std::fmt::Debug {
+    /// `file`, from `folder`, is about to be written.
+    fn before_change(&self, folder: &AllowedFolder, file: &Path);
+    /// It was written.
+    fn after_change(&self, folder: &AllowedFolder, file: &Path);
+    /// A command that may change anything in `folder` is about to start. Takes as long as saving
+    /// the folder does.
+    fn before_command(&self, folder: &AllowedFolder);
+    /// [`Self::before_change`] while it is not decided yet whether the change is made. Nothing
+    /// notes that it could not be saved.
+    fn try_change(&self, folder: &AllowedFolder, file: &Path) -> Result<(), Unsaved>;
+    /// The same for a command. `Ok`: all that is in `folder` is saved.
+    fn try_command(&self, folder: &AllowedFolder) -> Result<(), Unsaved>;
+    /// The person lets the rest of the request go on where there is no space for copies.
+    fn go_on(&self);
+    fn goes_on(&self) -> bool;
+}
+
+/// Why something was not saved, for the card that asks about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsaved {
+    FolderTooBig,
+    FileTooBig,
+    NoRoom,
+    Unreadable,
+    /// The folder was saved without what Git ignores.
+    LeftOut,
+    /// The person did not want to wait for it.
+    Skipped,
+    /// The reply was stopped, so nobody is asked.
+    Stopped,
+    Failed,
+}
+
+/// [`Saving`], shared by the turn's calls and its workers'.
+#[derive(Debug, Clone)]
+pub struct Saves(pub Arc<dyn Saving>);
+
+impl PartialEq for Saves {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Saves {}
 
 /// A folder one session may use, and what it may do there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +135,16 @@ impl SessionScope {
             network: Network::Open,
             runtime: Runtime::Sandbox,
             hidden: Vec::new(),
+            saves: None,
         }
+    }
+
+    /// Who saves what changes in `folder`: a folder of the session's own, but not a worktree that
+    /// the app made, which has restore points of its own.
+    pub fn saves_in(&self, folder: &Path) -> Option<&Arc<dyn Saving>> {
+        let own = self.roots.iter().find(|root| root.folder.path == folder);
+        own.filter(|root| root.write && root.origin != RootOrigin::Worktree)?;
+        self.saves.as_ref().map(|saves| &saves.0)
     }
 
     /// Whether the session has folders of its own.

@@ -93,6 +93,7 @@ Also in the data folder, and not formats of their own:
 | `.activity-gap.json` | two times, a number and a reason: what the activity log could not record and has not yet said, never what was done; plain, as the reason may be that there is no key | read, or counted as unknown when it cannot be; deleted once the log says it (a `gap` entry, which versions before it report as damaged) |
 | `no-tray-notice-seen` | an empty mark: on a computer with no tray icon, closing the window was explained | its presence is all it says |
 | `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
+| `chat/restore-points/` | copies of the files of a chat's own folder, for going back in it, and records of what each request changed (`toolkit/folder_points/`) | kept 30 days at most; a record that cannot be read is removed |
 | `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |
 | `chat/canvases/`, `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |
 

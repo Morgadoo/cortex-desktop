@@ -45,7 +45,8 @@ pub enum Effect {
     },
     /// Runs a program or a command.
     Code,
-    /// Deletes. `restorable`: named paths in a task's worktree, after the turn's restore point.
+    /// Deletes. `restorable`: named paths in a task's worktree, after the turn's restore point, or in
+    /// a folder whose whole contents this request saved.
     Delete {
         restorable: bool,
     },
@@ -107,6 +108,37 @@ pub enum Raised {
     NoClearAnswer,
     /// The action says that it sends or pays, or does not say what it does.
     Stated,
+    /// In a folder whose changes can be undone, this one could not be.
+    NoRestorePoint(NoPoint),
+}
+
+/// Why there is no restore point that would undo a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoPoint {
+    FolderTooBig,
+    FileTooBig,
+    /// A yes to this one covers the rest of the request.
+    NoRoom,
+    Unreadable,
+    /// The folder was saved without what Git ignores.
+    LeftOut,
+    /// The person did not want to wait for it.
+    Skipped,
+    Failed,
+}
+
+impl NoPoint {
+    pub fn why(self) -> &'static str {
+        match self {
+            NoPoint::FolderTooBig => "it cannot be undone, because the folder is too big for a restore point (over 20,000 files or 2 GB, or a file over 256 MB)",
+            NoPoint::FileTooBig => "it cannot be undone, because the file is too big for a restore point (over 256 MB)",
+            NoPoint::NoRoom => "it cannot be undone, because there is no space left for a restore point",
+            NoPoint::Unreadable => "it cannot be undone, because Cortex could not read a file it has to save first",
+            NoPoint::LeftOut => "it cannot be undone, because the restore point leaves out folders that Git ignores",
+            NoPoint::Skipped => "it cannot be undone, because you chose to go on without a restore point",
+            NoPoint::Failed => "it cannot be undone, because the restore point could not be saved",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +232,7 @@ impl Reason {
                 | Reason::Protected(_)
                 | Reason::Authority
                 | Reason::Deletes
+                | Reason::Raised(Raised::NoRestorePoint(_))
         )
     }
 }
@@ -213,6 +246,7 @@ impl Raised {
             Raised::Stated => Some("it sends or pays, or it does not say what it does"),
             Raised::Reviewer => Some("the reviewer model you chose wants you to look at it"),
             Raised::NoClearAnswer => Some(super::NO_CLEAR_ANSWER),
+            Raised::NoRestorePoint(why) => Some(why.why()),
             Raised::Decisor => None,
         }
     }

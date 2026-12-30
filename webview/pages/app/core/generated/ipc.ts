@@ -325,7 +325,7 @@ export type ChatAssignment = { id: string, from: string | null, to: string | nul
 /**
  * What the page sees of a turn, on [`crate::chat::EVENT`].
  */
-export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, from: number, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, lines: number, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, since?: number, } | { "type": "withdrawn", conversationId: string, text: number, reasoning: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
+export type ChatEvent = { "type": "started", conversationId: string, } | { "type": "submitted", conversationId: string, from: number, } | { "type": "steered", conversationId: string, text: string, } | { "type": "text", conversationId: string, text: string, } | { "type": "reasoning", conversationId: string, text: string, } | { "type": "toolPending", conversationId: string, name: string, lines: number, } | { "type": "toolStart", conversationId: string, callId: string, name: string, arguments: Record<string, unknown>, } | { "type": "toolEnd", conversationId: string, callId: string, output: string, isError: boolean, widget?: WidgetRecord, } | { "type": "question", conversationId: string, callId: string, question: string, options: Array<string>, } | { "type": "title", conversationId: string, title: string, } | { "type": "notebook", conversationId: string, projectId: string, } | { "type": "decisions", conversationId: string, projectId: string, } | { "type": "tasks", conversationId: string, projectId: string, } | { "type": "subagent", conversationId: string, callId: string, index: number, title: string, status: RunStatus, activity: string, } | { "type": "usage", conversationId: string, usage: UsageTotals, contextWindow: number, } | { "type": "savingPoint", conversationId: string, saving: boolean, } | { "type": "compacting", conversationId: string, } | { "type": "compacted", conversationId: string, upto: number, } | { "type": "retrying", conversationId: string, reason: RetryReason, attempt: number, attempts: number, until: number, since?: number, } | { "type": "withdrawn", conversationId: string, text: number, reasoning: number, } | { "type": "retryEnded", conversationId: string, } | { "type": "done", conversationId: string, cancelled: boolean, } | { "type": "notice", conversationId: string, text: string, } | { "type": "error", conversationId: string, message: string, failed?: Array<string>, };
 
 export type ChatGroup = { id: string, name: string, colour: GroupColour, };
 
@@ -877,10 +877,84 @@ export type FailedCheck = { name: string, url: string,
  */
 log: string | null, };
 
+export type FolderChange = "restored" | "returned" | "removed" | "renamed" | "movedAway" | "lost";
+
 /**
  * What choosing a folder did.
  */
 export type FolderChoice = { "kind": "chosen", path: string, copied: number, failed: number, } | { "kind": "cancelled" } | { "kind": "refused", reason: FolderRefusal, };
+
+export type FolderDoubt = { "kind": "changed" } | { "kind": "otherChat", chat: string, } | { "kind": "notKnown" };
+
+export type FolderLine = { 
+/**
+ * Names the path to the app again; a name that is not text looks strange in it.
+ */
+path: Place, change: FolderChange, 
+/**
+ * The name that the file has now, or gets, when it was only renamed.
+ */
+otherName: string | null, 
+/**
+ * Why it is not picked by itself.
+ */
+doubt: FolderDoubt | null, 
+/**
+ * What is at the path now, to be given back with a pick.
+ */
+seen: string, };
+
+/**
+ * A path that the person picked, as it was in the plan they saw.
+ */
+export type FolderPick = { path: Place, seen: string, };
+
+/**
+ * What going back would do.
+ */
+export type FolderPlan = { lines: Array<FolderLine>, 
+/**
+ * A copy that is needed is missing or cut short, so nothing can be put back.
+ */
+damaged: boolean, 
+/**
+ * Commands ran without a picture of the folder: what they did is not among the lines.
+ */
+unseen: boolean, 
+/**
+ * Folders that were too big to save.
+ */
+leftOut: Array<string>, 
+/**
+ * Sockets, pipes and devices, which are never saved.
+ */
+notFiles: Array<string>, };
+
+/**
+ * A point to go back to, as the list shows it.
+ */
+export type FolderPoint = { n: number, at: string, 
+/**
+ * Which request of the chat it was made before, from 1; `None` before going back.
+ */
+request: number | null, 
+/**
+ * How many files, links and folders changed since, until the next point.
+ */
+paths: number, 
+/**
+ * What the earlier contents of those files take, each counted whole.
+ */
+bytes: number, 
+/**
+ * Commands ran without a picture of the folder: what they did cannot be put back.
+ */
+unseen: boolean, };
+
+/**
+ * All the points kept on this computer.
+ */
+export type FolderPointsTotal = { points: number, bytes: number, };
 
 /**
  * Why a folder was not taken; the page says each in the person's language.
@@ -1569,6 +1643,11 @@ export type Permission = { who: GranteeId, can: Access, };
  * and `chosen` what they picked, when that is another path.
  */
 export type PickedFolder = { path: string, chosen: string | null, };
+
+/**
+ * A path inside the person's folder, or what a link says.
+ */
+export type Place = string;
 
 /**
  * What creating a restore point did, as the window hears it.
@@ -2871,6 +2950,15 @@ export type Visibility = "private" | "project" | "organization";
  * Why a task needs the user.
  */
 export type Waiting = "approval" | "question" | "unverified" | "limit" | "failed";
+
+/**
+ * What going back did.
+ */
+export type WentBack = { paths: number, 
+/**
+ * What stayed as it was.
+ */
+notDone: Array<string>, };
 
 /**
  * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in

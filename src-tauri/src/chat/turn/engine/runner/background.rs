@@ -49,6 +49,8 @@ impl Runner<'_> {
         if crate::chat::scope::shell_folder(&admitted.scope).is_none() {
             return fail("This command was not started: its folder is not this chat's any more.");
         }
+        // What it changes is the request's until it ends, whatever the command is.
+        bash::save_before(&admitted.scope).await;
         let started = match sandbox {
             Some(isolated) => self.terminals().start_isolated(self.id, &command, isolated),
             None => {

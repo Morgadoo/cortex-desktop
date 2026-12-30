@@ -301,7 +301,11 @@ pub fn chat_delete_conversation(
     id: String,
 ) -> Result<(), String> {
     state.cancel(&id);
-    store::delete_conversation(&config_dir(&app)?, &id).map_err(String::from)
+    let dir = config_dir(&app)?;
+    store::delete_conversation(&dir, &id).map_err(String::from)?;
+    // It waits for a reply that is still being stopped.
+    std::thread::spawn(move || crate::chat::folder_points::remove_chat(&dir, &id));
+    Ok(())
 }
 
 /// Adds guidance to a running turn; it joins the conversation at the turn's next step.

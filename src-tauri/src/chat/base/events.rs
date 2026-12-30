@@ -184,6 +184,12 @@ pub enum ChatEvent {
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         context_window: u64,
     },
+    /// A restore point of the chat's folder takes long to save, or is over.
+    #[serde(rename_all = "camelCase")]
+    SavingPoint {
+        conversation_id: String,
+        saving: bool,
+    },
     /// Earlier turns are being summarized to make room.
     #[serde(rename_all = "camelCase")]
     Compacting { conversation_id: String },

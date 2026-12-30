@@ -268,6 +268,132 @@ impl Held {
         File::open(&self.at)
     }
 
+    /// What is in this folder, in no order.
+    pub fn list(&self) -> io::Result<std::fs::ReadDir> {
+        std::fs::read_dir(&self.at)
+    }
+
+    /// What `name` in this folder is; a link is a link, whatever it leads to.
+    pub fn look(&self, name: &OsStr) -> io::Result<Metadata> {
+        std::fs::symlink_metadata(self.at.join(name))
+    }
+
+    /// Where the link `name` in this folder leads, as it is written.
+    pub fn link(&self, name: &OsStr) -> io::Result<PathBuf> {
+        std::fs::read_link(self.at.join(name))
+    }
+
+    /// Opens the file `name` in this folder to read. Fails when that is a link by now, and does
+    /// not wait where it is a pipe by now.
+    pub fn read_in(&self, name: &OsStr) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        options.open(self.at.join(name))
+    }
+
+    /// Makes the folder `name` in this one.
+    pub fn make(&self, name: &OsStr) -> io::Result<()> {
+        std::fs::create_dir(self.at.join(name))
+    }
+
+    /// Removes the folder `name` from this one, when nothing is in it.
+    pub fn remove_empty(&self, name: &OsStr) -> io::Result<()> {
+        std::fs::remove_dir(self.at.join(name))
+    }
+
+    /// Makes `name` in this folder a link that says `to`; fails when something has that name.
+    #[cfg(unix)]
+    pub fn make_link(&self, name: &OsStr, to: &Path) -> io::Result<()> {
+        std::os::unix::fs::symlink(to, self.at.join(name))
+    }
+
+    /// Makes the file `name` in this folder, empty and open to write; fails when something has
+    /// that name, a link too.
+    pub fn make_file(&self, name: &OsStr) -> io::Result<File> {
+        File::create_new(self.at.join(name))
+    }
+
+    /// Gives what this holds these permissions.
+    pub fn allow(&self, permissions: std::fs::Permissions) -> io::Result<()> {
+        std::fs::set_permissions(&self.at, permissions)
+    }
+
+    /// Moves `name` of this folder to `new_name` in `to`, a file or a link itself. Fails when
+    /// something has that name; where the system cannot refuse by itself, one made at that very
+    /// moment is replaced.
+    pub fn give(&self, name: &OsStr, to: &Self, new_name: &OsStr) -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        match self.rename(name, to, new_name, rustix::fs::RenameFlags::NOREPLACE) {
+            Err(e) if is_unknown_to_disk(&e) => {}
+            done => return done,
+        }
+        if to.look(new_name).is_ok() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        self.give_over(name, to, new_name)
+    }
+
+    /// The same, in place of what has that name.
+    pub fn give_over(&self, name: &OsStr, to: &Self, new_name: &OsStr) -> io::Result<()> {
+        std::fs::rename(self.at.join(name), to.at.join(new_name))
+    }
+
+    /// Swaps `name` of this folder and `other_name` of `other` in one step, so that at no moment
+    /// either is missing. Not every disk can: [`Self::can_swap`].
+    pub fn swap(&self, name: &OsStr, other: &Self, other_name: &OsStr) -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        return self.rename(name, other, other_name, rustix::fs::RenameFlags::EXCHANGE);
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (name, other, other_name);
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    /// Whether the disk of this folder can [`swap`](Self::swap), tried with two empty files of
+    /// these names, which are gone after it.
+    pub fn can_swap(&self, names: [&OsStr; 2]) -> bool {
+        let [one, two] = names;
+        let swapped = self
+            .make_file(one)
+            .and_then(|_| self.make_file(two))
+            .and_then(|_| self.swap(one, self, two));
+        let removed = names.map(|name| self.remove(name));
+        swapped.is_ok() && removed.iter().all(Result::is_ok)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn rename(
+        &self,
+        name: &OsStr,
+        to: &Self,
+        new_name: &OsStr,
+        how: rustix::fs::RenameFlags,
+    ) -> io::Result<()> {
+        use rustix::fs::{renameat_with, CWD};
+        use std::os::fd::AsFd as _;
+        // A folder held by its path has no opening to start from.
+        let start = |held: &'_ Self, name: &OsStr| match &held.open {
+            Some(_) => PathBuf::from(name),
+            None => held.at.join(name),
+        };
+        let (from, into) = (start(self, name), start(to, new_name));
+        let open = |held: &'_ Self| held.open.as_ref().map(|open| open.try_clone()).transpose();
+        let (mine, theirs) = (open(self)?, open(to)?);
+        Ok(renameat_with(
+            mine.as_ref().map_or(CWD, |open| open.as_fd()),
+            &from,
+            theirs.as_ref().map_or(CWD, |open| open.as_fd()),
+            &into,
+            how,
+        )?)
+    }
+
     /// Replaces the contents in place: the file stays the same one, with its permissions.
     pub fn rewrite(&self, contents: &[u8]) -> io::Result<()> {
         OpenOptions::new()
@@ -303,6 +429,15 @@ impl Held {
     pub fn bring(&self, name: &OsStr, from: &Path) -> io::Result<()> {
         std::fs::rename(from, self.at.join(name))
     }
+}
+
+/// Whether a kind of renaming failed because this disk, or this system, does not have it.
+#[cfg(target_os = "linux")]
+fn is_unknown_to_disk(error: &io::Error) -> bool {
+    use rustix::io::Errno;
+    [Errno::INVAL, Errno::NOSYS, Errno::OPNOTSUPP]
+        .iter()
+        .any(|unknown| error.raw_os_error() == Some(unknown.raw_os_error()))
 }
 
 /// Holds `path`, which is relative to `folder`, or canonical when there is none.

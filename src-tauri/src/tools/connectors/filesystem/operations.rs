@@ -443,6 +443,7 @@ impl FilesystemCore {
         let target = self.resolve_within_roots(path_str, true, reach, Access::Write)?;
         let path = target.path();
 
+        target.save(reach).await?;
         // Once, unless another program saves or removes the file at the same moment: then what
         // was written is no longer what has this name, and the write starts again.
         for _ in 0..WRITE_TRIES {
@@ -452,6 +453,7 @@ impl FilesystemCore {
                 if !target.create(content)? {
                     continue;
                 }
+                target.changed(reach).await;
                 return Ok(json!({
                     "path": path.display().to_string(),
                     "bytes_written": content.len(),
@@ -467,9 +469,7 @@ impl FilesystemCore {
                 file.take(self.max_file_size_bytes + 1)
                     .read_to_end(&mut previous)
             });
-            held.rewrite(content.as_bytes())
-                .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-            if !target.still_has(&held) {
+            if !target.rewrite(reach, &held, content).await? {
                 continue;
             }
             let mut result = json!({
@@ -512,6 +512,7 @@ impl FilesystemCore {
         sanitize_user_path(path_str)?;
         let target = self.resolve_within_roots(path_str, false, reach, Access::Write)?;
         let path = target.path();
+        target.save(reach).await?;
         let held = target.hold_file(&reach.hidden)?;
 
         let mut original = Vec::new();
@@ -542,9 +543,7 @@ impl FilesystemCore {
             )));
         }
 
-        held.rewrite(updated.as_bytes())
-            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-        if !target.still_has(&held) {
+        if !target.rewrite(reach, &held, &updated).await? {
             return Err(ToolError::ExecutionFailed(format!(
                 "{} was replaced or removed by another program while it was being edited, and the \
                  edit is not in it; read it again",
