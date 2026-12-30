@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- In Settings, the choice “When a limit is reached” shows its value, and the closed line of advanced options names four settings and counts the others. Why a web search failed is said in the language of the interface.
 - What the commands of a code task built, which can take tens of gigabytes, is deleted when the task is archived or cleaned up. What tasks archived before left behind goes the next time Cortex opens.
 - In Code with Automatic, a command that only reads no longer asks whether it may change files outside the folder, and a file written after `cd` into a subfolder of the task counts as inside it.
 - The assistant can wait for a background command to end, such as a build, instead of pausing for a fixed time.

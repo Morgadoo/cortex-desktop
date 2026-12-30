@@ -258,7 +258,7 @@ function advancedLine(settings: readonly Setting[]): HTMLElement {
         { class: 'muted' },
         // Each name a text of its own, so the interface language translates it.
         names.flatMap((name, i) => [i ? ' · ' : null, h('span', {}, name)]),
-        more ? [names.length ? ' · ' : null, h('span', {}, 'and more')] : null
+        more ? [names.length ? ' · ' : null, h('span', {}, `and ${more} more`)] : null
       )
     )
   );

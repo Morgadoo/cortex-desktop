@@ -5252,7 +5252,6 @@
  "Code tasks": "Tarefas de código",
  "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Parte disto é uma estimativa: respostas interrompidas, ou um modelo sem preço conhecido, que o orçamento conta a um preço alto. Define os preços em Definições → Modelo → Preços dos modelos.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "O Whisper não arrancou. Verifica a ligação e o espaço livre e volta a tentar a transferência em Definições → Modelo → Modelos neste computador.",
- "and more": "e mais",
  "They run in the folders every chat can read": "Correm nas pastas que todos os chats podem ler",
  "None yet. Commands need a folder to work in.": "Ainda nenhuma. Os comandos precisam de uma pasta onde trabalhar.",
  "Share a folder first.": "Partilha primeiro uma pasta.",
@@ -5563,5 +5562,11 @@
  "Use this service": "Usar este serviço",
  "Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure": "Trabalha nas pastas que lhe deste. Pergunta antes de enviar, publicar, pagar ou apagar de vez, e quando não tem a certeza",
  "For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.": "Para os chats fora do Código. Em Automático, o Cortex só pergunta o que é difícil de desfazer, como enviar ou pagar, e quando não tem a certeza. Ler nunca pergunta. O Código tem modos próprios.",
- "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "alterações nos chats aprovação modo perguntar antes de agir permissões seguro agir sozinho chat automático editar"
+ "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "alterações nos chats aprovação modo perguntar antes de agir permissões seguro agir sozinho chat automático editar",
+ "{0} could not be reached.": "Não foi possível contactar {0}.",
+ "{0} refused the search (HTTP {1}).": "{0} recusou a pesquisa (HTTP {1}).",
+ "{0} returned no results.": "{0} não devolveu resultados.",
+ "{0} sent a page about something else.": "{0} enviou uma página sobre outro assunto.",
+ "{0} wanted to check that you are not a robot.": "{0} quis confirmar que não és um robô.",
+ "There is no connection to the internet.": "Não há ligação à Internet."
 }

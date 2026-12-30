@@ -5252,7 +5252,6 @@
  "Code tasks": "مهام البرمجة",
  "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "جزء من هذا تقدير: ردود انقطعت، أو نموذج ليس له سعر معروف تحسبه ميزانيته بسعر مرتفع. حدّد الأسعار في الإعدادات ← النموذج ← أسعار النماذج.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "تعذّر تشغيل Whisper. تحقق من الاتصال والمساحة المتاحة ثم أعد التنزيل من الإعدادات ← النموذج ← النماذج على هذا الحاسوب.",
- "and more": "والمزيد",
  "They run in the folders every chat can read": "تعمل في المجلدات التي يمكن لكل المحادثات قراءتها",
  "None yet. Commands need a folder to work in.": "لا يوجد بعد. تحتاج الأوامر إلى مجلد تعمل فيه.",
  "Share a folder first.": "شارك مجلدًا أولًا.",
@@ -5563,5 +5562,11 @@
  "Use this service": "استخدام هذه الخدمة",
  "Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure": "يعمل في المجلدات التي منحتها له. يسأل قبل الإرسال أو النشر أو الدفع أو الحذف النهائي، وعندما لا يكون متأكدًا",
  "For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.": "للمحادثات خارج الكود. في الوضع التلقائي، لا يسأل Cortex إلا عمّا يصعب التراجع عنه، مثل الإرسال أو الدفع، وعندما لا يكون متأكدًا. القراءة لا تسأل أبدًا. للكود أوضاعه الخاصة.",
- "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "التغييرات في المحادثات موافقة وضع السؤال قبل التصرف أذونات آمن التصرف وحده محادثة تلقائي تعديل"
+ "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "التغييرات في المحادثات موافقة وضع السؤال قبل التصرف أذونات آمن التصرف وحده محادثة تلقائي تعديل",
+ "{0} could not be reached.": "تعذّر الوصول إلى {0}.",
+ "{0} refused the search (HTTP {1}).": "رفض {0} البحث (HTTP {1}).",
+ "{0} returned no results.": "لم يُرجع {0} أي نتائج.",
+ "{0} sent a page about something else.": "أرسل {0} صفحة عن موضوع آخر.",
+ "{0} wanted to check that you are not a robot.": "أراد {0} التحقق من أنك لست روبوتًا.",
+ "There is no connection to the internet.": "لا يوجد اتصال بالإنترنت."
 }

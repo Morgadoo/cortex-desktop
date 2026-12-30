@@ -5252,7 +5252,6 @@
  "Code tasks": "Code-Aufgaben",
  "Part of this is an estimate: replies that broke off, or a model with no known price, which its budget counts at a high price. Set prices under Settings → Model → Model prices.": "Ein Teil davon ist geschätzt: abgebrochene Antworten oder ein Modell ohne bekannten Preis, das sein Budget zu einem hohen Preis zählt. Lege die Preise unter Einstellungen → Modell → Modellpreise fest.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.": "Whisper konnte nicht starten. Prüfe die Verbindung und den freien Speicherplatz und wiederhole den Download unter Einstellungen → Modell → Modelle auf diesem Computer.",
- "and more": "und mehr",
  "They run in the folders every chat can read": "Sie laufen in den Ordnern, die jeder Chat lesen kann",
  "None yet. Commands need a folder to work in.": "Noch keiner. Befehle brauchen einen Ordner, in dem sie arbeiten.",
  "Share a folder first.": "Gib zuerst einen Ordner frei.",
@@ -5563,5 +5562,11 @@
  "Use this service": "Diesen Dienst verwenden",
  "Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure": "Arbeitet in den Ordnern, die du freigegeben hast. Fragt vor dem Senden, Veröffentlichen, Bezahlen oder endgültigen Löschen und wenn etwas unklar ist",
  "For chats outside Code. In Automatic, Cortex asks only about what is hard to undo, such as sending or paying, and when it is not sure. Reading never asks. Code has its own modes.": "Für Chats außerhalb von Code. Im Modus „Automatisch“ fragt Cortex nur bei dem, was schwer rückgängig zu machen ist, etwa Senden oder Bezahlen, und wenn etwas unklar ist. Lesen fragt nie. Code hat eigene Modi.",
- "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "änderungen in chats freigabe modus vor dem handeln fragen berechtigungen sicher selbstständig handeln chat automatisch bearbeiten"
+ "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat": "änderungen in chats freigabe modus vor dem handeln fragen berechtigungen sicher selbstständig handeln chat automatisch bearbeiten",
+ "{0} could not be reached.": "{0} war nicht erreichbar.",
+ "{0} refused the search (HTTP {1}).": "{0} hat die Suche abgelehnt (HTTP {1}).",
+ "{0} returned no results.": "{0} lieferte keine Ergebnisse.",
+ "{0} sent a page about something else.": "{0} hat eine Seite zu einem anderen Thema geschickt.",
+ "{0} wanted to check that you are not a robot.": "{0} wollte prüfen, dass du kein Roboter bist.",
+ "There is no connection to the internet.": "Es besteht keine Internetverbindung."
 }

@@ -52,14 +52,20 @@ export function hasAdvanced(section: SettingsSection): boolean {
   return SETTINGS.some((s) => s.section === section && s.level === 'advanced');
 }
 
+/** What people look for most among the advanced settings, so a closed line names these first. */
+const NAMED_FIRST: readonly SettingId[] = ['encrypt-data', 'storage-and-backups', 'activity-log', 'computer-use'];
+
 /**
  * The names the closed line at the foot of a section gives (change `settings-plain-words`): what
  * its advanced settings are about, so nobody has to open it to know. A name that is a sentence
- * ("Turning off Private in a refused message also sends it") is left out, and `more` says so.
+ * ("Turning off Private in a refused message also sends it") is left out. At most four, as a
+ * longer list is not read; `more` is how many settings are not named.
  */
-export function advancedNames(settings: readonly Pick<Setting, 'label'>[]): { names: string[]; more: boolean } {
-  const names = settings.map((s) => s.label).filter((label) => label.length <= 30);
-  return { names, more: names.length < settings.length };
+export function advancedNames(settings: readonly Pick<Setting, 'id' | 'label'>[]): { names: string[]; more: number } {
+  const short = settings.filter((s) => s.label.length <= 30);
+  const first = short.filter((s) => NAMED_FIRST.includes(s.id));
+  const names = [...first, ...short.filter((s) => !first.includes(s))].slice(0, 4).map((s) => s.label);
+  return { names, more: settings.length - names.length };
 }
 
 type Translated = (text: string) => string | null;
