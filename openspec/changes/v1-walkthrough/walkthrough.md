@@ -106,3 +106,28 @@ Still in the way:
 - Low. Follow-up questions are sometimes in Brazilian Portuguese; the title of the file dialog is
   in English.
 - Not observed: the reminder's desktop notification.
+
+## Walked again by a script on 30/12/2026
+
+Development build, `pt_PT`, simple mode, 1366x768, Claude Haiku 5.5, a new profile each time, invented
+data. The network went through a local proxy that was closed for steps 6 and 11. The twelve wishes of
+the script and a check for English left on the screens looked at make thirteen checks.
+
+| Pass | Result |
+|---|---|
+| First | 10 of 13 |
+| Second, with the fixes | 13 of 13 |
+
+The three failures of the first pass:
+
+- **A list to tick off had nothing to tick.** The reply said to tick each item, above plain bullets: the
+  app took the boxes out of lists. They are drawn now, can be ticked, and the chat keeps them. In the
+  second pass the model wrote four boxes; ticking them is proved by the journey `first-use`, with the
+  test model.
+- **Without a connection, the card said to press Continue and highlighted "Use another model".** The
+  script pressed the highlighted one. Continue is the main button there now, and it brought the answer
+  when the network was back.
+- **Deleting the chat with the bill** failed because the script looked for the menu in the wrong place.
+
+This does not close row V1.4. It was not a release build, a script types faster than a person and does
+not hesitate, and the measure of ten minutes by keyboard still needs a person.
