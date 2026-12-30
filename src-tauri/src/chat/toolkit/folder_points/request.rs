@@ -13,7 +13,7 @@ use chrono::Utc;
 use super::objects::NotKept;
 use super::picture::{Limits, NoPicture, Picture, Taking};
 use super::place::Place;
-use super::record::{Covers, Head, Made, Record, States};
+use super::record::{After, Covers, Head, Made, Record, States};
 use super::state::{alike, keep, look, State};
 use super::store::{make_room, Held, Keeping, Known, Store};
 use super::{ignored, Settings};
@@ -341,7 +341,13 @@ impl Request {
                 new_above(running, open, path, &mut found)?;
                 let place = Place::from(path.as_path());
                 if !running.record.changes.contains_key(&place) && !found.contains_key(&place) {
-                    found.insert(place, seen_at(open, path)?);
+                    let now = seen_at(open, path)?;
+                    // It would not be known again under its new name.
+                    if now.as_ref().is_some_and(|now| now.marks().number == 0) {
+                        self.find(running, open, path, &mut found)?;
+                    } else {
+                        found.insert(place, now);
+                    }
                 }
             }
             write_found(running, found)
@@ -365,7 +371,10 @@ impl Request {
         if running.record.changes.contains_key(&place) {
             // A move left the file here, or found it here, with no copy.
             let Some(origin) = without_copy(&running.record, now.as_ref()) else {
-                return Ok(());
+                return match is_saved(&running.record, relative, now.as_ref()) {
+                    true => Ok(()),
+                    false => Err(changed_meanwhile()),
+                };
             };
             place = origin;
         }
@@ -401,8 +410,24 @@ impl Request {
         copy: bool,
     ) {
         let done = self.with(folder, |running, open| {
+            // A new file asked for no room before. Without a copy it could not be deleted later as one
+            // that is saved.
+            for file in files.iter().filter(|_| copy) {
+                let state = look(open, file.as_ref())?;
+                let size = state.map_or(0, |state| state.marks().size);
+                if size <= self.settings.limits.file && size > running.room {
+                    let _ = self.room(running, size);
+                }
+            }
             let changes = &running.record.changes;
             let mut left = States::new();
+            // What the request wrote and then moves is still known under the new name.
+            let written: Vec<_> = (changes.values())
+                .filter_map(|change| match &change.left {
+                    After::Is(Some(state @ State::File { .. })) if state.is_kept() => Some(state),
+                    _ => None,
+                })
+                .collect();
             for path in files.iter().flat_map(|file| file.as_ref().ancestors()) {
                 let place = Place::from(path);
                 if !changes.contains_key(&place) || left.contains_key(&place) {
@@ -413,7 +438,13 @@ impl Request {
                 let small = size <= self.settings.limits.file && size <= running.room;
                 let kept = match copy && small {
                     true => keep(open, path, &running.store.objects).unwrap_or(now),
-                    false => now,
+                    false => now.map(|now| {
+                        let is_it = |s: &&&State| s.marks().is_same_file_elsewhere(now.marks());
+                        match written.iter().find(is_it) {
+                            Some(state) => now.with_copy_of(state),
+                            None => now,
+                        }
+                    }),
                 };
                 left.insert(place, kept);
             }
@@ -486,6 +517,8 @@ impl Request {
                 found.insert(place.clone(), Some(state.clone()));
             } else if let Some(origin) = without_copy(&running.record, Some(state)) {
                 found.insert(origin, Some(state.clone()));
+            } else if !is_saved(&running.record, &place.0, Some(state)) {
+                return Err(changed_meanwhile());
             }
         }
         let covers = Covers {
@@ -643,10 +676,38 @@ fn without_copy(record: &Record, now: Option<&State>) -> Option<Place> {
     let Some(State::File { marks, .. }) = now else {
         return None;
     };
-    let is_it = |found: &Option<State>| matches!(found, Some(State::File { marks: then, contents: None }) if then.is_same_file(marks));
+    let is_it = |found: &Option<State>| matches!(found, Some(State::File { marks: then, contents: None }) if then.is_same_file_elsewhere(marks));
     let mut changes = record.changes.iter();
     let (place, _) = changes.find(|(_, change)| is_it(&change.found))?;
     Some(place.clone())
+}
+
+/// Whether what is `now` at `path`, which the record has, can go without losing anything: a copy of
+/// it is there, or it is what the request's own commands made after a picture of everything. A file
+/// that something else changed or put there since is not saved, and neither is what it replaced.
+fn is_saved(record: &Record, path: &Path, now: Option<&State>) -> bool {
+    let Some(now @ (State::File { .. } | State::Link { .. })) = now else {
+        return true;
+    };
+    let covers = &record.covers;
+    if covers.whole && !covers.left_out.iter().any(|out| path.starts_with(&out.0)) {
+        return true;
+    }
+    record.changes.iter().any(|(place, change)| {
+        let left = match &change.left {
+            After::Is(left) => left.as_ref(),
+            After::Unknown => None,
+        };
+        let mut kept = (change.found.iter().chain(left)).filter(|state| state.is_kept());
+        kept.any(|state| match place.0 == path {
+            true => state.marks().is_same_file(now.marks()),
+            false => state.marks().is_same_file_elsewhere(now.marks()),
+        })
+    })
+}
+
+fn changed_meanwhile() -> NotSaved {
+    NotSaved::Failed("Something else changed a file since this request did.".into())
 }
 
 fn write_found(running: &mut Running, found: States) -> Result<(), NotSaved> {

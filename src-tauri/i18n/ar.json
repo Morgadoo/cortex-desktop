@@ -5656,5 +5656,6 @@
  "Allow the agent {0} to move files?": "هل تسمح للوكيل {0} بنقل الملفات؟",
  "Allow the agent {0} to delete files?": "هل تسمح للوكيل {0} بحذف الملفات؟",
  "Moved files {0} times": "{0, plural, zero {نُقلت الملفات # مرة} one {نُقلت الملفات} two {نُقلت الملفات مرتين} few {نُقلت الملفات # مرات} many {نُقلت الملفات # مرة} other {نُقلت الملفات # مرة}}",
- "Deleted files {0} times": "{0, plural, zero {حُذفت الملفات # مرة} one {حُذفت الملفات} two {حُذفت الملفات مرتين} few {حُذفت الملفات # مرات} many {حُذفت الملفات # مرة} other {حُذفت الملفات # مرة}}"
+ "Deleted files {0} times": "{0, plural, zero {حُذفت الملفات # مرة} one {حُذفت الملفات} two {حُذفت الملفات مرتين} few {حُذفت الملفات # مرات} many {حُذفت الملفات # مرة} other {حُذفت الملفات # مرة}}",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone": "قد يغيّر مستودع Git داخل المجلد، وما يشغّله Git بعد ذلك من تلقاء نفسه لا يمكن التراجع عنه"
 }

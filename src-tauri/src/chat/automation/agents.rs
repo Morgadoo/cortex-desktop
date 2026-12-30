@@ -234,8 +234,26 @@ pub fn allows(agent: &Agent, name: &str) -> bool {
 
 /// Whether the agent's policy says to ask before every use of `tool`.
 pub(in crate::chat) fn asks_first(agent: &Agent, tool: &str) -> bool {
-    let connector = tool.split_once("__").map_or(tool, |(c, _)| c);
-    agent.ask_tools.iter().any(|t| t == tool || t == connector)
+    agent.ask_tools.iter().any(|t| covers(t, tool))
+}
+
+/// Whether a choice about `listed`, a tool or a connector, is about `tool`. One about writing or
+/// editing files, which may be older than moving and deleting them, is about those too.
+pub(in crate::chat) fn covers(listed: &str, tool: &str) -> bool {
+    let of_connector = |rest: &str| rest.starts_with("__");
+    listed == tool
+        || tool.strip_prefix(listed).is_some_and(of_connector)
+        || (matches!(tool, "filesystem__fs_move" | "filesystem__fs_delete")
+            && matches!(listed, "filesystem__fs_write" | "filesystem__fs_edit"))
+}
+
+#[test]
+fn a_choice_about_writing_files_is_about_moving_and_deleting_them() {
+    for tool in ["filesystem__fs_move", "filesystem__fs_delete"] {
+        assert!(covers("filesystem__fs_write", tool) && covers("filesystem", tool));
+        assert!(!covers("filesystem__fs_read", tool) && !covers("file", tool));
+    }
+    assert!(!covers("filesystem__fs_write", "filesystem__fs_edit"));
 }
 
 mod budget;

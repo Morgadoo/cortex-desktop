@@ -303,6 +303,31 @@ D5). The added root becomes writable in `turn/scope.rs` and in the command sandb
 says "Can change" instead of "Read only"; choosing it returns to read only from the next call.
 `decide()` is unchanged. The model cannot write the grant.
 
+After the security review of 30/12/2026:
+
+- **A repository inside the folder.** The sandbox keeps only the folder's own `.git` read-only. One
+  deeper could be moved with the folder it is in, so mounting it read-only is not enough, and a hook
+  written there runs at the person's next commit, outside the sandbox. With one inside, bare or not,
+  each command asks and says why. Code folders keep their rules; the same gap there is not closed
+  by this change.
+- **Not saved means asked, in every mode.** The card promises it, so a kept yes for commands does not
+  count for a command in an added folder that could not be saved.
+- **The network setting of code tasks** does not count for an added folder.
+- **A routine or messenger working in the chat** does not use the grant, and cannot ask for it.
+- **Taken back**, a foreground command stops too, as the background ones do.
+- **A delete runs without a card only for what is saved now.** A file that the record has, and that
+  something else changed since, is not: the delete asks. After a picture of the whole folder a later
+  change cannot be told from one that the request's own commands made, so it does not ask then; what
+  the request found is kept, but not what the person wrote in between.
+- **A code task's restore point** counts for the files of its worktree, not for those of an added
+  folder.
+- **Where the disk gives a file no number** (Windows), a moved file is copied first, since size and
+  time could be another file's.
+- **A choice about writing files** (an agent's "ask first", a tool switched off) is also about moving
+  and deleting them. The card names the first five files and counts the others.
+- **Nobody is asked** about a folder in or around any of Cortex's own, `~/Library` on macOS or
+  `AppData` on Windows.
+
 ### D10. In two parts
 
 The store, saving and going back can reach `master` before the screens of group 3. Until then a

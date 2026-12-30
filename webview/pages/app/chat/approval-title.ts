@@ -28,6 +28,13 @@ export function approvalTarget(input: unknown): string {
   return text.length > 100 ? `${text.slice(0, 100)}…` : text;
 }
 
+/** The files a call of the file tool moves or deletes: the first ones, and how many more. */
+export function namedFiles(input: unknown): { shown: string[]; more: number } | null {
+  const { paths, moves } = (input ?? {}) as { paths?: unknown; moves?: unknown };
+  const names = Array.isArray(moves) ? moves.map((move: { from?: unknown; to?: unknown } | null) => `${String(move?.from ?? '—')} → ${String(move?.to ?? '—')}`) : Array.isArray(paths) ? paths.map(String) : [];
+  return names.length ? { shown: names.slice(0, 5), more: Math.max(0, names.length - 5) } : null;
+}
+
 /** Limit both the line count and minified single-line scripts. */
 export function codePreview(code: string): string {
   const start = code.split('\n', 3).join('\n').slice(0, 240);

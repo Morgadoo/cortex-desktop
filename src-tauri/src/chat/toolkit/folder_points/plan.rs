@@ -116,7 +116,9 @@ pub(super) fn plan(
             let changes = records.iter().filter(mine).flat_map(|r| r.changes.values());
             let copy = changes
                 .filter_map(|change| change.found.as_ref())
-                .find(|found| found.is_kept() && found.marks().is_same_file(target.marks()));
+                .find(|found| {
+                    found.is_kept() && found.marks().is_same_file_elsewhere(target.marks())
+                });
             line.target = Some(match copy {
                 Some(copy) => target.with_copy_of(copy),
                 None => target,
@@ -268,6 +270,9 @@ fn find_moved(lines: &mut [Line]) {
         let Some(State::File { marks, .. }) = &line.target else {
             continue;
         };
+        if marks.number == 0 {
+            continue;
+        }
         let here = |now: &State| now.marks().is_same_file(marks);
         if line.now.as_ref().is_some_and(here) {
             continue;

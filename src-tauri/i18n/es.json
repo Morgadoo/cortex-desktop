@@ -5656,5 +5656,6 @@
  "Allow the agent {0} to move files?": "¿Permitir que el agente {0} mueva archivos?",
  "Allow the agent {0} to delete files?": "¿Permitir que el agente {0} elimine archivos?",
  "Moved files {0} times": "{0, plural, one {Movió archivos} many {Movió archivos # veces} other {Movió archivos # veces}}",
- "Deleted files {0} times": "{0, plural, one {Eliminó archivos} many {Eliminó archivos # veces} other {Eliminó archivos # veces}}"
+ "Deleted files {0} times": "{0, plural, one {Eliminó archivos} many {Eliminó archivos # veces} other {Eliminó archivos # veces}}",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone": "podría cambiar un repositorio Git dentro de la carpeta, y lo que Git ejecute después por sí solo no se puede deshacer"
 }

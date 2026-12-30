@@ -59,11 +59,19 @@ pub(crate) fn place(scope: &SessionScope, config_dir: &Path, input: &Value) -> P
 }
 
 /// Whether the commands of `scope` may use the network: the session's rule, or always when the
-/// user chose so in the code tasks' settings.
+/// user chose so in the code tasks' settings, which say nothing of a folder added to a chat.
 pub(super) fn online(scope: &SessionScope, config_dir: &Path) -> bool {
     scope.network == Network::Open
-        || crate::chat::code::load_settings(config_dir).shell_network
-            == crate::chat::code::ShellNetwork::Always
+        || (added_folder(scope).is_none()
+            && crate::chat::code::load_settings(config_dir).shell_network
+                == crate::chat::code::ShellNetwork::Always)
+}
+
+/// The folder added to a chat that its commands work in and can change, when it is that one.
+pub(crate) fn added_folder(scope: &SessionScope) -> Option<&Path> {
+    work_root(scope)
+        .filter(|root| root.write && root.origin == RootOrigin::AddedToChat)
+        .map(|root| root.folder.path.as_path())
 }
 
 /// Whether a code task's commands in `scope` run isolated and offline.
@@ -118,6 +126,17 @@ mod tests {
             network: Network::Off,
             ..SessionScope::global()
         }
+    }
+
+    #[test]
+    fn the_network_of_code_tasks_is_not_for_a_folder_added_to_a_chat() {
+        let (data, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let mut code = crate::chat::code::load_settings(data.path());
+        code.shell_network = crate::chat::code::ShellNetwork::Always;
+        crate::chat::code::save_settings(data.path(), code).unwrap();
+        let on = |origin| online(&scope(folder.path(), origin), data.path());
+        assert!(on(RootOrigin::ChatFolder) && on(RootOrigin::Worktree));
+        assert!(!on(RootOrigin::AddedToChat));
     }
 
     #[test]

@@ -87,7 +87,10 @@ pub(in crate::chat::turn) fn current(
                 turn.runtime,
                 turn.hidden.clone(),
             );
-            allow_changes(&mut now, &grants);
+            // The person let the chat they are in change a folder, not what runs in it by itself.
+            if !runs.unattended(owner) {
+                allow_changes(&mut now, &grants);
+            }
             narrowed(turn, &now)
         }
         None => SessionScope {

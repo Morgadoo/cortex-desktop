@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::plan::{Doubt, Line, Plan};
 use super::record::Record;
+use super::state::Marks;
 use super::*;
 use crate::chat::at_rest;
 use crate::tools::session_scope::Saving;
@@ -905,4 +906,64 @@ fn a_moved_file_that_then_changes_goes_back_whole() {
         assert_eq!(here.text("a").as_deref(), Some("0"), "{later} {how}");
         assert!(here.text("b").is_none(), "{later} {how}");
     }
+}
+
+/// Moves `a` to `b` in a request and writes that down.
+fn moved(here: &Here, request: &Request, from: &str, to: &str) {
+    let moves = [(PathBuf::from(from), PathBuf::from(to))];
+    request.before_moves(&here.folder(), &moves).unwrap();
+    std::fs::rename(here.path(from), here.path(to)).unwrap();
+    Saving::after_moves(request, &here.folder(), &moves);
+}
+
+/// What the person writes in a file that was only moved has no copy, and neither has what was in
+/// it: a delete is not one that can be undone.
+#[test]
+fn a_moved_file_that_something_else_changed_is_not_said_to_be_saved() {
+    for again in [false, true] {
+        let here = Here::new();
+        here.write("a", "0");
+        let (request, folder) = (here.request("chat", 1), here.folder());
+        moved(&here, &request, "a", "b");
+        here.write("b", "by the person");
+        let last = if again { "c" } else { "b" };
+        if again {
+            moved(&here, &request, "b", "c");
+        }
+        let files = [PathBuf::from(last)];
+        assert!(Saving::try_changes(&request, &folder, &files).is_err());
+        assert!(Saving::try_command(&request, &folder).is_err());
+        // A file that the person puts where another one was.
+        here.write("a", "new");
+        let files = [PathBuf::from("a")];
+        assert!(Saving::try_changes(&request, &folder, &files).is_err());
+    }
+}
+
+/// What the request itself wrote and then moved can go: there is nothing of the person's in it.
+#[test]
+fn a_file_the_request_made_and_moved_asks_nothing() {
+    let here = Here::new();
+    let (request, folder) = (here.request("chat", 1), here.folder());
+    let new = [PathBuf::from("new")];
+    request.before_changes(&folder, &new).unwrap();
+    here.write("new", "1");
+    request.after_change(&folder, Path::new("new"));
+    assert_eq!(Saving::try_changes(&request, &folder, &new), Ok(()));
+    moved(&here, &request, "new", "other");
+    let files = [PathBuf::from("other")];
+    assert_eq!(Saving::try_changes(&request, &folder, &files), Ok(()));
+    assert_eq!(Saving::try_command(&request, &folder), Ok(()));
+}
+
+#[test]
+fn without_a_file_number_two_files_are_never_taken_for_one() {
+    let here = Here::new();
+    here.write("a", "0");
+    let mut marks = Marks::of(&here.path("a").metadata().unwrap());
+    if marks.number != 0 {
+        assert!(marks.is_same_file_elsewhere(&marks.clone()));
+    }
+    marks.number = 0;
+    assert!(marks.is_same_file(&marks.clone()) && !marks.is_same_file_elsewhere(&marks.clone()));
 }
