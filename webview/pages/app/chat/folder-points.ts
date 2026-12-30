@@ -3,7 +3,7 @@
  * the list of the chat's restore points, what going back would do, path by path, and doing it. A
  * task has its own points in the Changes panel (`checkpoints.ts`).
  */
-import { call, invoke, shown } from '../core/call';
+import { call, invoke, reportError, shown } from '../core/call';
 import { daysAgo, timeLabel } from '../core/clock';
 import { fileSize } from '../core/format';
 import type { FolderDoubt, FolderPlan, FolderPoint, WentBack } from '../core/generated/ipc';
@@ -174,7 +174,7 @@ async function showPlan(id: string, point: FolderPoint, body: HTMLElement): Prom
       );
       await showList(id, body);
     } catch (e) {
-      toast(String(e), 'error');
+      reportError(e);
       // What was seen is no longer so: show how it is now.
       if (String(e).includes(CHANGED_SINCE)) await showPlan(id, point, body);
       else said();
