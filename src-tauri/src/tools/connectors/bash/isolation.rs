@@ -54,6 +54,27 @@ pub(crate) fn remove_left(cache_dir: &Path) {
     });
 }
 
+/// Deletes what the commands of the code tasks that are archived or lost built. The caches of a
+/// container are in Podman's own volume and stay. Blocks.
+pub(crate) fn remove_built(cache_dir: &Path, config_dir: &Path) {
+    let (kept, gone) = crate::chat::code::task_folders(config_dir);
+    if gone.is_empty() {
+        return;
+    }
+    // Commands write in the caches, so no link there is followed.
+    let removed = shell_dir(cache_dir)
+        .join("cache")
+        .canonicalize()
+        .and_then(|cache| Folder::open(&cache)?.hold(Path::new("tasks")))
+        .and_then(|tasks| task_shell::remove_built(tasks.at(), &gone, &kept));
+    match removed {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("deleting what archived tasks built: {e}");
+        }
+        _ => {}
+    }
+}
+
 /// How a command ran, reported in its result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Isolation {

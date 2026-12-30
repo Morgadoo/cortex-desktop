@@ -757,7 +757,7 @@ export const SETTINGS_SCHEMA: SettingsSchema = {
       level: "advanced",
       specialist: false,
       label: "When Cortex asks first",
-      keywords: "changes in chats approval mode ask before acting permissions safe act on its own chat",
+      keywords: "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat",
       value: {
         type: "choice",
         options: [

@@ -4,6 +4,7 @@ One launch. run.sh makes the repository first (code_fixture.py).
     python3 suite_hands.py OUT"""
 import json
 import pathlib
+import subprocess
 import sys
 import time
 
@@ -11,8 +12,10 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from code_ui import CodeUI
-from common import invoke, text_of, until
+import code_fixture as world
+from code_ui import CodeUI, isolates
+from common import invoke, reply, text_of, until
+from mock_model import RUN_REPLY, WORK, WORK_REPLY
 from suite import Failed, Part, Ui, chat_file, saved_chat, turn_request
 
 TASK = "Call the plumber KEYS-1"
@@ -78,9 +81,16 @@ def keyboard_task(case):
     case.keep("done", done)
 
 
-def keyboard_decline(case):
+def with_demo():
+    """Code with its repository, added by the first case that needs it."""
     code = CodeUI(d)
-    code.add_demo()
+    if not any(r["name"] == world.REPO.name for r in invoke(d, "chat_repo_list")):
+        code.add_demo()
+    return code
+
+
+def keyboard_decline(case):
+    code = with_demo()
     code.new_task("Write the note")
     js("""const modes = ['Automatic', 'Does it all', 'Edits on its own', 'Asks before editing', 'Only plans'];
           [...document.querySelectorAll('.composer button')].find((b) => modes.includes(b.textContent.trim()))?.click()""")
@@ -109,6 +119,53 @@ def keyboard_decline(case):
                record["messages"])
 
 
+def in_automatic(case, title):
+    """A new task in the mode it starts in, and every card shown from here on."""
+    code = with_demo()
+    limits = invoke(d, "chat_task_settings")
+    limits["turnLimits"].update(maxSteps=40)
+    invoke(d, "chat_task_set_settings", {"settings": limits})
+    js("""window.asked = []; if (!window.listening) window.__TAURI__.event.listen('tool:approval_request',
+          (e) => window.asked.push(e.payload)).then(() => { window.listening = true; });""")
+    until(lambda: js("return window.listening"), "the listener", 10)
+    code.new_task(title)
+    mode = text_of(d, ".composer .mode-pill").strip()
+    case.check(mode == "Automatic", "the new task to start in Automatic", mode)
+    return code, pathlib.Path(code.task(title)["worktree"])
+
+
+def asked():
+    return js("return window.asked")
+
+
+def automatic_no_card(case):
+    if not isolates():
+        print("skip  suite-hands: bubblewrap cannot run here, so work without a card was not checked", flush=True)
+        return
+    code, tree = in_automatic(case, "Add a sum")
+    code.send("[mock:work] Add a sum script and try it.")
+    reply(d, WORK_REPLY, 180)
+    case.keep("cards", asked())
+    case.keep("worktree-files", sorted(p.name for p in tree.iterdir()))
+    case.check(asked() == [], f"{len(WORK)} reversible steps without a card", asked())
+    case.check((tree / "sum.sh").is_file() and (tree / "ready.txt").is_file(), "the work done in the task's folder",
+               sorted(p.name for p in tree.iterdir()))
+
+
+def automatic_push_declined(case):
+    code, _ = in_automatic(case, "Publish it")
+    branches = lambda: subprocess.check_output(["git", "for-each-ref"], cwd=world.REMOTE, text=True)  # noqa: E731
+    before = case.keep("remote-before", branches())
+    code.send("[mock:run git push origin HEAD] Publish it.")
+    until(lambda: js("return !!document.querySelector('.approval-card')"), "a card before publishing", 60)
+    case.check(branches() == before, "nothing published while the card waits", branches())
+    js("[...document.querySelectorAll('.approval-card button')].find((b) => b.textContent.trim() === 'Decline').click()")
+    reply(d, RUN_REPLY)
+    case.keep("cards", asked())
+    case.check(case.keep("remote-after", branches()) == before, "nothing published after Decline", branches())
+    case.check(len(asked()) == 1, "one card", asked())
+
+
 def edit_keeps_earlier(case):
     ui.new_chat()
     ui.send("We leave on Friday. EDIT-OLD")
@@ -133,5 +190,8 @@ def edit_keeps_earlier(case):
 
 part.case("keyboard-task", keyboard_task)
 part.case("edit-keeps-earlier", edit_keeps_earlier)
+part.case("automatic-no-card", automatic_no_card)
+part.case("automatic-push-declined", automatic_push_declined)
+# Last: it changes the mode.
 part.case("keyboard-decline", keyboard_decline)
 d.quit()

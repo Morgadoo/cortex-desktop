@@ -1,4 +1,5 @@
 """Code controls shared by the test-model journeys. The caller owns the driver."""
+import subprocess
 import time
 
 from selenium.webdriver.common.by import By
@@ -6,6 +7,15 @@ from selenium.webdriver.common.keys import Keys
 
 import code_fixture as world
 from common import invoke, until
+
+
+def isolates():
+    """Whether bubblewrap runs here, asked as the app does."""
+    probe = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--unshare-all", "--die-with-parent", "--new-session", "--", "true"]
+    try:
+        return subprocess.run(probe, capture_output=True, check=False).returncode == 0
+    except OSError:
+        return False
 
 
 class CodeUI:

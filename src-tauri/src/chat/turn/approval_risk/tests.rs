@@ -289,6 +289,10 @@ async fn a_raised_ask_shows_the_decisor_s_reason_on_the_card() {
         (ApprovalMode::Auto, unclear),
         (ApprovalMode::AcceptEdits, edit()),
     ] {
+        // Not isolated, the command has another reason on its card.
+        if mode == ApprovalMode::Auto && !crate::chat::sandbox::here_for_test() {
+            continue;
+        }
         let host = TestHost::new();
         free_to_edit(&host);
         let (decisor, _) = scripted(reply([0.0, 0.0, 1.0, 0.0]));

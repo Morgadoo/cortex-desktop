@@ -188,7 +188,7 @@ fn described(model: &MockCompletionModel) -> String {
 /// model is told so, and the chat counts as having read a library.
 #[tokio::test]
 async fn a_program_of_the_chat_reads_an_attached_file() {
-    if !sandbox::languages().contains(&"bash") {
+    if !sandbox::languages().contains(&"bash") || !sandbox::here_for_test() {
         return;
     }
     let code = "grep -c . attachments/readings.csv";
@@ -239,7 +239,7 @@ async fn nothing_is_promised_where_the_files_are_not() {
 /// it is.
 #[tokio::test]
 async fn a_program_does_not_carry_a_hidden_detail_past_the_filter() {
-    if !sandbox::languages().contains(&"bash") {
+    if !sandbox::languages().contains(&"bash") || !sandbox::here_for_test() {
         return;
     }
     let code = "cat attachments/rita.txt; echo; grep -cE '^Rita [0-9 ]{11}$' attachments/rita.txt";

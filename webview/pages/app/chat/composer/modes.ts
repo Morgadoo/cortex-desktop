@@ -18,7 +18,7 @@ import { goesToCard } from '../approval-focus';
 export const MODE_ORDER: ApprovalMode[] = ['auto', 'accept_edits', 'plan', 'ask'];
 // `label`, not `name`: the string catalog (scripts/ui-strings.mjs) takes a `name` for code.
 export const MODES: Record<ApprovalMode, { label: string; desc: string }> = {
-  auto: { label: 'Automatic', desc: 'Reviews actions and asks you when they are risky or unclear' },
+  auto: { label: 'Automatic', desc: 'Works in the folders you gave it. Asks before sending, publishing, paying or deleting for good, and when it is not sure' },
   accept_edits: { label: 'Edits on its own', desc: 'Changes files without asking; asks before commands that do more than read, and other actions' },
   plan: { label: 'Only plans', desc: 'Looks around and proposes a plan; changes nothing' },
   ask: { label: 'Asks before editing', desc: 'Asks before every change, and before commands that do more than read' },

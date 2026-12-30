@@ -342,7 +342,7 @@ const SETTINGS: &[SettingDef] = &[
         Some(Privacy),
         Advanced,
         "When Cortex asks first",
-        "changes in chats approval mode ask before acting permissions safe act on its own chat",
+        "changes in chats approval mode automatic ask before acting editing permissions safe act on its own chat",
         Choice {
             options: &["ask", "auto"],
             default: Some("auto"),
