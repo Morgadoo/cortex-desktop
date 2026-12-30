@@ -78,7 +78,7 @@ fn dialect(vendor: &str) -> Option<&'static Dialect> {
 pub(crate) fn usable(file: &ProvidersFile, vendor: &str) -> bool {
     file.providers
         .get(vendor)
-        .is_some_and(|s| s.enabled && (s.has_key || providers::env_key(vendor).is_some()))
+        .is_some_and(|s| s.enabled && (s.has_key || providers::env_key_for(vendor, s).is_some()))
 }
 
 fn pick(
@@ -340,7 +340,9 @@ fn client(
         .map_err(ChatError::Invalid)?;
     let key = key
         .filter(|k| !k.is_empty())
-        .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
+        .or_else(|| {
+            providers::env_key_for(vendor, settings).and_then(|name| std::env::var(name).ok())
+        })
         .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)?;
     let mut config = OpenAIConfig::with_key(dialect, key);
@@ -369,8 +371,9 @@ async fn connect_from(
     let (vendor, model) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
-    let (settings, key) = provider(file, vendor).await?;
+    // The gate first: a key is not even read for a service that may not be reached.
     op.check(config_dir, &destination(file, vendor))?;
+    let (settings, key) = provider(file, vendor).await?;
     Ok((client(vendor, &settings, key)?, model.to_string()))
 }
 
@@ -411,7 +414,9 @@ async fn speak_realtime(
     let (settings, key) = provider(&providers::load(config_dir), "openai").await?;
     let key = key
         .filter(|k| !k.is_empty())
-        .or_else(|| providers::env_key("openai").and_then(|name| std::env::var(name).ok()))
+        .or_else(|| {
+            providers::env_key_for("openai", &settings).and_then(|name| std::env::var(name).ok())
+        })
         .ok_or_else(|| {
             ChatError::Invalid("Add an API key for openai in Settings → Model.".into())
         })?;
@@ -757,11 +762,7 @@ mod tests {
     #[tokio::test]
     async fn private_image_turn_logs_only_the_selected_destination() {
         use crate::chat::{at_rest, audit, egress};
-        // Make the compatible provider selectable without touching a real keychain.
-        if !audit::isolated_with_env(
-            "private_image_turn_logs_only_the_selected_destination",
-            &[("OPENAI_API_KEY", "synthetic-local-fixture")],
-        ) {
+        if !audit::isolated("private_image_turn_logs_only_the_selected_destination") {
             return;
         }
         let folder = egress::private_folder(false);
@@ -772,6 +773,8 @@ mod tests {
             "openai".into(),
             ProviderSettings {
                 enabled: true,
+                // Selectable, and refused before its key is looked up in a real keychain.
+                has_key: true,
                 base_url: Some("https://cloud.example.invalid/hidden-path/v1".into()),
                 ..Default::default()
             },

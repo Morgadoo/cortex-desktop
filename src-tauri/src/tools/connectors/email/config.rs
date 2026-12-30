@@ -39,6 +39,20 @@ pub struct EmailConfig {
 }
 
 impl EmailConfig {
+    /// Whether `other` signs in to the same servers, the same way, as the same person: what a
+    /// saved password was given for.
+    pub(super) fn signs_in_as(&self, other: &Self) -> bool {
+        let place = |c: &Self| {
+            (
+                (c.imap_host.to_ascii_lowercase(), c.imap_port),
+                (c.smtp_host.to_ascii_lowercase(), c.smtp_port),
+                (c.imap_security, c.smtp_security),
+                c.username.clone(),
+            )
+        };
+        place(self) == place(other)
+    }
+
     /// The address mail is sent from.
     pub fn sender(&self) -> &str {
         self.address.as_deref().unwrap_or(&self.username)

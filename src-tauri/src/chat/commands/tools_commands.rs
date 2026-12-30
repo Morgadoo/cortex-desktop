@@ -151,29 +151,33 @@ pub fn chat_openapi_servers(app: AppHandle) -> Result<Vec<crate::chat::openapi::
     Ok(crate::chat::openapi::list(&config_dir(&app)?))
 }
 
-/// Adds an OpenAPI tool server from its spec address, with an optional bearer key.
+/// Adds an OpenAPI tool server from its spec address. Its key, if it needs one, comes after, once
+/// the person has seen the address the spec sends it to ([`chat_set_openapi_key`]).
 #[tauri::command]
 pub async fn chat_add_openapi_server(
     app: AppHandle,
     name: String,
     spec_url: String,
-    key: Option<String>,
+) -> Result<Vec<crate::chat::openapi::Server>, String> {
+    crate::chat::openapi::add(&config_dir(&app)?, &name, &spec_url)
+        .await
+        .map_err(String::from)
+}
+
+/// Keeps the bearer key of a server for `base_url`, the address the person was shown.
+#[tauri::command]
+pub async fn chat_set_openapi_key(
+    app: AppHandle,
+    id: String,
+    base_url: String,
+    key: String,
 ) -> Result<Vec<crate::chat::openapi::Server>, String> {
     let dir = config_dir(&app)?;
-    let servers = crate::chat::openapi::add(&dir, &name, &spec_url).await?;
-    match (
-        key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()),
-        servers.last(),
-    ) {
-        (Some(key), Some(added)) => {
-            secrets()?
-                .store(&crate::chat::openapi::secret_name(&added.id), &key)
-                .await?;
-            crate::chat::openapi::update(&dir, &added.id.clone(), None, Some(true))
-                .map_err(String::from)
-        }
-        _ => Ok(servers),
-    }
+    let server = crate::chat::openapi::for_key(&dir, &id, &base_url)?;
+    secrets()?
+        .store(&crate::chat::openapi::secret_name(&server.id), key.trim())
+        .await?;
+    crate::chat::openapi::update(&dir, &server.id, None, Some(true)).map_err(String::from)
 }
 
 #[tauri::command]

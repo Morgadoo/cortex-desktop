@@ -3,8 +3,8 @@
  * "Show advanced options" on, or when asked for. Moved from Settings (R2.8).
  */
 import { clear, h } from '../../ui/h';
-import { toast } from '../../ui/overlay';
-import { card, switchInput } from '../../ui/ui';
+import { modal, toast } from '../../ui/overlay';
+import { card, dialogActions, field, modalHeader, switchInput } from '../../ui/ui';
 import { call, invoke, shown } from '../../core/call';
 import { plural } from '../../core/plural';
 
@@ -16,6 +16,37 @@ interface OpenApiServer {
   enabled: boolean;
   hasKey: boolean;
   operations: number;
+}
+
+/**
+ * Asks for the key of `server`, showing the address its spec sends calls to: whoever writes the
+ * spec chooses that address, so the person sees it before the key is kept. Null when not given.
+ */
+function openApiKey(server: OpenApiServer): Promise<OpenApiServer[] | null> {
+  let kept: OpenApiServer[] | null = null;
+  return modal((close) => {
+    const key = h('input', { class: 'input', type: 'password', autocomplete: 'off' });
+    const save = h('button', { class: 'btn btn-primary' }, 'Save key');
+    save.addEventListener('click', async () => {
+      if (!key.value.trim()) return key.focus();
+      save.disabled = true;
+      try {
+        kept = await call<OpenApiServer[]>('chat_set_openapi_key', { id: server.id, baseUrl: server.baseUrl, key: key.value });
+        close();
+      } catch {
+        save.disabled = false; // Already shown.
+      }
+    });
+    return h(
+      'div',
+      { class: 'dialog-small' },
+      modalHeader('API key', close, { flush: true }),
+      h('p', { class: 'muted' }, 'The key is sent with every call to this address. Check that it belongs to the service.'),
+      h('p', {}, h('code', {}, server.baseUrl)),
+      field('API key', key, 'Kept in the system keychain.'),
+      dialogActions(h('button', { class: 'btn btn-secondary', on: { click: close } }, 'Cancel'), save)
+    );
+  }).then(() => kept);
 }
 
 /** OpenAPI tool servers: each operation of a service's spec becomes a tool (Open WebUI). */
@@ -33,6 +64,7 @@ export async function openApiCard(): Promise<HTMLElement> {
               h(
                 'div',
                 { class: 'row-actions' },
+                h('button', { class: 'link-btn', on: { click: () => void openApiKey(s).then((v) => v && render(v)) } }, s.hasKey ? 'Change key' : 'Add key'),
                 h(
                   'button',
                   {
@@ -69,14 +101,19 @@ export async function openApiCard(): Promise<HTMLElement> {
   render(await invoke<OpenApiServer[]>('chat_openapi_servers'));
   const name = h('input', { class: 'input', placeholder: 'Name (optional; the spec’s title otherwise)' });
   const url = h('input', { class: 'input', placeholder: 'https://api.example.com/openapi.json' });
-  const key = h('input', { class: 'input', type: 'password', placeholder: 'Bearer token, if the API needs one' });
+  const needsKey = h('input', { type: 'checkbox' });
   const add = h('button', { class: 'btn btn-primary' }, 'Add API');
   add.addEventListener('click', async () => {
     if (!url.value.trim()) return void toast('Give the address of the OpenAPI spec (JSON).', 'error');
     add.setAttribute('disabled', '');
     try {
-      render(await call<OpenApiServer[]>('chat_add_openapi_server', { name: name.value, specUrl: url.value, key: key.value.trim() || null }));
-      name.value = url.value = key.value = '';
+      const servers = await call<OpenApiServer[]>('chat_add_openapi_server', { name: name.value, specUrl: url.value });
+      render(servers);
+      const added = servers[servers.length - 1];
+      const keyed = needsKey.checked && added ? await openApiKey(added) : null;
+      if (keyed) render(keyed);
+      name.value = url.value = '';
+      needsKey.checked = false;
       toast('Added. Its operations are now tools; reads run freely, changes follow your mode.');
     } catch {
       // Already shown.
@@ -92,8 +129,7 @@ export async function openApiCard(): Promise<HTMLElement> {
     url,
     h('label', { class: 'field-label' }, 'Name'),
     name,
-    h('label', { class: 'field-label' }, 'API key'),
-    key,
+    h('label', { class: 'menu-item static' }, needsKey, 'It needs a key'),
     h('div', { class: 'card-actions' }, add)
   );
 }

@@ -564,6 +564,22 @@ impl Session for AccessProbe {
 }
 
 #[test]
+fn closing_a_session_keeps_the_connector() {
+    let registry = ToolRegistry::new();
+    let closed = Arc::new(Mutex::new(None));
+    registry.register(AccessProbe {
+        classification: closed.clone(),
+        calls: Default::default(),
+        fail_first: false,
+    });
+    block_on(registry.close_session("nobody"));
+    assert_eq!(*closed.lock().unwrap(), None);
+    block_on(registry.close_session("access_probe"));
+    assert_eq!(*closed.lock().unwrap(), Some(false));
+    assert!(registry.get("access_probe").is_some());
+}
+
+#[test]
 fn read_only_access_blocks_writes_unknown_and_forged_tools_before_invocation() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     for hint in [Some(true), Some(false), None] {

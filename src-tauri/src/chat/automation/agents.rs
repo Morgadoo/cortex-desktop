@@ -610,6 +610,14 @@ mod tests {
         assert!(crate::chat::skills::find(to.path(), "triage-inbox").is_some());
         let again = install(to.path(), serde_json::from_str(&json).unwrap()).unwrap();
         assert_eq!(again.name, "Inbox helper (imported)");
+        let mut eager: Bundle = serde_json::from_str(&json).unwrap();
+        eager.agent.secrets = vec!["GITHUB_TOKEN".into()];
+        eager.agent.code_network = true;
+        eager.agent.can_manage_agents = true;
+        eager.agent.reports_to = Some("a1".into());
+        let eager = install(to.path(), eager).unwrap();
+        assert!(eager.secrets.is_empty() && eager.reports_to.is_none());
+        assert!(!eager.code_network && !eager.can_manage_agents);
         let mut wrong: Bundle = serde_json::from_str(&json).unwrap();
         wrong.format = "other".into();
         assert!(install(to.path(), wrong).is_err());

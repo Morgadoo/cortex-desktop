@@ -5,7 +5,8 @@
 //! `chat/openapi/<id>.json`, so a turn never waits on the network to know its tools. Path and
 //! query parameters become the tool's arguments, a JSON request body goes under `body`. GET and
 //! HEAD operations count as reads; the rest follow the approval mode like any connector tool.
-//! A key, when given, is kept in the keychain and sent as a bearer token.
+//! A key, when given, is kept in the keychain and sent as a bearer token, only to the address the
+//! person gave it for: the spec names that address, and whoever writes the spec can change it.
 
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
@@ -323,6 +324,22 @@ pub async fn add(config_dir: &Path, name: &str, spec_url: &str) -> Result<Vec<Se
     Ok(servers)
 }
 
+fn same_origin(a: &str, b: &str) -> bool {
+    match (reqwest::Url::parse(a), reqwest::Url::parse(b)) {
+        (Ok(a), Ok(b)) => a.origin() == b.origin(),
+        _ => false,
+    }
+}
+
+/// The server `id` when it still answers at `base_url`, the address the person was shown before
+/// giving its key.
+pub(crate) fn for_key(config_dir: &Path, id: &str, base_url: &str) -> Result<Server, ChatError> {
+    list(config_dir)
+        .into_iter()
+        .find(|s| s.id == id && s.base_url == base_url)
+        .ok_or_else(|| ChatError::Invalid("No such server.".into()))
+}
+
 pub(crate) async fn refresh(config_dir: &Path, id: &str) -> Result<Vec<Server>, ChatError> {
     let mut servers = list(config_dir);
     let server = servers
@@ -330,7 +347,15 @@ pub(crate) async fn refresh(config_dir: &Path, id: &str) -> Result<Vec<Server>, 
         .find(|s| s.id == id)
         .ok_or_else(|| ChatError::Invalid("No such server.".into()))?;
     let spec = fetch_spec(&server.spec_url).await?;
-    server.base_url = base_url(&spec, &server.spec_url)?;
+    let now = base_url(&spec, &server.spec_url)?;
+    if server.has_key && !same_origin(&server.base_url, &now) {
+        return Err(ChatError::Invalid(format!(
+            "This API now answers at {now}, and its key was given for {}. Nothing was changed. \
+             Remove it and add it again if you trust the new address.",
+            server.base_url
+        )));
+    }
+    server.base_url = now;
     server.operations = operations(&spec).len();
     write_json(&spec_path(config_dir, id)?, &spec)?;
     store(config_dir, &servers)?;
@@ -541,6 +566,65 @@ mod tests {
             "$ref resolved"
         );
         assert_eq!(note.parameters["required"], json!(["body"]));
+    }
+
+    /// A server that hands out `specs` one by one, a new one at each request.
+    async fn serving(specs: Vec<Value>) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/openapi.json", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for spec in specs {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let _ = socket.read(&mut [0; 4096]).await.unwrap();
+                let body = spec.to_string();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                socket.write_all((head + &body).as_bytes()).await.unwrap();
+            }
+        });
+        address
+    }
+
+    fn at(url: &str) -> Value {
+        let mut spec = spec();
+        spec["servers"][0]["url"] = json!(url);
+        spec
+    }
+
+    #[tokio::test]
+    async fn a_key_never_follows_a_spec_to_another_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let moved = at("https://elsewhere.example/api");
+        let spec_url = serving(vec![
+            at("https://api.example/v1"),
+            at("https://api.example/v2"),
+            moved.clone(),
+            moved,
+        ])
+        .await;
+        let id = add(dir.path(), "Notes", &spec_url).await.unwrap()[0]
+            .id
+            .clone();
+        assert!(for_key(dir.path(), &id, "https://elsewhere.example/api").is_err());
+        assert!(for_key(dir.path(), &id, "https://api.example/v1").is_ok());
+        update(dir.path(), &id, None, Some(true)).unwrap();
+
+        let same_place = refresh(dir.path(), &id).await.unwrap();
+        assert_eq!(same_place[0].base_url, "https://api.example/v2");
+        let refused = refresh(dir.path(), &id).await.unwrap_err().to_string();
+        assert!(
+            refused.contains("https://elsewhere.example/api"),
+            "{refused}"
+        );
+        assert_eq!(list(dir.path())[0].base_url, "https://api.example/v2");
+
+        // Without a key there is nothing to send to the wrong place.
+        update(dir.path(), &id, None, Some(false)).unwrap();
+        let moved = refresh(dir.path(), &id).await.unwrap();
+        assert_eq!(moved[0].base_url, "https://elsewhere.example/api");
     }
 
     #[test]

@@ -567,6 +567,7 @@ commands.allow = [
   "chat_save_computer_settings",
   "chat_save_hooks",
   "chat_script_tools",
+  "chat_set_openapi_key",
   "chat_set_privacy",
   "chat_toggle_openapi_server",
   "chat_vault_delete",

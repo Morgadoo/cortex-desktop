@@ -310,6 +310,58 @@ async fn starttls_is_required_before_credentials_are_sent() {
     assert!(!request.contains("secret-password"));
 }
 
+#[tokio::test]
+async fn the_saved_password_is_never_tried_on_another_server() {
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let input = |imap_port: u16, username: &str, password: &str| {
+        json!({
+            "imap_host": BRIDGE_HOST, "imap_port": imap_port, "imap_security": "start_tls",
+            "smtp_host": BRIDGE_HOST, "smtp_port": 1025, "smtp_security": "start_tls",
+            "username": username, "password": password,
+        })
+    };
+    let saved = connector(Some(bridge_config()), Some("bridge-password"));
+    for changed in [
+        input(port, "user@proton.me", ""),
+        input(1143, "someone@else.example", ""),
+    ] {
+        let refused = saved
+            .authenticate(Some(changed), Interactive::Yes)
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains(NEW_PLACE), "{refused}");
+    }
+    let knock = timeout(Duration::from_millis(50), listener.accept()).await;
+    assert!(knock.is_err(), "the new server was contacted");
+}
+
+#[test]
+fn a_password_is_for_one_account_on_one_pair_of_servers() {
+    let saved = bridge_config();
+    let same = EmailConfig {
+        imap_host: saved.imap_host.to_uppercase(),
+        address: Some("other@name.example".into()),
+        ..bridge_config()
+    };
+    assert!(saved.signs_in_as(&same));
+    let changes: [fn(&mut EmailConfig); 6] = [
+        |c| c.imap_host = "mail.example".into(),
+        |c| c.smtp_host = "mail.example".into(),
+        |c| c.imap_port += 1,
+        |c| c.smtp_port += 1,
+        |c| c.username.push('x'),
+        |c| c.smtp_security = ConnectionSecurity::Tls,
+    ];
+    for change in changes {
+        let mut other = bridge_config();
+        change(&mut other);
+        assert!(!saved.signs_in_as(&other), "{other:?}");
+    }
+}
+
 const BRIDGE_LIKE_CERT: &str = "-----BEGIN CERTIFICATE-----
 MIIDuTCCAqGgAwIBAgIUYcpYB6s3yzWpoXCbv6Ea2fzCQTQwDQYJKoZIhvcNAQEL
 BQAwSzELMAkGA1UEBhMCQ0gxEjAQBgNVBAoMCVByb3RvbiBBRzEUMBIGA1UECwwL

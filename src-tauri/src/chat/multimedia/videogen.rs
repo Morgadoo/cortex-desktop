@@ -143,14 +143,17 @@ fn base_url(file: &ProvidersFile, vendor: &str) -> String {
 }
 
 async fn key(file: &ProvidersFile, vendor: &str) -> Result<String, ChatError> {
-    let saved = if file.providers.get(vendor).is_some_and(|s| s.has_key) {
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
+    let saved = if settings.has_key {
         crate::chat::providers::api_key(vendor).await?
     } else {
         None
     };
     saved
         .filter(|k| !k.is_empty())
-        .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
+        .or_else(|| {
+            providers::env_key_for(vendor, &settings).and_then(|name| std::env::var(name).ok())
+        })
         .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)
 }

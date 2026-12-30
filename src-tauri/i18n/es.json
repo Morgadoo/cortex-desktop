@@ -396,7 +396,6 @@
  "Bash": "Bash",
  "Be concise": "Sé conciso",
  "Be concise, use a friendly tone, etc.": "Sé conciso, usa un tono amable, etc.",
- "Bearer token, if the API needs one": "Token Bearer, si la API lo necesita",
  "Before a tool call": "Antes de una llamada a herramienta",
  "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer.": "Antes de aprobar una herramienta que escribió el asistente o un cambio que propone, otro modelo la revisa y su veredicto aparece en la tarjeta. Un modelo distinto al del chat es un revisor más independiente.",
  "Binary file or no textual changes.": "Archivo binario o sin cambios de texto.",
@@ -5695,5 +5694,14 @@
  "Wait {0} s": "Esperar {0} s",
  "Wait a moment": "Esperar un momento",
  "Write “{0}”": "Escribir «{0}»",
- "Write “{0}” in “{1}”": "Escribir «{0}» en «{1}»"
+ "Write “{0}” in “{1}”": "Escribir «{0}» en «{1}»",
+ "{0} uses tool servers": "{0} usa servidores de herramientas",
+ "Add key": "Añadir clave",
+ "Change key": "Cambiar clave",
+ "Save key": "Guardar clave",
+ "It needs a key": "Necesita una clave",
+ "Enter the password again: the server or the username changed.": "Introduce otra vez la contraseña: el servidor o el nombre de usuario ha cambiado.",
+ "The key is sent with every call to this address. Check that it belongs to the service.": "La clave se envía en cada petición a esta dirección. Comprueba que pertenece al servicio.",
+ "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Venían en el archivo y están desactivados. Una vez activados, un comando se ejecuta en este ordenador con tus permisos y una dirección recibe lo que el agente le envíe. Activa solo lo que reconozcas y en lo que confíes.",
+ "You can change this later in Connections.": "Puedes cambiarlo más tarde en Conexiones."
 }

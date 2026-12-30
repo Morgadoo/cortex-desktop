@@ -396,7 +396,6 @@
  "Bash": "Bash",
  "Be concise": "Sê conciso",
  "Be concise, use a friendly tone, etc.": "Sê conciso, usa um tom amigável, etc.",
- "Bearer token, if the API needs one": "Token Bearer, se a API precisar de um",
  "Before a tool call": "Antes de uma chamada de ferramenta",
  "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer.": "Antes de aprovares uma ferramenta que o assistente escreveu ou uma alteração que propõe, outro modelo revê-a e o parecer aparece no cartão. Um modelo diferente do que o chat usa é um revisor mais independente.",
  "Binary file or no textual changes.": "Ficheiro binário ou sem alterações de texto.",
@@ -5695,5 +5694,14 @@
  "Wait {0} s": "Esperar {0} s",
  "Wait a moment": "Esperar um momento",
  "Write “{0}”": "Escrever “{0}”",
- "Write “{0}” in “{1}”": "Escrever “{0}” em “{1}”"
+ "Write “{0}” in “{1}”": "Escrever “{0}” em “{1}”",
+ "{0} uses tool servers": "{0} usa servidores de ferramentas",
+ "Add key": "Adicionar chave",
+ "Change key": "Mudar chave",
+ "Save key": "Guardar chave",
+ "It needs a key": "Precisa de uma chave",
+ "Enter the password again: the server or the username changed.": "Introduz outra vez a palavra-passe: o servidor ou o nome de utilizador mudou.",
+ "The key is sent with every call to this address. Check that it belongs to the service.": "A chave segue em cada pedido para este endereço. Confirma que pertence ao serviço.",
+ "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Vieram no ficheiro e estão desligados. Depois de ligados, um comando corre neste computador com as tuas permissões, e um endereço recebe o que o agente lhe enviar. Liga só o que reconheces e em que confias.",
+ "You can change this later in Connections.": "Podes mudar isto mais tarde em Ligações."
 }

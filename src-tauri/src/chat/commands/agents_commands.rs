@@ -411,9 +411,27 @@ pub fn chat_acp_agents(
     Ok(crate::chat::acp::all(&dir))
 }
 
-/// Adds an agent from an exported file; returns its name, or `None` when cancelled.
+/// An agent added from a file, and the tool servers that came with it, which are turned off.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedAgent {
+    name: String,
+    servers: Vec<ImportedServer>,
+}
+
+/// A tool server of an imported agent: `runs` is the command it starts or the address it
+/// connects to, for the person to see before turning it on.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedServer {
+    connector_id: String,
+    name: String,
+    runs: String,
+}
+
+/// Adds an agent from an exported file, or returns `None` when cancelled.
 #[tauri::command]
-pub async fn chat_import_agent(app: AppHandle) -> Result<Option<String>, String> {
+pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(path) = crate::support::dialogs::pick_file(
         app.dialog()
@@ -431,8 +449,8 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<String>, String>
         .map_err(|_| "This file is not an exported agent.".to_string())?;
     let servers = bundle.mcp_servers.clone();
     let agent = crate::chat::agents::install(&config_dir(&app)?, bundle)?;
-    // Its tool servers are added when this computer does not have them yet; their keys are set
-    // under Connectors.
+    // Its tool servers are added when this computer does not have them yet, turned off: choosing
+    // a file is not agreeing to run the programs it names. Their keys are set under Connectors.
     let account = crate::account::AccountId::parse(crate::chat::LOCAL_ACCOUNT)?;
     let existing = crate::tools::connectors::load_mcp_servers(&app, &account).unwrap_or_default();
     let mut added = Vec::new();
@@ -444,22 +462,26 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<String>, String>
         if existing.iter().any(|s| s.id == server.id) {
             continue;
         }
-        let name = server.display_name.clone();
-        match crate::tools::commands::save_mcp_server(server, app.clone(), app.state(), app.state())
-            .await
-        {
-            Ok(()) => added.push(name),
-            Err(e) => log::warn!("could not add the agent's tool server {name}: {e}"),
+        let view = ImportedServer {
+            connector_id: format!("mcp-{}", server.id),
+            name: server.display_name.clone(),
+            runs: server.transport.runs(),
+        };
+        let kept = crate::tools::commands::keep_server(
+            server,
+            true,
+            app.clone(),
+            app.state(),
+            app.state(),
+        );
+        match kept.await {
+            Ok(()) => added.push(view),
+            Err(e) => log::warn!("could not add the agent's tool server {}: {e}", view.name),
         }
     }
-    Ok(Some(if added.is_empty() {
-        agent.name
-    } else {
-        format!(
-            "{} (with its tool servers {}; add their keys under Connectors)",
-            agent.name,
-            added.join(", ")
-        )
+    Ok(Some(ImportedAgent {
+        name: agent.name,
+        servers: added,
     }))
 }
 

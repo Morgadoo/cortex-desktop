@@ -346,6 +346,7 @@ export type Command =
   | 'chat_set_model_price'
   | 'chat_set_model_profiles'
   | 'chat_set_next_task'
+  | 'chat_set_openapi_key'
   | 'chat_set_params'
   | 'chat_set_privacy'
   | 'chat_set_production'

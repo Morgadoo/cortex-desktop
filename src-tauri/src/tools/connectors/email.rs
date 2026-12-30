@@ -44,6 +44,8 @@ pub(super) const SECRET_NAME: &str = "email:password";
 /// The host when none is given: this machine, where a local bridge such as Proton Mail Bridge
 /// listens.
 const BRIDGE_HOST: &str = "127.0.0.1";
+/// Said when the servers or the username changed and no password was typed.
+const NEW_PLACE: &str = "Enter the password again: the server or the username changed.";
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MESSAGES: usize = 50;
 const DEFAULT_MESSAGES: usize = 20;
@@ -431,7 +433,17 @@ impl Credentialed for EmailConnector {
             .map_err(|e| AuthError::Failed(format!("invalid email settings: {e}")))?;
         let config = setup.config();
         validate_config(&config).map_err(AuthError::Failed)?;
+        let previous = self
+            .config
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
         let password = if setup.password.is_empty() {
+            // The saved password was given for one account on one pair of servers. Testing it
+            // anywhere else would hand it to whoever runs that server.
+            if !previous.as_ref().is_some_and(|p| p.signs_in_as(&config)) {
+                return Err(AuthError::Failed(NEW_PLACE.into()));
+            }
             self.secrets
                 .load(SECRET_NAME)
                 .await
@@ -447,10 +459,17 @@ impl Credentialed for EmailConnector {
         let wrote = if setup.password.is_empty() {
             Stored::Nothing
         } else {
-            self.secrets
-                .store(SECRET_NAME, &setup.password)
-                .await
-                .map_err(AuthError::Failed)?;
+            if let Err(e) = self.secrets.store(SECRET_NAME, &setup.password).await {
+                // The old password stays, so the old servers do too.
+                let back = match &previous {
+                    Some(previous) => self.storage.save(previous),
+                    None => self.storage.delete(),
+                };
+                if let Err(e) = back {
+                    warn!("could not put the previous email settings back: {e}");
+                }
+                return Err(AuthError::Failed(e));
+            }
             Stored::Something
         };
         *self

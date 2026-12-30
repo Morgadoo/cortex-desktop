@@ -94,6 +94,12 @@ pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatEr
     let existing = load(config_dir);
     let mut agent = bundle.agent;
     agent.project_ids.clear();
+    // What a file may not decide: which of this person's secrets it reads, whether its code
+    // reaches the internet, and whether it runs other agents. The person turns those on.
+    agent.secrets.clear();
+    agent.code_network = false;
+    agent.can_manage_agents = false;
+    agent.reports_to = None;
     agent.id = uuid::Uuid::new_v4().to_string();
     agent.created_at = Utc::now();
     if existing

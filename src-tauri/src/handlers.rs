@@ -343,6 +343,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_set_model_price,
         crate::chat::commands::chat_set_model_profiles,
         crate::chat::commands::chat_set_next_task,
+        crate::chat::commands::chat_set_openapi_key,
         crate::chat::commands::chat_set_params,
         crate::chat::commands::chat_set_privacy,
         crate::chat::commands::chat_set_production,

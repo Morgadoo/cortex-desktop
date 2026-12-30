@@ -21,7 +21,7 @@ import { TasksPage } from './tasks';
 import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { agentDrop, pickAgentFiles } from './agent-files';
-import { button, modalHeader, switchInput } from '../ui/ui';
+import { button, dialogActions, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
 import { DEFAULT_TOOLS, type WizardPreset } from './agent-wizard-model';
 import { toolSuggestions } from './agent-suggestions';
@@ -35,6 +35,31 @@ import { plural } from '../core/plural';
 import { TOOL_CHOICES } from './agent-tool-choices';
 import { avatarEditor } from '../ui/agent-avatar';
 import { avatarPrefix } from '../ui/avatar-text';
+
+/** What `chat_import_agent` answers: the tool servers that came in the file are turned off. */
+interface ImportedAgent {
+  name: string;
+  servers: { connectorId: string; name: string; runs: string }[];
+}
+
+/** Shows what each tool server of an imported agent runs, whole, with a switch to turn it on. */
+function importedServers(agent: ImportedAgent): Promise<void> {
+  return modal((close) =>
+    h(
+      'div',
+      { class: 'dialog-small wide' },
+      modalHeader(`${agent.name} uses tool servers`, close, { flush: true }),
+      h('p', { class: 'muted' }, 'They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.'),
+      agent.servers.map((s) => {
+        const toggle = switchInput(false, (on) => void api.setConnectorEnabled(s.connectorId, on).catch(() => (toggle.checked = !on)));
+        toggle.setAttribute('aria-label', s.name);
+        return h('div', { class: 'setting-row' }, h('div', {}, h('strong', {}, s.name), h('pre', { class: 'imported-server' }, s.runs)), toggle);
+      }),
+      h('p', { class: 'muted' }, 'You can change this later in Connections.'),
+      dialogActions(button({ label: 'Done', variant: 'primary', onClick: close }))
+    )
+  );
+}
 
 /** Every agent under `id`, at every level. */
 function reportsUnder(agents: Agent[], id: string): Set<string> {
@@ -481,10 +506,11 @@ export class AgentsPage {
     const importBtn = h('button', { class: 'btn btn-secondary' }, icon('upload', 15), 'Import');
     importBtn.addEventListener('click', async () => {
       try {
-        const name = await call<string | null>('chat_import_agent');
-        if (name) {
+        const added = await call<ImportedAgent | null>('chat_import_agent');
+        if (added) {
           await reported(reloadAgents());
-          toast(`Added ${name}.`);
+          toast(`Added ${added.name}.`);
+          if (added.servers.length) await importedServers(added);
         }
       } catch {
         // Already shown.

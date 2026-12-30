@@ -184,6 +184,16 @@ impl ToolRegistry {
         }
     }
 
+    /// Closes the session a connector holds, if any, and keeps the connector and its credentials.
+    pub async fn close_session(&self, connector_id: &str) {
+        let Some(connector) = self.get(connector_id) else {
+            return;
+        };
+        if let Some(session) = connector.as_session() {
+            session.drop_session().await;
+        }
+    }
+
     /// Nothing is dispatchable once this returns, which is what prevents the outgoing account's
     /// connectors being reached while their sessions close.
     pub fn take_connectors(&self) -> Vec<Arc<ConnectorHandle>> {

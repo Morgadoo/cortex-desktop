@@ -74,6 +74,12 @@ pub async fn set_connector_enabled(
     let account = require_account(&active)?;
     registry.set_connector_enabled(&connector_id, enabled);
     save_connector_state(&app_handle, &account, &registry.state_snapshot())?;
+    if enabled {
+        super::warm_up(&app_handle, &connector_id);
+    } else {
+        // Off means its program or connection ends too, not only that chats are not offered it.
+        registry.close_session(&connector_id).await;
+    }
     // The Shell has one switch (change `dogfood-fixes-1`): turning it on in Ligações also allows
     // shell commands in Settings, so the card is never left saying "Needs setup".
     if connector_id == SHELL {
@@ -228,6 +234,18 @@ pub async fn save_mcp_server(
     active: State<'_, ActiveAccount>,
     registry: State<'_, ToolRegistry>,
 ) -> Result<(), String> {
+    keep_server(server, false, app_handle, active, registry).await
+}
+
+/// Saves `server`. One that came in somebody's file is added turned `off`: nothing of it runs or
+/// connects until the person has seen what it is and turns it on.
+pub(crate) async fn keep_server(
+    server: McpServerConfig,
+    off: bool,
+    app_handle: AppHandle,
+    active: State<'_, ActiveAccount>,
+    registry: State<'_, ToolRegistry>,
+) -> Result<(), String> {
     validate_server_id(&server.id)?;
     let connector_id = format!("mcp-{}", server.id);
     let _operation = registry
@@ -245,6 +263,11 @@ pub async fn save_mcp_server(
     let stale_keys = stale_secret_keys(previous, &server);
     delete_secrets(secrets.as_ref(), &stale_keys).await?;
 
+    if off {
+        // Before the server is saved, so no failure in between leaves it on.
+        registry.set_connector_enabled(&connector_id, false);
+        save_connector_state(&app_handle, &account, &registry.state_snapshot())?;
+    }
     match existing {
         Some(index) => servers[index] = server.clone(),
         None => servers.push(server.clone()),
@@ -272,7 +295,7 @@ pub async fn save_mcp_server(
         )
         .await;
     drop(_operation);
-    if starts_alone {
+    if starts_alone && registry.is_connector_enabled(&connector_id) {
         match registry
             .connect_attempt(&connector_id, None, Interactive::No, None)
             .await

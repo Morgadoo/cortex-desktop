@@ -396,7 +396,6 @@
  "Bash": "Bash",
  "Be concise": "Soyez concis",
  "Be concise, use a friendly tone, etc.": "Soyez concis, adoptez un ton amical, etc.",
- "Bearer token, if the API needs one": "Jeton Bearer, si l'API en nécessite un",
  "Before a tool call": "Avant un appel d'outil",
  "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer.": "Avant que vous approuviez un outil écrit par l’assistant ou une modification qu’il propose, un autre modèle l’examine et son avis figure sur la carte. Un modèle différent de celui de la discussion est un relecteur plus indépendant.",
  "Binary file or no textual changes.": "Fichier binaire ou aucune modification textuelle.",
@@ -5695,5 +5694,14 @@
  "Wait {0} s": "Attendre {0} s",
  "Wait a moment": "Attendre un instant",
  "Write “{0}”": "Écrire « {0} »",
- "Write “{0}” in “{1}”": "Écrire « {0} » dans « {1} »"
+ "Write “{0}” in “{1}”": "Écrire « {0} » dans « {1} »",
+ "{0} uses tool servers": "{0} utilise des serveurs d’outils",
+ "Add key": "Ajouter une clé",
+ "Change key": "Changer la clé",
+ "Save key": "Enregistrer la clé",
+ "It needs a key": "Une clé est nécessaire",
+ "Enter the password again: the server or the username changed.": "Saisissez à nouveau le mot de passe : le serveur ou le nom d’utilisateur a changé.",
+ "The key is sent with every call to this address. Check that it belongs to the service.": "La clé est envoyée à chaque appel vers cette adresse. Vérifiez qu’elle appartient bien au service.",
+ "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Ils se trouvaient dans le fichier et sont désactivés. Une fois activés, une commande s’exécute sur cet ordinateur avec vos autorisations, et une adresse reçoit ce que l’agent lui envoie. N’activez que ce que vous reconnaissez et à quoi vous faites confiance.",
+ "You can change this later in Connections.": "Vous pourrez modifier cela plus tard dans Connexions."
 }

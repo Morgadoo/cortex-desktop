@@ -330,8 +330,19 @@ pub(in crate::chat) fn env_key(vendor: &str) -> Option<&'static str> {
         .find(|name| std::env::var(name).is_ok_and(|v| !v.trim().is_empty()))
 }
 
+/// [`env_key`], where it may be used: the variable holds the key of the service itself, so it goes
+/// to the service's own address and never to another one the person set.
+pub(in crate::chat) fn env_key_for(
+    vendor: &str,
+    settings: &ProviderSettings,
+) -> Option<&'static str> {
+    let own = api_root(vendor, settings.base_url.as_deref()) == api_root(vendor, None);
+    env_key(vendor).filter(|_| own)
+}
+
 pub(in crate::chat::models) fn is_ready(vendor: &str, settings: &ProviderSettings) -> bool {
-    settings.enabled && (settings.has_key || !requires_key(vendor) || env_key(vendor).is_some())
+    settings.enabled
+        && (settings.has_key || !requires_key(vendor) || env_key_for(vendor, settings).is_some())
 }
 
 pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
@@ -347,7 +358,7 @@ pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
                 local: p.local,
                 requires_key: requires_key(p.vendor),
                 default_base_url: default_base_url(p.vendor).unwrap_or_default(),
-                env_key: env_key(p.vendor).map(Into::into),
+                env_key: env_key_for(p.vendor, &settings).map(Into::into),
                 ready: is_ready(p.vendor, &settings),
                 checks_key: crate::chat::key_check::can_check(p.vendor),
                 last_call: None,
@@ -750,7 +761,7 @@ pub(in crate::chat::models) fn connect(
     match api_key.filter(|k| !k.is_empty()) {
         Some(key) => options = options.api_key(key),
         // rig reads the variable itself.
-        None if env_key(vendor).is_some() => {}
+        None if env_key_for(vendor, settings).is_some() => {}
         None if requires_key(vendor) => {
             return Err(ChatError::Invalid(format!(
                 "Add an API key for {} in Settings → Model.",
@@ -980,6 +991,32 @@ mod tests {
         assert!(is_ready("openai", &settings));
         settings.enabled = false;
         assert!(!is_ready("openai", &settings));
+    }
+
+    #[test]
+    fn the_environments_key_stays_with_the_service_it_is_for() {
+        if !crate::chat::audit::isolated_with_env(
+            "the_environments_key_stays_with_the_service_it_is_for",
+            &[("OPENAI_API_KEY", "synthetic-local-fixture")],
+        ) {
+            return;
+        }
+        let at = |address: Option<&str>| ProviderSettings {
+            enabled: true,
+            base_url: address.map(Into::into),
+            ..Default::default()
+        };
+        let own = default_base_url("openai").unwrap();
+        for same in [None, Some(""), Some(own.as_str())] {
+            assert_eq!(env_key_for("openai", &at(same)), Some("OPENAI_API_KEY"));
+            assert!(is_ready("openai", &at(same)));
+        }
+        for other in ["https://gateway.example/v1", "http://api.openai.com/v1"] {
+            assert_eq!(env_key_for("openai", &at(Some(other))), None, "{other}");
+            assert!(!is_ready("openai", &at(Some(other))));
+            let error = connect("openai/gpt-5.5", &at(Some(other)), None).unwrap_err();
+            assert!(error.to_string().contains("OpenAI"), "{error}");
+        }
     }
 
     #[test]
