@@ -99,8 +99,12 @@ runner, with the same scripts, and publishes nothing (it has no update signature
 
 ```sh
 gh workflow run smoke.yml --ref master -f platforms=linux
-gh run download <run> -n installers-linux -D /tmp/candidate   # the AppImage and its SHA256SUMS
+gh run download <run> -n installers-linux -D /tmp/candidate   # the AppImage, webdriver.tar.gz and their SHA256SUMS
+CORTEX_SMOKE_DRIVER=/tmp/candidate/webdriver.tar.gz CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="CI run <run>" e2e/package-smoke/run.sh /tmp/candidate/cortex_*.AppImage /tmp/proof-appimage
 ```
+
+The driver matters: the package brings the WebKit of Ubuntu 22.04, and a `WebKitWebDriver` of another
+version starts the app but never sees its page, so every step says that the app did not start.
 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 

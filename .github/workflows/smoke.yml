@@ -156,7 +156,25 @@ jobs:
               printf '| %s | %s |\n' "$(basename "$f")" "$(node -p "(require('fs').statSync(process.argv[1]).size / 1e6).toFixed(1)" "$f")"
             done
           } | tee installers/sizes.md >> "$GITHUB_STEP_SUMMARY"
-          [ "$RUNNER_OS" != Linux ] || (cd installers && sha256sum ./*.AppImage | tee SHA256SUMS)
+      # A WebKitWebDriver of another version starts the app and never sees its page, so the one of
+      # the WebKit inside the package goes with it, with the ICU that newer systems do not have.
+      - name: The driver of the package's WebKit, and the checksums
+        if: runner.os == 'Linux'
+        run: |
+          version=$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)
+          mkdir -p driver/lib && cd driver
+          apt-get download "webkit2gtk-driver=$version"
+          dpkg -x webkit2gtk-driver_*.deb unpacked
+          mv unpacked/usr/bin/WebKitWebDriver lib/
+          cp -L /usr/lib/x86_64-linux-gnu/libicu{data,uc,i18n}.so.70 lib/
+          rm -r unpacked webkit2gtk-driver_*.deb
+          echo "$version" > VERSION
+          printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$(readlink -f "$0")")/lib' \
+            'LD_LIBRARY_PATH="$lib" exec "$lib/WebKitWebDriver" "$@"' > WebKitWebDriver
+          chmod +x WebKitWebDriver
+          ./WebKitWebDriver --help > /dev/null
+          cd .. && tar -czf installers/webdriver.tar.gz -C driver .
+          cd installers && sha256sum ./*.AppImage webdriver.tar.gz | tee SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.platform }}
