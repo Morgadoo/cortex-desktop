@@ -151,7 +151,7 @@ pub fn chat_ui_coverage(
 
 /// Ticks or clears a box of a list in an answer.
 #[tauri::command]
-pub fn chat_tick(
+pub(crate) fn chat_tick(
     app: AppHandle,
     state: State<'_, ChatState>,
     id: String,
