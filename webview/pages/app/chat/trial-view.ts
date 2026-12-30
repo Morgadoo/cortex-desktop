@@ -72,7 +72,8 @@ export class TrialView {
     this.el = h('div', { class: 'trial no-translate' }, this.stage, this.now, this.before);
     this.pointer.hidden = true;
     this.keys.hidden = true;
-    this.before.hidden = true;
+    // Its place is kept, so that nothing below moves when it is first said.
+    this.before.hidden = !steps.length;
     this.now.append(...sentence('Opening the app'));
     const ready = (well: boolean) => () => {
       if (well) this.stage.classList.remove('waiting');
@@ -149,7 +150,6 @@ export class TrialView {
       const first = failed && !failed.ok ? failed.says.map((said) => `${spoken(said)}. `) : [];
       announce([...first, sentence('Step {0} of {1}: {2}', number, String(event.of), spoken(does(step))).join('')].join(''));
     }
-    this.before.hidden = !past;
     if (!past) return;
     const how = outcome(past[1]);
     this.before.replaceChildren(h('span', {}, ...sentence('Step {0}: {1}', String(past[0] + 1), h('span', {}, ...shown(does(this.steps[past[0]] ?? {}))))), ...result(how?.says ?? [], how?.ok ?? true));

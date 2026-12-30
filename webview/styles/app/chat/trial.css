@@ -14,7 +14,7 @@
 .trial-keys[hidden] { display: none; }
 .trial-keys kbd { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
 .trial-now { color: var(--text); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
-.trial-before { color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.trial-before { min-height: 1lh; color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .trial-went { color: var(--text-secondary); font-weight: var(--fw-regular); font-size: var(--fs-sm); }
 .trial-went::before { content: "· "; margin-inline-start: var(--space-1); }
 .trial-went.failed { color: var(--danger); }
@@ -27,7 +27,7 @@
 .trial-steps > .failed > .trial-icon { color: var(--danger); }
 .trial-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .trial-steps > .trial-left { color: var(--text-secondary); font-size: var(--fs-sm); }
-.trial-call + .trial-call { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--border); }
+:is(.trial, .trial-steps) + :is(.trial, .trial-steps) { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--border); }
 /* With less motion the pointer is at its place at once, and the mark is a still ring. */
 :root:is([data-motion="reduced"], [data-motion="off"]) .trial-pointer { transition: none; }
 :root:is([data-motion="reduced"], [data-motion="off"]) .trial-mark { animation: none; }

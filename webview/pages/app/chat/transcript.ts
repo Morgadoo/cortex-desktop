@@ -269,7 +269,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
         ? h(
             'div',
             { class: 'step-content' },
-            run.map((p) => h('div', { class: 'trial-call' }, renderTrial(p, live && p.output === null, chat)))
+            run.map((p) => renderTrial(p, live && p.output === null, chat))
           )
         : h(
             'div',
@@ -694,7 +694,8 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
   const only = timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
   // While it runs, it keeps its loader; one with something to open stays open under the group's title.
   if (only && isTail && !timeline.querySelector('.step-content')) return h('div', { class: 'activity single plain' }, ...only.childNodes);
-  const row = isTail ? null : only;
+  // An app being tried says by itself what goes on, so its title need not stand twice.
+  const row = isTail && !members.every((p) => p.kind === 'tool' && stepTool(p) === 'canvas_try') ? null : only;
   if (row) {
     row.remove();
     row.querySelector('.step-icon')?.remove();

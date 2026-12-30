@@ -1,12 +1,14 @@
 """An app made in a chat is tried before the turn ends: its card is there first, the chat says that it
 is being tried, the model reads what went wrong beside the person's own words and repairs it, and a
-change that breaks the app does not stay. Stop ends a trial and keeps the app.
+change that breaks the app does not stay. Stop ends a trial and keeps the app. A trial is watched live:
+the app's picture, a drawn pointer and each step in words, which stay as a list.
 
     python3 app_check.py OUT
 
 The apps and the model's replies come from the test model (`[mock:long]`, `[mock:repair]`,
-`[mock:spoil]`)."""
+`[mock:spoil]`, `[mock:try]`)."""
 import re
+import subprocess
 import sys
 import time
 
@@ -14,7 +16,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
-from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY
+from mock_model import COUNTER_REPLY, LONG_LINES, LONG_REPLY, LOOKED_REPLY, REPAIRED_REPLY, TRIED_REPLY, TRY_STEPS
 
 CARD = ".app-card[data-canvas]"
 RUNNING = ".app-stage iframe.app-frame"
@@ -130,18 +132,27 @@ def _():
     js("document.querySelector('.side-panel [title=\"Close\"]')?.click()")
     ask(f"[mock:repair] {ASKED} to play now")
     until(tried, "the line about the trial", 30)
-    until(lambda: shown(RUNNING) == "Counter", "the first version running", 10)
+    until(lambda: js("return !!document.querySelector(arguments[0])", RUNNING), "the first version running", 10)
+    # What is being tried is shown at the end of the chat: the person goes up to the app to use it.
+    js("document.querySelector('.canvas-card:has(.app-slot.running)').scrollIntoView({ block: 'start' })")
+    time.sleep(1)
+    # Pressed with the pointer, as a person does, before the driver looks into the frame: that alone
+    # takes the focus from the window, which counts as a press where the pointer happens to be.
+    left, top_ = js("const r = document.querySelector(arguments[0]).getBoundingClientRect(); return [r.left, r.top]", RUNNING)
+    window = d.get_window_rect()
+    for command in (["mousemove", str(int(window["x"] + left + 60)), str(int(window["y"] + top_ + 40))], ["click", "1"]):
+        subprocess.run(["xdotool", *command], check=True)
+        time.sleep(0.4)
+    assert js("return document.activeElement === document.querySelector(arguments[0])", RUNNING), "the press did not reach the app"
+    assert shown(RUNNING) == "Counter"
     d.switch_to.frame(d.find_element(By.CSS_SELECTOR, RUNNING))
     try:
-        d.find_element(By.ID, "count").click()
         js("window.kept = 'yes'")
     finally:
         d.switch_to.default_content()
     heading = lambda: js("return document.querySelector('.canvas-card:has(.app-slot.running) .app-note')?.innerText ?? ''")
     top = lambda: js("return document.querySelector(arguments[0]).getBoundingClientRect().top", RUNNING)
     assert TESTING in heading(), heading()
-    js("document.querySelector('.canvas-card:has(.app-slot.running)').scrollIntoView({ block: 'start' })")
-    time.sleep(0.5)
     before = top()
     screenshot(d, j.out / "app-check-heading.png")
     reply(d, REPAIRED_REPLY)
@@ -182,6 +193,51 @@ def _():
     assert len(app()["versions"]) == 1
     assert len([r for r in model_calls() if "and stop" in r["user"] and r["stream"]]) == 2, "the model was asked again"
     return f"stopped in {took:.1f} s"
+
+
+def line():
+    return text_of(d, ".trial-now")
+
+
+def pointer():
+    """Where the drawn pointer is on the picture, once a picture is there."""
+    return js("""const p = document.querySelector('.trial-pointer'), i = document.querySelector('.trial-stage:not(.waiting) > img');
+        return p && !p.hidden && i.naturalWidth === 1024 ? [p.style.left, p.style.top].map(parseFloat) : null""")
+
+
+@j.step("a trial is seen live: the app, the pointer on the button and what each step is")
+def _():
+    ask("[mock:try] A game where I catch stars")
+    until(lambda: line().startswith(f"Step 1 of {len(TRY_STEPS)}: Click “Start”"), "the first step", 40)
+    x, y = until(pointer, "the pointer on the picture", 5)
+    assert 85 < x < 100 and y < 12, f"the pointer is at {x}, {y}"
+    until(lambda: "Hold D for 2 s" in line(), "the key's step", 15)
+    assert js("return document.querySelector('.trial-keys').innerText.replace(/\\s+/g, ' ')") == "D 2 s"
+    first = js("return document.querySelector('.trial-stage > img').src")
+    until(lambda: js("return document.querySelector('.trial-stage > img').src !== arguments[0]", first), "the picture to move", 3)
+    screenshot(d, j.out / "app-check-live.png")
+
+
+@j.step("a chat left and opened again in the middle of the trial shows where it is")
+def _():
+    js("document.querySelector('.sidebar [data-nav=new]').click()")
+    until(lambda: not js("return !!document.querySelector('.trial')"), "another page", 5)
+    js("document.querySelector('.sidebar .conv-link').click()")
+    until(lambda: re.match(r"Step [4-8] of 8: ", line()), "the step made now", 5)
+    until(lambda: js("return !!document.querySelector('.trial-stage:not(.waiting)')"), "the picture", 5)
+    until(lambda: "It is outside the part" in line() or "Pause" in line(), "the click below", 15)
+
+
+@j.step("what was tried stays as a list, with the step that failed")
+def _():
+    reply(d, TRIED_REPLY, 60)
+    js("document.querySelectorAll('.activity').forEach((a) => a.open = true)")
+    rows = until(lambda: js("return [...(document.querySelector('.trial-steps')?.children ?? [])].map((li) => li.innerText.replace(/\\s+/g, ' '))"), "the list", 10)
+    assert len(rows) == len(TRY_STEPS), rows
+    assert [n for n, row in enumerate(rows) if "Failed" in row] == [5], rows
+    assert "Nothing on the page is called “Pause”" in rows[5], rows[5]
+    assert rows[3].startswith("Read or change a value in the app") and "points" not in rows[3], rows[3]
+    screenshot(d, j.out / "app-check-tried.png")
 
 
 d.quit()

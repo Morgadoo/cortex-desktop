@@ -17,6 +17,11 @@ class Scroller extends EventTarget {
   contains() {
     return false;
   }
+  /** The app that the person has used, when there is one. */
+  app: { matches(): boolean; contains(): boolean } | null = null;
+  querySelector() {
+    return this.app;
+  }
   getBoundingClientRect() {
     return { top: 60 };
   }
@@ -62,6 +67,18 @@ test('the end is followed while the answer grows', () => {
   scroller.grow(200);
   follow.keep();
   assert.equal(scroller.scrollTop, 1200);
+});
+
+test('an app the person is in stays where it is, and the end is followed again once they leave it', () => {
+  const { scroller, follow } = followed();
+  let inside = true;
+  scroller.app = { matches: () => false, contains: () => inside };
+  scroller.grow(480);
+  follow.redrawn();
+  assert.equal(scroller.scrollTop, 1000);
+  inside = false;
+  follow.redrawn();
+  assert.equal(scroller.scrollTop, 1480);
 });
 
 test('a smooth scroll up that ends in steps of a pixel stays where the person left it', () => {
