@@ -98,6 +98,10 @@ pub(in crate::chat) async fn read_shared(
     Ok(out)
 }
 
+/// The name of an agent's own library, as the catalog has it. Not "{0} files", which is a count
+/// there.
+const OWN_FILES: &str = "Files of the agent {0}";
+
 /// The agent's own files: a library named for it, made and given to it on first use.
 pub(in crate::chat) fn files_library(
     config_dir: &Path,
@@ -106,22 +110,30 @@ pub(in crate::chat) fn files_library(
     let mut agent =
         find(config_dir, id).ok_or_else(|| ChatError::Invalid("No such agent.".into()))?;
     let all = crate::chat::libraries::list(config_dir);
-    let wanted = format!("{} files", agent.name);
-    if let Some(l) = all
+    let own: Vec<_> = all
         .iter()
-        .find(|l| agent.libraries.contains(&l.id) && l.name == wanted)
-        .or_else(|| all.iter().find(|l| agent.libraries.contains(&l.id)))
-    {
-        return Ok(l.clone());
+        .filter(|l| agent.libraries.contains(&l.id))
+        .collect();
+    if let Some(first) = own.first() {
+        // It keeps the name it was made with, whatever language the window has now.
+        let mut names = crate::chat::ui_language::in_every_language(config_dir, OWN_FILES);
+        names.push("{0} files".into());
+        let names: Vec<_> = names
+            .iter()
+            .map(|n| n.replace("{0}", &agent.name))
+            .collect();
+        let made = own.iter().find(|l| names.contains(&l.name));
+        return Ok((*made.unwrap_or(first)).clone());
     }
-    let library = crate::chat::libraries::create(
-        config_dir,
-        &wanted,
-        &format!(
-            "Context for the agent {}: it searches these before answering.",
-            agent.name
-        ),
-    )?;
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    let name = match ui_text("Files of the agent {0}") {
+        // English, or a language without the translation.
+        name if name == OWN_FILES => format!("{} files", agent.name),
+        name => name.replace("{0}", &agent.name),
+    };
+    let about = ui_text("Context for the agent {0}: it searches these before answering.");
+    let library =
+        crate::chat::libraries::create(config_dir, &name, &about.replace("{0}", &agent.name))?;
     agent.libraries.push(library.id.clone());
     save(config_dir, agent)?;
     Ok(library)

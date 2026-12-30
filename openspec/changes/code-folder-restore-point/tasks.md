@@ -25,8 +25,9 @@
 ## 3. What the person sees
 
 - [ ] 3.1 The list and the dialog in the Code panel and the chat's folder box, the total and "Delete
-      all" in Settings, the limits under advanced options; all new strings in five languages.
-- [ ] 3.2 When something cannot be saved: the `raised` reason, one card for the rest of a request, a
+      all" in Settings, the limits under advanced options; all new strings in five languages. Left:
+      the entry in the chat's folder box, which comes with 4.1, and the limits as options.
+- [x] 3.2 When something cannot be saved: the `raised` reason, one card for the rest of a request, a
       delete runs without a card only with a saved copy or a complete picture, "Go on without it"
       while a picture is slow. Table of verdicts for chat and Code folders.
 - [x] 3.3 A journey: a command renames and deletes in a Code folder, the person edits one file, goes
@@ -34,7 +35,7 @@
 
 ## 4. The card (after 1 to 3)
 
-- [ ] 4.1 `request_capability` for writing the chat's folder, the grant, the writable root and sandbox
+- [x] 4.1 `request_capability` for writing the chat's folder, the grant, the writable root and sandbox
       mount, "Can change" on the box; both card texts; tests of revocation at the next call.
 - [ ] 4.2 `fs_move` and `fs_delete`; effects in `facts.rs`; tests with 500 renames and no copy, an
       existing target, a hidden file.

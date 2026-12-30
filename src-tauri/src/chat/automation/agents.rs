@@ -308,6 +308,48 @@ mod group_tests {
         );
     }
 
+    /// Its name is in the window's language, and it is still found after that changes, before
+    /// another library that the person gave the agent.
+    #[test]
+    fn an_agents_own_library_is_named_and_found_in_any_language() {
+        use crate::chat::ui_language::{remember_shown, untranslated};
+        for (code, name) in [
+            ("", "Ana files"),
+            ("it", "Ana files"),
+            ("pt", "Ficheiros do agente Ana"),
+            ("ar", "ملفات الوكيل Ana"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let given = crate::chat::libraries::create(dir.path(), "Given", "").unwrap();
+            let agent = Agent {
+                id: "a1".into(),
+                name: "Ana".into(),
+                ..Default::default()
+            };
+            save(dir.path(), agent).unwrap();
+            remember_shown(dir.path(), code);
+            let own = files_library(dir.path(), "a1").unwrap();
+            assert_eq!(own.name, name, "{code}");
+            let mut agent = find(dir.path(), "a1").unwrap();
+            agent.libraries.insert(0, given.id);
+            save(dir.path(), agent).unwrap();
+            for later in ["de", ""] {
+                remember_shown(dir.path(), later);
+                let found = files_library(dir.path(), "a1").unwrap();
+                assert_eq!(
+                    found.id, own.id,
+                    "made in {code:?}, looked for in {later:?}"
+                );
+            }
+        }
+        for english in [
+            "Files of the agent {0}",
+            "Context for the agent {0}: it searches these before answering.",
+        ] {
+            assert_eq!(untranslated(english), Vec::<&str>::new());
+        }
+    }
+
     #[test]
     fn agents_get_their_own_files_library() {
         let dir = tempfile::tempdir().unwrap();

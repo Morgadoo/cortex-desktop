@@ -22,6 +22,8 @@
 
 /* Indicator style (settings/appearance.ts): a row of choices, each showing its loader moving. */
 .setting-row-stacked { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.setting-row > .limit-fields { flex-flow: row wrap; gap: var(--space-2) var(--space-4); }
+.limit-fields .input { flex: none; }
 .setting-row > .loader-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-2); }
 .loader-option { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .loader-option:hover { color: var(--text); background: var(--bg-hover); }
