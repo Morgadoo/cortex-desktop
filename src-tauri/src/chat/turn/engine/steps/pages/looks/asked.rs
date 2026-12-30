@@ -146,7 +146,8 @@ impl Readings {
         match (found.missing.is_empty(), found.unproven.is_empty()) {
             (false, _) if self.made < READINGS => After::Build,
             (false, _) => After::Tell,
-            (true, false) if !self.tried && self.made < READINGS => {
+            // Also after the last reading: what was built since was perhaps never used.
+            (true, false) if !self.tried => {
                 self.tried = true;
                 After::Try
             }
@@ -390,6 +391,11 @@ mod tests {
         let mut readings = Readings::default();
         assert_eq!(readings.after(1, &unproven), After::Try);
         assert_eq!(readings.after(2, &unproven), After::End);
+        let mut readings = Readings::default();
+        readings.after(1, &missing);
+        readings.after(2, &missing);
+        assert_eq!(readings.after(3, &unproven), After::Try, "built, not used");
+        assert!(!readings.due(true, 4, (Duration::ZERO, 0.0)));
         let nothing = found(&[], &[]);
         assert_eq!(Readings::default().after(1, &nothing), After::End);
     }

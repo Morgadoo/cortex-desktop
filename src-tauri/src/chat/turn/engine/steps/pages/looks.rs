@@ -203,7 +203,7 @@ impl TurnSteps<'_> {
             });
             let mut cancel = self.cancel.clone();
             let look = tokio::select! {
-                look = self.host.try_app(&self.config_dir, &id, &[]) => look?,
+                look = self.host.try_app((self.id, ""), &self.config_dir, &id, &[]) => look?,
                 _ = cancel.wait_for(|stop| *stop) => return None,
             };
             self.pages.looks.opened_with(canvas::trial::faults(&look));

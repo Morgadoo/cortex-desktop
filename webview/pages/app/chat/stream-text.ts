@@ -7,6 +7,7 @@
  */
 import { perfLag } from '../core/perf';
 import { h } from '../ui/h';
+import { LONG_CODE, lineCount, openFenceCode, showWriting } from '../ui/long-code';
 import { markdown } from '../ui/markdown';
 import { motion } from '../ui/motion';
 import { healMarkdown } from './heal-markdown';
@@ -89,7 +90,7 @@ export class StreamText {
     // A block drawn healed is drawn again from its own source once another follows it.
     if (this.healed) keep = Math.min(keep, this.blocks.length - 1);
     if (!grew) this.born = [];
-    if (grew && this.append(next, keep, tail, now, fade)) return;
+    if (grew && (this.append(next, keep, tail, now, fade) || this.writeCode(next, keep, tail, text))) return;
     const first = this.starts.slice(keep).find((n) => n !== null);
     let removed = 0;
     if (first) {
@@ -107,7 +108,7 @@ export class StreamText {
       const last = keep + i === next.length - 1;
       const source = tail && last ? healMarkdown(block) : block;
       if (last) this.healed = source !== block;
-      const nodes = [...markdown(source, { openFence: tail && last && isOpenFence(block) }).childNodes];
+      const nodes = [...markdown(source, { openFence: tail && last && isOpenFence(block), fold: true }).childNodes];
       this.starts.push(nodes[0] ?? null);
       added.push(...nodes);
     });
@@ -144,6 +145,19 @@ export class StreamText {
     p.append(fades ? h('span', { class: 'fresh' }, words) : document.createTextNode(words));
     if (fades) this.grow(words.length, now);
     this.text = this.text + added;
+    this.blocks = next;
+    return true;
+  }
+
+  /** More of a long code block that is still open: its last lines and their count are patched. */
+  private writeCode(next: string[], keep: number, tail: boolean, text: string): boolean {
+    const last = this.blocks.length - 1;
+    if (!tail || last < 0 || next.length !== this.blocks.length || keep !== last || !isOpenFence(next[last]!)) return false;
+    const block = this.starts[last];
+    const code = openFenceCode(next[last]!);
+    if (!(block instanceof HTMLElement) || !block.classList.contains('writing') || lineCount(code) <= LONG_CODE) return false;
+    showWriting(block, code);
+    this.text = text;
     this.blocks = next;
     return true;
   }

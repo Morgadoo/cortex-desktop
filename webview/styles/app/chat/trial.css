@@ -1,0 +1,34 @@
+/* An app being tried (change watch-the-trial, chat/trial-view.ts): its picture with a drawn pointer
+   while it runs, then the list of what was done. */
+.trial { max-width: 640px; display: flex; flex-direction: column; gap: var(--space-1); }
+.trial-stage { position: relative; aspect-ratio: 1280 / 800; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--bg-elevated); color: var(--text-muted); margin-block-end: var(--space-1); }
+.trial-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trial-stage > .ld { position: absolute; inset: 0; margin: auto; }
+.trial-stage.waiting > img, .trial-stage:not(.waiting) > .ld { display: none; }
+/* Its tip is the point. It is the same in both themes: it lies over the app, not over Cortex. */
+.trial-pointer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left var(--dur-slow) var(--ease), top var(--dur-slow) var(--ease); }
+.trial-pointer > svg { position: absolute; left: 0; top: 0; width: 22px; height: 22px; overflow: visible; fill: var(--media-bg); stroke: var(--paper); stroke-width: 1.8; stroke-linejoin: round; filter: drop-shadow(0 1px 2px var(--presenting-chip)); }
+.trial-mark { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; box-sizing: border-box; border: 3px solid var(--accent); border-radius: 50%; box-shadow: 0 0 0 1px var(--paper), inset 0 0 0 1px var(--paper); animation: trial-mark var(--dur-loop) var(--ease-out) var(--dur-slow) both; }
+/* It comes as the pointer arrives, and is gone by itself. */
+@keyframes trial-mark { from { transform: scale(0.2); opacity: 0; } 25%, 70% { transform: none; opacity: 1; } to { transform: none; opacity: 0; } }
+.trial-keys { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lift); font-size: var(--fs-md); }
+.trial-keys[hidden] { display: none; }
+.trial-keys kbd { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); }
+.trial-now { color: var(--text); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+.trial-before { min-height: 1lh; color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.trial-went { color: var(--text-secondary); font-weight: var(--fw-regular); font-size: var(--fs-sm); }
+.trial-went::before { content: "· "; margin-inline-start: var(--space-1); }
+.trial-went.failed { color: var(--danger); }
+.trial-steps { list-style: none; margin: 0; padding: 0; max-width: 720px; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--fs-md); color: var(--text); overflow-wrap: anywhere; }
+.trial-steps > li { display: flex; gap: var(--space-2); line-height: var(--lh-normal); }
+.trial-steps > li > div { min-width: 0; }
+.trial-steps .step-badge { margin-inline-start: var(--space-2); }
+.trial-steps .step-pre { margin-block: var(--space-1); }
+.trial-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: calc(1em * var(--lh-normal)); color: var(--text-muted); }
+.trial-steps > .failed > .trial-icon { color: var(--danger); }
+.trial-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.trial-steps > .trial-left { color: var(--text-secondary); font-size: var(--fs-sm); }
+:is(.trial, .trial-steps) + :is(.trial, .trial-steps) { margin-block-start: var(--space-3); padding-block-start: var(--space-3); border-block-start: 1px solid var(--border); }
+/* With less motion the pointer is at its place at once, and the mark is a still ring. */
+:root:is([data-motion="reduced"], [data-motion="off"]) .trial-pointer { transition: none; }
+:root:is([data-motion="reduced"], [data-motion="off"]) .trial-mark { animation: none; }

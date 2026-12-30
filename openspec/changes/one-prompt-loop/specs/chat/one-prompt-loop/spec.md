@@ -129,6 +129,15 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the model sends more steps than a trial makes
 - **THEN** the trial makes the first ones and the report says how many were not made
 
+#### Scenario: The mouse is used away from the middle
+- **WHEN** a step presses at a point, or moves the mouse and the next one presses
+- **THEN** the press lands at that point, unless the app has captured the mouse
+- **AND** a point outside the app fails and says how large the app is
+
+#### Scenario: Two keys at once
+- **WHEN** a step holds several keys together
+- **THEN** all of them are down at the same time and are let go at its end
+
 #### Scenario: A step that does nothing
 - **WHEN** a step is made and neither the words nor the picture of the app change with it
 - **THEN** the report says so for that step, and otherwise says which words came or how much of the picture changed

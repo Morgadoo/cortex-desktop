@@ -24,6 +24,7 @@ import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
 import { stepTool } from '../canvas/canvas-state';
 import { steersWaiting } from './queue';
+import { renderOpening } from './trial-view';
 import { invoke, reported, shown } from '../core/call';
 import { isPrivateRefusal } from './route-reason';
 import { privateCard } from './private-card';
@@ -126,6 +127,8 @@ export class LiveTurnView {
       if (p.kind === 'reasoning' && running && i === newest) return 'reasoning';
       // Only a result can replace a pending widget. Elapsed seconds must not rebuild its controls.
       if (p.kind === 'tool' && p.name === 'show') return partKey(p, '', p.widget?.at);
+      // An app being tried is shown live there, and goes on by itself (trial-view.ts).
+      if (p.kind === 'tool' && running && p.output === null && stepTool(p) === 'canvas_try') return partKey(p, '');
       const name = p.kind === 'tool' ? p.name : '';
       const extra =
         name === 'delegate' && p.kind === 'tool'
@@ -262,6 +265,7 @@ export class LiveTurnView {
       ...live.steers.map((text) => h('div', { class: 'steer-note' }, icon('check', 14), h('span', {}, h('strong', {}, 'Delivered'), ' · ', text))),
       ...waitingSteers.map((text) => h('div', { class: 'steer-note', role: 'status' }, icon('wait', 14), h('span', {}, h('strong', {}, 'Joins at the next step'), ' · ', text))),
       ...renderStatus(live, status, this.retry, waiting, this.written),
+      ...(status?.kind === 'pending' && live.pending === 'canvas_try' ? [renderOpening(this.conversationId)] : []),
       ...(status?.kind === 'saving' ? [goOnWithout(this.conversationId, live.savingPoint!)] : []),
       ...renderError(this.conversationId, live),
     ];

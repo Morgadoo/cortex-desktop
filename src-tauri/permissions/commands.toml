@@ -572,6 +572,7 @@ commands.allow = [
   "chat_vault_delete",
   "chat_vault_list",
   "chat_vault_save",
+  "chat_watch_trial",
   "chat_workbench_build",
   "chat_workbench_set_enabled",
   "chat_workbench_status",
