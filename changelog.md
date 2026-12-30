@@ -8,6 +8,7 @@
 
 ### Added
 
+- Before Cortex hands over an app it made, it compares it with what you asked for. If a part is missing, it says which and goes on with it.
 - Apps and games made in a chat can use three.js for 3D without the internet. It comes with Cortex, as Chart.js and D3 do.
 - A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.

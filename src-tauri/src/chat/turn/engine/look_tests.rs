@@ -80,7 +80,8 @@ async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends()
     let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
     assert_eq!(*host.tried.lock().unwrap(), vec![Vec::<Value>::new()]);
-    assert_eq!(model.requests().len(), 3, "one more reply, once");
+    // The last request is the reading against the request, which finds no model here.
+    assert_eq!(model.requests().len(), 4, "one more reply, once");
     let last = seen(&model, 2);
     assert!(last.contains("tick is not defined (line 3)"), "{last}");
     assert!(last.contains(COMPARE), "{last}");
@@ -167,7 +168,7 @@ async fn the_question_is_still_there_after_the_model_used_the_app() {
     let (host, model) = host(vec![Look::default()], turns);
     let ask = request("Make me a clock.", ApprovalMode::Auto);
     run(&host, &ask).await.unwrap();
-    assert_eq!(model.requests().len(), 5);
+    assert_eq!(model.requests().len(), 6);
     for request in 2..5 {
         let sent = seen(&model, request);
         assert_eq!(
@@ -264,7 +265,107 @@ async fn a_check_that_had_its_share_is_told_to_finish_and_then_gets_no_tools() {
 #[tokio::test(start_paused = true)]
 async fn a_check_has_five_minutes_before_it_is_told_anything() {
     let (_, model) = a_long_check(4).await;
-    assert_eq!(model.requests().len(), 6);
+    assert_eq!(model.requests().len(), 7);
     assert!(!seen(&model, 5).contains(FINISH));
     assert!(!model.requests()[5].tools.is_empty());
+}
+
+const READER: &str = "You review work that an assistant is about to hand over";
+const NOT_DONE: &str = "You are not done yet.";
+const NOT_SHOWN: &str = "The request says itself when the work is ready";
+
+/// A turn that makes an app, answers, and then goes on with `more`.
+async fn read(more: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
+    let mut turns = vec![
+        clock(),
+        says("Here is it."),
+        says("One room; two are missing."),
+    ];
+    turns.extend(more);
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    (host, model)
+}
+
+fn notices(host: &TestHost) -> Vec<String> {
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    saved.notices.into_iter().map(|(_, text)| text).collect()
+}
+
+#[tokio::test]
+async fn a_part_the_answer_says_is_missing_is_built_before_the_turn_ends() {
+    let missing = r#"{"missing":["rooms 2 and 3"],"unproven":["finishing all three"]}"#;
+    let more = vec![
+        says(missing),
+        clock(),
+        says("Three rooms."),
+        says("{\"missing\":[]}"),
+    ];
+    let (host, model) = read(more).await;
+    let asked = seen(&model, 3);
+    for part in [
+        READER,
+        "Make a game with three rooms.",
+        "One room; two are missing.",
+    ] {
+        assert!(asked.contains(part), "{part}: {asked}");
+    }
+    assert!(model.requests()[3].tools.is_empty());
+    assert_eq!(
+        model.requests()[3].chat_history.len(),
+        1,
+        "none of the work"
+    );
+    let told = seen(&model, 4);
+    assert!(
+        told.contains(NOT_DONE) && told.contains("- rooms 2 and 3"),
+        "{told}"
+    );
+    assert!(!told.contains(READER) && !told.contains("finishing all three"));
+    assert!(seen(&model, 5).contains(NOT_DONE), "until the turn ends");
+    assert!(
+        notices(&host).contains(&"Still missing: rooms 2 and 3. Cortex goes on with it.".into())
+    );
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let saved = serde_json::to_string(&saved.messages).unwrap();
+    assert!(!saved.contains(NOT_DONE) && !saved.contains(READER) && saved.contains("Three rooms."));
+}
+
+#[tokio::test]
+async fn a_condition_no_trial_has_shown_is_tried_once_and_an_unchanged_app_is_not_read_again() {
+    let unproven = r#"{"missing":[],"unproven":["finishing all three"],"untested":["sound"]}"#;
+    let (host, model) = read(vec![says(unproven), says("It can be finished.")]).await;
+    assert_eq!(model.requests().len(), 5);
+    let told = seen(&model, 4);
+    assert!(
+        told.contains(NOT_SHOWN) && told.contains("- finishing all three"),
+        "{told}"
+    );
+    assert!(!told.contains("sound"));
+    assert_eq!(
+        notices(&host),
+        ["Not tried yet: finishing all three. Cortex tries it now."]
+    );
+}
+
+#[tokio::test]
+async fn an_app_with_nothing_missing_ends_the_turn() {
+    for reply in [
+        r#"{"missing":[],"unproven":[],"untested":["sound"]}"#,
+        "It looks fine.",
+    ] {
+        let (host, model) = read(vec![says(reply)]).await;
+        assert_eq!(model.requests().len(), 4);
+        assert!(notices(&host).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_plain_question_is_not_read_against_anything() {
+    let (host, model) = host(vec![Look::default()], vec![says("Canberra.")]);
+    let ask = request("What is the capital of Australia?", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 1);
+    assert!(notices(&host).is_empty());
 }

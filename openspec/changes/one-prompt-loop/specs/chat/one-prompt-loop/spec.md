@@ -178,6 +178,29 @@ The check SHALL end when the model answers and its last version opens without a 
 - **WHEN** a message of the person arrives while the check is running or over
 - **THEN** the model works on it with its tools
 
+### Requirement: An app is held against the request before it is handed over
+Before a turn that made an app ends with an answer, a reader that sees only the request, the last trials and the answer SHALL say which requested parts are missing and which conditions the request itself sets were never shown. The turn SHALL go on to build what is missing, and SHALL try once a condition that was not shown. The chat SHALL say what is missing or tried. What was only not tested SHALL NOT make the turn go on.
+
+#### Scenario: The answer says that a part is missing
+- **WHEN** the request asks for three rooms and the answer says that two are not made
+- **THEN** the chat names them, and the assistant builds them before the turn ends
+
+#### Scenario: A condition nobody has shown
+- **WHEN** the request says that the work is ready only when all rooms can be finished, and no trial finished them
+- **THEN** the assistant is asked once to show it the way a person gets there
+
+#### Scenario: Parts are still missing at the end
+- **WHEN** the last reading still finds a part missing
+- **THEN** the turn ends and the chat says which part is missing
+
+#### Scenario: The reading ends by itself
+- **WHEN** the app was read three times, did not change since the last reading, or the work after the first reading cost as much as the work before it
+- **THEN** it is not read again
+
+#### Scenario: The reader cannot be asked
+- **WHEN** the reader fails, is late or does not answer in the form it was asked for
+- **THEN** the turn ends with the answer it has
+
 ### Requirement: Checking an app does not get in the person's way
 The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
 

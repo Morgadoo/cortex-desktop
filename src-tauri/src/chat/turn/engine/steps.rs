@@ -433,7 +433,12 @@ impl Steps for TurnSteps<'_> {
             self.conversation.times.push((answered, Utc::now()));
             let reply = self.answer(last, cut, replied);
             if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
-                self.judge_and_review(last, replied).await;
+                if !last && replied {
+                    self.hold_against_request().await;
+                }
+                if !self.go_on {
+                    self.judge_and_review(last, replied).await;
+                }
             }
             store::save_conversation(&self.config_dir, &self.conversation)?;
             crate::chat::partials::clear(&self.config_dir, self.id);
