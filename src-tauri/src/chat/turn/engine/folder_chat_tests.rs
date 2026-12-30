@@ -13,8 +13,10 @@ use serde_json::json;
 use super::policy_tests::repository;
 use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
+use crate::chat::folder_points::{self, FolderPick};
 use crate::chat::grants;
 use crate::chat::host::testing::TestHost;
+use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash::BashConnector;
 use crate::tools::registry::ApprovalDecision;
 
@@ -199,9 +201,41 @@ async fn one_yes_covers_the_chats_commands_in_both_places_until_it_is_taken_back
     assert!(!repo.join("three.txt").exists());
 }
 
-/// The chat's yes does not cover a delete: nothing here can put the file back.
+/// The chat's yes covers a delete by name once the whole folder is saved, and the file goes back.
 #[tokio::test]
-async fn a_delete_still_asks_after_the_chats_yes() {
+async fn the_chats_yes_covers_a_delete_that_goes_back() {
+    let base = tempfile::tempdir().unwrap();
+    let Some((host, repo)) = folder_chat(base.path()) else {
+        return;
+    };
+    // Without that yes it asks.
+    let (text, failed) = turn(&host, &repo, ("bash__run", "rm a.txt")).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    let (text, failed) = turn(&host, &repo, ("bash__run", "touch b.txt")).await;
+    assert!(!failed, "{text}");
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    assert_eq!(host.approvals.lock().unwrap().len(), 2);
+    let (text, failed) = turn(&host, &repo, ("bash__run", "rm a.txt")).await;
+    assert!(!failed && !repo.join("a.txt").exists(), "{text}");
+    assert_eq!(host.approvals.lock().unwrap().len(), 2);
+    let (dir, folder) = (host.dir.path(), AllowedFolder::from(repo.clone()));
+    let newest = folder_points::list(dir, &folder, "chat-1").unwrap()[0].n;
+    let plan = folder_points::plan_for(dir, &folder, "chat-1", newest).unwrap();
+    let picked: Vec<_> = (plan.lines.into_iter())
+        .map(|line| FolderPick {
+            path: line.path,
+            seen: line.seen,
+        })
+        .collect();
+    let settings = Default::default();
+    folder_points::go_back(dir, &folder, "chat-1", newest, &picked, &settings).unwrap();
+    assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "a\n");
+}
+
+/// Where the folder cannot be saved, or what goes is not named, the chat's yes covers no delete.
+#[tokio::test]
+async fn a_delete_that_cannot_go_back_asks_after_the_chats_yes() {
     let base = tempfile::tempdir().unwrap();
     let Some((host, repo)) = folder_chat(base.path()) else {
         return;
@@ -210,8 +244,12 @@ async fn a_delete_still_asks_after_the_chats_yes() {
     let (text, failed) = turn(&host, &repo, ("bash__run", "touch b.txt")).await;
     assert!(!failed, "{text}");
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let (text, failed) = turn(&host, &repo, ("bash__run", "rm *.txt")).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    let big = std::fs::File::create(repo.join("big.bin")).unwrap();
+    big.set_len(257 * 1024 * 1024).unwrap();
     let (text, failed) = turn(&host, &repo, ("bash__run", "rm a.txt")).await;
     assert!(failed && text.contains("declined"), "{text}");
-    assert_eq!(host.approvals.lock().unwrap().len(), 2);
-    assert!(repo.join("a.txt").exists());
+    assert_eq!(host.approvals.lock().unwrap().len(), 3);
+    assert!(repo.join("a.txt").exists() && repo.join("b.txt").exists());
 }
