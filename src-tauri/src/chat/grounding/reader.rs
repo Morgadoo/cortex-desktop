@@ -264,8 +264,11 @@ pub async fn read(config_dir: &std::path::Path, url: &str) -> Result<Article, Ch
         ));
     }
     crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
-    let client = crate::support::http::browser_client(std::time::Duration::from_secs(20))
-        .map_err(ChatError::Invalid)?;
+    let client = crate::support::http::browser_client(
+        std::time::Duration::from_secs(20),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::WebPage),
+    )
+    .map_err(ChatError::Invalid)?;
     let response = client
         .get(parsed.clone())
         .send()
@@ -273,7 +276,7 @@ pub async fn read(config_dir: &std::path::Path, url: &str) -> Result<Article, Ch
         .map_err(|e| {
             format!(
                 "The page could not be loaded: {}",
-                cortex_kernel::context::short_error(&e.to_string())
+                cortex_kernel::context::short_error(&crate::chat::egress::reason(&e))
             )
         })
         .map_err(ChatError::Invalid)?;

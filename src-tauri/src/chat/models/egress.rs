@@ -141,6 +141,8 @@ impl std::fmt::Display for Blocked {
     }
 }
 
+impl std::error::Error for Blocked {}
+
 impl From<Blocked> for ChatError {
     fn from(b: Blocked) -> Self {
         ChatError::Invalid(b.message())
@@ -210,6 +212,33 @@ pub fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
     }
 }
 
+/// Follows a request's redirects, asking the gate for each address they lead to. Only for reading
+/// something public: a request that carries a key or the person's words keeps to its own origin
+/// (`support::http::client`).
+pub(crate) fn redirects(purpose: Purpose) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(
+        move |attempt| match check(purpose, attempt.url().as_str()) {
+            Err(blocked) => attempt.error(blocked),
+            Ok(()) if attempt.previous().len() > crate::support::http::MAX_REDIRECTS => {
+                attempt.error("too many redirects")
+            }
+            Ok(()) => attempt.follow(),
+        },
+    )
+}
+
+/// What a failed request says: the refusal, when it was the gate that refused a redirect.
+pub(crate) fn reason(error: &reqwest::Error) -> String {
+    let mut cause = std::error::Error::source(error);
+    while let Some(inner) = cause {
+        if let Some(blocked) = inner.downcast_ref::<Blocked>() {
+            return blocked.message();
+        }
+        cause = inner.source();
+    }
+    error.to_string()
+}
+
 #[cfg(test)]
 thread_local! {
     static FOLDER: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
@@ -219,7 +248,7 @@ thread_local! {
 /// until the answer is dropped.
 #[cfg(test)]
 #[must_use]
-pub fn in_folder(dir: &Path) -> impl Drop {
+pub(crate) fn in_folder(dir: &Path) -> impl Drop {
     struct Until;
     impl Drop for Until {
         fn drop(&mut self) {
@@ -232,7 +261,7 @@ pub fn in_folder(dir: &Path) -> impl Drop {
 
 /// Turns Privado on or off in `dir`, for tests.
 #[cfg(test)]
-pub fn set_private(dir: &Path, private: bool) {
+pub(crate) fn set_private(dir: &Path, private: bool) {
     let mut file = crate::chat::providers::load(dir);
     file.profiles.private = private;
     crate::chat::providers::save(dir, &file).unwrap();

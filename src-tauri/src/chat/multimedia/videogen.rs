@@ -236,15 +236,20 @@ pub(in crate::chat::multimedia) async fn make_at(
         {
             crate::chat::egress::receipt::Operation::VideoDownload.check(config_dir, &url)?;
         }
-        client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|e| ChatError::Invalid(format!("The video could not be downloaded: {e}")))?
-            .bytes()
-            .await
-            .map_err(ChatError::internal)?
-            .to_vec()
+        crate::support::http::following(
+            Duration::from_secs(120),
+            crate::chat::egress::redirects(crate::chat::egress::Purpose::Media),
+        )
+        .map_err(ChatError::Invalid)?
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| crate::chat::egress::reason(&e))
+        .map_err(|e| ChatError::Invalid(format!("The video could not be downloaded: {e}")))?
+        .bytes()
+        .await
+        .map_err(ChatError::internal)?
+        .to_vec()
     };
     if bytes.len() < 64 {
         return Err(ChatError::Invalid("The video file was empty.".into()));

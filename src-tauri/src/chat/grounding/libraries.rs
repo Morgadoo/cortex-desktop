@@ -426,12 +426,16 @@ pub(in crate::chat) async fn add_web_page(
         ));
     }
     crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
-    let client = crate::support::http::browser_client(std::time::Duration::from_secs(25))
-        .map_err(ChatError::Invalid)?;
+    let client = crate::support::http::browser_client(
+        std::time::Duration::from_secs(25),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::WebPage),
+    )
+    .map_err(ChatError::Invalid)?;
     let response = client
         .get(parsed.clone())
         .send()
         .await
+        .map_err(|e| crate::chat::egress::reason(&e))
         .map_err(|e| ChatError::Invalid(format!("The page could not be fetched: {e}")))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(

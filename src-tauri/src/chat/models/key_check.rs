@@ -77,6 +77,7 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
         return KeyCheck::Unsupported;
     }
     let key = key.trim().to_string();
+    let http = crate::support::http::rig_client();
     let verify = async move {
         match verifier {
             Verifier::OpenAiShaped(dialect) => {
@@ -84,21 +85,21 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
             Verifier::Anthropic => {
                 let mut config = AnthropicConfig::new(key);
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
             Verifier::Gemini => {
                 let mut config = GeminiConfig::new(key);
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
         }
     };

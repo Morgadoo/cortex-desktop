@@ -61,7 +61,7 @@ CLIENT = re.compile(
     r"|connect_async|tokio_tungstenite|\bTcpStream::connect|\bUdpSocket::bind"
     r"|\blookup_host\(|\bto_socket_addrs\(|\bupdater_builder\("
     r"|\bnew WebSocket\(|\bnew EventSource\(|\bsendBeacon\("
-    r"|\bsupport::http::(?:client|browser_client|direct_client)\("
+    r"|\bsupport::http::(?:client|following|browser_client|direct_client|rig_client)\("
     # Starting the person's browser on a page (toolkit/webpage.rs).
     r"|\bfind_browser\("
     # A package runner, which downloads a program and runs it: npx and its kind by name alone, and

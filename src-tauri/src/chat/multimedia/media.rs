@@ -349,7 +349,7 @@ fn client(
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
         config = config.with_base_url(providers::normalize_base_url(vendor, base_url));
     }
-    Ok(config.client())
+    Ok(config.connect(crate::support::http::rig_client()))
 }
 
 /// A client for `reference`'s provider, after the egress gate allowed `purpose` there: with

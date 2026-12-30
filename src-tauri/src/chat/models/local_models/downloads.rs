@@ -224,6 +224,9 @@ async fn download_with(
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(20))
             .user_agent(crate::support::http::USER_AGENT)
+            .redirect(crate::chat::egress::redirects(
+                crate::chat::egress::Purpose::ModelDownload,
+            ))
             .build()
             .map_err(ChatError::internal)?;
         let files = files_to_fetch(e, vision);

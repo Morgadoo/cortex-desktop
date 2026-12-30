@@ -254,11 +254,14 @@ pub(in crate::chat::automation) fn parse_feed(xml: &str) -> Vec<FeedItem> {
 async fn fetch(url: &str) -> Result<String, ChatError> {
     let network = |e: reqwest::Error| ChatError::Network {
         what: format!("the feed {url}"),
-        reason: e.to_string(),
+        reason: crate::chat::egress::reason(&e),
     };
     crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)?;
-    let client =
-        crate::support::http::client(Duration::from_secs(20)).map_err(ChatError::Internal)?;
+    let client = crate::support::http::following(
+        Duration::from_secs(20),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::WebPage),
+    )
+    .map_err(ChatError::Internal)?;
     let mut response = client
         .get(url)
         .send()

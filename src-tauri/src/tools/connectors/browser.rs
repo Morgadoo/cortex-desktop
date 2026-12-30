@@ -1,12 +1,10 @@
-use crate::chat::webpage::site;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
 use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use async_trait::async_trait;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, USER_AGENT};
-use reqwest::redirect::Policy;
-use reqwest::{Client, Method};
+use reqwest::{Client, Method, StatusCode};
 use scraper::{ElementRef, Html, Node, Selector};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -17,38 +15,29 @@ const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 100_000;
 const USER_AGENT_VALUE: &str = "Cortex-Desktop/1.0";
 
+/// How many other servers one request may be sent on to.
+const MAX_MOVES: usize = 10;
+
 pub struct BrowserConnector {
+    /// Follows a redirect on the same origin only; `http_fetch` takes the others.
     http: Client,
-    /// For a request that sends something: it is not repeated on another website, where the
-    /// person was not asked about it.
-    sending: Client,
 }
 
 impl BrowserConnector {
     pub fn new() -> Self {
-        let client = |redirects: Policy| {
-            Client::builder()
-                .timeout(Duration::from_secs(30))
-                .redirect(redirects)
-                .build()
-                .expect("failed to build HTTP client")
-        };
-        // Only these two repeat what was sent; the others become a plain GET.
-        let same_site = Policy::custom(|attempt| {
-            let repeats = matches!(attempt.status().as_u16(), 307 | 308);
-            let start = attempt.previous().first().and_then(|u| site(u.as_str()));
-            if repeats && start != site(attempt.url().as_str()) {
-                attempt.stop()
-            } else if attempt.previous().len() > 10 {
-                attempt.error("too many redirects")
-            } else {
-                attempt.follow()
-            }
-        });
         Self {
-            http: client(Policy::limited(10)),
-            sending: client(same_site),
+            http: Client::builder()
+                .timeout(Duration::from_secs(30))
+                .redirect(crate::support::http::same_origin())
+                .build()
+                .expect("failed to build HTTP client"),
         }
+    }
+
+    /// The gate's answer for `url`, asked again for each address a redirect leads to.
+    fn allowed(url: &str) -> Result<(), ToolError> {
+        crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
+            .map_err(|b| ToolError::AccessDenied(b.message()))
     }
 
     fn validate_url(url: &str) -> Result<(), ToolError> {
@@ -93,23 +82,25 @@ impl BrowserConnector {
         body: Option<Value>,
     ) -> Result<Fetched, ToolError> {
         Self::validate_url(url)?;
-        crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
-            .map_err(|b| ToolError::AccessDenied(b.message()))?;
+        Self::allowed(url)?;
 
-        let client = if method == Method::GET {
-            &self.http
-        } else {
-            &self.sending
-        };
-        let mut request = client.request(method, url).headers(headers);
+        let failed = |e: reqwest::Error| ToolError::ExecutionFailed(e.to_string());
+        let sends = method != Method::GET;
+        let mut request = self.http.request(method, url).headers(headers);
         if let Some(body) = body {
             request = request.json(&body);
         }
 
-        let response = request
-            .send()
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        let mut response = request.send().await.map_err(failed)?;
+        for _ in 0..MAX_MOVES {
+            let Some(next) = moved_to(&response, sends) else {
+                break;
+            };
+            Self::allowed(next.as_str())?;
+            // A plain read: the headers of the call were for the server it named.
+            let request = self.http.get(next).header(USER_AGENT, USER_AGENT_VALUE);
+            response = request.send().await.map_err(failed)?;
+        }
 
         let status = response.status().as_u16();
         let final_url = response.url().to_string();
@@ -149,6 +140,26 @@ impl BrowserConnector {
             bytes: bytes.len(),
         })
     }
+}
+
+/// The address on another server that a plain read may go on to. What was sent (`sends`) is never
+/// repeated there, where the person was not asked about it.
+fn moved_to(response: &reqwest::Response, sends: bool) -> Option<url::Url> {
+    let status = response.status();
+    let repeats = matches!(
+        status,
+        StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT
+    );
+    let reads = matches!(
+        status,
+        StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND | StatusCode::SEE_OTHER
+    );
+    if !reads && !(repeats && !sends) {
+        return None;
+    }
+    let to = response.headers().get(reqwest::header::LOCATION)?;
+    let next = response.url().join(to.to_str().ok()?).ok()?;
+    matches!(next.scheme(), "http" | "https").then_some(next)
 }
 
 /// A response, read whole. The address after redirects and the size go back to the model with
@@ -518,6 +529,57 @@ mod tests {
         let out = browser.invoke("fetch", send("/here")).await.unwrap();
         assert_eq!(out["content"], "got it", "{out}");
         assert_eq!(got.load(Ordering::SeqCst), 1);
+    }
+
+    /// A plain read goes on to another server without the headers meant for the first, and with
+    /// Privado on it does not go there at all.
+    #[tokio::test]
+    async fn a_read_goes_on_without_its_headers_and_only_where_privado_lets_it() {
+        use crate::chat::egress;
+        use axum::http::{header::LOCATION, HeaderMap};
+        type Seen = std::sync::Arc<std::sync::Mutex<Vec<bool>>>;
+
+        async fn serve(app: axum::Router) -> u16 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            port
+        }
+        let seen = Seen::default();
+        let keyed = seen.clone();
+        let other = serve(
+            axum::Router::new().fallback(move |headers: HeaderMap| async move {
+                keyed
+                    .lock()
+                    .unwrap()
+                    .push(headers.contains_key("x-api-key"));
+                "the page"
+            }),
+        )
+        .await;
+        // `0.0.0.0` is this computer's too, and counts as another machine.
+        let moved = move || async move {
+            let to = [(LOCATION, format!("http://0.0.0.0:{other}/page"))];
+            (StatusCode::FOUND, to)
+        };
+        let start = serve(axum::Router::new().fallback(moved)).await;
+        let read =
+            json!({ "url": format!("http://127.0.0.1:{start}/"), "headers": { "X-Api-Key": "k" } });
+        let browser = BrowserConnector::new();
+
+        let dir = tempfile::tempdir().unwrap();
+        let _here = egress::in_folder(dir.path());
+        let out = browser.invoke("fetch", read.clone()).await.unwrap();
+        assert_eq!(out["content"], "the page", "{out}");
+        assert_eq!(*seen.lock().unwrap(), [false]);
+
+        egress::set_private(dir.path(), true);
+        let refused = browser.invoke("fetch", read).await;
+        assert!(
+            matches!(&refused, Err(ToolError::AccessDenied(m)) if m.contains("[privado-blocked:web-page]")),
+            "{refused:?}"
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]

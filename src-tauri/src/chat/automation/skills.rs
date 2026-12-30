@@ -666,6 +666,13 @@ pub(in crate::chat::automation) fn skill_sources(link: &str) -> Result<Vec<Strin
     }
 }
 
+/// The client a skill is downloaded with: the gate is asked for each address it is sent on to.
+fn client() -> Result<reqwest::Client, ChatError> {
+    let policy = crate::chat::egress::redirects(crate::chat::egress::Purpose::SkillDownload);
+    crate::support::http::following(std::time::Duration::from_secs(20), policy)
+        .map_err(ChatError::Invalid)
+}
+
 /// Downloads a skill from a link and saves it; returns its name. Only the instructions come
 /// along: scripts and other files in the skill's folder are not downloaded.
 pub(in crate::chat) async fn import_from_link(
@@ -677,14 +684,18 @@ pub(in crate::chat) async fn import_from_link(
         crate::chat::egress::Purpose::SkillDownload,
         link,
     )?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(20))
-        .map_err(ChatError::Invalid)?;
+    let client = client()?;
     let mut last = String::from("No SKILL.md was found there.");
     for source in skill_sources(link)? {
+        crate::chat::egress::check_in(
+            config_dir,
+            crate::chat::egress::Purpose::SkillDownload,
+            &source,
+        )?;
         let response = match client.get(&source).send().await {
             Ok(r) => r,
             Err(e) => {
-                last = e.to_string();
+                last = crate::chat::egress::reason(&e);
                 continue;
             }
         };
@@ -891,6 +902,43 @@ mod file_tests {
 #[cfg(test)]
 mod link_tests {
     use super::*;
+
+    /// Neither the link nor where it leads is reached outside this computer with Privado on.
+    #[tokio::test]
+    async fn a_skill_is_not_downloaded_from_elsewhere_with_privado_on() {
+        use crate::chat::egress;
+        use axum::http::{header::LOCATION, StatusCode};
+        let serve = |app: axum::Router| async move {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            port
+        };
+        let got = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = got.clone();
+        let other = serve(axum::Router::new().fallback(move || async move {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }))
+        .await;
+        // `0.0.0.0` is this computer's too, and counts as another machine.
+        let moved = move || async move {
+            let to = [(LOCATION, format!("http://0.0.0.0:{other}/SKILL.md"))];
+            (StatusCode::FOUND, to)
+        };
+        let start = serve(axum::Router::new().fallback(moved)).await;
+        let link = format!("http://127.0.0.1:{start}/SKILL.md");
+        let dir = tempfile::tempdir().unwrap();
+        let _here = egress::in_folder(dir.path());
+        let get = || async { client().unwrap().get(&link).send().await };
+        assert!(get().await.is_ok());
+        egress::set_private(dir.path(), true);
+        let blocked = "[privado-blocked:skill-download]";
+        assert!(egress::reason(&get().await.unwrap_err()).starts_with(blocked));
+        assert_eq!(got.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let link = "https://github.com/anthropics/skills/tree/main/pdf";
+        let why = import_from_link(dir.path(), link).await.unwrap_err();
+        assert!(why.to_string().starts_with(blocked), "{why}");
+    }
 
     #[test]
     fn links_point_at_the_skill_file() {

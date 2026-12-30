@@ -57,9 +57,16 @@ pub(crate) async fn fetch(location: &str) -> Result<String, ChatError> {
 
 async fn fetch_url(url: &str) -> Result<String, ChatError> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, url)?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(30))
-        .map_err(ChatError::Invalid)?;
-    let response = client.get(url).send().await.map_err(ChatError::internal)?;
+    let client = crate::support::http::following(
+        std::time::Duration::from_secs(30),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
+    )
+    .map_err(ChatError::Invalid)?;
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| ChatError::internal(crate::chat::egress::reason(&e)))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(
             "the calendar link answered {}",

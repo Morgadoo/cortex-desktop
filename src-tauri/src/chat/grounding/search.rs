@@ -132,12 +132,16 @@ const DUCKDUCKGO: &str = "https://html.duckduckgo.com/html/";
 const BRAVE: &str = "https://api.search.brave.com/res/v1/web/search";
 const TAVILY: &str = "https://api.tavily.com/search";
 
+const WAIT: Duration = Duration::from_secs(15);
+
 fn client() -> Result<reqwest::Client, ChatError> {
-    reqwest::Client::builder()
-        .user_agent(crate::support::http::USER_AGENT)
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(ChatError::internal)
+    crate::support::http::following(WAIT, egress::redirects(Purpose::WebSearch))
+        .map_err(ChatError::Internal)
+}
+
+/// For the engines asked with a key, which goes to no other server.
+fn keyed_client() -> Result<reqwest::Client, ChatError> {
+    crate::support::http::client(WAIT).map_err(ChatError::Internal)
 }
 
 pub const SECRET: &str = "web-search";
@@ -508,7 +512,7 @@ async fn engine_search(
                 .query(&params)
                 .send()
                 .await
-                .map_err(ChatError::internal)?;
+                .map_err(|e| ChatError::internal(egress::reason(&e)))?;
             Ok(parse_searxng(&json(r).await?))
         }
         "brave" => {
@@ -517,7 +521,7 @@ async fn engine_search(
                 .await?
                 .ok_or_else(|| ChatError::Invalid("no Brave Search key".into()))?;
             crate::chat::audit::searching(config_dir, "Brave");
-            let r = client
+            let r = keyed_client()?
                 .get(BRAVE)
                 .query(&[("q", query), ("count", &max.min(20).to_string())])
                 .query(
@@ -570,7 +574,7 @@ async fn tavily(
 }
 
 async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
-    client()?
+    keyed_client()?
         .post(TAVILY)
         .bearer_auth(key)
         .json(body)

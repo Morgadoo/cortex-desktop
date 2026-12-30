@@ -257,12 +257,16 @@ pub fn tools(config_dir: &Path) -> Vec<ChatTool> {
 
 async fn fetch_spec(spec_url: &str) -> Result<Value, ChatError> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, spec_url)?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(30))
-        .map_err(ChatError::Invalid)?;
+    let client = crate::support::http::following(
+        std::time::Duration::from_secs(30),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
+    )
+    .map_err(ChatError::Invalid)?;
     let response = client
         .get(spec_url)
         .send()
         .await
+        .map_err(|e| crate::chat::egress::reason(&e))
         .map_err(|e| ChatError::Invalid(format!("Could not fetch the spec: {e}")))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(
@@ -475,8 +479,17 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
         .ok_or_else(|| ChatError::Invalid("That operation is no longer in the spec.".into()))?;
     let (method, url, body) = request_for(&server.base_url, &op, input)?;
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &url)?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(60))
-        .map_err(ChatError::Invalid)?;
+    let wait = std::time::Duration::from_secs(60);
+    // Only a plain read may be sent on to another server; what carries a key or a body may not.
+    let client = if method == "GET" && !server.has_key {
+        crate::support::http::following(
+            wait,
+            crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
+        )
+    } else {
+        crate::support::http::client(wait)
+    }
+    .map_err(ChatError::Invalid)?;
     let mut request = client.request(
         reqwest::Method::from_bytes(method.as_bytes()).map_err(ChatError::internal)?,
         &url,
@@ -495,7 +508,10 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
     if let Some(body) = body {
         request = request.json(&body);
     }
-    let response = request.send().await.map_err(ChatError::internal)?;
+    let response = request
+        .send()
+        .await
+        .map_err(|e| ChatError::internal(crate::chat::egress::reason(&e)))?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
     let text: String = crate::support::text::clip(&text, MAX_RESPONSE);
@@ -542,6 +558,54 @@ mod tests {
             },
             "components": { "schemas": { "Note": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] } } }
         })
+    }
+
+    /// A call that sends something is not repeated on another server, whoever redirects it.
+    #[tokio::test]
+    async fn a_call_is_not_sent_on_to_another_server() {
+        use axum::http::{header::LOCATION, StatusCode};
+        use axum::routing::post;
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let serve = |app: axum::Router| async move {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            format!("http://{address}")
+        };
+        let seen = asked.clone();
+        let other = serve(axum::Router::new().fallback(move || async move {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }))
+        .await;
+        let moved = move || async move {
+            let to = [(LOCATION, format!("{other}/notes"))];
+            (StatusCode::PERMANENT_REDIRECT, to)
+        };
+        let start = serve(axum::Router::new().route("/notes", post(moved))).await;
+        let dir = tempfile::tempdir().unwrap();
+        let server = json!([{ "id": "one", "name": "One", "specUrl": start, "baseUrl": start, "hasKey": false }]);
+        let servers: Vec<Server> = serde_json::from_value(server).unwrap();
+        store(dir.path(), &servers).unwrap();
+        let mut spec = spec();
+        spec["servers"] = json!([]);
+        let path = spec_path(dir.path(), "one").unwrap();
+        crate::chat::store::write_json(&path, &spec).unwrap();
+        let id = operations(&spec)
+            .into_iter()
+            .find(|o| o.method == "POST")
+            .unwrap()
+            .id;
+        let tool = ChatTool {
+            name: "add".into(),
+            description: String::new(),
+            parameters: json!({}),
+            connector_id: Some(format!("{PREFIX}one")),
+            tool_name: id,
+            read_only: false,
+        };
+        let answer = call(dir.path(), &tool, &json!({ "body": { "text": "mine" } })).await;
+        assert!(answer.unwrap_err().to_string().contains("308"));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

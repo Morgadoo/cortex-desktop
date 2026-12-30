@@ -91,6 +91,7 @@ pub(in crate::chat::grounding) fn icon_link(html: &str) -> Option<String> {
 }
 
 async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
+    crate::chat::egress::check(crate::chat::egress::Purpose::SiteIcon, url).ok()?;
     let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;
@@ -113,7 +114,11 @@ async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
 }
 
 async fn fetch(host: &str) -> Option<String> {
-    let client = crate::support::http::browser_client(Duration::from_secs(6)).ok()?;
+    let client = crate::support::http::browser_client(
+        Duration::from_secs(6),
+        crate::chat::egress::redirects(crate::chat::egress::Purpose::SiteIcon),
+    )
+    .ok()?;
     if let Some(icon) = fetch_image(&client, &format!("https://{host}/favicon.ico")).await {
         return Some(icon);
     }

@@ -15,6 +15,7 @@ src-tauri/src/chat/automation/tasks/feeds.rs
 src-tauri/src/chat/automation/tasks/webhooks.rs
 src-tauri/src/chat/commands/canvases_commands.rs
 src-tauri/src/chat/grounding/calendar.rs
+src-tauri/src/chat/grounding/embeddings.rs
 src-tauri/src/chat/grounding/embeddings/qdrant.rs
 src-tauri/src/chat/grounding/embeddings/rerank.rs
 src-tauri/src/chat/grounding/extraction.rs
@@ -31,6 +32,7 @@ src-tauri/src/chat/integrations/telegram.rs
 src-tauri/src/chat/models/acp_registry.rs
 src-tauri/src/chat/models/decisor/local.rs
 src-tauri/src/chat/models/decisor/vectors.rs | reaches only this computer: it refuses any embedding server that `decisor::local::on_this_computer` rejects
+src-tauri/src/chat/models/key_check.rs
 src-tauri/src/chat/models/local_models/device/probe.rs
 src-tauri/src/chat/models/local_models/downloads.rs
 src-tauri/src/chat/models/local_models/runtime.rs

@@ -424,7 +424,7 @@ pub(in crate::chat) async fn speak(
                 request = request.speed(settings.speed);
             }
             config
-                .client()
+                .connect(crate::support::http::rig_client())
                 .audio_generation(model)
                 .call(request.build())
                 .await
@@ -594,7 +594,7 @@ pub(in crate::chat) async fn transcribe(
                 request = request.language(settings.language.clone());
             }
             let response = config
-                .client()
+                .connect(crate::support::http::rig_client())
                 .transcription(model)
                 .call(request.build())
                 .await

@@ -252,7 +252,9 @@ async fn openai_embed(
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
     let config = OpenAIConfig::with_key(&dialects::OPENAI, key).with_base_url(base_url.to_string());
-    let model = config.client().embedding(model.to_string(), None);
+    let model = config
+        .connect(crate::support::http::rig_client())
+        .embedding(model.to_string(), None);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
         let response = tokio::time::timeout(
