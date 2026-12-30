@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "database": { "databaseId": "cortex", "name": "Cortex" },
+  "tables": [
+    {
+      "tableId": "service",
+      "name": "Service",
+      "rowSecurity": false,
+      "permissions": ["read(\"users\")"],
+      "columns": [
+        { "key": "schema", "type": "integer", "required": true, "min": 1, "max": 1000 }
+      ],
+      "indexes": [],
+      "rows": [{ "rowId": "current", "data": { "schema": 1 } }]
+    },
+    {
+      "tableId": "shares",
+      "name": "Shares",
+      "rowSecurity": true,
+      "permissions": ["create(\"users/verified\")"],
+      "columns": [
+        { "key": "format", "type": "integer", "required": true, "min": 1, "max": 1000 },
+        { "key": "state", "type": "enum", "elements": ["active", "closing"], "required": true },
+        { "key": "meta", "type": "text", "required": true }
+      ],
+      "indexes": [],
+      "rowPermissionsSetByTheApp": [
+        "read(\"team:<share>\")",
+        "update(\"team:<share>/owner\")",
+        "delete(\"team:<share>/owner\")"
+      ]
+    },
+    {
+      "tableId": "revisions",
+      "name": "Revisions",
+      "rowSecurity": true,
+      "permissions": ["create(\"users/verified\")"],
+      "columns": [
+        { "key": "share", "type": "varchar", "size": 36, "required": true },
+        { "key": "format", "type": "integer", "required": true, "min": 1, "max": 1000 },
+        { "key": "payload", "type": "mediumtext", "required": true }
+      ],
+      "indexes": [{ "key": "by_share", "type": "key", "columns": ["share"], "orders": ["asc"] }],
+      "rowPermissionsSetByTheApp": [
+        "read(\"team:<share>\")",
+        "delete(\"team:<share>\")"
+      ]
+    }
+  ],
+  "buckets": [
+    {
+      "bucketId": "blobs",
+      "name": "Blobs",
+      "enabled": false,
+      "permissions": ["create(\"users/verified\")"],
+      "fileSecurity": true,
+      "maximumFileSize": 20971520,
+      "allowedFileExtensions": [],
+      "compression": "none",
+      "encryption": true,
+      "antivirus": false,
+      "transformations": false
+    }
+  ],
+  "platforms": [{ "type": "scheme", "name": "Cortex", "key": "cortex" }],
+  "policies": {
+    "session-duration": { "duration": 7776000 },
+    "session-limit": { "total": 10 },
+    "session-alert": { "enabled": true },
+    "deny-realtime-guests": { "enabled": true },
+    "membership-privacy": {
+      "userId": false,
+      "userEmail": false,
+      "userPhone": false,
+      "userName": false,
+      "userMFA": false,
+      "userAccessedAt": false
+    }
+  }
+}

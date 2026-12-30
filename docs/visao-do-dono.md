@@ -408,3 +408,23 @@ Os jogos servem só para ensaio local, com imagens e sons próprios.
 - O motor nunca recebe instruções sobre um jogo em particular. Há pedidos reservados, de outro género, que só servem para confirmar que a melhoria é geral.
 - Uma alteração só fica se melhorar o resultado sem tornar lentas ou caras as perguntas simples. O que não ajudar é retirado e fica registado.
 - A pessoa vê quanto trabalho está a ser feito, pode parar quando quiser e escolhe até onde o Cortex deve insistir.
+
+## O Cortex no computador, na web e no telemóvel, sempre a par (30/12/2026)
+
+**As palavras do dono.** Quando chegar a altura da cloud, criar a versão cloud do Cortex. Como existe o Claude no computador, na web e no telemóvel, com tudo sincronizado. E tem de haver autenticação.
+
+**O que muda em relação ao que já estava escrito.** A visão de 17/12 falava de um servidor opcional, de comando à distância e de projetos partilhados com outras pessoas. Agora há também uma aplicação web e uma móvel, e a mesma pessoa encontra o seu trabalho em qualquer uma.
+
+**O que se mantém.** O Cortex continua a funcionar sem conta. Nada sai do computador sem a pessoa ligar a sincronização. Vem depois da versão 1.
+
+**O que é preciso resolver, por ordem.**
+
+1. **Entrar.** Uma conta por pessoa, com um código por email, e a lista dos dispositivos ligados, para desligar um que se perdeu.
+2. **Juntar um dispositivo.** Se o conteúdo vai cifrado, iniciar sessão não chega para o ler: a chave passa de um dispositivo para o outro, por exemplo com um código QR. É preciso uma forma de recuperar quando se perdem todos.
+3. **Sincronizar o que é da pessoa:** chats, projetos, notas e tarefas. Mudar a mesma coisa em dois sítios não pode perder nenhuma das versões.
+4. **A versão web**, que também abre no telemóvel. Só depois se decide se vale a pena uma aplicação própria para Android e iPhone.
+5. **Comandar o computador à distância:** ver uma tarefa, responder a um cartão e pedir trabalho novo.
+
+**Nota crítica.** Na web e no telemóvel não há pastas do computador, nem comandos, nem os modelos locais grandes. É preciso dizer em cada ecrã onde corre o trabalho: num serviço de IA escolhido pela pessoa ou no computador dela, que tem de estar ligado. Numa página web, quem a publica pode mudar o código que recebe a chave, por isso a cifra protege menos do que na aplicação do computador.
+
+**Ligação ao plano:** a proposta `appwrite-shared-projects` serve de base (entrar, cifrar, sincronizar). O comando à distância está em R14.9. A sincronização entre dispositivos, a web e o telemóvel ainda não têm pacote: ganham uma proposta própria depois da versão 1.
