@@ -63,14 +63,13 @@ The three parts run side by side. Target: about a minute on the CI runner after 
 
 ## Sample with a real local model
 
-Not run. The sixteen cases read what the test model received and ask for its `[mock:...]` behaviours, so they do not run against a real model. The sample is taken with the journeys that accept a real one, with Ollama running and `local-providers.json` holding `{"providers":{"ollama":{"enabled":true}},"defaultModel":"ollama/<model>"}`:
+The sixteen cases read what the test model received and ask for its `[mock:...]` behaviours, so eleven of them have a version for a real model (`suite_real.py`), run three times each:
 
 ```sh
-CORTEX_TEST_PROVIDERS=local-providers.json e2e/user-journeys/run.sh checklist
-CORTEX_TEST_PROVIDERS=local-providers.json e2e/user-journeys/run.sh adapt
+CORTEX_REAL_URL=http://127.0.0.1:8080 CORTEX_REAL_MODEL=<catalogue id> e2e/user-journeys/suite.sh --real
 ```
 
-Running the everyday cases themselves against a real model is still to be built.
+Run on 30/12/2026 with Qwen3.5 4B: 29 of 33 passed. Of the four failures, one was a bug of the app, one a gap in the case, one the model's arithmetic and one its choice of tool. The results are in `docs/ensaio-modelo-local.md`. The times were not kept, because other work ran on the computer. CI does not run this sample.
 
 ## Proof that each case can fail
 

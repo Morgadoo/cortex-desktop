@@ -17,5 +17,5 @@
 
 ## 4. Pending
 
-- [ ] 4.1 Sample with a real local model (not run by CI, and not run yet; command in the design)
+- [x] 4.1 Sample with a real local model (not run by CI; 29 of 33 with Qwen3.5 4B on 30/12/2026, see the design)
 - [ ] 4.2 Cases about the Automatic mode, after R13.8b
