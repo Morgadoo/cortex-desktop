@@ -148,3 +148,22 @@ pub fn chat_ui_coverage(
         &code,
     ))
 }
+
+/// Ticks or clears a box of a list in an answer.
+#[tauri::command]
+pub fn chat_tick(
+    app: AppHandle,
+    state: State<'_, ChatState>,
+    id: String,
+    index: usize,
+    before: String,
+    after: String,
+) -> Result<(), String> {
+    if state.is_running(&id) {
+        return Err("Wait for the reply to finish.".into());
+    }
+    let dir = config_dir(&app)?;
+    store::edit_conversation(&dir, &id, |conversation| {
+        Ok(store::tick(conversation, index, &before, &after)?)
+    })
+}

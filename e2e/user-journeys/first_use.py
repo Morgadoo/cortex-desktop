@@ -191,6 +191,25 @@ def _():
     return where
 
 
+@j.step('A list in an answer is ticked there, and is still ticked after coming back to the chat')
+def _():
+    ticks = "return [...document.querySelectorAll('.turn-assistant .task-box')].map((b) => [b.checked, b.disabled])"
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !!document.querySelector('textarea.composer-input') && !document.querySelector('.turn')"), 'the new chat')
+    d.find_element(By.CSS_SELECTOR, 'textarea.composer-input').send_keys('[mock:list] Lista de compras', Keys.RETURN)
+    until(lambda: js(ticks) == [[False, False], [True, False], [False, False]], 'three boxes that can be ticked', 30)
+    chat = js("return document.querySelector('.sidebar .conv-link.active').dataset.chatId")
+    d.find_elements(By.CSS_SELECTOR, '.turn-assistant .task-box')[0].click()
+    d.find_elements(By.CSS_SELECTOR, '.turn-assistant .task-box')[1].send_keys(Keys.SPACE)
+    saved = lambda: json.dumps(invoke(d, 'chat_get_conversation', {'id': chat}), ensure_ascii=False)
+    until(lambda: '- [x] Leite\\n- [ ] Pão\\n- [ ] Ovos' in saved(), 'both changes saved', 10)
+    j.shot('list')
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: not js("return !!document.querySelector('.turn')"), 'another chat')
+    js("document.querySelector(`.sidebar .conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: js(ticks) == [[True, False], [False, False], [False, False]], 'the list as it was left', 15)
+
+
 @j.step('While one chat waits for an answer, a new chat still has its message box')
 def _():
     shown = "const e = document.querySelector('textarea.composer-input'); return !!e && e.offsetParent !== null"

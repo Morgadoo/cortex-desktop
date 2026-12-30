@@ -73,6 +73,35 @@ fn an_exchange_is_deleted_with_its_reply() {
 }
 
 #[test]
+fn a_box_is_ticked_in_its_own_answer_and_nothing_else_changes() {
+    let list = "- [ ] milk\n- [x] bread";
+    let mut c = Conversation::new("c".into(), None, None);
+    c.messages = vec![
+        Message::user("a list"),
+        Message::assistant(list),
+        Message::user("again"),
+        Message::assistant(list),
+    ];
+    let said = |c: &Conversation, at: usize| cortex_kernel::context::message_text(&c.messages[at]);
+    tick(&mut c, 3, list, "- [x] milk\n- [x] bread").unwrap();
+    assert_eq!(said(&c, 3), "- [x] milk\n- [x] bread");
+    assert_eq!(said(&c, 1), list);
+    // The text seen is no longer the saved one, and what is not a box.
+    assert!(tick(&mut c, 3, list, "- [ ] milk\n- [ ] bread").is_err());
+    for other in [
+        "- [ ] silk\n- [x] bread",
+        "- [x] milk\n- [ ] bread",
+        "- [y] milk\n- [x] bread",
+        "- [x] milk\n- [x] bread!",
+        list,
+    ] {
+        assert!(tick(&mut c, 1, list, other).is_err(), "{other}");
+    }
+    assert!(tick(&mut c, 9, "a", "b").is_err());
+    assert_eq!(said(&c, 1), list);
+}
+
+#[test]
 fn messages_are_rewritten_without_a_new_reply() {
     use rig_core::completion::message::AssistantContent;
     let mut c = Conversation::new("c".into(), None, None);

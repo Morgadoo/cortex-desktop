@@ -425,6 +425,7 @@ export type Command =
   | 'chat_terminal_stop'
   | 'chat_test_model'
   | 'chat_this_computer'
+  | 'chat_tick'
   | 'chat_toggle_openapi_server'
   | 'chat_transcribe'
   | 'chat_translate'
