@@ -303,6 +303,21 @@ D5). The added root becomes writable in `turn/scope.rs` and in the command sandb
 says "Can change" instead of "Read only"; choosing it returns to read only from the next call.
 `decide()` is unchanged. The model cannot write the grant.
 
+After the security review of 30/12/2026:
+
+- **A repository inside the folder.** The sandbox keeps only the folder's own `.git` read-only. One
+  deeper could be moved with the folder it is in, so mounting it read-only is not enough, and a hook
+  written there runs at the person's next commit, outside the sandbox. With one inside, bare or not,
+  each command asks and says why. Code folders keep their rules; the same gap there is not closed
+  by this change.
+- **Not saved means asked, in every mode.** The card promises it, so a kept yes for commands does not
+  count for a command in an added folder that could not be saved.
+- **The network setting of code tasks** does not count for an added folder.
+- **A routine or messenger working in the chat** does not use the grant, and cannot ask for it.
+- **Taken back**, a foreground command stops too, as the background ones do.
+- **Nobody is asked** about a folder in or around any of Cortex's own, `~/Library` on macOS or
+  `AppData` on Windows.
+
 ### D10. In two parts
 
 The store, saving and going back can reach `master` before the screens of group 3. Until then a

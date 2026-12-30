@@ -2361,6 +2361,7 @@
  "it changes files outside the Code folder",
  "it changes system packages",
  "It costs a middle price among the models Cortex knows here.",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone",
  "It could not be prepared.",
  "it deletes a database",
  "it deletes a database table",

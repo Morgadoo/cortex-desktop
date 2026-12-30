@@ -5643,5 +5643,6 @@
  "Allow the agent {0} to change files in {1}?": "Dem Agenten {0} erlauben, Dateien in {1} zu ändern?",
  "This chat can only read {0} now.": "Dieser Chat kann {0} jetzt nur lesen.",
  "You can undo what each request changes. To make the folder read only again, use its box in the message box.": "Du kannst rückgängig machen, was jede Anfrage ändert. Damit der Ordner wieder nur gelesen wird, nutze sein Feld im Nachrichtenfeld.",
- "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "Cortex kann rückgängig machen, was es selbst ändert. Den ganzen Ordner kann es nicht sichern, deshalb fragt es, bevor es dort einen Befehl ausführt. Damit der Ordner wieder nur gelesen wird, nutze sein Feld im Nachrichtenfeld."
+ "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "Cortex kann rückgängig machen, was es selbst ändert. Den ganzen Ordner kann es nicht sichern, deshalb fragt es, bevor es dort einen Befehl ausführt. Damit der Ordner wieder nur gelesen wird, nutze sein Feld im Nachrichtenfeld.",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone": "es könnte ein Git-Repository im Ordner ändern, und was Git danach von selbst ausführt, lässt sich nicht rückgängig machen"
 }

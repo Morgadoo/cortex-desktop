@@ -3,6 +3,7 @@
 //! restore points ([`super::restore_point`]).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::watch;
@@ -32,6 +33,14 @@ pub(super) fn scope(
     saved(host, request, conversation, cancel, scope)
 }
 
+/// The folders where Cortex keeps what is its own.
+pub(super) fn cortex_folders(config_dir: &Path) -> Vec<PathBuf> {
+    let mut own = vec![config_dir.to_path_buf()];
+    own.extend(crate::reporting::early_local_data_dir());
+    own.extend(dirs::cache_dir().map(|dir| dir.join(crate::settings::APP_ID)));
+    own
+}
+
 /// `scope`, with who saves the folders in it. A worker's has its chat's already. Nothing is saved
 /// before something is about to change.
 pub(super) fn saved(
@@ -52,9 +61,7 @@ pub(super) fn saved(
     let Ok(config_dir) = host.config_dir() else {
         return scope;
     };
-    let mut cortex = vec![config_dir.clone()];
-    cortex.extend(crate::reporting::early_local_data_dir());
-    cortex.extend(dirs::cache_dir().map(|dir| dir.join(crate::settings::APP_ID)));
+    let cortex = cortex_folders(&config_dir);
     let cancel = cancel.clone();
     let (window, chat) = (host.clone(), conversation.id.clone());
     let request = Request::new(

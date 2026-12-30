@@ -127,7 +127,11 @@ pub(super) fn turn_scope(
         hidden.unwrap_or_default(),
     );
     // Nothing else of the turn needs the grants, and most chats have no such folder.
-    if scope.roots.iter().any(deferred::may_ask_to_change) {
+    // A routine does not use them ([`scope::current`](crate::chat::scope::current)).
+    let runs = host
+        .chat_state()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+    if scope.roots.iter().any(deferred::may_ask_to_change) && !runs.unattended(&conversation.id) {
         let grants = granted(state.dir(), &conversation.id);
         crate::chat::scope::allow_changes(&mut scope, &grants);
     }

@@ -148,3 +148,16 @@ back. The card SHALL say what can be undone.
 #### Scenario: Taken back
 - **WHEN** the person takes it back during a reply
 - **THEN** the next call can no longer change the folder
+- **AND** a command that is running there stops
+
+#### Scenario: A repository inside the folder
+- **WHEN** a Git repository is inside the folder, other than the folder's own
+- **THEN** each command there asks, and the card says that it could change that repository
+
+#### Scenario: A kept yes for commands
+- **WHEN** the folder cannot be saved and the chat holds "Always allow" for commands
+- **THEN** a command there still asks
+
+#### Scenario: A routine in the same chat
+- **WHEN** a routine or a messenger works in the chat
+- **THEN** it can only read the folder

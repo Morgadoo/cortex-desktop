@@ -60,11 +60,20 @@ impl Chat {
 
     /// One request of `id` whose model makes `steps`; what the calls gave.
     async fn turn(&self, id: &str, steps: Vec<Vec<MockStreamEvent>>) -> Vec<(String, bool)> {
+        self.turn_in(ApprovalMode::Auto, id, steps).await
+    }
+
+    async fn turn_in(
+        &self,
+        mode: ApprovalMode,
+        id: &str,
+        steps: Vec<Vec<MockStreamEvent>>,
+    ) -> Vec<(String, bool)> {
         let before = tool_ends(&self.host).len();
         let ends = [says("Done."), says("Nothing more.")];
         let model = MockCompletionModel::from_stream_turns(steps.into_iter().chain(ends));
         self.host.model("mock/main", model.erase());
-        let mut asked = request("Tidy my notes", ApprovalMode::Auto);
+        let mut asked = request("Tidy my notes", mode);
         asked.conversation_id = id.into();
         run(&self.host, &asked).await.unwrap();
         tool_ends(&self.host).split_off(before)
@@ -174,6 +183,12 @@ async fn nobody_is_asked_about_a_folder_that_is_not_the_chats_or_is_too_wide() {
     chat.add_to("chat-1");
     let ends = chat.turn("chat-1", vec![chat.asks()]).await;
     assert!(ends[0].1, "{ends:?}");
+    // Nor one inside it.
+    chat.folder = chat.folder.join("notes");
+    std::fs::create_dir(&chat.folder).unwrap();
+    chat.add_to("chat-1");
+    let ends = chat.turn("chat-1", vec![chat.asks()]).await;
+    assert!(ends[0].1, "{ends:?}");
     assert!(chat.cards().is_empty());
     assert!(grants::list(chat.host.dir.path()).is_empty());
 }
@@ -231,4 +246,125 @@ async fn the_card_says_when_commands_cannot_be_undone() {
     big.set_len(257_000_000).unwrap();
     chat.turn("chat-1", vec![chat.asks()]).await;
     assert_eq!(chat.cards()[0]["undoesCommands"], json!(false));
+}
+
+fn isolates_here() -> bool {
+    sandbox::here_for_test() && crate::tools::connectors::bash::sandbox_available()
+}
+
+fn command(text: &str) -> Vec<MockStreamEvent> {
+    calls("bash__run", json!({ "command": text }))
+}
+
+/// What a command writes in a repository's hooks runs outside the isolation at the next commit.
+#[tokio::test]
+async fn with_a_repository_inside_each_command_asks() {
+    if !isolates_here() {
+        return;
+    }
+    for (inside, delete) in [("app/.git", false), ("app/.git", true), ("bare.git", false)] {
+        let base = tempfile::tempdir().unwrap();
+        let chat = chat(base.path(), ApprovalDecision::Once);
+        let repository = chat.folder.join(inside);
+        std::fs::create_dir_all(repository.join("objects")).unwrap();
+        std::fs::create_dir_all(repository.join("refs")).unwrap();
+        std::fs::write(repository.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        chat.turn("chat-1", vec![chat.asks()]).await;
+        *chat.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+        let text = match delete {
+            true => "rm a.txt".to_string(),
+            false => format!("mkdir -p {inside}/hooks && echo x > {inside}/hooks/post-commit"),
+        };
+        let ends = chat.turn("chat-1", vec![command(&text)]).await;
+        assert!(ends[0].1, "{text}: {ends:?}");
+        assert_eq!(chat.cards().len(), 2, "{text}");
+        assert!(chat.has("a.txt") && !repository.join("hooks").exists());
+        // The file tool, which never writes there, needs no other yes.
+        let ends = chat.turn("chat-1", vec![chat.writes("b.txt")]).await;
+        assert!(!ends[0].1 && chat.has("b.txt"), "{ends:?}");
+    }
+}
+
+/// The card said that Cortex asks before each command, whatever the chat's mode is.
+#[tokio::test]
+async fn in_a_folder_too_big_to_save_each_command_asks_in_every_mode() {
+    if !isolates_here() {
+        return;
+    }
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257_000_000).unwrap();
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    // "Always allow" on an earlier command.
+    grants::grant(chat.host.dir.path(), "chat-1", tools::TASK_GRANT, None);
+    *chat.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let modes = [
+        ApprovalMode::Ask,
+        ApprovalMode::AcceptEdits,
+        ApprovalMode::Auto,
+    ];
+    for (n, mode) in modes.into_iter().enumerate() {
+        let steps = vec![command("echo changed > a.txt")];
+        let ends = chat.turn_in(mode, "chat-1", steps).await;
+        assert!(ends[0].1, "{mode:?}: {ends:?}");
+        assert_eq!(chat.cards().len(), n + 2, "{mode:?}");
+    }
+    let kept = std::fs::read_to_string(chat.folder.join("a.txt")).unwrap();
+    assert_eq!(kept, "a\n");
+}
+
+/// The yes is the person's for the chat they are in, not for a routine that answers there.
+#[tokio::test]
+async fn a_routine_in_the_chat_does_not_use_the_yes() {
+    use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    let runs = chat.host.state.part::<ScheduledRuns>();
+    assert!(runs.begin(ScheduledRun {
+        task_id: "t1".into(),
+        title: "Brief".into(),
+        wait: None,
+        keep_awake: false,
+    }));
+    runs.attach("t1", "chat-1");
+    let steps = vec![chat.writes("b.txt"), chat.asks()];
+    let ends = chat
+        .turn_in(ApprovalMode::Autonomous, "chat-1", steps)
+        .await;
+    assert!(ends.iter().all(|end| end.1), "{ends:?}");
+    assert!(!chat.has("b.txt"));
+    assert_eq!(chat.cards().len(), 1);
+}
+
+#[tokio::test]
+async fn taken_back_a_command_that_is_running_stops() {
+    if !isolates_here() {
+        return;
+    }
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    let (dir, started) = (
+        chat.host.dir.path().to_path_buf(),
+        chat.folder.join("started"),
+    );
+    let person = tokio::spawn(async move {
+        while !started.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        for grant in grants::list(&dir) {
+            grants::revoke(&dir, &grant.id).unwrap();
+        }
+    });
+    let long = command("touch started; sleep 20; touch late");
+    let begun = std::time::Instant::now();
+    let ends = chat.turn("chat-1", vec![long]).await;
+    person.await.unwrap();
+    assert!(ends[0].1 && ends[0].0.contains("read only"), "{ends:?}");
+    assert!(begun.elapsed() < std::time::Duration::from_secs(15));
+    tokio::time::sleep(std::time::Duration::from_secs(20).saturating_sub(begun.elapsed())).await;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    assert!(!chat.has("late"));
 }
