@@ -618,6 +618,7 @@ description = "Writing help (src/chat/commands/writing_commands.rs)"
 commands.allow = [
   "chat_improve_text",
   "chat_system_clock",
+  "chat_tick",
   "chat_translate",
   "chat_translate_ui",
   "chat_ui_coverage",

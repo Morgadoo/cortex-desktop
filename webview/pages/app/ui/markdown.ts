@@ -114,6 +114,15 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
   });
   const template = document.createElement('template');
   template.innerHTML = clean;
+  for (const mark of template.content.querySelectorAll<HTMLElement>('li span[data-task]')) {
+    const item = mark.closest('li')!;
+    item.classList.add('task-item');
+    // Only a chat's saved answer can keep a tick (chat/ticks.ts), which then enables it.
+    const box = h('input', { type: 'checkbox', class: 'task-box', disabled: true });
+    if (mark.dataset.task === 'done') box.setAttribute('checked', '');
+    box.setAttribute('aria-label', item.firstChild === mark ? (mark.nextSibling?.textContent ?? '').trim().slice(0, 120) : (item.textContent ?? '').trim().slice(0, 120));
+    mark.replaceWith(box);
+  }
   renderMath(template.content, math.formulas);
   // Each block takes its direction from its own text (UX audit U3-17): a Portuguese reply in the
   // Arabic interface keeps its full stop on the right, and an Arabic line in an English one too.

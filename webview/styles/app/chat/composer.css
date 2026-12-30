@@ -206,6 +206,9 @@ button.question-option:hover .icon { opacity: 1; }
 .markdown h3 { font-size: var(--fs-xl); }
 .markdown ul, .markdown ol { padding-left: 24px; margin: 0 0 12px; }
 .markdown li { margin: 4px 0; }
+.markdown .task-item { list-style: none; }
+.markdown .task-box { width: 16px; height: 16px; margin: 0 8px 0 -24px; vertical-align: -2px; accent-color: var(--accent); }
+[dir=rtl] .markdown .task-box, .markdown [dir=rtl] .task-box { margin: 0 -24px 0 8px; }
 .markdown a { color: var(--accent-strong); text-decoration: none; font-weight: var(--fw-medium); }
 .markdown a:hover { text-decoration: underline; }
 .markdown code { font: var(--fs-md) var(--font-mono); background: var(--bg-code); border: 1px solid var(--border); padding: 1px 5px; border-radius: var(--radius-xs); }

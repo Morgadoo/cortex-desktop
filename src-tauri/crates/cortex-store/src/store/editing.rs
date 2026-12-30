@@ -113,6 +113,58 @@ pub fn rewrite_message(
     Ok(())
 }
 
+/// Ticks or clears one box of a list in an answer: `before` is the text the person saw, in the
+/// turn ending at `index`, and `after` the same with one mark changed. Not an edit of the answer,
+/// so a part already summarised can be ticked too, and the chat keeps its place in the list.
+pub fn tick(
+    conversation: &mut Conversation,
+    index: usize,
+    before: &str,
+    after: &str,
+) -> Result<(), StoreError> {
+    if !one_mark_apart(before, after) {
+        return Err(StoreError::Invalid("Only a box can be ticked.".into()));
+    }
+    migrate(conversation);
+    let end = conversation.messages.len().min(index.saturating_add(1));
+    // This answer's messages only: an earlier one may say the same.
+    let start = conversation.messages[..end]
+        .iter()
+        .rposition(is_prompt)
+        .map_or(0, |i| i + 1);
+    let text = conversation.messages[start..end]
+        .iter_mut()
+        .rev()
+        .filter_map(|message| match message {
+            Message::Assistant(answer) => Some(answer),
+            _ => None,
+        })
+        .flat_map(|answer| answer.content.iter_mut())
+        .find_map(|content| match content {
+            AssistantContent::Text(text) if text.text == before => Some(text),
+            _ => None,
+        })
+        .ok_or_else(|| StoreError::Invalid("That message no longer exists.".into()))?;
+    text.text = after.into();
+    Ok(())
+}
+
+/// Whether the only difference is what is between the brackets of one box.
+fn one_mark_apart(before: &str, after: &str) -> bool {
+    let mark = |byte: u8| matches!(byte, b' ' | b'x' | b'X');
+    let (old, new) = (before.as_bytes(), after.as_bytes());
+    let mut changed = (0..old.len()).filter(|i| old.get(*i) != new.get(*i));
+    let (Some(at), None) = (changed.next(), changed.next()) else {
+        return false;
+    };
+    old.len() == new.len()
+        && at > 0
+        && mark(old[at])
+        && mark(new[at])
+        && old[at - 1] == b'['
+        && old.get(at + 1) == Some(&b']')
+}
+
 /// Bookmarks or un-bookmarks the turn ending at message `index`; the snippet is the turn's text.
 pub fn set_bookmark(
     conversation: &mut Conversation,
