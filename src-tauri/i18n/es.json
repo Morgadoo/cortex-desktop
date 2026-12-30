@@ -5568,5 +5568,9 @@
  "{0} returned no results.": "{0} no devolvió resultados.",
  "{0} sent a page about something else.": "{0} envió una página sobre otra cosa.",
  "{0} wanted to check that you are not a robot.": "{0} quiso comprobar que no eres un robot.",
- "There is no connection to the internet.": "No hay conexión a Internet."
+ "There is no connection to the internet.": "No hay conexión a Internet.",
+ "Files of the agent {0}": "Archivos del agente {0}",
+ "Files of the project {0}": "Archivos del proyecto {0}",
+ "Context for the agent {0}: it searches these before answering.": "Contexto para el agente {0}: busca aquí antes de responder.",
+ "Files of the project": "Archivos del proyecto"
 }

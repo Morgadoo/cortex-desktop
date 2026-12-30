@@ -73,11 +73,14 @@ try:
             before = len(model_calls()), len(image_calls())
             box.send_keys(prompt, Keys.RETURN, Keys.RETURN)
             until(lambda: d.find_element(By.CSS_SELECTOR, ".toast-action"), "setup link").click()
-            field = until(lambda: d.find_element(By.CSS_SELECTOR, '[data-setting="images-and-voice"] input'), "image field")
-            assert not field.get_attribute("value")
-            assert box.get_attribute("value") == prompt
+            # Read by the page itself: Settings may draw its cards again between a look and the next.
+            value = lambda css: d.execute_script("return document.querySelector(arguments[0])?.value ?? null", css)
+            until(lambda: value('[data-setting="images-and-voice"] input') is not None, "image field")
+            assert value('[data-setting="images-and-voice"] input') == ""
+            assert value("textarea.composer-input") == prompt
             assert before == (len(model_calls()), len(image_calls()))
-            field.send_keys(Keys.ESCAPE)
+            d.switch_to.active_element.send_keys(Keys.ESCAPE)
+            until(lambda: value('[data-setting="images-and-voice"] input') is None, "Settings to close")
 
         @j.step("404 and 405 stop the batch and block a reworded call in the same turn")
         def unavailable():

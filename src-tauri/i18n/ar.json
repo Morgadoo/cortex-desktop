@@ -5568,5 +5568,9 @@
  "{0} returned no results.": "لم يُرجع {0} أي نتائج.",
  "{0} sent a page about something else.": "أرسل {0} صفحة عن موضوع آخر.",
  "{0} wanted to check that you are not a robot.": "أراد {0} التحقق من أنك لست روبوتًا.",
- "There is no connection to the internet.": "لا يوجد اتصال بالإنترنت."
+ "There is no connection to the internet.": "لا يوجد اتصال بالإنترنت.",
+ "Files of the agent {0}": "ملفات الوكيل {0}",
+ "Files of the project {0}": "ملفات المشروع {0}",
+ "Context for the agent {0}: it searches these before answering.": "سياق للوكيل {0}: يبحث هنا قبل الإجابة.",
+ "Files of the project": "ملفات المشروع"
 }
