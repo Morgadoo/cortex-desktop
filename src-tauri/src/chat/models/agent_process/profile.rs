@@ -402,12 +402,15 @@ impl Access {
                 .image
                 .check(&self.grant.program, &cmd)
                 .map_err(|_| unavailable())?;
+            image::Image::start(&mut cmd).map_err(|_| unavailable())
         }
         #[cfg(not(target_os = "linux"))]
-        if cmd.as_std().get_program() != self.grant.program.path.as_os_str() {
-            return Err(unavailable());
+        {
+            if cmd.as_std().get_program() != self.grant.program.path.as_os_str() {
+                return Err(unavailable());
+            }
+            cmd.spawn().map_err(|_| unavailable())
         }
-        cmd.spawn().map_err(|_| unavailable())
     }
 
     pub(in crate::chat::models) fn check(&self, text: &str) -> Result<(), ChatError> {
