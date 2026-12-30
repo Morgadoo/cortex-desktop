@@ -18,6 +18,8 @@ Contents are encrypted on the computer before they are sent, so the administrato
 
 Out of scope: more than two people, roles beyond owner and member, live cursors or typing in the same note at once, sharing chats, decisions, files, attachments, the notebook or agents, searching or running agents in the cloud, the Hub (sources, recipes, topics), a server of our own, and any paid plan.
 
+On 30 December the owner also asked for a cloud version of Cortex: web and mobile, in sync with the desktop, with sign-in. That is a change of its own after this one. It reuses the sign-in, the sealing, the clocks and the queue made here, and adds what this slice does not have: one person's chats and projects on several devices, passing the key to a new device, recovering it, and a web client.
+
 This is a module beside the personal app. The order in `docs/versao-pessoal-1.md` stays, and nothing here blocks v1.
 
 ## Capabilities

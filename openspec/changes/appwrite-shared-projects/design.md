@@ -174,6 +174,11 @@ This change is documents only. When it is accepted, package 1 edits the plan and
 | R12, R14, R15 | No change. R14's remote work does not go through Appwrite: its functions are short and would see the data |
 | New rows | R10.9 to R10.16, one per package in `tasks.md`. They depend on R4.9 and R8.36, not on R9 |
 
+The cloud version of Cortex the owner asked for on 30 December (web and mobile, in sync, with sign-in) is not in these rows. Its proposal comes after v1. Two things here must not stand in its way:
+
+- `cortex-cloud` has no network and no Tauri, so it can also be compiled for a browser.
+- D1 and D2 are for the desktop. A web client is served from an address that knows its project, and needs a session in the browser. Who hosts it is for the owner to decide then.
+
 ### D12. Layers
 
 - `src-tauri/crates/cortex-cloud/`: payloads, sealing, clocks, joining, the invitation code. No network, no Tauri, no clock of its own. With `test-utils`, the fake server.
