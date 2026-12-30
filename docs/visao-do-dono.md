@@ -428,3 +428,20 @@ Os jogos servem só para ensaio local, com imagens e sons próprios.
 **Nota crítica.** Na web e no telemóvel não há pastas do computador, nem comandos, nem os modelos locais grandes. É preciso dizer em cada ecrã onde corre o trabalho: num serviço de IA escolhido pela pessoa ou no computador dela, que tem de estar ligado. Numa página web, quem a publica pode mudar o código que recebe a chave, por isso a cifra protege menos do que na aplicação do computador.
 
 **Ligação ao plano:** a proposta `appwrite-shared-projects` serve de base (entrar, cifrar, sincronizar). O comando à distância está em R14.9. A sincronização entre dispositivos, a web e o telemóvel ainda não têm pacote: ganham uma proposta própria depois da versão 1.
+
+## Um armazém de bibliotecas em que se pode confiar (30/12/2026)
+
+**A ideia do dono.** O agente precisa de bibliotecas (Three.js, pacotes de Python, Node.js ou Rust), mas o trabalho isolado não tem internet. Um sistema central, semelhante ao Artifactory da JFrog, geria as dependências de todas as linguagens. Servia também para as acompanhar e para prevenir ataques feitos através de bibliotecas comprometidas.
+
+**O que já se viu.** No mesmo dia, dois jogos pedidos com uma frase, ambos com Three.js, pararam a pedir ajuda para obter a biblioteca. As tarefas de código já têm uma cache de pacotes partilhada, mas ninguém verifica o que entra nela.
+
+**A proposta, por validar.** Uma peça pequena dentro do Cortex, e não um servidor para instalar:
+
+- **Uma só porta.** Os comandos isolados continuam sem internet. Chegam apenas ao armazém do Cortex, que vai buscar os pacotes aos registos oficiais e guarda uma cópia. O `npm`, o `pip`, o `uv` e o `cargo` usam-se como sempre.
+- **Regras antes de entrar.** O conteúdo confere com a soma que o registo publica. Um pacote denunciado como malicioso não entra. Uma versão publicada há poucos dias espera, e usa-se a anterior.
+- **Sem perguntas no caso normal.** O que cumpre as regras entra sem cartão. Pergunta-se no caso duvidoso, com o motivo em palavras simples.
+- **Saber o que se usou.** Cada projeto tem a lista das bibliotecas, com versão e origem. Se uma for denunciada mais tarde, o Cortex avisa e diz que projetos a têm.
+- **As mais usadas já vêm na aplicação**, para os jogos e as aplicações feitas no chat funcionarem sem internet. O Three.js é a primeira.
+
+**Limites a dizer sempre.** Reduz o risco e não o elimina: um pacote malicioso que ninguém denunciou pode passar. Por isso o isolamento continua. O pedido de um pacote diz ao registo o que se procura, e um nome inventado pode levar dados para fora: contam-se os pedidos, limitam-se e ficam no registo de atividade. Com o Privado ligado só se usa o que já está guardado.
+
