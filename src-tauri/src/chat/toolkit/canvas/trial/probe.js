@@ -4,6 +4,18 @@
   const framed = __FRAMED__;
   const say = (report) => webkit.messageHandlers.cortex.postMessage(JSON.stringify(report));
   const short = (text, max = 300) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  // Where the app's frame is in the page around it, as shares of the page: the picture shows the page.
+  if (window === top && framed)
+    addEventListener('DOMContentLoaded', () =>
+      setTimeout(() => {
+        const frame = document.querySelector('iframe');
+        if (!frame) return;
+        new ResizeObserver(() => {
+          const at = frame.getBoundingClientRect();
+          say({ frame: [at.left / innerWidth, at.top / innerHeight, at.width / innerWidth, at.height / innerHeight] });
+        }).observe(frame);
+      })
+    );
   // A file the app gives goes to the page around it (downloads.js), which would ask where to save it.
   if (window === top)
     addEventListener('message', (e) => {
@@ -81,11 +93,32 @@
     true
   );
   const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  // Says where step `n` lands before it is made, as shares of the frame, for the pointer that the
+  // chat draws over the picture. The page itself gets no pointer.
+  const lands = (n, at, to) => {
+    const share = (point) => point && [point[0] / innerWidth, point[1] / innerHeight];
+    say({ lands: n, at: share(at) ?? null, to: share(to) ?? null });
+  };
+  // The middle of an element, or null when that point is not on the visible part of the page.
+  const spot = (el) => {
+    const box = el.getBoundingClientRect();
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return null;
+    if (el.contains(document.elementFromPoint(x, y))) return [x, y];
+    // Scrolled out of a part of the page that scrolls by itself.
+    for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) {
+      if (getComputedStyle(at).overflow === 'visible') continue;
+      const part = at.getBoundingClientRect();
+      if (x < part.left || x > part.right || y < part.top || y > part.bottom) return null;
+    }
+    return [x, y];
+  };
   const STEPS = {
-    async click(name) {
+    async click(name, _, __, n) {
       if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
       const el = find(name);
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
+      lands(n, spot(el));
       el.click();
     },
     async key(name, step, before) {
@@ -108,21 +141,23 @@
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
     },
     // The middle of the page, where a canvas app is used with the mouse.
-    async press(button, step, before) {
+    async press(button, step, before, at) {
       if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step, before);
       const [x, y] = [innerWidth / 2, innerHeight / 2];
       const el = middle(x, y);
       const n = /right/i.test(button) ? 2 : 0;
+      lands(at, [x, y]);
       for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
       await hold(step?.seconds, 0.15);
       for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
       if (n === 0) mouse('click', el, x, y, n);
     },
     // Points across and down, a little at a time, as a hand does.
-    async move(by) {
+    async move(by, _, __, n) {
       const [dx, dy] = [Number(by?.[0]) || 0, Number(by?.[1]) || 0];
       const [x, y] = [innerWidth / 2, innerHeight / 2];
       const el = middle(x, y);
+      lands(n, [x, y], [x + dx, y + dy]);
       for (let i = 1; i <= 10; i++) {
         for (const type of ['pointermove', 'mousemove']) mouse(type, el, x + (dx * i) / 10, y + (dy * i) / 10, 0, [dx / 10, dy / 10]);
         await wait(16);
@@ -180,7 +215,7 @@
       try {
         if (!kind) throw new Error('unknown step');
         const before = last ?? lines();
-        const during = await STEPS[kind](m.step[kind], m.step, before);
+        const during = await STEPS[kind](m.step[kind], m.step, before, m.n);
         await wait(100);
         say({ step: m.n, done: true, came: during || came(before) });
         last = lines();

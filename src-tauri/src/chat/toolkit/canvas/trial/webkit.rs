@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
+use serde::Deserialize as _;
 use serde_json::{json, Value};
 use webkit2gtk::glib;
 use webkit2gtk::{
@@ -19,6 +20,7 @@ use webkit2gtk::{
     WebViewExt, WebsiteDataManagerExt,
 };
 
+use super::watch::Stage;
 use super::Look;
 
 /// Longest one opening may take beyond a second for each step and the time its steps hold a key;
@@ -31,6 +33,10 @@ const LOAD: Duration = Duration::from_millis(3_000);
 /// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
 const STEP: Duration = Duration::from_secs(3);
 const REACT: Duration = Duration::from_millis(350);
+/// Between the pictures of an app that loads, while somebody watches.
+const LOADING: Duration = Duration::from_millis(700);
+/// How long after a step that takes no pictures its one for who watches is taken.
+const AFTER: Duration = Duration::from_millis(150);
 /// Longest a key is held.
 const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
@@ -62,6 +68,7 @@ type Assets = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
 
 pub(super) async fn look(
     app: &tauri::AppHandle,
+    stage: Stage,
     config_dir: &Path,
     id: &str,
     steps: &[Value],
@@ -75,7 +82,7 @@ pub(super) async fn look(
             let mut done = done;
             let assets: Assets =
                 Rc::new(move |path| resolver.get(path.to_string()).map(|asset| asset.bytes));
-            let looking = both(&config_dir, &id, &steps, &assets);
+            let looking = both(&config_dir, &id, &steps, &assets, Some(Rc::new(stage)));
             // The person stopped the turn: nobody waits, and the view goes with the future.
             tokio::select! {
                 look = looking => { let _ = done.send(look); }
@@ -87,11 +94,18 @@ pub(super) async fn look(
     tokio::time::timeout(longest, wait).await.ok()?.ok()
 }
 
-/// The app in its frame and, where that hid the text of an error, once more as a page, for the text.
-async fn both(config_dir: &Path, id: &str, steps: &[Value], assets: &Assets) -> Look {
-    let mut look = open(config_dir, id, steps, As::Framed, assets).await;
+/// The app in its frame and, where that hid the text of an error, once more as a page, for the
+/// text. Only the first is shown.
+async fn both(
+    config_dir: &Path,
+    id: &str,
+    steps: &[Value],
+    assets: &Assets,
+    stage: Option<Rc<Stage>>,
+) -> Look {
+    let mut look = open(config_dir, id, steps, As::Framed, assets, stage.as_ref()).await;
     if look.reports.iter().any(|r| r["error"] == HIDDEN) {
-        let page = open(config_dir, id, steps, As::Page, assets).await;
+        let page = open(config_dir, id, steps, As::Page, assets, None).await;
         let texts: Vec<Value> = page
             .reports
             .into_iter()
@@ -115,9 +129,23 @@ impl Drop for Window {
     }
 }
 
-async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &Assets) -> Look {
+async fn open(
+    config_dir: &Path,
+    id: &str,
+    steps: &[Value],
+    how: As,
+    assets: &Assets,
+    stage: Option<&Rc<Stage>>,
+) -> Look {
     let look = Rc::new(RefCell::new(Look::default()));
-    let view = view(config_dir, look.clone(), how, assets.clone());
+    let view = view(
+        config_dir,
+        look.clone(),
+        how,
+        assets.clone(),
+        stage.map(Rc::downgrade),
+    );
+    let stage = stage.map(Rc::as_ref);
     let window = gtk::OffscreenWindow::new();
     window.add(&view);
     window.show_all();
@@ -127,8 +155,14 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
         As::Page => format!("{SCHEME}://localhost/{id}/"),
     });
     let work = async {
-        glib::timeout_future(LOAD).await;
-        picture(&view, &look).await;
+        during(LOAD, async {
+            loop {
+                glib::timeout_future(LOADING).await;
+                show(&view, stage).await;
+            }
+        })
+        .await;
+        picture(&view, &look, stage).await;
         if !steps.is_empty() {
             tell(&view, how, &json!({ "cortex": "faint" }));
         }
@@ -140,7 +174,10 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
             };
             // `run` reads, and `type` writes in a field, whose value the model can read.
             let used = kind == "step" && step.get("type").is_none();
-            let before = if used { seen(&view).await } else { None };
+            if let Some(stage) = stage {
+                stage.step(n);
+            }
+            let before = if used { seen(&view, stage).await } else { None };
             let mut share = 0.0_f64;
             look.borrow_mut().reports.push(json!({ "begun": n }));
             tell(
@@ -156,19 +193,29 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
             };
             while !answered(&look.borrow()) && Instant::now() < until {
                 glib::timeout_future(Duration::from_millis(if used { 150 } else { 50 })).await;
-                share = share.max(differs(&view, &before).await);
+                share = share.max(differs(&view, &before, stage).await);
             }
-            glib::timeout_future(REACT).await;
             if used {
+                glib::timeout_future(REACT).await;
                 // What a step does may be over before it ends, or come a little later.
-                share = share.max(differs(&view, &before).await);
+                share = share.max(differs(&view, &before, stage).await);
                 look.borrow_mut().changed.push((n, share));
+            } else {
+                during(REACT, async {
+                    glib::timeout_future(AFTER).await;
+                    show(&view, stage).await;
+                    std::future::pending::<()>().await;
+                })
+                .await;
+            }
+            if let Some(stage) = stage {
+                stage.went(n, super::how(&look.borrow(), n));
             }
         }
         tell(&view, how, &json!({ "cortex": "read" }));
         glib::timeout_future(REACT).await;
         if !steps.is_empty() {
-            picture(&view, &look).await;
+            picture(&view, &look, stage).await;
         }
         // A page that does not end never answered `read`.
         look.borrow().reports.iter().any(|r| r["text"].is_string())
@@ -182,6 +229,21 @@ async fn open(config_dir: &Path, id: &str, steps: &[Value], how: As, assets: &As
         view.terminate_web_process();
     }
     look.take()
+}
+
+/// Waits for `time`, no longer and no less, with `beside` as far as it comes.
+async fn during(time: Duration, beside: impl std::future::Future<Output = ()>) {
+    tokio::select! {
+        () = glib::timeout_future(time) => {}
+        () = beside => {}
+    }
+}
+
+/// A picture only for who watches.
+async fn show(view: &WebView, stage: Option<&Stage>) {
+    if stage.is_some_and(Stage::watched) {
+        seen(view, stage).await;
+    }
 }
 
 /// Seconds that `step` holds a key.
@@ -205,13 +267,11 @@ fn tell(view: &WebView, how: As, message: &Value) {
     view.evaluate_javascript(&script, None, None, None::<&gtk::gio::Cancellable>, |_| ());
 }
 
-async fn picture(view: &WebView, look: &Rc<RefCell<Look>>) {
-    let shot = view.snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
-    let Ok(surface) = shot.await else { return };
-    let Some(whole) = gtk::gdk::pixbuf_get_from_surface(&surface, 0, 0, WIDTH, HEIGHT) else {
+async fn picture(view: &WebView, look: &Rc<RefCell<Look>>, stage: Option<&Stage>) {
+    let Some(whole) = seen(view, stage).await else {
         return;
     };
-    let whole = pixels(&whole);
+    let whole = Points::of(&whole).image();
     let blank = one_colour(&whole);
     let Some(jpeg) = jpeg(&whole) else { return };
     let mut look = look.borrow_mut();
@@ -219,16 +279,27 @@ async fn picture(view: &WebView, look: &Rc<RefCell<Look>>) {
     look.pictures.push(jpeg);
 }
 
-/// What the view shows now.
-async fn seen(view: &WebView) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+/// What the view shows now, which who watches sees too.
+async fn seen(view: &WebView, stage: Option<&Stage>) -> Option<gtk::gdk_pixbuf::Pixbuf> {
     let shot = view.snapshot_future(SnapshotRegion::Visible, SnapshotOptions::NONE);
-    gtk::gdk::pixbuf_get_from_surface(&shot.await.ok()?, 0, 0, WIDTH, HEIGHT)
+    let now = gtk::gdk::pixbuf_get_from_surface(&shot.await.ok()?, 0, 0, WIDTH, HEIGHT)?;
+    if let Some(stage) = stage {
+        stage.picture(|| {
+            let points = Points::of(&now);
+            move || jpeg(&points.image())
+        });
+    }
+    Some(now)
 }
 
 /// The share of the picture that is no longer as in `before`.
-async fn differs(view: &WebView, before: &Option<gtk::gdk_pixbuf::Pixbuf>) -> f64 {
+async fn differs(
+    view: &WebView,
+    before: &Option<gtk::gdk_pixbuf::Pixbuf>,
+    stage: Option<&Stage>,
+) -> f64 {
     let Some(before) = before else { return 0.0 };
-    match seen(view).await {
+    match seen(view, stage).await {
         Some(now) => changed(before, &now),
         None => 0.0,
     }
@@ -258,15 +329,33 @@ fn changed(before: &gtk::gdk_pixbuf::Pixbuf, after: &gtk::gdk_pixbuf::Pixbuf) ->
     other as f64 / points.max(1) as f64
 }
 
-fn pixels(picture: &gtk::gdk_pixbuf::Pixbuf) -> image::RgbImage {
-    let (row, step) = (picture.rowstride() as usize, picture.n_channels() as usize);
-    let bytes = picture.read_pixel_bytes();
-    let (width, height) = (picture.width() as u32, picture.height() as u32);
-    image::RgbImage::from_fn(width, height, |x, y| {
-        let at = y as usize * row + x as usize * step;
-        let colour = bytes.get(at..at + 3).unwrap_or(&[0; 3]);
-        image::Rgb([colour[0], colour[1], colour[2]])
-    })
+/// The points of a picture, which another thread can have.
+struct Points {
+    bytes: glib::Bytes,
+    row: usize,
+    step: usize,
+    width: u32,
+    height: u32,
+}
+
+impl Points {
+    fn of(picture: &gtk::gdk_pixbuf::Pixbuf) -> Self {
+        Self {
+            bytes: picture.read_pixel_bytes(),
+            row: picture.rowstride() as usize,
+            step: picture.n_channels() as usize,
+            width: picture.width() as u32,
+            height: picture.height() as u32,
+        }
+    }
+
+    fn image(&self) -> image::RgbImage {
+        image::RgbImage::from_fn(self.width, self.height, |x, y| {
+            let at = y as usize * self.row + x as usize * self.step;
+            let colour = self.bytes.get(at..at + 3).unwrap_or(&[0; 3]);
+            image::Rgb([colour[0], colour[1], colour[2]])
+        })
+    }
 }
 
 /// A smaller JPEG. Not the system's writer, which gave grey pictures.
@@ -288,7 +377,27 @@ fn one_colour(picture: &image::RgbImage) -> bool {
         .all(|(x, y)| picture.get_pixel(x, y) == first)
 }
 
-fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> WebView {
+/// Tells who watches where a step lands. The probe gives shares of the app's own frame, and
+/// `frame` is the place of that frame in the page around it: left, top, width and height.
+fn landed(stage: &Stage, report: &Value, frame: [f64; 4]) {
+    let place = |at: &Value| {
+        let [x, y] = [at[0].as_f64()?, at[1].as_f64()?];
+        let [left, top, width, height] = frame;
+        let inside = |v: f64| v.clamp(0.0, 1.0);
+        Some([inside(left + x * width), inside(top + y * height)])
+    };
+    if let Some(n) = report["lands"].as_u64() {
+        stage.lands(n as usize, place(&report["at"]), place(&report["to"]));
+    }
+}
+
+fn view(
+    config_dir: &Path,
+    look: Rc<RefCell<Look>>,
+    how: As,
+    assets: Assets,
+    stage: Option<std::rc::Weak<Stage>>,
+) -> WebView {
     let context = WebContext::new_ephemeral();
     // The app's policy allows no address. This is for what a policy does not cover.
     if let Some(data) = context.website_data_manager() {
@@ -304,13 +413,25 @@ fn view(config_dir: &Path, look: Rc<RefCell<Look>>, how: As, assets: Assets) -> 
     let noted = look.clone();
     let scripts = UserContentManager::new();
     scripts.register_script_message_handler_in_world(WORLD, WORLD);
+    let frame = std::cell::Cell::new([0.0, 0.0, 1.0, 1.0]);
     scripts.connect_script_message_received(Some(WORLD), move |_, message| {
-        let Some(text) = message.js_value().map(|v| v.to_string()) else {
+        let text = message.js_value().map(|v| v.to_string());
+        let Some(report) = text.and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
             return;
         };
+        // For who watches, and no part of what the model reads.
+        if let Ok(place) = <[f64; 4]>::deserialize(&report["frame"]) {
+            return frame.set(place);
+        }
+        if report.get("lands").is_some() {
+            if let Some(stage) = stage.as_ref().and_then(|stage| stage.upgrade()) {
+                landed(&stage, &report, frame.get());
+            }
+            return;
+        }
         let mut look = look.borrow_mut();
         if look.reports.len() < REPORTS {
-            look.reports.extend(serde_json::from_str::<Value>(&text));
+            look.reports.push(report);
         }
     });
     let framed = if how == As::Framed { "true" } else { "false" };
@@ -486,6 +607,175 @@ addEventListener('keydown', (e) => { pressed += `${e.key}/${e.code}/${e.shiftKey
 addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = '40px'; setTimeout(() => box.style.marginTop = 0, 400) } });
 </script></body></html>"#;
 
+    /// The built interface, as the app has it (`npm run build:webview`), and a chart library.
+    fn built() -> Assets {
+        Rc::new(|path| {
+            if path == "vendor/chart.js" {
+                return Some(b"var cortexChart='built in';".to_vec());
+            }
+            let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist");
+            std::fs::read(dist.join(path)).ok()
+        })
+    }
+
+    #[test]
+    fn where_a_step_lands_is_a_place_of_the_picture() {
+        use crate::chat::canvas::trial::watch::Trials;
+        let trials = std::sync::Arc::new(Trials::default());
+        let call = || ("chat".to_string(), "call".to_string());
+        let stage = Stage::open(trials.clone(), call(), 1, std::sync::Arc::new(|_| ()));
+        stage.step(0);
+        let shown = || {
+            let shown = trials.watch(call(), "v".into(), Some(0)).unwrap();
+            serde_json::to_value(shown).unwrap()
+        };
+        // The frame begins a tenth lower than the page, and has the rest of it.
+        let frame = [0.0, 0.1, 1.0, 0.9];
+        let report = json!({ "lands": 0, "at": [0.5, 0.5], "to": [0.75, 3.0] });
+        landed(&stage, &report, frame);
+        assert_eq!(shown()["lands"], json!([0.5, 0.55]));
+        assert_eq!(shown()["to"], json!([0.75, 1.0]), "kept inside the picture");
+        landed(
+            &stage,
+            &json!({ "lands": 0, "at": null, "to": null }),
+            frame,
+        );
+        assert!(shown()["away"] == true && shown()["lands"].is_null());
+    }
+
+    const PAGE_TO_WATCH: &str = r#"<!doctype html><html><body style="margin:0;background:#fff">
+<button id="go" style="position:absolute;left:900px;top:560px;width:160px;height:80px;border:0;background:#00c">Go</button>
+<button style="position:absolute;left:20px;top:3000px">Below</button>
+<div style="position:absolute;left:0;top:0;width:200px;height:100px;overflow:auto"><button style="margin-top:400px">Inside</button></div>
+<input aria-label="Name" style="position:absolute;left:400px;top:20px">
+<script>go.onclick = () => { go.style.background = '#0a0'; notThere(); }</script></body></html>"#;
+
+    /// The same trial watched and not, in turns; `CORTEX_TRIALS` says how many of each.
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored --nocapture a_trial_that_is_watched`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_trial_that_is_watched_is_the_same_and_shows_where_each_step_lands() {
+        use crate::chat::canvas::trial::watch::{TrialShown, Trials};
+        use std::sync::{Arc, Mutex};
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Watched"),
+            PAGE_TO_WATCH,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Go" }),
+            json!({ "click": "Below" }),
+            json!({ "click": "Inside" }),
+            json!({ "type": "Ana", "into": "Name" }),
+            json!({ "run": "return go.style.background" }),
+            json!({ "press": "left" }),
+            json!({ "move": [320, 0] }),
+            json!({ "key": "w", "seconds": 1 }),
+            json!({ "wait": 1 }),
+        ];
+        let assets = built();
+        let call = || ("chat-1".to_string(), "call".to_string());
+        let trial = |watched: bool| {
+            let trials = Arc::new(Trials::default());
+            let told: Arc<Mutex<Vec<Value>>> = Arc::default();
+            let (kept, views) = (told.clone(), trials.clone());
+            let tell = move |shown: TrialShown| {
+                let shown = serde_json::to_value(shown).unwrap();
+                let have = shown["pictured"].as_u64().unwrap() as u32;
+                views.watch(call(), "view".into(), Some(have));
+                kept.lock().unwrap().push(shown);
+            };
+            if watched {
+                trials.watch(call(), "view".into(), Some(0));
+            }
+            let stage = Rc::new(Stage::open(trials, call(), steps.len(), Arc::new(tell)));
+            let began = Instant::now();
+            let trying = both(dir.path(), &app.id, &steps, &assets, Some(stage));
+            let look = glib::MainContext::default().block_on(trying);
+            let took = began.elapsed();
+            let told = std::mem::take(&mut *told.lock().unwrap());
+            (super::super::report(&look, &steps), told, took)
+        };
+        let times = std::env::var("CORTEX_TRIALS").ok();
+        let times = times.and_then(|n| n.parse().ok()).unwrap_or(1);
+        let mut took = [Vec::new(), Vec::new()];
+        for _ in 0..times {
+            let (alone, nothing, time) = trial(false);
+            assert!(nothing.is_empty(), "nobody watched");
+            took[0].push(time.as_secs_f64());
+            let (seen, told, time) = trial(true);
+            took[1].push(time.as_secs_f64());
+            assert_eq!(alone, seen, "what the model reads");
+            let pictures = told.iter().filter(|s| s["picture"].is_string()).count();
+            println!(
+                "watched: {} messages, {pictures} with a picture",
+                told.len()
+            );
+            assert!(pictures > steps.len(), "{pictures}");
+            check_places(&told);
+        }
+        for (name, mut took) in ["not watched", "watched"].into_iter().zip(took) {
+            took.sort_by(f64::total_cmp);
+            println!("{name}: median {:.2} s of {took:.2?}", took[took.len() / 2]);
+        }
+    }
+
+    /// Each step's place, and that the first is on the button in the picture itself.
+    fn check_places(told: &[Value]) {
+        use base64::Engine as _;
+        let of = |n: usize| {
+            let mut placed = told.iter().rev();
+            placed.find(|s| s["step"] == n && (s["lands"].is_array() || s["away"] == true))
+        };
+        let first = of(0).expect("the click says where it lands");
+        let [x, y] = [0, 1].map(|i| first["lands"][i].as_f64().unwrap());
+        assert!((x - 980.0 / 1280.0).abs() < 0.002, "{x}");
+        assert!((y - 600.0 / 800.0).abs() < 0.002, "{y}");
+        let opened = told.iter().find_map(|s| s["picture"].as_str());
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(
+                told.iter()
+                    .rev()
+                    .find_map(|s| s["picture"].as_str())
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(opened.is_some());
+        let picture = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        let (width, height) = picture.dimensions();
+        // Beside the words of the button, with nothing drawn over it.
+        let at = |dx: f64| {
+            picture.get_pixel(((x + dx) * width as f64) as u32, (y * height as f64) as u32)
+        };
+        for beside in [-0.04, 0.04] {
+            let [r, g, b] = at(beside).0;
+            assert!(
+                g > 140 && r < 60 && b < 60,
+                "the button turned green: {r} {g} {b}"
+            );
+        }
+        assert!(
+            of(1).unwrap()["away"] == true,
+            "it is below the visible part"
+        );
+        assert!(
+            of(2).unwrap()["away"] == true,
+            "it is scrolled out of its box"
+        );
+        assert!(of(3).is_none() && of(4).is_none() && of(7).is_none());
+        assert_eq!(of(5).unwrap()["lands"], json!([0.5, 0.5]));
+        assert_eq!(of(6).unwrap()["to"], json!([0.75, 0.5]));
+        let last = told.last().unwrap();
+        assert!(last["step"].is_null() && last["before"][0] == 8, "{last}");
+    }
+
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
     #[test]
     #[ignore = "opens a real page, which needs a display"]
@@ -528,20 +818,9 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             json!({ "run": "return localStorage.a" }),
             json!({ "click": "Print" }),
         ];
-        let assets: Assets = Rc::new(|path| {
-            if path == "vendor/chart.js" {
-                return Some(b"var cortexChart='built in';".to_vec());
-            }
-            // The built interface, as the app has it (`npm run build:webview`).
-            std::fs::read(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("dist")
-                    .join(path),
-            )
-            .ok()
-        });
+        let assets = built();
         let look =
-            glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps, &assets));
+            glib::MainContext::default().block_on(both(dir.path(), &app.id, &steps, &assets, None));
         let text = super::super::report(&look, &steps);
         for part in [
             "notThere",
@@ -597,7 +876,8 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             Some("app"),
         )
         .unwrap();
-        let look = glib::MainContext::default().block_on(both(dir.path(), &app.id, &[], &assets));
+        let look =
+            glib::MainContext::default().block_on(both(dir.path(), &app.id, &[], &assets, None));
         let found = super::super::faults(&look);
         assert!(found.iter().any(|f| f.contains("rooms")), "{found:?}");
     }

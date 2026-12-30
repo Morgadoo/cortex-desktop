@@ -9,12 +9,13 @@
 //! of this chat, for a limited time. Linux only for now; elsewhere [`look`] gives `None`.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
 
 use crate::chat::error::ChatError;
 
+pub(in crate::chat) mod watch;
 #[cfg(target_os = "linux")]
 mod webkit;
 
@@ -133,21 +134,39 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
 }
 
 /// Opens app `id` and makes `steps` in it, as many as one trial makes. `None` where apps cannot be
-/// tried.
+/// tried. The chat shows it live where `call` stands, if somebody looks there.
 pub(in crate::chat) async fn look(
     app: Option<&tauri::AppHandle>,
+    call: (&str, &str),
     config_dir: &std::path::Path,
     id: &str,
     steps: &[Value],
 ) -> Option<Look> {
     let steps = &steps[..steps.len().min(MAX_STEPS)];
     #[cfg(target_os = "linux")]
-    return webkit::look(app?, config_dir, id, steps).await;
+    {
+        let app = app?;
+        let stage = stage(app, call, steps.len());
+        webkit::look(app, stage, config_dir, id, steps).await
+    }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (app, config_dir, id, steps);
+        let _ = (app, call, config_dir, id, steps);
         None
     }
+}
+
+#[cfg(target_os = "linux")]
+fn stage(app: &tauri::AppHandle, (chat, call): (&str, &str), of: usize) -> watch::Stage {
+    use tauri::{Emitter, Manager};
+    let trials = app.state::<crate::chat::ChatState>().part();
+    let windows = app.clone();
+    let tell = Arc::new(move |shown| {
+        if let Err(e) = windows.emit(watch::EVENT, shown) {
+            log::warn!("could not show a trial: {e}");
+        }
+    });
+    watch::Stage::open(trials, (chat.into(), call.into()), of, tell)
 }
 
 /// What is wrong with an app as it opens: its errors, without where or how often, a page with
@@ -284,6 +303,13 @@ fn went(answer: Option<&Value>, changed: Option<&(usize, f64)>) -> String {
     }
 }
 
+/// What became of step `n`.
+fn how(look: &Look, n: usize) -> String {
+    let mut reports = look.reports.iter();
+    let answer = reports.find(|r| r["step"].as_u64() == Some(n as u64));
+    went(answer, look.changed.iter().find(|(step, _)| *step == n))
+}
+
 /// The page as the last step left it: what is on it, and what is wrong with it.
 fn page_now(look: &Look) -> Vec<String> {
     let mut out = Vec::new();
@@ -348,12 +374,8 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let opening = files.iter().filter(|(step, _)| step.is_none());
     out.extend(opening.map(|(_, file)| format!("As it opened, {file}.")));
     for (n, step) in steps.iter().take(MAX_STEPS).enumerate() {
-        let answer = look
-            .reports
-            .iter()
-            .find(|r| r["step"].as_u64() == Some(n as u64));
         let what = crate::support::text::clip(step.to_string(), 120);
-        let went = went(answer, look.changed.iter().find(|(step, _)| *step == n));
+        let went = how(look, n);
         let gave: String = files
             .iter()
             .filter(|(step, _)| *step == Some(n))

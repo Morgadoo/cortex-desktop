@@ -8,6 +8,22 @@ fn bench(app: &AppHandle) -> std::sync::Arc<crate::chat::workbench::Bench> {
         .part::<crate::chat::workbench::Bench>()
 }
 
+/// The view `view` of the window shows the trial of an app that `call_id` makes (none given: the
+/// one a turn makes by itself), and drew the picture `have`; none when it no longer shows it. Said
+/// again every two seconds: without it the trial makes no picture. Gives what the trial does now,
+/// which goes on in the event `chat://trial`.
+#[tauri::command]
+pub(crate) fn chat_watch_trial(
+    state: State<'_, ChatState>,
+    conversation_id: String,
+    call_id: String,
+    view: String,
+    have: Option<u32>,
+) -> Option<crate::chat::canvas::trial::watch::TrialShown> {
+    let trials = state.part::<crate::chat::canvas::trial::watch::Trials>();
+    trials.watch((conversation_id, call_id), view, have)
+}
+
 /// The agent workbench (workbench.rs): whether it is on, and its state.
 #[tauri::command]
 pub async fn chat_workbench_status(app: AppHandle) -> Result<serde_json::Value, String> {
