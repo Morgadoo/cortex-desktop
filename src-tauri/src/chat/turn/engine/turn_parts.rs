@@ -665,7 +665,7 @@ pub(super) fn tools_for_turn(
             !request
                 .tools_off
                 .iter()
-                .any(|off| off == &t.name || t.name.starts_with(&format!("{off}__")))
+                .any(|off| agents::covers(off, &t.name))
         });
     }
     if request.approval.unattended() {

@@ -10,7 +10,7 @@ import { button } from '../ui/ui';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, domainsOf, type Asker } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, namedFiles, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { askedAgain, reasonLines } from './approval-reasons';
 
@@ -95,6 +95,7 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
   const asking = approvalTitle(request, askerOf(request.conversation_id));
   const folder = changeFolder(request);
   const target = domains || folder || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
+  const files = request.connector_id === 'filesystem' ? namedFiles(request.input) : null;
   const respond = async (approved: boolean, always = false) => {
     // Read before the buttons are disabled, which drops the focus.
     const byKeyboard = card.contains(document.activeElement);
@@ -125,6 +126,18 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
           folder.undoesCommands
             ? 'You can undo what each request changes. To make the folder read only again, use its box in the message box.'
             : 'Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.'
+        )
+      : null,
+    files
+      ? h(
+          'div',
+          {},
+          h(
+            'ul',
+            { class: 'approval-domains' },
+            files.shown.map((name) => h('li', {}, h('code', { class: 'no-translate' }, name)))
+          ),
+          files.more ? h('p', { class: 'muted' }, plural(files.more, { one: 'and {0} more file', other: 'and {0} more files' })) : null
         )
       : null,
     domains && domains.length > 1

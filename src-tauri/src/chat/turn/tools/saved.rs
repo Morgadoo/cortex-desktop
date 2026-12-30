@@ -16,13 +16,17 @@ use crate::chat::folder_points::holds_repository;
 use crate::chat::turn::scope::current::Current;
 use crate::tools::allowed_folder::AllowedFolder;
 use crate::tools::connectors::bash::added_folder;
-use crate::tools::session_scope::{Saving, SessionScope, Unsaved};
+use crate::tools::session_scope::{RootOrigin, Saving, SessionScope, Unsaved};
 
 type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 
 /// `call` with what could be saved for it. Only what would otherwise run is saved here: a card
 /// may wait for hours, and what the person changes meanwhile is theirs.
 pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
+    let call = &Call {
+        restore_point: call.restore_point && in_worktree(call, turn),
+        ..*call
+    };
     if turn.saves.is_none() || call.restore_point {
         return *call;
     }
@@ -59,6 +63,14 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
                 ..*call
             }
         }
+        Effect::Delete { restorable: true } => {
+            let unsaved = files(call, &now, folders).await;
+            Call {
+                restore_point: unsaved == Ok(()),
+                unsaved: unsaved.err().flatten(),
+                ..*call
+            }
+        }
         // Also the app's own, which is then refused.
         Effect::Code if facts::runs_command(call.tool) && added.is_some() => {
             let unsaved = match all(folders).await {
@@ -77,6 +89,25 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
         }
         _ => *call,
     }
+}
+
+/// Whether the restore point of the task's worktree has all that `call` names. The file tool also
+/// reaches the folders added to the chat, which it does not have; a command there does not.
+fn in_worktree(call: &Call<'_>, turn: &SessionScope) -> bool {
+    if call.tool.connector_id.as_deref() != Some("filesystem") {
+        return true;
+    }
+    let mut roots = turn.roots.iter();
+    let tree = roots.find(|root| root.origin == RootOrigin::Worktree);
+    let (Some(first), Some(tree)) = (
+        turn.roots.first(),
+        tree.and_then(|root| resolved(&root.folder.path)),
+    ) else {
+        return false;
+    };
+    cortex_kernel::approval::code_auto::file_paths(call.input).all(|path| {
+        resolved(&first.folder.path.join(path)).is_some_and(|path| path.starts_with(&tree))
+    })
 }
 
 /// Keeps the person's yes to a card about space for the rest of the request.
@@ -116,6 +147,35 @@ async fn all(folders: Folders) -> Result<(), Unsaved> {
     };
     let done = tokio::task::spawn_blocking(save).await;
     done.unwrap_or(Err(Unsaved::Failed))
+}
+
+/// Saves the files that the file tool is about to delete. `Err`: not all of them could be, and why
+/// where the person should know. One in a folder open to every chat is not saved.
+async fn files(call: &Call<'_>, now: &Current, folders: Folders) -> Result<(), Option<NoPoint>> {
+    let first = &now.scope.roots.first().ok_or(None)?.folder.path;
+    let paths = cortex_kernel::approval::code_auto::file_paths(call.input);
+    let paths: Vec<_> = paths.map(|path| first.join(path)).collect();
+    let save = move || {
+        let mut found: Vec<Vec<PathBuf>> = vec![Vec::new(); folders.len()];
+        for path in paths {
+            let path = resolved(&path).ok_or(None)?;
+            let mut each = folders.iter().zip(&mut found);
+            let inside = each.find_map(|((folder, _), files)| {
+                Some((path.strip_prefix(&folder.path).ok()?.to_path_buf(), files))
+            });
+            let (file, files) = inside.ok_or(None)?;
+            files.push(file);
+        }
+        for ((folder, saves), files) in folders.iter().zip(&found) {
+            if !files.is_empty() {
+                saves.try_changes(folder, files).map_err(Some)?;
+            }
+        }
+        Ok(())
+    };
+    let done = tokio::task::spawn_blocking(save).await;
+    let done: Result<(), Option<Unsaved>> = done.unwrap_or(Err(Some(Unsaved::Failed)));
+    done.map_err(|why| why.and_then(no_point))
 }
 
 /// Saves the file that the file tool is about to write; why not, where the person should know.

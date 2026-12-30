@@ -368,3 +368,121 @@ async fn taken_back_a_command_that_is_running_stops() {
     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     assert!(!chat.has("late"));
 }
+
+/// Files are moved and deleted by the file tool in a folder too big to save, with the one card.
+#[tokio::test]
+async fn many_files_are_moved_and_deleted_after_one_card_and_come_back() {
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257_000_000).unwrap();
+    for i in 0..500 {
+        std::fs::write(chat.folder.join(format!("{i}.txt")), format!("{i}")).unwrap();
+    }
+    let at = |name: String| chat.folder.join(name);
+    let moves: Vec<_> = (0..500)
+        .map(|i| json!({ "from": at(format!("{i}.txt")), "to": at(format!("done/{i}.md")) }))
+        .chain([json!({ "from": at("big.bin".into()), "to": at("done/big.bin".into()) })])
+        .collect();
+    let steps = vec![
+        chat.asks(),
+        calls("filesystem__fs_move", json!({ "moves": moves })),
+        calls(
+            "filesystem__fs_delete",
+            json!({ "paths": [at("a.txt".into()), at("done/7.md".into())] }),
+        ),
+    ];
+    let ends = chat.turn("chat-1", steps).await;
+    assert!(ends.iter().all(|(_, failed)| !failed), "{ends:?}");
+    assert!(chat.has("done/8.md") && chat.has("done/big.bin") && !chat.has("8.txt"));
+    assert!(!chat.has("a.txt") && !chat.has("done/7.md"));
+    assert_eq!(chat.cards().len(), 1, "{:?}", chat.cards());
+    let (dir, folder) = (chat.host.dir.path(), chat.folder.clone().into());
+    let plan = crate::chat::folder_points::plan_for(dir, &folder, "chat-1", 1).unwrap();
+    assert!(!plan.damaged && !plan.unseen);
+    let picked: Vec<_> = plan
+        .lines
+        .into_iter()
+        .map(|line| crate::chat::folder_points::FolderPick {
+            path: line.path,
+            seen: line.seen,
+        })
+        .collect();
+    let settings = Default::default();
+    crate::chat::folder_points::go_back(dir, &folder, "chat-1", 1, &picked, &settings).unwrap();
+    assert!(chat.has("7.txt") && chat.has("8.txt") && chat.has("big.bin") && chat.has("a.txt"));
+    assert!(!chat.has("done"));
+}
+
+#[tokio::test]
+async fn deleting_a_file_that_cannot_be_saved_asks_and_says_why() {
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let big = std::fs::File::create(chat.folder.join("big.bin")).unwrap();
+    big.set_len(257_000_000).unwrap();
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    *chat.host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let paths = json!({ "paths": [chat.folder.join("a.txt"), chat.folder.join("big.bin")] });
+    let ends = chat
+        .turn("chat-1", vec![calls("filesystem__fs_delete", paths)])
+        .await;
+    assert!(
+        ends[0].1 && chat.has("a.txt") && chat.has("big.bin"),
+        "{ends:?}"
+    );
+    assert_eq!(chat.cards().len(), 2);
+    let reasons = chat.host.reasons.lock().unwrap().clone();
+    assert!(
+        reasons
+            .last()
+            .unwrap()
+            .contains("too big for a restore point"),
+        "{reasons:?}"
+    );
+}
+
+/// The restore point of a task's worktree says nothing of a folder added to its chat.
+#[tokio::test]
+async fn in_a_code_task_a_file_of_an_added_folder_is_not_deleted_unsaved() {
+    use crate::tools::allowed_folder::{AllowedFolder, Mark};
+    let Some((host, id, tree, base)) = super::background_tests::task_with("true") else {
+        return;
+    };
+    let dir = host.dir.path().to_path_buf();
+    host.registry
+        .register(BashConnector::for_tests(&dir, base.path()));
+    host.registry
+        .register(FilesystemConnector::new(Vec::new(), false));
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let folder = base.path().canonicalize().unwrap().join("films");
+    std::fs::create_dir(&folder).unwrap();
+    let film = folder.join("film.bin");
+    let file = std::fs::File::create(&film).unwrap();
+    file.set_len(300_000_000).unwrap();
+    std::fs::write(folder.join("small.txt"), "small").unwrap();
+    let mut saved = store::load_conversation(&dir, &id).unwrap();
+    saved.folders = vec![folder.to_str().unwrap().into()];
+    store::save_conversation(&dir, &saved).unwrap();
+    let allowed = AllowedFolder {
+        mark: Mark::of(&folder),
+        ..folder.clone().into()
+    };
+    grants::allow_changes(&dir, &id, &allowed, None).unwrap();
+    let delete = |path: &Path| calls("filesystem__fs_delete", json!({ "paths": [path] }));
+    let steps = vec![
+        delete(&tree.join("a.txt")),
+        delete(&folder.join("small.txt")),
+        delete(&film),
+        says("Done."),
+    ];
+    let model = MockCompletionModel::from_stream_turns(steps);
+    host.model("mock/main", model.erase());
+    let mut asked = request("Make room", ApprovalMode::Auto);
+    asked.conversation_id = id;
+    asked.workdir = Some(tree.to_string_lossy().into_owned());
+    run(&host, &asked).await.unwrap();
+    let ends = tool_ends(&host);
+    assert!(!ends[0].1 && !ends[1].1 && ends[2].1, "{ends:?}");
+    assert!(film.exists() && !folder.join("small.txt").exists());
+    assert_eq!(host.cards.lock().unwrap().len(), 1);
+}

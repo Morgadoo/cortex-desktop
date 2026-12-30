@@ -64,7 +64,7 @@ pub(super) fn fs_read_path_property_description(roots: &[String]) -> String {
 pub(super) fn fs_write_description(roots: &[String]) -> String {
     format!(
         "Create or overwrite a text file under an allowed directory. {}\n\
-         Existing files are replaced entirely. Parent directories must already exist.",
+         Existing files are replaced entirely. Missing folders are made.",
         format_allowed_roots_block(roots)
     )
 }

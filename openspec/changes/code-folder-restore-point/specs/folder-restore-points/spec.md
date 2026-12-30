@@ -150,6 +150,10 @@ back. The card SHALL say what can be undone.
 - **THEN** the next call can no longer change the folder
 - **AND** a command that is running there stops
 
+#### Scenario: Deleting a file that something else changed
+- **WHEN** the request moved a file, the person then changed it, and the file tool is about to delete it
+- **THEN** the delete asks, and the card says that it cannot be undone
+
 #### Scenario: A repository inside the folder
 - **WHEN** a Git repository is inside the folder, other than the folder's own
 - **THEN** each command there asks, and the card says that it could change that repository

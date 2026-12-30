@@ -159,6 +159,20 @@ mod tests {
             Some(Effect::Protected(OUTSIDE))
         );
         assert_eq!(
+            of(
+                "filesystem",
+                "fs_move",
+                json!({ "moves": [{ "from": "a", "to": "../a" }] })
+            ),
+            Some(Effect::Protected(
+                "it changes files outside the Code folder"
+            ))
+        );
+        assert_eq!(
+            of("filesystem", "fs_delete", json!({ "paths": ["a", ".env"] })),
+            of("filesystem", "fs_read", path(".env"))
+        );
+        assert_eq!(
             of("filesystem", "fs_read", path(".env")),
             Some(Effect::Protected(SECRET))
         );
