@@ -65,7 +65,18 @@ impl Nested {
     }
 
     fn other_changed(&self) -> bool {
-        std::fs::read_dir(&self.other).unwrap().count() != 1
+        self.in_other().len() != 1
+    }
+
+    /// What is in the other folder, with how many entries each folder there has.
+    fn in_other(&self) -> Vec<(std::ffi::OsString, Option<usize>)> {
+        let entries = std::fs::read_dir(&self.other).unwrap().flatten();
+        entries
+            .map(|entry| {
+                let inside = std::fs::read_dir(entry.path()).ok();
+                (entry.file_name(), inside.map(Iterator::count))
+            })
+            .collect()
     }
 }
 
@@ -171,7 +182,9 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
     let (mut ran, mut refused) = (0, 0);
     let until = Instant::now() + Duration::from_secs(12);
     while Instant::now() < until && (ran < 3 || refused < 3) {
-        match n.command(&inner, TRY).await {
+        let said = n.command(&inner, TRY).await;
+        let last = format!("{said:?}");
+        match said {
             Ok(said) if said.contains("a file of the part") => ran += 1,
             Ok(said) => {
                 assert!(!said.contains(OTHER), "{said}");
@@ -179,7 +192,11 @@ async fn a_command_starts_only_in_its_folder_while_names_change() {
             }
             Err(_) => refused += 1,
         }
-        assert!(!n.other_changed());
+        let there = n.in_other();
+        assert!(
+            !n.other_changed(),
+            "{there:?} after {ran} ran, {refused} refused: {last}"
+        );
     }
     trade.keeper.stop();
     assert!(refused > 0, "{ran} ran");
