@@ -22,6 +22,9 @@
 //! stores never embeds again; Qdrant holds a copy of each passage, text and vector, and answers
 //! the searches. A Qdrant elsewhere gets no confidential library and, with Privado on, nothing
 //! (`reach.rs`).
+//!
+//! An embedding model or a reranker elsewhere gets no passage of a confidential library either:
+//! such a library is found by its words (and by vectors made here before), and keeps that order.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -183,7 +186,12 @@ pub(in crate::chat) async fn embed_via(
             crate::chat::egress::receipt::Operation::Embed,
             &settings.base_url,
         )?;
-        openai_embed(&settings.base_url, key().await?, &settings.model, texts).await?
+        let key = if settings.has_key {
+            key().await?
+        } else {
+            String::new()
+        };
+        openai_embed(&settings.base_url, key, &settings.model, texts).await?
     };
     if vectors.len() != n {
         return Err(ChatError::Invalid(format!(
@@ -411,7 +419,8 @@ pub(in crate::chat::grounding) fn fuse(lists: &[Vec<Passage>], k: usize) -> Vec<
         .collect()
 }
 
-/// Embeds every passage of the given libraries not cached yet; returns how many were embedded.
+/// Embeds every passage of the given libraries not cached yet, without the confidential ones when
+/// the model is not on this computer; returns how many were embedded.
 /// The width comes from the index when it is this model's, else from a one-word probe.
 pub(crate) async fn index(
     config_dir: &Path,
@@ -439,10 +448,12 @@ async fn index_at(
     mut dimension: usize,
 ) -> Result<usize, ChatError> {
     let mut done = 0;
+    let here = local::on_this_computer(&settings.base_url);
     'attempt: for attempt in 0..2 {
         for library in libraries::list(config_dir)
             .into_iter()
             .filter(|l| only.is_empty() || only.contains(&l.id))
+            .filter(|l| here || !l.classification.stays_here())
         {
             let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
             for document in &library.documents {
@@ -683,9 +694,23 @@ pub(in crate::chat::grounding) async fn search_via(
     let Some(reranker) = reranker.filter(|_| candidates.len() > 1 && !skip_rerank) else {
         return (candidates.into_iter().take(k).collect(), note);
     };
-    let texts: Vec<&str> = candidates.iter().map(|p| p.text.as_str()).collect();
+    // Before anything is sent: a reranker elsewhere reads no passage of a confidential library.
+    let kept = if reranker.here() {
+        vec![false; candidates.len()]
+    } else {
+        let libraries = libraries::list(config_dir);
+        let stays = |p| libraries::stays_here(&libraries, p);
+        candidates.iter().map(stays).collect()
+    };
+    let sent = |i: &usize| !kept[*i];
+    let open: Vec<usize> = (0..candidates.len()).filter(sent).collect();
+    if open.len() < 2 {
+        return (candidates.into_iter().take(k).collect(), note);
+    }
+    let texts: Vec<&str> = open.iter().map(|&i| candidates[i].text.as_str()).collect();
     match rerank::order(Some(config_dir), &reranker, query, &texts, k).await {
-        Ok(order) => (rerank::apply(&candidates, order), note),
+        Ok(order) if open.len() == candidates.len() => (rerank::apply(&candidates, order), note),
+        Ok(order) => (rerank::apply_around(candidates, &open, order, k), note),
         Err(e) => {
             log::warn!("reranking failed: {e}");
             note.get_or_insert_with(|| {

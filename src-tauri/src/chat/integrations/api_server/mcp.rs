@@ -168,11 +168,7 @@ pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &s
     let (mut passages, note) = crate::chat::embeddings::search(config_dir, &only, query, 8).await;
     let before = passages.len();
     if !load(config_dir).confidential_libraries {
-        passages.retain(|p| {
-            !libraries
-                .iter()
-                .any(|l| l.name == p.library && l.classification.stays_here())
-        });
+        passages.retain(|p| !crate::chat::libraries::stays_here(&libraries, p));
     }
     let left_out = (passages.len() < before).then_some(CONFIDENTIAL_LEFT_OUT);
     if passages.is_empty() {

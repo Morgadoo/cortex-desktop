@@ -166,6 +166,27 @@ pub(in crate::chat::grounding) fn apply(
         .collect()
 }
 
+/// [`apply`] when only the candidates at `open` were read: the others keep their places, and the
+/// open ones share the rest in the reranker's order, those it left out after the ones it ranked.
+pub(in crate::chat::grounding) fn apply_around(
+    candidates: Vec<Passage>,
+    open: &[usize],
+    order: Vec<(usize, f64)>,
+    k: usize,
+) -> Vec<Passage> {
+    let read: Vec<Passage> = open.iter().map(|&i| candidates[i].clone()).collect();
+    let ranked: Vec<usize> = order.iter().map(|(i, _)| *i).collect();
+    let left = (0..read.len()).filter(|i| !ranked.contains(i));
+    let left: Vec<Passage> = left.map(|i| read[i].clone()).collect();
+    let mut next = apply(&read, order).into_iter().chain(left);
+    let place = |(i, p)| match open.contains(&i) {
+        true => next.next(),
+        false => Some(p),
+    };
+    let placed = candidates.into_iter().enumerate().filter_map(place);
+    placed.take(k).collect()
+}
+
 /// Reads `{"results": [{"index", "relevance_score"}]}` (Cohere, Jina, llama.cpp, vLLM) or
 /// `[{"index", "score"}]` (TEI).
 pub(in crate::chat::grounding) fn parse_rerank(

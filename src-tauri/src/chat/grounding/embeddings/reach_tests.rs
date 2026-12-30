@@ -309,3 +309,78 @@ fn the_preview_counts_what_would_be_copied() {
     assert!(crate::chat::audit::entries(dir.path(), None).is_empty());
     assert_eq!((here.local, here.libraries, here.kept), (true, 2, 0));
 }
+
+/// `model`'s address as another machine's (see the top of this file).
+fn elsewhere(model: &Fake) -> String {
+    model.url.replace("127.0.0.1", "0.0.0.0")
+}
+
+#[tokio::test]
+async fn an_embedding_model_elsewhere_gets_no_confidential_passage() {
+    if !crate::chat::audit::isolated("an_embedding_model_elsewhere_gets_no_confidential_passage") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    crate::chat::at_rest::hold(dir.path(), crate::chat::at_rest::new_key());
+    let model = Fake::start(false).await;
+    let (_, closed) = setup(dir.path(), "");
+    let mut settings = load(dir.path());
+    settings.base_url = elsewhere(&model);
+    save(dir.path(), &settings).unwrap();
+    // Indexing on its own, and a search, which indexes first.
+    assert_eq!(index(dir.path(), &settings, &[]).await.unwrap(), 1);
+    let only = [closed];
+    assert_eq!(index(dir.path(), &settings, &only).await.unwrap(), 0);
+    let (hits, note) = search_via(&model, dir.path(), &[], "salário Marta", 4).await;
+    assert_eq!(note, None);
+    assert!(hits.iter().any(|p| p.library == "Salários"), "{hits:?}");
+    let sent = model.inputs.lock().unwrap().join("\n");
+    assert!(sent.contains("trinta dias"), "{sent}");
+    assert!(!sent.contains("segredo"), "{sent}");
+    // The same model on this computer reads both.
+    settings.base_url = model.url.clone();
+    assert_eq!(index(dir.path(), &settings, &[]).await.unwrap(), 1);
+    assert!(model.inputs.lock().unwrap().join("\n").contains("segredo"));
+}
+
+#[tokio::test]
+async fn a_reranker_elsewhere_gets_no_confidential_passage() {
+    if !crate::chat::audit::isolated("a_reranker_elsewhere_gets_no_confidential_passage") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    crate::chat::at_rest::hold(dir, crate::chat::at_rest::new_key());
+    let model = Fake::start(false).await;
+    let (open, _) = setup(dir, "");
+    libraries::add_text(dir, &open, "b.txt", "O acordo e o salário base.").unwrap();
+    let mut settings = load(dir);
+    // Keyword search only: the reranker is asked all the same.
+    settings.enabled = false;
+    settings.rerank_url = elsewhere(&model);
+    settings.rerank_model = "fake".into();
+    save(dir, &settings).unwrap();
+    let query = "acordo salário Marta";
+    let (hits, _) = search_via(&model, dir, &[], query, 4).await;
+    assert!(hits.iter().any(|p| p.library == "Salários"), "{hits:?}");
+    let sent = format!("{:?}", model.reranks.lock().unwrap());
+    assert!(sent.contains("trinta dias"), "{sent}");
+    assert!(!sent.contains("segredo"), "{sent}");
+}
+
+#[test]
+fn confidential_passages_keep_their_places_around_the_reranked_ones() {
+    let named = |document: &str| Passage {
+        library: "L".into(),
+        document: document.into(),
+        passage: 0,
+        text: document.into(),
+        score: 0.0,
+    };
+    let candidates: Vec<Passage> = ["a", "kept", "b", "c"].map(named).into();
+    // Of "a", "b" and "c", the reranker put "c" first and left "a" out.
+    let order = vec![(2, 0.9), (1, 0.4)];
+    let placed = rerank::apply_around(candidates, &[0, 2, 3], order, 4);
+    let names: Vec<&str> = placed.iter().map(|p| p.document.as_str()).collect();
+    assert_eq!(names, ["c", "kept", "b", "a"]);
+}

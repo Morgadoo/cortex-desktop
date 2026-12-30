@@ -148,8 +148,16 @@ pub(in crate::chat) fn set_classification(
     Ok(library)
 }
 
+/// Whether `passage` is of a library that stays on this computer. Passages name their library; two
+/// libraries of one name count as the stricter.
+pub(in crate::chat) fn stays_here(libraries: &[Library], passage: &Passage) -> bool {
+    libraries
+        .iter()
+        .any(|l| l.name == passage.library && l.classification.stays_here())
+}
+
 /// The passages `gate`'s reader may read: a confidential library's go to a model on this computer
-/// only. Passages name their library; two libraries of one name count as the stricter.
+/// only ([`stays_here`]).
 pub(in crate::chat) fn readable(
     config_dir: &Path,
     passages: Vec<Passage>,
@@ -159,10 +167,7 @@ pub(in crate::chat) fn readable(
     passages
         .into_iter()
         .filter_map(|p| {
-            let confidential = libraries
-                .iter()
-                .any(|l| l.name == p.library && l.classification.stays_here());
-            let class = if confidential {
+            let class = if stays_here(&libraries, &p) {
                 cortex_artifacts::Classification::Confidential
             } else {
                 cortex_artifacts::Classification::Internal
