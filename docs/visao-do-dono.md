@@ -435,6 +435,8 @@ Os jogos servem só para ensaio local, com imagens e sons próprios.
 
 **O que já se viu.** No mesmo dia, dois jogos pedidos com uma frase, ambos com Three.js, pararam a pedir ajuda para obter a biblioteca. As tarefas de código já têm uma cache de pacotes partilhada, mas ninguém verifica o que entra nela.
 
+**Decidido pelo dono no mesmo dia.** Faz-se antes da versão 1. O armazém é um só para todos os projetos, para não repetir a mesma biblioteca. Tem um ecrã claro para acompanhar as versões em uso e ver se alguma está comprometida ou tem falhas conhecidas (CVE). Antes do código, comparam-se as soluções abertas que existem e escolhe-se a que melhor serve a aplicação e, depois, a versão na cloud.
+
 **A proposta, por validar.** Uma peça pequena dentro do Cortex, e não um servidor para instalar:
 
 - **Uma só porta.** Os comandos isolados continuam sem internet. Chegam apenas ao armazém do Cortex, que vai buscar os pacotes aos registos oficiais e guarda uma cópia. O `npm`, o `pip`, o `uv` e o `cargo` usam-se como sempre.
