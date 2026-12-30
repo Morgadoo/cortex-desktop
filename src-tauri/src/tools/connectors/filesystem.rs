@@ -667,6 +667,7 @@ impl Connector for FilesystemConnector {
                 }),
                 ui: None,
             });
+            tools.extend(many::tools());
         }
 
         tools
@@ -689,6 +690,8 @@ impl Connector for FilesystemConnector {
             "fs_read" => self.core.fs_read(input, &reach).await,
             "fs_write" => self.core.fs_write(input, &reach).await,
             "fs_edit" => self.core.fs_edit(input, &reach).await,
+            "fs_move" => self.core.fs_move(input, &reach).await,
+            "fs_delete" => self.core.fs_delete(input, &reach).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
         }
     }
@@ -724,6 +727,7 @@ fn compact_diff(before: &str, after: &str) -> String {
 
 mod descriptions;
 mod hidden;
+mod many;
 mod missing;
 mod operations;
 mod target;
@@ -734,6 +738,8 @@ use target::{not_a_file, Target};
 
 #[cfg(all(test, target_os = "linux"))]
 mod held_tests;
+#[cfg(test)]
+mod many_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

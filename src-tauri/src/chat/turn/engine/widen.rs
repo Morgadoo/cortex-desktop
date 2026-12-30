@@ -33,7 +33,7 @@ impl TurnSteps<'_> {
 
 /// Whether the agent, the chat's Tools menu and the run leave `tool` in.
 fn offers(tool: &ChatTool, request: &TurnRequest, agent: Option<&agents::Agent>) -> bool {
-    let off = |off: &String| *off == tool.name || tool.name.starts_with(&format!("{off}__"));
+    let off = |off: &String| agents::covers(off, &tool.name);
     agent.is_none_or(|a| agents::allows(a, &tool.name))
         && !request.tools_off.iter().any(off)
         && (request.only_tools.as_ref()).is_none_or(|only| only.contains(&tool.name))

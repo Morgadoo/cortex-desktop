@@ -80,7 +80,7 @@ impl StuckGuard {
                     }
                     "fs_write" | "write" => !serde_json::from_str::<Value>(output)
                         .is_ok_and(|v| v["diff"] == "unchanged"),
-                    "apply_patch" => true,
+                    "apply_patch" | "fs_move" | "fs_delete" => true,
                     _ => false,
                 }
         });

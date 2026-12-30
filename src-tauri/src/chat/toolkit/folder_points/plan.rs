@@ -110,6 +110,21 @@ pub(super) fn plan(
     if let Some(record) = cut_short {
         add_new(store, open, record, &mut plan)?;
     }
+    // A move keeps no copy, but a later request that changed the file did.
+    for line in &mut plan.lines {
+        if let Some(target) = line.target.take_if(|target| !target.is_kept()) {
+            let changes = records.iter().filter(mine).flat_map(|r| r.changes.values());
+            let copy = changes
+                .filter_map(|change| change.found.as_ref())
+                .find(|found| {
+                    found.is_kept() && found.marks().is_same_file_elsewhere(target.marks())
+                });
+            line.target = Some(match copy {
+                Some(copy) => target.with_copy_of(copy),
+                None => target,
+            });
+        }
+    }
     find_moved(&mut plan.lines);
     for line in &mut plan.lines {
         let kept = !matches!(&line.target, Some(State::File { contents: None, .. }));
@@ -255,6 +270,9 @@ fn find_moved(lines: &mut [Line]) {
         let Some(State::File { marks, .. }) = &line.target else {
             continue;
         };
+        if marks.number == 0 {
+            continue;
+        }
         let here = |now: &State| now.marks().is_same_file(marks);
         if line.now.as_ref().is_some_and(here) {
             continue;

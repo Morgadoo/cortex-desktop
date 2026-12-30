@@ -219,7 +219,13 @@ fn every_tool_of_a_built_in_connector_has_an_effect() {
         ("email", "read_message", Effect::Read),
         ("email", "search_messages", Effect::Read),
         ("email", "send_email", Effect::Outside(Outward::Send)),
+        (
+            "filesystem",
+            "fs_delete",
+            Effect::Delete { restorable: true },
+        ),
         ("filesystem", "fs_edit", change),
+        ("filesystem", "fs_move", change),
         ("filesystem", "fs_read", Effect::Read),
         ("filesystem", "fs_search", Effect::Read),
         ("filesystem", "fs_write", change),

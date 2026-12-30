@@ -173,7 +173,11 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         // computer is no such command.
         Some(Effect::Read) if asks_for_computer(call.input) => Effect::Code,
         // The reader knows where a file call works; a tool named for deleting deletes there.
-        Some(Effect::Change { .. }) if deletes(name) => Effect::Delete { restorable: false },
+        // The file tool names each file it deletes.
+        Some(Effect::Change { .. }) if deletes(name) => Effect::Delete {
+            restorable: call.restore_point
+                && (connector, name) == (Some("filesystem"), "fs_delete"),
+        },
         Some(effect) => effect,
         None => Effect::Unknown,
     }
@@ -456,16 +460,21 @@ fn in_allowed_folder(call: &Call<'_>, now: &Current) -> bool {
     use super::code_auto::locate;
     use cortex_kernel::approval::code_auto::Location;
     let roots = &now.scope.roots;
-    let (Some(first), Some(path)) = (roots.first(), call.input["path"].as_str()) else {
+    let Some(first) = roots.first() else {
         return false;
     };
-    let path = first.folder.path.join(path);
-    usable(now)
+    let allowed: Vec<_> = usable(now)
         .filter(|root| root.write && root.origin == RootOrigin::AddedToChat)
-        .any(|root| {
+        .collect();
+    let is_inside = |path: &str| {
+        let path = first.folder.path.join(path);
+        allowed.iter().any(|root| {
             let folder = std::slice::from_ref(&root.folder.path);
             locate(folder, None, false, &path) == Location::Inside
         })
+    };
+    let mut paths = reader::file_paths(call.input).peekable();
+    paths.peek().is_some() && paths.all(is_inside)
 }
 
 /// Whether a command of a Code folder asks to leave the isolation it has. One left running also

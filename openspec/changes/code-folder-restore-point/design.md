@@ -315,6 +315,16 @@ After the security review of 30/12/2026:
 - **The network setting of code tasks** does not count for an added folder.
 - **A routine or messenger working in the chat** does not use the grant, and cannot ask for it.
 - **Taken back**, a foreground command stops too, as the background ones do.
+- **A delete runs without a card only for what is saved now.** A file that the record has, and that
+  something else changed since, is not: the delete asks. After a picture of the whole folder a later
+  change cannot be told from one that the request's own commands made, so it does not ask then; what
+  the request found is kept, but not what the person wrote in between.
+- **A code task's restore point** counts for the files of its worktree, not for those of an added
+  folder.
+- **Where the disk gives a file no number** (Windows), a moved file is copied first, since size and
+  time could be another file's.
+- **A choice about writing files** (an agent's "ask first", a tool switched off) is also about moving
+  and deleting them. The card names the first five files and counts the others.
 - **Nobody is asked** about a folder in or around any of Cortex's own, `~/Library` on macOS or
   `AppData` on Windows.
 
