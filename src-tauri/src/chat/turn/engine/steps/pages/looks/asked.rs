@@ -311,7 +311,14 @@ impl TurnSteps<'_> {
         let messages = &self.conversation.messages;
         let asked = messages.get(store::last_prompt(&self.conversation)?)?;
         let asked = clip(context::message_text(asked).trim(), ASKED);
-        let answer = clip(context::message_text(messages.last()?).trim(), ANSWER_CHARS);
+        // Some models give the answer beside a last call, such as a notification, and then an empty
+        // reply. That answer is the turn's.
+        let mut said = self.this_turn().iter().rev().filter_map(|message| {
+            let text = context::message_text(message);
+            let words = matches!(message, Message::Assistant(_)) && !text.trim().is_empty();
+            words.then_some(text)
+        });
+        let answer = clip(said.next()?.trim(), ANSWER_CHARS);
         let reports = &self.pages.looks.readings.reports;
         let shown = match reports.is_empty() {
             true => "Nothing was tested.".to_string(),

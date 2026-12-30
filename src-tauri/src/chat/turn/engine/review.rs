@@ -86,7 +86,7 @@ impl TurnSteps<'_> {
     /// more work, reads it as an answer ([`TurnSteps::judge_reply`]), and where
     /// that added the check, the changes against the task ([`TurnSteps::review`]).
     pub(super) async fn judge_and_review(&mut self, last: bool, replied: bool) {
-        if !last && replied {
+        if !last {
             self.hold_against_request().await;
         }
         if self.go_on {

@@ -361,6 +361,32 @@ async fn an_app_with_nothing_missing_ends_the_turn() {
     }
 }
 
+/// A measured run answered beside its last call and then said nothing, and nobody read the answer.
+#[tokio::test]
+async fn an_answer_given_beside_the_last_call_is_read_too() {
+    let mut answer = says("One room; two are missing.");
+    answer.pop();
+    answer.extend(calls("get_datetime", json!({})));
+    let missing = r#"{"missing":["rooms 2 and 3"]}"#;
+    let turns = vec![
+        clock(),
+        says("Here is it."),
+        answer,
+        says(""),
+        says(missing),
+        says("I cannot."),
+    ];
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let asked = seen(&model, 4);
+    assert!(
+        asked.contains(READER) && asked.contains("One room; two are missing."),
+        "{asked}"
+    );
+    assert!(seen(&model, 5).contains(NOT_DONE));
+}
+
 #[tokio::test]
 async fn a_plain_question_is_not_read_against_anything() {
     let (host, model) = host(vec![Look::default()], vec![says("Canberra.")]);
