@@ -191,6 +191,24 @@ def _():
     return where
 
 
+@j.step('While one chat waits for an answer, a new chat still has its message box')
+def _():
+    shown = "const e = document.querySelector('textarea.composer-input'); return !!e && e.offsetParent !== null"
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js(shown + " && !document.querySelector('.turn')"), 'the new chat')
+    d.find_element(By.CSS_SELECTOR, 'textarea.composer-input').send_keys('[mock:ask] Marca a viagem', Keys.RETURN)
+    until(lambda: js("return !!document.querySelector('.question-card')"), 'the question', 30)
+    assert not js(shown), 'the message box beside the question'
+    js("document.querySelector(\".sidebar [data-nav='new']\").click()")
+    until(lambda: js("return !document.querySelector('.turn, .question-card')"), 'the other new chat')
+    until(lambda: js(shown), 'the message box of the other chat', 10)
+    # The chat that asked still waits, and goes on once it is answered.
+    js("[...document.querySelectorAll('.sidebar .conv-link[data-chat-id]')][0].click()")
+    until(lambda: js("return !!document.querySelector('.question-card')"), 'the question again', 10)
+    js("document.querySelector('button.question-option').click()")
+    until(lambda: js(shown) and not js("return !!document.querySelector('.send-btn.stop')"), 'the reply to end', 30)
+
+
 @j.step('Choosing a file leaves the keyboard in the message box')
 def _():
     js("document.querySelector(\".sidebar [data-nav='new']\").click()")

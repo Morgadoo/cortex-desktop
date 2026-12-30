@@ -148,7 +148,9 @@ class Ui:
         from common import invoke, until
         until(lambda: self.js("const b = document.querySelector('.composer .model-btn'); if (!b) return false; b.click(); return true;"),
               "the model menu", 10)
-        until(lambda: self.js("return !!document.querySelector('.profile-private')"), "Private's link in the model menu", 10)
+        # With a model of the person's own choice, the menu opens on the list: the link is one page back.
+        until(lambda: self.js("""if (document.querySelector('.profile-private')) return true;
+                                 [...document.querySelectorAll('.popover .menu-item')].find((b) => b.textContent.trim() === 'Profiles')?.click(); return false;"""), "Private's link in the model menu", 10)
         self.js("document.querySelector('.profile-private').click()")
         until(lambda: self.js("return !!document.querySelector('.privacy-private input')"), "Private's switch", 10)
         self.js("document.querySelector('.privacy-private input').click()")

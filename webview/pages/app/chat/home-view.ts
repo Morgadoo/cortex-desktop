@@ -170,6 +170,7 @@ export class HomeView {
       this.build();
     });
     if (code) {
+      composer.el.classList.remove('hidden');
       // The Código home: its actions, repositories and tasks, then this quick session, then the external agents.
       this.el.classList.add('code-home');
       clear(this.el, codeHome([title, noModels ? setUpPanel() : h('div', { class: 'composer-wrap' }, composer.el), noModels ? null : worktreeToggle].filter((e): e is HTMLElement => e !== null)));
@@ -177,6 +178,8 @@ export class HomeView {
       return;
     }
     this.el.classList.remove('code-home');
+    // A chat that asks a question hides the box, which is the same one everywhere.
+    composer.el.classList.remove('hidden');
     // Hoje grows below the message box, so it starts at the top instead of the middle.
     this.el.classList.toggle('hoje', hoje && !noModels);
     clear(

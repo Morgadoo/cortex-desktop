@@ -32,6 +32,7 @@
 
 ### Fixed
 
+- While one chat waits for your answer to a question, a new chat still has its message box. It was missing until you went back and answered.
 - In Settings, the choice “When a limit is reached” shows its value, and the closed line of advanced options names four settings and counts the others. Why a web search failed is said in the language of the interface.
 - The picker that adds documents to a library, and the library made for the files of a project or an agent, are named in the language of the interface. Libraries you already have keep their name.
 - What the commands of a code task built, which can take tens of gigabytes, is deleted when the task is archived or cleaned up. What tasks archived before left behind goes the next time Cortex opens.
