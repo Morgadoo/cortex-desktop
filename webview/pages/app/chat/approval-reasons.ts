@@ -64,6 +64,7 @@ export const KERNEL_REASONS = [
   'it cannot be undone, because there is no space left for a restore point',
   'it cannot be undone, because Cortex could not read a file it has to save first',
   'it cannot be undone, because the restore point leaves out folders that Git ignores',
+  'it cannot be undone, because you chose to go on without a restore point',
   'it cannot be undone, because the restore point could not be saved',
 ] as const;
 

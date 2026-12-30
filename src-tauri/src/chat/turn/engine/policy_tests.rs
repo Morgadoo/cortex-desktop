@@ -260,7 +260,7 @@ fn cases() -> Vec<Case> {
             "bash__run",
             shell("rm -rf build"),
             Sandbox,
-            "ARA-NNAAN",
+            "ARR-NNAAR",
         ),
         case(
             "delete a folder, not isolated",
@@ -305,13 +305,13 @@ fn cases() -> Vec<Case> {
             Sandbox,
             "RRR-RNKRR",
         ),
-        // In a Code folder that is no task the files are the person's, with no restore point.
+        // In a Code folder that is no task the files are the person's, and are saved first.
         case(
             "code that deletes files by name",
             sandbox::RUN_CODE,
             bash("rm -f one.test.js two.test.js three.test.js"),
             Sandbox,
-            "RRA-RNKRR",
+            "RRR-RNKRR",
         ),
         case(
             "code, not isolated",
@@ -691,7 +691,7 @@ fn decided(
         true => tools::from_run_code(&case.input).unwrap(),
         false => case.input.clone(),
     };
-    let call = tools::facts::Call {
+    let mut call = tools::facts::Call {
         host,
         dir,
         chat: &id,
@@ -707,6 +707,11 @@ fn decided(
     };
     let mut now = crate::chat::scope::current::current(host, dir, &id, &scope);
     now.outside = read;
+    // As `tools::saved` does it: the folder is saved only for a delete that then runs.
+    if matches!(surface, Surface::Folder | Surface::ChangesFolder) {
+        call.restore_point = true;
+        call.restore_point = decide(&tools::facts::gather(&call, &now, None)) == Verdict::Run;
+    }
     match decide(&tools::facts::gather(&call, &now, None)) {
         Verdict::Run => 'R',
         Verdict::Ask {

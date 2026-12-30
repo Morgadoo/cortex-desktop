@@ -65,6 +65,8 @@ pub enum Unsaved {
     Unreadable,
     /// The folder was saved without what Git ignores.
     LeftOut,
+    /// The person did not want to wait for it.
+    Skipped,
     /// The reply was stopped, so nobody is asked.
     Stopped,
     Failed,

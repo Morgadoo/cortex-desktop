@@ -166,6 +166,7 @@ export type Command =
   | 'chat_folder_go_back'
   | 'chat_folder_plan'
   | 'chat_folder_point_delete'
+  | 'chat_folder_point_skip'
   | 'chat_folder_points'
   | 'chat_folder_points_delete_all'
   | 'chat_folder_points_total'

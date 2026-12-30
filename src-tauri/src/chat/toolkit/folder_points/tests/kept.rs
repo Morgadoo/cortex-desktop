@@ -66,3 +66,27 @@ async fn the_file_tool_does_not_reach_the_copies() {
     let found = files.invoke("fs_search", search).await.unwrap();
     assert!(!found.to_string().contains("restore-points"), "{found}");
 }
+
+/// Whoever has the folder for a moment does not keep the start from cleaning it, and whoever works
+/// there keeps it as it is.
+#[test]
+fn the_start_waits_a_moment_for_a_folder() {
+    let here = Here::new();
+    here.command("chat", 1, || here.write("a", "1"));
+    let held = |millis| {
+        let stores = Store::all(&here.data()).unwrap();
+        let (told, wait) = std::sync::mpsc::channel();
+        let holds = std::thread::spawn(move || {
+            let _held = stores[0].hold(&|| false).unwrap().unwrap();
+            told.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(millis));
+        });
+        wait.recv().unwrap();
+        sweep(&here.data(), &|_| true);
+        holds.join().unwrap();
+    };
+    held(2_000);
+    assert_eq!(here.records().len(), 1);
+    held(200);
+    assert_eq!(here.records().len(), 0);
+}

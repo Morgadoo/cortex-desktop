@@ -44,17 +44,23 @@ def shot(name):
 
 
 def ask(text):
-    """Sends `text` and allows what it asks: a delete here asks each time."""
+    """Sends `text` and allows what it asks. Returns what the cards said."""
+    said = []
     box = until(lambda: qs("textarea.composer-input")[0], "the message box", 15)
     before = len(qs(".turn-assistant"))
     box.click()
     box.send_keys(text, Keys.RETURN)
 
     def ended():
-        js("const b = [...document.querySelectorAll('.approval-card button')].find((b) => /^(Continue|Allow in this chat)$/.test(b.textContent.trim())); if (b) b.click();")
+        # Read and answered in one go: a card that comes between the two would go unseen.
+        said.extend(js("""return [...document.querySelectorAll('.approval-card')].flatMap((card) => {
+            const yes = [...card.querySelectorAll('button')].find((b) => /^(Continue|Allow in this chat)$/.test(b.textContent.trim()));
+            if (!yes || yes.disabled) return [];
+            const text = card.innerText; yes.click(); return [text]; });"""))
         return len(qs(".turn-assistant")) > before and not qs(".send-btn.stop, .approval-card") and RUN_REPLY in text_of(d, ".transcript")
 
     until(ended, "the reply to end", 60)
+    return said
 
 
 def open_points():
@@ -177,6 +183,25 @@ def _():
     until(lambda: "0 points" in js(f"return {row}.innerText"), "no points left", 20)
     assert files() == kept, files()
     assert invoke(d, "chat_folder_points_total") == {"points": 0, "bytes": 0}
+
+
+@j.step("a delete by name runs without a card, because the folder was saved")
+def _():
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+    until(lambda: not qs(".modal-backdrop"), "Settings to close", 10)
+    said = ask("[mock:run rm keep.txt] Delete it.")
+    assert not said, said
+    assert "keep.txt" not in files(), files()
+
+
+@j.step("in a folder that is too big to save, a delete asks and says why")
+def _():
+    with open(NOTES / "big.bin", "wb") as big:
+        big.truncate(257 * 1024 * 1024)
+    said = ask("[mock:run rm new.txt] Delete that too.")
+    assert len(said) == 1 and "too big for a restore point" in said[0], said
+    assert not (NOTES / "new.txt").exists()
+    return said[0].replace("\n", " ")[:300]
 
 
 d.quit()

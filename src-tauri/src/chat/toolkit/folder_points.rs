@@ -196,15 +196,21 @@ pub(crate) fn sweep(config_dir: &Path, gone: &dyn Fn(&str) -> bool) {
     }
 }
 
+/// How long the cleaning at start waits for a folder: a program that is being started can hold
+/// what this one had open for a moment.
+const A_MOMENT: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Runs `work` for every folder with records, one after the other; `free` leaves out those that
-/// someone works with now.
+/// someone still works with after [`A_MOMENT`].
 fn each(config_dir: &Path, free: bool, work: impl Fn(&Store) -> Result<(), NotSaved>) {
     let stores = Store::all(config_dir).unwrap_or_else(|e| {
         log::warn!("the restore points cannot be read: {e}");
         Vec::new()
     });
     for store in stores {
-        let done = store.hold(&|| free).map_err(NotSaved::from);
+        let since = std::time::Instant::now();
+        let busy = || free && since.elapsed() > A_MOMENT;
+        let done = store.hold(&busy).map_err(NotSaved::from);
         let done = done.and_then(|held| match held {
             Some(_held) => {
                 work(&store)?;

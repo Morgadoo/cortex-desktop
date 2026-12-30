@@ -53,6 +53,8 @@ export interface LiveTurn {
   startedAt: number;
   /** The model is summarizing earlier turns to make room. */
   compacting: boolean;
+  /** Since when the chat says that it saves a restore point of its folder. */
+  savingPoint?: number | undefined;
   /** The model's service did not answer and is asked again. */
   retry: Retry | null;
   /** How often words were taken back: what is drawn of them must go, as parts otherwise only grow. */
@@ -454,6 +456,10 @@ export function applyEvent(event: ChatEvent): boolean {
     }
     case 'usage':
       state.usage.set(id, { usage: event.usage, window: event.contextWindow });
+      return false;
+    case 'savingPoint':
+      if (event.saving) ensure().savingPoint = Date.now();
+      else if (live) live.savingPoint = undefined;
       return false;
     case 'compacting':
       ensure().compacting = true;

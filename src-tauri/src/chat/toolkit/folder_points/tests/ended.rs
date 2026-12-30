@@ -192,3 +192,44 @@ fn a_request_that_never_ended_is_not_sure_of_anything() {
     here.back_at("chat", 1, &every).unwrap();
     assert_eq!(here.all(), first);
 }
+
+/// The person does not wait: there is no picture for the rest of the request, files are still
+/// saved one by one, and going back says that something is not known.
+#[test]
+fn a_picture_the_person_skips_is_none() {
+    let here = Here::new();
+    here.write("a", "0");
+    let request = here.request("chat", 1);
+    request.skip();
+    let told = request.before_command(&here.folder());
+    assert_eq!(told, Err(NotSaved::Skipped));
+    assert_eq!(request.before_command(&here.folder()), told);
+    request
+        .before_change(&here.folder(), Path::new("a"))
+        .unwrap();
+    request.end();
+    assert!(here.plan("chat", 1).unseen);
+}
+
+#[test]
+fn a_picture_that_takes_long_says_so_and_when_it_is_over() {
+    let here = Here::new();
+    here.write("a", "0");
+    let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let heard = said.clone();
+    let slow = std::sync::Once::new();
+    let request = Request::new(
+        here.data(),
+        Vec::new(),
+        "chat".into(),
+        1,
+        here.settings,
+        Box::new(move || {
+            slow.call_once(|| std::thread::sleep(std::time::Duration::from_millis(1300)));
+            false
+        }),
+    );
+    let request = request.telling(Box::new(move |saving| heard.lock().unwrap().push(saving)));
+    request.before_command(&here.folder()).unwrap();
+    assert_eq!(*said.lock().unwrap(), [true, false]);
+}

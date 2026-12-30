@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use chrono::Utc;
 
@@ -33,6 +35,8 @@ pub(crate) enum NotSaved {
     Unreadable(PathBuf),
     #[error("It was stopped.")]
     Stopped,
+    #[error("You chose to go on without a restore point.")]
+    Skipped,
     #[error("A copy that is needed is missing or damaged, so nothing was put back.")]
     Damaged,
     #[error("The folder changed since you saw the list. Nothing was put back; look at it again.")]
@@ -77,6 +81,7 @@ impl From<NotSaved> for Unsaved {
             NotSaved::NoRoom => Self::NoRoom,
             NotSaved::Unreadable(_) => Self::Unreadable,
             NotSaved::Stopped => Self::Stopped,
+            NotSaved::Skipped => Self::Skipped,
             NotSaved::Damaged | NotSaved::ChangedSince | NotSaved::Failed(_) => Self::Failed,
         }
     }
@@ -94,7 +99,14 @@ pub(crate) struct Request {
     folders: Mutex<HashMap<PathBuf, Running>>,
     /// The person said yes to going on without space for copies.
     goes_on: AtomicBool,
+    /// The person does not want to wait for a picture.
+    skipped: AtomicBool,
+    /// Told `true` once a picture takes long, and `false` when that one is over.
+    tell: Box<dyn Fn(bool) + Send + Sync>,
 }
+
+/// How long a picture takes before the chat says so.
+const LONG: Duration = Duration::from_secs(1);
 
 impl Running {
     /// Notes that something changes which is not in the record.
@@ -182,7 +194,36 @@ impl Request {
             stopped,
             folders: Mutex::default(),
             goes_on: AtomicBool::new(false),
+            skipped: AtomicBool::new(false),
+            tell: Box::new(|_| ()),
         }
+    }
+
+    pub(crate) fn telling(mut self, tell: Box<dyn Fn(bool) + Send + Sync>) -> Self {
+        self.tell = tell;
+        self
+    }
+
+    /// The request goes on without a picture, also when one is being taken now.
+    pub(crate) fn skip(&self) {
+        self.skipped.store(true, Ordering::Relaxed);
+    }
+
+    /// Runs `work`, and says so while it takes long.
+    fn told<T>(&self, work: impl FnOnce() -> T) -> T {
+        std::thread::scope(|scope| {
+            let (over, wait) = std::sync::mpsc::channel::<()>();
+            scope.spawn(move || {
+                if wait.recv_timeout(LONG) == Err(RecvTimeoutError::Timeout) {
+                    (self.tell)(true);
+                    let _ = wait.recv();
+                    (self.tell)(false);
+                }
+            });
+            // Also when it panics, so that the thread above ends.
+            let _over = over;
+            work()
+        })
     }
 
     /// Runs `work` with the folder's record, which nobody else changes meanwhile.
@@ -332,7 +373,10 @@ impl Request {
             }
             let taken = match &running.refused {
                 Some(why) => Err(why.clone()),
-                None => self.whole(running, open),
+                None => match self.told(|| self.whole(running, open)) {
+                    Err(NotSaved::Stopped) if !(self.stopped)() => Err(NotSaved::Skipped),
+                    taken => taken,
+                },
             };
             if let Err(why) = &taken {
                 if running.refused.is_none() && *why != NotSaved::Stopped {
@@ -387,12 +431,13 @@ impl Request {
         left_out: &[PathBuf],
         known: &Known,
     ) -> Result<Picture, NotSaved> {
+        let stopped = || self.skipped.load(Ordering::Relaxed) || (self.stopped)();
         let taking = Taking {
             folder: open,
             left_out,
             limits: self.settings.limits,
             known,
-            stopped: &self.stopped,
+            stopped: &stopped,
         };
         let look = taking.look(&running.store.objects)?;
         self.room(running, look.needed())?;

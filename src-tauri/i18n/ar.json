@@ -5622,5 +5622,9 @@
  "it cannot be undone, because there is no space left for a restore point": "لا يمكن التراجع عنه، لعدم وجود مساحة لنقطة استعادة",
  "it cannot be undone, because Cortex could not read a file it has to save first": "لا يمكن التراجع عنه، لأن Cortex لم يتمكن من قراءة ملف يجب حفظه أولًا",
  "it cannot be undone, because the restore point leaves out folders that Git ignores": "لا يمكن التراجع عنه، لأن نقطة الاستعادة لا تشمل المجلدات التي يتجاهلها Git",
- "it cannot be undone, because the restore point could not be saved": "لا يمكن التراجع عنه، لتعذّر حفظ نقطة الاستعادة"
+ "it cannot be undone, because the restore point could not be saved": "لا يمكن التراجع عنه، لتعذّر حفظ نقطة الاستعادة",
+ "it cannot be undone, because you chose to go on without a restore point": "لا يمكن التراجع عنه، لأنك اخترت المتابعة دون نقطة استعادة",
+ "Saving a restore point": "جارٍ حفظ نقطة استعادة",
+ "Go on without it": "المتابعة من دونها",
+ "What commands change in this request cannot be put back": "لا يمكن استعادة ما تغيّره الأوامر في هذا الطلب"
 }

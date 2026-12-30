@@ -163,6 +163,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_folder_go_back,
         crate::chat::commands::chat_folder_plan,
         crate::chat::commands::chat_folder_point_delete,
+        crate::chat::commands::chat_folder_point_skip,
         crate::chat::commands::chat_folder_points,
         crate::chat::commands::chat_folder_points_delete_all,
         crate::chat::commands::chat_folder_points_total,

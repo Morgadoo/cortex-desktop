@@ -61,6 +61,12 @@ async fn blocking<T: Send + 'static>(
     done.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
+/// Goes on without waiting for the restore point that the chat's request saves now.
+#[tauri::command]
+pub(crate) fn chat_folder_point_skip(state: State<'_, ChatState>, id: String) -> bool {
+    crate::chat::engine::go_without(&state, &id)
+}
+
 /// The points of the chat's own folder, the newest first.
 #[tauri::command]
 pub(crate) async fn chat_folder_points(

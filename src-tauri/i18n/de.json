@@ -5622,5 +5622,9 @@
  "it cannot be undone, because there is no space left for a restore point": "es lässt sich nicht rückgängig machen, weil kein Platz für einen Wiederherstellungspunkt mehr da ist",
  "it cannot be undone, because Cortex could not read a file it has to save first": "es lässt sich nicht rückgängig machen, weil Cortex eine Datei nicht lesen konnte, die zuerst gesichert werden muss",
  "it cannot be undone, because the restore point leaves out folders that Git ignores": "es lässt sich nicht rückgängig machen, weil der Wiederherstellungspunkt die von Git ignorierten Ordner auslässt",
- "it cannot be undone, because the restore point could not be saved": "es lässt sich nicht rückgängig machen, weil der Wiederherstellungspunkt nicht gesichert werden konnte"
+ "it cannot be undone, because the restore point could not be saved": "es lässt sich nicht rückgängig machen, weil der Wiederherstellungspunkt nicht gesichert werden konnte",
+ "it cannot be undone, because you chose to go on without a restore point": "es lässt sich nicht rückgängig machen, weil du ohne Wiederherstellungspunkt weitermachen wolltest",
+ "Saving a restore point": "Wiederherstellungspunkt wird gesichert",
+ "Go on without it": "Ohne ihn weitermachen",
+ "What commands change in this request cannot be put back": "Was Befehle in dieser Anfrage ändern, lässt sich nicht wiederherstellen"
 }

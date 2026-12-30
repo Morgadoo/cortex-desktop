@@ -122,6 +122,8 @@ pub enum NoPoint {
     Unreadable,
     /// The folder was saved without what Git ignores.
     LeftOut,
+    /// The person did not want to wait for it.
+    Skipped,
     Failed,
 }
 
@@ -133,6 +135,7 @@ impl NoPoint {
             NoPoint::NoRoom => "it cannot be undone, because there is no space left for a restore point",
             NoPoint::Unreadable => "it cannot be undone, because Cortex could not read a file it has to save first",
             NoPoint::LeftOut => "it cannot be undone, because the restore point leaves out folders that Git ignores",
+            NoPoint::Skipped => "it cannot be undone, because you chose to go on without a restore point",
             NoPoint::Failed => "it cannot be undone, because the restore point could not be saved",
         }
     }

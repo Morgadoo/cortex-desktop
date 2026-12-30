@@ -24,6 +24,7 @@ struct Chat {
 
 fn chat(base: &Path) -> Option<Chat> {
     let host = Arc::new(TestHost::new());
+    *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Once;
     let folder = repository(&host, base)?;
     host.registry
         .register(BashConnector::for_tests(host.dir.path(), base));
@@ -222,7 +223,10 @@ async fn without_a_picture_a_delete_asks_and_says_why() {
     chat.turn("filesystem__fs_write", write("big.bin")).await;
     assert_eq!(cards(), 2);
     let shown = serde_json::to_string(&*chat.host.shown.lock().unwrap()).unwrap();
-    for why in ["the folder is too big for a restore point", "the file is too big for a restore point"] {
+    for why in [
+        "the folder is too big for a restore point",
+        "the file is too big for a restore point",
+    ] {
         assert!(shown.contains(why), "{why}: {shown}");
     }
 }

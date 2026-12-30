@@ -9,8 +9,10 @@ use tokio::sync::watch;
 
 use super::restore_point::turn_number;
 use super::{agents, turn_scope, Conversation, Host, TurnRequest, TurnState, Unwatched};
+use crate::chat::events::ChatEvent;
 use crate::chat::folder_points::Request;
 use crate::chat::scope::scope_for;
+use crate::chat::ChatState;
 use crate::tools::session_scope::{RootOrigin, Runtime, Saves, ScopedRoot, SessionScope};
 
 /// The requests that save now, by chat.
@@ -54,14 +56,21 @@ fn saved(
     cortex.extend(crate::reporting::early_local_data_dir());
     cortex.extend(dirs::cache_dir().map(|dir| dir.join(crate::settings::APP_ID)));
     let cancel = cancel.clone();
-    let saving = Arc::new(Request::new(
+    let (window, chat) = (host.clone(), conversation.id.clone());
+    let request = Request::new(
         config_dir,
         cortex,
         conversation.id.clone(),
         turn_number(conversation).max(1),
         Default::default(),
         Box::new(move || *cancel.borrow()),
-    ));
+    );
+    let saving = Arc::new(request.telling(Box::new(move |saving| {
+        window.emit(ChatEvent::SavingPoint {
+            conversation_id: chat.clone(),
+            saving,
+        });
+    })));
     let requests = host.chat_state().part::<Requests>();
     let mut requests = requests.0.lock().unwrap_or_else(PoisonError::into_inner);
     requests.insert(conversation.id.clone(), saving.clone());
@@ -82,6 +91,14 @@ pub(in crate::chat::turn) async fn all(
     let scope = scope_for(conversation, None, None, &folders, Runtime::Sandbox, none);
     let scope = saved(host, request, conversation, cancel, scope);
     crate::tools::connectors::bash::save_before(&scope).await;
+}
+
+/// The request that runs in `chat` goes on without a restore point of commands. `false` when
+/// none saves there.
+pub(in crate::chat) fn go_without(state: &ChatState, chat: &str) -> bool {
+    let requests = state.part::<Requests>();
+    let requests = requests.0.lock().unwrap_or_else(PoisonError::into_inner);
+    requests.get(chat).inspect(|saving| saving.skip()).is_some()
 }
 
 /// Writes down what the request of `chat` left, however it ended, before the chat can start

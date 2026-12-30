@@ -29,7 +29,7 @@
 - [ ] 3.2 When something cannot be saved: the `raised` reason, one card for the rest of a request, a
       delete runs without a card only with a saved copy or a complete picture, "Go on without it"
       while a picture is slow. Table of verdicts for chat and Code folders.
-- [ ] 3.3 A journey: a command renames and deletes in a Code folder, the person edits one file, goes
+- [x] 3.3 A journey: a command renames and deletes in a Code folder, the person edits one file, goes
       back two requests, and the edit stays.
 
 ## 4. The card (after 1 to 3)

@@ -5622,5 +5622,9 @@
  "it cannot be undone, because there is no space left for a restore point": "cela ne peut pas être annulé, car il n’y a plus de place pour un point de restauration",
  "it cannot be undone, because Cortex could not read a file it has to save first": "cela ne peut pas être annulé, car Cortex n’a pas pu lire un fichier qu’il doit d’abord enregistrer",
  "it cannot be undone, because the restore point leaves out folders that Git ignores": "cela ne peut pas être annulé, car le point de restauration n’inclut pas les dossiers que Git ignore",
- "it cannot be undone, because the restore point could not be saved": "cela ne peut pas être annulé, car le point de restauration n’a pas pu être enregistré"
+ "it cannot be undone, because the restore point could not be saved": "cela ne peut pas être annulé, car le point de restauration n’a pas pu être enregistré",
+ "it cannot be undone, because you chose to go on without a restore point": "cela ne peut pas être annulé, car tu as choisi de continuer sans point de restauration",
+ "Saving a restore point": "Enregistrement d’un point de restauration",
+ "Go on without it": "Continuer sans",
+ "What commands change in this request cannot be put back": "Ce que les commandes modifient dans cette demande ne pourra pas être rétabli"
 }

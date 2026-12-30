@@ -5622,5 +5622,9 @@
  "it cannot be undone, because there is no space left for a restore point": "no se puede deshacer, porque no queda espacio para un punto de restauración",
  "it cannot be undone, because Cortex could not read a file it has to save first": "no se puede deshacer, porque Cortex no pudo leer un archivo que tiene que guardar antes",
  "it cannot be undone, because the restore point leaves out folders that Git ignores": "no se puede deshacer, porque el punto de restauración no incluye las carpetas que Git ignora",
- "it cannot be undone, because the restore point could not be saved": "no se puede deshacer, porque no se pudo guardar el punto de restauración"
+ "it cannot be undone, because the restore point could not be saved": "no se puede deshacer, porque no se pudo guardar el punto de restauración",
+ "it cannot be undone, because you chose to go on without a restore point": "no se puede deshacer, porque elegiste seguir sin un punto de restauración",
+ "Saving a restore point": "Guardando un punto de restauración",
+ "Go on without it": "Seguir sin él",
+ "What commands change in this request cannot be put back": "Lo que cambien los comandos en esta petición no se podrá restaurar"
 }

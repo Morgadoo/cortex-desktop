@@ -125,6 +125,7 @@ fn no_point(why: Unsaved) -> Option<NoPoint> {
         Unsaved::NoRoom => NoPoint::NoRoom,
         Unsaved::Unreadable => NoPoint::Unreadable,
         Unsaved::LeftOut => NoPoint::LeftOut,
+        Unsaved::Skipped => NoPoint::Skipped,
         Unsaved::Failed => NoPoint::Failed,
         Unsaved::Stopped => return None,
     })
