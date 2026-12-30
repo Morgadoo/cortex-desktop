@@ -14,15 +14,27 @@ pub(super) const DIAGRAM_CSP: &str = "default-src 'none'; \
     style-src 'unsafe-inline'; img-src data: blob:; font-src data:; \
     connect-src 'none'; form-action 'none'; base-uri 'none'";
 
-/// The libraries the diagram and editor frames load, and the two a mini app may load (Chart.js
-/// and D3), served at `cortexapp://localhost/_vendor/<name>` from the app's embedded
+/// The libraries the diagram and editor frames load, and the three a mini app may load (Chart.js,
+/// D3 and three.js), served at `cortexapp://localhost/_vendor/<name>` from the app's embedded
 /// `vendor/<name>`. `scripts/build-webview.mjs` writes them; the names match.
-pub(super) const LIBRARIES: [&str; 5] = ["mermaid.js", "marp.js", "editor.js", "chart.js", "d3.js"];
+pub(super) const LIBRARIES: [&str; 6] = [
+    "mermaid.js",
+    "marp.js",
+    "editor.js",
+    "chart.js",
+    "d3.js",
+    "three.js",
+];
 
 /// The libraries built in for mini apps: the file under [`LIB_PREFIX`], the package's name on
-/// the CDNs, and the major version bundled (`package.json` pins it).
-const APP_LIBRARIES: [(&str, &str, &str); 2] =
-    [("chart.js", "chart.js", "4"), ("d3.js", "d3", "7")];
+/// the CDNs, and the major version bundled (`package.json` pins it). three.js has two names there
+/// and has never left 0; code for another of its releases mostly runs on ours.
+const APP_LIBRARIES: [(&str, &str, &str); 4] = [
+    ("chart.js", "chart.js", "4"),
+    ("d3.js", "d3", "7"),
+    ("three.js", "three", "0"),
+    ("three.js", "three.js", "0"),
+];
 
 /// An app's page with each CDN address of a built-in library replaced by the bundled copy, so an
 /// app written for a CDN (older apps, or a model that forgot) still works offline. The app's
@@ -34,8 +46,12 @@ pub(in crate::chat::toolkit) fn offline_libraries(html: &str) -> String {
     ) else {
         return html.to_string();
     };
-    cdn.replace_all(html, |found: &regex::Captures| {
+    let page = cdn.replace_all(html, |found: &regex::Captures| {
         let path = found[1].to_ascii_lowercase();
+        // The add-ons are files of their own, which are not built in.
+        if path.contains("/examples/") {
+            return found[0].to_string();
+        }
         APP_LIBRARIES
             .iter()
             .find_map(|(file, package, major)| {
@@ -43,8 +59,45 @@ pub(in crate::chat::toolkit) fn offline_libraries(html: &str) -> String {
                 (named.is_empty() || named == *major).then(|| format!("{LIB_PREFIX}{file}"))
             })
             .unwrap_or_else(|| found[0].to_string())
-    })
-    .into_owned()
+    });
+    three_as_a_script(&page).unwrap_or_else(|| page.into_owned())
+}
+
+/// A page that imports three.js as a module, as the library's own guide shows, made to use the
+/// built-in copy. A frame with an opaque origin cannot fetch a module, so the import becomes a
+/// name for what the classic script sets. `None` when no module of the page imports it.
+fn three_as_a_script(page: &str) -> Option<String> {
+    let script = regex::Regex::new(r"(?is)<script\b.*?</script>").ok()?;
+    let import = regex::Regex::new(
+        r#"\bimport\s*(?:(?:\*\s*as\s+)?([\w$]+)|\{([^}]*)\})\s*from\s*["'](?:three|/_vendor/three\.js)["']"#,
+    )
+    .ok()?;
+    // `import('three')`, which a classic script may use too.
+    let later =
+        regex::Regex::new(r#"\bimport\s*\(\s*["'](?:three|/_vendor/three\.js)["']\s*\)"#).ok()?;
+    let mut imported = false;
+    let out = script.replace_all(page, |script: &regex::Captures| {
+        let now = import.replace_all(&script[0], |found: &regex::Captures| {
+            imported = true;
+            let names = match found.get(1) {
+                Some(all) => all.as_str().to_string(),
+                None => format!("{{{}}}", found[2].replace(" as ", ": ")),
+            };
+            format!("const {names} = globalThis.THREE")
+        });
+        imported |= later.is_match(&now);
+        later
+            .replace_all(&now, "Promise.resolve(globalThis.THREE)")
+            .into_owned()
+    });
+    if !imported {
+        return None;
+    }
+    let first = out.find("<script").or_else(|| out.find("<SCRIPT"))?;
+    let (before, after) = out.split_at(first);
+    Some(format!(
+        "{before}<script src=\"{LIB_PREFIX}three.js\"></script>\n{after}"
+    ))
 }
 
 /// The major version a CDN path names for `package` (empty when it names none), or `None` when
@@ -266,6 +319,14 @@ mod tests {
             ("https://cdn.jsdelivr.net/npm/d3@7", "/_vendor/d3.js"),
             ("https://d3js.org/d3.v7.min.js", "/_vendor/d3.js"),
             (
+                "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+                "/_vendor/three.js",
+            ),
+            (
+                "https://unpkg.com/three@0.160.0/build/three.min.js",
+                "/_vendor/three.js",
+            ),
+            (
                 "https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js",
                 "/_vendor/d3.js",
             ),
@@ -284,11 +345,50 @@ mod tests {
             "https://d3js.org/d3.v3.min.js",
             "https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2",
             "https://unpkg.com/d3-scale@4",
-            "https://cdn.jsdelivr.net/npm/three@0.160/build/three.min.js",
+            "https://cdn.jsdelivr.net/npm/three-stdlib@2/index.js",
+            "https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js",
+            "https://cdn.jsdelivr.net/npm/p5@1/lib/p5.min.js",
             "https://example.org/chart.js",
         ] {
             let page = format!("<script src='{kept}'></script>");
             assert_eq!(offline_libraries(&page), page);
+        }
+    }
+
+    #[test]
+    fn a_page_that_imports_three_as_a_module_uses_the_built_in_script() {
+        let page = r#"<html><head><script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script></head><body><pre>import * as THREE from 'three';</pre>
+<script type="module">
+import * as THREE from 'three';
+import { Scene, Mesh as Solid } from "https://unpkg.com/three@0.160.0/build/three.module.js";
+new THREE.Scene();
+</script></body></html>"#;
+        let served = offline_libraries(page);
+        let loaded = served.find("<script src=\"/_vendor/three.js\"></script>");
+        assert!(loaded.unwrap() < served.find("importmap").unwrap());
+        assert_eq!(served.matches("src=\"/_vendor/three.js\"").count(), 1);
+        for line in [
+            "<pre>import * as THREE from 'three';</pre>",
+            "\nconst THREE = globalThis.THREE;",
+            "\nconst { Scene, Mesh: Solid } = globalThis.THREE;",
+        ] {
+            assert!(served.contains(line), "{line} in {served}");
+        }
+        assert!(!served.contains("https://"));
+        let later = "<script type=\"module\">import('three').then((THREE) => 0)</script>";
+        assert_eq!(
+            offline_libraries(later),
+            "<script src=\"/_vendor/three.js\"></script>\n<script type=\"module\">\
+             Promise.resolve(globalThis.THREE).then((THREE) => 0)</script>"
+        );
+        // A page of another kind, and one that loads the script itself, stay as they are.
+        for kept in [
+            "<script type=\"module\">import { gsap } from 'gsap'</script>",
+            "<script src=\"/_vendor/three.js\"></script><script>new THREE.Scene()</script>",
+        ] {
+            assert_eq!(offline_libraries(kept), kept);
         }
     }
 }

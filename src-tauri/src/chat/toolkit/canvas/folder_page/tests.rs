@@ -139,26 +139,33 @@ fn nothing_outside_the_folder_is_read() {
 #[test]
 fn what_an_app_loads_from_the_internet_is_named() {
     let of = |page: &str| from_the_internet(page);
-    let three = "https://unpkg.com/three@0.160.0/build/three.module.js";
+    let remote = "https://unpkg.com/pixi.js@8.0.0/dist/pixi.mjs";
     assert_eq!(
         of(&format!(
-            r#"<script type="importmap">{{"imports":{{"three":"{three}"}}}}</script>"#
+            r#"<script type="importmap">{{"imports":{{"pixi.js":"{remote}"}}}}</script>"#
         )),
-        [three]
+        [remote]
     );
-    assert_eq!(of(&format!(r#"<script src="{three}"></script>"#)), [three]);
     assert_eq!(
-        of("<script>import * as T from 'https://esm.sh/three'</script>"),
-        ["https://esm.sh/three"]
+        of(&format!(r#"<script src="{remote}"></script>"#)),
+        [remote]
+    );
+    assert_eq!(
+        of("<script>import * as T from 'https://esm.sh/pixi.js'</script>"),
+        ["https://esm.sh/pixi.js"]
     );
     let files = [AppFile {
         path: "index.html".into(),
-        content: format!(r#"<script src="{three}"></script>"#),
+        content: format!(r#"<script src="{remote}"></script>"#),
     }];
-    assert_eq!(of(&bundle(&files).unwrap()), [three]);
+    assert_eq!(of(&bundle(&files).unwrap()), [remote]);
+    // three.js comes with Cortex, its add-ons do not.
+    let map = r#"<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>"#;
+    assert_eq!(of(map), ["https://unpkg.com/three@0.160.0/examples/jsm/"]);
     // A library that comes with Cortex, a link to follow and a name in a drawing load nothing.
     for fine in [
         r#"<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>"#,
+        r#"<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>"#,
         r#"<a href="https://example.org/app.js">Source</a>"#,
         r#"<svg xmlns="http://www.w3.org/2000/svg"></svg>"#,
     ] {

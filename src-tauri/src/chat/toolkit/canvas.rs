@@ -89,7 +89,7 @@ fn document_kind() -> String {
 }
 
 /// What may run inside an app: inline code, its own files, and the libraries built into Cortex
-/// (`/_vendor/chart.js`, `/_vendor/d3.js`). The app has no access to the chat's IPC; the iframe
+/// (`/_vendor/chart.js`, `/_vendor/d3.js`, `/_vendor/three.js`). The app has no access to the chat's IPC; the iframe
 /// sandbox gives it a unique origin.
 ///
 /// It has no network at all: no remote host appears in any directive, so a script, style or font

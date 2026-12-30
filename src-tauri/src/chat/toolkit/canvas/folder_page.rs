@@ -134,7 +134,7 @@ fn has_type(path: &str, types: &[&str]) -> bool {
 /// no way to reach here; the libraries that come with Cortex are not among them.
 pub(in crate::chat) fn from_the_internet(content: &str) -> Vec<String> {
     let Ok(remote) = regex::Regex::new(
-        r#"(?i)(?:<script[^>]*\ssrc=|<link[^>]*\shref=|\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\()?|"\s*:\s*)["']?(https?://[^"'\s)>\\]+\.(?:m?js|css)|https?://(?:esm\.sh|cdn\.skypack\.dev|esm\.run)/[^"'\s)>\\]+)"#,
+        r#"(?i)(?:<script[^>]*\ssrc=|<link[^>]*\shref=|\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\()?|"\s*:\s*)["']?(https?://[^"'\s)>\\]+\.(?:m?js|css)|https?://(?:esm\.sh|cdn\.skypack\.dev|esm\.run|unpkg\.com|cdn\.jsdelivr\.net)/[^"'\s)>\\]+)"#,
     ) else {
         return Vec::new();
     };
