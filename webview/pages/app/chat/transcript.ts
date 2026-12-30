@@ -31,6 +31,7 @@ import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
 import { fromWikipedia, searchReasons } from './search-notice';
+import { renderTrial, trialTime } from './trial-view';
 
 /**
  * How long each step of a conversation's latest reply took, by its position in the reply's parts.
@@ -231,7 +232,7 @@ function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): 
   return details;
 }
 
-function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, duration: number | undefined): HTMLElement {
+function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, duration: number | undefined, chat: string): HTMLElement {
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
   const running = live && run.some((p) => p.output === null);
@@ -254,7 +255,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(allFailed ? 'close' : label.icon, 16)),
       h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
       failed && !allFailed ? h('span', { class: 'step-badge' }, failed === run.length ? 'Failed' : plural(failed, FAILED_COUNT)) : null,
-      seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null,
+      running && stepTool(first) === 'canvas_try' ? trialTime(duration) : seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null,
       // What was made is one click away.
       first.name === 'schedule_task' && !running && !pending && failed < run.length ? button({ variant: 'link', size: 'sm', label: 'Open Routines', onClick: () => navigate({ kind: 'page', page: 'scheduled' }) }) : null
     ),
@@ -264,15 +265,21 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
           { class: 'step-content run-list' },
           run.map((p) => renderCommand(p, live && p.output === null, false))
         )
-      : h(
-          'div',
-          { class: 'step-content' },
-          h(
+      : stepTool(first) === 'canvas_try'
+        ? h(
             'div',
-            { class: 'results-card' },
-            run.flatMap((p) => runRows(p, live && p.output === null, !!allFailed))
+            { class: 'step-content' },
+            run.map((p) => renderTrial(p, live && p.output === null, chat))
           )
-        ),
+        : h(
+            'div',
+            { class: 'step-content' },
+            h(
+              'div',
+              { class: 'results-card' },
+              run.flatMap((p) => runRows(p, live && p.output === null, !!allFailed))
+            )
+          ),
     showAdvanced.get() || (failed && !commands) ? h('div', { class: 'step-content' }, runDetails(run, showAdvanced.get())) : null
   );
 }
@@ -385,7 +392,7 @@ function waiting(part: Extract<Part, { kind: 'tool' }>, live: boolean): boolean 
   return live && part.output === null && awaitsApproval(part, state.approvals);
 }
 
-function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined): HTMLElement {
+function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, duration: number | undefined, chat: string): HTMLElement {
   if (part.name === 'delegate') return renderDelegate(part, live, duration);
   const running = live && part.output === null;
   const failed = part.isError && !wasStopped(part);
@@ -395,6 +402,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   const command = part.name === RUN_COMMAND;
   // The words a look-up searched for are the model's own.
   const hint = part.name === 'find_tools' ? '' : argumentHint(part.arguments);
+  const trying = stepTool(part) === 'canvas_try';
   const step = h('div', { class: `step${failed ? ' step-error' : ''}` });
   step.append(
     h(
@@ -404,7 +412,7 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
       h('span', { class: `step-title${running ? ' shimmer' : ''}` }, ...labelNodes(label)),
       hint && !resultRows(part)?.heading ? h('span', { class: `step-hint${command ? ' when-closed' : ''}` }, hint) : null,
       failedForms ? null : problemBadge(part),
-      seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
+      trying && running ? trialTime(duration) : seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     )
   );
   if (command) {
@@ -412,6 +420,8 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
     // The card says all a person needs: the call as it was made is an advanced detail.
     if (!showAdvanced.get()) return step;
   }
+  const trial = trying ? renderTrial(part, running, chat) : null;
+  if (trial) step.append(h('div', { class: 'step-content' }, trial));
   const results = resultRows(part);
   if (results) {
     step.append(h('div', { class: 'step-content' }, renderResults(results)));
@@ -617,7 +627,7 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
     return h(
       'div',
       { class: 'canvas-step' },
-      renderToolStep(part, live, undefined),
+      renderToolStep(part, live, undefined, conversationId),
       htmlCard(html.title, () => previewHtml(html.content, html.title))
     );
   if (part.name === 'canvas') return renderCanvasCard(part, live);
@@ -639,6 +649,7 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
  */
 export function renderGroup(parts: Part[], indices: number[], live: boolean, key: string, groupIndex: number, durations: number[] = []): HTMLElement {
   const members = indices.map((i) => parts[i]!);
+  const chat = key.split(':')[0]!;
   const newest = lastShown(parts, showAdvanced.get());
   const isTail = live && indices[indices.length - 1] === newest;
   const groupKey = `${key}:${groupIndex}`;
@@ -676,14 +687,15 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
     const runDuration = indices.slice(j, end).reduce((sum, k) => sum + (durations[k] ?? 0), 0);
     // Of plans sent one after the other, the last one holds.
     if (p.name === 'update_plan') timeline.append(renderPlanStep(parts, indices[end - 1]!, live));
-    else timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index]) : renderToolRun(run, live, runDuration || undefined));
+    else timeline.append(run.length === 1 ? renderToolStep(p, live, durations[index], chat) : renderToolRun(run, live, runDuration || undefined, chat));
     j = end;
   }
   // A single step gives the group its title, so the same words do not stand twice.
   const only = timeline.childElementCount === 1 ? timeline.querySelector<HTMLElement>(':scope > .step > .step-row') : null;
   // While it runs, it keeps its loader; one with something to open stays open under the group's title.
   if (only && isTail && !timeline.querySelector('.step-content')) return h('div', { class: 'activity single plain' }, ...only.childNodes);
-  const row = isTail ? null : only;
+  // An app being tried says by itself what goes on, so its title need not stand twice.
+  const row = isTail && !members.every((p) => p.kind === 'tool' && stepTool(p) === 'canvas_try') ? null : only;
   if (row) {
     row.remove();
     row.querySelector('.step-icon')?.remove();

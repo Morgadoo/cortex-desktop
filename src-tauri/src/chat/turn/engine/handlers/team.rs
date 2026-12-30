@@ -287,16 +287,14 @@ async fn try_app(
     if app.conversation_id != r.id || !of_this_turn {
         return tools::Outcome::err("Only an app made or changed in this turn can be tried.");
     }
-    let Some(mut look) = r.host.try_app(r.config_dir, &id, &steps).await else {
+    let call_id = call.id.to_string();
+    let shown = (r.id, call_id.as_str());
+    let Some(mut look) = r.host.try_app(shown, r.config_dir, &id, &steps).await else {
         return tools::Outcome::err("Apps cannot be tried on this computer.");
     };
     let report = canvas::trial::report(&look, &steps);
     let pictures = r.host.chat_state().part::<canvas::trial::Pictures>();
-    pictures.put(
-        r.id,
-        &call.id.to_string(),
-        std::mem::take(&mut look.pictures),
-    );
+    pictures.put(r.id, &call_id, std::mem::take(&mut look.pictures));
     tools::Outcome::ok(report)
 }
 

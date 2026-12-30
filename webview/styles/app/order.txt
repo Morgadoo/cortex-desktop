@@ -84,3 +84,4 @@ pages/activity-days.css
 pages/project-tasks.css
 ui/loaders.css
 chat/answer-widgets.css
+chat/trial.css

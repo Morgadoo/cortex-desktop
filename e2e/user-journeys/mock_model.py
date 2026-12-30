@@ -20,6 +20,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:repair]` in the last user message: a `canvas` call with an app that fails as it opens and a
   one-line reply; when the app says what is wrong with it, a call that repairs it and another line.
   `[mock:spoil]`: an app that opens, a change that breaks it when the app shows it, and nothing more;
+- `[mock:try]` in the last user message: a `canvas` call with a small game, one that tries it with
+  TRY_STEPS, and a one-line reply;
 - `[mock:long]` in the last user message: a `canvas` call with a page of LONG_LINES lines, streamed
   over a few seconds, then a one-line reply;
 - `[mock:script]` in the last user message: a script of SCRIPT_LINES lines in a code block of the
@@ -144,6 +146,23 @@ STARTS, FAILS = "count.textContent = n;", "begin();"
 COUNTER_REPLY = "The counter is ready."
 REPAIRED_REPLY = "It failed as it opened, and I corrected it."
 SPOILED_REPLY = "I changed how it starts."
+STARS = """<!doctype html><html><head><style>
+body { margin: 0; font: 20px sans-serif; background: #10243f; color: #fff; height: 1600px }
+header { display: flex; gap: 24px; align-items: center; padding: 24px 32px; background: #1b3a63 }
+h1 { margin: 0; flex: 1 } button { font: inherit; padding: 14px 28px; border: 0; border-radius: 10px; background: #ffc83d; color: #10243f }
+#ship { position: absolute; top: 560px; left: 200px; width: 90px; height: 90px; border-radius: 20px; background: #57d9a3 }
+#rules { position: absolute; top: 1400px; left: 32px }
+</style></head><body><header><h1>Catch the stars</h1><label>Name <input id="name" style="font: inherit; padding: 10px"></label><span id="said">Ready</span><button id="start">Start</button></header>
+<div id="ship"></div><button id="rules">Rules</button><script>
+let x = 200, held = 0, points = 0;
+start.onclick = () => { said.textContent = 'Playing'; start.textContent = 'Stop'; };
+addEventListener('keydown', (e) => { if (e.key === 'd') held = 6; });
+addEventListener('keyup', () => held = 0);
+setInterval(() => { x = Math.min(1000, x + held); ship.style.left = x + 'px'; }, 16);
+</script></body></html>"""
+TRY_STEPS = [{"click": "Start"}, {"type": "Ana", "into": "Name"}, {"key": "d", "seconds": 2}, {"run": "return points"},
+             {"click": "Rules"}, {"click": "Pause"}, {"press": "left"}, {"wait": 1}]
+TRIED_REPLY = "The game starts and the ship moves."
 LONG_LINES = 400
 LONG = "\n".join(["<!doctype html><html><body><h1>Songs</h1><ol>"] + [f"<li>Song {n}</li>" for n in range(LONG_LINES - 2)] + ["</ol></body></html>"])
 LONG_REPLY = "The list of songs is ready."
@@ -589,6 +608,10 @@ def decide(body, raw):
     marker = re.search(r"\[mock:(repair|spoil)\]", last_user(body))
     if marker and body.get("stream"):
         return counter(body, marker[1] == "spoil")
+    if "[mock:try]" in last_user(body) and body.get("stream"):
+        if (step := answers(body)) == 0:
+            return "tool", ("canvas", {"kind": "app", "title": "Catch the stars", "content": STARS})
+        return ("tool", ("canvas", {"id": canvas_id(body), "try": TRY_STEPS})) if step == 1 else ("text", TRIED_REPLY)
     if "[mock:long]" in last_user(body) and body.get("stream"):
         return ("text", LONG_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Songs", "content": LONG}))
     if "[mock:game]" in last_user(body) and body.get("stream"):

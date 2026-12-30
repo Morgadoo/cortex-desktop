@@ -82,9 +82,9 @@ export class FollowBottom {
     if (scroller.firstElementChild) sizes.observe(scroller.firstElementChild);
   }
 
-  /** Keeps the end in view after a redraw, unless the person moved away or is selecting text. */
+  /** Keeps the end in view after a redraw, unless the person moved away, is selecting text or is using an app here. */
   keep() {
-    if (!this.following || this.selecting()) return;
+    if (!this.following || this.selecting() || this.inApp()) return;
     const made = this.resting ? this.made() : null;
     const end = this.scroller.scrollHeight - this.scroller.clientHeight;
     const top = made ? this.scroller.scrollTop + made.getBoundingClientRect().top - this.scroller.getBoundingClientRect().top - REST_PX : end;
@@ -125,6 +125,15 @@ export class FollowBottom {
 
   private distance(): number {
     return this.scroller.scrollHeight - this.scroller.scrollTop - this.scroller.clientHeight;
+  }
+
+  /**
+   * Whether the person is in the app that runs in the chat, with the keyboard or with the pointer.
+   * What the assistant does under it, such as trying that app, must not take it away from them.
+   */
+  private inApp(): boolean {
+    const app = this.scroller.querySelector('.app-stage.used');
+    return Boolean(app && (app.matches(':hover') || app.contains(document.activeElement)));
   }
 
   private selecting(): boolean {
