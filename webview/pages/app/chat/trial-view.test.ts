@@ -56,4 +56,5 @@ test('a chat saved before lists what was tried, without its code', () => {
   assert.match(rows[0]!, /Click “<b>Go<\/b>”Failed.*Nothing on the page is called/);
   assert.equal(rows[1], 'Hold W for 2 sDone');
   assert.equal(rows[2], 'Read or change a value in the app', 'how it went is not guessed');
+  assert.equal(renderTrial({ ...part('Only an app can be tried.'), isError: true }, false, 'c'), null, 'nothing was done');
 });

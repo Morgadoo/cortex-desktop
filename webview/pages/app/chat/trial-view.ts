@@ -21,6 +21,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { elapsed } from '../ui/loader';
 import { motion } from '../ui/motion';
+import { wasStopped } from './run-report';
 import { does, held, kindOf, MOST, opening, type Outcome, outcome, outcomes, type Said, type Step, stepsOf } from './trial-steps';
 
 /** How often a view says that it is there; the engine forgets one after five seconds. */
@@ -236,6 +237,8 @@ export const trialTime = (took: number | undefined) => elapsed(Date.now() - (too
 
 /** What stands under the step of a call that tries an app: live while it runs, the list after. */
 export function renderTrial(part: Extract<Part, { kind: 'tool' }>, running: boolean, chat: string): HTMLElement | null {
+  // Refused before it opened anything: its error says why, and no step was made.
+  if (part.isError && !wasStopped(part)) return null;
   const steps = stepsOf(part.arguments.try);
   return running ? new TrialView(chat, part.callId, steps).el : done(steps, part.output);
 }
