@@ -7,7 +7,11 @@
 //! the request sets for being ready, and that no trial has shown, is tried once. What was only not
 //! tested is no reason to go on: every app has some of it.
 //!
-//! It is one short call for an app the turn made. It ends when nothing is missing, when the app
+//! A turn can also end before there is any app: a measured one wrote the rules of a game, listed the
+//! screens as still to do and asked whether to go on. There the plan the model showed is the sign:
+//! with a step of it open, the answer is read the same way, and what is missing is made.
+//!
+//! It is one short call, for an app the turn made or a plan it left open. It ends when nothing is missing, when the app
 //! did not change since the last reading, after [`READINGS`], or once the added work cost as much
 //! as the turn had cost before it.
 
@@ -36,6 +40,12 @@ const MISSING: &str = "You are not done yet. A reader who saw only the request, 
     with `canvas` `try`. Build each part that is missing with `edits`, one part at a time, and use `try` on it the \
     way a person would. Do not leave a part out or make it smaller to be done sooner. Then give your final answer: \
     what the app does and how to use it, with no word about this check. If a part cannot be made, say which and why.";
+/// The same where the turn has made no app, and its plan has steps left.
+const UNFINISHED: &str = "You are not done yet: your plan has open steps, and a reader who saw only the request and \
+    your answer finds these parts of the request missing:\n{lines}\n\nThe user asked for the whole of it, so do \
+    not ask whether to go on. Do the next open step now, and then the others, and keep the plan up to date. What the \
+    user should open and use goes in `canvas`; a file in the work folder is out of their sight. Only where something \
+    is needed that nobody but the user can give or decide, do everything else first and then ask for that.";
 /// What follows a reading that found only conditions no trial has shown.
 const UNPROVEN: &str = "The request says itself when the work is ready, and no trial has shown this yet:\n{lines}\n\n\
     Show it with `canvas` `try`, the way a person gets there: with the keys, the clicks and the mouse they have. Do \
@@ -80,7 +90,9 @@ pub(super) struct Readings {
     /// What the last trials showed, the newest at the end.
     reports: std::collections::VecDeque<String>,
     made: usize,
-    /// The version of the app that was read last.
+    /// An app was read, and not only the answer of a turn without one.
+    app: bool,
+    /// The version of the app that was read last, or how many calls the turn had made by then.
     version: u64,
     /// What the turn had taken and spent before the first reading.
     before: Option<(Duration, f64)>,
@@ -107,8 +119,15 @@ impl Readings {
         self.reports.push_back(report);
     }
 
-    /// Whether the app at `version` is read once more. `so_far`: what the turn took and spent.
-    fn due(&mut self, version: u64, so_far: (Duration, f64)) -> bool {
+    /// Whether the turn's work at `version` is read once more, and whether it is an `app`.
+    /// `so_far`: what the turn took and spent.
+    fn due(&mut self, app: bool, version: u64, so_far: (Duration, f64)) -> bool {
+        if app && !self.app {
+            // The first look at the app itself, whatever was read before there was one.
+            self.app = true;
+            self.before = Some(so_far);
+            return self.made < READINGS;
+        }
         let (took, spent) = *self.before.get_or_insert(so_far);
         // By the money, and by the time where the model costs nothing.
         let paid = if spent > 0.0 {
@@ -141,25 +160,32 @@ impl TurnSteps<'_> {
     /// request, and has the turn go on with what is missing.
     pub(in crate::chat::turn::engine) async fn hold_against_request(&mut self) {
         let looks = &self.pages.looks;
-        if !looks.made
-            || looks.rounds == 0
-            || self.request.unwatched.is_some()
+        let app = looks.made && looks.rounds > 0;
+        let version = match app {
+            true => looks.version,
+            false if looks.app.is_none() && self.left_open() => self.calls_made(),
+            false => return,
+        };
+        if self.request.unwatched.is_some()
             || self.closing()
             || self.host.chat_state().has_steering(self.id)
         {
             return;
         }
-        let version = looks.version;
         let so_far = self.budget.so_far(self.conversation.usage.charged());
-        if !self.pages.looks.readings.due(version, so_far) {
+        if !self.pages.looks.readings.due(app, version, so_far) {
             return;
         }
-        let Some(found) = self.read_against_request().await else {
+        let Some(mut found) = self.read_against_request().await else {
             return;
         };
+        if !app {
+            // There is nothing to try yet.
+            found.unproven.clear();
+        }
         let after = self.pages.looks.readings.after(version, &found);
         info!(
-            "chat turn: the app was read against the request: {} missing, {} not shown, {after:?}",
+            "chat turn: the answer was read against the request: {} missing, {} not shown, {after:?}",
             found.missing.len(),
             found.unproven.len()
         );
@@ -167,7 +193,7 @@ impl TurnSteps<'_> {
         let (said, told, lines) = match after {
             After::Build => (
                 ui_text("Still missing: {0}. Cortex goes on with it."),
-                MISSING,
+                if app { MISSING } else { UNFINISHED },
                 &found.missing,
             ),
             After::Try => (
@@ -184,18 +210,43 @@ impl TurnSteps<'_> {
             return;
         }
         self.pages.task = Some(told.replace("{lines}", &format!("- {}", lines.join("\n- "))));
+        self.go_on = true;
         // The work this adds has a share of its own, and is not told that the time was over.
         self.drop_finish();
+        if !app {
+            // The app it makes now is opened and compared like any other.
+            return;
+        }
         let cost = self.conversation.usage.charged();
         let (took, spent) = self.budget.so_far(cost);
+        // Building a part may cost as much again as all before it, trying one half of that.
+        let share = if after == After::Build { 2 } else { 1 };
         self.pages.looks.check = Some(Check {
             since: Instant::now(),
             cost,
-            took,
-            spent,
+            took: took * share,
+            spent: spent * f64::from(share),
             finishing: None,
         });
-        self.go_on = true;
+    }
+
+    /// The messages of this turn: the request and what came after it.
+    fn this_turn(&self) -> &[Message] {
+        let asked = store::last_prompt(&self.conversation).unwrap_or_default();
+        self.conversation.messages.get(asked..).unwrap_or_default()
+    }
+
+    /// Whether an ordinary chat's turn ends with a step of its plan open. A coding session has
+    /// checks of its own, and Plan mode ends with a plan on purpose.
+    fn left_open(&self) -> bool {
+        let chat =
+            self.conversation.workdir.is_none() && self.request.approval != ApprovalMode::Plan;
+        chat && open_steps(self.this_turn())
+    }
+
+    fn calls_made(&self) -> u64 {
+        let calls = self.this_turn().iter().filter_map(calls_in);
+        calls.map(|calls| calls.len() as u64).sum()
     }
 
     /// What the reader finds; `None` when it could not be asked, was stopped or made no sense.
@@ -269,6 +320,19 @@ impl TurnSteps<'_> {
     }
 }
 
+/// Whether the last plan shown in `messages` has a step that is not done.
+fn open_steps(messages: &[Message]) -> bool {
+    let calls = messages.iter().rev().filter_map(calls_in).flatten();
+    let mut plans = calls.filter(|call| call.function.name.as_str() == builtins::UPDATE_PLAN);
+    let plan = plans.next();
+    let steps = plan
+        .as_ref()
+        .and_then(|plan| plan.function.arguments.get("steps"));
+    let steps = steps.and_then(Value::as_array);
+    let open = |step: &Value| matches!(step["status"].as_str(), Some("pending" | "in_progress"));
+    steps.is_some_and(|steps| steps.iter().any(open))
+}
+
 /// The question's three places filled, each once: what fills one may hold the name of another.
 fn filled(asked: &str, shown: &str, answer: &str) -> String {
     let mut text = String::new();
@@ -335,16 +399,31 @@ mod tests {
         let minutes = |n: u64| Duration::from_secs(n * 60);
         let read = |before: (Duration, f64)| {
             let mut readings = Readings::default();
-            assert!(readings.due(1, before));
+            assert!(readings.due(true, 1, before));
             readings.after(1, &found(&["a"], &[]));
             readings
         };
         let mut paid = read((minutes(5), 0.1));
-        assert!(!paid.due(1, (minutes(6), 0.11)), "nothing changed");
-        assert!(paid.due(2, (minutes(30), 0.19)));
-        assert!(!paid.due(2, (minutes(6), 0.2)));
+        assert!(!paid.due(true, 1, (minutes(6), 0.11)), "nothing changed");
+        assert!(paid.due(true, 2, (minutes(30), 0.19)));
+        assert!(!paid.due(true, 2, (minutes(6), 0.2)));
         let mut free = read((minutes(5), 0.0));
-        assert!(free.due(2, (minutes(9), 0.0)) && !free.due(2, (minutes(11), 0.0)));
+        assert!(free.due(true, 2, (minutes(9), 0.0)) && !free.due(true, 2, (minutes(11), 0.0)));
+    }
+
+    #[test]
+    fn an_app_made_after_a_reading_without_one_is_read_whatever_was_spent() {
+        let mut readings = Readings::default();
+        let minute = Duration::from_secs(60);
+        assert!(readings.due(false, 3, (minute, 0.1)));
+        readings.after(3, &found(&["a"], &[]));
+        assert!(
+            !readings.due(false, 3, (minute, 0.11)),
+            "it did nothing more"
+        );
+        assert!(readings.due(true, 1, (minute * 9, 0.9)));
+        readings.after(1, &found(&["a"], &[]));
+        assert!(readings.due(true, 2, (minute * 10, 1.0)));
     }
 
     #[test]

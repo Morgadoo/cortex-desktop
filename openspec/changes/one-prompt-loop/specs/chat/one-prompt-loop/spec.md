@@ -189,6 +189,11 @@ Before a turn that made an app ends with an answer, a reader that sees only the 
 - **WHEN** the request says that the work is ready only when all rooms can be finished, and no trial finished them
 - **THEN** the assistant is asked once to show it the way a person gets there
 
+#### Scenario: The turn ends before there is an app
+- **WHEN** an ordinary chat's turn answers with a step of its plan open and no app made, and the reader finds a requested part missing
+- **THEN** the assistant goes on with the plan instead of asking whether to go on
+- **AND** a turn in Plan mode, with its plan done, or that did nothing after being told, ends
+
 #### Scenario: Parts are still missing at the end
 - **WHEN** the last reading still finds a part missing
 - **THEN** the turn ends and the chat says which part is missing

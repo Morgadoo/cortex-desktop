@@ -369,3 +369,67 @@ async fn a_plain_question_is_not_read_against_anything() {
     assert_eq!(model.requests().len(), 1);
     assert!(notices(&host).is_empty());
 }
+
+/// A turn that shows `plan`, answers without an app, and then goes on with `more`.
+async fn planned(
+    status: &str,
+    mode: ApprovalMode,
+    more: Vec<Vec<MockStreamEvent>>,
+) -> MockCompletionModel {
+    let steps =
+        json!([{ "text": "Rules", "status": "done" }, { "text": "Screens", "status": status }]);
+    let mut turns = vec![
+        calls(builtins::UPDATE_PLAN, json!({ "steps": steps })),
+        says("The rules work. Shall I go on with the screens?"),
+    ];
+    turns.extend(more);
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", mode);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    model
+}
+
+#[tokio::test]
+async fn a_turn_that_leaves_its_plan_open_goes_on_until_there_is_an_app() {
+    let missing = r#"{"missing":["the screens"],"unproven":["finishing all three"]}"#;
+    let nothing = r#"{"missing":[]}"#;
+    let more = vec![
+        says(missing),
+        clock(),
+        says("Made."),
+        says("Ready."),
+        says(nothing),
+    ];
+    let model = planned("pending", ApprovalMode::Auto, more).await;
+    assert_eq!(model.requests().len(), 7);
+    assert!(seen(&model, 2).contains(READER));
+    let told = seen(&model, 3);
+    assert!(
+        told.contains("your plan has open steps") && told.contains("- the screens"),
+        "{told}"
+    );
+    assert!(
+        seen(&model, 5).contains(COMPARE),
+        "the app is looked at like any other"
+    );
+    assert!(
+        seen(&model, 6).contains(READER),
+        "and read against the request"
+    );
+}
+
+#[tokio::test]
+async fn a_plan_that_is_done_or_only_asked_for_and_a_turn_that_stays_idle_end() {
+    let done = planned("done", ApprovalMode::Auto, Vec::new()).await;
+    assert_eq!(done.requests().len(), 2);
+    let plan = planned("pending", ApprovalMode::Plan, Vec::new()).await;
+    assert_eq!(plan.requests().len(), 2);
+    let missing = r#"{"missing":["the screens"]}"#;
+    let idle = planned(
+        "pending",
+        ApprovalMode::Auto,
+        vec![says(missing), says("I need your logo.")],
+    )
+    .await;
+    assert_eq!(idle.requests().len(), 4, "asked once, and not again");
+}
