@@ -8,6 +8,7 @@
 
 ### Added
 
+- When Cortex tries an app it made, it can click at any point, press where it last moved the mouse, and hold several keys at once, as a person does.
 - A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
