@@ -168,7 +168,7 @@ fn read_marker(config_dir: &Path) -> io::Result<Option<Marker>> {
 /// Separate from the app's keychain lock: no async work while this lock is held.
 /// Never wait for the file with KEYS held. Conversion writes directly under this
 /// lock, without calling back into the ordinary write path.
-fn mode_lock(root: &Path) -> io::Result<std::fs::File> {
+fn mode_lock(root: &Path) -> io::Result<ModeLock> {
     std::fs::create_dir_all(root)?;
     let file = std::fs::File::options()
         .create(true)
@@ -177,7 +177,19 @@ fn mode_lock(root: &Path) -> io::Result<std::fs::File> {
         .write(true)
         .open(root.join(MODE_LOCK))?;
     file.lock()?;
-    Ok(file)
+    Ok(ModeLock(file))
+}
+
+/// The profile's mode, held until this drops. It is let go by name and not only by closing the
+/// file: a program started meanwhile has a copy of the open file until it runs, and would keep
+/// the lock for that long.
+struct ModeLock(std::fs::File);
+
+impl Drop for ModeLock {
+    fn drop(&mut self) {
+        // Closing the file, which follows, lets it go too.
+        let _ = self.0.unlock();
+    }
 }
 
 /// A client that hasn't opened the profile yet has no key. Recognise an
