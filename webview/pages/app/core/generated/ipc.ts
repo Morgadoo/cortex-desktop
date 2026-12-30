@@ -2813,6 +2813,51 @@ at: string, allDay: boolean, };
 
 export type TrashItem = { id: string, title: string, deletedAt: string, daysLeft: number, };
 
+/**
+ * What the chat shows of a trial that runs.
+ */
+export type TrialShown = { conversationId: string, 
+/**
+ * Empty for the opening before the turn ends, which is no call of the model.
+ */
+callId: string, 
+/**
+ * Grows with every change, across trials too.
+ */
+at: number, 
+/**
+ * Steps of the trial.
+ */
+of: number, 
+/**
+ * The step made now, from 0; none as the app opens and after the last one.
+ */
+step: number | null, 
+/**
+ * Where the step lands, as shares of the picture's width and height.
+ */
+lands: [number, number] | null, 
+/**
+ * Where a movement of the mouse ends, the same way.
+ */
+to: [number, number] | null, 
+/**
+ * The step lands on something outside the visible part of the app.
+ */
+away: boolean, 
+/**
+ * The step before, and how it went, in the words of the trial's report.
+ */
+before: [number, string] | null, 
+/**
+ * A JPEG picture in base64; none when only the rest changed.
+ */
+picture: string | null, 
+/**
+ * The `at` of the newest picture, which a view gives back once it drew it.
+ */
+pictured: number, };
+
 export type Turn = { 
 /**
  * `user` or `assistant`.

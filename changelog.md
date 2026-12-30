@@ -22,6 +22,7 @@
 - Answers can show a chart, a timer, a clock, a countdown or key figures, drawn by the app from a few values the assistant fills in. Screen readers, Copy and Markdown export read them as text. Settings → Chat → Widgets in answers turns them off.
 
 - When you ask for an app or a game, Cortex now tries it before it says that it is done: it opens it, uses it, and corrects what does not work. You can already use the app meanwhile, and a newer version waits until you choose to run it.
+- While Cortex tries an app it made, the chat shows it live: the app, a pointer that goes where each click lands, the keys that are held, and each step in plain words. Afterwards the step lists what was done and what failed, also in chats you already have.
 - Settings → Updates shows the version you have, checks for a new one and can check when Cortex opens. The check is off until you turn it on.
 - Settings → Model shows what you spent this month, by model and by agent.
 - Cortex knows models launched since its last update of the list, such as Claude Opus 5.6: their context, prices and abilities come from a copy of models.dev inside the app. Nothing new is contacted.
@@ -84,6 +85,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
 - The line that shows a section's advanced options names what is behind it. Terminal, computer use and the tools you always allow are now in Privacy & permissions.
 - "Set up" on Commands opens a small window with its switch and the folders it needs.

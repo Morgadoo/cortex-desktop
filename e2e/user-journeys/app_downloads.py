@@ -92,6 +92,9 @@ def _():
 @j.step("nor right after a click in Cortex that starts it again")
 def _():
     before = windows()
+    # The reply rests on the top of the app: its button can be under the message box.
+    js("document.querySelector('.app-card .canvas-expand').scrollIntoView({ block: 'center' })")
+    time.sleep(0.5)
     click(*centre(".app-card .canvas-expand"))
     until(lambda: js("return !!document.querySelector(arguments[0])", PANEL), "the side panel")
     time.sleep(6)
