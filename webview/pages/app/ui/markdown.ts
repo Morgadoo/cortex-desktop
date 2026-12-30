@@ -5,6 +5,7 @@ import katex from 'katex';
 import { perfCount } from '../core/perf';
 import { keepMarksWithCites } from './cite-wrap';
 import { h } from './h';
+import { foldLongCode, showWriting } from './long-code';
 import { icon } from './icons';
 import { showCopied } from './motion';
 import { markdownSource, type Formula } from './markdown-source';
@@ -104,7 +105,7 @@ const EXTENSIONS: Record<string, string> = {
   csv: 'csv',
 };
 
-export function markdown(text: string, options: { breaks?: boolean; openFence?: boolean } = {}): DocumentFragment {
+export function markdown(text: string, options: { breaks?: boolean; openFence?: boolean; fold?: boolean } = {}): DocumentFragment {
   perfCount('markdown');
   perfCount('markdown-chars', text.length);
   const { html, math, writing } = markdownSource(text, options);
@@ -222,6 +223,8 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
     const wrap = h('div', { class: 'code-block' });
     head.before(wrap);
     wrap.append(head, pre);
+    // A diagram is drawn from its code, which is not read as code.
+    if (options.fold && lang !== 'mermaid') (options.openFence ? showWriting : foldLongCode)(wrap, code?.textContent ?? '');
   }
   for (const hook of markdownHooks) hook(template.content);
   keepMarksWithCites(template.content);

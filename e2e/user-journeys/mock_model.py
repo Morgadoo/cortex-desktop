@@ -24,6 +24,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   TRY_STEPS, and a one-line reply;
 - `[mock:long]` in the last user message: a `canvas` call with a page of LONG_LINES lines, streamed
   over a few seconds, then a one-line reply;
+- `[mock:script]` in the last user message: a script of SCRIPT_LINES lines in a code block of the
+  message, with a line before and after it;
 - `[mock:page]` in the last user message: a whole page in a code block of the message;
   `[mock:page-file]`: a `run_code` call that writes that page to the work folder, then a line that
   names the file. Either way, a one-line reply once the app says it kept the page;
@@ -164,6 +166,9 @@ TRIED_REPLY = "The game starts and the ship moves."
 LONG_LINES = 400
 LONG = "\n".join(["<!doctype html><html><body><h1>Songs</h1><ol>"] + [f"<li>Song {n}</li>" for n in range(LONG_LINES - 2)] + ["</ol></body></html>"])
 LONG_REPLY = "The list of songs is ready."
+SCRIPT_LINES = 300
+SCRIPT_REPLY = "Run it from the folder of the songs."
+SCRIPT_TEXT = "Here is the script:\n\n```python\n" + "\n".join(f"play({n})  # song {n}" for n in range(1, SCRIPT_LINES + 1)) + f"\n```\n\n{SCRIPT_REPLY}"
 PAGE_TITLE = "Trip costs"
 # A small app of the size a person gets when a model writes it as text to copy.
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
@@ -611,6 +616,8 @@ def decide(body, raw):
         return ("text", LONG_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": "Songs", "content": LONG}))
     if "[mock:game]" in last_user(body) and body.get("stream"):
         return ("text", GAME_REPLY) if tool_answered(body) else ("tool", ("canvas", {"kind": "app", "title": GAME_TITLE, "content": GAME}))
+    if "[mock:script]" in last_user(body):
+        return "text", SCRIPT_TEXT
     if "[mock:page" in last_user(body) and PAGE_KEPT in raw:
         return "text", PAGE_REPLY
     if "[mock:page]" in last_user(body) and body.get("stream"):

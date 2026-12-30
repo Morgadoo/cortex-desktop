@@ -60,7 +60,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 
 ## What a reply shows
 
-- Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself. “Show advanced options” is the place for internal names, raw input and results.
+- Say what is happening in one line, and count what grows (“Writing code… · 312 lines”). Open long content on a click, not by itself: a long code block shows its last lines while it is written and folds when it is whole ([long-code.ts](../webview/pages/app/ui/long-code.ts)). “Show advanced options” is the place for internal names, raw input and results.
 - A program or a command is one row, made by `runRow` in [run-output.ts](../webview/pages/app/chat/run-output.ts): what ran, how it ended, and the code or the output on a click. Its open state survives redraws.
 - Every tool has two names in [tool-labels.ts](../webview/pages/app/chat/tool-labels.ts), for what it is doing and for what it did, in everyday words. Do not say “tool” or show a stored name. Steps with which Cortex only prepares itself are listed in [simple-mode.ts](../webview/pages/app/chat/simple-mode.ts) and show with advanced options only.
 - An app being tried is shown live by [trial-view.ts](../webview/pages/app/chat/trial-view.ts), and listed afterwards with the words of [trial-steps.ts](../webview/pages/app/chat/trial-steps.ts). What moves many times a second patches itself and is hidden from a screen reader, which hears each step once.

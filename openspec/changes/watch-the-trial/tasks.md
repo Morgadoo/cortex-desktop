@@ -14,5 +14,5 @@
 ## 3. Close
 
 - [x] 3.1 Time of the same trial, watched and not watched
-- [ ] 3.2 Pictures of the real app during a trial, seen by somebody else than who wrote it
+- [x] 3.2 Pictures of the real app during a trial, seen by somebody else than who wrote it
 - [ ] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push", `changelog.md` and `track.md`

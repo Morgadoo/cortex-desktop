@@ -84,6 +84,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
 - The line that shows a section's advanced options names what is behind it. Terminal, computer use and the tools you always allow are now in Privacy & permissions.
 - "Set up" on Commands opens a small window with its switch and the folders it needs.
