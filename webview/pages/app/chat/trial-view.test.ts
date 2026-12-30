@@ -30,7 +30,7 @@ test('the live view patches its own picture, pointer, keys and line', () => {
   view.apply(event({ at: 4, step: 2 }));
   assert.match(now(), /^Step 1 of 3/, 'what comes late changes nothing');
   view.apply(event({ at: 6, step: 1, before: [0, 'done; 30 % of the picture changed'] }));
-  assert.ok(hidden(pointer) && !hidden(keys));
+  assert.ok(!hidden(pointer) && !hidden(keys), 'the pointer rests while a key is held');
   assert.equal(keys!.textContent, 'W2 s');
   assert.match(byClass(view.el, 'trial-before')[0]!.textContent, /^Step 1: Click “<b>Go<\/b>”.*the picture changed$/);
   view.apply(event({ at: 7, step: 2, before: [1, 'done'] }));
@@ -44,6 +44,8 @@ test('a click outside the visible part is said, with no pointer', () => {
   view.apply(event({ at: 2, step: 0, away: true }));
   assert.match(byClass(view.el, 'trial-now')[0]!.textContent, /outside the part of the app/);
   assert.equal((byClass(view.el, 'trial-pointer')[0] as unknown as HTMLElement).hidden, true);
+  view.apply(event({ at: 3, step: 1, before: [0, 'done'] }));
+  assert.match(byClass(view.el, 'trial-before')[0]!.textContent, /outside the part of the app/, 'a click is over too soon to read it');
 });
 
 test('a chat saved before lists what was tried, without its code', () => {

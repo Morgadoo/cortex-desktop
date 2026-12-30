@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { does, held, opening, outcome, outcomes, pointed, stepsOf } from './trial-steps';
+import { does, held, opening, outcome, outcomes, stepsOf } from './trial-steps';
 
 const line = (step: Record<string, unknown>) => {
   const { text, slots } = does(step);
@@ -23,11 +23,10 @@ test('each kind of step is said in plain words, and code is never shown as somet
   assert.ok(line({ click: 'x'.repeat(500) }).length < 80);
 });
 
-test('only a key is written on the picture, and only the mouse has a place on it', () => {
+test('only a key is written on the picture', () => {
   assert.deepEqual(held({ key: 'shiftleft', seconds: 2 }), { key: 'Shift', seconds: '2' });
   assert.deepEqual(held({ press: 'e' }), { key: 'E', seconds: '' });
   assert.equal(held({ press: 'left', seconds: 2 }), null);
-  assert.deepEqual([{ click: 'a' }, { press: 'left' }, { move: [1, 1] }, { press: 'e' }, { run: 'x' }, { wait: 1 }].map(pointed), [true, true, true, false, false, false]);
 });
 
 test('steps are read as the engine reads them', () => {

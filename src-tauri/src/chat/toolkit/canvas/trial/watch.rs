@@ -1,8 +1,9 @@
 //! Showing a trial in the chat while it runs (change `watch-the-trial`): what is done now, where
 //! it lands and how the step before went, with pictures of the app.
 //!
-//! The trial never waits for who watches. A picture is made only while a window shows the step,
-//! and left out while the one before is still being made or has not been drawn.
+//! The trial never waits for who watches. A picture is made only while a window shows the step.
+//! While the one before is still being made or has not been drawn, only the newest one waits, and
+//! those between are left out.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -57,13 +58,17 @@ impl TrialShown {
     }
 }
 
+/// Makes a JPEG of the points it holds.
+type Make = Box<dyn FnOnce() -> Option<Vec<u8>> + Send>;
+
 struct Running {
-    /// Tells this trial from another one of the same call.
-    id: u32,
+    line: Line,
     shown: TrialShown,
     making: bool,
     /// The last picture was sent, and no view said yet that it has it.
     unseen: bool,
+    /// The newest picture, not made yet.
+    waiting: Option<Make>,
 }
 
 #[derive(Default)]
@@ -114,7 +119,11 @@ impl Trials {
             return Some(running.shown.clone());
         }
         running.unseen = false;
-        Some(running.shown.words())
+        let shown = running.shown.words();
+        let line = running.line.clone();
+        drop(kept);
+        line.next_picture();
+        Some(shown)
     }
 }
 
@@ -125,6 +134,7 @@ type Tell = Arc<dyn Fn(TrialShown) + Send + Sync>;
 struct Line {
     trials: Arc<Trials>,
     call: Call,
+    /// Tells this trial from another one of the same call.
     id: u32,
     tell: Tell,
 }
@@ -153,11 +163,18 @@ impl Stage {
             of,
             ..TrialShown::default()
         };
-        let running = Running {
+        let line = Line {
+            trials: trials.clone(),
+            call: call.clone(),
             id,
+            tell: tell.clone(),
+        };
+        let running = Running {
+            line: line.clone(),
             shown: shown.clone(),
             making: false,
             unseen: false,
+            waiting: None,
         };
         kept.running.insert(call.clone(), running);
         let watched = kept.watched(&call);
@@ -165,12 +182,7 @@ impl Stage {
         if watched {
             tell(shown);
         }
-        Self(Line {
-            trials,
-            call,
-            id,
-            tell,
-        })
+        Self(line)
     }
 
     /// Step `n` begins.
@@ -208,24 +220,20 @@ impl Stage {
         self.0.trials.kept().watched(&self.0.call)
     }
 
-    /// Shows a picture, unless nobody watches or the one before is still on its way. `take` copies
-    /// what it needs here; what it gives makes the JPEG elsewhere.
+    /// Shows a picture, unless nobody watches. `take` copies what it needs here; what it gives
+    /// makes the JPEG elsewhere, once the one before was drawn.
     pub(super) fn picture<M>(&self, take: impl FnOnce() -> M)
     where
         M: FnOnce() -> Option<Vec<u8>> + Send + 'static,
     {
-        let mut kept = self.0.trials.kept();
-        if !kept.watched(&self.0.call) {
+        if !self.watched() {
             return;
         }
-        match self.0.mine(&mut kept) {
-            Some(running) if !running.making && !running.unseen => running.making = true,
-            _ => return,
+        let make = Box::new(take());
+        if let Some(running) = self.0.mine(&mut self.0.trials.kept()) {
+            running.waiting = Some(make);
         }
-        drop(kept);
-        let make = take();
-        let line = self.0.clone();
-        tauri::async_runtime::spawn_blocking(move || line.pictured(make()));
+        self.0.next_picture();
     }
 }
 
@@ -251,7 +259,25 @@ impl Line {
 
     fn mine<'a>(&self, kept: &'a mut Kept) -> Option<&'a mut Running> {
         let running = kept.running.get_mut(&self.call);
-        running.filter(|running| running.id == self.id)
+        running.filter(|running| running.line.id == self.id)
+    }
+
+    /// Makes the picture that waits, unless another one is on its way.
+    fn next_picture(&self) {
+        let mut kept = self.trials.kept();
+        let Some(running) = self.mine(&mut kept) else {
+            return;
+        };
+        if running.making || running.unseen {
+            return;
+        }
+        let Some(make) = running.waiting.take() else {
+            return;
+        };
+        running.making = true;
+        drop(kept);
+        let line = self.clone();
+        tauri::async_runtime::spawn_blocking(move || line.pictured(make()));
     }
 
     fn pictured(&self, jpeg: Option<Vec<u8>>) {
@@ -263,7 +289,8 @@ impl Line {
         };
         running.making = false;
         if picture.is_none() {
-            return;
+            drop(kept);
+            return self.next_picture();
         }
         running.unseen = true;
         running.shown.pictured = at;
@@ -343,40 +370,38 @@ mod tests {
     }
 
     #[test]
-    fn a_picture_is_left_out_while_the_one_before_is_on_its_way() {
+    fn only_the_newest_picture_waits_for_the_one_on_its_way() {
         let trials = Arc::new(Trials::default());
         let (stage, told) = staged(&trials);
         trials.watch(call(), "v".into(), Some(0));
-        let taken = AtomicUsize::new(0);
+        let made = Arc::new(AtomicUsize::new(0));
         let (go, wait) = mpsc::channel::<()>();
-        stage.picture(|| {
-            taken.fetch_add(1, Ordering::SeqCst);
-            move || wait.recv().ok().map(|()| vec![1])
-        });
-        let more = || {
+        stage.picture(|| move || wait.recv().ok().map(|()| vec![1]));
+        let more = |n: u8| {
+            let made = made.clone();
             stage.picture(|| {
-                taken.fetch_add(1, Ordering::SeqCst);
-                || Some(vec![2])
-            })
+                move || {
+                    made.fetch_add(1, Ordering::SeqCst);
+                    Some(vec![n])
+                }
+            });
         };
-        more();
-        assert_eq!(
-            taken.load(Ordering::SeqCst),
-            1,
-            "the first is still being made"
-        );
+        let shows = |shown: &TrialShown, n: u8| {
+            let picture = base64::engine::general_purpose::STANDARD.encode([n]);
+            shown.picture.as_deref() == Some(picture.as_str())
+        };
+        more(2);
+        more(3);
+        assert!(told.try_recv().is_err(), "the first is still being made");
         go.send(()).unwrap();
         let first = soon(&told);
-        more();
-        assert_eq!(
-            taken.load(Ordering::SeqCst),
-            1,
-            "nobody has drawn the first"
-        );
+        assert!(shows(&first, 1));
+        more(4);
+        assert!(told.recv_timeout(Duration::from_millis(50)).is_err());
+        assert_eq!(made.load(Ordering::SeqCst), 0, "nobody has drawn the first");
         trials.watch(call(), "v".into(), Some(first.pictured));
-        more();
-        assert_eq!(taken.load(Ordering::SeqCst), 2);
-        assert!(soon(&told).pictured > first.pictured);
+        assert!(shows(&soon(&told), 4), "those between are left out");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test(start_paused = true)]

@@ -21,7 +21,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { elapsed } from '../ui/loader';
 import { motion } from '../ui/motion';
-import { does, held, MOST, opening, type Outcome, outcome, outcomes, pointed, type Said, type Step, stepsOf } from './trial-steps';
+import { does, held, kindOf, MOST, opening, type Outcome, outcome, outcomes, type Said, type Step, stepsOf } from './trial-steps';
 
 /** How often a view says that it is there; the engine forgets one after five seconds. */
 const BEAT_MS = 2000;
@@ -61,6 +61,8 @@ export class TrialView {
   private drawn = 0;
   private line = '';
   private placed = '';
+  /** The step that landed outside the part that is seen. */
+  private away = -1;
   private beat: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -139,7 +141,9 @@ export class TrialView {
     this.line = line;
     const step = this.steps[at] ?? {};
     const number = String(at + 1);
-    const says = [...(over ? over.says : event.away ? [AWAY] : [])];
+    if (event.away && event.step !== null) this.away = event.step;
+    const apart = (n: number) => (n === this.away ? [AWAY] : []);
+    const says = [...apart(at), ...(over?.says ?? [])];
     const heard = this.now.dataset.step;
     this.now.replaceChildren(h('span', {}, ...sentence('Step {0} of {1}: {2}', number, String(event.of), h('span', {}, ...shown(does(step))))), ...result(says, over?.ok ?? true));
     this.now.dataset.step = number;
@@ -152,7 +156,7 @@ export class TrialView {
     }
     if (!past) return;
     const how = outcome(past[1]);
-    this.before.replaceChildren(h('span', {}, ...sentence('Step {0}: {1}', String(past[0] + 1), h('span', {}, ...shown(does(this.steps[past[0]] ?? {}))))), ...result(how?.says ?? [], how?.ok ?? true));
+    this.before.replaceChildren(h('span', {}, ...sentence('Step {0}: {1}', String(past[0] + 1), h('span', {}, ...shown(does(this.steps[past[0]] ?? {}))))), ...result([...apart(past[0]), ...(how?.says ?? [])], how?.ok ?? true));
   }
 
   private point(event: TrialShown) {
@@ -160,8 +164,8 @@ export class TrialView {
     const key = step && held(step);
     this.keys.hidden = !key;
     if (key) this.keys.replaceChildren(h('kbd', {}, key.key), key.seconds ? h('span', {}, `${key.seconds} s`) : '');
-    // It stays where it was between two steps, as a hand would leave it.
-    if (step && (event.away || !pointed(step))) this.pointer.hidden = true;
+    // It stays where it was, as a hand would leave it, unless that would say something untrue.
+    if (step && (event.away || kindOf(step) === 'run')) this.pointer.hidden = true;
     if (!step || !event.lands) return;
     const placed = [event.step, event.lands].join(':');
     if (placed === this.placed) return;

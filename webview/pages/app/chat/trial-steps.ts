@@ -82,12 +82,6 @@ export function held(step: Step): { key: string; seconds: string } | null {
   return { key: keyName(step[kind]), seconds: lasts(step.seconds) };
 }
 
-/** Whether a step is made with the mouse, so that it has a place on the picture. */
-export function pointed(step: Step): boolean {
-  const kind = kindOf(step);
-  return kind === 'click' || kind === 'move' || (kind === 'press' && button(step) !== null);
-}
-
 /** What a step does, as a line says it. */
 export function does(step: Step): Said {
   const kind = kindOf(step);
