@@ -354,7 +354,9 @@ async fn errands_outside_turns_ask_the_gate() {
     // Whatever this machine has installed, the cloud model never gets it: the nearest model here
     // or the sentence.
     match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone())).await {
-        Ok((model, _)) => assert!(model != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &model)),
+        Ok((model, _)) => assert!(
+            model != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &model)
+        ),
         Err(err) => assert!(err.to_string().contains("Salaries"), "{err}"),
     }
     // With the rungs given: none here, nothing; one here, that one.
@@ -376,7 +378,11 @@ async fn errands_outside_turns_ask_the_gate() {
         Some(Classification::Confidential)
     );
     let reader = super::notebook::notebook_reader(&dir, PROJECT, CLOUD.into()).await;
-    assert!(reader.is_none_or(|m| m != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &m)));
+    assert!(
+        reader.is_none_or(
+            |m| m != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &m)
+        )
+    );
     assert_eq!(
         super::notebook::notebook_reader(&dir, PROJECT, HERE.into())
             .await
@@ -658,4 +664,111 @@ async fn confidential_outputs_skip_hooks_from_the_first_result_through_resume() 
         std::fs::read_to_string(log).unwrap(),
         "before_send\nbefore_tool\n"
     );
+}
+
+/// A fake model server that counts as another machine: Linux reaches `0.0.0.0` on this computer,
+/// and the app's test of "here" takes it for elsewhere. Every body it gets is kept.
+async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+    use axum::{routing::post, Json, Router};
+    let got = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = got.clone();
+    let answer = post(move |Json(body): Json<Value>| async move {
+        kept.lock().unwrap().push(body);
+        Json(json!({
+            "id": "1", "object": "chat.completion", "created": 0, "model": "small",
+            "choices": [{ "index": 0, "finish_reason": "stop",
+                "message": { "role": "assistant", "content": reply } }],
+            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+        }))
+    });
+    let app = Router::new().route("/v1/chat/completions", answer);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://0.0.0.0:{port}/v1"), got)
+}
+
+const FAR: &str = "llamacpp/small";
+
+fn far_server(host: &TestHost, url: String) {
+    let mut file = providers::load(host.dir.path());
+    file.set_provider_address("llamacpp", Some(url));
+    file.providers.get_mut("llamacpp").unwrap().enabled = true;
+    file.router_fast = Some(FAR.into());
+    providers::save(host.dir.path(), &file).unwrap();
+}
+
+/// A message that refers to a confidential canvas of another chat.
+fn about_a_secret(host: &TestHost) -> String {
+    let c = canvas::write(host.dir.path(), "x", None, Some("Pay"), SECRET, "user").unwrap();
+    classify(host, &c.id, Classification::Confidential);
+    format!("What does <artifact id=\"{}\" title=\"Pay\"/> say?", c.id)
+}
+
+#[tokio::test]
+async fn no_cloud_router_sees_a_confidential_chat_or_a_reference_to_one() {
+    use crate::chat::router::AUTO;
+    let host = Arc::new(TestHost::new());
+    let reference = "openai/claude-haiku-5-5";
+    let mut file = providers::ProvidersFile::default();
+    let gateway = file.providers.entry("openai".into()).or_default();
+    (gateway.enabled, gateway.has_key) = (true, true);
+    gateway.custom_models = vec!["claude-haiku-5-5".into()];
+    providers::save(host.dir.path(), &file).unwrap();
+    let router = MockCompletionModel::from_stream_turns(Vec::<
+        Vec<rig_core::test_utils::MockStreamEvent>,
+    >::new());
+    host.model(reference, router.clone().erase());
+
+    let mut chat = Conversation::new("chat-1".into(), None, None);
+    chat.confidential = true;
+    chat.messages.push(Message::user("Qual e o valor?"));
+    store::save_conversation(host.dir.path(), &chat).unwrap();
+    let mut typed = request("E o do ano passado?", ApprovalMode::Ask);
+    typed.model = AUTO.into();
+    let mut again = typed.clone();
+    again.text = String::new();
+    let mut refers = typed.clone();
+    refers.conversation_id = "chat-2".into();
+    refers.text = about_a_secret(&host);
+    for turn in [typed.clone(), again, refers] {
+        let _ = auto_route(host.as_ref(), turn).await;
+        assert!(router.requests().is_empty());
+    }
+    // The same message in an ordinary chat does ask it, so the silence above was the rule.
+    typed.conversation_id = "chat-3".into();
+    let _ = auto_route(host.as_ref(), typed).await;
+    assert!(!router.requests().is_empty());
+}
+
+#[tokio::test]
+async fn no_agent_router_elsewhere_sees_a_reference_to_confidential_content() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let (url, got) = elsewhere("none").await;
+    far_server(&host, url);
+    agents::save(dir, agents::templates().remove(0)).unwrap();
+    agents::set_routing(dir, true).unwrap();
+    let mut turn = request(&about_a_secret(&host), ApprovalMode::Ask);
+    turn.model = FAR.into();
+    let routed = route_to_agent(host.as_ref(), turn.clone()).await;
+    assert_eq!(routed.agent_id, None);
+    assert!(got.lock().unwrap().is_empty());
+    turn.text = "Plan the dinners".into();
+    route_to_agent(host.as_ref(), turn).await;
+    assert_eq!(got.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn no_title_is_asked_elsewhere_for_a_chat_that_refers_to_confidential_content() {
+    let host = Arc::new(TestHost::new());
+    let (url, got) = elsewhere("A title").await;
+    far_server(&host, url);
+    for (text, asked) in [(about_a_secret(&host), 0), ("Plan the dinners".into(), 1)] {
+        let mut chat = Conversation::new(format!("chat-{asked}"), None, Some(FAR.into()));
+        chat.messages = vec![Message::user(text), Message::assistant("Done.")];
+        store::save_conversation(host.dir.path(), &chat).unwrap();
+        name_conversation(host.clone(), FAR.into(), None, chat).await;
+        assert_eq!(got.lock().unwrap().len(), asked);
+    }
 }

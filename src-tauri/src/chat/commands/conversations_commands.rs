@@ -710,12 +710,14 @@ pub fn chat_delete_forever(app: AppHandle, id: Option<String>) -> Result<(), Str
 }
 
 /// A continuation for the message being typed (Open WebUI's autocomplete): a few words, or
-/// nothing when the message reads as finished.
+/// nothing when the message reads as finished. What is typed in a confidential chat (`id`) goes to
+/// no model elsewhere.
 #[tauri::command]
 pub async fn chat_complete_prompt(
     app: AppHandle,
     model: String,
     text: String,
+    id: Option<String>,
 ) -> Result<String, String> {
     let text: String = text
         .chars()
@@ -739,7 +741,14 @@ pub async fn chat_complete_prompt(
     )
     .max_tokens(600u64);
     let dir = config_dir(&app)?;
-    let asked = engine::ask_text(&dir, &model, request, 10);
+    let chat = id.and_then(|id| store::load_conversation(&dir, &id).ok());
+    let confidential = chat.is_some_and(|c| c.confidential);
+    let Ok((model, gate)) =
+        crate::chat::artifact_gate::for_chat(&dir, &model, "", confidential).await
+    else {
+        return Ok(String::new());
+    };
+    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 10, Some(&gate));
     let out = match crate::chat::audit::from("typing", "", None, asked).await {
         Ok(out) => out,
         Err(e) if e.to_string().contains("no text") || crate::chat::connect::skipped(&e) => {

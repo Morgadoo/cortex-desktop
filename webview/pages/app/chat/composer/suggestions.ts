@@ -84,7 +84,7 @@ const methods = {
     this.suggestionTimer = window.setTimeout(() => {
       if (suggestActions.get() || this.textarea.value !== typed) return;
       const seq = ++this.suggestionSeq;
-      void invoke<string>('chat_complete_prompt', { model: state.model, text: typed })
+      void invoke<string>('chat_complete_prompt', { model: state.model, text: typed, id: this.conversationId })
         .then((continuation) => {
           // Only while the text is as it was when asked.
           if (seq !== this.suggestionSeq || this.textarea.value !== typed || !continuation.trim()) return;

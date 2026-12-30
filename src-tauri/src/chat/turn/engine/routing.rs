@@ -197,11 +197,19 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     if team.is_empty() {
         return request;
     }
-    // The fast model decides when Auto has one; otherwise the chat's own.
+    // The fast model decides when Auto has one; otherwise the chat's own, which is also the one a
+    // message with confidential content was kept on. Elsewhere such a message is not sent.
+    let stays = needs_of(host, &dir, &request, None).stay_here();
     let reference = crate::chat::router::models(&providers::load(&dir))
+        .filter(|_| !stays)
         .map_or_else(|| request.model.clone(), |(fast, _)| fast);
     let ask = CompletionRequest::new(Message::user(agents::route_prompt(&team, &request.text)));
-    let reply = match ask_text(&dir, &reference, ask, 30).await {
+    let asked = async {
+        let (model, gate) =
+            crate::chat::artifact_gate::for_chat(&dir, &reference, "", stays).await?;
+        crate::chat::connect::ask_text_gated(&dir, &model, ask, 30, Some(&gate)).await
+    };
+    let reply = match asked.await {
         Ok(r) => r,
         Err(e) => {
             warn!("could not route the chat to an agent: {e}");
@@ -247,9 +255,12 @@ pub(super) async fn auto_route(
         text,
         images: request.images.len(),
     };
-    // The cloud tier only when the Decisor may send this text out (design D3).
+    // The cloud tier only when the Decisor may send this text out (design D3), and never for a
+    // chat or a message with confidential content: the turn itself is kept here only later.
+    let stays = needs_of(host, &dir, &request, conversation.as_ref()).stay_here();
+    let reference = (!stays).then(|| routing::cloud_reference(&dir, &state));
     let mut cloud: Option<Arc<dyn crate::chat::decisor::cloud::CloudModel>> = None;
-    if let Some(reference) = routing::cloud_reference(&dir, &state) {
+    if let Some(reference) = reference.flatten() {
         match host.connect_model(&reference).await {
             Ok(model) => {
                 cloud = Some(Arc::new(crate::chat::decisor::cloud::Recorded {
@@ -313,6 +324,46 @@ fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
 pub(super) struct Needs {
     pub(super) titles: Vec<String>,
     pub(super) in_history: bool,
+}
+
+impl Needs {
+    /// Whether the text of the turn stays on this computer: what the app asks on the side about
+    /// it (the model, the agent, the title) then goes to no model elsewhere.
+    pub(super) fn stay_here(&self) -> bool {
+        self.in_history || !self.titles.is_empty()
+    }
+}
+
+/// [`needs`] for the turn `request` would start in its chat, as saved.
+fn needs_of(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    request: &TurnRequest,
+    conversation: Option<&Conversation>,
+) -> Needs {
+    let project = conversation
+        .and_then(|c| c.project_id.as_deref())
+        .or(request.project_id.as_deref());
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
+    needs(
+        &state,
+        conversation,
+        &request.conversation_id,
+        project,
+        &request.text,
+    )
+}
+
+/// [`needs`] of what the chat itself holds and refers to, with no message on the way.
+pub(super) fn chat_needs(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+) -> Needs {
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
+    needs(&state, Some(conversation), &conversation.id, None, "")
 }
 
 pub(super) fn needs(
@@ -402,22 +453,8 @@ pub(super) async fn classification_route_on(
         return Ok(request);
     }
     let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
-    let project = conversation
-        .as_ref()
-        .and_then(|c| c.project_id.clone())
-        .or_else(|| request.project_id.clone());
-    let needs = {
-        let cache = host.chat_state().part::<TurnStateCache>();
-        let state = cache.at(&dir);
-        needs(
-            &state,
-            conversation.as_ref(),
-            &request.conversation_id,
-            project.as_deref(),
-            &request.text,
-        )
-    };
-    if needs.titles.is_empty() && !needs.in_history {
+    let needs = needs_of(host, &dir, &request, conversation.as_ref());
+    if !needs.stay_here() {
         return Ok(request);
     }
     if request.project_agent.is_some() {
@@ -488,7 +525,10 @@ fn record_route(
         .map(|a| a.name);
     host.act_as(agent.as_deref());
     use crate::chat::audit::{Entry, Kind, ModelUse, Outcome};
-    let mut model = ModelUse::of(&request.model, reader_of(config_dir, &request.model) == Reader::Here);
+    let mut model = ModelUse::of(
+        &request.model,
+        reader_of(config_dir, &request.model) == Reader::Here,
+    );
     if let Some(route) = &request.route {
         model.profile = Some(route.profile.clone());
         model.reason = serde_json::to_value(route.reason)
