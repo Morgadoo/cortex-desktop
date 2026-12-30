@@ -307,7 +307,26 @@ def _():
     click_text(d, "Go back", ".fp-body .dialog-actions")
     until(lambda: names() == before, "the names to come back", 60)
     assert (PHOTOS / "7.txt").read_text() == "photo 7\n"
+    close()
     return told.replace("\n", " ")
+
+
+@j.step("deleting a file too big to save asks, names the files, and Decline keeps them all")
+def _():
+    before = {p.name for p in PHOTOS.iterdir()}
+    named = ["film.bin", *(f"{i}.txt" for i in range(6))]
+    box = qs("textarea.composer-input")[0]
+    box.click()
+    box.send_keys(f"[mock:delete {PHOTOS} {' '.join(named)}] Make room.", Keys.RETURN)
+    until(lambda: qs(".approval-card"), "the card", 30)
+    said = text_of(d, ".approval-card")
+    assert "it cannot be undone, because the file is too big" in said, said
+    assert all(name in said for name in named[:5]) and "and 2 more files" in said, said
+    shot("card-delete-light")
+    click_text(d, "Decline", ".approval-card")
+    until(lambda: not qs(".approval-card") and not qs(".send-btn.stop"), "the reply to end", 60)
+    assert {p.name for p in PHOTOS.iterdir()} == before
+    return " ".join(said.split())[:300]
 
 
 d.quit()
