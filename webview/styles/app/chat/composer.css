@@ -66,6 +66,7 @@
 .chip-x { display: inline-flex; color: var(--text-muted); }
 .chips .chip:has(.attachment-details) { max-width: 100%; }
 .attachment-details { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--text-muted); font-size: var(--fs-xs); }
+.folder-access { display: flex; align-items: center; gap: 2px; padding: 0; }
 .chip.add { border: 1px solid var(--border-strong); background: transparent; border-radius: var(--radius-pill); padding: 5px 12px; }
 .chip.add:hover { background: var(--bg-hover); }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

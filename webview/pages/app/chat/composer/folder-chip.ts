@@ -21,7 +21,7 @@ export interface CanChange {
 function accessButton(can: CanChange): HTMLElement {
   let close = () => {};
   const item = (ic: string, label: string, run: () => void) => h('button', { class: 'menu-item', on: { click: () => (close(), run()) } }, icon(ic, 16), h('span', {}, label));
-  const button = h('button', { type: 'button', class: 'link-btn attachment-details', 'aria-haspopup': 'menu' }, 'Can change');
+  const button = h('button', { type: 'button', class: 'link-btn attachment-details folder-access', 'aria-haspopup': 'menu' }, 'Can change', icon('chevron', 12));
   button.addEventListener('click', () => {
     close = popover(button, h('div', { class: 'menu' }, item('clock', 'Restore points', can.points), item('eye', 'Make read only', can.readOnly)), 'above', { focus: true });
   });
