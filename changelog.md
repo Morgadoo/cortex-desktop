@@ -27,6 +27,7 @@
 - The Automatic mode says what it does: it works in the folders you gave it, and asks before sending, publishing, paying or deleting for good, and when it is not sure. Settings and the message box now call each mode by the same name.
 - Delete all your chats at once, in Settings → Privacy & permissions. Undo brings them back, and they stay in Recently deleted for 30 days.
 - Go back in a Code folder that is not a code task: “Restore points”, in the ⋯ menu of the chat, undoes a request and the later ones after showing what happens to each file. What you changed since stays. Deleting files by name there no longer asks once the folder is saved, and when it cannot be saved the card says why.
+- A chat can change files in a folder you added to it, after you allow it once on a card. The folder’s box in the message box then says “Can change”: from there you go back to before a request, or make the folder read only again.
 
 ### Fixed
 

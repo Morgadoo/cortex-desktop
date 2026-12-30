@@ -118,14 +118,31 @@ pub(super) fn turn_scope(
     let hidden = host
         .config_dir()
         .map(|d| crate::chat::code::hidden_files(&d, conversation));
-    crate::chat::scope::scope_for(
+    let mut scope = crate::chat::scope::scope_for(
         conversation,
         agent,
         task.as_ref(),
         &state.code_folders(|| host.code_folders()),
         crate::chat::scope::runtime(state.workbench_enabled()),
         hidden.unwrap_or_default(),
-    )
+    );
+    // Nothing else of the turn needs the grants, and most chats have no such folder.
+    // A routine does not use them ([`scope::current`](crate::chat::scope::current)).
+    let runs = host
+        .chat_state()
+        .part::<crate::chat::scheduled_runs::ScheduledRuns>();
+    if scope.roots.iter().any(deferred::may_ask_to_change) && !runs.unattended(&conversation.id) {
+        let grants = granted(state.dir(), &conversation.id);
+        crate::chat::scope::allow_changes(&mut scope, &grants);
+    }
+    scope
+}
+
+/// What the person allowed in the chat `id`.
+pub(super) fn granted(dir: &std::path::Path, id: &str) -> Vec<crate::chat::grants::Grant> {
+    let owner = store::owner_chat(id);
+    let grants = crate::chat::grants::list(dir).into_iter();
+    grants.filter(|g| g.conversation == owner).collect()
 }
 
 pub(super) fn turn_budget(
@@ -693,7 +710,10 @@ pub(super) fn tools_for_turn(
     // Past a few dozen connector tools, the rest load on demand (Vibe's "Found tools"); so do the
     // occasional built-ins, unless the person asked for every tool or the tools are chosen.
     let all = state.send_all_tools() || agent.is_some() || request.only_tools.is_some();
-    let defer = deferred::deferral(&offered, all);
+    let defer = deferred::Deferral {
+        asks_to_change: scope.roots.iter().any(deferred::may_ask_to_change),
+        ..deferred::deferral(&offered, all)
+    };
     if defer.defers() {
         offered.push(deferred::find_tools_tool());
         offered.push(handlers::unload_tools_tool());

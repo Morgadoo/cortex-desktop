@@ -6,7 +6,7 @@ use std::path::Path;
 
 use cortex_tools::exposure::outside::Outside;
 
-use super::scope_of;
+use super::{allow_changes, scope_of};
 use crate::chat::agents::Agent;
 use crate::chat::code::{self, TaskSettings};
 use crate::chat::host::Host;
@@ -73,18 +73,26 @@ pub(in crate::chat::turn) fn current(
         Some(id) => task_of(&id),
         None => task.clone(),
     };
+    let grants: Vec<_> = grants::list(dir)
+        .into_iter()
+        .filter(|g| g.conversation == owner)
+        .collect();
     let scope = match parent.as_ref() {
-        Some(chat) => narrowed(
-            turn,
-            &scope_of(
+        Some(chat) => {
+            let mut now = scope_of(
                 chat,
                 parents_agent.as_ref(),
                 task.as_ref(),
                 &host.code_folders(),
                 turn.runtime,
                 turn.hidden.clone(),
-            ),
-        ),
+            );
+            // The person let the chat they are in change a folder, not what runs in it by itself.
+            if !runs.unattended(owner) {
+                allow_changes(&mut now, &grants);
+            }
+            narrowed(turn, &now)
+        }
         None => SessionScope {
             roots: Vec::new(),
             network: Network::Off,
@@ -107,10 +115,7 @@ pub(in crate::chat::turn) fn current(
         code: code::load_settings(dir),
         open: crate::settings::open_folders(dir),
         outside: host.registry().outside(owner),
-        grants: grants::list(dir)
-            .into_iter()
-            .filter(|g| g.conversation == owner)
-            .collect(),
+        grants,
     }
 }
 

@@ -14,6 +14,7 @@ import { state } from '../core/state';
 import { button, card, modalHeader } from '../ui/ui';
 import { row } from './row';
 import type { Cards } from './card';
+import { composer } from '../chat/composer/current';
 import { grantLabel } from '../chat/tool-labels';
 import { fileSize } from '../core/format';
 import { dateTime, shortDate } from '../core/locale';
@@ -81,6 +82,8 @@ interface GrantRow {
   title: string;
   tool: string;
   agent?: string | null;
+  /** The folder that the chat may change. */
+  folder?: string | null;
   at: string;
 }
 
@@ -450,6 +453,7 @@ function grantsCard(): HTMLElement {
                 { class: 'grow' },
                 grantName(g.tool),
                 h('small', { class: 'muted no-translate activity-grant-line' }, [g.title || g.conversation, g.agent].filter(Boolean).join(' · ')),
+                g.folder ? h('small', { class: 'muted no-translate activity-grant-line' }, g.folder) : null,
                 h('small', { class: 'muted activity-grant-line' }, dateTime(g.at))
               ),
               button({
@@ -459,6 +463,7 @@ function grantsCard(): HTMLElement {
                   try {
                     render(await call<GrantRow[]>('chat_grants', { revoke: g.id }));
                     toast('It asks again in that chat.');
+                    void composer.loadGrants();
                   } catch {
                     // Already shown.
                   }

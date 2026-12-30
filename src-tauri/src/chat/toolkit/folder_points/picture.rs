@@ -142,8 +142,8 @@ impl Taking<'_> {
         listed.is_ok_and(|mut entries| entries.next().is_none())
     }
 
-    /// Lists every path with its marks, up to the limits.
-    pub(super) fn look(&self, objects: &Objects) -> Result<Look, NoPicture> {
+    /// Lists every path with its marks, up to the limits. Without `objects` nothing counts as kept.
+    pub(super) fn look(&self, objects: Option<&Objects>) -> Result<Look, NoPicture> {
         let mut found = Look {
             picture: Picture::default(),
             new: Vec::new(),
@@ -198,7 +198,7 @@ impl Taking<'_> {
                                 contents: Some(copy),
                                 ..
                             },
-                        ) if *state.marks() == marks && objects.has(copy) => {
+                        ) if *state.marks() == marks && objects.is_some_and(|o| o.has(copy)) => {
                             found.picture.states.insert(place, state.clone());
                         }
                         _ => found.new.push((path, marks)),

@@ -10,7 +10,7 @@ import { button } from '../ui/ui';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf, type Asker } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, domainsOf, type Asker } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { askedAgain, reasonLines } from './approval-reasons';
 
@@ -93,7 +93,8 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
   const domains = fullName === 'machine__allow_domain' ? domainsOf(request.input) : null;
   const domain = domains ? (domains[0] ?? '') : null;
   const asking = approvalTitle(request, askerOf(request.conversation_id));
-  const target = domains || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
+  const folder = changeFolder(request);
+  const target = domains || folder || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
   const respond = async (approved: boolean, always = false) => {
     // Read before the buttons are disabled, which drops the focus.
     const byKeyboard = card.contains(document.activeElement);
@@ -116,6 +117,16 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '', 'data-request': request.request_id },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking), target ? h('span', { class: 'muted' }, target) : null),
     ...reasons,
+    folder ? h('code', { class: 'no-translate' }, folder.path) : null,
+    folder
+      ? h(
+          'p',
+          { class: 'muted' },
+          folder.undoesCommands
+            ? 'You can undo what each request changes. To make the folder read only again, use its box in the message box.'
+            : 'Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.'
+        )
+      : null,
     domains && domains.length > 1
       ? h(
           'div',
@@ -152,7 +163,7 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
       h(
         'button',
         { class: 'btn btn-primary', on: { click: () => void respond(true) } },
-        request.chat ? 'Allow in this chat' : domains && domains.length > 1 ? plural(domains.length, { one: 'Allow this site', other: 'Allow these {0} sites' }) : domain !== null ? 'Allow this domain' : 'Continue'
+        request.chat || folder ? 'Allow in this chat' : domains && domains.length > 1 ? plural(domains.length, { one: 'Allow this site', other: 'Allow these {0} sites' }) : domain !== null ? 'Allow this domain' : 'Continue'
       )
     )
   );

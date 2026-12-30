@@ -3,7 +3,7 @@
 //! is in the folder is saved, and what cannot be saved asks and says why. A code task's worktree
 //! has its own restore points.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Raised, Reason, Verdict};
@@ -12,9 +12,11 @@ use super::admit::read;
 use super::code_auto::resolved;
 use super::facts::{self, Call};
 use super::ApprovalMode;
+use crate::chat::folder_points::holds_repository;
 use crate::chat::turn::scope::current::Current;
 use crate::tools::allowed_folder::AllowedFolder;
-use crate::tools::session_scope::{RootOrigin, Saving, SessionScope, Unsaved};
+use crate::tools::connectors::bash::added_folder;
+use crate::tools::session_scope::{Saving, SessionScope, Unsaved};
 
 type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 
@@ -38,24 +40,33 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
             Some((root.folder.clone(), saves.clone()))
         })
         .collect();
-    // Only Automatic promises that what runs alone can be undone.
-    let asks = call.mode == ApprovalMode::Auto && !call.quiet;
+    // Automatic promises that what runs alone can be undone, and so does the card with which the
+    // person let the chat change a folder, in every mode.
+    let added = added_folder(&now.scope);
+    let asks = !call.quiet && (call.mode == ApprovalMode::Auto || added.is_some());
     match facts.effect {
         Effect::Delete { restorable: true } if facts::runs_command(call.tool) => {
             if !facts::deletes_only_in(call, &now, facts.place, &folders_of(&folders)) {
                 return *call;
             }
             let unsaved = all(folders).await.err();
+            let repository = unsaved.is_none() && repository_in(added).await;
             Call {
-                restore_point: unsaved.is_none(),
-                unsaved: unsaved.and_then(no_point),
+                restore_point: unsaved.is_none() && !repository,
+                unsaved: unsaved
+                    .and_then(no_point)
+                    .or(repository.then_some(NoPoint::Repository)),
                 ..*call
             }
         }
-        Effect::Code if asks && facts::runs_command(call.tool) && added(&now) => Call {
-            unsaved: all(folders).await.err().and_then(no_point),
-            ..*call
-        },
+        // Also the app's own, which is then refused.
+        Effect::Code if facts::runs_command(call.tool) && added.is_some() => {
+            let unsaved = match all(folders).await {
+                Err(why) => no_point(why),
+                Ok(()) => (repository_in(added).await).then_some(NoPoint::Repository),
+            };
+            Call { unsaved, ..*call }
+        }
         Effect::Change { undo: false }
             if asks && call.tool.connector_id.as_deref() == Some("filesystem") =>
         {
@@ -85,11 +96,15 @@ fn folders_of(folders: &Folders) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether commands work in a folder that the person added to a chat, and not in a Code folder,
-/// whose rules stay as they are.
-fn added(now: &Current) -> bool {
-    let first = now.scope.roots.iter().find(|root| root.shell);
-    first.is_some_and(|root| root.write && root.origin == RootOrigin::AddedToChat)
+/// Whether a repository is inside the folder that the person let the chat change. Only its own
+/// `.git` is kept from the commands: any other can be moved out of the way with the folder it is
+/// in, and what is written there runs at the person's next commit, outside the isolation.
+async fn repository_in(added: Option<&Path>) -> bool {
+    let Some(folder) = added.map(Path::to_path_buf) else {
+        return false;
+    };
+    let looked = tokio::task::spawn_blocking(move || holds_repository(&folder)).await;
+    looked.unwrap_or(true)
 }
 
 /// Saves all that is in `folders`.

@@ -42,6 +42,54 @@ pub(crate) struct Settings {
     keeping: store::Keeping,
 }
 
+/// Whether all that is in `folder` can be saved before a command: it is within the limits, and all
+/// of it can be read. Keeps nothing.
+pub(crate) fn fits(folder: &AllowedFolder) -> bool {
+    let Ok(open) = Folder::allowed(folder) else {
+        return false;
+    };
+    let taking = picture::Taking {
+        folder: &open,
+        left_out: &[],
+        limits: Settings::default().limits,
+        known: &Default::default(),
+        stopped: &|| false,
+    };
+    taking.look(None).is_ok()
+}
+
+/// Whether a Git repository is inside `folder`, other than the folder's own `.git`, which its
+/// commands cannot change. One that cannot be looked at counts as one.
+pub(crate) fn holds_repository(folder: &Path) -> bool {
+    let mut left = vec![folder.to_path_buf()];
+    while let Some(dir) = left.pop() {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return true,
+        };
+        // A bare one has no `.git`, and its hooks run all the same.
+        let has = |name: &str| dir.join(name).symlink_metadata().is_ok();
+        if has("HEAD") && has("objects") && has("refs") {
+            return true;
+        }
+        for entry in entries {
+            let Ok(entry) = entry else { return true };
+            let name = entry.file_name();
+            if dir == folder && name == ".git" {
+                continue;
+            }
+            if name.eq_ignore_ascii_case(".git") {
+                return true;
+            }
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                left.push(entry.path());
+            }
+        }
+    }
+    false
+}
+
 /// What going back in `folder` to before the record `before` of `chat` would do.
 pub(crate) fn plan_for(
     config_dir: &Path,

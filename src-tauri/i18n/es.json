@@ -5635,5 +5635,14 @@
  "it cannot be undone, because you chose to go on without a restore point": "no se puede deshacer, porque elegiste seguir sin un punto de restauración",
  "Saving a restore point": "Guardando un punto de restauración",
  "Go on without it": "Seguir sin él",
- "What commands change in this request cannot be put back": "Lo que cambien los comandos en esta petición no se podrá restaurar"
+ "What commands change in this request cannot be put back": "Lo que cambien los comandos en esta petición no se podrá restaurar",
+ "Can change": "Puede cambiar",
+ "Make read only": "Dejar en solo lectura",
+ "Change files in a folder": "Cambiar archivos en una carpeta",
+ "Allow this chat to change files in {0}?": "¿Permitir que este chat cambie archivos en {0}?",
+ "Allow the agent {0} to change files in {1}?": "¿Permitir que el agente {0} cambie archivos en {1}?",
+ "This chat can only read {0} now.": "Este chat ahora solo puede leer {0}.",
+ "You can undo what each request changes. To make the folder read only again, use its box in the message box.": "Puedes deshacer lo que cambia cada petición. Para que la carpeta vuelva a ser de solo lectura, usa su recuadro en el cuadro de mensaje.",
+ "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "Cortex puede deshacer lo que cambia él mismo. No puede guardar la carpeta entera, así que pregunta antes de ejecutar un comando en ella. Para que la carpeta vuelva a ser de solo lectura, usa su recuadro en el cuadro de mensaje.",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone": "podría cambiar un repositorio Git dentro de la carpeta, y lo que Git ejecute después por sí solo no se puede deshacer"
 }

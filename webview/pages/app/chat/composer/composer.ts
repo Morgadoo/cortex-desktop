@@ -98,6 +98,8 @@ export class Composer {
   attachments: Attachment[] = [];
   /** The folders this chat may read (`folder-chips.ts`). */
   granted: string[] = [];
+  /** Those it may also change, with the grant to take back. */
+  changeable = new Map<string, string>();
   /** Text the user selected and asked about. */
   quote: string | null = null;
   /** Ask for the answer in a canvas. */

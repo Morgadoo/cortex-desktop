@@ -146,7 +146,7 @@ fn add_new(store: &Store, open: &Folder, record: &Record, plan: &mut Plan) -> Re
         stopped: &|| false,
     };
     let listed: HashSet<_> = plan.lines.iter().map(|line| line.place.clone()).collect();
-    for (place, now) in taking.look(&store.objects)?.marks().states {
+    for (place, now) in taking.look(Some(&store.objects))?.marks().states {
         if !record.changes.contains_key(&place) && !listed.contains(&place) {
             plan.lines.push(Line {
                 place,

@@ -33,6 +33,7 @@ fn loaded_tools_join_at_the_end_in_the_order_they_were_found() {
     let defer = Deferral {
         connectors: false,
         occasional: true,
+        asks_to_change: false,
     };
     let names = |loaded: &[String]| -> Vec<String> {
         sent_tools(&offered, defer, loaded)

@@ -5635,5 +5635,14 @@
  "it cannot be undone, because you chose to go on without a restore point": "لا يمكن التراجع عنه، لأنك اخترت المتابعة دون نقطة استعادة",
  "Saving a restore point": "جارٍ حفظ نقطة استعادة",
  "Go on without it": "المتابعة من دونها",
- "What commands change in this request cannot be put back": "لا يمكن استعادة ما تغيّره الأوامر في هذا الطلب"
+ "What commands change in this request cannot be put back": "لا يمكن استعادة ما تغيّره الأوامر في هذا الطلب",
+ "Can change": "يمكنها التغيير",
+ "Make read only": "جعله للقراءة فقط",
+ "Change files in a folder": "تغيير الملفات في مجلد",
+ "Allow this chat to change files in {0}?": "هل تسمح لهذه المحادثة بتغيير الملفات في {0}؟",
+ "Allow the agent {0} to change files in {1}?": "هل تسمح للوكيل {0} بتغيير الملفات في {1}؟",
+ "This chat can only read {0} now.": "يمكن لهذه المحادثة الآن قراءة {0} فقط.",
+ "You can undo what each request changes. To make the folder read only again, use its box in the message box.": "يمكنك التراجع عمّا يغيّره كل طلب. لإعادة المجلد إلى القراءة فقط، استخدم مربعه في مربع الرسالة.",
+ "Cortex can undo what it changes itself. It cannot save the whole folder, so it asks before it runs a command there. To make the folder read only again, use its box in the message box.": "يمكن لـ Cortex التراجع عمّا يغيّره بنفسه. لا يمكنه حفظ المجلد كاملًا، لذلك يسأل قبل تشغيل أمر فيه. لإعادة المجلد إلى القراءة فقط، استخدم مربعه في مربع الرسالة.",
+ "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone": "قد يغيّر مستودع Git داخل المجلد، وما يشغّله Git بعد ذلك من تلقاء نفسه لا يمكن التراجع عنه"
 }

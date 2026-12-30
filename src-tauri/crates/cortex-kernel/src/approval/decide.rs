@@ -124,6 +124,8 @@ pub enum NoPoint {
     LeftOut,
     /// The person did not want to wait for it.
     Skipped,
+    /// A command could change the hooks or settings of a repository inside the folder.
+    Repository,
     Failed,
 }
 
@@ -136,6 +138,7 @@ impl NoPoint {
             NoPoint::Unreadable => "it cannot be undone, because Cortex could not read a file it has to save first",
             NoPoint::LeftOut => "it cannot be undone, because the restore point leaves out folders that Git ignores",
             NoPoint::Skipped => "it cannot be undone, because you chose to go on without a restore point",
+            NoPoint::Repository => "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone",
             NoPoint::Failed => "it cannot be undone, because the restore point could not be saved",
         }
     }

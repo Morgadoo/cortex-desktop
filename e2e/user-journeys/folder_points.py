@@ -17,12 +17,22 @@ from common import Journey, click_text, connect, invoke, reply, screenshot, text
 from mock_model import RUN_REPLY
 
 NOTES = pathlib.Path(os.environ["HOME"]) / "notes"
+RECIPES = pathlib.Path(os.environ["HOME"]) / "recipes"
+SOUPS = {"soup.txt": "carrots\n", "cake.txt": "flour\n"}
 BEFORE = {"plan.txt": "the first plan\n", "old.txt": "an old list\n", "keep.txt": "never touched\n", "bin.txt": "to be deleted\n"}
 
 if sys.argv[2] == "prepare":
     NOTES.mkdir(parents=True)
     for name, text in BEFORE.items():
         (NOTES / name).write_text(text)
+    RECIPES.mkdir()
+    for name, text in SOUPS.items():
+        (RECIPES / name).write_text(text)
+    app = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop"
+    (app / "chat" / "conversations").mkdir(parents=True, exist_ok=True)
+    when = "2026-05-01T10:00:00Z"
+    chat = {"schema": 2, "id": "recipes", "title": "Recipes", "folders": [str(RECIPES)], "createdAt": when, "updatedAt": when, "messages": []}
+    (app / "chat" / "conversations" / "recipes.json").write_text(json.dumps(chat))
     account = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop" / "accounts" / "local"
     account.mkdir(parents=True)
     (account / "settings.json").write_text(json.dumps({"code_folders": [str(NOTES)]}))
@@ -34,8 +44,8 @@ js = d.execute_script
 qs = lambda css: d.find_elements(By.CSS_SELECTOR, css)
 
 
-def files():
-    return {p.name: p.read_text() for p in NOTES.iterdir() if p.is_file()}
+def files(folder=NOTES):
+    return {p.name: p.read_text() for p in folder.iterdir() if p.is_file()}
 
 
 def shot(name):
@@ -202,6 +212,60 @@ def _():
     assert len(said) == 1 and "too big for a restore point" in said[0], said
     assert not (NOTES / "new.txt").exists()
     return said[0].replace("\n", " ")[:300]
+
+
+def chip():
+    return text_of(d, ".chips .chip")
+
+
+@j.step("an ordinary chat only reads a folder added to it, and asks once to change it")
+def _():
+    js("document.querySelector(\".sidebar [data-nav='chat']\")?.click()")
+    until(lambda: qs(".conv-link[data-chat-id='recipes']"), "the chat in the list", 15)
+    js("document.querySelector(\".conv-link[data-chat-id='recipes']\").click()")
+    until(lambda: "Read only" in chip(), "the folder's box", 15)
+    box = qs("textarea.composer-input")[0]
+    box.click()
+    box.send_keys(f"[mock:change {RECIPES} ;; mv soup.txt stew.txt ;; rm cake.txt] Tidy the recipes.", Keys.RETURN)
+    until(lambda: qs(".approval-card"), "the card", 30)
+    said = text_of(d, ".approval-card")
+    assert "change files in recipes?" in said and "You can undo what each request changes" in said, said
+    assert files(RECIPES) == SOUPS, files(RECIPES)
+    shot("card-light")
+    click_text(d, "Allow in this chat", ".approval-card")
+    until(lambda: RUN_REPLY in text_of(d, ".transcript") and not qs(".send-btn.stop"), "the reply to end", 60)
+    assert not qs(".approval-card")
+    assert files(RECIPES) == {"stew.txt": "carrots\n"}, files(RECIPES)
+    until(lambda: "Can change" in chip(), "the box to say so", 10)
+    shot("can-change-light")
+    return said.replace("\n", " ")[:300]
+
+
+@j.step("what it changed there goes back from the folder's box")
+def _():
+    click_text(d, "Can change", ".chips")
+    click_text(d, "Restore points", ".popover")
+    until(lambda: points() == ["Before request 1"], "its restore point", 15)
+    before_request(1)
+    click_text(d, "Go back", ".fp-body .dialog-actions")
+    until(lambda: files(RECIPES) == SOUPS, "the files to come back", 20)
+    close()
+
+
+@j.step("made read only again, the next request changes nothing and asks again")
+def _():
+    click_text(d, "Can change", ".chips")
+    click_text(d, "Make read only", ".popover")
+    until(lambda: "Read only" in chip(), "the box to say so", 10)
+    box = qs("textarea.composer-input")[0]
+    box.click()
+    box.send_keys(f"[mock:change {RECIPES} ;; rm soup.txt] Again.", Keys.RETURN)
+    until(lambda: qs(".approval-card"), "the card", 30)
+    click_text(d, "Decline", ".approval-card")
+    until(lambda: not qs(".send-btn.stop, .approval-card"), "the reply to end", 60)
+    time.sleep(1)
+    assert files(RECIPES) == SOUPS, files(RECIPES)
+    assert "Read only" in chip(), chip()
 
 
 d.quit()

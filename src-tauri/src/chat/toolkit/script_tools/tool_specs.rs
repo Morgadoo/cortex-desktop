@@ -83,12 +83,16 @@ pub(in crate::chat) fn builtin_definitions() -> Vec<ChatTool> {
         ),
         tool(
             REQUEST_CAPABILITY,
-            "Ask the user to let one of your tools reach more: https hosts or folders of the chat's \
-             workspace, for a number of days, with the reason. Nothing changes until they approve.",
+            "Ask the user for a permission, with the reason. Nothing changes until they approve. \
+             With `folder`: to change files in a folder they added to this chat, which you can only \
+             read until then; call this when the task needs that, instead of asking in words. With \
+             `name`: to let one of your tools reach more, https hosts or folders of the chat's \
+             workspace, for a number of days.",
             json!({
                 "type": "object",
                 "properties": {
-                    "name": { "type": "string" },
+                    "folder": { "type": "string", "description": "The path of the folder to change files in." },
+                    "name": { "type": "string", "description": "The tool you wrote." },
                     "http_hosts": { "type": "array", "items": { "type": "string" } },
                     "read_prefixes": { "type": "array", "items": { "type": "string" } },
                     "write_prefixes": { "type": "array", "items": { "type": "string" } },
@@ -97,7 +101,7 @@ pub(in crate::chat) fn builtin_definitions() -> Vec<ChatTool> {
                     "days": { "type": "integer", "minimum": 1 },
                     "reason": { "type": "string" }
                 },
-                "required": ["name", "reason"]
+                "required": ["reason"]
             }),
             false,
         ),
