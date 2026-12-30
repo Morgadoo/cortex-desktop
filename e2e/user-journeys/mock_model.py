@@ -78,6 +78,7 @@ What it answers, decided by markers in the conversation so a journey can ask for
   then the same reply;
 - `[mock:change FOLDER ;; COMMAND ;; COMMAND]` in the last user message: a `request_capability` call
   for FOLDER, then one call for each command, then the same reply;
+- `[mock:ask]` in the last user message: an `ask_user` call with two options, then a one-line reply;
 - `[mock:delete FOLDER NAME...]` in the last user message: one `fs_delete` call for those files of
   FOLDER, then the same reply;
 - `[mock:rename FOLDER N]` in the last user message: a `request_capability` call for FOLDER, one
@@ -520,6 +521,9 @@ def decide(body, raw):
             return "text", WORK_REPLY
         name, args = WORK[step]
         return "tool", (name or shell_tool(body), args)
+    if "[mock:ask]" in last_user(body) and body.get("stream"):
+        question = {"question": "Which week?", "options": ["This week", "Next week"]}
+        return ("text", RUN_REPLY) if tool_answered(body) else ("tool", ("ask_user", question))
     delete = re.search(r"\[mock:delete (\S+) ([^\]]+)\]", last_user(body))
     if delete and body.get("stream"):
         paths = [f"{delete[1]}/{name}" for name in delete[2].split()]

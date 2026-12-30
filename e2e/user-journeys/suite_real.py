@@ -138,6 +138,8 @@ def edit_keeps_earlier(case):
     area.send_keys("We leave on Monday and it takes two days. On what day do we get there?", Keys.RETURN)
 
     def answered():
+        # The model may ask something first, as in any other reply (`real_model.ask`).
+        js("document.querySelector('.question-card .question-head .icon-btn')?.click()")
         record = json.loads(chat_file(chat_id).read_text(encoding="utf-8"))
         return "Monday" in json.dumps(record["messages"]) and len(record["messages"]) >= 2 and not js("return !!document.querySelector('.send-btn.stop')") and record
 
