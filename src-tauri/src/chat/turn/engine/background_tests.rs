@@ -19,7 +19,9 @@ const MODEL: &str = "mock/main";
 
 /// A host with one code task whose model asks to start `command`, then answers. Returns the
 /// host, the task's chat and its worktree. None where git is missing.
-fn task_with(command: &str) -> Option<(Arc<TestHost>, String, PathBuf, tempfile::TempDir)> {
+pub(super) fn task_with(
+    command: &str,
+) -> Option<(Arc<TestHost>, String, PathBuf, tempfile::TempDir)> {
     let git = |dir: &Path, args: &[&str]| {
         cortex_machines::task_shell::host_git_at(dir)
             .args(args)

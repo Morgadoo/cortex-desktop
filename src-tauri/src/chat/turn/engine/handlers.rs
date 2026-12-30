@@ -417,6 +417,7 @@ fn on_video<'a>(
     })
 }
 
+mod change_folder;
 mod context_tools;
 mod making;
 mod ranking;

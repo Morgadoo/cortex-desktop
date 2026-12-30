@@ -4,7 +4,7 @@
 //! step costs what it adds and one that was cut short takes nothing from the ones before it. When
 //! the request ends they become one.
 
-use std::collections::BTreeMap;
+use std::collections::btree_map::{BTreeMap, Entry};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -160,10 +160,20 @@ impl Record {
 
     fn add(&mut self, step: Step) {
         for (place, found) in step.found {
-            self.changes.entry(place).or_insert(Change {
-                found,
-                left: After::Unknown,
-            });
+            match self.changes.entry(place) {
+                Entry::Vacant(new) => {
+                    let left = After::Unknown;
+                    new.insert(Change { found, left });
+                }
+                // What it found stays, with the copy that a file it had only moved got since.
+                Entry::Occupied(mut known) => {
+                    let known = &mut known.get_mut().found;
+                    *known = match (known.take(), &found) {
+                        (Some(then), Some(found)) => Some(then.with_copy_of(found)),
+                        (then, _) => then,
+                    };
+                }
+            }
         }
         for (place, left) in step.left {
             if let Some(change) = self.changes.get_mut(&place) {
@@ -191,7 +201,8 @@ impl Record {
         Ok(())
     }
 
-    /// Writes down what was `found`, for the paths this record has not yet, before they change.
+    /// Writes down what was `found`, before it changes, for the paths this record has not yet, and
+    /// the copies it had none of.
     pub(super) fn found(&mut self, found: States, covers: Option<Covers>) -> io::Result<()> {
         let step = Step {
             found,

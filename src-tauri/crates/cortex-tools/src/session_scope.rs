@@ -43,12 +43,20 @@ pub trait Saving: Send + Sync + std::fmt::Debug {
     fn before_change(&self, folder: &AllowedFolder, file: &Path);
     /// It was written.
     fn after_change(&self, folder: &AllowedFolder, file: &Path);
+    /// [`Self::before_change`] of several files.
+    fn before_changes(&self, folder: &AllowedFolder, files: &[PathBuf]);
+    fn after_changes(&self, folder: &AllowedFolder, files: &[PathBuf]);
+    /// Each file is about to get another name in `folder`: from, to. No contents are copied.
+    fn before_moves(&self, folder: &AllowedFolder, moves: &[(PathBuf, PathBuf)]);
+    fn after_moves(&self, folder: &AllowedFolder, moves: &[(PathBuf, PathBuf)]);
     /// A command that may change anything in `folder` is about to start. Takes as long as saving
     /// the folder does.
     fn before_command(&self, folder: &AllowedFolder);
     /// [`Self::before_change`] while it is not decided yet whether the change is made. Nothing
     /// notes that it could not be saved.
     fn try_change(&self, folder: &AllowedFolder, file: &Path) -> Result<(), Unsaved>;
+    /// The same for several files, all or none.
+    fn try_changes(&self, folder: &AllowedFolder, files: &[PathBuf]) -> Result<(), Unsaved>;
     /// The same for a command. `Ok`: all that is in `folder` is saved.
     fn try_command(&self, folder: &AllowedFolder) -> Result<(), Unsaved>;
     /// The person lets the rest of the request go on where there is no space for copies.

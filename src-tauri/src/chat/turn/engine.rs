@@ -729,6 +729,7 @@ mod titles;
 mod tool_output;
 mod turn_parts;
 mod verification;
+mod widen;
 mod widget_gate;
 mod written;
 use compaction::*;
@@ -761,6 +762,8 @@ mod background_tests;
 mod budget_tests;
 #[cfg(test)]
 mod cache_tests;
+#[cfg(test)]
+mod change_folder_tests;
 #[cfg(test)]
 mod classification_tests;
 #[cfg(test)]

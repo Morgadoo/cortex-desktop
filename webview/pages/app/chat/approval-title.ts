@@ -28,6 +28,13 @@ export function approvalTarget(input: unknown): string {
   return text.length > 100 ? `${text.slice(0, 100)}…` : text;
 }
 
+/** The files a call of the file tool moves or deletes: the first ones, and how many more. */
+export function namedFiles(input: unknown): { shown: string[]; more: number } | null {
+  const { paths, moves } = (input ?? {}) as { paths?: unknown; moves?: unknown };
+  const names = Array.isArray(moves) ? moves.map((move: { from?: unknown; to?: unknown } | null) => `${String(move?.from ?? '—')} → ${String(move?.to ?? '—')}`) : Array.isArray(paths) ? paths.map(String) : [];
+  return names.length ? { shown: names.slice(0, 5), more: Math.max(0, names.length - 5) } : null;
+}
+
 /** Limit both the line count and minified single-line scripts. */
 export function codePreview(code: string): string {
   const start = code.split('\n', 3).join('\n').slice(0, 240);
@@ -50,6 +57,8 @@ interface Ask {
 const ASKS: Record<string, Ask> = {
   filesystem__fs_write: { assistant: 'Allow the assistant to write a file?', agent: (n) => `Allow the agent ${n} to write a file?` },
   filesystem__fs_edit: { assistant: 'Allow the assistant to edit a file?', agent: (n) => `Allow the agent ${n} to edit a file?` },
+  filesystem__fs_move: { assistant: 'Allow the assistant to move files?', agent: (n) => `Allow the agent ${n} to move files?` },
+  filesystem__fs_delete: { assistant: 'Allow the assistant to delete files?', agent: (n) => `Allow the agent ${n} to delete files?` },
   bash__run: { assistant: 'Allow the assistant to run a command?', agent: (n) => `Allow the agent ${n} to run a command?` },
   sandbox__run_code: { assistant: 'Allow the assistant to run this code?', agent: (n) => `Allow the agent ${n} to run this code?` },
   sandbox__make_animation: { assistant: 'Allow the assistant to run this animation’s code?', agent: (n) => `Allow the agent ${n} to run this animation’s code?` },
@@ -93,8 +102,18 @@ function screenTitle(act: ScreenAct, asker: Asker | null): string {
   return 'Allow the assistant to use your screen?';
 }
 
+/** The folder a chat asks to change, and whether what its commands do there can be undone. */
+export function changeFolder(request: Pick<ApprovalRequest, 'tool_name' | 'input'>): { path: string; name: string; undoesCommands: boolean } | null {
+  const input = (request.input ?? {}) as { changeFolder?: unknown; undoesCommands?: unknown };
+  if (request.tool_name !== 'request_capability' || typeof input.changeFolder !== 'string') return null;
+  const path = input.changeFolder;
+  return { path, name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, undoesCommands: input.undoesCommands === true };
+}
+
 /** The card's question for `request`, asked by `asker` (null: the assistant itself). */
 export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 'tool_name' | 'input'>, asker: Asker | null): string {
+  const folder = changeFolder(request);
+  if (folder) return asker ? `Allow the agent ${asker.name} to change files in ${folder.name}?` : `Allow this chat to change files in ${folder.name}?`;
   if (request.connector_id === 'computer') return screenTitle(screenAct(request.input), asker);
   // An agent machine's proxy refused a domain (R6.12): who tried, and where.
   if (request.connector_id === 'machine' && request.tool_name === 'allow_domain') {

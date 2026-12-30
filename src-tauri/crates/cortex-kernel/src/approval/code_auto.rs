@@ -173,6 +173,15 @@ pub fn names_network(tool: &ChatTool, input: &Value) -> bool {
     inspect(tool, input, false, nowhere, || false, || false).is_some_and(|(a, _)| a.has(NETWORK))
 }
 
+/// Every path that a call of the file tool names.
+pub fn file_paths(input: &Value) -> impl Iterator<Item = &str> {
+    let one = ["path", "root"].into_iter().map(|key| &input[key]);
+    let list = |key: &str| input[key].as_array().into_iter().flatten();
+    let moves = list("moves").flat_map(|pair| [&pair["from"], &pair["to"]]);
+    let all = one.chain(list("paths")).chain(moves);
+    all.filter_map(Value::as_str)
+}
+
 /// None leaves tools unrelated to Code under their normal policy. `direct`: `curl` goes to the
 /// address it is given, with no proxy and no file of settings on this computer. `isolated`: as in
 /// [`effect`].
@@ -203,12 +212,10 @@ fn inspect(
     };
     match (tool.connector_id.as_deref()?, tool.tool_name.as_str()) {
         ("filesystem", _) => {
-            for key in ["path", "root"] {
-                if let Some(path) = input[key].as_str() {
-                    let place = locate(Path::new(path));
-                    action.secret |= secret(path) || place == Location::Secret;
-                    action.outside |= !tool.read_only && place == Location::Outside;
-                }
+            for path in file_paths(input) {
+                let place = locate(Path::new(path));
+                action.secret |= secret(path) || place == Location::Secret;
+                action.outside |= !tool.read_only && place == Location::Outside;
             }
         }
         ("bash", "run") | ("terminal", "start") => {

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalFields, approvalTarget, approvalTitle, codePreview, domainsOf } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, changeFolder, namedFiles, codePreview, domainsOf } from './approval-title';
 
 test('approval previews fit three lines and disclose long scripts', () => {
   assert.equal(codePreview('node -e "test()"'), 'node -e "test()"');
@@ -21,6 +21,21 @@ test('email counts hidden recipients and details preserve nested values as text'
   assert.equal(approvalTarget({ subject: 'Hours', to: 'ana@example.org' }), 'ana@example.org');
   assert.equal(approvalTarget({ to: ['ana@example.org', 'rui@example.org'] }), 'ana@example.org, rui@example.org');
   assert.equal(approvalTarget({ to: Array(9).fill('ana@example.org') }).endsWith('…'), true, 'a cut list says that it is cut');
+});
+
+test('a card about many files names the first ones and counts the others', () => {
+  const paths = Array.from({ length: 1000 }, (_, i) => `notes/${i}.txt`);
+  assert.deepEqual(namedFiles({ paths }), { shown: paths.slice(0, 5), more: 995 });
+  assert.deepEqual(namedFiles({ moves: [{ from: 'a.txt', to: 'done/a.md' }] }), { shown: ['a.txt → done/a.md'], more: 0 });
+  assert.equal(namedFiles({ path: 'a.txt' }), null);
+});
+
+test('asking to change a folder names it, and says what can be undone', () => {
+  const ask = (undoesCommands: boolean) => ({ connector_id: null, tool_name: 'request_capability', input: { changeFolder: '/home/someone/Notes', undoesCommands } });
+  assert.equal(approvalTitle(ask(true), null), 'Allow this chat to change files in Notes?');
+  assert.equal(approvalTitle(ask(true), { name: 'Tidy', machine: false }), 'Allow the agent Tidy to change files in Notes?');
+  assert.deepEqual(changeFolder(ask(false)), { path: '/home/someone/Notes', name: 'Notes', undoesCommands: false });
+  assert.equal(changeFolder({ tool_name: 'request_capability', input: { tool: 'rates' } }), null);
 });
 
 const screen = (action: string) => ({ connector_id: 'computer', tool_name: 'computer', input: { action, x: 1, y: 2 } });

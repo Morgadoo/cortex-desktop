@@ -35,11 +35,11 @@
 
 ## 4. The card (after 1 to 3)
 
-- [ ] 4.1 `request_capability` for writing the chat's folder, the grant, the writable root and sandbox
+- [x] 4.1 `request_capability` for writing the chat's folder, the grant, the writable root and sandbox
       mount, "Can change" on the box; both card texts; tests of revocation at the next call.
-- [ ] 4.2 `fs_move` and `fs_delete`; effects in `facts.rs`; tests with 500 renames and no copy, an
+- [x] 4.2 `fs_move` and `fs_delete`; effects in `facts.rs`; tests with 500 renames and no copy, an
       existing target, a hidden file.
-- [ ] 4.3 A journey: a chat renames files in a folder over the limits after one card, and goes back.
+- [x] 4.3 A journey: a chat renames files in a folder over the limits after one card, and goes back.
 
 ## 5. Checks
 

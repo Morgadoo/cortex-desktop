@@ -3,7 +3,7 @@
 //! is in the folder is saved, and what cannot be saved asks and says why. A code task's worktree
 //! has its own restore points.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Raised, Reason, Verdict};
@@ -12,8 +12,10 @@ use super::admit::read;
 use super::code_auto::resolved;
 use super::facts::{self, Call};
 use super::ApprovalMode;
+use crate::chat::folder_points::holds_repository;
 use crate::chat::turn::scope::current::Current;
 use crate::tools::allowed_folder::AllowedFolder;
+use crate::tools::connectors::bash::added_folder;
 use crate::tools::session_scope::{RootOrigin, Saving, SessionScope, Unsaved};
 
 type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
@@ -21,6 +23,10 @@ type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 /// `call` with what could be saved for it. Only what would otherwise run is saved here: a card
 /// may wait for hours, and what the person changes meanwhile is theirs.
 pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
+    let call = &Call {
+        restore_point: call.restore_point && in_worktree(call, turn),
+        ..*call
+    };
     if turn.saves.is_none() || call.restore_point {
         return *call;
     }
@@ -38,24 +44,41 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
             Some((root.folder.clone(), saves.clone()))
         })
         .collect();
-    // Only Automatic promises that what runs alone can be undone.
-    let asks = call.mode == ApprovalMode::Auto && !call.quiet;
+    // Automatic promises that what runs alone can be undone, and so does the card with which the
+    // person let the chat change a folder, in every mode.
+    let added = added_folder(&now.scope);
+    let asks = !call.quiet && (call.mode == ApprovalMode::Auto || added.is_some());
     match facts.effect {
         Effect::Delete { restorable: true } if facts::runs_command(call.tool) => {
             if !facts::deletes_only_in(call, &now, facts.place, &folders_of(&folders)) {
                 return *call;
             }
             let unsaved = all(folders).await.err();
+            let repository = unsaved.is_none() && repository_in(added).await;
             Call {
-                restore_point: unsaved.is_none(),
-                unsaved: unsaved.and_then(no_point),
+                restore_point: unsaved.is_none() && !repository,
+                unsaved: unsaved
+                    .and_then(no_point)
+                    .or(repository.then_some(NoPoint::Repository)),
                 ..*call
             }
         }
-        Effect::Code if asks && facts::runs_command(call.tool) && added(&now) => Call {
-            unsaved: all(folders).await.err().and_then(no_point),
-            ..*call
-        },
+        Effect::Delete { restorable: true } => {
+            let unsaved = files(call, &now, folders).await;
+            Call {
+                restore_point: unsaved == Ok(()),
+                unsaved: unsaved.err().flatten(),
+                ..*call
+            }
+        }
+        // Also the app's own, which is then refused.
+        Effect::Code if facts::runs_command(call.tool) && added.is_some() => {
+            let unsaved = match all(folders).await {
+                Err(why) => no_point(why),
+                Ok(()) => (repository_in(added).await).then_some(NoPoint::Repository),
+            };
+            Call { unsaved, ..*call }
+        }
         Effect::Change { undo: false }
             if asks && call.tool.connector_id.as_deref() == Some("filesystem") =>
         {
@@ -66,6 +89,25 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
         }
         _ => *call,
     }
+}
+
+/// Whether the restore point of the task's worktree has all that `call` names. The file tool also
+/// reaches the folders added to the chat, which it does not have; a command there does not.
+fn in_worktree(call: &Call<'_>, turn: &SessionScope) -> bool {
+    if call.tool.connector_id.as_deref() != Some("filesystem") {
+        return true;
+    }
+    let mut roots = turn.roots.iter();
+    let tree = roots.find(|root| root.origin == RootOrigin::Worktree);
+    let (Some(first), Some(tree)) = (
+        turn.roots.first(),
+        tree.and_then(|root| resolved(&root.folder.path)),
+    ) else {
+        return false;
+    };
+    cortex_kernel::approval::code_auto::file_paths(call.input).all(|path| {
+        resolved(&first.folder.path.join(path)).is_some_and(|path| path.starts_with(&tree))
+    })
 }
 
 /// Keeps the person's yes to a card about space for the rest of the request.
@@ -85,11 +127,15 @@ fn folders_of(folders: &Folders) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether commands work in a folder that the person added to a chat, and not in a Code folder,
-/// whose rules stay as they are.
-fn added(now: &Current) -> bool {
-    let first = now.scope.roots.iter().find(|root| root.shell);
-    first.is_some_and(|root| root.write && root.origin == RootOrigin::AddedToChat)
+/// Whether a repository is inside the folder that the person let the chat change. Only its own
+/// `.git` is kept from the commands: any other can be moved out of the way with the folder it is
+/// in, and what is written there runs at the person's next commit, outside the isolation.
+async fn repository_in(added: Option<&Path>) -> bool {
+    let Some(folder) = added.map(Path::to_path_buf) else {
+        return false;
+    };
+    let looked = tokio::task::spawn_blocking(move || holds_repository(&folder)).await;
+    looked.unwrap_or(true)
 }
 
 /// Saves all that is in `folders`.
@@ -101,6 +147,35 @@ async fn all(folders: Folders) -> Result<(), Unsaved> {
     };
     let done = tokio::task::spawn_blocking(save).await;
     done.unwrap_or(Err(Unsaved::Failed))
+}
+
+/// Saves the files that the file tool is about to delete. `Err`: not all of them could be, and why
+/// where the person should know. One in a folder open to every chat is not saved.
+async fn files(call: &Call<'_>, now: &Current, folders: Folders) -> Result<(), Option<NoPoint>> {
+    let first = &now.scope.roots.first().ok_or(None)?.folder.path;
+    let paths = cortex_kernel::approval::code_auto::file_paths(call.input);
+    let paths: Vec<_> = paths.map(|path| first.join(path)).collect();
+    let save = move || {
+        let mut found: Vec<Vec<PathBuf>> = vec![Vec::new(); folders.len()];
+        for path in paths {
+            let path = resolved(&path).ok_or(None)?;
+            let mut each = folders.iter().zip(&mut found);
+            let inside = each.find_map(|((folder, _), files)| {
+                Some((path.strip_prefix(&folder.path).ok()?.to_path_buf(), files))
+            });
+            let (file, files) = inside.ok_or(None)?;
+            files.push(file);
+        }
+        for ((folder, saves), files) in folders.iter().zip(&found) {
+            if !files.is_empty() {
+                saves.try_changes(folder, files).map_err(Some)?;
+            }
+        }
+        Ok(())
+    };
+    let done = tokio::task::spawn_blocking(save).await;
+    let done: Result<(), Option<Unsaved>> = done.unwrap_or(Err(Some(Unsaved::Failed)));
+    done.map_err(|why| why.and_then(no_point))
 }
 
 /// Saves the file that the file tool is about to write; why not, where the person should know.

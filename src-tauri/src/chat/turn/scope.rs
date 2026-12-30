@@ -2,13 +2,15 @@
 //! out once from the chat, its scheduled task and its agent, and lent to every tool call.
 //!
 //! A chat's Code folder (or worktree) gives that chat reading, writing and the shell; folders
-//! added from the composer and a task's watched folder give reading only. The folders open to
+//! added from the composer and a task's watched folder give reading only, until the person lets the
+//! chat change one of the former ([`allow_changes`]). The folders open to
 //! every chat (Settings → Permissions) apply on top, with the account's own switches. Nothing
 //! here writes to that shared list: what one chat is given stays in its scope.
 
 use std::path::PathBuf;
 
 use crate::chat::agents::Agent;
+use crate::chat::grants::Grant;
 use crate::chat::store::{Conversation, Workplace};
 use crate::chat::tasks::{Frequency, Task};
 use crate::tools::allowed_folder::AllowedFolder;
@@ -89,6 +91,26 @@ fn scope_of(
         hidden,
         saves: None,
     }
+}
+
+/// Lets the session change the folders added to its chat that the person allowed it to
+/// (`grants`): with the file tool in each, and with commands, isolated, in the first one when the
+/// chat has no Code folder. One that is not the folder they allowed any more stays read only.
+pub(in crate::chat::turn) fn allow_changes(scope: &mut SessionScope, grants: &[Grant]) {
+    let mut shell = !scope.roots.iter().any(|root| root.shell);
+    for root in &mut scope.roots {
+        let grant = grants.iter().find(|g| g.is_for(&root.folder.path));
+        let Some(folder) = grant.and_then(|g| g.folder.as_ref()) else {
+            continue;
+        };
+        if root.origin == RootOrigin::AddedToChat && folder.check().is_ok() {
+            root.folder = folder.clone();
+            root.write = true;
+            root.shell = std::mem::take(&mut shell);
+        }
+    }
+    // A relative path starts where the commands do.
+    scope.roots.sort_by_key(|root| !root.shell);
 }
 
 /// Where a session's code runs: the workbench when it is on, else the sandbox.

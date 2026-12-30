@@ -390,6 +390,7 @@ export function onChatEvent(event: ChatEvent) {
   const had = state.live.has(id);
   if (event.type === 'steered') steerDelivered(id, event.text);
   const ended = applyEvent(event);
+  composer.afterAsking(event);
   if (ended) {
     const live = state.live.get(id);
     if (live) recordStepTimes(id, live.starts, live.ends);

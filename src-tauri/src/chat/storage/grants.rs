@@ -12,11 +12,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::audit::{Entry, Kind, Outcome};
 use crate::support::error::StoreError;
+use crate::tools::allowed_folder::AllowedFolder;
 
 /// The grant to edit and run commands without isolation in the folders where the person allowed
 /// commands. Taking it back stops what the chat left running under it
 /// ([`Terminals::revoke_grant`](crate::chat::terminal::Terminals::revoke_grant)).
 pub(crate) const WITHOUT_ISOLATION: &str = "without_isolation";
+
+/// The grant to change files in a folder that the person added to the chat ([`Grant::folder`]).
+pub(crate) const CHANGE_FOLDER: &str = "change_folder";
 
 /// The grant to act on a website. No tool is named like this or the other two: a connector's tool
 /// has `__` in its name and never a colon.
@@ -50,6 +54,9 @@ pub(crate) struct Grant {
     /// modes that ask about each command wait for "Always allow".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
+    /// The folder of [`CHANGE_FOLDER`], as it was when the person allowed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<AllowedFolder>,
 }
 
 fn path(config_dir: &Path) -> PathBuf {
@@ -117,6 +124,7 @@ fn keep(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>, 
         agent: agent.map(str::to_string),
         at: Utc::now(),
         automatic,
+        folder: None,
     });
     if let Err(e) = save(config_dir, &grants) {
         log::warn!("could not keep an \"Always allow\": {e}");
@@ -129,6 +137,43 @@ fn keep(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>, 
             ..Entry::new(Kind::Grant, Outcome::Granted, conversation, tool)
         },
     );
+}
+
+/// Lets `conversation` change files in `folder` until revoked, and records it.
+pub(crate) fn allow_changes(
+    config_dir: &Path,
+    conversation: &str,
+    folder: &AllowedFolder,
+    agent: Option<&str>,
+) -> Result<(), StoreError> {
+    let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
+    let mut grants = list(config_dir);
+    // One for the same place says what was there before.
+    grants.retain(|g| !(g.conversation == conversation && g.is_for(&folder.path)));
+    grants.push(Grant {
+        id: uuid::Uuid::new_v4().to_string(),
+        conversation: conversation.to_string(),
+        tool: CHANGE_FOLDER.to_string(),
+        agent: agent.map(str::to_string),
+        at: Utc::now(),
+        automatic: false,
+        folder: Some(folder.clone()),
+    });
+    save(config_dir, &grants)?;
+    let entry = Entry {
+        agent: agent.map(str::to_string),
+        detail: folder.path.display().to_string(),
+        ..Entry::new(Kind::Grant, Outcome::Granted, conversation, CHANGE_FOLDER)
+    };
+    crate::chat::audit::record(config_dir, entry);
+    Ok(())
+}
+
+impl Grant {
+    /// Whether this lets its chat change files in the folder at `path`.
+    pub(crate) fn is_for(&self, path: &Path) -> bool {
+        self.tool == CHANGE_FOLDER && self.folder.as_ref().is_some_and(|f| f.path == path)
+    }
 }
 
 /// Takes grant `id` back and records it; the grants left.

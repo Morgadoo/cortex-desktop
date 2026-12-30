@@ -74,6 +74,12 @@ impl Marks {
         let of = |marks: &Self| (marks.size, marks.modified, marks.number);
         of(self) == of(other)
     }
+
+    /// The same for files at two paths. Where the disk gives no number (Windows), size and time
+    /// alone could be another file's.
+    pub(super) fn is_same_file_elsewhere(&self, other: &Self) -> bool {
+        self.number != 0 && self.is_same_file(other)
+    }
 }
 
 /// What was at a path; a path with nothing there has no state.
