@@ -207,9 +207,8 @@ async fn where_nothing_isolates_a_command_there_still_asks() {
     let base = tempfile::tempdir().unwrap();
     let chat = chat(base.path(), ApprovalDecision::Once);
     let dir = chat.host.dir.path();
-    let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
-    without.push(dir.to_path_buf());
-    drop(without);
+    let without = || sandbox::unsandboxed_for_test().lock().unwrap();
+    without().push(dir.to_path_buf());
     let mut code = crate::chat::code::load_settings(dir);
     code.without_isolation = crate::chat::code::WithoutIsolation::Never;
     crate::chat::code::save_settings(dir, code).unwrap();
