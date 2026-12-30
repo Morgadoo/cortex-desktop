@@ -94,8 +94,15 @@ commit, how it was built (`CORTEX_SMOKE_BUILT`) and every step, and it installs 
 what the user journeys need.
 
 A local AppImage is linked against this computer's (or the container's) glibc, newer than the oldest
-system supported, so it proves the procedure only; the file to hand over comes from the release
-workflow's Linux job:
+system supported, so it proves the procedure only. CI builds a candidate on the release's own Linux
+runner, with the same scripts, and publishes nothing (it has no update signature):
+
+```sh
+gh workflow run smoke.yml --ref master -f platforms=linux
+gh run download <run> -n installers-linux -D /tmp/candidate   # the AppImage and its SHA256SUMS
+```
+
+The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
