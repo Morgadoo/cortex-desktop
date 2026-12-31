@@ -3,7 +3,7 @@ import { voiceActive } from '../voice/voice';
 import { icon } from '../ui/icons';
 import { reportError } from '../core/call';
 import { toast } from '../ui/overlay';
-import { audioSettings, speakText, type Playback } from '../voice/audio';
+import { audioSettings, NoVoiceHere, speakText, type Playback } from '../voice/audio';
 import { iconButton } from '../ui/ui';
 import { activity } from '../ui/activity';
 
@@ -21,6 +21,8 @@ function stopSpeaking() {
 /** Reads a finished answer aloud when auto-play is on. */
 /** Automatic read-aloud stops for the session after it fails, rather than failing on every answer. */
 let autoPlayFailed = false;
+/** The chats whose answers no voice may read, told once each. */
+const silent = new Set<string>();
 
 export function autoPlay(text: string, chat: string) {
   if (autoPlayFailed || !audioSettings?.tts.autoPlay || audioSettings.tts.engine === 'off' || !text.trim() || voiceActive()) return;
@@ -30,6 +32,11 @@ export function autoPlay(text: string, chat: string) {
       speaking = { playback, button: null };
     })
     .catch((e) => {
+      if (e instanceof NoVoiceHere) {
+        if (!silent.has(chat)) toast(e.message, 'error');
+        silent.add(chat);
+        return;
+      }
       autoPlayFailed = true;
       toast(`${String(e).replace(/^Error:\s*/, '')} Reading answers aloud is paused until Cortex restarts.`, 'error');
     });

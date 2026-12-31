@@ -152,14 +152,19 @@ function askVoice(to: string): Promise<boolean> {
   return question;
 }
 
+/** The text stays on this computer, which has no voice: other texts can still be read. */
+export class NoVoiceHere extends Error {}
+
 /** `chat`: whose text it is. Without one the text counts as confidential, and only this computer reads it. */
 export async function speakText(text: string, chat: string | null, signal?: AbortSignal, started?: () => void): Promise<Playback> {
   let out: SpeechOut;
+  let failed = false;
   try {
     out = await invoke<SpeechOut>('chat_speak', { text, chat, uiLanguage: interfaceLanguage() });
   } catch (e) {
     signal?.throwIfAborted();
     if (!('speechSynthesis' in window)) throw new Error(recordRefusal(e) ?? 'The voice service did not answer. Settings → Voice chooses another voice.');
+    failed = true;
     // Keep talking: the system voice stands in, and the reason is shown once.
     if (!fallbackNoticeShown) {
       fallbackNoticeShown = true;
@@ -197,13 +202,13 @@ export async function speakText(text: string, chat: string | null, signal?: Abor
     }
     return { stop: () => audio.pause(), done, level };
   }
+  // A system can also offer voices that a service on the network speaks.
+  const here = out.here && (await systemVoice()) ? speechSynthesis.getVoices().filter((v) => v.localService) : [];
+  if (out.here && !here.length) throw new (failed ? Error : NoVoiceHere)('This computer has no voice of its own, and this text is sent to no other.');
   if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another option in Settings → Voice.');
   const utterance = new SpeechSynthesisUtterance(out.text);
   if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;
-  // A system can also offer voices that a service on the network speaks.
-  const here = out.here && (await systemVoice()) ? speechSynthesis.getVoices().filter((v) => v.localService) : [];
-  if (out.here && !here.length) throw new Error('This computer has no voice of its own, and this text is sent to no other.');
   signal?.throwIfAborted();
   const voice = (out.here ? here : speechSynthesis.getVoices()).find((v) => v.name === out.voice) ?? here.find((v) => v.default) ?? here[0];
   if (voice) utterance.voice = voice;
