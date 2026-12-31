@@ -12,9 +12,11 @@
 - [x] 2.4 Read back a part of a canvas, and say in the prompt when a canvas is shown in part
 - [ ] 2.5 Compare low and medium effort with the high effort the app sends today
 - [x] 2.6 Open, look at and use the result, name the main gaps against the request and go on, and never leave a version that opens worse than an earlier one, with tests of the sandbox
+- [ ] 2.10 Build in three.js, and compare the same version with and without a sentence that says it exists; take it out if it only adds size
 - [ ] 2.7 The visible list of what "done" means, with tests that a plain question gets none
 - [x] 2.8 A word to the person when a cut turn stops. The progress while a long file is written came with the change `calm-long-runs`
 - [x] 2.12 The app's notes and the person's messages during a turn as messages of their own, with tests of an imitated note and of the strict order
+- [x] 2.13 Make the calls of a step that work on the same files in their order, with turn tests
 - [ ] 2.9 The setting for how far to insist
 
 ## 3. Close

@@ -176,7 +176,49 @@ pub(super) struct Runner<'a> {
     pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
 
+/// Whether a call works on the chat's files or its apps. What one of these leaves is what the next
+/// one finds, so in one step they are made in the order the model gave them.
+fn makes(call: &ToolCall) -> bool {
+    [builtins::CANVAS, sandbox::RUN_CODE].contains(&call.function.name.as_str())
+}
+
+/// Whether a call only opens an app out of sight or reads a part of it: several in a row can go
+/// at once, as none of them changes what another finds.
+fn only_looks(call: &ToolCall) -> bool {
+    let changes = ["content", "edits", "files", "page"];
+    call.function.name.as_str() == builtins::CANVAS
+        && !changes
+            .iter()
+            .any(|field| call.function.arguments.contains_key(*field))
+}
+
+/// Which calls of a step run one at a time after the others: those that wait on the user, and what
+/// follows one of them on the same files.
+pub(super) fn after_the_rest(calls: &[ToolCall], waits: &[bool]) -> Vec<bool> {
+    let mut held = false;
+    calls
+        .iter()
+        .zip(waits)
+        .map(|(call, waits)| {
+            held |= makes(call) && *waits;
+            *waits || (held && makes(call))
+        })
+        .collect()
+}
+
 impl Runner<'_> {
+    /// Makes `calls` in their order, those in a row that only look at once.
+    async fn in_order(&self, calls: Vec<(usize, &ToolCall)>) -> Vec<(usize, tools::Outcome)> {
+        let mut outcomes = Vec::with_capacity(calls.len());
+        for row in calls.chunk_by(|(_, a), (_, b)| only_looks(a) && only_looks(b)) {
+            let row = row
+                .iter()
+                .map(|&(i, c)| async move { (i, self.run(c).await) });
+            outcomes.extend(futures::future::join_all(row).await);
+        }
+        outcomes
+    }
+
     pub(super) async fn run_batch(
         &self,
         calls: &[ToolCall],
@@ -185,13 +227,20 @@ impl Runner<'_> {
     ) -> Vec<Option<tools::Outcome>> {
         let mut outcomes = vec![];
         outcomes.resize_with(calls.len(), || None);
-        let concurrent = futures::future::join_all(
-            calls
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !sequential[*i])
-                .map(|(i, c)| async move { (i, self.run(c).await) }),
-        );
+        let (making, others): (Vec<_>, Vec<_>) = calls
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !sequential[*i])
+            .partition(|(_, call)| makes(call));
+        let others = others
+            .into_iter()
+            .map(|(i, c)| async move { (i, self.run(c).await) });
+        let concurrent = async {
+            let (made, mut done) =
+                tokio::join!(self.in_order(making), futures::future::join_all(others));
+            done.extend(made);
+            done
+        };
         let finished = tokio::select! {
             _ = cancelled(cancel) => None,
             done = concurrent => Some(done),

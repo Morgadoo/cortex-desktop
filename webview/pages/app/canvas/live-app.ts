@@ -145,6 +145,8 @@ class AppStage {
     const { running } = this;
     if (!running) return;
     if (running.host.contains(document.activeElement) || (left && document.hasFocus() && running.host.matches(':hover'))) running.used = true;
+    // The chat does not move an app away from under the person (follow-bottom.ts).
+    running.host.classList.toggle('used', running.used);
   }
 
   private schedule() {

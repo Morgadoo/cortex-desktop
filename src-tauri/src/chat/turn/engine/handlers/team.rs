@@ -200,7 +200,7 @@ pub(super) fn on_canvas<'a>(
                 };
                 return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits)
                 {
-                    Ok(c) => saved(&c, Some(edits.len())),
+                    Ok(c) => saved(c, Some(edits.len())).await,
                     Err(e) => canvas_failure(e),
                 };
             }
@@ -255,7 +255,7 @@ pub(super) fn on_canvas<'a>(
             _ => Ok(c),
         });
         match written {
-            Ok(c) => saved(&c, None),
+            Ok(c) => saved(c, None).await,
             Err(e) => canvas_failure(e),
         }
     })
@@ -287,22 +287,21 @@ async fn try_app(
     if app.conversation_id != r.id || !of_this_turn {
         return tools::Outcome::err("Only an app made or changed in this turn can be tried.");
     }
-    let Some(mut look) = r.host.try_app(r.config_dir, &id, &steps).await else {
+    let call_id = call.id.to_string();
+    let shown = (r.id, call_id.as_str());
+    let Some(mut look) = r.host.try_app(shown, r.config_dir, &id, &steps).await else {
         return tools::Outcome::err("Apps cannot be tried on this computer.");
     };
     let report = canvas::trial::report(&look, &steps);
     let pictures = r.host.chat_state().part::<canvas::trial::Pictures>();
-    pictures.put(
-        r.id,
-        &call.id.to_string(),
-        std::mem::take(&mut look.pictures),
-    );
+    pictures.put(r.id, &call_id, std::mem::take(&mut look.pictures));
     tools::Outcome::ok(report)
 }
 
 /// The result of a call that saved `c`. An app that loads code from the internet is told that it
-/// will not work here, while the model can still change it.
-fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
+/// will not work here, and a sheet which of its cells give an error, while the model can still
+/// change it.
+async fn saved(c: canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
     let mut result = serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() });
     if let Some(edits) = edits {
         result["edits"] = edits.into();
@@ -318,6 +317,13 @@ fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
     if !remote.is_empty() {
         result["note"] = "Apps run here without internet, so what `needsInternet` lists does not load and what depends on it does not work. Change the app with `edits` to do without it.".into();
         result["needsInternet"] = remote.into();
+    }
+    if c.kind == "sheet" {
+        let wrong = move || crate::chat::sheets::errors(c.content());
+        let wrong = tokio::task::spawn_blocking(wrong).await.unwrap_or_default();
+        if !wrong.is_empty() {
+            result["errors"] = wrong.into();
+        }
     }
     tools::Outcome::ok(result.to_string())
 }

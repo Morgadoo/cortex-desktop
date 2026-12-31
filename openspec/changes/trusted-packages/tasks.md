@@ -1,14 +1,16 @@
 Each group is one package: one branch and one pull request, in this order. The app works after each merge. S, M and L are the plan's sizes. New strings go into the five languages in the package that adds them.
 
-No package starts before the owner accepts this proposal (design, Open Questions).
+The owner asked for the store before version 1. The open questions of the design have a default each, which holds until he decides otherwise.
 
 ## 1. V1.7 `builtin-three` (S): 3D apps and games work offline
 
-- [ ] 1.1 Add Three.js, pinned in `package.json`, to the bundles of `scripts/build-webview.mjs` and to `LIBRARIES` and `APP_LIBRARIES`; record its size and its licence notice
-- [ ] 1.2 Replace the CDN addresses of the same version, also in an import map; Three.js numbers its versions `0.x`, so compare the minor number
-- [ ] 1.3 Tell the model that it is there, and how to load it
-- [ ] 1.4 Test that an app with a 3D scene draws with no network; repeat the two requests that stopped on 30 December
-- [ ] 1.5 Run the checks listed in CONTRIBUTING.md under "Before you push"
+Merged with PR #347 on 31 December 2026, before the rest of this proposal. In the repeated requests for 3D games no run stopped to ask for the library.
+
+- [x] 1.1 Add Three.js, pinned in `package.json`, to the bundles of `scripts/build-webview.mjs` and to `LIBRARIES` and `APP_LIBRARIES`; record its size and its licence notice
+- [x] 1.2 Replace the CDN addresses of the same version, also in an import map; Three.js numbers its versions `0.x`, so compare the minor number
+- [x] 1.3 Tell the model that it is there, and how to load it
+- [x] 1.4 Test that an app with a 3D scene draws with no network; repeat the two requests that stopped on 30 December
+- [x] 1.5 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 2. V1.8 `package-watch` (M): know what each project uses
 

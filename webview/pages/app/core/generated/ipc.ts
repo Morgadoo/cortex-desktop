@@ -982,6 +982,11 @@ export type FolderView = { use: FolderUse, path: string, chosen: string | null, 
  */
 export type Forge = "github" | "gitlab";
 
+/**
+ * Why a formula is not calculated. The window has a sentence for each.
+ */
+export type FormulaIssue = { "kind": "function", "name": string } | { "kind": "arguments", "name": string } | { "kind": "name", "name": string } | { "kind": "sheet", "name": string } | { "kind": "unclosed" } | { "kind": "separator" } | { "kind": "several" } | { "kind": "tooLong" } | { "kind": "unreadable" };
+
 export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "hourly", every: number, minute: number, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
 
 /**
@@ -1524,6 +1529,11 @@ export type NetBlocked = { agent: string, host: string, };
  * The one thing to do next. The window words it; the app never does it for the person.
  */
 export type NextStep = "verify" | "startDockerService" | "openDockerDesktop" | "startPodmanMachine" | "startPodmanSocket" | "joinDockerGroup" | "installLinux" | "installMacos" | "installWindows" | "flatpakAccess";
+
+/**
+ * Why a sheet was not calculated. The window has a sentence for each.
+ */
+export type NotCalculated = "tooLarge" | "tooSlow" | "failed";
 
 /**
  * One version, as the notebook's history shows it.
@@ -2306,6 +2316,20 @@ export type SetupState = "none" | "waiting" | "started";
 export type ShareMode = "off" | "cards";
 
 /**
+ * A formula's value in the grid; places count from 0.
+ */
+export type SheetCell = { sheet: number, row: number, column: number, text: string, number: boolean, error: boolean, 
+/**
+ * It is wrong only because a cell it reads is.
+ */
+follows: boolean, issue: FormulaIssue | null, };
+
+/**
+ * The formulas of a sheet with their values, or why there are none.
+ */
+export type SheetValues = { cells: Array<SheetCell>, problem: NotCalculated | null, };
+
+/**
  * Whether a code task's commands may reach the network. The report leaves it open ("rede
  * configurável"); the default keeps the session's rule, and the owner's rule makes the other
  * answer an advanced setting.
@@ -2812,6 +2836,51 @@ calendar: string,
 at: string, allDay: boolean, };
 
 export type TrashItem = { id: string, title: string, deletedAt: string, daysLeft: number, };
+
+/**
+ * What the chat shows of a trial that runs.
+ */
+export type TrialShown = { conversationId: string, 
+/**
+ * Empty for the opening before the turn ends, which is no call of the model.
+ */
+callId: string, 
+/**
+ * Grows with every change, across trials too.
+ */
+at: number, 
+/**
+ * Steps of the trial.
+ */
+of: number, 
+/**
+ * The step made now, from 0; none as the app opens and after the last one.
+ */
+step: number | null, 
+/**
+ * Where the step lands, as shares of the picture's width and height.
+ */
+lands: [number, number] | null, 
+/**
+ * Where a movement of the mouse ends, the same way.
+ */
+to: [number, number] | null, 
+/**
+ * The step lands on something outside the visible part of the app.
+ */
+away: boolean, 
+/**
+ * The step before, and how it went, in the words of the trial's report.
+ */
+before: [number, string] | null, 
+/**
+ * A JPEG picture in base64; none when only the rest changed.
+ */
+picture: string | null, 
+/**
+ * The `at` of the newest picture, which a view gives back once it drew it.
+ */
+pictured: number, };
 
 export type Turn = { 
 /**

@@ -72,14 +72,16 @@ pub trait Host: Send + Sync {
     fn tries_apps(&self) -> bool {
         cfg!(target_os = "linux") && self.app().is_some()
     }
-    /// Opens the app `id` out of sight, makes `steps` in it and says what happened.
+    /// Opens the app `id` out of sight, makes `steps` in it and says what happened. `call` is the
+    /// chat and the call whose step shows it; the call is empty where the turn opens it by itself.
     async fn try_app(
         &self,
+        call: (&str, &str),
         config_dir: &std::path::Path,
         id: &str,
         steps: &[Value],
     ) -> Option<crate::chat::canvas::trial::Look> {
-        crate::chat::canvas::trial::look(self.app(), config_dir, id, steps).await
+        crate::chat::canvas::trial::look(self.app(), call, config_dir, id, steps).await
     }
     /// A `delegate` worker's: what its parent turn has left, shared with the other workers of
     /// its batch (change `shared-turn-budget`).
@@ -393,6 +395,7 @@ pub(crate) mod testing {
 
         async fn try_app(
             &self,
+            _call: (&str, &str),
             _config_dir: &std::path::Path,
             _id: &str,
             steps: &[Value],

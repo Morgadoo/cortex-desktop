@@ -6,7 +6,7 @@
 
 - **Na aplicação:** fazer uma peça pequena em Rust, dentro do Cortex. Nenhuma das soluções abertas faz tudo o que é preciso, e a parte que falta é a que mais te interessa: regras por projeto, avisos claros e um ecrã simples.
 - **Na cloud:** usar as mesmas regras e, por trás, o `git-pkgs/proxy` como cache comum. Confirma-se a escolha quando a cloud começar.
-- **Primeiro passo:** incluir o Three.js na aplicação. Não precisa de armazém nem de internet, e resolve os dois jogos que pararam a 30/12.
+- **Primeiro passo, já feito:** o Three.js vem incluído na aplicação. Não precisa de armazém nem de internet, e resolve os dois jogos que pararam a 30/12.
 - **O que não promete:** um pacote malicioso que ainda ninguém denunciou pode passar. Por isso o trabalho continua isolado.
 
 Aqui, **pacote** e **biblioteca** querem dizer o mesmo: código feito por outras pessoas, que um programa usa. O **registo** é o sítio oficial de onde ele vem: npm para JavaScript, PyPI para Python e crates.io para Rust.
