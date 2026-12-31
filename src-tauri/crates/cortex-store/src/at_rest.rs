@@ -45,7 +45,12 @@ const PLAIN: &[&str] = &[
 /// Under the settings folder, sealed while the key is held even with the switch off.
 /// The activity log (R6.11) is one of them: what the AI did is kept sealed whatever the switch
 /// says.
-pub const ALWAYS_SEALED: &[&str] = &["chat/artifact-store", "chat/audit"];
+pub const ALWAYS_SEALED: &[&str] = &[
+    "chat/artifact-store",
+    "chat/audit",
+    // What sync set aside from an artifact.
+    "chat/sync-kept/artifacts",
+];
 
 /// Under the settings folder, sealed as the switch says when written, but skipped when the
 /// folder is converted: the live-run registry seals each line of its logs on its own

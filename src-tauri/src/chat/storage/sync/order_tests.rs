@@ -554,3 +554,27 @@ fn a_device_that_joins_adds_its_records_and_replaces_none() {
     let kept = text(joining.path(), &report.kept[0]).unwrap();
     assert!(kept.contains("mine"));
 }
+
+#[test]
+fn what_is_set_aside_from_an_artifact_is_encrypted_with_the_switch_off() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated(
+        "what_is_set_aside_from_an_artifact_is_encrypted_with_the_switch_off",
+    ) {
+        return;
+    }
+    let dir = device(&[]);
+    at_rest::unlock(dir.path().to_owned(), Some([7; 32]));
+    assert!(!at_rest::marker(dir.path()).enabled);
+    let place = Place::open(dir.path()).unwrap();
+    let keep = |path| kept::keep(dir.path(), &place, path, b"words", b"").unwrap();
+    let artifact = dir
+        .path()
+        .join(keep("chat/artifact-store/artifacts/2026/x/source/a.md"));
+    let raw = std::fs::read(&artifact).unwrap();
+    assert!(raw.starts_with(at_rest::MAGIC));
+    assert_eq!(at_rest::read(&artifact).unwrap(), b"words");
+    // The rest follows the switch, so the person can read it.
+    let memories = dir.path().join(keep(MEMORIES));
+    assert_eq!(std::fs::read(memories).unwrap(), b"words");
+}

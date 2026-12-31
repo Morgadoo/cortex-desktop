@@ -12,7 +12,9 @@ use serde_json::{Map, Value};
 use super::{named, sha256, Place, StoreError};
 
 /// Never synced, cleared or read by the app; "Export all data" takes it along.
-const FOLDER: &str = "chat/sync-kept";
+pub(super) const FOLDER: &str = "chat/sync-kept";
+/// In it, what came from an artifact, encrypted as artifacts are (`at_rest::ALWAYS_SEALED`).
+const OF_ARTIFACTS: &str = "chat/sync-kept/artifacts";
 const CHATS: &str = "chat/conversations/";
 /// What a chat says and what a person sets on it, but for its title. The rest follows from them.
 const OF_THE_PERSON: &[&str] = &[
@@ -143,7 +145,11 @@ pub(super) fn keep(
 ) -> Result<String, StoreError> {
     let (rel, name, bytes) = second_chat(path, bytes, stays).unwrap_or_else(|| {
         let folder = &sha256(bytes)[..12];
-        let rel = named(&Path::new(FOLDER).join(folder).join(path));
+        let base = match path.starts_with("chat/artifact-store/") {
+            true => OF_ARTIFACTS,
+            false => FOLDER,
+        };
+        let rel = named(&Path::new(base).join(folder).join(path));
         (rel.clone(), rel, bytes.to_vec())
     });
     let target = config_dir.join(&rel);
