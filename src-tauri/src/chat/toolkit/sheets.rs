@@ -265,15 +265,14 @@ fn read(bytes: &[u8]) -> Result<Vec<(String, String, Option<String>)>, Refusal> 
                 cells.and_then(|mut c| held(|| c.next_cell())).ok()
             }
             // These built all their cells when they were opened.
-            book => {
-                let range = book.worksheet_range(&name).unwrap_or_default();
+            book => book.worksheet_range(&name).ok().and_then(|range| {
                 let mut cells = range.used_cells();
                 let mut next = || {
                     let (row, column, value) = cells.next()?;
                     Some(Cell::new((row as u32, column as u32), value.clone()))
                 };
                 held(|| Ok::<_, Refusal>(next())).ok()
-            }
+            }),
         };
         if let Some(Some(sheet)) = sheet {
             let rows = (sheet.to.0 - sheet.from.0) as usize + 1;
