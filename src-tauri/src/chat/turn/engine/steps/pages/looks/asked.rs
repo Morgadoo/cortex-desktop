@@ -49,7 +49,7 @@ const UNFINISHED: &str = "You are not done yet: your plan has open steps, and a 
 /// What follows a reading that found only conditions no trial has shown.
 const UNPROVEN: &str = "The request says itself when the work is ready, and no trial has shown this yet:\n{lines}\n\n\
     Show it with `canvas` `try`, the way a person gets there: with the keys, the clicks and the mouse they have. Do \
-    not set a position, a score, a level or any other state with `run`; read with it. Where one trial is too short \
+    not set with `run` what the person would have to bring about; read with it. Where one trial is too short \
     for the whole way, show it part by part, and use `run` only to get to where a part begins. Mend with `edits` what \
     turns out not to work, and try it again. Then give your final answer: what the app does and how to use it, with \
     no word about this check, and in one line what you could not show.";
