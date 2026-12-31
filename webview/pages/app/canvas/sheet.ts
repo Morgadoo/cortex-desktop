@@ -252,7 +252,7 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
     );
   };
   const multi = sheets.length > 1;
-  const contentOf = () => (all().length > 1 ? sheets.map((s) => `## Sheet: ${s.name}\n${toCsv(s.rows)}`).join('\n\n') : toCsv(rows));
+  const contentOf = () => (all().length > 1 || sheets[0]!.name !== 'Sheet1' ? sheets.map((s) => `## Sheet: ${s.name}\n${toCsv(s.rows)}`).join('\n\n') : toCsv(rows));
   render();
   // While it is written it is not whole, and it is drawn again many times.
   if (!writing) void recalculate();

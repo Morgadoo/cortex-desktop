@@ -7,7 +7,7 @@ import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
-import { translate } from '../core/i18n';
+import { translateFailure } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 import { classificationBadge, classificationItems, classifies } from '../canvas/classification';
@@ -233,7 +233,7 @@ export class LibrariesPage {
       try {
         const result = await reported(api.add(lib.id));
         if (result) {
-          if (result.errors.length) toast(result.errors.map((e) => translate(e) ?? e).join(' '), 'error');
+          if (result.errors.length) toast(result.errors.map(translateFailure).join(' '), 'error');
           else toast('Documents added.');
         }
       } catch {
@@ -247,7 +247,7 @@ export class LibrariesPage {
       if (!r) return;
       const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.removed && `${r.removed} removed`].filter(Boolean);
       toast(parts.length ? `Synced: ${parts.join(', ')}.` : 'Already up to date.');
-      if (r.errors.length) toast(r.errors.slice(0, 3).join(' '), 'error');
+      if (r.errors.length) toast(r.errors.slice(0, 3).map(translateFailure).join(' '), 'error');
     };
     const addPage = h('button', { class: 'btn btn-secondary' }, icon('globe', 15), 'Add a web page');
     addPage.addEventListener('click', async () => {
@@ -265,7 +265,7 @@ export class LibrariesPage {
         if (r) {
           toast(
             r.skipped.length
-              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).join('; '))
+              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).map(translateFailure).join('; '))
               : plural(r.added, { one: 'Added {0} page.', other: 'Added {0} pages.' }),
             r.added ? 'info' : 'error'
           );

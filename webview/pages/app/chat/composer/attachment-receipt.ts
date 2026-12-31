@@ -11,6 +11,13 @@ export function extracted(name: string, text: string, note: string): Attachment 
   return { name, text: partial ? `${text.slice(0, 400_000)}\n${note}` : text, file: true, partial };
 }
 
+/** A workbook as CSV, one block per sheet. What is missing comes first, where a cut of the text never takes it. */
+export function workbook(name: string, sheets: [string, string, string | null][]): Attachment {
+  const missing = sheets.flatMap(([sheet, , why]) => (why ? [`"${sheet}" (${why})`] : [])).join(', ');
+  const text = sheets.map(([sheet, csv, why]) => `Sheet "${sheet}" (CSV${why ? `, ${why}` : ''}):\n${csv}`).join('\n\n');
+  return { ...extracted(name, missing ? `Not all of this workbook is here: ${missing}.\n\n${text}` : text, '… (cut; analyse the full file with run_code)'), missing: !!missing };
+}
+
 /** Each part is a separate translatable text node. Pending agent files stay unopened. */
 export function representation(file: Attachment, search: (length: number) => boolean): string[] {
   const reference = 'Reference to content';
@@ -24,8 +31,8 @@ export function representation(file: Attachment, search: (length: number) => boo
     if (file.pending.type.startsWith('image/')) return ['Image', '8 MB maximum'];
     return [pendingText];
   }
-  const text = file.partial ? 'Partial text (first 400,000 characters)' : /\.zip$/i.test(file.name) ? 'Readable archive entries only' : 'Text';
-  return search(file.text.length) ? [text, 'Uploads reference; sends text if storage fails'] : [text];
+  const cut = [file.partial ? 'Partial text (first 400,000 characters)' : '', file.missing ? 'Partial text (rows or sheets are missing)' : ''].filter(Boolean);
+  return [...(cut.length ? cut : [/\.zip$/i.test(file.name) ? 'Readable archive entries only' : 'Text']), search(file.text.length) ? 'Uploads reference; sends text if storage fails' : ''].filter(Boolean);
 }
 
 /** A removal or navigation during the read or the approval prompt cancels the transfer. */

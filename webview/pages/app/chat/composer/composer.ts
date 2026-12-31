@@ -58,6 +58,7 @@ export interface Attachment extends ImageDraft {
   text: string;
   pending?: File;
   partial?: boolean;
+  missing?: boolean;
   document?: { libraryId: string; documentId: string };
   /** A file from disk (not a chat, page or canvas), kept in the recent files once sent. */
   file?: boolean;
@@ -533,8 +534,9 @@ export class Composer {
       }
       text += `\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
     }
+    const missing = files.some((f) => (f.partial || f.missing) && searchInstead(f.text.length)) ? ' Parts are missing, as its text says.' : '';
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
-    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
+    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.${missing})`;
     if (!current() || this.textarea.value.trim() !== typed) return;
     const images = files.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).

@@ -190,6 +190,12 @@ export function translate(text: string): string | null {
   return null;
 }
 
+/** A failure as shown: the backend may put a file's name before the sentence, `report.docx: …`. */
+export function translateFailure(text: string): string {
+  const at = text.lastIndexOf(': ') + 1;
+  return translate(text) ?? text.slice(0, at) + (translate(text.slice(at)) ?? text.slice(at));
+}
+
 /**
  * A sentence with elements in its slots ("Ready for a session in {0}?" with a button): the
  * pieces of its translation, or of the English when there is none, with `nodes` in place. The
