@@ -260,6 +260,21 @@ pub(super) fn forget_vanished(repo: &Path, dir: &Path) -> Result<Removal, ChatEr
     })
 }
 
+/// Adds the worktree `folder`, by `git worktree add` with `args`. Git in the new folder writes the
+/// files: only there do the settings count that go with its branch and its Git folder.
+pub(in crate::chat) fn add_worktree(
+    repo: &Path,
+    folder: &Path,
+    args: &[&str],
+) -> Result<(), ChatError> {
+    let add = ["worktree", "add", "-q", "--no-checkout"];
+    run(repo, &[&add, args].concat(), &[])?;
+    let written = run(folder, &["reset", "-q", "--hard"], &[]);
+    written.map(drop).inspect_err(|_| {
+        let _ = delete_worktree(repo, folder, true);
+    })
+}
+
 /// Makes a worktree at `dir` on the existing `branch` again, and puts back the uncommitted
 /// changes kept in `snapshot` when it was removed, as long as the branch has not moved since (a
 /// snapshot is a commit on top of the branch's tip). Returns whether the snapshot was put back.
@@ -282,7 +297,7 @@ pub(crate) fn restore_worktree(
     .map_err(|_| ChatError::Invalid(format!("The branch {branch} no longer exists.")))?;
     prune(repo)?;
     let folder = dir.to_string_lossy();
-    run(repo, &["worktree", "add", "-q", &folder, branch], &[])?;
+    add_worktree(repo, dir, &[&folder, branch])?;
     let Some(snapshot) = snapshot else {
         return Ok(false);
     };

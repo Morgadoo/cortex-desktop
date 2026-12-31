@@ -300,3 +300,22 @@ fn a_commit_starts_no_program_of_a_condition() {
         cortex_machines::task_shell::PERSON.set(None);
     }
 }
+
+/// A task has its own branch and Git folder, for which other settings can count.
+#[test]
+fn a_task_s_files_are_written_by_no_program_of_a_condition() {
+    for condition in ["gitdir:**/worktrees/**", "onbranch:cortex/**"] {
+        let Some((w, ran)) = with_a_condition(condition, false) else {
+            return;
+        };
+        let repo = w.add();
+        let task = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "Lines");
+        assert!(!ran.exists(), "{condition}");
+        let said = String::from(task.unwrap_err());
+        assert!(said.contains(LEFT_OUT), "{condition}: {said}");
+        assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+        let left = out(&w.repo, &["worktree", "list", "--porcelain"]);
+        assert_eq!(left.matches("worktree ").count(), 1, "{left}");
+        cortex_machines::task_shell::PERSON.set(None);
+    }
+}

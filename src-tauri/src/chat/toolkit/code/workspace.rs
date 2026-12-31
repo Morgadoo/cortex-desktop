@@ -732,22 +732,9 @@ pub(in crate::chat) fn create_worktree(
         branch = format!("cortex/{slug}-{n}");
         n += 1;
     }
-    let out = cortex_machines::task_shell::host_git_at(repo)
-        .args(["worktree", "add", "-q", "-b", &branch])
-        .arg(&folder)
-        .arg(base)
-        .env("LC_ALL", "C")
-        .output()
-        .map_err(ChatError::internal)?;
-    if !out.status.success() {
-        take_back_branch(repo, &branch, base);
-        return Err(ChatError::Invalid(super::git_said(
-            repo,
-            &["worktree"],
-            &out.stderr,
-            &str::to_string,
-        )));
-    }
+    let args = ["-b", &branch, &folder.to_string_lossy(), base];
+    super::worktrees::add_worktree(repo, &folder, &args)
+        .inspect_err(|_| take_back_branch(repo, &branch, base))?;
     Ok((folder, branch))
 }
 
