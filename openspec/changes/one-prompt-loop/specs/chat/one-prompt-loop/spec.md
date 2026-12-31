@@ -172,6 +172,20 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the system has no way to open an app out of sight
 - **THEN** the turn ends as it did before
 
+### Requirement: What a step makes is there for its next call
+
+When one reply asks for several calls that work on the chat's files or its apps, the app SHALL make them in the order given, so that each finds what the one before it left. Calls that only open or read an app, one after the other, MAY run at once, as may calls to other tools. When one of these calls waits for the person, those after it on the same files SHALL wait too.
+
+#### Scenario: Written, opened and tried in one reply
+
+- **WHEN** one reply writes a page with a program, opens it as an app and tries it
+- **THEN** the app that opens and the one that is tried hold what the program wrote
+
+#### Scenario: A call before them waits for the person
+
+- **WHEN** a program that writes a page needs the person's approval, and the same reply opens that page
+- **THEN** the page is opened only after the person has answered and the program has ended
+
 ### Requirement: The check of an app ends by itself
 The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to look for nothing more and to answer. It MAY first finish and try once a mend whose cause it has found. A few replies or three minutes later, whichever comes first, it SHALL get no more tools.
 

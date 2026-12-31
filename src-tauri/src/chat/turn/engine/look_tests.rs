@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rig_core::completion::message::{ToolFunction, ToolName};
 use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
 use serde_json::json;
 
@@ -458,4 +459,51 @@ async fn a_plan_that_is_done_or_only_asked_for_and_a_turn_that_stays_idle_end() 
     )
     .await;
     assert_eq!(idle.requests().len(), 4, "asked once, and not again");
+}
+
+/// A program that writes a page, the call that opens the page as an app and a try of it, all in
+/// one step: each finds what the one before it left.
+#[tokio::test]
+async fn the_calls_of_a_step_that_make_something_run_in_their_order() {
+    if crate::chat::sandbox::bubblewrap().is_none() {
+        return;
+    }
+    let write = "sleep 0.5; echo '<html><b>new</b></html>' > page.html";
+    let step = vec![
+        MockStreamEvent::tool_call(
+            "write",
+            crate::chat::sandbox::RUN_CODE,
+            json!({ "language": "bash", "code": write }),
+        ),
+        MockStreamEvent::tool_call(
+            "open",
+            builtins::CANVAS,
+            json!({ "kind": "app", "title": "Clock", "page": "page.html" }),
+        ),
+        super::turn_tests::end(),
+    ];
+    let turns = vec![step, says("Here it is."), says("Ready.")];
+    let (host, model) = host(vec![Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let app = canvas::load(host.dir.path(), &made(&host)).unwrap();
+    assert!(app.content().contains("new"), "{}", seen(&model, 1));
+}
+
+#[test]
+fn what_follows_a_call_that_waits_on_the_person_waits_too() {
+    let call = |name: &str| {
+        let name = ToolName::new(name).unwrap();
+        ToolCall::from_wire("id", ToolFunction::new(name, json!({})))
+    };
+    let step = [
+        call(builtins::WEB_SEARCH),
+        call(builtins::CANVAS),
+        call(crate::chat::sandbox::RUN_CODE),
+        call(builtins::CANVAS),
+        call(builtins::WEB_SEARCH),
+    ];
+    let waits = [false, false, true, false, false];
+    let after = runner::after_the_rest(&step, &waits);
+    assert_eq!(after, [false, false, true, true, false]);
 }

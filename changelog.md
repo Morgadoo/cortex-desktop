@@ -36,6 +36,7 @@
 
 ### Fixed
 
+- When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
 - While one chat waits for your answer to a question, a new chat still has its message box. It was missing until you went back and answered.
