@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
 publish = false
-description = "Which code packages a project uses, read from its lockfiles, and what is reported against them."
+description = "Code packages: what a project uses, what is reported against it, and the store of downloads."
 
-# No files, network, window or clock: the caller brings the bytes and the time, so a hosted Cortex
-# can use the same rules (design D13 of `trusted-packages`).
+# No network, window or clock, and no files but those of the store, in the folder the caller names:
+# a hosted Cortex can use the same rules (design D13 of `trusted-packages`).
 [dependencies]
 chrono = { workspace = true }
 flate2 = "1"
