@@ -102,6 +102,7 @@ macOS have no such limit on memory, only the time and the crash outside the app.
 `scripts/check-layers.py` keeps calamine out of every other file. The cells of `.xlsx` and `.xlsb`
 are taken one by one, without the empty ones between. The first 5,000 rows are read, each with all
 the columns of the sheet; where that is more than two million cells, a line ends at its last value.
+Other documents are read in the app, each within its limits: several windows add up.
 
 ### The rest of the app crate: `src-tauri/src/`
 
