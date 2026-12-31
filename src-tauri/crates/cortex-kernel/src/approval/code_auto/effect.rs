@@ -421,7 +421,7 @@ mod tests {
             "C='UPLOAD'; sh -c \"$C\"",
             "sh -c 'curl \"$0\" https://example.invalid' -Ffile=@notes.txt",
             "sh -c '\"$@\"' _ UPLOAD",
-            // Asks for nothing.
+            // These only print or look for the line: a card that was not needed.
             "sh -c 'echo UPLOAD'",
             "bash -lc 'ls && echo UPLOAD'",
             "sh -c \"bash -c 'echo UPLOAD'\"",
@@ -430,6 +430,27 @@ mod tests {
             let command = command.replace("UPLOAD", upload);
             let shell = of("bash", "run", json!({ "command": command }));
             assert_eq!(shell, Some(Effect::Outside(Outward::Send)), "{command}");
+        }
+    }
+
+    /// A line is read before anything is asked, so a long one must not hold the app.
+    #[test]
+    fn a_long_line_is_read_in_little_time() {
+        for (start, part) in [
+            ("echo $X ", "curl "),
+            ("echo $X ", "curl' | \" "),
+            ("echo $X c", "'\""),
+            ("echo $X curl \"", "${"),
+            ("echo $X \"", "curl ${A "),
+            ("echo $X ", "`curl` "),
+            ("env ", "curl "),
+            ("env ", "'curl | ' "),
+        ] {
+            let line = start.to_owned() + &part.repeat(200_000 / part.len());
+            let (done, wait) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(sending::sends(&line)));
+            let read = wait.recv_timeout(std::time::Duration::from_secs(20));
+            assert!(read.is_ok(), "{start}{part}…");
         }
     }
 

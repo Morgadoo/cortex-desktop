@@ -55,9 +55,20 @@ impl Program {
 
     /// Whether the program sends something when it gets `args`.
     pub(super) fn sends(&self, args: &[&str]) -> bool {
+        self.sends_from(args, std::iter::once(0))
+    }
+
+    /// Whether it sends something when it gets the words after any of its names in `words`.
+    pub(super) fn sends_where_named(&self, words: &[&str], name: impl Fn(&str) -> String) -> bool {
+        let named = |(at, word): (usize, &&str)| (name(word) == self.name).then_some(at + 1);
+        self.sends_from(words, words.iter().enumerate().filter_map(named))
+    }
+
+    /// Whether it sends something when it gets the words of `args` from any of `starts` on.
+    fn sends_from(&self, args: &[&str], starts: impl Iterator<Item = usize>) -> bool {
         // Whether each word may stand where an option can.
         let mut option = vec![false; args.len() + 2];
-        option[0] = true;
+        starts.for_each(|at| option[at] = true);
         for (at, word) in args.iter().enumerate() {
             if !option[at] {
                 continue;

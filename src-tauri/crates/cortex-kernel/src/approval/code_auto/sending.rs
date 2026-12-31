@@ -92,11 +92,8 @@ impl<'a> Command<'a> {
             return program.sends(&words[1..]);
         }
         // It may run one of its arguments with those after it, or an argument that is a command.
-        self.may_run()
-            && words.iter().enumerate().skip(1).any(|(at, word)| {
-                Program::named(&name(word)).is_some_and(|program| program.sends(&words[at + 1..]))
-                    || word.contains(char::is_whitespace) && anywhere(word)
-            })
+        let runs = |word: &&str| word.contains(char::is_whitespace) && anywhere(word);
+        self.may_run() && (names_one_that_sends(&words, name) || words[1..].iter().any(runs))
     }
 }
 
@@ -131,9 +128,13 @@ fn anywhere(text: &str) -> bool {
     let between = ['\'', '"', '`', '(', ')', '[', ']', '{', '}', ',', '\\'];
     let plain = plain.replace(between, " ");
     let words: Vec<&str> = plain.split_whitespace().collect();
-    words.iter().enumerate().any(|(at, word)| {
-        let word = word.rsplit(['=', ';', '&', '!']).next().unwrap_or(word);
-        let rest = words[at + 1..].split(|w| *w == ";").next();
-        Program::named(&name(word)).is_some_and(|p| p.sends(rest.unwrap_or_default()))
-    })
+    let ends = |word: &str| name(word.rsplit(['=', ';', '&', '!']).next().unwrap_or(word));
+    let mut commands = words.split(|word| *word == ";");
+    commands.any(|words| names_one_that_sends(words, ends))
+}
+
+/// Whether one of the programs, where `name` finds it in `words`, sends with the words after it.
+fn names_one_that_sends(words: &[&str], name: impl Fn(&str) -> String + Copy) -> bool {
+    let mut programs = Program::ALL.iter();
+    programs.any(|program| program.sends_where_named(words, name))
 }
