@@ -18,7 +18,7 @@ Each entry of the earlier list was looked at by itself.
 
 The trace database has names, times, tokens and costs. The one text of the person in it was the reason given with a rating. With encryption on that is kept in the chat only: the reasons that are there already are cleared at the start and when encryption is turned on, also those whose chat is gone. Nothing reads them from the database. The ratings and the numbers stay. When a chat or a message is deleted, the reasons of that chat are cleared from the database, with encryption on or off.
 
-Clearing writes the database anew the first time (`VACUUM`; `application_id` says it was done), because an earlier version left withdrawn text in it. From then on `secure_delete` overwrites what is removed, and the log is emptied. A database that is busy or damaged is tried again at the next start.
+Clearing writes the database anew the first time (`VACUUM`; `application_id` says it was done), because an earlier version left withdrawn text in it. From then on `secure_delete` overwrites what is removed, and the log is emptied. A database that is busy or damaged is tried again at the next start. While the folder is locked nothing is cleared, because the database can still be encrypted then.
 
 What stays plain is not evidence of a key either, so a link that a program made there no longer locks the profile.
 
@@ -51,6 +51,10 @@ The first start with the key opens the encrypted files in those places and then 
 - A program that starts in another way than those D2 knows does not get its mark back, nor does one that was opened by turning encryption off in an earlier version. Installing it again does.
 - With encryption off, the reasons given in a temporary chat stay in the trace database after the chat is gone, and so do those of a deleted chat when the database was busy. Those that an earlier version left for deleted chats stay until encryption is turned on.
 - `traces.db` can look fine while other files are encrypted: a home or browser profile was put back alone from an encrypted backup, or an earlier version was closed midway or stopped at a file it could not read. Those stay encrypted. Turning encryption off and on again opens them. No single file shows this, because the earlier version follows the order of the disk, and looking at all of them takes about 1 s.
+- If a program makes the index (`-shm`) of a database just between the change of its permission and the swap, the index stays read-only: everything can be read and nothing is lost, but the program cannot write to the database. Deleting the `-shm` file with the program closed solves it.
+- A program that already has an encrypted database open when the first start opens it again, and asks its first question just then, can damage a database that has a rollback journal. It takes an agent's program that runs while Cortex starts, and a database whose earlier work was cut short.
+- While the folder is locked and an earlier version encrypted the statistics, opening a page that reads them can lose what was only in their log.
+- What happens while another program holds the statistics closed is not recorded. Recording goes on when it lets them go.
 - On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
 - On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.
 - On Linux, a folder of agents that is mounted from another disk is not forced to that disk before its files take their places.

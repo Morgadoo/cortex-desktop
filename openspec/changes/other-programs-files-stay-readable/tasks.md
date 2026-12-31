@@ -15,4 +15,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 Everything under "Before you push" in CONTRIBUTING.md
+- [x] 3.1 Everything under "Before you push" in CONTRIBUTING.md
