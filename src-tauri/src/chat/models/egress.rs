@@ -182,6 +182,20 @@ pub fn on_this_computer(url: &str) -> bool {
     crate::chat::models::decisor::local::on_this_computer(&format!("http://{url}"))
 }
 
+/// Said when a saved key would go to another machine without encryption.
+pub(crate) const NO_ENCRYPTION: &str = "Enter an HTTPS address, or use HTTP on this computer.";
+
+/// Refuses to send a saved key to `url` unless the connection is encrypted or stays on this
+/// computer.
+pub(crate) fn check_key(url: &str) -> Result<(), ChatError> {
+    let encrypted =
+        url::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "https" | "wss"));
+    if encrypted || on_this_computer(url) {
+        return Ok(());
+    }
+    Err(ChatError::Invalid(NO_ENCRYPTION.into()))
+}
+
 /// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`. Ones
 /// that cannot be read count as Privado on (`providers::load`).
 pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {

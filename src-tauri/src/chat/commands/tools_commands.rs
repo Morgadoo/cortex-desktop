@@ -174,10 +174,15 @@ pub async fn chat_set_openapi_key(
 ) -> Result<Vec<crate::chat::openapi::Server>, String> {
     let dir = config_dir(&app)?;
     let server = crate::chat::openapi::for_key(&dir, &id, &base_url)?;
-    secrets()?
-        .store(&crate::chat::openapi::secret_name(&server.id), key.trim())
-        .await?;
-    crate::chat::openapi::update(&dir, &server.id, None, Some(true)).map_err(String::from)
+    let name = crate::chat::openapi::secret_name(&server.id);
+    secrets()?.store(&name, key.trim()).await?;
+    match crate::chat::openapi::key_kept(&dir, &server.id, &base_url) {
+        Ok(servers) => Ok(servers),
+        Err(e) => {
+            let _ = secrets()?.delete(&name).await;
+            Err(e.into())
+        }
+    }
 }
 
 #[tauri::command]
