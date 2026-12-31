@@ -44,7 +44,7 @@ Package tools do not speak HTTP over a Unix socket. A small static helper, mount
 
 The keeper that ends a command also closes its socket.
 
-**The helper in the packages.** It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step builds it before the app, and it travels as `package-list.gz` does, as a resource named in `tauri.packages.conf.json`:
+**The helper in the packages.** It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step (`scripts/build-package-relay.sh`) builds it before the app, and it travels as `package-list.gz` does, as a resource. It is named in a file of its own, `tauri.relay.conf.json`, because `tauri.packages.conf.json` is also used on macOS and Windows, where there is no helper:
 
 | Package | Where the helper is |
 |---|---|
@@ -53,7 +53,7 @@ The keeper that ends a command also closes its socket.
 | Flatpak | taken from the deb. Nothing isolates commands there yet, so it waits for V1.3F |
 | macOS, Windows | none: commands are isolated on Linux only |
 
-The app copies it beside the socket of each command and mounts the copy, because an AppImage's own folder cannot be relabelled for SELinux. It has 1.5 MB, about 0.7 MB compressed (measured on a first version). The step fails when the helper is not static. A build from source without it runs commands as if the store were off.
+The app copies it beside the socket of each command and mounts the copy, because an AppImage's own folder cannot be relabelled for SELinux. It has 1.4 MB, 0.6 MB compressed. The step fails when the helper is not static. A build from source without it runs commands as if the store were off.
 
 ### D3. The tools keep the official addresses
 

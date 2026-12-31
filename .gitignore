@@ -42,5 +42,8 @@ __pycache__/
 # The list of reported packages, made for each release by scripts/release-package-list.sh
 src-tauri/package-list.gz
 
+# The helper of the package store, built by scripts/build-package-relay.sh
+src-tauri/cortex-package-relay
+
 # The bundled llama-server, put there by scripts/fetch-llama-server.mjs
 src-tauri/llama.cpp/
