@@ -183,7 +183,7 @@ fn reply_for(
             crate::chat::artifact_gate::KEPT_IN.into(),
         ));
     }
-    gate.given().add(given);
+    gate.took(given);
     let last = done.messages.last();
     let answer = last.filter(|m| matches!(m, Message::Assistant(_)));
     Ok(answer

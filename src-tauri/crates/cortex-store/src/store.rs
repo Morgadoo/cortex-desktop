@@ -8,6 +8,7 @@ pub mod assignment;
 pub mod chat_groups;
 pub mod seen;
 use crate::error::StoreError;
+use crate::references::References;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
 
@@ -242,6 +243,9 @@ pub struct Conversation {
     /// (R5.10): its history may quote it, so it stays on this computer from then on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confidential: bool,
+    /// What the tools gave the text of, which its history holds.
+    #[serde(default, skip_serializing_if = "References::is_empty")]
+    pub tools_read: References,
     /// What was last read or saved of what a person can change ([`seen`]).
     #[serde(skip)]
     pub seen: seen::Seen,
@@ -397,6 +401,7 @@ impl Conversation {
             card: None,
             share_with_project: true,
             confidential: false,
+            tools_read: References::default(),
             seen: Default::default(),
         }
     }

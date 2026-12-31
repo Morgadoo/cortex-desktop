@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use cortex_artifacts::Classification;
+use cortex_store::references::References;
 
 use crate::chat::references;
 use crate::support::error::StoreError;
@@ -106,17 +107,6 @@ impl GivenSoFar {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Adds what `other` holds.
-    pub(crate) fn add(&self, other: &GivenSoFar) {
-        let more = other.list();
-        let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        for one in more {
-            if !given.contains(&one) {
-                given.push(one);
-            }
-        }
-    }
-
     /// Adds what was asked, beside what the gate gave.
     pub(crate) fn also(&self, stays: Ask) {
         let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -172,6 +162,8 @@ pub(crate) struct Gate {
     /// (R6.11).
     passed: Mutex<Vec<String>>,
     given: GivenSoFar,
+    /// What was given since [`Self::newly_given`].
+    new: Mutex<Vec<Given>>,
 }
 
 impl Gate {
@@ -184,6 +176,7 @@ impl Gate {
             question_stays: Arc::default(),
             passed: Mutex::new(Vec::new()),
             given: GivenSoFar::default(),
+            new: Mutex::default(),
         }
     }
 
@@ -251,9 +244,28 @@ impl Gate {
     /// Remembers that the reader was given `content`, which may become confidential before the next
     /// request that carries it.
     pub(crate) fn gave(&self, content: Given) {
+        let mut new = self.new.lock().unwrap_or_else(|e| e.into_inner());
+        new.push(content.clone());
         let mut given = self.given.0.lock().unwrap_or_else(|e| e.into_inner());
         if !given.contains(&content) {
             given.push(content);
+        }
+    }
+
+    /// [`Self::gave`] for all that `other` holds.
+    pub(crate) fn took(&self, other: &GivenSoFar) {
+        other.list().into_iter().for_each(|one| self.gave(one));
+    }
+
+    /// Adds to `read`, by id, what was given since the last call.
+    pub(crate) fn newly_given(&self, read: &mut References) {
+        for one in self.new.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            match one {
+                Given::Artifact(id) => read.artifacts.insert(id),
+                Given::Library(id) => read.libraries.insert(id),
+                Given::Chat(id) => read.chats.insert(id),
+                Given::Text(_) => false,
+            };
         }
     }
 

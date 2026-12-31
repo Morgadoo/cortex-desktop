@@ -73,10 +73,9 @@ pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Log, Ch
     let version = envelope
         .head_version()
         .ok_or_else(|| ChatError::Invalid("The decision log has no version.".into()))?;
-    Ok(store
-        .file(version, SOURCE)?
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default())
+    let log = store.file(version, SOURCE)?;
+    log.and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| ChatError::Invalid("The decision log cannot be read.".into()))
 }
 
 /// The log of `project`; an empty one when it has none yet.

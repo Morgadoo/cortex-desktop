@@ -136,9 +136,9 @@ pub(crate) struct Unread {
 }
 
 impl Unread {
-    /// Whether what is left still says it is the `kind` of `project`.
+    /// Whether what is left still says it is the `kind` of `project`, or says nothing: it may be.
     pub(crate) fn is(&self, kind: ArtifactType, project: &str) -> bool {
-        self.names(kind.as_str()) && self.names(project)
+        self.says.is_none() || (self.names(kind.as_str()) && self.names(project))
     }
 
     /// Whether what is left still holds `value`.

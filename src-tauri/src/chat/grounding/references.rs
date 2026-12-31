@@ -54,7 +54,8 @@ pub(crate) fn asking(dir: &Path, text: &str) -> Ask {
     Ask::new(move || text_stays(&dir, &text))
 }
 
-/// Whether `chat` read confidential content, or the person refers in it to something that stays.
+/// Whether `chat` read confidential content, or holds what the person refers to or a tool read that
+/// stays now.
 pub(crate) fn chat_stays(dir: &Path, chat: &store::Conversation) -> bool {
     let mut seen = HashSet::from([chat.id.clone()]);
     stay(&References::of(chat), dir, &mut seen)

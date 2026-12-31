@@ -250,6 +250,8 @@ impl TurnSteps<'_> {
         calls: &[ToolCall],
         quiet: bool,
     ) -> Vec<Option<tools::Outcome>> {
+        // What the request itself was given is not in the chat's history; what the tools read is.
+        self.gate.newly_given(&mut Default::default());
         let agent = self.agent.as_ref();
         let shared = self
             .budget
@@ -293,6 +295,7 @@ impl TurnSteps<'_> {
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut self.conversation.usage, self.window);
+        self.gate.newly_given(&mut self.conversation.tools_read);
         outcomes
     }
 }

@@ -1,5 +1,5 @@
-//! What a text, or what the person wrote in a chat, refers to by id: artifacts, documents of a
-//! library, other chats. The index keeps it for each chat ([`crate::index::references`]).
+//! What a text, or what the person wrote and the tools read in a chat, refers to by id: artifacts,
+//! documents of a library, other chats. The index keeps it for each chat ([`crate::index::references`]).
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -30,8 +30,8 @@ pub static CHAT: LazyLock<Regex> = LazyLock::new(|| {
         .expect("a valid pattern")
 });
 
-/// The ids a text, or what the person wrote in a chat, refers to.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// The ids a text, or what the person wrote and the tools read in a chat, refers to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct References {
     /// The chat read confidential content.
@@ -52,11 +52,13 @@ impl References {
         self.chats.extend(ids(&CHAT));
     }
 
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
     pub fn of(chat: &Conversation) -> Self {
-        let mut out = References {
-            confidential: chat.confidential,
-            ..References::default()
-        };
+        let mut out = chat.tools_read.clone();
+        out.confidential = chat.confidential;
         for message in &chat.messages {
             if matches!(message, Message::User { .. }) {
                 out.add(&cortex_kernel::context::message_text(message));

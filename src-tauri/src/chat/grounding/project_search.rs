@@ -244,12 +244,7 @@ fn notebook_text(
         }
     };
     let envelope = &head.envelope;
-    gate.pass_artifact(
-        &envelope.id.to_string(),
-        &envelope.title,
-        envelope.classification,
-        (),
-    )?;
+    gate.pass(&envelope.title, envelope.classification, ())?;
     Some(head.text())
 }
 
@@ -597,13 +592,7 @@ async fn search_via(
     docs.extend(notes);
     // The decision log is an artifact too, with its own classification (R5.10).
     let decided = match stored::pick(store.list(), &project.id) {
-        Some(e)
-            if gate
-                .pass_artifact(&e.id.to_string(), &e.title, e.classification, ())
-                .is_none() =>
-        {
-            Vec::new()
-        }
+        Some(e) if gate.pass(&e.title, e.classification, ()).is_none() => Vec::new(),
         _ => decision_docs(&log),
     };
     let first = docs.len();
@@ -612,6 +601,14 @@ async fn search_via(
         .map(|i| first + i)
         .collect();
     docs.extend(decided);
+    // Each is given only when something was found in it: a chat that searched holds nothing else.
+    let of_notebook = super::project_notebook::stored::find(&store, &project.id);
+    let of_log = stored::pick(store.list(), &project.id);
+    for (found, of) in [(&notebook, of_notebook), (&decisions, of_log)] {
+        if let Some(e) = of.filter(|_| !found.is_empty()) {
+            gate.pass_artifact(&e.id.to_string(), &e.title, e.classification, ());
+        }
+    }
     // One list per source, so each weighs the same.
     let mut attached = Vec::new();
     if let Some((grant, session)) = super::notes::grant(config_dir, &project.id)

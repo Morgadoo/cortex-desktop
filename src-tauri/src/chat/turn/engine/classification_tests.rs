@@ -833,7 +833,139 @@ async fn an_answer_stays_for_what_its_turn_read() {
     assert!(!answer.stays());
     classify(&host, &plan.id, Classification::Confidential);
     assert!(answer.stays());
-    assert!(!text_stays(&host.state, dir, Some("chat-1"), "").stays());
+    // The chat holds it too, for its later turns.
+    assert!(text_stays(&host.state, dir, Some("chat-1"), "").stays());
+}
+
+/// What a tool read counts for the chat's later turns, by its class then; what a search only looked
+/// through does not.
+#[tokio::test]
+async fn a_chat_stays_for_what_its_tools_read_in_an_earlier_turn() {
+    use crate::chat::libraries;
+    let confidential = Classification::Confidential;
+    for read in ["document", "passage", "chat", "notebook"] {
+        let host = Arc::new(TestHost::new());
+        let dir = host.dir.path();
+        notebook_with_secret(&host, Classification::Internal);
+        let library = libraries::create(dir, "Papers", "").unwrap().id;
+        libraries::add_text(dir, &library, "pay.md", "The bonus is MARKER.").unwrap();
+        let plan = canvas::write(dir, "x", None, Some("Pay"), SECRET, "user").unwrap();
+        let said = format!(
+            "The dinners of <artifact id=\"{}\" title=\"Pay\"/>",
+            plan.id
+        );
+        project_chat(&host, "other", CLOUD, &[&said, "Dinners at eight."]);
+        project_chat(&host, "chat-1", CLOUD, &[]);
+        let (tool, args) = match read {
+            "document" => (builtins::READ_DOCUMENT, json!({ "document": "pay.md" })),
+            "passage" => (builtins::SEARCH_LIBRARY, json!({ "query": "bonus" })),
+            "chat" => (builtins::SEARCH_PROJECT, json!({ "query": "dinners" })),
+            _ => (builtins::SEARCH_PROJECT, json!({ "query": "salary table" })),
+        };
+        let model = MockCompletionModel::from_stream_turns(vec![calls(tool, args), says("Noted.")]);
+        host.model(CLOUD, model.clone().erase());
+        let mut turn = request("Look it up", ApprovalMode::Auto);
+        turn.model = CLOUD.into();
+        run(&host, &turn).await.unwrap();
+        assert_eq!(model.requests().len(), 2, "{read}");
+        let stays = || text_stays(&host.state, dir, Some("chat-1"), "").stays();
+        assert!(!stays(), "{read}");
+        // One at a time, and open again after: only what it read keeps it here.
+        let of_library = |class| libraries::set_classification(dir, &library, class).map(|_| ());
+        of_library(confidential).unwrap();
+        assert_eq!(stays(), matches!(read, "document" | "passage"), "{read}");
+        of_library(Classification::Internal).unwrap();
+        let book = notebook::find(&ArtifactStore::local(dir), PROJECT).unwrap();
+        for (id, reads) in [(book.id.to_string(), "notebook"), (plan.id, "chat")] {
+            classify(&host, &id, confidential);
+            assert_eq!(stays(), read == reads, "{read} {reads}");
+            classify(&host, &id, Classification::Internal);
+        }
+        assert!(!stays(), "{read}");
+    }
+}
+
+/// Nothing a tool read goes out again with the next message, once it is confidential.
+#[tokio::test]
+async fn the_next_turn_does_not_send_a_document_that_became_confidential() {
+    use crate::chat::libraries;
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let library = libraries::create(dir, "Papers", "").unwrap().id;
+    libraries::add_text(dir, &library, "pay.md", "The bonus is MARKER.").unwrap();
+    let read = calls(builtins::READ_DOCUMENT, json!({ "document": "pay.md" }));
+    let model = MockCompletionModel::from_stream_turns(vec![read, says("Noted."), says("More.")]);
+    host.model(CLOUD, model.clone().erase());
+    let mut turn = request("Read it", ApprovalMode::Auto);
+    turn.model = CLOUD.into();
+    run(&host, &turn).await.unwrap();
+    libraries::set_classification(dir, &library, Classification::Confidential).unwrap();
+    turn.text = "And now?".into();
+    let next = classification_route_on(host.as_ref(), turn.clone(), &Here(None)).await;
+    assert!(next.is_err());
+    // The whole turn, which chooses the model as the app does.
+    let cancel = host.state.begin("chat-1").unwrap();
+    run_turn_on(host.clone(), turn, cancel).await;
+    assert_eq!(model.requests().len(), 2);
+}
+
+/// A decision log that is there and cannot be read is confidential, not empty: what it holds is no log,
+/// its file is damaged, or nothing of its manifest can be opened.
+#[tokio::test]
+async fn a_damaged_decision_log_counts_as_confidential() {
+    use crate::chat::artifacts::{ContentFile, Save};
+    use crate::chat::decision_log::stored;
+    for damaged in ["content", "file", "manifest"] {
+        let host = TestHost::new();
+        let dir = host.dir.path();
+        let (project, store) = (project(&host), ArtifactStore::local(dir));
+        stored::update(&store, &project, stored::Author::Person, "Added", |log| {
+            log.add("MARKER", None, Utc::now())
+        })
+        .unwrap();
+        let kept = || {
+            let cache = TurnStateCache::default();
+            let log = cache.at(dir).project_classes(PROJECT).1;
+            log.unwrap().class.stays_here()
+        };
+        let writer = || super::notebook::notebook_reader(dir, PROJECT, CLOUD.into());
+        assert!(!kept());
+        assert_eq!(writer().await.as_deref(), Some(CLOUD));
+        let log = stored::find(&store, PROJECT).unwrap().unwrap();
+        let manifest = store.manifests().remove(0);
+        match damaged {
+            "content" => {
+                let source = log.source.clone();
+                let file = ContentFile {
+                    path: source.path.as_str().try_into().unwrap(),
+                    media_type: source.media_type.clone(),
+                    bytes: b"{ damaged".to_vec(),
+                };
+                let save = Save {
+                    source,
+                    files: vec![file],
+                    author: cortex_artifacts::Actor::local_user(),
+                    message: None,
+                    title: None,
+                };
+                store.save(&log.id, save).unwrap();
+            }
+            // Sealed with a key that is gone: not even its text can be opened.
+            "manifest" => {
+                let sealed = [crate::chat::at_rest::MAGIC, b"damaged"].concat();
+                std::fs::write(manifest, sealed).unwrap();
+            }
+            _ => {
+                let files = walkdir::WalkDir::new(store.root()).into_iter().flatten();
+                for blob in files.filter(|f| f.path().is_file() && f.path() != manifest) {
+                    std::fs::write(blob.path(), "damaged").unwrap();
+                }
+            }
+        }
+        assert!(kept(), "{damaged}");
+        assert_ne!(writer().await.as_deref(), Some(CLOUD), "{damaged}");
+        assert!(stored::load(&store, PROJECT).is_err(), "{damaged}");
+    }
 }
 
 /// The class goes with the text to another agent and to a worker, and back with what they say.

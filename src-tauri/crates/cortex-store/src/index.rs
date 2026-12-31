@@ -41,7 +41,7 @@ struct Entry {
     /// the sidebar's rows do not carry it.
     #[serde(default)]
     card: Option<ChatCard>,
-    /// What the person refers to in it, also for a temporary conversation.
+    /// What the person refers to and the tools read in it, also for a temporary conversation.
     #[serde(default)]
     refers: References,
 }

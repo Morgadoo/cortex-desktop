@@ -413,6 +413,13 @@ impl TurnState<'_> {
                 .or_else(|| damaged(ArtifactType::ProjectNotebook, "Project notebook")),
             decision_log::stored::pick(found, project)
                 .map(class)
+                .map(|log| match self.project_decisions(project) {
+                    Some(_) => log,
+                    None => Class {
+                        class: cortex_artifacts::Classification::Confidential,
+                        ..log
+                    },
+                })
                 .or_else(|| damaged(ArtifactType::Decision, "Project decisions")),
         )
     }

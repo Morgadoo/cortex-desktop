@@ -497,7 +497,7 @@ async fn run_one(
         report.status = RunStatus::Failed;
         report.report = crate::chat::artifact_gate::KEPT_IN.into();
     } else {
-        gate.given().add(&given);
+        gate.took(&given);
     }
     leftovers.stop().await;
     let mut steps = worker.steps().clone();

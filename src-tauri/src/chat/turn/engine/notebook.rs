@@ -142,7 +142,10 @@ pub(super) async fn notebook_reader(
     let notebook = class(stored::load(&store, project_id).map(|n| n.map(|n| n.envelope)));
     let class = match notebook.stays_here() {
         true => notebook,
-        false => class(decision_log::stored::find(&store, project_id)),
+        false => class(
+            decision_log::stored::load(&store, project_id)
+                .and_then(|_| decision_log::stored::find(&store, project_id)),
+        ),
     };
     crate::chat::artifact_gate::model_for(dir, Some(picked), class, Profile::Fast).await
 }
