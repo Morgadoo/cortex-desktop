@@ -445,8 +445,9 @@ async fn privado_keeps_an_agent_machine_on_this_computer() {
     assert!(world.resolve("localhost", 80).await.is_ok());
 }
 
-/// A world where looking up a name never ends.
-struct Slow;
+/// A world where looking up a name never ends, and what it logged.
+#[derive(Default)]
+struct Slow(Mutex<Vec<NetRequest>>);
 
 #[async_trait::async_trait]
 impl World for Slow {
@@ -456,7 +457,9 @@ impl World for Slow {
     async fn dial(&self, _to: SocketAddr) -> std::io::Result<tokio::net::TcpStream> {
         panic!("the proxy was closed")
     }
-    fn record(&self, _request: NetRequest) {}
+    fn record(&self, request: NetRequest) {
+        self.0.lock().unwrap().push(request);
+    }
 }
 
 /// A request that was let in and is not connected yet goes no further once the proxy closes.
@@ -465,10 +468,15 @@ async fn closing_the_proxy_ends_a_request_that_is_being_connected() {
     let live = live(MachineNetwork::Approved, &["example.org"]);
     let (_machine, proxy) = tokio::io::duplex(1024);
     let first = b"CONNECT example.org:443 HTTP/1.1\r\nHost: example.org:443\r\n\r\n".to_vec();
-    let serving = serve(proxy, first, &live, &Slow);
+    let world = Slow::default();
+    let serving = serve(proxy, first, &live, &world);
     tokio::pin!(serving);
     assert!(futures::poll!(&mut serving).is_pending());
     live.stop.send(true).unwrap();
     let ended = tokio::time::timeout(Duration::from_millis(1), serving).await;
     assert_eq!(ended, Ok(None));
+    let logged = world.0.lock().unwrap();
+    assert_eq!(logged.len(), 1, "a request that was let in is in the log");
+    assert_eq!(logged[0].host, "example.org");
+    assert!(matches!(logged[0].outcome, NetOutcome::Failed { .. }));
 }

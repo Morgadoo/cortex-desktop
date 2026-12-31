@@ -24,7 +24,7 @@ The app SHALL give an agent at most one machine: a container and a home volume n
 - **THEN** the other's machine, home and restore points stay as they were
 
 ### Requirement: Start, stop and destroy
-The app SHALL start, stop and destroy an agent's machine on request. Destroying SHALL remove its container and its home volume after the person confirms, and the agent SHALL no longer have a machine. A request to stop or destroy SHALL close the machine's network and pause its agent at once. When Podman does not confirm the end, the app SHALL say so and the agent SHALL stay paused, without network, until the person lets it go on.
+The app SHALL start, stop and destroy an agent's machine on request. Destroying SHALL remove its container and its home volume after the person confirms, and the agent SHALL no longer have a machine. A request to stop or destroy SHALL close the machine's network and pause its agent at once. When Podman does not confirm the end, the app SHALL say so and while the app runs the agent SHALL stay paused, without network, until the person lets it go on.
 
 #### Scenario: Start and stop
 - **WHEN** the person starts a stopped machine, then stops it
@@ -45,6 +45,10 @@ The app SHALL start, stop and destroy an agent's machine on request. Destroying 
 #### Scenario: The agent starts its machine after a failed removal
 - **WHEN** a removal failed and the agent asks to start its machine before the person lets it go on
 - **THEN** nothing starts, and the agent is told to wait
+
+#### Scenario: A start that waits for a removal
+- **WHEN** a start is asked for while the machine is being destroyed
+- **THEN** no machine is made, and the agent has none
 
 #### Scenario: A frozen machine
 - **WHEN** a copy was cut short and left the machine frozen, and the person stops it

@@ -10,7 +10,7 @@ When the person stops a machine, it goes back to the agent before Podman has end
 
 - Containers, home volumes and restore points say which installation made them, in a label and in their name. The app lists, starts, stops, copies and removes only its own.
 - A volume with the name of a home and without its labels is given to no machine. The page says so, as it does for a container.
-- Stopping or destroying a machine pauses its agent at once. The agent gets the machine back only when Podman has confirmed that it ended. A failure leaves the agent paused, with the machine cut off from the network, until the person lets it go on.
+- Stopping or destroying a machine pauses its agent at once. The agent gets the machine back only when Podman has confirmed that it ended. A failure leaves the agent paused, with the machine cut off from the network, until the person lets it go on or restarts Cortex.
 - A machine that a cut-short copy left frozen can be stopped.
 
 Machines made by earlier builds are not found by the new names. No published version makes machines, so they are not moved over, and the app opens no proxy for one that still runs.

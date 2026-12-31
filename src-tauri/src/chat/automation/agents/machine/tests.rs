@@ -287,3 +287,35 @@ async fn a_machine_that_is_being_stopped_gets_no_new_proxy() {
     drop(held);
     assert_eq!(stopping.await.unwrap(), MachineState::Stopped);
 }
+
+/// A start that waits for a removal finds that the agent has no machine any more.
+#[tokio::test]
+async fn a_start_that_waited_for_a_removal_makes_nothing() {
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    for by_agent in [false, true] {
+        let held = s.machines.changing.lock().await;
+        let removing = destroy(dir, &m, "a1");
+        tokio::pin!(removing);
+        assert!(futures::poll!(&mut removing).is_pending());
+        let mut events = |_| {};
+        let starting = start_as(dir, &m, "a1", &mut events, by_agent);
+        tokio::pin!(starting);
+        assert!(futures::poll!(&mut starting).is_pending());
+        drop(held);
+        let (removed, started) = tokio::join!(removing, starting);
+        assert_eq!(removed.unwrap(), MachineState::None);
+        let failed = matches!(
+            started.unwrap(),
+            MachineStart::Done {
+                state: MachineState::Error { .. }
+            }
+        );
+        assert!(failed, "{by_agent}");
+        assert!(s.fake.containers.lock().unwrap().is_empty(), "{by_agent}");
+        assert_eq!(find(dir, "a1").unwrap().machine, None);
+        create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    }
+}

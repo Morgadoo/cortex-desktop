@@ -15,6 +15,8 @@
 
 - [x] 2.6 End what the agent had begun, keep a failure among several requests, and keep a paused agent from starting its machine, with a test of each
 
+- [x] 2.7 Let a start read the settings in its turn, a removal clear the record before the next change, and a stop end the command in the container, with a test of each and with real Podman
+
 ## 3. Close
 
 - [x] 3.1 Follow two installations and a failed stop with real Podman, in made-up containers

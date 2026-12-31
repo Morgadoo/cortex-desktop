@@ -91,9 +91,8 @@ pub(crate) async fn start_as(
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
     by_agent: bool,
 ) -> Result<MachineStart, ChatError> {
-    let Some(config) = agent(config_dir, id)?.machine else {
-        return Err(ChatError::Invalid("This agent has no machine.".into()));
-    };
+    machine_of(config_dir, id)?;
+    let config = || find(config_dir, id)?.machine;
     Ok(
         match manager.start_as(id, &config, on_event, by_agent).await {
             MachineStart::Refused { running } => MachineStart::Refused {
@@ -142,10 +141,8 @@ pub(crate) async fn destroy(
     id: &str,
 ) -> Result<MachineState, ChatError> {
     agent(config_dir, id)?;
-    let ending = manager.remove(id).await?;
-    set_machine(config_dir, id, None)?;
-    // Only now: while the agent still had a machine on record, it could make it again.
-    ending.done();
+    let forget = || set_machine(config_dir, id, None);
+    manager.remove(id, forget).await?;
     Ok(MachineState::None)
 }
 
@@ -314,14 +311,18 @@ pub(crate) async fn delete_with_machine(
         let _ending = manager.let_nobody_act(id);
         return delete(config_dir, id, keep_tasks);
     }
-    let ending = manager.remove(id).await.map_err(|e| {
-        ChatError::Invalid(format!(
+    let mut removed = false;
+    let forget = || {
+        removed = true;
+        delete(config_dir, id, keep_tasks)
+    };
+    let left = manager.remove(id, forget).await;
+    left.map_err(|e| match removed {
+        true => e,
+        false => ChatError::Invalid(format!(
             "Its machine could not be removed, so the agent was kept: {e}"
-        ))
-    })?;
-    let left = delete(config_dir, id, keep_tasks)?;
-    ending.done();
-    Ok(left)
+        )),
+    })
 }
 
 #[cfg(test)]

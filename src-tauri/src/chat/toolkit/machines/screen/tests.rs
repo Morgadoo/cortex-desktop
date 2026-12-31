@@ -279,10 +279,8 @@ async fn a_stop_cuts_an_action_short() {
     let ending = manager.let_nobody_act("a1");
     let ended = action.await.unwrap_err().to_string();
     assert_eq!(ended, ENDED);
-    assert_eq!(
-        setup.fake.calls_to("exec").len(),
-        before,
-        "nothing more is sent"
-    );
+    let after = setup.fake.calls_to("exec").split_off(before);
+    assert_eq!(after.len(), 1, "nothing more is sent: {after:?}");
+    assert_eq!(after[0][2..], ["pkill", "-KILL", "-x", "xdotool"]);
     drop(ending);
 }

@@ -57,9 +57,17 @@ where
     // Until it is connected and has the first bytes, a request ends with the proxy; after that
     // the relay sees to it.
     let mut closed = live.stopped();
+    let cut_short = || {
+        let (status, reason) = (502, "ended before it was answered");
+        let outcome = NetOutcome::Failed { status, reason };
+        world.record(entry(live, Some(&head), outcome, 0, started));
+    };
     let connected = tokio::select! {
         biased;
-        _ = closed.wait_for(|s| *s) => return None,
+        _ = closed.wait_for(|s| *s) => {
+            cut_short();
+            return None;
+        }
         connected = connect(&head, live, world) => connected,
     };
     let mut upstream = match connected {
@@ -73,6 +81,7 @@ where
     let mut out = match &head.kind {
         Kind::Tunnel => {
             if conn.write_all(ESTABLISHED).await.is_err() {
+                cut_short();
                 return None;
             }
             Vec::new()
@@ -82,7 +91,10 @@ where
     out.extend_from_slice(&buf[end..]);
     let sent = tokio::select! {
         biased;
-        _ = closed.wait_for(|s| *s) => return None,
+        _ = closed.wait_for(|s| *s) => {
+            cut_short();
+            return None;
+        }
         sent = upstream.write_all(&out) => sent,
     };
     if sent.is_err() {

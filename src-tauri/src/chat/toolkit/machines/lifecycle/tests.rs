@@ -563,14 +563,14 @@ async fn an_agent_that_is_paused_does_not_start_its_machine() {
     *s.fake.broken.lock().unwrap() = vec!["volume"];
     assert!(m.destroy("a1").await.is_err());
     s.fake.broken.lock().unwrap().clear();
-    let started = m.start_as("a1", &OFF, &mut |_| {}, true).await;
+    let started = m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
     let MachineStart::Done {
         state: MachineState::Error { message },
     } = started
     else {
         panic!("expected an error, got {started:?}");
     };
-    assert_eq!(message, PAUSED);
+    assert_eq!(message, NOT_YOURS);
     assert!(s.fake.container("cortex-agent-test-a1").is_none());
     // The person can, and once they let it go on the agent can too.
     let running = MachineStart::Done {
@@ -578,6 +578,24 @@ async fn an_agent_that_is_paused_does_not_start_its_machine() {
     };
     assert_eq!(m.start("a1", &OFF, &mut |_| {}).await, running);
     s.machines.controls.apply("a1", Change::Resume);
-    let started = m.start_as("a1", &OFF, &mut |_| {}, true).await;
+    let started = m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
     assert_eq!(started, running);
+}
+
+#[tokio::test]
+async fn an_agent_does_not_start_a_machine_that_the_person_has() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.create("a1", &OFF, &mut |_| {}).await;
+    s.machines.controls.apply("a1", Change::Take);
+    m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
+    assert!(s.fake.calls_to("start").is_empty());
+    // Taken while the start was on its way.
+    s.machines.controls.apply("a1", Change::GiveBack);
+    let taken = || {
+        s.machines.controls.apply("a1", Change::Take);
+        Some(OFF)
+    };
+    m.start_as("a1", &taken, &mut |_| {}, true).await;
+    assert!(s.fake.calls_to("start").is_empty());
 }

@@ -131,10 +131,34 @@ async fn build_image() {
     std::fs::create_dir_all(&dir).unwrap();
     let recipe = "FROM registry.fedoraproject.org/fedora:44\n\
         LABEL cortex.machine.install=somebody-else\n\
+        RUN cp /usr/bin/sleep /usr/local/bin/xdotool; command -v pkill || dnf -y install procps-ng\n\
         CMD [\"bash\", \"-c\", \"trap 'exit 0' TERM; while :; do sleep 0.2; done\"]\n";
     std::fs::write(dir.join("Containerfile"), recipe).unwrap();
     podman(&["build", "--tag", &IMAGE, dir.to_str().unwrap()]).await;
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A command that was given up ends in the machine too, where a killed `podman exec` leaves it.
+async fn typing_ends(one: &Installation) {
+    use crate::chat::machines::screen;
+    let a = one.manager();
+    let name = a.owner(AGENT).container();
+    let typing = ["exec", &name, "xdotool", "300"];
+    {
+        let long = super::args(&typing);
+        let run = Podman.output(&long);
+        let cut = tokio::time::timeout(std::time::Duration::from_secs(3), run).await;
+        assert!(cut.is_err(), "the command ended by itself: {cut:?}");
+    }
+    let count = ["exec", &name, "pgrep", "-c", "-x", "xdotool"];
+    assert_eq!(
+        podman(&count).await.trim(),
+        "1",
+        "Podman ended it by itself"
+    );
+    screen::screen_for(&a, AGENT).await.unwrap().let_go().await;
+    assert!(!Podman.succeeds(&super::args(&count)).await);
+    println!("a command that was given up is ended in the machine");
 }
 
 async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
@@ -165,6 +189,7 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
     assert_eq!(one.state().await, MachineState::Running);
     assert!(paused(&one));
     println!("a failed stop: still running, the agent is paused: {refused:?}");
+    typing_ends(&one).await;
     one.runner.set(false);
     assert_eq!(a.stop(AGENT).await, MachineState::Stopped);
     assert!(!paused(&one));
