@@ -118,12 +118,26 @@ fn what_is_not_understood_is_not_known() {
     for (ecosystem, name, version, doubt) in [
         (Npm, "nameless", "1.0.0", not_understood("GSD-2026-1")),
         (PyPi, "distro-tool", "0.9", not_understood("PYSEC-2026-10")),
-        (Npm, "left", "main", Doubt::VersionNotKnown),
     ] {
         let compared = compare(&sample, ecosystem, name, version);
         assert_eq!(compared.doubts, [doubt], "{name}");
         assert!(compared.findings.is_empty());
     }
+    let compared = compare(&sample, Npm, "left", "main");
+    let maybe = |id: &str| Doubt::MaybeMalicious { id: id.into() };
+    assert_eq!(
+        compared.doubts,
+        [maybe("MAL-2026-2"), Doubt::VersionNotKnown]
+    );
+    assert!(compared.findings.is_empty());
+    // A name in no order may be another spelling: that is said only of malicious code.
+    let names = list(&["na\tV|A-1|=nightly", "nb\tM|MAL-1|=nightly"]);
+    assert_eq!(compare(&names, Npm, "a", "1.0.0"), Compared::default());
+    let after = list(&["na\tV|A-1|<x =nightly"]);
+    let compared = compare(&after, Npm, "a", "1.0.0");
+    assert_eq!(compared.doubts, [Doubt::VersionNotKnown]);
+    let compared = compare(&names, Npm, "b", "1.0.0");
+    assert_eq!(compared.doubts, [maybe("MAL-1")]);
     // What is certain is still said.
     let listed = compare(&sample, PyPi, "distro-tool", "0.7");
     assert_eq!(ids(&listed), ["PYSEC-2026-10"]);
@@ -160,9 +174,11 @@ fn a_package_from_elsewhere_or_without_a_version_is_not_known() {
         assert_eq!(compared.doubts, [Doubt::NotFromRegistry]);
         assert!(compared.findings.is_empty());
     }
-    for name in ["left", "right"] {
+    let id = "MAL-2026-2".to_owned();
+    let maybe = vec![Doubt::MaybeMalicious { id }, Doubt::VersionNotKnown];
+    for (name, doubts) in [("left", maybe), ("right", vec![Doubt::VersionNotKnown])] {
         let compared = sample.compare(&package(Npm, name, None));
-        assert_eq!(compared.doubts, [Doubt::VersionNotKnown]);
+        assert_eq!(compared.doubts, doubts);
     }
     // Every version of it is reported, so the version does not matter.
     let evil = sample.compare(&package(Npm, "evil-pad", None));

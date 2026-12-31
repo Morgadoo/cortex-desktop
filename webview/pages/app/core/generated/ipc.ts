@@ -817,7 +817,7 @@ export type DomainChange = { "outcome": "done", domain: string, } | { "outcome":
 /**
  * Why it is not known whether something is reported against a package.
  */
-export type Doubt = { "why": "notFromRegistry" } | { "why": "versionNotKnown" } | { "why": "reportNotUnderstood", id: string, };
+export type Doubt = { "why": "notFromRegistry" } | { "why": "versionNotKnown" } | { "why": "reportNotUnderstood", id: string, } | { "why": "maybeMalicious", id: string, };
 
 /**
  * Where a language's packages are published.

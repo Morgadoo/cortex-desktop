@@ -86,8 +86,8 @@ pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -
     let malicious = findings.filter(|finding| finding.kind == ReportKind::Malicious);
     let doubts = compared.doubts.into_iter();
     let not_understood = doubts.filter_map(|doubt| match doubt {
-        Doubt::ReportNotUnderstood { id } if id.starts_with("MAL-") => Some(id),
-        _ => None,
+        Doubt::MaybeMalicious { id } => Some(id),
+        Doubt::NotFromRegistry | Doubt::VersionNotKnown | Doubt::ReportNotUnderstood { .. } => None,
     });
     Reports {
         about_it: malicious.flat_map(|finding| finding.ids).collect(),
@@ -216,6 +216,68 @@ mod tests {
         // A known vulnerability does not block, and a withdrawn report says nothing.
         assert_eq!(of("calendar-table", "1.0.0"), expected("", ""));
         assert_eq!(of("fine", "1.0.0"), expected("", ""));
+    }
+
+    fn listed(rows: &str) -> List {
+        let head = "cortex-package-list\t1\t2026-12-31T10:00:00Z\t1\t1\n";
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        writeln!(packed, "{head}{rows}").unwrap();
+        List::read(&packed.finish().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_report_of_malicious_code_with_a_part_that_cannot_be_read_lets_nothing_in() {
+        let ecosystems = [
+            (Ecosystem::Npm, 'n'),
+            (Ecosystem::PyPi, 'p'),
+            (Ecosystem::CratesIo, 'c'),
+        ];
+        for (ecosystem, letter) in ecosystems {
+            let decided = |report: &str, version: &str| {
+                let list = listed(&format!("{letter}left\t{report}"));
+                let reports = malicious(&list, ecosystem, "left", version);
+                decide(&Facts {
+                    reports,
+                    bytes: Bytes::AsAnnounced,
+                })
+            };
+            let maybe = Decision::Refused(Refusal::MaybeMalicious(vec!["MAL-9".into()]));
+            for versions in [
+                "=not-a-version",
+                "<not-a-version",
+                ">=not-a-version",
+                ">=0.1.0<=not-a-version",
+                "?",
+                "",
+                "=3.0.0 =not-a-version",
+                "<0.5.0 ?",
+                "<0.5.0 >=not-a-version",
+            ] {
+                let report = format!("M|MAL-9|{versions}");
+                assert_eq!(decided(&report, "1.0.0"), maybe, "{letter} {versions}");
+            }
+            // The version asked for is the one that cannot be read.
+            for versions in ["=1.0.0", "<1.0.0", ">=1.0.0<2.0.0"] {
+                let report = format!("M|MAL-9|{versions}");
+                assert_eq!(decided(&report, "main"), maybe, "{letter} {versions}");
+            }
+            // The part that is understood still says it for certain, or that it is another one.
+            let certain = Decision::Refused(Refusal::Malicious(vec!["MAL-9".into()]));
+            assert_eq!(decided("M|MAL-9|=1.0.0 =not-a-version", "1.0.0"), certain);
+            assert_eq!(decided("M|MAL-9|=not-a-version", "not-a-version"), certain);
+            assert_eq!(decided("M|MAL-9|=1.0.0", "1.0.1"), Decision::Allowed);
+            // It is the report's kind that counts, where that can be read, and else its name.
+            for odd in ["M|GHSA-9|=not-a-version", "Mz|GHSA-9|*", "Z|MAL-9|*"] {
+                let refused = matches!(
+                    decided(odd, "1.0.0"),
+                    Decision::Refused(Refusal::MaybeMalicious(_))
+                );
+                assert!(refused, "{letter} {odd}");
+            }
+            for other in ["V|GHSA-9|=not-a-version", "V|GHSA-9|<not-a-version"] {
+                assert_eq!(decided(other, "1.0.0"), Decision::Allowed, "{other}");
+            }
+        }
     }
 
     #[test]

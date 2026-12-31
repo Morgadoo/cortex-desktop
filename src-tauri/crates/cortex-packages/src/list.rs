@@ -100,6 +100,9 @@ pub enum Doubt {
     VersionNotKnown,
     /// A report about this package cannot be understood.
     ReportNotUnderstood { id: String },
+    /// A report of malicious code about this package, and whether it means this version cannot be
+    /// read. It comes before the others.
+    MaybeMalicious { id: String },
 }
 
 /// A package compared with the list. With nothing in it, nothing is reported.
@@ -167,13 +170,13 @@ impl List {
         }
         let mut compared = Compared::default();
         let version = package.version.as_deref();
-        if version.is_none() {
-            compared.doubts.push(Doubt::VersionNotKnown);
-        }
         // The readers give no other name.
         let name = package.ecosystem.normal(&package.name).unwrap_or_default();
         let row = self.row(package.ecosystem, &name);
-        let (findings, doubts) = judge(package.ecosystem, row, version);
+        let (findings, mut doubts) = judge(package.ecosystem, row, version);
+        if version.is_none() {
+            doubts.push(Doubt::VersionNotKnown);
+        }
         for doubt in doubts {
             if !compared.doubts.contains(&doubt) {
                 compared.doubts.push(doubt);
@@ -233,13 +236,15 @@ enum Row<'a> {
     Report(Report<'a>),
     /// Taken back by who made it. The script leaves these out; an update to the list may have one.
     Withdrawn,
-    NotUnderstood(&'a str),
+    NotUnderstood(Doubt),
 }
 
 fn row(text: &str) -> Row<'_> {
     let mut fields = text.splitn(5, '|');
     let mut next = || fields.next().unwrap_or("");
     let (kind, id) = (next(), next());
+    let malicious = kind.starts_with('M') || id.starts_with("MAL-");
+    let not_understood = || Row::NotUnderstood(not_understood(id, malicious));
     let mut letters = kind.chars();
     let kind = match letters.next() {
         Some('W') => return Row::Withdrawn,
@@ -248,7 +253,7 @@ fn row(text: &str) -> Row<'_> {
         Some('U') => ReportKind::Unsound,
         Some('A') => ReportKind::Abandoned,
         Some('N') => ReportKind::Notice,
-        _ => return Row::NotUnderstood(id),
+        _ => return not_understood(),
     };
     let severity = match letters.as_str() {
         "" => None,
@@ -256,10 +261,10 @@ fn row(text: &str) -> Row<'_> {
         "m" => Some(Severity::Medium),
         "h" => Some(Severity::High),
         "c" => Some(Severity::Critical),
-        _ => return Row::NotUnderstood(id),
+        _ => return not_understood(),
     };
     if id.is_empty() {
-        return Row::NotUnderstood(id);
+        return not_understood();
     }
     Row::Report(Report {
         kind,
@@ -269,6 +274,14 @@ fn row(text: &str) -> Row<'_> {
         aliases: next().split(',').filter(|a| !a.is_empty()).collect(),
         summary: next(),
     })
+}
+
+fn not_understood(id: &str, malicious: bool) -> Doubt {
+    let id = id.to_owned();
+    match malicious {
+        true => Doubt::MaybeMalicious { id },
+        false => Doubt::ReportNotUnderstood { id },
+    }
 }
 
 /// Whether a report is about `version`. One part of it that is not understood leaves it not
@@ -283,6 +296,8 @@ fn affects<'a>(
         match Versions::read(word).map(|v| v.affect(ecosystem, version)) {
             Some(yes @ Affects::Yes(_)) => return Ok(yes),
             Some(Affects::NotKnown) => answer = answer.and(Ok(Affects::NotKnown)),
+            Some(other @ Affects::OtherText) if answer == Ok(Affects::No) => answer = Ok(other),
+            Some(Affects::OtherText) => {}
             Some(Affects::No) => {}
             None => answer = Err(()),
         }
@@ -294,18 +309,23 @@ fn judge(ecosystem: Ecosystem, line: &str, version: Option<&str>) -> (Vec<Findin
     let mut doubts = Vec::new();
     let mut about: Vec<(Report, Option<&str>)> = Vec::new();
     for text in line.split('\t').filter(|text| !text.is_empty()) {
-        let not_understood = |id: &str| Doubt::ReportNotUnderstood { id: id.to_owned() };
         match row(text) {
             Row::Withdrawn => {}
-            Row::NotUnderstood(id) => doubts.push(not_understood(id)),
+            Row::NotUnderstood(doubt) => doubts.push(doubt),
             Row::Report(report) => match affects(ecosystem, &report, version) {
                 Ok(Affects::Yes(corrected)) => about.push((report, corrected)),
                 Ok(Affects::No) => {}
+                _ if report.kind == ReportKind::Malicious => {
+                    doubts.push(not_understood(report.id, true));
+                }
+                // Of a mistake, a name that no version is written as says nothing of the others.
+                Ok(Affects::OtherText) => {}
                 Ok(Affects::NotKnown) => doubts.push(Doubt::VersionNotKnown),
-                Err(()) => doubts.push(not_understood(report.id)),
+                Err(()) => doubts.push(not_understood(report.id, false)),
             },
         }
     }
+    doubts.sort_by_key(|doubt| !matches!(doubt, Doubt::MaybeMalicious { .. }));
     let mut findings: Vec<Finding> = Vec::new();
     while let Some(first) = about.pop() {
         let mut same = vec![first];

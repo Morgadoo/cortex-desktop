@@ -5766,6 +5766,7 @@
  "It does not come from a public registry, so no list has it.": "Não vem de um registo público, por isso não está em nenhuma lista.",
  "The project does not say which version it uses.": "O projeto não diz que versão usa.",
  "There is a report about it that does not say clearly which versions it is about.": "Há uma comunicação sobre ele que não diz com clareza a que versões se refere.",
+ "Some versions of it were reported as made to do harm, and Cortex could not tell whether this is one of them.": "Algumas versões dele foram comunicadas como feitas para causar dano, e o Cortex não conseguiu perceber se esta é uma delas.",
  "The file is damaged.": "O ficheiro está danificado.",
  "The file is of a kind that Cortex does not know yet.": "O ficheiro é de um tipo que o Cortex ainda não conhece.",
  "The file is too large to read.": "O ficheiro é demasiado grande para ler.",

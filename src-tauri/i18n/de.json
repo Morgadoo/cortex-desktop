@@ -5766,6 +5766,7 @@
  "It does not come from a public registry, so no list has it.": "Es stammt aus keinem öffentlichen Verzeichnis, daher steht es in keiner Liste.",
  "The project does not say which version it uses.": "Das Projekt sagt nicht, welche Version es verwendet.",
  "There is a report about it that does not say clearly which versions it is about.": "Es gibt eine Meldung dazu, die nicht klar sagt, um welche Versionen es geht.",
+ "Some versions of it were reported as made to do harm, and Cortex could not tell whether this is one of them.": "Einige Versionen davon wurden als schädlich gemeldet, und Cortex konnte nicht feststellen, ob diese dazugehört.",
  "The file is damaged.": "Die Datei ist beschädigt.",
  "The file is of a kind that Cortex does not know yet.": "Diese Art von Datei kennt Cortex noch nicht.",
  "The file is too large to read.": "Die Datei ist zu groß zum Lesen.",

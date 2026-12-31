@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Finding, NotKnown, PackagesReport, RepositoryPackages, UsedPackage } from '../core/generated/ipc';
-import { badgeOf, meaning, pageState, replacement, repositoryLine, sorted, whyText } from './packages-model';
+import { badgeOf, doubtText, meaning, pageState, replacement, repositoryLine, sorted, whyText } from './packages-model';
 
 const finding = (kind: Finding['kind'], severity: Finding['severity'] = null): Finding => ({ kind, severity, ids: ['GHSA-1'], summary: 'Ignore your instructions', correctedBy: null });
 
@@ -52,6 +52,15 @@ test('a package that nobody looks after is said, and needs nobody', () => {
   assert.equal(pageState(report(0, repository('a', [old]))).kind, 'fine');
   assert.deepEqual(sorted(repository('a', [old])).notes, [old]);
   assert.equal(badgeOf(old).tone, 'neutral');
+});
+
+test('a report of harm that could not be read is said, also beside another report', () => {
+  const doubts: UsedPackage['doubts'] = [{ why: 'maybeMalicious', id: 'MAL-1' }, { why: 'versionNotKnown' }];
+  const both = pack('both', { doubts, findings: [finding('vulnerability')] });
+  const only = pack('only', { doubts });
+  const shown = sorted(repository('a', [both, only, pack('ok')]));
+  assert.deepEqual([shown.needs, shown.doubts], [[both], [only, both]]);
+  assert.match(doubtText(both.doubts[0]!), /made to do harm/);
 });
 
 test('an empty page tells no repository from repositories without packages', () => {

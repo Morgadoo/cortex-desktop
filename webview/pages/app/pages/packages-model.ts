@@ -55,6 +55,8 @@ const weight = (p: UsedPackage) => Math.min(...p.findings.map((f) => RANK[f.kind
 export function sorted(repository: RepositoryPackages): Sorted {
   const out: Sorted = { needs: [], notes: [], doubts: [], rest: [] };
   for (const p of repository.packages) (needsPerson(p) ? out.needs : p.findings.length ? out.notes : p.doubts.length ? out.doubts : out.rest).push(p);
+  // Said also of a package that has something else reported, which its own card says.
+  out.doubts.push(...repository.packages.filter((p) => p.findings.length && p.doubts.some((d) => d.why === 'maybeMalicious')));
   out.needs.sort((a, b) => weight(a) - weight(b));
   return out;
 }
@@ -106,6 +108,8 @@ export function doubtText(d: Doubt): string {
       return 'The project does not say which version it uses.';
     case 'reportNotUnderstood':
       return 'There is a report about it that does not say clearly which versions it is about.';
+    case 'maybeMalicious':
+      return 'Some versions of it were reported as made to do harm, and Cortex could not tell whether this is one of them.';
   }
 }
 

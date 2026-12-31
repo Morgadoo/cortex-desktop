@@ -82,6 +82,9 @@ pub enum Affects<'a> {
     Yes(Option<&'a str>),
     /// One of the two versions cannot be read.
     NotKnown,
+    /// It names one version, and this text is another. One of them is in no order, so they could
+    /// still be one version in two spellings, as PyPI takes them.
+    OtherText,
 }
 
 impl<'a> Versions<'a> {
@@ -126,10 +129,11 @@ impl<'a> Versions<'a> {
             // Some old versions are in no order and are still names: the same text is the same one.
             Self::Exact(exact) if exact == text => Affects::Yes(None),
             Self::Exact(exact) => match (known, Version::read(ecosystem, exact)) {
-                (Some(this), Some(exact)) if this.beside(&exact) == Some(Ordering::Equal) => {
-                    Affects::Yes(None)
-                }
-                _ => Affects::No,
+                (Some(this), Some(exact)) => match this.beside(&exact) {
+                    Some(Ordering::Equal) => Affects::Yes(None),
+                    _ => Affects::No,
+                },
+                _ => Affects::OtherText,
             },
             Self::Range { from, end } => match known {
                 Some(this) => within(ecosystem, &this, from, end).unwrap_or(Affects::NotKnown),
@@ -247,7 +251,10 @@ mod tests {
             affects(PyPi, "=2013-09-11T19-27-10", odd),
             Affects::Yes(None)
         );
-        assert_eq!(affects(PyPi, "=2013-09-11T19-27-10", "1.0"), Affects::No);
+        // One version can be written in several ways, so of a text in no order it is not known.
+        for (exact, version) in [("=2013-09-11T19-27-10", "1.0"), ("=1.0", odd)] {
+            assert_eq!(affects(PyPi, exact, version), Affects::OtherText);
+        }
     }
 
     #[test]
