@@ -21,7 +21,7 @@ Merged with PR #347 on 31 December 2026, before the rest of this proposal. In th
 - [x] 2.5 Format `packages` in `cortex_store::data_folder` and `docs/data-formats.md`
 - [x] 2.6 The simple page with the states of design D14, its entry in Código and a line in the project page
 - [x] 2.7 Test that opening the page makes no connection
-- [ ] 2.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [x] 2.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 3. V1.9 `package-store` (L): isolated commands get packages
 
