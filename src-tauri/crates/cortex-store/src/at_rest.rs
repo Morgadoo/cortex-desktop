@@ -7,8 +7,8 @@
 //! All of the app's code reads and writes through [`read`], [`read_to_string`] and [`write`]:
 //! a sealed file (it starts with [`MAGIC`]) is opened with the key, a plain one is returned as it
 //! is while the folder is being converted, and after that waits for the person ([`unsealed`]).
-//! Folders that other programs read are left plain: code sandboxes and agent-run folders (Python, Node and agent CLIs open those files), and
-//! skills (their scripts run from disk). Files outside the settings folder are never sealed.
+//! What other programs read stays plain: code sandboxes, skills, the homes and browser profiles of
+//! agents, the trace database ([`plain`]). Files outside the settings folder are never sealed.
 //!
 //! The copies in restore points can take gigabytes, so [`apart`] checks and converts them its own way.
 //!
@@ -16,7 +16,7 @@
 //! artifacts are encrypted by default), and so is the activity log (`chat/audit`, R6.11). The app holds the same key with the switch off
 //! ([`hold`]), and then only the folders in [`ALWAYS_SEALED`] are sealed.
 
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -29,19 +29,6 @@ pub const MAGIC: &[u8] = b"CRTXREST1\0";
 pub const SEALING: usize = MAGIC.len() + 24 + 16;
 /// The keychain entry the key is kept under.
 pub const KEY_NAME: &str = "at-rest-key";
-/// Under the settings folder, never sealed.
-const PLAIN: &[&str] = &[
-    "chat/sandbox",
-    // Locked for as long as a run lives, so not to be replaced either. Names only as hashes.
-    "chat/sandbox-runs",
-    "chat/agent-runs",
-    "chat/encryption.json",
-    // Activity history writers take an OS lock on this inode before saving.
-    // Replacing it during conversion would split their lock across two files.
-    "chat/activity-days.lock",
-    "skills",
-];
-
 /// Under the settings folder, sealed while the key is held even with the switch off.
 /// The activity log (R6.11) is one of them: what the AI did is kept sealed whatever the switch
 /// says.
@@ -60,12 +47,15 @@ const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 mod apart;
 mod evidence;
 mod key;
+mod plain;
+mod replace;
 mod unsealed;
 use apart::is_apart;
 pub use apart::{convert_apart, left_to_convert};
 use evidence::{has_sealed_data, live_file_needs_key, Evidence};
 pub use evidence::{needs_key, opens};
 pub use key::{key_hex, new_key, parse_key};
+use replace::replace;
 use unsealed::seal_plain_files;
 pub use unsealed::{accept, check, copy, waits, Failed, Sealed};
 
@@ -150,6 +140,9 @@ pub struct Marker {
     /// from before this was recorded: the next start looks at them all.
     #[serde(default)]
     pub finished: bool,
+    /// The files of other programs that an earlier Cortex encrypted are open again.
+    #[serde(default)]
+    pub programs_opened: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -181,11 +174,11 @@ pub fn marker(config_dir: &Path) -> Marker {
         Ok(Some(marker)) => marker,
         Ok(None) => Marker {
             enabled: has_sealed_data(config_dir, Evidence::Mode).unwrap_or(true),
-            finished: false,
+            ..Marker::default()
         },
         Err(_) => Marker {
             enabled: true,
-            finished: false,
+            ..Marker::default()
         },
     }
 }
@@ -242,11 +235,11 @@ fn write_root(path: &Path) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
-/// Whether a file at `path` is sealed when written: everything but [`PLAIN`] with the switch on
-/// (`all`), only [`ALWAYS_SEALED`] with it off.
+/// Whether a file at `path` is sealed when written: everything but what stays plain with the switch
+/// on (`all`), only [`ALWAYS_SEALED`] with it off.
 fn sealed_path(root: &Path, path: &Path, all: bool) -> bool {
     match path.strip_prefix(root) {
-        Ok(rel) if all => !PLAIN.iter().any(|p| rel.starts_with(p)),
+        Ok(rel) if all => !plain::stays_plain(rel),
         Ok(rel) => ALWAYS_SEALED.iter().any(|p| rel.starts_with(p)),
         Err(_) => false,
     }
@@ -555,30 +548,18 @@ pub fn status(config_dir: &Path) -> Status {
     }
 }
 
-/// A unique sibling avoids overwriting a real file that happens to have the
-/// temporary extension. Use the same atomic replacement for the mode marker.
-fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
-    let tmp = path.with_file_name(format!(".rest-{:016x}.tmp", rand::random::<u64>()));
-    let mut options = std::fs::File::options();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
-    let mut file = options.write(true).create_new(true).open(&tmp)?;
-    let result = file.write_all(data);
-    drop(file);
-    result
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })
-}
-
 /// The switch, with the files still to be converted.
 fn save_marker(config_dir: &Path, enabled: bool) -> io::Result<()> {
+    let before = read_marker(config_dir).ok().flatten().unwrap_or_default();
     let finished = false;
-    save_mark(config_dir, &Marker { enabled, finished })
+    save_mark(
+        config_dir,
+        &Marker {
+            enabled,
+            finished,
+            ..before
+        },
+    )
 }
 
 fn save_mark(config_dir: &Path, marker: &Marker) -> io::Result<()> {
@@ -753,6 +734,9 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     };
     if let Some(key) = key {
         KEYS.write().unwrap().install(&config_dir, key);
+        if let Err(e) = plain::open_again(&config_dir, &key) {
+            eprintln!("cortex: the files of other programs are looked at again next time: {e}");
+        }
         match seal_plain_files(&config_dir, &key, enabled) {
             Ok(mut done) => {
                 for file in &done.failed {
