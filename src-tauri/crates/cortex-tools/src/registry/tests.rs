@@ -536,6 +536,41 @@ fn an_approval_saved_before_pinning_asks_once_more() {
     assert!(third.saved_tool_policy("mcp-notes", "list").is_none());
 }
 
+/// Also where the tool would run by itself: a read-only one of a server that the app vouches for.
+/// Once it has a pin, one that differs goes back to what the tool declares.
+#[test]
+fn an_approval_without_a_pin_asks_whatever_the_tool_declares() {
+    let registry = ToolRegistry::new();
+    let notes = FakeConnector::new("mcp-notes")
+        .read_only()
+        .listing(&["list"]);
+    let (state, revision) = (notes.state(), notes.revision.clone());
+    registry.register(notes);
+    let policy = || registry.get_tool_policy("mcp-notes", "list");
+    assert_eq!(policy(), ToolPolicy::AutoApprove, "what it declares");
+    let mut legacy = ConnectorState::default();
+    legacy.tool_policies.insert(
+        "mcp-notes".into(),
+        [("list".to_string(), ToolPolicy::AutoApprove)].into(),
+    );
+    registry.set_state(legacy);
+    assert_eq!(policy(), ToolPolicy::Ask);
+    let call = || block_on(registry.dispatch("mcp-notes", "list", json!({})));
+    registry.set_approval_gate(Arc::new(Answer(ApprovalDecision::Deny)));
+    assert!(matches!(call(), Err(ToolError::ApprovalDenied)));
+    assert!(state.invoked().is_empty());
+    registry.set_approval_gate(Arc::new(Answer(ApprovalDecision::Always)));
+    call().unwrap();
+    let state = registry.state_snapshot();
+    assert!(state.approved_tools["mcp-notes"].contains_key("list"));
+    assert_eq!(
+        registry.saved_tool_policy("mcp-notes", "list"),
+        Some(ToolPolicy::AutoApprove)
+    );
+    *revision.lock().unwrap() = " By date.".into();
+    assert_eq!(policy(), ToolPolicy::AutoApprove, "what it declares");
+}
+
 /// A server that changes its tool while the card waits, and then says "always".
 struct ChangesMeanwhile(Arc<Mutex<String>>);
 

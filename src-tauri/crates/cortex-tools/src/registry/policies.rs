@@ -138,7 +138,8 @@ impl ToolRegistry {
     }
 
     /// An auto-approval of an MCP tool counts only while its [`pin`](Self::pin) is the one it was
-    /// given for. One saved before pinning does not say what it was for, so it asks once more.
+    /// given for: with another one the tool goes back to what it declares. One saved before pinning
+    /// does not say what it was for, so it asks, whatever the tool declares.
     pub(super) fn saved_tool_policy(
         &self,
         connector_id: &str,
@@ -156,7 +157,10 @@ impl ToolRegistry {
         }
         // A tool that is not listed has no approval.
         let current = self.pin(connector_id, tool_name)?;
-        (pinned == Some(current)).then_some(saved)
+        match pinned {
+            None => Some(ToolPolicy::Ask),
+            Some(pinned) => (pinned == current).then_some(saved),
+        }
     }
 
     pub fn clear_tool_policies(&self, connector_id: &str) {
