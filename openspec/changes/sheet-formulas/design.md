@@ -30,6 +30,8 @@ The formula is parsed and every part must be on a list: numbers, texts, referenc
 
 The number of values is checked because Excel calls a file damaged when a function has too few.
 
+A parenthesis that is not closed is an error. Other spreadsheets close it, but `=SUM(A1,B2)` in a CSV without quotes is cut at its comma, and would become a wrong sum without a word.
+
 A refused formula gives an error in its cell with the reason. In the exported workbook it is a text, marked so that editing the cell does not turn it into a formula.
 
 ## D3. What a cell means
@@ -52,6 +54,8 @@ If the sheet cannot be calculated, the export stops and says why. A file with ze
 
 A sheet with no formula is written as before.
 
+Checked in LibreOffice, with a workbook of 35 formulas on two sheets: the saved results, and the results that it calculates when they are removed from the file, are those of the grid. One differs when it calculates: `TEXT(A1,"yyyy-mm")` gives `yyyy-12` in a Portuguese LibreOffice, where the letter for the year is `a`. Spreadsheets read that format in the computer's language, and nothing in the file can change it.
+
 ## D5. CSV holds values
 
 Formulas in a CSV depend on the reader's language: a Portuguese spreadsheet expects `;` and `SOMA`. That is what gave the 12 errors in 19 formulas. Many programs that read CSV do not calculate at all, and a CSV with formulas is the usual way to carry a harmful one. "Copy as CSV" and "Open in Google Sheets" give values for the same reasons, and the second says that Excel keeps the formulas.
@@ -62,16 +66,27 @@ A text that a spreadsheet would take for a formula (it starts with `=`, `+`, `-`
 
 ## D6. The assistant
 
-After a call that saves a sheet, the result has `errors` when there are any: at most ten cells, each with its code and, when there is one, the reason. Cells that are wrong only because of another are counted, not listed. The tool's text says that a sheet calculates, and how formulas are written.
+After a call that saves a sheet, the result has `errors` when there are any: at most ten cells, each with its code and, when there is one, the reason. Cells that are wrong only because of another are counted, not listed. The tool's text says that a cell may hold a formula, and how it is written: 118 characters, about 30 tokens, in each request that carries the `canvas` tool. A sheet without errors adds nothing to the result.
 
 ## D7. Import
 
-A formula is kept when it passes D2 and Cortex gets the result that the file holds. `TODAY`, `NOW`, `RAND` and `RANDBETWEEN` have no result to compare and are kept. If a sheet was cut by the import's limits, all formulas come as values, because a total over missing rows would be wrong. When formulas are kept, cells stay in the rows and columns they had.
+A formula is kept when it passes D2 and Cortex gets the result that the file holds. A formula that reads the clock or takes a chance, or reads a cell that does, has no result to compare and is kept. If a sheet was cut by the import's limits, all formulas come as values, because a total over missing rows would be wrong. When formulas are kept, cells stay in the rows and columns they had.
 
 ## D8. The grid
 
-The cells stay editable by keyboard as they are: Tab, Enter and typing. Escape puts back what the cell had. Each formula cell has a name for screen readers with its position, its value and the word "formula", also while its text shows the formula. A line under the grid says which cells give an error, or why nothing was calculated, and is announced.
+The cells stay editable by keyboard as they are: Tab, Enter and typing. Escape puts back what the cell had. Each formula cell has a name for screen readers with its position, its value and the word "formula", also while its text shows the formula. A line under the grid says which cells give an error, or why nothing was calculated, and is announced. An app-wide rule leaves editable text untranslated, so these names are translated where they are made.
+
+The gallery's miniatures are calculated in Rust before they are cut, for at most 2 s in each call; after that they show the formulas.
 
 ## D9. Size
 
-To be measured on the release binary before and after, in this file.
+The release binary for Linux, built the same way before and after the whole change:
+
+| | Before | After | Added |
+|---|---|---|---|
+| `cortex-desktop` | 160 319 536 bytes | 162 084 528 bytes | 1 764 992 bytes (1.1 %) |
+| The same, compressed with xz | 35 117 468 bytes | 35 727 412 bytes | 609 944 bytes (1.7 %) |
+
+New crates in the build: `ironcalc_base`, `bitcode`, `bitcode_derive`, `csv`, `csv-core`, `arrayvec` and `glam`. `regex-lite` is only in the lock file, for WebAssembly.
+
+**Recommendation: always there, not a feature.** Without it a sheet shows `=SUM(B2:B9)` where a total should be, and the assistant would need other instructions in each build. The gain would be 0.6 MB of a download of 35 MB. The plan calls it optional, so this is for the owner to confirm. As a feature it would take: the dependency and `rules.rs`, `engine.rs` and `kinds.rs` behind it, a `calculate` that says formulas are not in this build, a sentence in five languages, the tool's text without formulas, and one more build to check in CI.

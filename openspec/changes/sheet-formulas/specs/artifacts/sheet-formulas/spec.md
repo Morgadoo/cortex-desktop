@@ -11,6 +11,10 @@ In a sheet, a cell whose text starts with `=` SHALL be a formula, written with E
 - **WHEN** a sheet named "Summary" has `='Week 1'!B4` and the sheet "Week 1" exists
 - **THEN** the cell shows that sheet's B4
 
+#### Scenario: A formula cut by its CSV
+- **WHEN** a CSV without quotes holds `=SUM(A1,B1)`, so that the cell has only `=SUM(A1`
+- **THEN** the cell shows an error that says a parenthesis is not closed, and no sum
+
 #### Scenario: A decimal comma
 - **WHEN** a column holds `12,50` and `7,50` and a cell has their `SUM`
 - **THEN** the cell shows 20
