@@ -15,6 +15,7 @@ Git has no switch for "start no program that the repository names". The app list
 ## Risks
 
 - Signing (`commit.gpgSign`, `user.signingKey`) and the other settings of a commit are those for the empty folder: a person's condition on the folder of the files (`worktree`) does not count there, one on the Git folder (`gitdir`) does.
+- In the isolated view a repository's own settings count only when they are among those that the app passes on. Others, such as `core.splitIndex`, have no effect there.
 - A remote is refused for the repository's program also where its address is `https`, where Git would not use it.
 - The proxy and the list of transports are looked up in the app's environment. A caller that gives one command others, or `-c` after the app's settings, comes before them. The one that does fetches from a folder of the app's own.
 - For where Git LFS sends its files, only the person's global and system settings count, not one that came with the app's environment.
