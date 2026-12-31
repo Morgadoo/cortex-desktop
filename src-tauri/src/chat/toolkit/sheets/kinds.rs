@@ -116,6 +116,60 @@ pub(super) fn areas(node: &Node, at: At) -> Vec<Area> {
     out
 }
 
+/// Whether `node` itself reads the clock or takes a chance.
+fn volatile(node: &Node) -> bool {
+    let mut todo = vec![node];
+    while let Some(node) = todo.pop() {
+        if let Node::FunctionKind { kind, .. } = node {
+            let name = kind.to_localized_name(get_default_language());
+            if matches!(name.as_str(), "TODAY" | "NOW" | "RAND" | "RANDBETWEEN") {
+                return true;
+            }
+        }
+        todo.extend(parts(node));
+    }
+    false
+}
+
+/// Which formulas give another result by themselves.
+pub(super) struct Changing<'a> {
+    nodes: &'a HashMap<At, Node>,
+    known: HashMap<At, bool>,
+    /// Whether any formula does: in most sheets none, and nothing is followed.
+    any: bool,
+}
+
+impl<'a> Changing<'a> {
+    pub(super) fn new(nodes: &'a HashMap<At, Node>) -> Self {
+        Self {
+            nodes,
+            known: HashMap::new(),
+            any: nodes.values().any(volatile),
+        }
+    }
+
+    pub(super) fn of(&mut self, at: At) -> bool {
+        if let Some(known) = self.known.get(&at) {
+            return *known;
+        }
+        let Some(node) = self.nodes.get(&at).filter(|_| self.any) else {
+            return false;
+        };
+        self.known.insert(at, false);
+        let changes = volatile(node)
+            || areas(node, at).into_iter().any(|area| match area.single() {
+                Some(cell) => self.of(cell),
+                None => {
+                    let read = self.nodes.keys().filter(|cell| area.holds(**cell));
+                    let read: Vec<At> = read.copied().collect();
+                    read.into_iter().any(|cell| self.of(cell))
+                }
+            });
+        self.known.insert(at, changes);
+        changes
+    }
+}
+
 pub(super) struct Kinds<'a> {
     sheets: &'a [Rows],
     nodes: &'a HashMap<At, Node>,

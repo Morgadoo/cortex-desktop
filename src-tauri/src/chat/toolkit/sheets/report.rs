@@ -93,7 +93,7 @@ fn why(issue: &FormulaIssue) -> String {
 /// The cells of the sheet canvas `content` that give an error, for the assistant that wrote it;
 /// empty when there is none.
 pub(in crate::chat) fn errors(content: &str) -> Vec<String> {
-    let sheets = rows_of(content, "Sheet1");
+    let sheets = rows_of(content);
     let formulas = match calculate(&sheets) {
         Ok(formulas) => formulas,
         Err(why) => return vec![why.sentence().into()],

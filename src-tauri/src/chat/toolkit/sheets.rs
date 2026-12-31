@@ -13,7 +13,11 @@ mod process;
 mod report;
 mod rules;
 
-pub(in crate::chat) use files::{export, write_workbook};
+pub(in crate::chat) use engine::{Rows, Value};
+pub(in crate::chat) use files::export;
+#[cfg(test)]
+pub(in crate::chat) use files::write_workbook;
+pub(in crate::chat) use process::calculate;
 pub(crate) use process::maybe_run;
 pub(in crate::chat) use report::{errors, values, SheetValues};
 
@@ -112,19 +116,20 @@ pub(in crate::chat) fn split_sheets(content: &str, fallback_name: &str) -> Vec<(
         .collect()
 }
 
-/// The sheets of a sheet canvas with their cells.
-pub(in crate::chat) fn rows_of(content: &str, fallback_name: &str) -> Vec<engine::Rows> {
-    split_sheets(content, fallback_name)
+/// The sheets of a sheet canvas with their cells. One without a name is `Sheet1` to formulas,
+/// in the grid as in an export.
+pub(in crate::chat) fn rows_of(content: &str) -> Vec<engine::Rows> {
+    split_sheets(content, "Sheet1")
         .into_iter()
         .map(|(name, csv)| (name, parse_csv(&csv)))
         .collect()
 }
 
-/// The names of `sheets` in a workbook, one for each: at most 31 characters, without those that
-/// Excel refuses, and no two alike.
-fn workbook_names(sheets: &[engine::Rows]) -> Vec<String> {
+/// What the sheets called `names` are called in a workbook: at most 31 characters, without those
+/// that Excel refuses, and no two alike.
+fn workbook_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut used: Vec<String> = Vec::new();
-    for (i, (name, _)) in sheets.iter().enumerate() {
+    for (i, name) in names.enumerate() {
         let clean: String = name
             .chars()
             .filter(|c| !"[]:*?/\\".contains(*c) && !c.is_control())
@@ -200,7 +205,7 @@ mod tests {
     #[test]
     fn an_empty_first_row_keeps_its_place() {
         let rows = vec![vec![String::new()], vec!["=A1".to_string()]];
-        let back = rows_of(&to_csv(&rows), "x");
+        let back = rows_of(&to_csv(&rows));
         assert_eq!(back[0].1, rows);
     }
 

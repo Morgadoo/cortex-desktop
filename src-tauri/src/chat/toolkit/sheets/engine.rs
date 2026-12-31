@@ -12,7 +12,7 @@ use ironcalc_base::Model;
 use serde::{Deserialize, Serialize};
 
 use super::cells::{formula_of, typed, Kind, Typed};
-use super::kinds::Kinds;
+use super::kinds::{Changing, Kinds};
 use super::rules::{admit, Admitted, FormulaIssue};
 
 /// A sheet's name and its cells as they are stored.
@@ -41,6 +41,8 @@ pub(in crate::chat) struct Formula {
     pub(in crate::chat) issue: Option<FormulaIssue>,
     /// It is wrong only because a cell it reads is.
     pub(in crate::chat) follows: bool,
+    /// Its result changes by itself: it reads the clock or takes a chance, or a cell that does.
+    pub(in crate::chat) changes: bool,
 }
 
 /// The error a refused formula shows.
@@ -95,6 +97,7 @@ pub(super) fn calculate(sheets: &[Rows], names: &[String]) -> Result<Vec<Formula
                     array: false,
                     issue: None,
                     follows: false,
+                    changes: false,
                 };
                 match admit(&mut parser, formula, &at, names) {
                     Ok(Admitted { node, array }) => {
@@ -115,9 +118,11 @@ pub(super) fn calculate(sheets: &[Rows], names: &[String]) -> Result<Vec<Formula
     }
     model.evaluate();
     let mut kinds = Kinds::new(sheets, &nodes);
+    let mut changing = Changing::new(&nodes);
     for f in &mut formulas {
         let at = (f.sheet, f.row as i32 + 1, f.column as i32 + 1);
         f.value = value(&model, at, &mut kinds)?;
+        f.changes = changing.of(at);
     }
     mark_followers(&mut formulas, &nodes);
     Ok(formulas)

@@ -109,3 +109,12 @@ fn a_sheet_that_cannot_be_calculated_is_not_saved() {
         assert!(!path.exists());
     }
 }
+
+#[test]
+fn a_sheet_without_a_name_is_sheet1_to_its_formulas() {
+    let bytes = exported("1,=Sheet1!A1+1", "plan.xlsx");
+    let mut book = open_workbook_auto_from_rs(std::io::Cursor::new(bytes)).unwrap();
+    let formulas = book.worksheet_formula("Plan").unwrap();
+    assert_eq!(formulas.get_value((0, 1)).unwrap(), "Plan!A1+1");
+    assert_eq!(exported("1,=Sheet1!A1+1", "plan.csv"), b"1,2");
+}

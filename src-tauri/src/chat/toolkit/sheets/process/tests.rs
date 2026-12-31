@@ -60,7 +60,7 @@ fn a_budget_with_totals_per_room_and_a_warning() {
 #[test]
 fn a_sheet_without_formulas_starts_nothing() {
     // No process could answer in no time.
-    assert_eq!(within(&one("a,b\n1,2"), Duration::ZERO), Ok(vec![]));
+    assert_eq!(within(&one("a,b\n1,2"), &[], Duration::ZERO), Ok(vec![]));
 }
 
 #[test]
@@ -154,7 +154,11 @@ fn a_calculation_that_does_not_end_is_stopped() {
     let row = "1,\"=SUMPRODUCT(COUNTIF(A$1:A$9000,A1:A9000))\"\n";
     let begun = std::time::Instant::now();
     assert_eq!(
-        within(&one(&row.repeat(9_000)), Duration::from_secs(1)),
+        within(
+            &one(&row.repeat(9_000)),
+            &["Sheet1".into()],
+            Duration::from_secs(1)
+        ),
         Err(NotCalculated::TooSlow)
     );
     assert!(begun.elapsed() < Duration::from_secs(20));
@@ -174,8 +178,15 @@ fn a_chain_as_long_as_the_limit_is_calculated() {
     for row in 1..MAX_FORMULAS {
         csv.push_str(&format!("=A{row}+1\n"));
     }
-    let found = within(&one(&csv), Duration::from_secs(60)).unwrap();
+    let found = within(&one(&csv), &["Sheet1".into()], Duration::from_secs(60)).unwrap();
     let last = found.last().unwrap();
     let euros = Kind::Money('€', true);
     assert_eq!(last.value, Value::Number(MAX_FORMULAS as f64, euros));
+}
+
+#[test]
+fn what_changes_by_itself_is_told() {
+    let found = calculate(&one("=TODAY(),=A1+1,=SUM(A1:B1),=1+1,=D1*2")).unwrap();
+    let changes: Vec<bool> = found.iter().map(|f| f.changes).collect();
+    assert_eq!(changes, [true, true, true, false, false]);
 }

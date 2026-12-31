@@ -11,7 +11,6 @@ use serde::Serialize;
 
 use super::cells::formula_of;
 use super::engine::{calculate as run, Formula, Rows};
-use super::workbook_names;
 
 /// The argument that starts Cortex to calculate a sheet.
 const ARGUMENT: &str = "--calculate-sheet";
@@ -57,10 +56,23 @@ impl NotCalculated {
 /// Every formula of `sheets` with its result, in order. It waits for the other process, so call
 /// it from a blocking task. Without formulas nothing is started.
 pub(in crate::chat) fn calculate(sheets: &[Rows]) -> Result<Vec<Formula>, NotCalculated> {
-    within(sheets, TIME)
+    let names = super::workbook_names(sheets.iter().map(|(name, _)| name.as_str()));
+    within(sheets, &names, TIME)
 }
 
-fn within(sheets: &[Rows], time: Duration) -> Result<Vec<Formula>, NotCalculated> {
+/// [`calculate`] for a workbook whose sheets are called `names`, which its formulas then use.
+pub(super) fn calculate_as(
+    sheets: &[Rows],
+    names: &[String],
+) -> Result<Vec<Formula>, NotCalculated> {
+    within(sheets, names, TIME)
+}
+
+fn within(
+    sheets: &[Rows],
+    names: &[String],
+    time: Duration,
+) -> Result<Vec<Formula>, NotCalculated> {
     let cells = || sheets.iter().flat_map(|(_, rows)| rows).flatten();
     let formulas = cells().filter(|c| formula_of(c).is_some()).count();
     if formulas == 0 {
@@ -73,7 +85,7 @@ fn within(sheets: &[Rows], time: Duration) -> Result<Vec<Formula>, NotCalculated
     {
         return Err(NotCalculated::TooLarge);
     }
-    let input = serde_json::to_vec(sheets).map_err(|_| NotCalculated::Failed)?;
+    let input = serde_json::to_vec(&(sheets, names)).map_err(|_| NotCalculated::Failed)?;
     let output = ask(input, time)?;
     let at = output
         .windows(MARK.len())
@@ -158,8 +170,8 @@ fn answer() -> i32 {
         return 1;
     }
     let work = move || {
-        let sheets: Vec<Rows> = serde_json::from_slice(&input).ok()?;
-        let formulas = run(&sheets, &workbook_names(&sheets)).ok()?;
+        let (sheets, names): (Vec<Rows>, Vec<String>) = serde_json::from_slice(&input).ok()?;
+        let formulas = run(&sheets, &names).ok()?;
         serde_json::to_vec(&formulas).ok()
     };
     let calculated = std::thread::Builder::new()

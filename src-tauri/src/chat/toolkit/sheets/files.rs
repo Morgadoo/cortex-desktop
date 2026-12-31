@@ -8,8 +8,8 @@ use rust_xlsxwriter::{Format, Formula as ExcelFormula, Workbook, Worksheet, Xlsx
 
 use super::cells::{excel_format, formula_of, shown, typed, Typed};
 use super::engine::{Formula, Rows, Value};
-use super::process::calculate;
-use super::{rows_of, to_csv, workbook_names};
+use super::process::{calculate_as, NotCalculated};
+use super::{rows_of, split_sheets, to_csv, workbook_names};
 use crate::chat::error::ChatError;
 
 /// The errors that a workbook may hold as a result.
@@ -41,25 +41,29 @@ impl Value {
 /// Saves the sheet canvas `content` at `path`: its first sheet's values when that is a `.csv`,
 /// every sheet as a workbook otherwise. A sheet that cannot be calculated is not saved.
 pub(in crate::chat) fn export(content: &str, title: &str, path: &Path) -> Result<(), ChatError> {
-    let sheets = rows_of(content, title);
+    let sheets = rows_of(content);
+    // One sheet without a name takes the title's.
+    let titles = split_sheets(content, title);
+    let names = workbook_names(titles.iter().map(|(name, _)| name.as_str()));
     let csv = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
     if csv {
-        let text = first_values(&sheets)?;
+        let text = first_values(&sheets, &names)?;
         return crate::chat::at_rest::write(path, text).map_err(ChatError::internal);
     }
-    write_workbook(&path.with_extension("xlsx"), &sheets)
+    write(&path.with_extension("xlsx"), &sheets, &names)
 }
 
-fn formulas_of(sheets: &[Rows]) -> Result<Vec<Formula>, ChatError> {
-    calculate(sheets).map_err(|why| ChatError::Invalid(why.sentence().into()))
+fn formulas_of(sheets: &[Rows], names: &[String]) -> Result<Vec<Formula>, ChatError> {
+    let refused = |why: NotCalculated| ChatError::Invalid(why.sentence().into());
+    calculate_as(sheets, names).map_err(refused)
 }
 
 /// The first sheet as CSV with the value of each formula: programs read formulas in the language
 /// of their computer, or not at all.
-fn first_values(sheets: &[Rows]) -> Result<String, ChatError> {
-    let formulas = formulas_of(sheets)?;
+fn first_values(sheets: &[Rows], names: &[String]) -> Result<String, ChatError> {
+    let formulas = formulas_of(sheets, names)?;
     let mut rows = sheets.first().map(|(_, r)| r.clone()).unwrap_or_default();
     for f in formulas.iter().filter(|f| f.sheet == 0) {
         rows[f.row][f.column] = f.value.text();
@@ -80,19 +84,26 @@ fn runs(cell: &str) -> bool {
         && matches!(typed(text), Typed::Text(_))
 }
 
+/// [`write`] with the sheets' own names.
+#[cfg(test)]
+pub(in crate::chat) fn write_workbook(path: &Path, sheets: &[Rows]) -> Result<(), ChatError> {
+    let names = workbook_names(sheets.iter().map(|(name, _)| name.as_str()));
+    write(path, sheets, &names)
+}
+
 /// Writes sheets into one workbook, in order: numbers stay numbers, formulas stay formulas with
 /// their results, each first row is a bold header.
-pub(in crate::chat) fn write_workbook(path: &Path, sheets: &[Rows]) -> Result<(), ChatError> {
-    let mut formulas: HashMap<(usize, usize, usize), Formula> = formulas_of(sheets)?
+fn write(path: &Path, sheets: &[Rows], names: &[String]) -> Result<(), ChatError> {
+    let mut formulas: HashMap<(usize, usize, usize), Formula> = formulas_of(sheets, names)?
         .into_iter()
         .map(|f| ((f.sheet, f.row, f.column), f))
         .collect();
     // Without formulas a workbook is as it always was: what is not a plain number is a text.
     let calculated = !formulas.is_empty();
     let mut workbook = Workbook::new();
-    for (i, ((_, rows), name)) in sheets.iter().zip(workbook_names(sheets)).enumerate() {
+    for (i, ((_, rows), name)) in sheets.iter().zip(names).enumerate() {
         let sheet = workbook.add_worksheet();
-        sheet.set_name(&name).map_err(ChatError::internal)?;
+        sheet.set_name(name).map_err(ChatError::internal)?;
         // An empty text is a result, not a missing one, which would be saved as 0.
         sheet.set_formula_result_default("");
         let mut widths: Vec<usize> = Vec::new();

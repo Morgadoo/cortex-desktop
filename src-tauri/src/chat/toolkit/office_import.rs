@@ -9,6 +9,7 @@
 //! out ([`LeftOut`]). Importing is the person's action: no model tool calls it.
 
 mod docx;
+mod formulas;
 mod markdown;
 mod package;
 mod pptx;
@@ -88,7 +89,7 @@ pub enum LeftKind {
     Objects,
     /// Never run.
     Macros,
-    /// Imported as their last values.
+    /// Those that Cortex does not calculate as the file does, imported as their last values.
     Formulas,
     /// Slides, sheets, rows or columns past the limits.
     Truncated,

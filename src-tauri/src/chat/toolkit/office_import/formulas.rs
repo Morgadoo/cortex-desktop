@@ -22,6 +22,11 @@ type At = (usize, usize, usize);
 /// then what is left is checked.
 const ROUNDS: usize = 4;
 
+pub(super) fn count(sheet: &Worksheet) -> usize {
+    let cells = sheet.formulas.used_cells();
+    cells.filter(|(_, _, f)| !f.is_empty()).count()
+}
+
 /// The rows of every worksheet with the formulas that can be kept, each cell in the place it has
 /// in the file, and how many formulas came as values. `None` when none can be kept, or when a
 /// worksheet does not fit in `rows` by `columns`.
