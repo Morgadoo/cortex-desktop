@@ -568,14 +568,35 @@ fn without_credentials_keeps_everything_but_the_user_and_password() {
     );
     assert_eq!(
         without_credentials("git@github.com:a/b.git"),
-        "git@github.com:a/b.git"
+        "github.com:a/b.git"
     );
     assert_eq!(without_credentials("ssh://git@host/a@b"), "ssh://host/a@b");
+    // A folder has no user name.
+    for path in ["/srv/me@here/a:b", "me@here/a:b", "./me@here:a", "me@here"] {
+        assert_eq!(without_credentials(path), path);
+    }
     // The host ends here for Git, so the rest is no user name.
     for url in [
         "https://h.invalid?@github.com/a",
         "https://h.invalid#@github.com/a",
     ] {
         assert_eq!(without_credentials(url), url);
+    }
+}
+
+/// Private asks with the address without its user name, and that changes no answer.
+#[test]
+fn a_user_name_does_not_say_whether_an_address_is_this_computer() {
+    use crate::chat::egress::on_this_computer;
+    for host in ["localhost", "127.0.0.1", "h.invalid", "10.0.0.1"] {
+        for url in [
+            format!("me@{host}:a/b"),
+            format!("me@{host}:22/a"),
+            format!("ssh://me@{host}/a"),
+        ] {
+            let without = without_credentials(&url);
+            assert!(!without.contains('@'));
+            assert_eq!(on_this_computer(&without), on_this_computer(&url), "{url}");
+        }
     }
 }
