@@ -80,7 +80,7 @@ export function encryptionCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Encrypts your chats, memories, knowledge, projects, agents, routines, artifacts, libraries and backups. The key is in your system’s keychain, so someone who copies Cortex’s folder can’t read them. Not encrypted: the browser profiles of agents, with their sign-ins, what agents install, files that code works on, skills, and usage statistics, which hold no text from your chats. Other programs need to read those. What you export isn’t encrypted either.'
+        'Encrypts your chats, memories, knowledge, projects, agents, routines, artifacts, libraries and backups. The key is in your system’s keychain, so someone who copies Cortex’s folder can’t read them. Not encrypted: the browser profiles of agents, with their sign-ins, the homes of agents, with what they install and save, files that code works on, skills, and usage statistics, which hold no text from your chats. Other programs need to read those. What you export isn’t encrypted either.'
       ),
       row(
         'Encrypt data',

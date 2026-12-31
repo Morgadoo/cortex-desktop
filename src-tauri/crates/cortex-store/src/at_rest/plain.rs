@@ -63,6 +63,12 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32], all: bool) -> io::Result<(
         for entry in walkdir::WalkDir::new(root.join(place)).follow_root_links(false) {
             match entry {
                 Ok(e) if e.file_type().is_file() => {
+                    let name = e.file_name().to_string_lossy();
+                    // What a start that was cut short left beside another file.
+                    if name.len() == 26 && name.starts_with(".rest-") && name.ends_with(".tmp") {
+                        let _ = std::fs::remove_file(e.path());
+                        continue;
+                    }
                     let path = e.into_path();
                     let database = database_of(&path).unwrap_or_else(|| path.clone());
                     // SQLite makes the index anew over a sealed one.
@@ -417,9 +423,12 @@ mod tests {
         assert!(is_sealed(&page));
         assert!(!read_marker(root).unwrap().unwrap().programs_opened);
         fs::write(&page, &whole).unwrap();
+        let left = "chat/agent-envs/a1/.rest-0123456789abcdef.tmp";
+        let left = put(root, left, b"x", 0o600);
         start(root);
         assert_eq!(fs::read(&page).unwrap(), b"text");
         assert!(read_marker(root).unwrap().unwrap().programs_opened);
+        assert!(!left.exists());
         let names = fs::read_dir(page.parent().unwrap()).unwrap();
         assert_eq!(names.count(), 1, "nothing is left beside it");
     }

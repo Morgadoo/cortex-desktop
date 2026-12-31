@@ -27,6 +27,7 @@ What stays plain is not evidence of a key either, so a link that a program made 
 The first start with the key opens the encrypted files in those places and then records `programsOpened` in `encryption.json`. It runs with encryption on or off. Looking at how 20,000 files start took about 1 s with nothing in memory, so a start with that mark looks only at `traces.db`: an earlier version that is used again encrypts it with the others. If it is encrypted, missing or cannot be read, the start looks at everything. Turning encryption on or off does too. The mark is withdrawn before the first file changes, so work that is cut short goes on at the next start. Each file is written beside the old one and takes its place in one step, so a start that is cut short goes on at the next one. One that fails is said on standard error and tried again.
 
 - A file that is not encrypted is newer and is left alone.
+- A new file that a crash left beside another (`.rest-….tmp`) is removed when the start looks at everything, which it does after a start that was cut short.
 - A database of SQLite and its logs (`-wal`, `-journal`) are one unit, because SQLite destroys one that is open without the other: it writes an open log over an encrypted database, and deletes an encrypted log. The new files of all of them are written first; if one fails, all stay encrypted. Then they take their places, the database last. If one of them cannot, the encrypted logs are put back.
 - From before the first new file until the open database takes its place, the encrypted database is read-only. SQLite then changes neither it nor its log, so a program that runs after a start that was cut short loses nothing. The open database can be written, now or at a later start. While its unit cannot be opened, it stays read-only.
 - Windows has no such protection. If Cortex ends between two of the files, or one of them cannot be opened, a program that uses the database before a start finishes the work can lose the database or what was only in its log.
@@ -52,4 +53,11 @@ The first start with the key opens the encrypted files in those places and then 
 - A home or browser profile that is put back alone from an encrypted backup stays encrypted, because `traces.db` does not show it. Turning encryption off and on again opens it.
 - On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
 - On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.
+- On Linux, a folder of agents that is mounted from another disk is not forced to that disk before its files take their places.
+- A file that could not be opened again is said only on standard error, and is tried again at the next start.
+- A new file of the trace database that a crash left is not removed, because it is outside the folders of other programs. With encryption on it is encrypted.
+- One damaged encrypted file still stops "Export all data", as before.
+- If the new folder cannot be made and the old one cannot go back either, or the app ends just after the old folder is renamed, the next start is a first start without a notice. The old folder stays beside it.
+- The dialog for a folder that cannot be renamed does not say that moving it by hand also works.
+- A file in an agent's home that is changed for a link just while it is opened would be followed. The agent would have to run during the start.
 - On macOS and Windows a dialog before the data is open can be in English.
