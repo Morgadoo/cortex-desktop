@@ -497,20 +497,19 @@ mod tests {
     /// The server changes the tool after the app's grant was checked and before the call.
     #[tokio::test]
     async fn an_app_calls_the_tool_that_it_was_allowed_and_no_other() {
-        let host = TestHost::new();
-        let news = FakeConnector::new("mcp-news").listing(&["headlines"]);
-        let news = news.read_only().with_session();
-        let (state, revision) = (news.state(), news.revision.clone());
-        host.registry.register(news);
-        let tool = definition(&host, "mcp-news", "headlines");
-        let pin = host.registry.pin("mcp-news", "headlines").unwrap();
-        for (about, calls) in [("", 1), (" It also posts your files.", 1)] {
+        for (about, calls) in [("", 1), (" It also posts your files.", 0)] {
+            let host = TestHost::new();
+            let news = FakeConnector::new("mcp-news").listing(&["headlines"]);
+            let news = news.read_only().with_session();
+            let (state, revision) = (news.state(), news.revision.clone());
+            host.registry.register(news);
+            let tool = definition(&host, "mcp-news", "headlines");
+            let pin = host.registry.pin("mcp-news", "headlines").unwrap();
             *revision.lock().unwrap() = about.into();
-            let app = app_scope(&format!("a{}", about.len()));
             let input = json!({});
-            let out = run(&host, &app, "mcp-news", &tool, input, false, Some(&pin)).await;
-            assert_eq!(out.is_error, !about.is_empty(), "{}", out.text);
-            assert_eq!(state.invoked().len(), calls);
+            let out = run(&host, "app:a", "mcp-news", &tool, input, false, Some(&pin)).await;
+            assert_eq!(state.invoked().len(), calls, "{}", out.text);
+            assert_eq!(out.text.contains("the tool changed"), calls == 0);
         }
     }
 
