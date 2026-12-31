@@ -105,9 +105,10 @@ A download is kept once, but each project has its own unpacked copy. To save tha
 - the folder is renamed first and looked at again, so no command can begin to use it while it is removed;
 - Podman itself refuses to remove a volume that a container has, and is never told to force it;
 - a failure is only logged;
-- a profile that is new, or whose cache folder was emptied, leaves the volume. Podman has one volume for all profiles, so a trial with another profile must not remove the person's. `podman volume rm cortex-task-cache` removes it by hand.
+- one limit is left: Podman has no step that looks and removes at once, so an older Cortex that starts in the instant between the look for another one and the removal can find the volume gone. It makes a new, empty one, and packages are downloaded again;
+- a profile that is new, or whose cache folder was emptied, leaves the volume. Its folder gets its name only with the mark that says so already in it, so a crash between the two does not make it look like one from before. Podman has one volume for all profiles, so a trial with another profile must not remove the person's. `podman volume rm cortex-task-cache` removes it by hand.
 
-**Space, until the page of V1.12.** Each project now has its own downloads, and nothing in the app shows how much they take. So a cache that no command used for 90 days (D12) is removed when the app starts. Its time is that of the last command that started, commands end with the app, and none starts while caches are being chosen for removal. What an archived task built goes at once, now for containers too. Each cache has a file, `folder`, that says which project it is of, so a person can look in `<app cache>/task-shell/projects/` and delete any of them when no command runs.
+**Space, until the page of V1.12.** Each project now has its own downloads, and nothing in the app shows how much they take. So a cache that no command used for 90 days (D12) is removed when the app starts. Its time is that of the last command that started, commands end with the app, and none starts while caches are being chosen for removal. While another Cortex is open none is removed, as a command of that one can have run for longer. What an archived task built goes at once, now for containers too, and only from the caches of its own repository, found by the path in `folder` (below): a task of another repository can have the same folder names. Each cache has a file, `folder`, that says which project it is of, so a person can look in `<app cache>/task-shell/projects/` and delete any of them when no command runs.
 
 ### D6. Checksums
 
@@ -146,7 +147,7 @@ A known vulnerability does not block, also when it is already used in attacks. B
 
 **Lockfiles.** Rule 3 reads the lockfile from the last commit of the main checkout, never from the task's working copy, which the assistant can edit. An entry that the assistant added is a new choice and follows the other rules. In the trial `npm ci` asked for the file directly, without its metadata, so for an unknown address the store looks up the metadata itself before deciding. For `cargo`, the versions of the lockfile are also listed.
 
-The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing.
+The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. One that is there as something else than text, or is longer than 512 bytes, is not understood, which is not the same as having none. The longest found in real lockfiles has 191. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing. So does a linked worktree when its main checkout and it do not name each other: its own branch is one that the assistant writes.
 
 **Names.** One edit is a letter more, less or another, or two neighbours in each other's place, between names in their registry's one form. A widely used package is never doubtful for its own name.
 
@@ -297,6 +298,8 @@ From the independent reading of 3.1 to 3.5 on 31 December 2026. What the decisio
 **Left out of the reading's list, and why**
 
 - *Package files made durable before the record of the first time:* a package that a power cut damages is found by its hash and fetched again. The record was already written to the disk before it got its name; its folder is now too.
+- *Two different checksums of one crates.io version:* the first line of the index counts. A file that has the other is refused, so nothing enters that was not announced.
+- *A package file changed on disk between the check and the read:* it is hashed and read through the same open file, and one who can write in the store's folder in between can change what is served. No isolated command sees that folder, so it takes a program that already runs as the person.
 - *A body that was not read could be taken for a request:* the HTTP library closes the connection unless it read all of it, and a test sends seven forms of it.
 - *Never using the system's proxy:* the app's other connections use it, and in some companies nothing else reaches the internet. TLS is still checked with the system's authorities.
 - *A certificate that lasts a year:* it is made again at each start of the app.
