@@ -1805,6 +1805,7 @@ dependencies = [
 name = "cortex-packages"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "flate2",
  "pep440_rs",
@@ -1812,6 +1813,9 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.1+spec-1.1.0",
  "ts-rs",

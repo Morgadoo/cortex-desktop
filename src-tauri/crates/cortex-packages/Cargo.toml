@@ -9,6 +9,7 @@ description = "Code packages: what a project uses, what is reported against it, 
 # No network, window or clock, and no files but those of the store, in the folder the caller names:
 # a hosted Cortex can use the same rules (design D13 of `trusted-packages`).
 [dependencies]
+base64 = "0.22.1"
 chrono = { workspace = true }
 flate2 = "1"
 # Python's versions and their order (PEP 440).
@@ -19,6 +20,10 @@ saphyr-parser = "0.5.0"
 semver = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
+# All that some old packages of npm have.
+sha1 = "0.10"
+sha2 = { workspace = true }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 toml = { version = "1.2.1", default-features = false, features = ["parse", "serde", "std"] }
 ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
