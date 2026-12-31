@@ -30,6 +30,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().to_path_buf(),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 
@@ -44,7 +45,7 @@ impl Setup {
             }
         );
         self.fake
-            .container(&crate::chat::machines::lifecycle::container_name(agent))
+            .container(&self.manager().owner(agent).container())
             .unwrap()
             .id
     }
@@ -261,4 +262,25 @@ async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
     let click = json!({ "action": "click", "x": 1, "y": 1, "intent": "click the field" });
     run(&manager, "a1", &screens, "c", &click).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(3));
+}
+
+/// An action takes a while after it is let in: a stop asked for then cuts it short.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_an_action_short() {
+    let setup = Setup::new(Fake::new());
+    setup.running("a1").await;
+    let screens = Screens::default();
+    let manager = setup.manager();
+    let input = serde_json::json!({ "action": "type", "text": "hello" });
+    let action = run(&manager, "a1", &screens, "c1", &input);
+    tokio::pin!(action);
+    assert!(futures::poll!(&mut action).is_pending());
+    let before = setup.fake.calls_to("exec").len();
+    let ending = manager.let_nobody_act("a1");
+    let ended = action.await.unwrap_err().to_string();
+    assert_eq!(ended, ENDED);
+    let after = setup.fake.calls_to("exec").split_off(before);
+    assert_eq!(after.len(), 1, "nothing more is sent: {after:?}");
+    assert_eq!(after[0][2..], ["pkill", "-KILL", "-x", "xdotool|import"]);
+    drop(ending);
 }

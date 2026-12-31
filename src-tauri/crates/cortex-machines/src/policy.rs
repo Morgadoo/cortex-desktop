@@ -42,6 +42,8 @@ pub enum Change {
     EscTwice,
     /// The live screen's stream ended.
     StreamEnded,
+    /// The person asked to stop or destroy the machine, which may still run.
+    Stopping,
     /// The machine was stopped or destroyed.
     MachineStopped,
 }
@@ -53,6 +55,8 @@ pub fn next(now: Control, change: Change, acting: bool) -> Control {
     match (now, change) {
         // A machine that stops starts again in the agent's hands.
         (_, MachineStopped) => Agent,
+        // Until it is sure that nothing runs, nobody acts: a stop that fails leaves it so.
+        (_, Stopping) => Paused,
         (_, Take) => Person,
         (Person, GiveBack) => Agent,
         (Paused, Resume) => Agent,
@@ -134,7 +138,7 @@ mod tests {
     use Change::*;
     use Control::*;
 
-    const ALL: [Change; 8] = [
+    const ALL: [Change; 9] = [
         Take,
         GiveBack,
         Pause,
@@ -142,6 +146,7 @@ mod tests {
         PersonInput,
         EscTwice,
         StreamEnded,
+        Stopping,
         MachineStopped,
     ];
 
@@ -166,15 +171,21 @@ mod tests {
         let table = [
             (
                 Agent,
-                [Person, Agent, Paused, Agent, Paused, Paused, Agent, Agent],
+                [
+                    Person, Agent, Paused, Agent, Paused, Paused, Agent, Paused, Agent,
+                ],
             ),
             (
                 Person,
-                [Person, Agent, Person, Person, Person, Person, Paused, Agent],
+                [
+                    Person, Agent, Person, Person, Person, Person, Paused, Paused, Agent,
+                ],
             ),
             (
                 Paused,
-                [Person, Paused, Paused, Agent, Paused, Paused, Paused, Agent],
+                [
+                    Person, Paused, Paused, Agent, Paused, Paused, Paused, Paused, Agent,
+                ],
             ),
         ];
         for (from, row) in table {

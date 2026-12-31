@@ -40,7 +40,7 @@ impl Setup {
         let mut config = machine_of(dir, "a1").unwrap();
         config.network = network;
         set_machine(dir, "a1", Some(config)).unwrap();
-        s.fake.write("cortex-agent-a1-home", "report.txt");
+        s.fake.write("cortex-agent-test-a1-home", "report.txt");
         s
     }
 
@@ -51,6 +51,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().join("image"),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 
@@ -78,7 +79,7 @@ async fn create_restore_and_delete_are_in_the_activity_log() {
     let (dir, m) = (s.dir.path(), s.manager());
     let made = create(dir, &m, "a1", Some("Good")).await.unwrap();
     assert!(matches!(made, PointOutcome::Done { .. }));
-    s.fake.write("cortex-agent-a1-home", "garbage");
+    s.fake.write("cortex-agent-test-a1-home", "garbage");
     let went = restore(dir, &m, "a1", 1, &mut |_| {}).await.unwrap();
     assert_eq!(
         went,
@@ -87,7 +88,10 @@ async fn create_restore_and_delete_are_in_the_activity_log() {
             undo: 2
         }
     );
-    assert_eq!(s.fake.files("cortex-agent-a1-home").unwrap(), "report.txt");
+    assert_eq!(
+        s.fake.files("cortex-agent-test-a1-home").unwrap(),
+        "report.txt"
+    );
     delete(dir, &m, "a1", 1).await.unwrap();
     assert!(delete(dir, &m, "a1", 1).await.is_err());
     let log = s.log();
@@ -132,7 +136,7 @@ async fn going_back_starts_a_machine_that_ran_again() {
         }
     );
     assert_eq!(
-        s.fake.container("cortex-agent-a1").unwrap().state,
+        s.fake.container("cortex-agent-test-a1").unwrap().state,
         "running"
     );
 }

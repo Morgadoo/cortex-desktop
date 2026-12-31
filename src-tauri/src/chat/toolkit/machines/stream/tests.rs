@@ -42,6 +42,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().to_path_buf(),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 
