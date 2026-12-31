@@ -9,6 +9,8 @@ description = "Which code packages a project uses, read from its lockfiles, and 
 # No files, network, window or clock: the caller brings the bytes and the time, so a hosted Cortex
 # can use the same rules (design D13 of `trusted-packages`).
 [dependencies]
+chrono = { workspace = true }
+flate2 = "1"
 # Python's versions and their order (PEP 440).
 pep440_rs = "0.7.3"
 # pnpm's and Yarn's lockfiles, as events: what is kept of them, and how deep, is decided here.

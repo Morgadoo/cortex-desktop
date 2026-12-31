@@ -1,0 +1,383 @@
+//! The list of reported packages, and a package compared with it.
+//!
+//! `scripts/build-package-list.py` makes the list and says how it is written. Here it stays one
+//! text in memory, sorted by package, and only the line of the package asked for is read. A line
+//! that cannot be understood gives "not known", never "nothing reported".
+
+use std::cmp::Ordering;
+use std::io::Read as _;
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::lockfile::{Package, PackageOrigin};
+use crate::name::Ecosystem;
+use crate::version::{Affects, Version, Versions};
+
+const MARK: &str = "cortex-package-list";
+const LAYOUT: &str = "1";
+/// The list has 14 MB today. More than this is no list, or one made to fill the memory.
+const LARGEST: u64 = 128 << 20;
+/// How many corrected versions are tried until one has nothing reported.
+const MOST_STEPS: usize = 8;
+
+/// Why there is no list to compare with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum NoList {
+    #[error("there is no list of reports")]
+    Missing,
+    #[error("the list of reports is damaged")]
+    Damaged,
+    #[error("the list of reports has a layout that is not known")]
+    UnknownLayout,
+}
+
+/// Which list it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct ListInfo {
+    /// When its newest record was changed: the list knows nothing later than this.
+    #[cfg_attr(feature = "typescript", ts(type = "string"))]
+    pub date: DateTime<Utc>,
+    pub packages: usize,
+    pub reports: usize,
+}
+
+/// What a report says of a package, the most serious first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum ReportKind {
+    /// It was made to do harm.
+    Malicious,
+    /// A mistake that others can use.
+    Vulnerability,
+    /// It can break the safety of a Rust program.
+    Unsound,
+    /// Nobody looks after it.
+    Abandoned,
+    Notice,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Severity {
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+/// One thing reported against a version. Two databases that report the same thing make one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct Finding {
+    pub kind: ReportKind,
+    /// `None` when no report says it.
+    pub severity: Option<Severity>,
+    /// The reports' ids (`GHSA-…`, `MAL-…`), then their CVE numbers.
+    pub ids: Vec<String>,
+    /// The report's own words, in English and short; empty for malicious code. Text from a
+    /// stranger: only ever shown as text.
+    pub summary: String,
+    /// The first version without this, when the reports name one.
+    pub corrected_by: Option<String>,
+}
+
+/// Why it is not known whether something is reported against a package.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "why")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum Doubt {
+    /// It comes from Git, a folder or an address. The list is about what registries publish.
+    NotFromRegistry,
+    /// The lockfile does not say its version, or has one that cannot be compared.
+    VersionNotKnown,
+    /// A report about this package cannot be understood.
+    ReportNotUnderstood { id: String },
+}
+
+/// A package compared with the list. With nothing in it, nothing is reported.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Compared {
+    /// The most serious first.
+    pub findings: Vec<Finding>,
+    pub doubts: Vec<Doubt>,
+    /// The version that corrects every finding and has nothing reported itself.
+    pub corrected_by: Option<String>,
+}
+
+pub struct List {
+    text: String,
+    info: ListInfo,
+}
+
+impl List {
+    /// Reads the compressed list and checks that all of it is there and in its order: a package
+    /// missed by a search would read as "nothing reported".
+    pub fn read(compressed: &[u8]) -> Result<Self, NoList> {
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(compressed)
+            .take(LARGEST)
+            .read_to_string(&mut text)
+            .map_err(|_| NoList::Damaged)?;
+        let (head, rows) = text.split_once('\n').ok_or(NoList::Damaged)?;
+        let head: Vec<&str> = head.split('\t').collect();
+        let info = match head[..] {
+            [MARK, LAYOUT, date, packages, reports] => ListInfo {
+                date: date.parse().map_err(|_| NoList::Damaged)?,
+                packages: packages.parse().map_err(|_| NoList::Damaged)?,
+                reports: reports.parse().map_err(|_| NoList::Damaged)?,
+            },
+            [MARK, ..] => return Err(NoList::UnknownLayout),
+            _ => return Err(NoList::Damaged),
+        };
+        let mut before = "";
+        let mut found = 0;
+        for key in rows.lines().map(key) {
+            if key <= before {
+                return Err(NoList::Damaged);
+            }
+            before = key;
+            found += 1;
+        }
+        if found != info.packages || !text.ends_with('\n') {
+            return Err(NoList::Damaged);
+        }
+        Ok(Self { text, info })
+    }
+
+    pub fn info(&self) -> &ListInfo {
+        &self.info
+    }
+
+    /// What is reported against a package, and what is not known.
+    pub fn compare(&self, package: &Package) -> Compared {
+        if package.origin != PackageOrigin::Registry {
+            return Compared {
+                doubts: vec![Doubt::NotFromRegistry],
+                ..Compared::default()
+            };
+        }
+        let mut compared = Compared::default();
+        let version = package.version.as_deref();
+        if version.is_none() {
+            compared.doubts.push(Doubt::VersionNotKnown);
+        }
+        // The readers give no other name.
+        let name = package.ecosystem.normal(&package.name).unwrap_or_default();
+        let row = self.row(package.ecosystem, &name);
+        let (findings, doubts) = judge(package.ecosystem, row, version);
+        for doubt in doubts {
+            if !compared.doubts.contains(&doubt) {
+                compared.doubts.push(doubt);
+            }
+        }
+        compared.corrected_by = corrected(package.ecosystem, row, &findings);
+        compared.findings = findings;
+        compared
+    }
+
+    /// What the list has after the name of a package; empty when it is not there.
+    fn row(&self, ecosystem: Ecosystem, name: &str) -> &str {
+        let letter = match ecosystem {
+            Ecosystem::Npm => 'n',
+            Ecosystem::PyPi => 'p',
+            Ecosystem::CratesIo => 'c',
+        };
+        let wanted = format!("{letter}{name}");
+        let rows = self.text.split_once('\n').map_or("", |(_, rows)| rows);
+        // Lines from `low` on and before `high`, both at the start of a line.
+        let (mut low, mut high) = (0, rows.len());
+        while low < high {
+            let middle = low + (high - low) / 2;
+            // Only `\n` is looked for, so a cut inside a letter does no harm.
+            let bytes = rows.as_bytes();
+            let start = bytes[low..middle].iter().rposition(|b| *b == b'\n');
+            let start = start.map_or(low, |at| low + at + 1);
+            let end = bytes[start..].iter().position(|b| *b == b'\n');
+            let end = end.map_or(rows.len(), |at| start + at);
+            let line = &rows[start..end];
+            match key(line).cmp(&wanted) {
+                Ordering::Equal => return line.get(wanted.len() + 1..).unwrap_or(""),
+                Ordering::Less => low = end + 1,
+                Ordering::Greater => high = start,
+            }
+        }
+        ""
+    }
+}
+
+fn key(line: &str) -> &str {
+    line.split('\t').next().unwrap_or(line)
+}
+
+/// One report of a row.
+struct Report<'a> {
+    kind: ReportKind,
+    severity: Option<Severity>,
+    id: &'a str,
+    versions: &'a str,
+    aliases: Vec<&'a str>,
+    summary: &'a str,
+}
+
+/// What a report's text is.
+enum Row<'a> {
+    Report(Report<'a>),
+    /// Taken back by who made it. The script leaves these out; an update to the list may have one.
+    Withdrawn,
+    NotUnderstood(&'a str),
+}
+
+fn row(text: &str) -> Row<'_> {
+    let mut fields = text.splitn(5, '|');
+    let mut next = || fields.next().unwrap_or("");
+    let (kind, id) = (next(), next());
+    let mut letters = kind.chars();
+    let kind = match letters.next() {
+        Some('W') => return Row::Withdrawn,
+        Some('M') => ReportKind::Malicious,
+        Some('V') => ReportKind::Vulnerability,
+        Some('U') => ReportKind::Unsound,
+        Some('A') => ReportKind::Abandoned,
+        Some('N') => ReportKind::Notice,
+        _ => return Row::NotUnderstood(id),
+    };
+    let severity = match letters.as_str() {
+        "" => None,
+        "l" => Some(Severity::Low),
+        "m" => Some(Severity::Medium),
+        "h" => Some(Severity::High),
+        "c" => Some(Severity::Critical),
+        _ => return Row::NotUnderstood(id),
+    };
+    if id.is_empty() {
+        return Row::NotUnderstood(id);
+    }
+    Row::Report(Report {
+        kind,
+        severity,
+        id,
+        versions: next(),
+        aliases: next().split(',').filter(|a| !a.is_empty()).collect(),
+        summary: next(),
+    })
+}
+
+/// Whether a report is about `version`. One part of it that is not understood leaves it not
+/// known, unless another part is about the version.
+fn affects<'a>(
+    ecosystem: Ecosystem,
+    report: &Report<'a>,
+    version: Option<&str>,
+) -> Result<Affects<'a>, ()> {
+    let mut answer = Ok(Affects::No);
+    for word in report.versions.split(' ') {
+        match Versions::read(word).map(|v| v.affect(ecosystem, version)) {
+            Some(yes @ Affects::Yes(_)) => return Ok(yes),
+            Some(Affects::NotKnown) => answer = answer.and(Ok(Affects::NotKnown)),
+            Some(Affects::No) => {}
+            None => answer = Err(()),
+        }
+    }
+    answer
+}
+
+fn judge(ecosystem: Ecosystem, line: &str, version: Option<&str>) -> (Vec<Finding>, Vec<Doubt>) {
+    let mut doubts = Vec::new();
+    let mut about: Vec<(Report, Option<&str>)> = Vec::new();
+    for text in line.split('\t').filter(|text| !text.is_empty()) {
+        let not_understood = |id: &str| Doubt::ReportNotUnderstood { id: id.to_owned() };
+        match row(text) {
+            Row::Withdrawn => {}
+            Row::NotUnderstood(id) => doubts.push(not_understood(id)),
+            Row::Report(report) => match affects(ecosystem, &report, version) {
+                Ok(Affects::Yes(corrected)) => about.push((report, corrected)),
+                Ok(Affects::No) => {}
+                Ok(Affects::NotKnown) => doubts.push(Doubt::VersionNotKnown),
+                Err(()) => doubts.push(not_understood(report.id)),
+            },
+        }
+    }
+    let mut findings: Vec<Finding> = Vec::new();
+    while let Some(first) = about.pop() {
+        let mut same = vec![first];
+        // Those that name one already found, or are named by it, until there are no more.
+        while let Some(at) = about
+            .iter()
+            .position(|(other, _)| same.iter().any(|(one, _)| linked(one, other)))
+        {
+            same.push(about.swap_remove(at));
+        }
+        findings.push(merged(ecosystem, same));
+    }
+    findings.sort_by(|a, b| {
+        let weight = |f: &Finding| (f.kind, std::cmp::Reverse(f.severity));
+        weight(a).cmp(&weight(b)).then_with(|| a.ids.cmp(&b.ids))
+    });
+    (findings, doubts)
+}
+
+/// Whether two reports are about the same thing.
+fn linked(one: &Report, other: &Report) -> bool {
+    one.aliases.contains(&other.id)
+        || other.aliases.contains(&one.id)
+        || one.aliases.iter().any(|a| other.aliases.contains(a))
+}
+
+/// One finding of the reports about the same thing.
+fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Finding {
+    // The words come from the report that says most.
+    same.sort_by_key(|(r, _)| (r.kind, std::cmp::Reverse(r.severity), r.id.to_owned()));
+    let mut ids: Vec<String> = same.iter().map(|(r, _)| r.id.to_owned()).collect();
+    let mut cves: Vec<&str> = same.iter().flat_map(|(r, _)| r.aliases.clone()).collect();
+    cves.retain(|a| a.starts_with("CVE-"));
+    cves.sort_unstable();
+    cves.dedup();
+    ids.extend(cves.into_iter().map(str::to_owned));
+    // Where they disagree, the later version is good for all of them.
+    let corrected = same.iter().filter_map(|(_, corrected)| *corrected);
+    let corrected = corrected.reduce(|a, b| Version::later(ecosystem, a, b));
+    let summary = same.iter().map(|(r, _)| r.summary).find(|s| !s.is_empty());
+    Finding {
+        kind: same[0].0.kind,
+        severity: same.iter().filter_map(|(r, _)| r.severity).max(),
+        ids,
+        summary: summary.unwrap_or_default().to_owned(),
+        corrected_by: corrected.map(str::to_owned),
+    }
+}
+
+/// The version that corrects all of `findings`. It can have a report of its own, so it is
+/// compared too, until one has none.
+fn corrected(ecosystem: Ecosystem, line: &str, findings: &[Finding]) -> Option<String> {
+    let latest = |findings: &[Finding]| {
+        let mut latest: Option<String> = None;
+        for finding in findings {
+            let this = finding.corrected_by.as_deref()?;
+            latest = Some(match &latest {
+                Some(other) => Version::later(ecosystem, this, other).to_owned(),
+                None => this.to_owned(),
+            });
+        }
+        latest
+    };
+    let mut version = latest(findings)?;
+    for _ in 0..MOST_STEPS {
+        let (against, doubts) = judge(ecosystem, line, Some(&version));
+        if against.is_empty() {
+            return doubts.is_empty().then_some(version);
+        }
+        version = latest(&against)?;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

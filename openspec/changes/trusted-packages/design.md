@@ -158,6 +158,11 @@ Measured on 31 December 2026, with the records of that day:
 
 An AppImage cannot compress it again, so it grows by the size of the file. Vulnerabilities cost 1.2 MB, and without them the page could not say which version corrects what a project uses.
 
+**Compared with OSV's own answer** on 31 December (`scripts/compare-package-list.py`, by hand): 1,133 packages at 1,801 versions, from widely used packages at the versions where a report begins or ends, reported packages picked by chance, and two public lockfiles. 666 of them had a report. 1,799 answers were the same. The two others are meant to differ:
+
+- `torch 2.6.0+cu124`, a version made locally. Here it is held as 2.6.0, as PEP 440 says for ranges. OSV puts it after 2.6.0 and leaves out three reports up to 2.6.0.
+- `transformers v4.49.0-SmolVLM-2`, which is no Python version. OSV guesses an order; here it is "not known".
+
 ### D11. A stored version is reported later
 
 After each update every stored file and every project's inventory is compared again, on this computer.

@@ -1804,6 +1804,8 @@ dependencies = [
 name = "cortex-packages"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "flate2",
  "pep440_rs",
  "saphyr-parser",
  "semver",

@@ -4,6 +4,7 @@
 //! What is not understood is said as not known, with why. It is never an empty list, which would
 //! read as "nothing to report".
 
+pub mod list;
 pub mod lockfile;
 pub mod manifest;
 pub mod name;

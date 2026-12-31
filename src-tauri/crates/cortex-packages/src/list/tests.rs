@@ -1,0 +1,205 @@
+//! Compared with the sample that `scripts/test_build_package_list.py` writes from made-up records.
+
+use std::io::Write as _;
+
+use super::*;
+use Ecosystem::{Npm, PyPi};
+
+const SAMPLE: &str = include_str!("../../tests/fixtures/package-list.txt");
+
+fn packed(text: &str) -> Vec<u8> {
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    out.write_all(text.as_bytes()).unwrap();
+    out.finish().unwrap()
+}
+
+/// A list of these lines, which must be in order.
+fn list(lines: &[&str]) -> List {
+    let head = format!("{MARK}\t1\t2026-12-03T10:00:00Z\t{}\t9\n", lines.len());
+    let rows: String = lines.iter().map(|line| format!("{line}\n")).collect();
+    List::read(&packed(&(head + &rows))).unwrap()
+}
+
+fn package(ecosystem: Ecosystem, name: &str, version: Option<&str>) -> Package {
+    Package {
+        ecosystem,
+        name: name.into(),
+        version: version.map(str::to_owned),
+        origin: PackageOrigin::Registry,
+        chosen: None,
+    }
+}
+
+fn compare(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -> Compared {
+    list.compare(&package(ecosystem, name, Some(version)))
+}
+
+fn ids(compared: &Compared) -> Vec<&str> {
+    let all = compared.findings.iter().flat_map(|f| &f.ids);
+    all.map(String::as_str).collect()
+}
+
+fn not_understood(id: &str) -> Doubt {
+    Doubt::ReportNotUnderstood { id: id.into() }
+}
+
+#[test]
+fn every_kind_of_report_is_found() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    assert_eq!(sample.info().packages, 8);
+    assert_eq!(sample.info().date.to_rfc3339(), "2026-12-03T10:00:00+00:00");
+    // A whole package, also at a version made later.
+    let evil = compare(&sample, Npm, "evil-pad", "7.0.0");
+    assert_eq!(ids(&evil), ["MAL-2026-1"]);
+    assert_eq!(evil.findings[0].kind, ReportKind::Malicious);
+    // Exact versions, and one beside them.
+    assert_eq!(ids(&compare(&sample, Npm, "left", "1.3.1")), ["MAL-2026-2"]);
+    assert_eq!(compare(&sample, Npm, "left", "1.3.0"), Compared::default());
+    // A range, with its words and its number.
+    let slow = compare(&sample, Npm, "left", "2.0.0-beta.1");
+    assert_eq!(ids(&slow), ["GHSA-aaaa-aaaa-aaaa", "CVE-2026-1001"]);
+    assert_eq!(slow.findings[0].severity, Some(Severity::Medium));
+    assert_eq!(slow.findings[0].summary, "Slow matching in left | ReDoS");
+    assert_eq!(slow.corrected_by.as_deref(), Some("2.0.3"));
+    // One nobody reported, and a report that was withdrawn.
+    assert_eq!(compare(&sample, Npm, "right", "1.0.0"), Compared::default());
+    assert_eq!(compare(&sample, Npm, "fine", "1.0.0"), Compared::default());
+}
+
+#[test]
+fn the_same_name_elsewhere_is_another_package() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    assert_eq!(
+        compare(&sample, PyPi, "evil-pad", "1.0.0"),
+        Compared::default()
+    );
+    let snake = compare(&sample, PyPi, "Snake_Tool", "1.0");
+    assert_eq!(snake.findings.len(), 1);
+}
+
+#[test]
+fn two_reports_of_one_thing_make_one_finding() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    let snake = compare(&sample, PyPi, "snake-tool", "1.0");
+    let expected = ["GHSA-dddd-dddd-dddd", "PYSEC-2026-7", "CVE-2026-2002"];
+    assert_eq!(ids(&snake), expected);
+    assert_eq!(snake.findings[0].severity, Some(Severity::High));
+    // They name 2.0 and 2.0.1: the later one is good for both.
+    let corrected = snake.findings[0].corrected_by.as_deref();
+    assert_eq!(corrected, Some("2.0.1"));
+    assert_eq!(snake.corrected_by.as_deref(), Some("2.0.1"));
+}
+
+#[test]
+fn a_correction_that_is_reported_too_is_not_offered() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    // 1.2.5 corrects the first report and has the second, which 1.2.7 corrects.
+    let old = compare(&sample, Npm, "left", "1.0.0");
+    assert_eq!(old.findings[0].corrected_by.as_deref(), Some("1.2.5"));
+    assert_eq!(old.corrected_by.as_deref(), Some("1.2.7"));
+    let none = list(&["na\tV|A-1|<1.0.0\tM|M-1|*"]);
+    assert_eq!(compare(&none, Npm, "a", "0.1.0").corrected_by, None);
+    let round = list(&["na\tV|A-1|<2.0.0\tV|A-2|>=2.0.0<1.0.0 =2.0.0"]);
+    assert_eq!(compare(&round, Npm, "a", "0.1.0").corrected_by, None);
+    let doubtful = list(&["na\tV|A-1|<2.0.0\tV|A-2|?"]);
+    assert_eq!(compare(&doubtful, Npm, "a", "0.1.0").corrected_by, None);
+}
+
+#[test]
+fn the_most_serious_comes_first() {
+    let sample = list(&["na\tA|A-1|*\tVl|A-2|*\tV|A-3|*\tVc|A-4|*\tM|A-5|*\tU|A-6|*"]);
+    let all = compare(&sample, Npm, "a", "1.0.0");
+    assert_eq!(ids(&all), ["A-5", "A-4", "A-2", "A-3", "A-6", "A-1"]);
+}
+
+#[test]
+fn what_is_not_understood_is_not_known() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    for (ecosystem, name, version, doubt) in [
+        (Npm, "nameless", "1.0.0", not_understood("GSD-2026-1")),
+        (PyPi, "distro-tool", "0.9", not_understood("PYSEC-2026-10")),
+        (Npm, "left", "main", Doubt::VersionNotKnown),
+    ] {
+        let compared = compare(&sample, ecosystem, name, version);
+        assert_eq!(compared.doubts, [doubt], "{name}");
+        assert!(compared.findings.is_empty());
+    }
+    // What is certain is still said.
+    let listed = compare(&sample, PyPi, "distro-tool", "0.7");
+    assert_eq!(ids(&listed), ["PYSEC-2026-10"]);
+    for odd in [
+        "Z|A-1|*",
+        "Vz|A-1|*",
+        "V|A-1|1.0.0",
+        "V|A-1|",
+        "V|A-1",
+        "V|A-1|<x",
+    ] {
+        let compared = compare(&list(&[&format!("na\t{odd}")]), Npm, "a", "1.0.0");
+        assert!(!compared.doubts.is_empty(), "{odd}");
+    }
+}
+
+#[test]
+fn a_withdrawn_report_says_nothing() {
+    let sample = list(&["na\tW|A-1|*"]);
+    assert_eq!(compare(&sample, Npm, "a", "1.0.0"), Compared::default());
+}
+
+#[test]
+fn a_package_from_elsewhere_or_without_a_version_is_not_known() {
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    for origin in [
+        PackageOrigin::Git,
+        PackageOrigin::Path,
+        PackageOrigin::Address,
+    ] {
+        let mut from = package(Npm, "evil-pad", Some("1.0.0"));
+        from.origin = origin;
+        let compared = sample.compare(&from);
+        assert_eq!(compared.doubts, [Doubt::NotFromRegistry]);
+        assert!(compared.findings.is_empty());
+    }
+    for name in ["left", "right"] {
+        let compared = sample.compare(&package(Npm, name, None));
+        assert_eq!(compared.doubts, [Doubt::VersionNotKnown]);
+    }
+    // Every version of it is reported, so the version does not matter.
+    let evil = sample.compare(&package(Npm, "evil-pad", None));
+    assert_eq!(ids(&evil), ["MAL-2026-1"]);
+}
+
+#[test]
+fn every_package_of_a_list_is_found_in_it() {
+    let names: Vec<String> = (0..500).map(|n| format!("p{n:03}é")).collect();
+    let lines: Vec<String> = names.iter().map(|n| format!("n{n}\tM|M-{n}|*")).collect();
+    let all = list(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+    for name in &names {
+        assert_eq!(
+            ids(&compare(&all, Npm, name, "1.0.0")),
+            [format!("M-{name}")]
+        );
+    }
+    for absent in ["a", "p000", "p250", "z"] {
+        assert_eq!(compare(&all, Npm, absent, "1.0.0"), Compared::default());
+    }
+}
+
+#[test]
+fn a_list_that_is_not_whole_is_refused() {
+    let read = |text: &str| List::read(&packed(text)).err();
+    let whole = packed(SAMPLE);
+    assert_eq!(
+        List::read(&whole[..whole.len() / 2]).err(),
+        Some(NoList::Damaged)
+    );
+    assert_eq!(List::read(b"").err(), Some(NoList::Damaged));
+    assert_eq!(read("a page about a list\n"), Some(NoList::Damaged));
+    let newer = SAMPLE.replacen("\t1\t", "\t2\t", 1);
+    assert_eq!(read(&newer), Some(NoList::UnknownLayout));
+    let lines: Vec<&str> = SAMPLE.lines().collect();
+    assert_eq!(read(&(lines[..8].join("\n") + "\n")), Some(NoList::Damaged));
+    let mut turned = lines.clone();
+    turned.swap(2, 5);
+    assert_eq!(read(&(turned.join("\n") + "\n")), Some(NoList::Damaged));
+}
