@@ -78,7 +78,14 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
                 registry.register(connectors::browser::BrowserConnector::new());
                 match connector_state::load_connector_state(app_handle, &account) {
                     Ok(state) => registry.set_state(state),
-                    Err(e) => error!("failed to load connector state: {e}"),
+                    Err(e) => {
+                        error!("failed to load connector state: {e}");
+                        let built_in = registry.connectors();
+                        let ids = (built_in.iter().map(|c| c.id()))
+                            .chain(mcp.iter().map(|c| c.id()))
+                            .map(str::to_string);
+                        registry.set_state(ConnectorState::unreadable(ids));
+                    }
                 }
                 for connector in mcp {
                     registry.register(connector);

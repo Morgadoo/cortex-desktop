@@ -442,6 +442,11 @@ impl ToolRegistry {
         let mut wrote = Stored::Nothing;
         let operation = self.connector_operation(connector_id);
         let mut cancelled = false;
+        // The person may sign in to one that is off, before turning it on; nothing is started.
+        let only_signs_in = mode == Interactive::Yes
+            && credentialed.is_some()
+            && !self.is_connector_enabled(connector_id);
+        let mut opened = true;
         let outcome: Result<(), ConnectError> = tokio::select! {
             biased;
             _ = operation.cancelled(attempt_id) => {
@@ -449,10 +454,20 @@ impl ToolRegistry {
                 Err(AuthError::Cancelled.into())
             }
             result = async {
+                // Asked right before each, since signing in may take minutes: what the person
+                // turned off meanwhile is not started.
+                if !only_signs_in {
+                    self.must_be_on(connector_id)?;
+                }
                 if let Some(credentialed) = credentialed {
                     wrote = credentialed.authenticate(input, mode).await?;
                 }
                 if let Some(session) = session {
+                    if only_signs_in && !self.is_connector_enabled(connector_id) {
+                        opened = false;
+                        return Ok(());
+                    }
+                    self.must_be_on(connector_id)?;
                     session.ensure().await?;
                 }
                 Ok(())
@@ -460,7 +475,10 @@ impl ToolRegistry {
         };
 
         match &outcome {
-            Ok(()) => self.record_success(connector_id),
+            Ok(()) if opened => self.record_success(connector_id),
+            Ok(()) => {}
+            // Turned off: nothing failed, and a credential just given is kept for later.
+            Err(ConnectError::Session(ToolError::ConnectorDisabled)) => {}
             // Startup cannot prompt for missing credentials; unfinished setup is not a failure.
             Err(ConnectError::Auth(AuthError::RequiresSetup)) if mode == Interactive::No => {}
             Err(e) => {
@@ -484,6 +502,13 @@ impl ToolRegistry {
                 .remove(attempt_id);
         }
         outcome
+    }
+
+    fn must_be_on(&self, connector_id: &str) -> Result<(), ToolError> {
+        match self.is_connector_enabled(connector_id) {
+            true => Ok(()),
+            false => Err(ToolError::ConnectorDisabled),
+        }
     }
 
     /// Drops any live session and erases the stored credentials.

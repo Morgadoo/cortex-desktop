@@ -2,7 +2,7 @@
 //! tool policies, approvals, MCP servers and connecting them.
 
 use super::auth::{active_secret_store, Interactive, SecretStore};
-use super::connector_state::{save_connector_state, ToolPolicy};
+use super::connector_state::{save_connector_state, ConnectorState, ToolPolicy};
 use super::connectors::mcp::{destination_fingerprint, validate_server_id};
 use super::connectors::{load_mcp_servers, save_mcp_servers, McpConnector, McpServerConfig};
 use super::registry::{ApprovalDecision, ConnectorManifest, ToolRegistry};
@@ -72,13 +72,10 @@ pub async fn set_connector_enabled(
     app_handle: AppHandle,
 ) -> Result<(), String> {
     let account = require_account(&active)?;
-    registry.set_connector_enabled(&connector_id, enabled);
-    save_connector_state(&app_handle, &account, &registry.state_snapshot())?;
+    let save = |state: &ConnectorState| save_connector_state(&app_handle, &account, state);
+    turn(&registry, &connector_id, enabled, save).await?;
     if enabled {
         super::warm_up(&app_handle, &connector_id);
-    } else {
-        // Off means its program or connection ends too, not only that chats are not offered it.
-        registry.close_session(&connector_id).await;
     }
     // The Shell has one switch (change `dogfood-fixes-1`): turning it on in Ligações also allows
     // shell commands in Settings, so the card is never left saying "Needs setup".
@@ -92,6 +89,22 @@ pub async fn set_connector_enabled(
     }
     emit_connectors_changed(&app_handle);
     Ok(())
+}
+
+/// Turns a connector on or off and saves it. Off means its program or connection ends too, not
+/// only that chats are not offered it, and also when it could not be saved.
+async fn turn(
+    registry: &ToolRegistry,
+    connector_id: &str,
+    enabled: bool,
+    save: impl FnOnce(&ConnectorState) -> Result<(), String>,
+) -> Result<(), String> {
+    registry.set_connector_enabled(connector_id, enabled);
+    let saved = save(&registry.state_snapshot());
+    if !enabled {
+        registry.close_session(connector_id).await;
+    }
+    saved
 }
 
 /// The Shell connector's id.
@@ -426,6 +439,19 @@ mod tests {
                 secret_env: vec![],
             },
         }
+    }
+
+    #[tokio::test]
+    async fn turning_off_closes_the_session_also_when_it_cannot_be_saved() {
+        let registry = ToolRegistry::new();
+        let connector =
+            crate::tools::registry::testing::FakeConnector::new("mcp-one").with_session();
+        let state = connector.state();
+        registry.register(connector);
+        let failed = |_: &ConnectorState| Err("disk full".to_string());
+        assert!(turn(&registry, "mcp-one", false, failed).await.is_err());
+        assert_eq!(state.dropped_session_count(), 1);
+        assert!(!registry.is_connector_enabled("mcp-one"));
     }
 
     #[test]
