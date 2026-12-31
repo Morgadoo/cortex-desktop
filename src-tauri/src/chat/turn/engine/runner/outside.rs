@@ -32,6 +32,41 @@ impl Runner<'_> {
         }
     }
 
+    /// Counts what a call read in the folder that the run's routine watches: what arrives there can
+    /// be a download or an attachment. A command counts when it names the folder.
+    pub(super) fn count_watched_folder(
+        &self,
+        tool: &ChatTool,
+        input: &Value,
+        done: &tools::Outcome,
+    ) {
+        use crate::tools::session_scope::RootOrigin;
+        let roots = &self.scope.roots;
+        let watched = roots.iter().find(|r| r.origin == RootOrigin::TaskFolder);
+        let (Some(watched), false) = (watched, done.is_error) else {
+            return;
+        };
+        let folder = &watched.folder.path;
+        let inside = match tool.connector_id.as_deref() {
+            Some("filesystem") => {
+                let first = roots.first().map(|r| r.folder.path.as_path());
+                let mut paths = cortex_kernel::approval::code_auto::file_paths(input).peekable();
+                // Without a path it looks in every folder.
+                paths.peek().is_none()
+                    || paths.any(|path| {
+                        tools::code_auto::is_in(folder, &first.unwrap_or(folder).join(path))
+                    })
+            }
+            Some("bash") => input
+                .to_string()
+                .contains(folder.to_string_lossy().trim_end_matches(['/', '\\'])),
+            _ => false,
+        };
+        if inside {
+            self.host.registry().record_outside(self.id, None);
+        }
+    }
+
     /// Whether the saved output of call `id` came from outside; also when nothing says what made
     /// it. Some models give the same id to more than one call, so any of them counts.
     fn saved_from_outside(&self, id: &str) -> bool {

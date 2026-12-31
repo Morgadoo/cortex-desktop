@@ -4,7 +4,7 @@
 - [x] 1.2 A command read through a link out of the folder asks, with tests on real links
 - [x] 2.1 Lasting notes and generated media follow Plan and "Allow changes", with tests
 - [x] 3.1 A message to another agent asks, and each card names who acts, with tests of whole turns
-- [ ] 4.1 What arrives in a watched folder counts as content from outside, with tests
+- [x] 4.1 What arrives in a watched folder counts as content from outside, with tests
 - [ ] 5.1 Approvals of MCP tools are for one address and one description, with tests
 - [ ] 5.2 A call that may have arrived is not repeated, with tests
 - [ ] 5.3 A catalogue server without HTTPS is not trusted by its address, with a test
