@@ -36,6 +36,8 @@ mod mcp_apps_commands;
 pub(crate) use mcp_apps_commands::*;
 mod decision_commands;
 pub(crate) use decision_commands::*;
+mod packages_commands;
+pub(crate) use packages_commands::*;
 mod notebook_commands;
 pub(crate) use notebook_commands::*;
 mod project_task_commands;

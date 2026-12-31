@@ -48,7 +48,7 @@ pub use toolkit::{
     openapi, outputs, presentation, project_folder, sandbox, script_tools, sheets, terminal,
     webpage, widgets, workbench,
 };
-pub(crate) use toolkit::{folder_points, mcp_views};
+pub(crate) use toolkit::{folder_points, mcp_views, packages};
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};
