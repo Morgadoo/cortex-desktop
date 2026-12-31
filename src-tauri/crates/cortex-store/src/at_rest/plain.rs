@@ -2,11 +2,14 @@
 //! or holds it open. An earlier Cortex encrypted the files of other programs too, which could not
 //! read them after that: the first start opens those again.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use super::apart::is_gone;
-use super::replace::replace_when;
+use super::replace::Beside;
 use super::{open, read_marker, save_mark, sealed_header, Marker};
 
 /// Never sealed.
@@ -53,25 +56,47 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32]) -> io::Result<()> {
     if mark.programs_opened {
         return Ok(());
     }
-    let mut files = Vec::new();
+    let (mut units, mut failed) = (BTreeMap::<_, BTreeSet<_>>::new(), Vec::new());
     for place in OF_PROGRAMS {
         for entry in walkdir::WalkDir::new(root.join(place)).follow_root_links(false) {
             match entry {
-                Ok(e) if e.file_type().is_file() => files.push(Ok(e.into_path())),
-                Err(e) if !is_gone(&e) => files.push(Err(e.into())),
+                Ok(e) if e.file_type().is_file() => {
+                    let path = e.into_path();
+                    let database = database_of(&path).unwrap_or_else(|| path.clone());
+                    // SQLite makes the index anew over a sealed one.
+                    let index = path.to_string_lossy().ends_with("-shm") && database.is_file();
+                    // One that cannot be looked at holds back the others of its database.
+                    if !index && !matches!(sealed_header(&path), Ok(false)) {
+                        units.entry(database).or_default().insert(path);
+                    }
+                }
+                Err(e) if !is_gone(&e) => failed.push(e.into()),
                 _ => {}
             }
         }
     }
-    // A log before its database, which tells whose log it is: a start can be cut short in between.
-    files.sort_by_key(|file| !file.as_ref().is_ok_and(|path| database_of(path).is_some()));
-    let mut programs_opened = true;
-    for file in files {
-        if let Err(e) = file.and_then(|path| open_file(&path, key)) {
-            programs_opened = false;
-            eprintln!("cortex: a file of another program was not decrypted: {e}");
+    let mut units = units.into_iter().peekable();
+    while units.peek().is_some() {
+        let (mut ready, mut size) = (Vec::new(), 0);
+        while let Some((database, files)) = units.next_if(|_| size < AT_ONCE) {
+            match written(&database, files, key, &mut size) {
+                Ok(unit) => ready.push(unit),
+                Err(e) => failed.push(e),
+            }
+        }
+        match on_disk(root) {
+            Ok(()) => failed.extend(
+                ready
+                    .iter()
+                    .filter_map(|u| swap(u, Beside::take_place).err()),
+            ),
+            Err(e) => failed.push(e),
         }
     }
+    for e in &failed {
+        eprintln!("cortex: a file of another program was not decrypted: {e}");
+    }
+    let programs_opened = failed.is_empty();
     save_mark(
         root,
         &Marker {
@@ -79,6 +104,17 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32]) -> io::Result<()> {
             ..mark
         },
     )
+}
+
+/// How many bytes are written before they take their places: the disk has both for that long.
+const AT_ONCE: usize = 64 << 20;
+
+/// Waits until the disk has what was written: it is the only copy. Only Linux can wait for all at
+/// once, and one by one takes minutes for the many small files of an agent's home; see [`written`].
+fn on_disk(_root: &Path) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    rustix::fs::syncfs(std::fs::File::open(_root.join("chat"))?)?;
+    Ok(())
 }
 
 /// The SQLite database that `path` is the log or the index of.
@@ -90,32 +126,74 @@ fn database_of(path: &Path) -> Option<PathBuf> {
     Some(path.with_file_name(database))
 }
 
-fn open_file(path: &Path, key: &[u8; 32]) -> io::Result<()> {
-    if !sealed_header(path)? {
-        return Ok(());
+/// The opened files of one database, or a single file, each beside the sealed one. The database is
+/// the last. SQLite destroys a database that is open without its log, or the other way round, so
+/// one that fails leaves all of them sealed.
+fn written(
+    database: &Path,
+    mut files: BTreeSet<PathBuf>,
+    key: &[u8; 32],
+    size: &mut usize,
+) -> io::Result<Vec<Beside>> {
+    let last = files.take(database);
+    // A program made it anew. SQLite would write the old log over it, and passes over a sealed one.
+    if last.is_none() && database.is_file() && !sealed_header(database)? {
+        return Ok(Vec::new());
     }
-    if let Some(database) = database_of(path) {
-        // A program made it anew. SQLite would write the old log over it, and passes over a
-        // sealed one.
-        if database.try_exists()? && !sealed_header(&database)? {
-            return Ok(());
-        }
+    // SQLite writes an open log over a sealed database, and deletes a sealed log, unless it cannot
+    // write the database. It can again when the open one takes the place, now or at a later start.
+    #[cfg(unix)]
+    if last.is_some() && !files.is_empty() {
+        std::fs::set_permissions(database, PermissionsExt::from_mode(0o400))?;
     }
-    let plain = open(key, &std::fs::read(path)?)?;
-    replace_when(path, &plain, |new| {
+    let write = |path: PathBuf| {
+        let plain = open(key, &std::fs::read(&path)?)?;
+        *size += plain.len();
+        let of_sqlite = database_of(&path).is_some() || plain.starts_with(b"SQLite format 3");
+        let new = Beside::write(&path, &plain, cfg!(not(target_os = "linux")) && of_sqlite)?;
         #[cfg_attr(not(unix), allow(unused_mut))]
-        let mut mode = std::fs::metadata(path)?.permissions();
+        let mut mode = std::fs::metadata(&path)?.permissions();
         #[cfg(unix)]
-        if is_program(&plain) {
-            use std::os::unix::fs::PermissionsExt as _;
-            mode.set_mode(mode.mode() | 0o100);
+        mode.set_mode(mode.mode() | if is_program(&plain) { 0o700 } else { 0o600 });
+        std::fs::set_permissions(&new.tmp, mode)?;
+        Ok(new)
+    };
+    files.into_iter().chain(last).map(write).collect()
+}
+
+/// Puts the new files in their places, the database last, or the sealed logs back.
+fn swap(unit: &[Beside], take: impl Fn(&Beside) -> io::Result<()>) -> io::Result<()> {
+    let logs = unit.iter().take(unit.len().saturating_sub(1));
+    let old = logs.map(|log| Beside::keep(&log.path));
+    let old = old.collect::<io::Result<Vec<_>>>()?;
+    for (done, new) in unit.iter().enumerate() {
+        let taken = match sealed_header(&new.path) {
+            Ok(true) if done == old.len() => {
+                index_can_be_written(&new.path).and_then(|()| take(new))
+            }
+            Ok(true) => take(new),
+            Ok(false) => Err(io::Error::other("a program changed it meanwhile")),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = taken {
+            old[..done].iter().try_for_each(&take)?;
+            return Err(e);
         }
-        std::fs::set_permissions(new, mode)?;
-        match sealed_header(path)? {
-            true => Ok(()),
-            false => Err(io::Error::other("a program changed it meanwhile")),
+    }
+    Ok(())
+}
+
+/// An index that SQLite made while the database was read-only is so too.
+fn index_can_be_written(_database: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let mut index = _database.as_os_str().to_owned();
+        index.push("-shm");
+        if std::fs::symlink_metadata(&index).is_ok_and(|m| m.is_file()) {
+            std::fs::set_permissions(index, PermissionsExt::from_mode(0o600))?;
         }
-    })
+    }
+    Ok(())
 }
 
 /// Whether the system runs a file that starts like this: sealing it took away the mark that said so.
@@ -138,7 +216,7 @@ mod tests {
     use super::*;
     use rusqlite::Connection;
     use std::fs;
-    use std::os::unix::fs::{symlink, PermissionsExt as _};
+    use std::os::unix::fs::symlink;
 
     const KEY: [u8; 32] = [29; 32];
     const NOTES: &str = "chat/memories.json";
@@ -323,8 +401,157 @@ mod tests {
         let wal = Path::new("/p/History-wal");
         assert_eq!(database_of(wal), Some("/p/History".into()));
         assert_eq!(database_of(Path::new("/p/History")), None);
-        let mut order = [Path::new("/p/a"), wal];
-        order.sort_by_key(|path| database_of(path).is_none());
-        assert_eq!(order[0], wal);
+        let dir = tempfile::tempdir().unwrap();
+        let paths = ["", "-wal"].map(|end| put_sealed(dir.path(), &format!("db{end}"), b"x"));
+        let unit = written(&paths[0], paths.clone().into(), &KEY, &mut 0).unwrap();
+        assert!(unit.iter().map(|new| &new.path).eq([&paths[1], &paths[0]]));
+    }
+
+    const COOKIES: &str = "chat/browser-profiles/a1/Cookies";
+
+    /// The files of a database whose program was killed in the middle of its work, and the sum
+    /// that SQLite reads from them.
+    fn killed_at_work(wal: bool) -> (Vec<(&'static str, Vec<u8>)>, i64) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let open = Connection::open(&path).unwrap();
+        let mode = if wal { "WAL" } else { "DELETE" };
+        open.execute_batch(&format!(
+            "PRAGMA journal_mode={mode}; PRAGMA cache_size=2; CREATE TABLE t (x, y);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<200)
+             INSERT INTO t SELECT i, zeroblob(500) FROM n;"
+        ))
+        .unwrap();
+        // What was done is only in the log; with a journal, what to undo is only there.
+        let (work, ends, sum): (_, &[&'static str], _) = match wal {
+            true => (
+                "PRAGMA wal_checkpoint(TRUNCATE);",
+                &["", "-wal", "-shm"],
+                220_100,
+            ),
+            false => ("BEGIN;", &["", "-journal"], 20_100),
+        };
+        open.execute_batch(&format!("{work} UPDATE t SET x = x + 1000;"))
+            .unwrap();
+        let read = |end| fs::read(dir.path().join(format!("t.db{end}"))).unwrap();
+        (ends.iter().map(|end| (*end, read(end))).collect(), sum)
+    }
+
+    fn sum(database: &Path) -> rusqlite::Result<i64> {
+        let open = Connection::open(database)?;
+        let whole: String = open.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        assert_eq!(whole, "ok");
+        open.query_row("SELECT sum(x) FROM t", [], |r| r.get(0))
+    }
+
+    #[test]
+    fn a_database_and_its_log_are_opened_together_or_not_at_all() {
+        let name = "a_database_and_its_log_are_opened_together_or_not_at_all";
+        if !alone_in("plain", name) {
+            return;
+        }
+        for wal in [true, false] {
+            let (files, whole) = killed_at_work(wal);
+            // The one that cannot be opened: none, the database, its log.
+            for fails in [None, Some(0), Some(1), wal.then_some(2)] {
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path();
+                enable_with(root, KEY).unwrap();
+                let paths: Vec<_> = files
+                    .iter()
+                    .map(|(end, bytes)| put_sealed(root, &format!("{COOKIES}{end}"), bytes))
+                    .collect();
+                let sealed = fails.map(|i| (&paths[i], fs::read(&paths[i]).unwrap()));
+                if let Some((path, bytes)) = &sealed {
+                    fs::write(path, &bytes[..bytes.len() - 1]).unwrap();
+                }
+                // The index has nothing of its own, and SQLite makes it anew.
+                let kept = || paths[..2].iter().map(|p| fs::read(p).unwrap()).collect();
+                let before: Vec<_> = kept();
+                start(root);
+                if let Some((path, bytes)) = &sealed {
+                    // A program that comes before the next start.
+                    if fails != Some(2) {
+                        assert!(sum(&paths[0]).is_err());
+                    }
+                    let after: Vec<_> = kept();
+                    // A damaged index holds nothing back.
+                    let held = fails != Some(2);
+                    assert_eq!(before == after, held, "wal {wal}, fails {fails:?}");
+                    if !held {
+                        assert_eq!(sum(&paths[0]), Ok(whole), "with a damaged index");
+                        continue;
+                    }
+                    // It can be opened now; the database is still read-only.
+                    let mode = path.metadata().unwrap().permissions();
+                    fs::remove_file(path).unwrap();
+                    fs::write(path, bytes).unwrap();
+                    fs::set_permissions(path, mode).unwrap();
+                    start(root);
+                }
+                assert_eq!(sum(&paths[0]), Ok(whole), "wal {wal}, fails {fails:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_swap_that_stops_loses_nothing_when_a_program_comes_first() {
+        for wal in [true, false] {
+            let (files, whole) = killed_at_work(wal);
+            for (stops, ends) in [(0, false), (0, true), (1, false), (1, true)] {
+                let dir = tempfile::tempdir().unwrap();
+                let root = dir.path();
+                let paths: BTreeSet<_> = files
+                    .iter()
+                    .map(|(end, bytes)| put_sealed(root, &format!("{COOKIES}{end}"), bytes))
+                    .filter(|path| !path.to_string_lossy().ends_with("-shm"))
+                    .collect();
+                // There may be no index: then a program makes one.
+                let _ = fs::remove_file(root.join(format!("{COOKIES}-shm")));
+                let database = root.join(COOKIES);
+                let sealed = fs::read(&database).unwrap();
+                let unit = written(&database, paths.clone(), &KEY, &mut 0).unwrap();
+                let count = std::cell::Cell::new(0);
+                let swapped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    swap(&unit, |file| {
+                        count.set(count.get() + 1);
+                        match count.get() == stops + 1 {
+                            // Cortex ends here, or the disk refuses this one.
+                            true if ends => panic!("ends"),
+                            true => Err(io::Error::other("refused")),
+                            false => file.take_place(),
+                        }
+                    })
+                }));
+                assert!(!matches!(swapped, Ok(Ok(()))));
+                drop(unit);
+                if !ends {
+                    assert!(paths.iter().all(|path| is_sealed(path)));
+                }
+                // A program comes before the next start, and can write nothing.
+                let mode = || database.metadata().unwrap().permissions().mode() & 0o777;
+                assert_eq!(mode(), 0o400);
+                let program = Connection::open(&database).unwrap();
+                let _ = program.query_row("SELECT sum(x) FROM t", [], |r| r.get::<_, i64>(0));
+                assert!(program.execute_batch("CREATE TABLE z (a);").is_err());
+                // It is killed there.
+                std::mem::forget(program);
+                assert_eq!(
+                    fs::read(&database).unwrap(),
+                    sealed,
+                    "wal {wal}, stops {stops}"
+                );
+                open_again(root, &KEY).unwrap();
+                assert_eq!(mode(), 0o600, "it can be written again");
+                assert_eq!(
+                    sum(&database),
+                    Ok(whole),
+                    "wal {wal}, stops {stops}, ends {ends}"
+                );
+                let writes = Connection::open(&database).unwrap();
+                let made = writes.execute_batch("CREATE TABLE z (a);");
+                assert_eq!(made, Ok(()), "wal {wal}, stops {stops}, ends {ends}");
+            }
+        }
     }
 }

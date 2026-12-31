@@ -18,6 +18,17 @@ The first start with the key SHALL open the files of other programs that an earl
 - **WHEN** a browser made a file anew in the place of an encrypted one
 - **THEN** the new file stays as it is
 
+### Requirement: A database comes back with its log
+A database and its logs SHALL be opened together or stay encrypted together. If a start is cut short between them on Linux or macOS, a program that uses the database before the next start SHALL NOT change it or its log, and the next start SHALL open them and let programs write to the database again.
+
+#### Scenario: The disk fills up between a database and its log
+- **WHEN** one of the two cannot be written
+- **THEN** both stay encrypted, and a later start with room opens both
+
+#### Scenario: Cortex ends between the two
+- **WHEN** a program opens the database before Cortex starts again
+- **THEN** nothing is lost, and after the next start the program reads all of it and can write
+
 ### Requirement: Settings says what is not encrypted
 The encryption setting SHALL name what stays readable, the sign-ins of agents' browsers included.
 

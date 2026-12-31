@@ -25,7 +25,12 @@ What stays plain is not evidence of a key either, so a link that a program made 
 The first start with the key opens the encrypted files in those places and then records `programsOpened` in `encryption.json`. It runs with encryption on or off. Each file is written beside the old one and takes its place in one step, so a start that is cut short goes on at the next one. One that fails is said on standard error and tried again.
 
 - A file that is not encrypted is newer and is left alone.
-- A log or index of SQLite (`-wal`, `-shm`, `-journal`) is opened before its database. If the database is plain and its log is not, a program made the database anew: the old log stays encrypted, because SQLite would write it over the new database. SQLite passes over an encrypted one.
+- A database of SQLite and its logs (`-wal`, `-journal`) are one unit, because SQLite destroys one that is open without the other: it writes an open log over an encrypted database, and deletes an encrypted log. The new files of all of them are written first; if one fails, all stay encrypted. Then they take their places, the database last. If one of them cannot, the encrypted logs are put back.
+- From before the first new file until the open database takes its place, the encrypted database is read-only. SQLite then changes neither it nor its log, so a program that runs after a start that was cut short loses nothing. The open database can be written, now or at a later start. While its unit cannot be opened, it stays read-only.
+- Windows has no such protection. If Cortex ends between two of the files, or one of them cannot be opened, a program that uses the database before a start finishes the work can lose the database or what was only in its log.
+- The index (`-shm`) holds nothing of its own. SQLite makes it anew over an encrypted or damaged one, so it holds nothing back. One that SQLite made while the database was read-only is read-only too, and can be written again just before the open database takes its place.
+- The new files are the only copy, so they are on the disk before they take their places. Linux waits for all of them at once, after each 64 MB. macOS and Windows can only wait for one file at a time, which takes minutes for the home of an agent, so there only databases and their logs are forced.
+- If the database is plain and its log is not, a program made the database anew: the old log stays encrypted, because SQLite would write it over the new database. SQLite passes over an encrypted one.
 - Encrypting took away the mark that lets a file run. It is given back to files that start as a program or a script does.
 
 ### D3. A folder that is not ready
@@ -42,4 +47,6 @@ The first start with the key opens the encrypted files in those places and then 
 - What a program did after its files were encrypted cannot be undone: a browser that made a new profile keeps the new files, and SQLite deletes the log of a database that it cannot read. The changes that were only in that log are lost.
 - A program that starts in another way than those D2 knows does not get its mark back, nor does one that was opened by turning encryption off in an earlier version. Installing it again does.
 - Reasons given with ratings before stay in the trace database.
+- On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
+- On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.
 - On macOS and Windows a dialog before the data is open can be in English.

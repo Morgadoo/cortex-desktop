@@ -1,33 +1,61 @@
 //! Puts a file in the place of another in one step.
 
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+/// A file beside the one whose place it can take; removed if it does not.
 /// A unique sibling avoids overwriting a real file that happens to have the
-/// temporary extension. Use the same atomic replacement for the mode marker.
-pub(super) fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
-    replace_when(path, data, |_| Ok(()))
+/// temporary extension.
+pub(super) struct Beside {
+    pub(super) tmp: PathBuf,
+    pub(super) path: PathBuf,
 }
 
-/// The same, unless `ready` fails for the new file (its path) just before it takes the place.
-pub(super) fn replace_when(
-    path: &Path,
-    data: &[u8],
-    ready: impl FnOnce(&Path) -> io::Result<()>,
-) -> io::Result<()> {
-    let tmp = path.with_file_name(format!(".rest-{:016x}.tmp", rand::random::<u64>()));
-    let mut options = std::fs::File::options();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
+impl Beside {
+    fn of(path: &Path) -> Self {
+        let name = format!(".rest-{:016x}.tmp", rand::random::<u64>());
+        Self {
+            tmp: path.with_file_name(name),
+            path: path.to_owned(),
+        }
     }
-    let mut file = options.write(true).create_new(true).open(&tmp)?;
-    let result = file.write_all(data).and_then(|()| ready(&tmp));
-    drop(file);
-    result
-        .and_then(|()| std::fs::rename(&tmp, path))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
-        })
+
+    /// With `force`, the disk has it when this returns.
+    pub(super) fn write(path: &Path, data: &[u8], force: bool) -> io::Result<Self> {
+        let new = Self::of(path);
+        let mut options = std::fs::File::options();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options.write(true).create_new(true).open(&new.tmp)?;
+        file.write_all(data)?;
+        if force {
+            file.sync_all()?;
+        }
+        Ok(new)
+    }
+
+    /// The file at `path` under a second name, to put it back.
+    pub(super) fn keep(path: &Path) -> io::Result<Self> {
+        let old = Self::of(path);
+        std::fs::hard_link(path, &old.tmp).or_else(|_| std::fs::copy(path, &old.tmp).map(drop))?;
+        Ok(old)
+    }
+
+    pub(super) fn take_place(&self) -> io::Result<()> {
+        std::fs::rename(&self.tmp, &self.path)
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.tmp);
+    }
+}
+
+/// Use the same atomic replacement for the mode marker.
+pub(super) fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
+    Beside::write(path, data, false)?.take_place()
 }
