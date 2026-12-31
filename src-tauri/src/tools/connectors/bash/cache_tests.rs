@@ -213,7 +213,24 @@ fn no_command_runs_isolated_in_a_folder_with_the_caches() {
     for folder in [&base, &cache, &own] {
         let folder = Folder::open(folder).unwrap();
         let refused = of(&cache, &folder, Isolation::Bubblewrap);
-        assert!(matches!(refused, Err(ToolError::AccessDenied(_))));
+        let Err(ToolError::AccessDenied(why)) = refused else {
+            panic!("{refused:?}");
+        };
+        let named = format!(" {},", shell_dir(&cache).display());
+        assert!(why.contains(&named), "{why}");
+    }
+}
+
+/// The app's cache folder can be its data folder too, with the worktrees of code tasks in it.
+#[test]
+fn a_folder_beside_the_caches_runs_isolated() {
+    let (_dir, base) = world();
+    for name in ["worktrees/t1", "task-shell-notes"] {
+        let folder = base.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let folder = Folder::open(&folder).unwrap();
+        let own = of(&base, &folder, Isolation::Container);
+        assert!(own.is_ok_and(|own| own.is_dir()), "{name}");
     }
 }
 

@@ -16,8 +16,12 @@ The package caches and build output that an isolated command can write SHALL bel
 - **THEN** its commands do not get that project's caches
 
 #### Scenario: A folder with the caches in it
-- **WHEN** a chat's folder contains Cortex's own cache folder, or is inside it
-- **THEN** no isolated command runs there, and the result says why
+- **WHEN** a chat's folder contains the folder with every project's caches, or is inside it
+- **THEN** no isolated command runs there, and the result names that folder and says why
+
+#### Scenario: A folder beside the caches
+- **WHEN** a task's folder is in Cortex's own cache folder, beside the one with every project's caches
+- **THEN** its commands run isolated, with that project's caches
 
 #### Scenario: The old shared cache
 - **WHEN** the app starts with a profile from before, no other Cortex is open and no isolated command uses the old folder or volume

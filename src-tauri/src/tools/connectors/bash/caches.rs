@@ -47,7 +47,7 @@ pub(super) fn of(
     let projects = projects(cache_dir);
     make_shell_dir(cache_dir).map_err(not_started)?;
     fs::create_dir_all(&projects).map_err(not_started)?;
-    let all = cache_dir.canonicalize().map_err(not_started)?;
+    let all = shell_dir(cache_dir).canonicalize().map_err(not_started)?;
     if all.starts_with(folder.path()) || folder.path().starts_with(&all) {
         return Err(ToolError::AccessDenied(format!(
             "Cortex keeps the package caches of every project in {}, so commands cannot run \
