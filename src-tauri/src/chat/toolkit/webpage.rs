@@ -813,6 +813,7 @@ impl Cdp {
                 return Ok(None);
             }
             script = payment::unchanged(&look, &saw, &script);
+            gate(config_dir, here)?;
         }
         let done = self.eval(&on_sites(&script, sites)).await?;
         Ok(Some(done.as_str().unwrap_or("done").to_string()))
@@ -1425,6 +1426,44 @@ mod act_tests {
         assert!(refused.unwrap().is_err());
         drop(cdp);
         assert!(!told.await.unwrap(), "the browser was told to go there");
+    }
+
+    /// Turned on while the page was looked at for a payment: the step itself is not done.
+    #[tokio::test]
+    async fn a_step_asks_the_gate_again_after_the_look_for_a_payment() {
+        use futures::{SinkExt as _, StreamExt as _};
+        use tokio_tungstenite::tungstenite::Message;
+        let dir = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let folder = dir.path().to_path_buf();
+        let told = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let mut asked = 0;
+            while let Some(Ok(Message::Text(_))) = ws.next().await {
+                asked += 1;
+                egress::set_private(&folder, true);
+                let saw = json!({ "value": "[\"Send\",false]" });
+                let answer = json!({ "id": asked, "result": { "result": saw } });
+                ws.send(Message::Text(answer.to_string().into()))
+                    .await
+                    .unwrap();
+            }
+            asked
+        });
+        let (ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let mut cdp = Cdp {
+            ws,
+            next: 0,
+            session: None,
+        };
+        let page = (dir.path(), "https://example.org/");
+        let (step, sites) = (json!({ "click": "text=Send" }), ["example.org".to_string()]);
+        let why = cdp.press(page, &step, &sites, true).await.unwrap_err();
+        assert!(why.to_string().starts_with("[privado-blocked:web-page]"));
+        drop(cdp);
+        assert_eq!(told.await.unwrap(), 1, "only the look");
     }
 
     /// A browser that exits without opening its DevTools port is reported with what it said.
