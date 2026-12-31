@@ -11,7 +11,7 @@ use scraper::Html;
 use serde::{Deserialize, Serialize};
 
 use super::{relevance, Hit};
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress;
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
 
@@ -306,7 +306,8 @@ where
     }
     for edition in editions {
         let url = format!("https://{edition}.wikipedia.org/w/api.php");
-        if egress::check_in(config_dir, Purpose::WebSearch, &url).is_err() {
+        // Again: the lock and another edition were waited for.
+        if egress::private_in(config_dir) {
             return None;
         }
         let params = [
