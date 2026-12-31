@@ -154,9 +154,7 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
     library.synced_at = Some(Utc::now());
     save(config_dir, &library)?;
     // Only now: until it is saved, the library names the old texts.
-    for doc in old {
-        drop_document_files(&docs, &doc.id);
-    }
+    old.iter().for_each(|d| drop_document_files(&docs, &d.id));
     Ok(report)
 }
 
