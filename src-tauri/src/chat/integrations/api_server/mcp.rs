@@ -165,6 +165,11 @@ pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &s
             .map(|x| x.id.clone())
             .collect(),
     };
+    // Nothing means all of them: a name that is not found must not widen the search.
+    if !library.is_empty() && only.is_empty() {
+        let missing = "There is no library by that name that can be read. Give another name, or none to search them all.";
+        return tool_text(missing, true);
+    }
     let (mut passages, note) =
         crate::chat::embeddings::search(config_dir, &only, query, 8, false).await;
     let before = passages.len();
@@ -342,6 +347,19 @@ mod tests {
             !named.contains("Marta") && named.contains("left out"),
             "{named}"
         );
+        // A name that is not found, or whose library cannot be read, never means all of them.
+        let file = |id: &str| {
+            let libraries = crate::chat::libraries::root(dir.path());
+            libraries.join(id).join("library.json")
+        };
+        let whole = std::fs::read(file(&closed.id)).unwrap();
+        std::fs::write(file(&closed.id), "{ broken").unwrap();
+        for name in ["Salaries", "Nothing"] {
+            let refused = search_libraries(dir.path(), "rota", name).await;
+            assert_eq!(refused["isError"], true, "{refused}");
+            assert!(!text(refused).contains("Monday"));
+        }
+        std::fs::write(file(&closed.id), whole).unwrap();
         save(
             dir.path(),
             &ApiServerSettings {
