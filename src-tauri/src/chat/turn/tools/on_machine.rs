@@ -68,7 +68,10 @@ pub(super) async fn on_machine(
         let notes = blocked(host, &config_dir, &manager, &asks).await;
         return with_notes(done, &notes);
     }
-    match crate::chat::agents::machine::start(&config_dir, &manager, agent, &mut |_| {}).await? {
+    let started =
+        crate::chat::agents::machine::start_as(&config_dir, &manager, agent, &mut |_| {}, true)
+            .await?;
+    match started {
         MachineStart::Done {
             state: MachineState::Running,
         } => Ok("The machine is running. Take a screenshot to see it.".into()),

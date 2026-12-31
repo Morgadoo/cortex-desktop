@@ -1,0 +1,25 @@
+/* ------------------------------------------------------------------ code packages (V1.8) */
+/* One sentence of state, then each repository with what there is to say of it. */
+
+.packages-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.packages-wait { display: flex; align-items: center; gap: var(--space-2); }
+.package-state { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-hover); }
+.package-state h2 { margin: 0; font-size: var(--fs-lg); }
+.package-state p { margin: var(--space-1) 0 0; }
+.package-state .icon { flex: none; margin-block-start: 2px; color: var(--text-secondary); }
+.package-state.fine .icon { color: var(--success-text); }
+.package-state.needs { border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.package-state.needs .icon, .package-state.unsure .icon { color: var(--warning); }
+.package-repository h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.package-repository > p { margin: var(--space-1) 0 0; }
+.package-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-block-start: 1px solid var(--border); margin-block-start: var(--space-3); }
+.package-text { min-width: 0; }
+.package-text p { margin: var(--space-1) 0 0; }
+.package-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+.package-row > .btn { flex: none; }
+.package-fold { margin-block-start: var(--space-3); }
+.package-fold > summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--text-secondary); font-size: var(--fs-sm); }
+.package-fold ul { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); }
+.package-fold li { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); padding: 6px 0; overflow-wrap: anywhere; }
+.packages-line:empty { display: none; }
+@media (max-width: 640px) { .package-row { flex-direction: column; gap: var(--space-2); } }

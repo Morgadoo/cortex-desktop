@@ -56,7 +56,7 @@
     "@tauri-apps/api": "~2.12.5",
     "katex": "$katex",
     "skills": {
-      "tar": "^8.1.10"
+      "tar": "^8.2.2"
     }
   }
 }

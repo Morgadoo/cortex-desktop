@@ -230,6 +230,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_open_workspace_file,
         crate::chat::commands::chat_openapi_servers,
         crate::chat::commands::chat_outputs,
+        crate::chat::commands::chat_packages_report,
         crate::chat::commands::chat_pick_calendar_file,
         crate::chat::commands::chat_pick_source_folder,
         crate::chat::commands::chat_playable_video,

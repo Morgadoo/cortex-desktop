@@ -20,6 +20,7 @@ import { projectAgents } from './project-agents';
 import { button, emptyState } from '../ui/ui';
 import { projectRepository } from './project-repository';
 import type { PanelContext, ProjectPanel } from './project-panels';
+import { packagesLine } from './packages-line';
 import { delegate, newRole } from './project-delegate';
 
 /** Whether a project shows its code side: it has a repository, or Código is in the person's sidebar. */
@@ -91,6 +92,7 @@ export function codePanel(ctx: PanelContext) {
           'div',
           { class: 'project-repository' },
           projectRepository(id, r ? [r] : [], () => assign('repoIds', id, null)),
+          r ? packagesLine(id) : null,
           r ? h('details', {}, h('summary', {}, 'Advanced'), h('bdi', {}, r.path), h('label', {}, 'Model', model)) : null
         );
       }),
