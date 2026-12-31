@@ -130,6 +130,9 @@ export const LEFT_OUT_NOTICES = ['Left out: “{0}” is confidential and stays 
  */
 export const ROUTE_NOTICES = ['Sent from {0}', 'Cortex handed this chat to {0}.'];
 
+/** The engine's line about an answer it corrected (`proof.rs`), translated by its pattern. */
+export const CORRECTED_NOTICE = 'Cortex checked this answer before the end and corrected: {0}';
+
 function profileOf(id: string): Profile | null {
   return (PROFILES as readonly string[]).includes(id) ? (id as Profile) : null;
 }
