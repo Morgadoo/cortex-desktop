@@ -8,6 +8,9 @@
 
 ### Added
 
+- Before Cortex hands over an app it made, it compares it with what you asked for. If a part is missing, it says which and goes on with it.
+- Apps and games made in a chat can use three.js for 3D without the internet. It comes with Cortex, as Chart.js and D3 do.
+- When Cortex tries an app it made, it can click at any point, press where it last moved the mouse, and hold several keys at once, as a person does.
 - A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
@@ -33,6 +36,7 @@
 
 ### Fixed
 
+- When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
 - While one chat waits for your answer to a question, a new chat still has its message box. It was missing until you went back and answered.

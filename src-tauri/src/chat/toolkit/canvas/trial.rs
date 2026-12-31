@@ -117,7 +117,9 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         _ => Vec::new(),
     };
     for (n, step) in steps.iter().enumerate() {
-        let kinds = ["click", "key", "type", "press", "move", "wait", "run"];
+        let kinds = [
+            "click", "keys", "key", "type", "press", "move", "wait", "run",
+        ];
         let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
             return invalid(format!(
                 "Step {} of `try` is not one of: {}.",
@@ -211,7 +213,7 @@ fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
             continue;
         };
         let does = |s: &Value| {
-            ["click", "key", "press", "run"]
+            ["click", "keys", "key", "press", "run"]
                 .iter()
                 .any(|kind| s.get(*kind).is_some())
         };

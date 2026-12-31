@@ -129,6 +129,15 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the model sends more steps than a trial makes
 - **THEN** the trial makes the first ones and the report says how many were not made
 
+#### Scenario: The mouse is used away from the middle
+- **WHEN** a step presses at a point, or moves the mouse and the next one presses
+- **THEN** the press lands at that point, unless the app has captured the mouse
+- **AND** a point outside the app fails and says how large the app is
+
+#### Scenario: Two keys at once
+- **WHEN** a step holds several keys together
+- **THEN** all of them are down at the same time and are let go at its end
+
 #### Scenario: A step that does nothing
 - **WHEN** a step is made and neither the words nor the picture of the app change with it
 - **THEN** the report says so for that step, and otherwise says which words came or how much of the picture changed
@@ -163,6 +172,20 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** the system has no way to open an app out of sight
 - **THEN** the turn ends as it did before
 
+### Requirement: What a step makes is there for its next call
+
+When one reply asks for several calls that work on the chat's files or its apps, the app SHALL make them in the order given, so that each finds what the one before it left. Calls that only open or read an app, one after the other, MAY run at once, as may calls to other tools. When one of these calls waits for the person, those after it on the same files SHALL wait too.
+
+#### Scenario: Written, opened and tried in one reply
+
+- **WHEN** one reply writes a page with a program, opens it as an app and tries it
+- **THEN** the app that opens and the one that is tried hold what the program wrote
+
+#### Scenario: A call before them waits for the person
+
+- **WHEN** a program that writes a page needs the person's approval, and the same reply opens that page
+- **THEN** the page is opened only after the person has answered and the program has ended
+
 ### Requirement: The check of an app ends by itself
 The check SHALL end when the model answers and its last version opens without a new error. After five minutes, or half of what the app had cost when it was first looked at, whichever comes later, the model SHALL be told to look for nothing more and to answer. It MAY first finish and try once a mend whose cause it has found. A few replies or three minutes later, whichever comes first, it SHALL get no more tools.
 
@@ -177,6 +200,34 @@ The check SHALL end when the model answers and its last version opens without a 
 #### Scenario: The person writes during the check
 - **WHEN** a message of the person arrives while the check is running or over
 - **THEN** the model works on it with its tools
+
+### Requirement: An app is held against the request before it is handed over
+Before a turn that made an app ends with an answer, a reader that sees only the request, the last trials and the answer SHALL say which requested parts are missing and which conditions the request itself sets were never shown. The turn SHALL go on to build what is missing, and SHALL try once a condition that was not shown. The chat SHALL say what is missing or tried. What was only not tested SHALL NOT make the turn go on.
+
+#### Scenario: The answer says that a part is missing
+- **WHEN** the request asks for three rooms and the answer says that two are not made
+- **THEN** the chat names them, and the assistant builds them before the turn ends
+
+#### Scenario: A condition nobody has shown
+- **WHEN** the request says that the work is ready only when all rooms can be finished, and no trial finished them
+- **THEN** the assistant is asked once to show it the way a person gets there
+
+#### Scenario: The turn ends before there is an app
+- **WHEN** an ordinary chat's turn answers with a step of its plan open and no app made, and the reader finds a requested part missing
+- **THEN** the assistant goes on with the plan instead of asking whether to go on
+- **AND** a turn in Plan mode, with its plan done, or that did nothing after being told, ends
+
+#### Scenario: Parts are still missing at the end
+- **WHEN** the last reading still finds a part missing
+- **THEN** the turn ends and the chat says which part is missing
+
+#### Scenario: The reading ends by itself
+- **WHEN** the app was read three times, did not change since the last reading, or the work after the first reading cost as much as the work before it
+- **THEN** it is not read again
+
+#### Scenario: The reader cannot be asked
+- **WHEN** the reader fails, is late or does not answer in the form it was asked for
+- **THEN** the turn ends with the answer it has
 
 ### Requirement: Checking an app does not get in the person's way
 The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
