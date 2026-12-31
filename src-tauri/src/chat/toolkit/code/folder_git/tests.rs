@@ -778,7 +778,13 @@ fn settings_in_the_view_are_those_that_were_read() {
     assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "of the worktree");
     // What others who share the repository need goes in as well.
     sh(&w.repo, &["config", "core.sharedRepository", "0666"]);
-    std::fs::write(w.repo.join("a.txt"), "for all of us\n").unwrap();
+    // In a folder that Git makes for it now: one that an earlier object made stays as it was.
+    let new = (0..).find(|n| {
+        std::fs::write(w.repo.join("a.txt"), format!("for all of us {n}\n")).unwrap();
+        let id = out(&w.repo, &["hash-object", "--no-filters", "a.txt"]);
+        !w.repo.join(".git/objects").join(&id[..2]).exists()
+    });
+    assert!(new.is_some());
     commit_at(w.repo.to_str().unwrap(), "shared", "HEAD", &str::to_string).unwrap();
     let id = out(&w.repo, &["rev-parse", "HEAD:a.txt"]);
     let made = w.repo.join(".git/objects").join(&id[..2]);
