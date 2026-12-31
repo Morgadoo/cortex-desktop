@@ -780,46 +780,51 @@ pub async fn chat_complete_prompt(
     Ok(joined)
 }
 
-#[test]
-fn deleting_a_message_refuses_an_old_number_and_clears_its_reason() {
-    use crate::chat::traces;
-    use rig_core::completion::message::Message;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    let dir = tempfile::tempdir().unwrap();
-    let d = dir.path();
-    let mut chat = store::Conversation::new("chat".into(), None, None);
-    chat.messages = ["a", "b", "c"]
-        .iter()
-        .flat_map(|text| [Message::user(*text), Message::assistant(*text)])
-        .collect();
-    store::save_conversation(d, &chat).unwrap();
-    let since = chrono::Utc::now() - chrono::Duration::hours(1);
-    traces::feedback(d, "chat", 3, -1, None, None);
-    traces::feedback_reason(d, "chat", 3, "wrong year");
-    let messages = || store::load_conversation(d, "chat").unwrap().messages;
-    // The number of an answer, and one past the end.
-    for old in [3, 6] {
-        let refused = delete_one(d, "chat", old).unwrap_err();
-        assert!(refused.contains("not a message you sent"), "{refused}");
-        assert_eq!(messages(), chat.messages);
-        assert_eq!(traces::rating_reasons(d, since).len(), 1);
+    #[test]
+    fn deleting_a_message_refuses_an_old_number_and_clears_its_reason() {
+        use crate::chat::traces;
+        use rig_core::completion::message::Message;
+
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let mut chat = store::Conversation::new("chat".into(), None, None);
+        chat.messages = ["a", "b", "c"]
+            .iter()
+            .flat_map(|text| [Message::user(*text), Message::assistant(*text)])
+            .collect();
+        store::save_conversation(d, &chat).unwrap();
+        let since = chrono::Utc::now() - chrono::Duration::hours(1);
+        traces::feedback(d, "chat", 3, -1, None, None);
+        traces::feedback_reason(d, "chat", 3, "wrong year");
+        let messages = || store::load_conversation(d, "chat").unwrap().messages;
+        // The number of an answer, and one past the end.
+        for old in [3, 6] {
+            let refused = delete_one(d, "chat", old).unwrap_err();
+            assert!(refused.contains("not a message you sent"), "{refused}");
+            assert_eq!(messages(), chat.messages);
+            assert_eq!(traces::rating_reasons(d, since).len(), 1);
+        }
+        delete_one(d, "chat", 2).unwrap();
+        let left = [&chat.messages[..2], &chat.messages[4..]].concat();
+        assert_eq!(messages(), left);
+        assert!(traces::rating_reasons(d, since).is_empty());
     }
-    delete_one(d, "chat", 2).unwrap();
-    let left = [&chat.messages[..2], &chat.messages[4..]].concat();
-    assert_eq!(messages(), left);
-    assert!(traces::rating_reasons(d, since).is_empty());
-}
 
-#[test]
-fn a_limit_stop_suppresses_the_follow_up_prompt() {
-    use rig_core::completion::message::Message;
+    #[test]
+    fn a_limit_stop_suppresses_the_follow_up_prompt() {
+        use rig_core::completion::message::Message;
 
-    let mut chat = store::Conversation::new("chat".into(), None, None);
-    chat.messages = vec![Message::user("question"), Message::assistant("answer")];
-    assert!(follow_up_request_prompt(&chat, None).is_some());
-    chat.limit_stop = Some(store::LimitStop {
-        limit: store::TurnLimit::Monthly,
-        at: 1,
-    });
-    assert_eq!(follow_up_request_prompt(&chat, None), None);
+        let mut chat = store::Conversation::new("chat".into(), None, None);
+        chat.messages = vec![Message::user("question"), Message::assistant("answer")];
+        assert!(follow_up_request_prompt(&chat, None).is_some());
+        chat.limit_stop = Some(store::LimitStop {
+            limit: store::TurnLimit::Monthly,
+            at: 1,
+        });
+        assert_eq!(follow_up_request_prompt(&chat, None), None);
+    }
 }
