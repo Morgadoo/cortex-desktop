@@ -54,12 +54,20 @@ pub(crate) const CANCELLED: &str = "The user cancelled this action before it ran
 const STOPPED: &str = "The user stopped you before this action ran; nothing was done. Take a \
     screenshot before you act again.";
 
+/// … when the person stopped the machine while the action ran.
+const ENDED: &str =
+    "The user asked to stop your machine, so this action was cut short; part of it \
+    may have been done. Do not go on until the user asks.";
+
 /// … appended when the person took the machine while the action ran.
 const TAKEN_DURING: &str = "The user took control of your machine while this ran: take a \
     screenshot before you act again.";
 
 /// The longest one command inside the machine may take; a hung `import` or xdotool ends here.
 const EXEC_LIMIT: Duration = Duration::from_secs(30);
+
+/// The longest wait for a command that was given up to end.
+const LET_GO_LIMIT: Duration = Duration::from_secs(3);
 
 /// The `computer` tool as an agent with a machine gets it: its own screen, the action that
 /// starts it, and an `intent` and `irreversible` for every action, which decide whether it asks
@@ -107,11 +115,25 @@ impl MachineScreen<'_> {
     }
 
     async fn limited<T>(
+        &self,
         work: impl std::future::Future<Output = Result<T, ChatError>>,
     ) -> Result<T, ChatError> {
-        tokio::time::timeout(EXEC_LIMIT, work)
-            .await
-            .map_err(|_| ChatError::Invalid("The machine did not answer in time.".into()))?
+        match tokio::time::timeout(EXEC_LIMIT, work).await {
+            Ok(done) => done,
+            Err(_) => {
+                self.let_go().await;
+                Err(ChatError::Invalid(
+                    "The machine did not answer in time.".into(),
+                ))
+            }
+        }
+    }
+
+    /// Ends the keys, clicks and screenshots still under way in the machine: a `podman exec` that is given up
+    /// here leaves its command running there, and a long text goes on being typed.
+    pub(super) async fn let_go(&self) {
+        let end = self.exec(&["pkill", "-KILL", "-x", "xdotool|import"]);
+        let _ = tokio::time::timeout(LET_GO_LIMIT, self.runner.succeeds(&end)).await;
     }
 }
 
@@ -119,7 +141,7 @@ impl MachineScreen<'_> {
 impl Screen for MachineScreen<'_> {
     async fn capture(&self) -> Result<Vec<u8>, ChatError> {
         let args = self.exec(&["import", "-window", "root", "png:-"]);
-        Self::limited(self.runner.bytes(&args)).await
+        self.limited(self.runner.bytes(&args)).await
     }
 
     async fn act(
@@ -131,17 +153,31 @@ impl Screen for MachineScreen<'_> {
         for cmd in computer::xdotool_plan(action, at, input)? {
             let mut command = vec!["xdotool"];
             command.extend(cmd.iter().map(String::as_str));
-            Self::limited(self.runner.output(&self.exec(&command))).await?;
+            self.limited(self.runner.output(&self.exec(&command)))
+                .await?;
         }
         Ok(computer::done_text(action, at, input))
     }
 
     async fn active_window(&self) -> String {
         let args = self.exec(&["xdotool", "getactivewindow", "getwindowname"]);
-        Self::limited(self.runner.output(&args))
+        self.limited(self.runner.output(&args))
             .await
             .map(|title| title.trim().to_string())
             .unwrap_or_default()
+    }
+
+    async fn nothing_open(&self) -> bool {
+        // The list of windows, with the minimised ones, is the window manager's. Without one it is
+        // empty too, so ask first whether there is one.
+        for (asked, says_something) in [("-m", true), ("-l", false)] {
+            let args = self.exec(&["wmctrl", asked]);
+            let said = self.limited(self.runner.output(&args)).await;
+            if !said.is_ok_and(|said| said.trim().is_empty() != says_something) {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -174,6 +210,7 @@ pub(crate) async fn run(
     input: &Value,
 ) -> Result<String, ChatError> {
     let controls = &manager.machines.controls;
+    let stops = controls.stops(agent);
     let (after, _busy) = controls.wait_turn(agent, policy::WAIT_LIMIT).await;
     match after {
         AfterWait::Run => {}
@@ -197,7 +234,18 @@ pub(crate) async fn run(
         }
     }
     let taken = controls.taken(agent);
-    let done = computer::run_on(&screen, screens, conversation_id, input).await?;
+    // An action that was let in ends when the person stops the machine: what is left of it is
+    // not sent.
+    let done = tokio::select! {
+        biased;
+        () = controls.until_stop(agent, stops) => None,
+        done = computer::run_on(&screen, screens, conversation_id, input) => Some(done?),
+    };
+    let Some(done) = done else {
+        // The stop itself can fail, and then the machine runs on.
+        screen.let_go().await;
+        return Err(ChatError::Invalid(ENDED.into()));
+    };
     if controls.taken(agent) != taken {
         return Ok(format!("{done} {TAKEN_DURING}"));
     }

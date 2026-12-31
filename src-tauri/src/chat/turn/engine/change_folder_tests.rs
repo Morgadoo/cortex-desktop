@@ -285,6 +285,25 @@ async fn with_a_repository_inside_each_command_asks() {
     }
 }
 
+/// Where nothing isolates it, a command after content from outside is asked about for that, and the
+/// yes runs it also with a repository inside.
+#[tokio::test]
+async fn a_yes_after_content_from_outside_runs_the_command_beside_a_repository() {
+    let base = tempfile::tempdir().unwrap();
+    let chat = chat(base.path(), ApprovalDecision::Once);
+    let dir = chat.host.dir.path();
+    sandbox::unsandboxed_for_test()
+        .lock()
+        .unwrap()
+        .push(dir.to_path_buf());
+    std::fs::create_dir_all(chat.folder.join("app/.git")).unwrap();
+    chat.turn("chat-1", vec![chat.asks()]).await;
+    grants::grant(dir, "chat-1", grants::WITHOUT_ISOLATION, None);
+    chat.host.registry.record_outside("chat-1", None);
+    let ends = chat.turn("chat-1", vec![command("touch ran.txt")]).await;
+    assert!(!ends[0].1 && chat.has("ran.txt"), "{ends:?}");
+}
+
 /// The card said that Cortex asks before each command, whatever the chat's mode is.
 #[tokio::test]
 async fn in_a_folder_too_big_to_save_each_command_asks_in_every_mode() {

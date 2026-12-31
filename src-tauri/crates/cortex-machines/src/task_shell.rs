@@ -266,6 +266,8 @@ pub fn environment(worktree: &Path) -> Vec<(String, String)> {
         ("LANG", "C.UTF-8"),
         ("TERM", "dumb"),
         ("CI", "1"),
+        // Else `git status`, which only reads, writes the index again.
+        ("GIT_OPTIONAL_LOCKS", "0"),
         ("XDG_CACHE_HOME", "/cache/xdg"),
         ("XDG_CONFIG_HOME", "/tmp/config"),
         ("XDG_DATA_HOME", "/tmp/data"),

@@ -231,7 +231,20 @@ impl Net {
 
     /// Starts `agent`'s proxy on the relay folder `dir`, or gives the running one the new
     /// policy. A policy without network closes it.
+    #[cfg(test)]
     pub(crate) fn ensure(&self, agent: &str, policy: Policy, dir: PathBuf, world: Arc<dyn World>) {
+        self.update(agent, policy, dir, world, true);
+    }
+
+    /// [`ensure`](Self::ensure), where only a proxy that already runs is touched unless `open`.
+    pub(crate) fn update(
+        &self,
+        agent: &str,
+        policy: Policy,
+        dir: PathBuf,
+        world: Arc<dyn World>,
+        open: bool,
+    ) {
         if policy.mode == MachineNetwork::None {
             self.close(agent);
             return;
@@ -242,6 +255,9 @@ impl Net {
                 live.state().policy = Some(policy);
                 return;
             }
+        }
+        if !open {
+            return;
         }
         let live = Arc::new(Live::new(policy, own_addresses()));
         map.insert(agent.to_string(), live.clone());

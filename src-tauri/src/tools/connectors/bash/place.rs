@@ -74,6 +74,13 @@ pub(crate) fn added_folder(scope: &SessionScope) -> Option<&Path> {
         .map(|root| root.folder.path.as_path())
 }
 
+/// The folder that the commands of `scope` work in and can change, whatever it is to the chat.
+pub(crate) fn changed_folder(scope: &SessionScope) -> Option<&Path> {
+    work_root(scope)
+        .filter(|root| root.write)
+        .map(|root| root.folder.path.as_path())
+}
+
 /// Whether a code task's commands in `scope` run isolated and offline.
 #[cfg(test)]
 pub(crate) fn task_sandboxed(scope: &SessionScope, config_dir: &Path) -> bool {

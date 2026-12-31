@@ -20,8 +20,8 @@ pub(crate) use isolation::{cargo_note, remove_built, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    added_folder, on_computer_property, on_this_computer, place, sandbox_available, Place,
-    ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
+    added_folder, changed_folder, on_computer_property, on_this_computer, place, sandbox_available,
+    Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;

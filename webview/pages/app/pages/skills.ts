@@ -7,10 +7,11 @@ import { state } from '../core/state';
 import { skillLine, skillSearchText } from '../core/skill-lines';
 import { replaceStrip } from '../ui/tabs';
 import { button, emptyState, modalHeader, pageHeader, switchInput, tabs } from '../ui/ui';
-import { call, callQuiet, invoke, reported, shown } from '../core/call';
+import { call, callQuiet, invoke, shown } from '../core/call';
 import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
 import { dateTime } from '../core/locale';
+import type { SkillImport } from '../core/generated/ipc';
 
 // ---------------------------------------------------------------------------------------------
 // Skills
@@ -269,6 +270,16 @@ async function viewSkillFile(name: string, path: string): Promise<void> {
   });
 }
 
+/** Finishes an import; one that would take the place of a skill asks first. Resolves to the skill's name, or null when nothing was imported. */
+async function finishImport(found: SkillImport | null): Promise<string | null> {
+  if (found?.kind !== 'exists') return found?.name ?? null;
+  const said = found.keptAs
+    ? `You already have a skill named “${found.name}”. It stays in your skills as “${found.keptAs}”, turned off, with its files and earlier versions.`
+    : `Cortex comes with a skill named “${found.name}”. The imported one takes its place until you delete it.`;
+  const yes = await confirmDialog('Replace this skill?', said, 'Replace', false);
+  return call<string | null>('chat_replace_skill', { id: found.id, yes });
+}
+
 export class SkillsPage {
   readonly el = h('div', { class: 'page' });
   readonly key = 'page:skills';
@@ -282,7 +293,8 @@ export class SkillsPage {
     // Import a SKILL.md from this computer, or from a link (a skill's folder on GitHub).
     const importBtn = h('button', { class: 'btn btn-secondary' }, 'Import', icon('chevron', 14));
     importBtn.addEventListener('click', () => {
-      const done = async (name: string | null) => {
+      const done = async (found: SkillImport | null) => {
+        const name = await finishImport(found);
         if (!name) return;
         toast(`Imported ${name}.`);
         await this.load();
@@ -299,9 +311,7 @@ export class SkillsPage {
               on: {
                 click: () => {
                   close();
-                  void reported(api.importSkill())
-                    .then((name) => reported(done(name)))
-                    .catch(shown);
+                  void api.importSkill().then(done).catch(shown);
                 },
               },
             },
@@ -318,9 +328,7 @@ export class SkillsPage {
                   const url = await promptText('Import a skill from a link', '', 'https://github.com/owner/repo/tree/main/skills/name', 'Import');
                   if (!url) return;
                   toast('Downloading the skill…');
-                  await call<string>('chat_import_skill_url', { url })
-                    .then((name) => reported(done(name)))
-                    .catch(shown);
+                  await call<SkillImport>('chat_import_skill_url', { url }).then(done).catch(shown);
                 },
               },
             },

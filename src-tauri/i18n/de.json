@@ -5802,5 +5802,13 @@
  "Update {0} from {1} to {2} and check that the project still works": "Aktualisiere {0} von {1} auf {2} und prüfe, ob das Projekt noch funktioniert",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "Entferne {0} {1} aus dem Projekt, weil diese Version schädlich ist, und verwende stattdessen etwas anderes",
  "{0} packages to know about, with nothing to decide": "{0, plural, one {Ein Paket, das man kennen sollte, ohne etwas zu entscheiden} other {# Pakete, die man kennen sollte, ohne etwas zu entscheiden}}",
- "One package to know about, with nothing to decide": "{0, plural, one {Ein Paket, das man kennen sollte, ohne etwas zu entscheiden} other {# Pakete, die man kennen sollte, ohne etwas zu entscheiden}}"
+ "One package to know about, with nothing to decide": "{0, plural, one {Ein Paket, das man kennen sollte, ohne etwas zu entscheiden} other {# Pakete, die man kennen sollte, ohne etwas zu entscheiden}}",
+ "Run this code on this computer?": "Diesen Code auf diesem Computer ausführen?",
+ "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.": "Cortex kann diesen Code hier nicht isolieren. Der Code kann deine Dateien lesen und ändern und das Internet nutzen, wie jedes Programm, das du selbst startest.",
+ "Replace this skill?": "Diese Fähigkeit ersetzen?",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Du hast bereits eine Fähigkeit namens „{0}“. Sie bleibt als „{1}“ in deinen Fähigkeiten, ausgeschaltet, mit ihren Dateien und früheren Versionen.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex bringt bereits eine Fähigkeit namens „{0}“ mit. Die importierte tritt an ihre Stelle, bis du sie löschst.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Solange eine der Listen eine Regel enthält, geschieht nichts in einem Fenster, dessen Titel Cortex nicht lesen kann, was unter Linux mit Wayland üblich ist.",
+ "Nothing was imported, so import the skill again.": "Es wurde nichts importiert, importiere die Fähigkeit also noch einmal.",
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "Die Fähigkeit wurde nicht importiert, und deine, „{0}“, konnte nicht wieder so hergestellt werden, wie sie war. Sie ist im Ordner {1}"
 }

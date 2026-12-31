@@ -266,6 +266,7 @@ export type Command =
   | 'chat_remove_feed'
   | 'chat_remove_task'
   | 'chat_replace_decision'
+  | 'chat_replace_skill'
   | 'chat_repo_add'
   | 'chat_repo_dependencies'
   | 'chat_repo_graph'
