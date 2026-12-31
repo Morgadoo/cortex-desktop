@@ -75,9 +75,13 @@ jobs:
             --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
+  package-list:
+    needs: prepare
+    uses: ./.github/workflows/package-list.yml
+
   build:
     name: Build (${{ matrix.name }})
-    needs: prepare
+    needs: [prepare, package-list]
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +133,11 @@ jobs:
       - name: llama-server for the packages
         shell: bash
         run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
+      - name: The list of reported packages
+        uses: actions/download-artifact@v4
+        with:
+          name: package-list
+          path: src-tauri
       # The repository's release settings on top of tauri.conf.json: update packages on, its own
       # update signing key, and no code-signing identity of the original project's.
       # A pre-release on Windows makes only the NSIS installer (which the updater uses): an MSI's
@@ -157,14 +166,16 @@ jobs:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
   # The Flatpak (flatpak.yml), attached to the release by the publish job.
   flatpak:
-    needs: prepare
+    needs: [prepare, package-list]
     uses: ./.github/workflows/flatpak.yml
+    with:
+      package_list_made: true
 
   publish:
     name: Publish and update the channels
@@ -187,6 +198,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" Cortex.flatpak --repo "$GITHUB_REPOSITORY" --clobber
+      # A later release falls back on it when OSV's files cannot be fetched.
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-list
+      - name: Attach the list of reported packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" package-list.gz --repo "$GITHUB_REPOSITORY" --clobber
       - name: Point the Preview channel at this release
         env:
           GH_TOKEN: ${{ github.token }}

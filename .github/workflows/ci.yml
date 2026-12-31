@@ -496,7 +496,6 @@ jobs:
       - name: Where the models and the recording go
         run: |
           echo "CORTEX_TEST_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
-          echo "CORTEX_FETCH_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
           echo "CORTEX_TEST_WAV=$HOME/jfk.wav" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       # The build with `local-models`, the restored cache and the models outgrow a hosted runner's
@@ -550,7 +549,8 @@ jobs:
       # Built with `local-models`: the candle chat and MiniLM live tests exist only with it.
       - name: Download the models (with the app's own downloader)
         working-directory: src-tauri
-        run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
+        # Only this step may leave the computer: the test program refuses to without the variable.
+        run: CORTEX_FETCH_MODELS="$CORTEX_TEST_MODELS" cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
         run: curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika

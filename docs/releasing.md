@@ -110,7 +110,8 @@ The file to hand over comes from the release workflow. To build one here, for th
 
 ```sh
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
-APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json
+python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
+APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
 # CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
 # GGUF .github/workflows/smoke.yml pins.
 CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
@@ -200,6 +201,14 @@ a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_
   `node scripts/fetch-llama-server.mjs`, then
   `npx tauri build --config src-tauri/tauri.llama.conf.json`. A plain `tauri build` makes a
   package without it, which downloads it on first use.
+- **The list of reported packages (V1.8).** The page "Code packages" compares on the person's
+  computer with a list that every package carries, 3.5 MB on 31 December 2026. One job of the run,
+  `.github/workflows/package-list.yml`, makes it from OSV's public files with
+  `scripts/release-package-list.sh`, and every package of the release gets the same file through
+  `src-tauri/tauri.packages.conf.json`. The release keeps it as `package-list.gz`. If OSV's files
+  cannot be fetched, or give a list far too short, the job takes the one of the last release that
+  has it and leaves a warning in the run; with neither, the release stops. A package built without
+  the list works, and the page says that there is no list to compare with.
 - **Dictation (R7.14).** The release overlay also enables `local-models` for whisper.cpp.
   Building it requires CMake and a C++ compiler. The Cargo configuration uses the
   binding crate's bundled declarations so that libclang is optional.
@@ -237,3 +246,4 @@ Check this list before a release, and remove a row once its alert closes.
 | --- | --- | --- | --- |
 | [GHSA-wrw7-89jp-8q8g](https://github.com/advisories/GHSA-wrw7-89jp-8q8g) | `glib` 0.18 (fixed in 0.20) | Comes with Tauri's GTK 3 bindings, which require 0.18. Neither Cortex nor those dependencies use the affected iterator. | Tauri moves to bindings that use `glib` 0.20 or later. |
 | [GHSA-9hj8-73fh-9963](https://github.com/advisories/GHSA-9hj8-73fh-9963), [GHSA-hjqx-j4rw-g7xv](https://github.com/advisories/GHSA-hjqx-j4rw-g7xv), [GHSA-8hxf-qr8p-62x4](https://github.com/advisories/GHSA-8hxf-qr8p-62x4), [GHSA-q7v9-x93c-xqv3](https://github.com/advisories/GHSA-q7v9-x93c-xqv3), [GHSA-m665-v7pm-7grj](https://github.com/advisories/GHSA-m665-v7pm-7grj) | `zip` 8.6 (fixed in 9.0.5) | `docx-rs` 0.4.22 requires `zip` 8 and Cortex uses it only to write Word files. Cortex reads archives with its own `zip` 9.9. | A `docx-rs` release accepts `zip` 9.0.5 or later. Do not call `docx_rs::read_docx` before then (`scripts/dependency-advisories.test.mjs` checks this). |
+| [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html), [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html) | `zbus` 4.4 (fixed in 5.19.2) | Only named in `Cargo.lock`, by an optional part of `keyring` that Cortex does not turn on: `cargo tree --target all --all-features -i zbus@4.4.0` finds nothing. What Cortex builds uses 5.19.2. | `keyring` drops it, or Cortex turns on one of its `async-secret-service` features. |

@@ -72,6 +72,8 @@
 #               elsewhere and a command's network end when Private is turned on
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
+#   code-packages    what is known against the packages each repository uses, with no connection;
+#               the page's states, its line on a project's page, and a task that waits for a yes
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -120,7 +122,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders folder-points first-use"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points first-use"
     "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -151,7 +153,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -727,6 +729,14 @@ if wants allowed-folders; then
     start_driver
     python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver allowed-folders
+fi
+if wants code-packages; then
+    start_mock
+    profile mock-local
+    python3 "$here/code_packages.py" "$OUT" prepare
+    start_driver
+    python3 "$here/code_packages.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver code-packages
 fi
 if wants folder-points; then
     start_mock

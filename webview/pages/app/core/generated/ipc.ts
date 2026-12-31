@@ -815,6 +815,16 @@ export type DomainAction = "add" | "remove" | "once";
 export type DomainChange = { "outcome": "done", domain: string, } | { "outcome": "refused", reason: EntryError, };
 
 /**
+ * Why it is not known whether something is reported against a package.
+ */
+export type Doubt = { "why": "notFromRegistry" } | { "why": "versionNotKnown" } | { "why": "reportNotUnderstood", id: string, };
+
+/**
+ * Where a language's packages are published.
+ */
+export type Ecosystem = "npm" | "pypi" | "crates";
+
+/**
  * The text encoding of a text source; UTF-8 is the only one.
  */
 export type Encoding = "utf-8";
@@ -876,6 +886,28 @@ export type FailedCheck = { name: string, url: string,
  * The end of its log, when the forge gives it.
  */
 log: string | null, };
+
+/**
+ * One thing reported against a version. Two databases that report the same thing make one.
+ */
+export type Finding = { kind: ReportKind, 
+/**
+ * `None` when no report says it.
+ */
+severity: Severity | null, 
+/**
+ * The reports' ids (`GHSA-…`, `MAL-…`), then their CVE numbers.
+ */
+ids: Array<string>, 
+/**
+ * The report's own words, in English and short; empty for malicious code. Text from a
+ * stranger: only ever shown as text.
+ */
+summary: string, 
+/**
+ * The first version without this, when the reports name one.
+ */
+correctedBy: string | null, };
 
 export type FolderChange = "restored" | "returned" | "removed" | "renamed" | "movedAway" | "lost";
 
@@ -1038,6 +1070,11 @@ classification: Classification,
 agentRun: AgentRun | null, };
 
 /**
+ * Something a file leaves out, so that its list is not all the project uses.
+ */
+export type Gap = { "kind": "otherFile", name: string, } | { "kind": "line", line: number, } | { "kind": "whatTheyBring" };
+
+/**
  * One graphics card as detected. `None` is "não detetado".
  */
 export type Gpu = { name: string, vendor: GpuVendor, kind: GpuKind, 
@@ -1189,6 +1226,20 @@ export type LeftOut = { what: LeftKind, count: number, };
 export type License = string;
 
 export type LimitStop = { limit: TurnLimit, at: number, };
+
+/**
+ * Which list it is.
+ */
+export type ListInfo = { 
+/**
+ * When its newest record was changed: the list knows nothing later than this.
+ */
+date: string, packages: number, reports: number, };
+
+/**
+ * The list the packages were compared with.
+ */
+export type ListState = { "kind": "ready", info: ListInfo, days: number, } | { "kind": "missing", reason: NoList, };
 
 /**
  * A list as the overview gives it: whose it is, its state, how much is open and its next step.
@@ -1531,9 +1582,23 @@ export type NetBlocked = { agent: string, host: string, };
 export type NextStep = "verify" | "startDockerService" | "openDockerDesktop" | "startPodmanMachine" | "startPodmanSocket" | "joinDockerGroup" | "installLinux" | "installMacos" | "installWindows" | "flatpakAccess";
 
 /**
+ * Why there is no list to compare with.
+ */
+export type NoList = "missing" | "damaged" | "unknownLayout";
+
+/**
  * Why a sheet was not calculated. The window has a sentence for each.
  */
 export type NotCalculated = "tooLarge" | "tooSlow" | "failed";
+
+/**
+ * Something of a repository that is not known.
+ */
+export type NotKnown = { 
+/**
+ * The file it is about, from the repository's folder; empty for the repository.
+ */
+file: string, why: WhyNotKnown, };
 
 /**
  * One version, as the notebook's history shows it.
@@ -1608,6 +1673,38 @@ export type Os = "linux" | "macos" | "windows";
  * Who owns an artifact: `user:` or `group:`.
  */
 export type OwnerId = string;
+
+/**
+ * A package a project uses. Its own ones (the members of a workspace) are left out.
+ */
+export type Package = { ecosystem: Ecosystem, 
+/**
+ * As the file writes it. Text from a stranger: only ever shown as text.
+ */
+name: string, 
+/**
+ * `None` when the file does not say the exact one.
+ */
+version: string | null, origin: PackageOrigin, 
+/**
+ * Whether the project chose it (true) or another package brought it (false); `None` when
+ * the file does not say.
+ */
+chosen: boolean | null, };
+
+/**
+ * Where a package comes from.
+ */
+export type PackageOrigin = "registry" | "git" | "path" | "address";
+
+/**
+ * What is known of the packages of every repository.
+ */
+export type PackagesReport = { list: ListState, 
+/**
+ * In the order the repositories were added.
+ */
+repositories: Array<RepositoryPackages>, };
 
 /**
  * One step of an assistant turn, as the page draws it.
@@ -2092,6 +2189,24 @@ env: Array<string>, };
 export type RepoGraph = { files: Array<GraphFile>, truncated: boolean, };
 
 /**
+ * What a report says of a package, the most serious first.
+ */
+export type ReportKind = "malicious" | "vulnerability" | "unsound" | "abandoned" | "notice";
+
+/**
+ * One repository of Código.
+ */
+export type RepositoryPackages = { repoId: string, name: string, 
+/**
+ * The project it belongs to, when it has one.
+ */
+projectId: string | null, standing: Standing, 
+/**
+ * By language and name; each version once.
+ */
+packages: Array<UsedPackage>, notKnown: Array<NotKnown>, };
+
+/**
  * What going back to a restore point did, as the window hears it.
  */
 export type RestoreOutcome = { "outcome": "done", state: MachineState, undo: number, } | { "outcome": "lowSpace", free: number, needed: number, };
@@ -2314,6 +2429,8 @@ export type SettingsSection = "profile" | "chat" | "appearance" | "model" | "voi
  */
 export type SetupState = "none" | "waiting" | "started";
 
+export type Severity = "low" | "medium" | "high" | "critical";
+
 /**
  * What a project's chats share with each other.
  */
@@ -2423,6 +2540,12 @@ sourceId?: Uuid7, };
  * Reasoning requested for a turn, ordered from least to most.
  */
 export type Speed = "fast" | "low" | "think" | "deep";
+
+/**
+ * The one thing to say of a repository. What each package has is in `packages`, and with
+ * `Reported` there can also be something not known.
+ */
+export type Standing = "reported" | "notKnown" | "nothingReported" | "noPackages";
 
 /**
  * The engine's state.
@@ -2923,6 +3046,11 @@ maxCostCents: number, maxMinutes: number, onLimit: OnLimit, outageMinutes: numbe
 export type Unanswered = { "how": "closed" } | { "how": "stopped" } | { "how": "failed", message: string, models?: Array<string>, };
 
 /**
+ * Why nothing is known from a file.
+ */
+export type Unread = "tooLarge" | "tooMany" | "damaged" | "unknownLayout";
+
+/**
  * Evidence missing from a turn that ended normally.
  */
 export type Unverified = "empty" | "announcement" | "pseudoCall" | "testsFailed" | "noTest" | "testsChanged" | "checkIncomplete";
@@ -2955,6 +3083,24 @@ cachedTokens: number, brokenCost: number, };
  * A chat whose card another chat uses.
  */
 export type UsedChat = { id: string, title: string, };
+
+export type UsedPackage = { package: Package, 
+/**
+ * The files that name it, from the repository's folder.
+ */
+files: Array<string>, 
+/**
+ * What is reported against it, the most serious first.
+ */
+findings: Array<Finding>, 
+/**
+ * Why it is not known whether something (else) is.
+ */
+doubts: Array<Doubt>, 
+/**
+ * The version that corrects every finding and has nothing reported itself.
+ */
+correctedBy: string | null, };
 
 /**
  * A person (`user:local`).
@@ -3032,6 +3178,8 @@ export type WentBack = { paths: number,
  * What stayed as it was.
  */
 notDone: Array<string>, };
+
+export type WhyNotKnown = { "kind": "unread", reason: Unread, } | { "kind": "leftOut", gap: Gap, } | { "kind": "noLockfile", ecosystem: Ecosystem, } | { "kind": "otherTool", ecosystem: Ecosystem, } | { "kind": "isLink" } | { "kind": "cannotOpen" } | { "kind": "folderGone" } | { "kind": "notAllSearched" };
 
 /**
  * One answer widget's own record (change `answer-widgets-core`). The model's parameters are in

@@ -41,6 +41,9 @@ const AFTER: Duration = Duration::from_millis(150);
 const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
 const HEIGHT: i32 = 800;
+/// The app's frame in a chat, where the person first has it: the column and the card of
+/// `app-side-panel.css`.
+const CARD: (i32, i32) = (818, 480);
 /// Width of the pictures the model gets.
 const PICTURE: u32 = 1_024;
 const SCHEME: &str = "cortexapp";
@@ -217,6 +220,10 @@ async fn open(
         if !steps.is_empty() {
             picture(&view, &look, stage).await;
         }
+        // Last, since it changes the page: the next trial opens it anew.
+        if how == As::Framed {
+            in_card(&view).await;
+        }
         // A page that does not end never answered `read`.
         look.borrow().reports.iter().any(|r| r["text"].is_string())
     };
@@ -229,6 +236,23 @@ async fn open(
         view.terminate_web_process();
     }
     look.take()
+}
+
+/// Makes the app's frame as small as it is in a chat, and has the page say what is left out.
+async fn in_card(view: &WebView) {
+    let (width, height) = CARD;
+    let script = format!(
+        "document.querySelector('iframe')?.style.setProperty('flex', 'none'); \
+         Object.assign(document.querySelector('iframe')?.style ?? {{}}, {{ width: '{width}px', height: '{height}px' }})"
+    );
+    view.evaluate_javascript(&script, None, None, None::<&gtk::gio::Cancellable>, |_| ());
+    glib::timeout_future(REACT).await;
+    tell(
+        view,
+        As::Framed,
+        &json!({ "cortex": "fit", "width": width }),
+    );
+    glib::timeout_future(AFTER).await;
 }
 
 /// Waits for `time`, no longer and no less, with `beside` as far as it comes.
@@ -824,6 +848,49 @@ addEventListener('keyup', (e) => down.delete(e.key));
             "{text}"
         );
         assert!(text.contains("gave [2,0]"), "{text}");
+    }
+
+    /// Both fit the trial's own window. Only the first is wider than its card in the chat.
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn what_does_not_fit_the_card_of_the_chat_is_named() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let assets = built();
+        let said = |title: &str, style: &str| {
+            let page = format!(
+                "<!doctype html><html><body style='margin:0'><h1>Plan</h1>\
+                 <table class='plan' style='{style}'><tr><td>Mon</td><td>Tue</td></tr></table></body></html>"
+            );
+            let app = crate::chat::canvas::write_kind(
+                dir.path(),
+                "chat-1",
+                None,
+                Some(title),
+                &page,
+                "assistant",
+                Some("app"),
+            )
+            .unwrap();
+            let trying = both(dir.path(), &app.id, &[], &assets, None);
+            let look = glib::MainContext::default().block_on(trying);
+            assert_eq!(look.pictures.len(), 1);
+            let measured = look.reports.iter().any(|r| r["fit"] == CARD.0);
+            assert!(
+                measured,
+                "the frame took the card's width: {:?}",
+                look.reports
+            );
+            super::super::report(&look, &[])
+        };
+        let wide = said("Wide", "width:1000px");
+        assert!(
+            wide.contains("182 pixels wider than its frame: <table>.plan (1000 px)"),
+            "{wide}"
+        );
+        assert!(!wide.contains("wider than the window"), "{wide}");
+        let fits = said("Fits", "width:100%;max-width:1000px");
+        assert!(!fits.contains("wider than"), "{fits}");
     }
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`

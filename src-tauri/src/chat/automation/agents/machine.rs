@@ -13,7 +13,7 @@ use cortex_machines::egress::MachineNetwork;
 use super::{delete, find, load, Agent, AGENTS_FILE};
 use crate::chat::error::ChatError;
 use crate::chat::machines::image::ImageEvent;
-use crate::chat::machines::lifecycle::{container_name, net_dir, Manager};
+use crate::chat::machines::lifecycle::{net_dir, Manager};
 use crate::chat::machines::proxy::{Policy, Real};
 use crate::chat::machines::{DomainAction, DomainChange, MachineConfig, MachineNetView};
 use crate::chat::machines::{MachineStart, MachineState};
@@ -80,35 +80,47 @@ pub(crate) async fn start(
     id: &str,
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
 ) -> Result<MachineStart, ChatError> {
-    let Some(config) = agent(config_dir, id)?.machine else {
-        return Err(ChatError::Invalid("This agent has no machine.".into()));
-    };
-    Ok(match manager.start(id, &config, on_event).await {
-        MachineStart::Refused { running } => MachineStart::Refused {
-            running: names(config_dir, &running),
-        },
-        done => {
-            if done
-                == (MachineStart::Done {
-                    state: MachineState::Running,
-                })
-            {
-                ensure_network(config_dir, manager, id, true);
+    start_as(config_dir, manager, id, on_event, false).await
+}
+
+/// [`start`], asked by the agent itself (`by_agent`) or by the person.
+pub(crate) async fn start_as(
+    config_dir: &Path,
+    manager: &Manager<'_>,
+    id: &str,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+    by_agent: bool,
+) -> Result<MachineStart, ChatError> {
+    machine_of(config_dir, id)?;
+    let config = || find(config_dir, id)?.machine;
+    Ok(
+        match manager.start_as(id, &config, on_event, by_agent).await {
+            MachineStart::Refused { running } => MachineStart::Refused {
+                running: names(config_dir, manager, &running),
+            },
+            done => {
+                if done
+                    == (MachineStart::Done {
+                        state: MachineState::Running,
+                    })
+                {
+                    ensure_network(config_dir, manager, id, true);
+                }
+                done
             }
-            done
-        }
-    })
+        },
+    )
 }
 
 /// The agents' names for these agent ids, in the same order.
-fn names(config_dir: &Path, ids: &[String]) -> Vec<String> {
+fn names(config_dir: &Path, manager: &Manager<'_>, ids: &[String]) -> Vec<String> {
     let agents = load(config_dir);
     ids.iter()
         .map(|id| {
             agents
                 .iter()
                 .find(|a| &a.id == id)
-                .map_or_else(|| container_name(id), |a| a.name.clone())
+                .map_or_else(|| manager.owner(id).container(), |a| a.name.clone())
         })
         .collect()
 }
@@ -129,8 +141,8 @@ pub(crate) async fn destroy(
     id: &str,
 ) -> Result<MachineState, ChatError> {
     agent(config_dir, id)?;
-    manager.destroy(id).await?;
-    set_machine(config_dir, id, None)?;
+    let forget = || set_machine(config_dir, id, None);
+    manager.remove(id, forget).await?;
     Ok(MachineState::None)
 }
 
@@ -167,9 +179,6 @@ pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str,
         net.close(id);
         return;
     };
-    if !start && net.get(id).is_none() {
-        return;
-    }
     let policy = Policy {
         mode: config.network,
         domains: config.domains,
@@ -178,7 +187,12 @@ pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str,
     let world = Arc::new(Real {
         config_dir: config_dir.to_path_buf(),
     });
-    net.ensure(id, policy, net_dir(&manager.net_root, id), world);
+    let dir = net_dir(&manager.net_root, id);
+    // A machine that nobody may act on gets no new way out: its stop closed the last one, and may
+    // have failed. Known until the proxy is there, so a stop asked meanwhile closes this one too.
+    manager.machines.controls.while_known(id, |paused| {
+        net.update(id, policy, dir, world, start && !paused);
+    });
 }
 
 /// The machine's network as the page shows it.
@@ -292,14 +306,23 @@ pub(crate) async fn delete_with_machine(
     keep_tasks: bool,
 ) -> Result<Vec<Agent>, ChatError> {
     let has_machine = find(config_dir, id).is_some_and(|a| a.machine.is_some());
-    if has_machine && manager.runner.reachable() {
-        manager.destroy(id).await.map_err(|e| {
-            ChatError::Invalid(format!(
-                "Its machine could not be removed, so the agent was kept: {e}"
-            ))
-        })?;
+    if !has_machine || !manager.runner.reachable() {
+        // What runs where Podman cannot be reached has no way out through the app.
+        let _ending = manager.let_nobody_act(id);
+        return delete(config_dir, id, keep_tasks);
     }
-    delete(config_dir, id, keep_tasks)
+    let mut removed = false;
+    let forget = || {
+        removed = true;
+        delete(config_dir, id, keep_tasks)
+    };
+    let left = manager.remove(id, forget).await;
+    left.map_err(|e| match removed {
+        true => e,
+        false => ChatError::Invalid(format!(
+            "Its machine could not be removed, so the agent was kept: {e}"
+        )),
+    })
 }
 
 #[cfg(test)]

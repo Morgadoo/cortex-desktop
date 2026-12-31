@@ -6,7 +6,8 @@
 //! calling, whoever built the client. One that looks a name up, or connects, anywhere else ends
 //! the test program and says where it was going.
 //!
-//! It holds for the test program, not for the programs a test starts.
+//! It holds for the test program, not for the programs a test starts. The one exception is asked for
+//! by name: with [`FETCH_MODELS`] set, the program downloads the models that the live tests use.
 
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
@@ -50,6 +51,13 @@ unsafe fn place(address: *const sockaddr, length: socklen_t) -> Option<IpAddr> {
         }
         _ => None,
     }
+}
+
+/// Where `fetch_models_for_live_tests` puts what it downloads. CI sets it for that step alone.
+const FETCH_MODELS: &str = "CORTEX_FETCH_MODELS";
+
+fn may_leave() -> bool {
+    std::env::var_os(FETCH_MODELS).is_some()
 }
 
 /// What the test program ends with, as when a test of it fails.
@@ -97,7 +105,7 @@ unsafe extern "C" fn getaddrinfo(
 ) -> c_int {
     if !node.is_null() {
         let host = CStr::from_ptr(node).to_string_lossy();
-        if !is_here(&host) {
+        if !is_here(&host) && !may_leave() {
             stop("look up", &host);
         }
     }
@@ -113,7 +121,7 @@ unsafe extern "C" fn connect(socket: c_int, address: *const sockaddr, length: so
         let mut size = size_of::<c_int>() as socklen_t;
         let kind_at = (&raw mut kind).cast();
         libc::getsockopt(socket, libc::SOL_SOCKET, libc::SO_TYPE, kind_at, &mut size);
-        if kind != libc::SOCK_DGRAM {
+        if kind != libc::SOCK_DGRAM && !may_leave() {
             stop("connect to", &to.to_string());
         }
     }
@@ -148,6 +156,7 @@ fn one_that_leaves_ends_the_program() {
         let run = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", leaves.as_str(), "--nocapture"])
             .env(LEAVES, address)
+            .env_remove(FETCH_MODELS)
             .output()
             .unwrap();
         let error = String::from_utf8_lossy(&run.stderr);

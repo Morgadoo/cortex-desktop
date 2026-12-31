@@ -390,6 +390,13 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-packages-commands"
+description = "The code packages that the repositories of Código use, compared on this computer (V1.8). (src/chat/commands/packages_commands.rs)"
+commands.allow = [
+  "chat_packages_report",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-project-folder-commands"
 description = "A project's plain-text copy and its source folders (R4.6) (src/chat/commands/project_folder_commands.rs)"
 commands.allow = [

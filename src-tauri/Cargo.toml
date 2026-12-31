@@ -5,6 +5,7 @@ members = [
     "crates/cortex-artifacts",
     "crates/cortex-kernel",
     "crates/cortex-machines",
+    "crates/cortex-packages",
     "crates/cortex-retrieval",
     "crates/cortex-sandbox",
     "crates/cortex-speech",
@@ -31,6 +32,7 @@ url = "2.5.4"
 cortex-artifacts = { path = "crates/cortex-artifacts" }
 cortex-kernel = { path = "crates/cortex-kernel" }
 cortex-machines = { path = "crates/cortex-machines" }
+cortex-packages = { path = "crates/cortex-packages" }
 cortex-retrieval = { path = "crates/cortex-retrieval" }
 cortex-sandbox = { path = "crates/cortex-sandbox" }
 cortex-store = { path = "crates/cortex-store" }
@@ -155,6 +157,7 @@ lopdf = { version = "0.44", default-features = false }
 cortex-artifacts = { workspace = true }
 cortex-kernel = { workspace = true }
 cortex-machines = { workspace = true }
+cortex-packages = { workspace = true }
 cortex-retrieval = { workspace = true }
 cortex-sandbox = { workspace = true }
 cortex-store = { workspace = true }
@@ -182,7 +185,7 @@ stt-vulkan = ["local-models", "dep:whisper-rs-sys"]
 stt-cuda = ["local-models", "dep:ort-sys"]
 stt-openvino = ["local-models", "dep:ort-sys"]
 # Derives TypeScript declarations for IPC types; only scripts/generate-types.sh builds it.
-typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-machines/typescript", "cortex-store/typescript"]
+typescript = ["dep:ts-rs", "cortex-artifacts/typescript", "cortex-kernel/typescript", "cortex-machines/typescript", "cortex-packages/typescript", "cortex-store/typescript"]
 
 [lints]
 workspace = true

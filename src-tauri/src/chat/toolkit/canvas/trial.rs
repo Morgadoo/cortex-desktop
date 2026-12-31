@@ -330,6 +330,19 @@ fn how(look: &Look, n: usize) -> String {
     went(answer, look.changed.iter().find(|(step, _)| *step == n))
 }
 
+/// What does not fit where the person first has the app, a card of the chat.
+fn in_the_chat(report: &Value) -> Option<String> {
+    let (width, over) = (report["fit"].as_u64()?, report["over"].as_u64()?);
+    let past = report["past"].as_array().into_iter().flatten();
+    let past = Vec::from_iter(past.filter_map(Value::as_str)).join(", ");
+    (over > 1).then(|| {
+        let what = if past.is_empty() { String::new() } else { format!(": {past}") };
+        format!(
+            "In the chat the app is {width} pixels wide, and there it is {over} pixels wider than its frame{what}. The user has to move it sideways: let it wrap or shrink."
+        )
+    })
+}
+
 /// The page as the last step left it: what is on it, and what is wrong with it.
 fn page_now(look: &Look) -> Vec<String> {
     let mut out = Vec::new();
@@ -360,6 +373,7 @@ fn page_now(look: &Look) -> Vec<String> {
             out.push("It is wider than the window.".into());
         }
     }
+    out.extend(look.reports.iter().rev().find_map(in_the_chat));
     let mut faint: Vec<&str> = Vec::new();
     for name in look.reports.iter().filter_map(|r| r["faint"].as_array()) {
         for name in name.iter().filter_map(Value::as_str) {
@@ -535,6 +549,23 @@ mod tests {
             assert!(text.contains(part), "{part}: {text}");
         }
         assert_eq!(text.matches("Refused: ").count(), 1);
+        let fit = |over: u64, past: &[&str]| {
+            let reports = vec![json!({ "fit": 818, "over": over, "past": past })];
+            report(
+                &Look {
+                    reports,
+                    ..Look::default()
+                },
+                &[],
+            )
+        };
+        let narrow = fit(182, &["<table>.plan (1000 px)"]);
+        assert!(
+            narrow.contains("818 pixels wide, and there it is 182 pixels wider"),
+            "{narrow}"
+        );
+        assert!(narrow.contains("<table>.plan (1000 px)"), "{narrow}");
+        assert!(!fit(0, &[]).contains("wider than its frame"));
         let good = report(&Look::default(), &[]);
         assert!(good.contains("No errors."), "{good}");
     }

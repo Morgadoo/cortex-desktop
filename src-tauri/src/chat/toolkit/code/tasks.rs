@@ -170,9 +170,8 @@ pub(in crate::chat) fn list_tasks(config_dir: &Path, repo_id: Option<&str>) -> V
         .iter()
         .filter(|r| repo_id.is_none_or(|id| id == r.id))
         .filter_map(|r| repo_dir(config_dir, &r.id).ok())
-        .filter_map(|dir| std::fs::read_dir(dir.join("tasks")).ok())
-        .flat_map(|entries| entries.filter_map(Result::ok))
-        .filter_map(|entry| store::read_json::<CodeTask>(&entry.path()))
+        .flat_map(|dir| store::record_files(&dir.join("tasks")))
+        .filter_map(|path| store::read_json::<CodeTask>(&path))
         .collect();
     tasks.sort_by_key(|t| std::cmp::Reverse(t.created_at));
     tasks

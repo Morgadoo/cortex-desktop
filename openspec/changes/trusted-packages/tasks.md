@@ -14,14 +14,14 @@ Merged with PR #347 on 31 December 2026, before the rest of this proposal. In th
 
 ## 2. V1.8 `package-watch` (M): know what each project uses
 
-- [ ] 2.1 Crate `cortex-packages`: names and versions of the three ecosystems, with their ordering rules
-- [ ] 2.2 Read `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `poetry.lock`, `requirements.txt` and `Cargo.lock`; an unknown layout gives "not known"; tests with real and damaged files
-- [ ] 2.3 A script that makes the compact list from OSV's files, with sources and licences in `THIRD-PARTY-NOTICES.md`; include the list in the packages and record its size
-- [ ] 2.4 Match versions with reports: exact versions, ranges, whole packages and withdrawn reports; compare a sample with OSV's own answers
-- [ ] 2.5 Format `packages` in `cortex_store::data_folder` and `docs/data-formats.md`
-- [ ] 2.6 The simple page with the states of design D14, its entry in Código and a line in the project page
-- [ ] 2.7 Test that opening the page makes no connection
-- [ ] 2.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [x] 2.1 Crate `cortex-packages`: names and versions of the three ecosystems, with their ordering rules
+- [x] 2.2 Read `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `poetry.lock`, `requirements.txt` and `Cargo.lock`; an unknown layout gives "not known"; tests with real and damaged files
+- [x] 2.3 A script that makes the compact list from OSV's files, with sources and licences in `THIRD-PARTY-NOTICES.md`; one job of the release makes the list for all its packages, and the size is recorded (design D10)
+- [x] 2.4 Match versions with reports: exact versions, ranges, whole packages and withdrawn reports; compare a sample with OSV's own answers
+- [x] 2.5 Format `packages` in `cortex_store::data_folder` and `docs/data-formats.md`
+- [x] 2.6 The simple page with the states of design D14, its entry in Código and a line in the project page
+- [x] 2.7 Test that opening the page makes no connection
+- [x] 2.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 3. V1.9 `package-store` (L): isolated commands get packages
 

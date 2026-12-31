@@ -146,6 +146,10 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** a step holds several keys together
 - **THEN** all of them are down at the same time and are let go at its end
 
+#### Scenario: An app wider than its place in the chat
+- **WHEN** the app fits the window of the trial and is wider than the card the chat shows it in
+- **THEN** the report says by how much and names what reaches past the edge
+
 #### Scenario: A step that does nothing
 - **WHEN** a step is made and neither the words nor the picture of the app change with it
 - **THEN** the report says so for that step, and otherwise says which words came or how much of the picture changed

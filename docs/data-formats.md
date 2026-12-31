@@ -16,7 +16,8 @@ sealed:
   "writtenBy": "1.0.0",
   "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 2, "automation": 1,
                "toolkit": 1, "models": 1, "integrations": 1, "activity": 1, "artifactStore": 1,
-               "machines": 1, "encryption": 1, "liveRuns": 1 }
+               "machines": 1, "encryption": 1, "liveRuns": 1,
+               "packages": 1 }
 }
 ```
 
@@ -83,6 +84,7 @@ version inside the files themselves, which must equal the manifest's.
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
+| `packages` | `chat/packages/state.json` (choices for a version in one repository, when the list was last updated), `list.gz` (the list of reported packages, when newer than the app's own) | `toolkit/packages/` | 1 | `state.json`: `formatVersion` (1); `list.gz`: the second word of its first line (1), then the date of its newest record. A list that cannot be read is not used: the app's own is. The packages of a repository are read from its lockfiles each time and not kept |
 
 Also in the data folder, and not formats of their own:
 

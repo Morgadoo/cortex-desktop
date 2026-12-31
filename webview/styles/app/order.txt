@@ -78,6 +78,7 @@ chat/route-reason.css
 pages/containers-connection.css
 pages/agent-machine.css
 pages/activity.css
+pages/packages.css
 pages/today.css
 pages/notes.css
 pages/activity-days.css
