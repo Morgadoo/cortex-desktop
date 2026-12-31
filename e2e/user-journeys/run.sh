@@ -67,6 +67,8 @@
 #               reads from somewhere else, a permission taken back
 #   automatic-routines  what a routine and Telegram may send with nobody at the app, against
 #               stand-ins of a mail tool and of Telegram; a routine that sent by itself is asked about
+#   private-and-keys  an imported agent's program runs only once it is turned on; a tool server
+#               elsewhere and a command's network end when Private is turned on
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   startup     the audit fixture and offline navigation through secondary pages
@@ -116,7 +118,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines allowed-folders folder-points first-use"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders folder-points first-use"
     "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -147,7 +149,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -702,6 +704,15 @@ if wants automatic-routines; then
     python3 "$here/automatic_routines.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver automatic-routines
     unset CORTEX_TELEGRAM_API
+fi
+if wants private-and-keys; then
+    start_mock
+    # A model that counts as on this computer: with Private on no other one answers.
+    profile mock-local
+    python3 "$here/code_fixture.py" > /dev/null
+    PATH="$HOME/bin:$PATH" start_driver
+    python3 "$here/private_and_keys.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver private-and-keys
 fi
 if wants allowed-folders; then
     start_mock
