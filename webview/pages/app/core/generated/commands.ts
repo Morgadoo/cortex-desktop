@@ -233,6 +233,7 @@ export type Command =
   | 'chat_open_workspace_file'
   | 'chat_openapi_servers'
   | 'chat_outputs'
+  | 'chat_packages_report'
   | 'chat_pick_calendar_file'
   | 'chat_pick_source_folder'
   | 'chat_playable_video'

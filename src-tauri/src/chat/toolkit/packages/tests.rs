@@ -1,0 +1,364 @@
+use std::fs;
+use std::io::Write as _;
+use std::path::PathBuf;
+
+use super::*;
+use crate::chat::code::Repo;
+
+const NOW: &str = "2026-12-15T12:00:00Z";
+const SAMPLE: &str = "\
+nevil-pad\tM|MAL-2026-1|*
+nleft\tVh|GHSA-a|<1.2.5|CVE-2026-1|Slow matching";
+
+/// A data folder with one repository, `shop`, and a list that came with the app.
+struct World {
+    base: tempfile::TempDir,
+}
+
+impl World {
+    fn new() -> Self {
+        let world = Self {
+            base: tempfile::tempdir().unwrap(),
+        };
+        fs::create_dir_all(world.repository()).unwrap();
+        world.add("shop", &world.repository());
+        fs::write(world.included(), list("2026-12-03", SAMPLE)).unwrap();
+        world
+    }
+
+    fn root(&self) -> PathBuf {
+        self.base.path().canonicalize().unwrap()
+    }
+
+    fn config(&self) -> PathBuf {
+        self.root().join("config")
+    }
+
+    fn repository(&self) -> PathBuf {
+        self.root().join("shop")
+    }
+
+    fn included(&self) -> PathBuf {
+        self.root().join("package-list.gz")
+    }
+
+    fn add(&self, id: &str, path: &Path) {
+        let mut repos = list_repos(&self.config());
+        repos.push(Repo {
+            id: id.into(),
+            path: path.to_string_lossy().into_owned(),
+            name: id.into(),
+            default_branch: None,
+            remote: None,
+            added_at: NOW.parse().unwrap(),
+            approved_config: None,
+            skip_dependencies: false,
+            check: None,
+        });
+        store::write_json(&store::chat_dir(&self.config()).join("repos.json"), &repos).unwrap();
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        let path = self.repository().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn report(&self) -> PackagesReport {
+        report(&self.config(), Some(&self.included()), NOW.parse().unwrap())
+    }
+
+    fn shop(&self) -> RepositoryPackages {
+        self.report().repositories.remove(0)
+    }
+}
+
+fn list(date: &str, rows: &str) -> Vec<u8> {
+    let count = rows.lines().count();
+    let text = format!("cortex-package-list\t1\t{date}T00:00:00Z\t{count}\t{count}\n{rows}\n");
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    out.write_all(text.as_bytes()).unwrap();
+    out.finish().unwrap()
+}
+
+/// A `package-lock.json` of these packages, all asked for by its own folder.
+fn npm(packages: &[(&str, &str)]) -> String {
+    let asked: serde_json::Map<_, _> = packages
+        .iter()
+        .map(|(name, _)| (name.to_string(), "*".into()))
+        .collect();
+    let mut places = serde_json::Map::new();
+    places.insert("".into(), serde_json::json!({ "dependencies": asked }));
+    for (name, version) in packages {
+        let place = format!("node_modules/{name}");
+        places.insert(place, serde_json::json!({ "version": version }));
+    }
+    serde_json::json!({ "lockfileVersion": 3, "packages": places }).to_string()
+}
+
+const ASKS: &str = r#"{"dependencies": {"left": "1"}}"#;
+
+fn why(shop: &RepositoryPackages) -> Vec<(&str, WhyNotKnown)> {
+    let not_known = shop.not_known.iter();
+    not_known
+        .map(|n| (n.file.as_str(), n.why.clone()))
+        .collect()
+}
+
+#[test]
+fn a_reported_version_is_found_with_no_connection() {
+    let world = World::new();
+    world.write("package.json", ASKS);
+    world.write(
+        "package-lock.json",
+        &npm(&[("left", "1.0.0"), ("fine", "2.0.0")]),
+    );
+    world.write("tools/uv.lock", "version = 1\npackage = []\n");
+    world.write(
+        "engine/Cargo.lock",
+        "version = 4\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n\
+         source = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+    );
+    let report = world.report();
+    let ListState::Ready { info, days } = &report.list else {
+        panic!("no list");
+    };
+    assert_eq!((info.packages, *days), (2, 12));
+    let shop = &report.repositories[0];
+    assert_eq!(shop.standing, Standing::Reported);
+    let said: Vec<_> = shop
+        .packages
+        .iter()
+        .map(|p| {
+            (
+                p.package.ecosystem,
+                p.package.name.as_str(),
+                p.findings.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Ecosystem::Npm, "fine", 0),
+            (Ecosystem::Npm, "left", 1),
+            (Ecosystem::CratesIo, "left", 0),
+        ]
+    );
+    let left = &shop.packages[1];
+    assert_eq!(left.package.chosen, Some(true));
+    assert_eq!(left.files, ["package-lock.json"]);
+    assert_eq!(left.corrected_by.as_deref(), Some("1.2.5"));
+}
+
+#[test]
+fn nothing_reported_is_said_only_when_all_is_known() {
+    let world = World::new();
+    assert_eq!(world.shop().standing, Standing::NoPackages);
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    // Beside it, a file that is damaged: what is known is still there.
+    world.write("web/yarn.lock", "not a lockfile");
+    let shop = world.shop();
+    assert_eq!(shop.standing, Standing::NotKnown);
+    assert_eq!(shop.packages.len(), 1);
+    let reason = Unread::UnknownLayout;
+    assert_eq!(
+        why(&shop),
+        [("web/yarn.lock", WhyNotKnown::Unread { reason })]
+    );
+}
+
+#[test]
+fn a_package_that_cannot_be_compared_is_not_known() {
+    let world = World::new();
+    world.write(
+        "requirements.txt",
+        "left==1.0 --hash=sha256:a\nfine --hash=sha256:a\n",
+    );
+    let shop = world.shop();
+    assert_eq!(shop.standing, Standing::NotKnown);
+    assert_eq!(shop.packages[0].doubts, [Doubt::VersionNotKnown]);
+    assert_eq!(why(&shop), []);
+}
+
+#[test]
+fn a_project_without_a_lockfile_is_not_known() {
+    let world = World::new();
+    world.write("package.json", ASKS);
+    let ecosystem = Ecosystem::Npm;
+    let shop = world.shop();
+    assert_eq!(shop.standing, Standing::NotKnown);
+    assert_eq!(
+        why(&shop),
+        [("package.json", WhyNotKnown::NoLockfile { ecosystem })]
+    );
+    // A lockfile of another folder, or of another language, says nothing of this one.
+    world.write("docs/package-lock.json", &npm(&[("fine", "1.0.0")]));
+    world.write("Cargo.lock", "version = 4\n");
+    assert_eq!(why(&world.shop()).len(), 1);
+    // One that asks for nothing needs none.
+    world.write("package.json", r#"{"type": "module"}"#);
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    world.write("bun.lock", "{}");
+    let other = WhyNotKnown::OtherTool { ecosystem };
+    assert_eq!(why(&world.shop()), [("bun.lock", other)]);
+}
+
+#[test]
+fn a_folder_is_known_only_from_a_lockfile_that_has_it() {
+    let world = World::new();
+    let lock = npm(&[("fine", "1.0.0")]);
+    let with_cart = lock.replacen(
+        "\"packages\":{",
+        "\"packages\":{\"packages/cart\":{\"version\":\"1.0.0\"},",
+        1,
+    );
+    assert_ne!(lock, with_cart);
+    world.write("package-lock.json", &with_cart);
+    world.write("packages/cart/package.json", ASKS);
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    world.write("examples/demo/package.json", ASKS);
+    let ecosystem = Ecosystem::Npm;
+    let expected = (
+        "examples/demo/package.json",
+        WhyNotKnown::NoLockfile { ecosystem },
+    );
+    assert_eq!(why(&world.shop()), [expected]);
+}
+
+#[test]
+fn requirements_by_other_names_are_read() {
+    for file in ["requirements-dev.txt", "requirements/dev.txt"] {
+        let world = World::new();
+        world.write(file, "fine==1.0 --hash=sha256:a\n");
+        assert_eq!(world.shop().standing, Standing::NothingReported, "{file}");
+    }
+}
+
+#[test]
+fn another_file_that_is_read_leaves_no_gap() {
+    let world = World::new();
+    world.write(
+        "api/requirements.txt",
+        "-r dev/requirements.txt\n-r more.txt\n",
+    );
+    world.write("api/dev/requirements.txt", "fine==1.0 --hash=sha256:a\n");
+    let gap = Gap::OtherFile {
+        name: "more.txt".into(),
+    };
+    let expected = ("api/requirements.txt", WhyNotKnown::LeftOut { gap });
+    assert_eq!(why(&world.shop()), [expected]);
+}
+
+#[test]
+fn what_tools_put_there_and_hidden_folders_are_passed_over() {
+    let world = World::new();
+    let evil = npm(&[("evil-pad", "1.0.0")]);
+    for folder in ["node_modules/a", "target/package", ".cache"] {
+        world.write(&format!("{folder}/package-lock.json"), &evil);
+    }
+    world.write("env/pyvenv.cfg", "");
+    world.write("env/lib/package-lock.json", &evil);
+    assert_eq!(world.shop().standing, Standing::NoPackages);
+    world.write("deep/er/package-lock.json", &evil);
+    assert_eq!(world.shop().standing, Standing::Reported);
+}
+
+#[test]
+fn a_folder_too_deep_is_not_passed_over_in_silence() {
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    world.write(&("a/".repeat(12) + "a.txt"), "");
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    world.write(&("a/".repeat(13) + "a.txt"), "");
+    assert_eq!(why(&world.shop()), [("", WhyNotKnown::NotAllSearched)]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_never_followed() {
+    use std::os::unix::fs::symlink;
+    let world = World::new();
+    let outside = world.root().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(
+        outside.join("package-lock.json"),
+        npm(&[("evil-pad", "1.0.0")]),
+    )
+    .unwrap();
+    symlink(&outside, world.repository().join("linked")).unwrap();
+    assert_eq!(world.shop().standing, Standing::NoPackages);
+    let file = world.repository().join("package-lock.json");
+    symlink(outside.join("package-lock.json"), file).unwrap();
+    let shop = world.shop();
+    assert_eq!(shop.packages, []);
+    assert_eq!(why(&shop), [("package-lock.json", WhyNotKnown::IsLink)]);
+    // A manifest that is one: what it asks for is not known.
+    symlink(
+        outside.join("Cargo.toml"),
+        world.repository().join("Cargo.toml"),
+    )
+    .unwrap();
+    let ecosystem = Ecosystem::CratesIo;
+    assert_eq!(
+        why(&world.shop())[0],
+        ("Cargo.toml", WhyNotKnown::NoLockfile { ecosystem })
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_changed_for_a_link_or_a_pipe_after_it_was_found_is_not_read() {
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("evil-pad", "1.0.0")]));
+    let path = world.repository().join("package-lock.json");
+    let folder = Folder::open(&world.repository()).unwrap();
+    let (files, _) = find::find(&folder);
+    fs::rename(&path, world.root().join("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(world.root().join("elsewhere"), &path).unwrap();
+    assert!(find::read(&folder, &files[0]).is_err());
+    fs::remove_file(&path).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(&path).status();
+    assert!(made.unwrap().success());
+    assert!(find::read(&folder, &files[0]).is_err());
+}
+
+#[test]
+fn a_repository_that_is_gone_is_not_known() {
+    let world = World::new();
+    world.add("gone", &world.root().join("gone"));
+    let gone = world.report().repositories.remove(1);
+    assert_eq!(gone.standing, Standing::NotKnown);
+    assert_eq!(why(&gone), [("", WhyNotKnown::FolderGone)]);
+}
+
+#[test]
+fn without_a_list_nothing_is_said_to_be_fine() {
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    fs::remove_file(world.included()).unwrap();
+    fs::create_dir(world.included()).unwrap();
+    let reason = NoList::Damaged;
+    assert_eq!(world.report().list, ListState::Missing { reason });
+    let none = report(&world.config(), None, NOW.parse().unwrap());
+    let reason = NoList::Missing;
+    assert_eq!(none.list, ListState::Missing { reason });
+    assert_eq!(none.repositories[0].standing, Standing::NotKnown);
+    assert_eq!(none.repositories[0].packages.len(), 1);
+}
+
+#[test]
+fn the_newest_list_that_can_be_read_is_used() {
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    let kept = world.config().join("chat/packages/list.gz");
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    let evil = "nfine\tM|MAL-2026-9|*";
+    fs::write(&kept, list("2026-12-14", evil)).unwrap();
+    assert_eq!(world.shop().standing, Standing::Reported);
+    fs::write(&kept, list("2026-12-02", evil)).unwrap();
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    fs::write(&kept, "damaged").unwrap();
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+}

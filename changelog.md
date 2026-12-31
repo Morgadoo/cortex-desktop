@@ -8,6 +8,7 @@
 
 ### Added
 
+- “Code packages”, in Code, shows what your repositories use that others made and whether something is known against it, with one next step for each. It is compared on your computer with a list that comes with Cortex: nothing is sent, and what could not be checked is said.
 - When Cortex tries an app it made, it also checks that the app fits its place in the chat, and not only a large window.
 - When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.
 - Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
