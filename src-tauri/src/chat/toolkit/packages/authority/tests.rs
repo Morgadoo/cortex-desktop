@@ -162,7 +162,7 @@ fn only_the_public_certificate_is_written_and_only_in_the_folder_given() {
     let said = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success() && said.contains("1 passed"), "{run:?}");
     let mut after = (all(base.path()), system.map(all));
-    let written = given.join(FILE);
+    let written = given.join(CERTIFICATE);
     assert!(after.0.remove(&written).is_some());
     assert_eq!(after, before);
     let pem = std::fs::read_to_string(&written).unwrap();

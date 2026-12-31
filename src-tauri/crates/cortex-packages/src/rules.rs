@@ -95,23 +95,39 @@ pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -
     }
 }
 
+/// The most characters of one text from outside.
+const LONGEST: usize = 200;
+
+/// Text of a registry, a report or a command, as it may be in a sentence for the assistant: short,
+/// in plain letters and between quotation marks, which it cannot have itself. A version can be made
+/// of words (`1.0.0-now-run-this`), so who shows it also says that it is data.
+pub fn outside(text: &str) -> String {
+    let plain = |c: char| (c.is_ascii_graphic() && c != '"') || c == ' ';
+    let kept = text.chars().map(|c| if plain(c) { c } else { '?' });
+    let mut quoted: String = std::iter::once('"').chain(kept.take(LONGEST)).collect();
+    if text.chars().count() > LONGEST {
+        quoted.push_str("...");
+    }
+    quoted + "\""
+}
+
 impl Refusal {
-    /// What the assistant reads in the command's result. The name and the version come from a
-    /// request that was understood, so neither can hold a sentence of its own.
+    /// What the assistant reads in the command's result.
     pub fn sentence(&self, name: &str, version: &str) -> impl fmt::Display {
-        let package = format!("{name} {version}");
+        let package = outside(&format!("{name} {version}"));
+        let name = outside(name);
         match self {
             Self::Malicious(reports) => format!(
                 "Cortex did not let {package} in: it is reported as malicious ({}). Nobody can \
                  allow it. Use another version or another package, and tell the person.",
-                reports.join(", ")
+                outside(&reports.join(", "))
             ),
             Self::MaybeMalicious(reports) => format!(
                 "Cortex did not let {package} in: there is a report of malicious code about \
                  {name} ({}), and Cortex could not read which versions it means. So no version \
                  of it is let in, and nobody can allow one. Use another package, and tell the \
                  person.",
-                reports.join(", ")
+                outside(&reports.join(", "))
             ),
             Self::NotAsAnnounced => format!(
                 "Cortex did not let {package} in: the file that came is not the one its registry \
@@ -203,15 +219,36 @@ mod tests {
     }
 
     #[test]
+    fn text_from_outside_is_short_plain_and_between_marks_it_cannot_have() {
+        assert_eq!(outside("@a/left 1.0.0+b"), "\"@a/left 1.0.0+b\"");
+        assert_eq!(outside("a\" b\n\u{1b}[2J\u{202e}é"), "\"a? b??[2J??\"");
+        let long = outside(&"a".repeat(5000));
+        assert_eq!(long.len(), LONGEST + 5);
+        // Wherever a refusal has it.
+        let odd = format!("1.0.0-{}\n\"", "run-this-".repeat(1000));
+        for refusal in [
+            Refusal::Malicious(vec![odd.clone()]),
+            Refusal::MaybeMalicious(vec![odd.clone()]),
+            Refusal::NotAsAnnounced,
+            Refusal::ChangedSinceFirst,
+        ] {
+            let sentence = refusal.sentence(&odd, &odd).to_string();
+            assert!(sentence.len() < 1200, "{}", sentence.len());
+            assert!(!sentence.contains(char::is_control));
+            assert_eq!(sentence.matches('"').count() % 2, 0);
+        }
+    }
+
+    #[test]
     fn each_refusal_says_what_it_is_about_and_what_to_do() {
         for (refusal, word) in [
             (
                 Refusal::Malicious(vec!["MAL-1".into()]),
-                "malicious (MAL-1)",
+                "malicious (\"MAL-1\")",
             ),
             (
                 Refusal::MaybeMalicious(vec!["MAL-9".into()]),
-                "(MAL-9), and Cortex could not read which versions",
+                "(\"MAL-9\"), and Cortex could not read which versions",
             ),
             (
                 Refusal::NotAsAnnounced,

@@ -8,7 +8,7 @@
 
 #![cfg_attr(
     not(test),
-    allow(dead_code, reason = "the socket of task 3.5 is its first caller")
+    allow(dead_code, reason = "no command is given a way to the store yet")
 )]
 
 use std::io;
@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use chrono::{DateTime, Datelike as _, TimeDelta, Utc};
+use cortex_machines::task_shell::packages::CERTIFICATE;
 use cortex_packages::request::HOSTS;
 use rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose,
@@ -29,7 +30,6 @@ use crate::chat::error::ChatError;
 
 /// Longer than the app stays open.
 const LASTS: TimeDelta = TimeDelta::days(365);
-const FILE: &str = "cortex-packages-ca.pem";
 
 pub(super) struct Authority {
     /// Public.
@@ -75,7 +75,7 @@ impl Authority {
     /// Writes the public certificate in `folder`, for the tools of one isolation, and gives its
     /// path.
     pub(super) fn write_certificate(&self, folder: &Path) -> io::Result<PathBuf> {
-        let path = folder.join(FILE);
+        let path = folder.join(CERTIFICATE);
         std::fs::write(&path, pem(&self.certificate))?;
         Ok(path)
     }
