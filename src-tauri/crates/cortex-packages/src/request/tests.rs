@@ -177,6 +177,9 @@ fn the_store_asks_only_what_it_would_serve_itself() {
         assert_eq!(get(host, &format!("/{path}")), metadata(ecosystem, name));
         assert!(may_go_on_to(&fetch.address));
     }
+    // The name of a crate's file has its capitals, and the index has none.
+    let fetch = Fetch::metadata(CratesIo, "Inflector");
+    assert_eq!(fetch.address, "https://index.crates.io/in/fl/inflector");
 }
 
 #[test]

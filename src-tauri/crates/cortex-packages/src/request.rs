@@ -94,7 +94,8 @@ impl Fetch {
                 (PYPI, format!("simple/{name}/"), accept)
             }
             Ecosystem::CratesIo => {
-                let folders = index_folders(name).join("/");
+                let name = name.to_ascii_lowercase();
+                let folders = index_folders(&name).join("/");
                 (CRATES_INDEX, format!("{folders}/{name}"), "text/plain")
             }
         };
