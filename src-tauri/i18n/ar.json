@@ -5747,5 +5747,7 @@
  "This sheet could not be calculated. One of its formulas may use an extreme value.": "تعذّر حساب هذه الورقة. ربما تستخدم إحدى صيغها قيمة متطرفة.",
  "This sheet is too large to calculate: at most 200,000 cells and 20,000 formulas.": "هذه الورقة أكبر من أن تُحسب: 200,000 خلية و20,000 صيغة على الأكثر.",
  "This sheet took too long to calculate.": "استغرق حساب هذه الورقة وقتًا طويلًا جدًا.",
- "What it looks for was not found.": "لم يُعثر على ما تبحث عنه الصيغة."
+ "What it looks for was not found.": "لم يُعثر على ما تبحث عنه الصيغة.",
+ "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "كان المفتاح المحفوظ للعنوان الآخر، لذلك أُزيل. إذا كان هذا العنوان يحتاج إلى مفتاح، فأدخله هنا.",
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "يحوّل محرك البحث الذي اخترته عمليات البحث إلى خادم آخر. أدخل عنوان ذلك الخادم إذا كنت تثق به."
 }

@@ -5747,5 +5747,7 @@
  "This sheet could not be calculated. One of its formulas may use an extreme value.": "Não foi possível calcular esta folha. Uma das fórmulas pode usar um valor extremo.",
  "This sheet is too large to calculate: at most 200,000 cells and 20,000 formulas.": "Esta folha é demasiado grande para calcular: no máximo 200 000 células e 20 000 fórmulas.",
  "This sheet took too long to calculate.": "Esta folha demorou demasiado a calcular.",
- "What it looks for was not found.": "O que procura não foi encontrado."
+ "What it looks for was not found.": "O que procura não foi encontrado.",
+ "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "A chave guardada era para o outro endereço, por isso foi removida. Se este precisar de uma chave, indica-a aqui.",
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "O motor de pesquisa que escolheste envia as pesquisas para outro servidor. Indica o endereço desse servidor se confiares nele."
 }

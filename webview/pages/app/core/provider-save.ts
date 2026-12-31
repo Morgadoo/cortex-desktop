@@ -4,6 +4,7 @@ export const PROVIDER_SAVE_MESSAGE = {
   'keychain-unavailable': 'Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again.',
   'data-key-missing': 'The key that opens your encrypted data is not in your system’s keychain. Unlock your password manager, or restore the keychain from a backup, then try again.',
   'data-key-wrong': 'The key in your system’s keychain does not open your encrypted data. Restore the keychain you used before, then try again.',
+  'key-needs-https': 'Enter an HTTPS address, or use HTTP on this computer.',
   'save-failed': 'Could not save these settings. Try again.',
 };
 
@@ -21,4 +22,9 @@ export function providerSaveFailure(error: unknown): ProviderSaveFailure {
 
 export function providerSaveMessage(error: unknown): string {
   return PROVIDER_SAVE_MESSAGE[providerSaveFailure(error)];
+}
+
+/** Said when saving another address left a service without its key, which stays with the server it was given for. */
+export function keyLeft(had: boolean, has: boolean): string | null {
+  return had && !has ? 'The saved key was for the other address, so it was removed. If this one needs a key, enter it here.' : null;
 }
