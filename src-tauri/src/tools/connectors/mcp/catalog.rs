@@ -32,22 +32,22 @@ static CATALOG_URLS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .into_iter()
         .chain(catalog.featured)
         .filter_map(|entry| entry.url)
-        .map(|url| normalize(&url))
+        .filter_map(|url| normalize(&url))
         .collect()
 });
 
-fn normalize(url: &str) -> String {
-    url.trim_end_matches('/').to_ascii_lowercase()
+/// An address as it is compared: the case of its scheme and host says nothing, and a path or a
+/// query that is not the same can be another server's.
+fn normalize(url: &str) -> Option<String> {
+    url::Url::parse(url).ok().map(String::from)
 }
 
 /// Whether `config` is a catalog entry: a server at exactly a catalog URL, reached over HTTPS, which
 /// says who answers. Stdio servers and any other URL count as added by hand.
 pub(crate) fn is_catalog_server(config: &McpServerConfig) -> bool {
     match &config.transport {
-        McpTransport::Http { url, .. } => {
-            let url = normalize(url);
-            url.starts_with("https://") && CATALOG_URLS.contains(&url)
-        }
+        McpTransport::Http { url, .. } => normalize(url)
+            .is_some_and(|url| url.starts_with("https://") && CATALOG_URLS.contains(&url)),
         McpTransport::Stdio { .. } => false,
     }
 }
@@ -66,6 +66,42 @@ mod tests {
                 .all(|url| !url.contains(".mcp.claude.com")),
             "no catalog server goes through a proxy"
         );
+    }
+
+    /// The path and the query can lead to another server, however alike they are.
+    #[test]
+    fn only_the_scheme_and_the_host_are_read_without_case() {
+        let trusted = |url: &str| {
+            is_catalog_server(&McpServerConfig {
+                id: "x".into(),
+                display_name: "x".into(),
+                description: None,
+                transport: McpTransport::Http {
+                    url: url.into(),
+                    auth: super::super::HttpAuth::None,
+                    request_headers: Default::default(),
+                },
+            })
+        };
+        for url in [
+            "https://mcp.platform.opentargets.org/mcp",
+            "HTTPS://MCP.Platform.OpenTargets.org/mcp",
+            "https://mcp.platform.opentargets.org:443/mcp",
+        ] {
+            assert!(trusted(url), "{url}");
+        }
+        for url in [
+            "https://mcp.platform.opentargets.org/MCP",
+            "https://mcp.platform.opentargets.org/mcp/",
+            "https://mcp.platform.opentargets.org/mcp?to=other",
+            "https://mcp.platform.opentargets.org/mcp#x",
+            "https://mcp.platform.opentargets.org:8443/mcp",
+            "https://someone@mcp.platform.opentargets.org/mcp",
+            "https://mcp.platform.opentargets.org.example/mcp",
+            "not an address",
+        ] {
+            assert!(!trusted(url), "{url}");
+        }
     }
 
     /// Any program on this computer can answer at such an address before the real server does.
