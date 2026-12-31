@@ -3,7 +3,7 @@
 - [x] 1.1 Every way of writing an upload or a post with `curl` counts as sending, with tests
 - [x] 1.2 A command read through a link out of the folder asks, with tests on real links
 - [x] 2.1 Lasting notes and generated media follow Plan and "Allow changes", with tests
-- [ ] 3.1 A message to another agent asks, and each card names who acts, with tests of whole turns
+- [x] 3.1 A message to another agent asks, and each card names who acts, with tests of whole turns
 - [ ] 4.1 What arrives in a watched folder counts as content from outside, with tests
 - [ ] 5.1 Approvals of MCP tools are for one address and one description, with tests
 - [ ] 5.2 A call that may have arrived is not repeated, with tests

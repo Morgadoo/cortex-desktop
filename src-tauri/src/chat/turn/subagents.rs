@@ -208,6 +208,8 @@ struct WorkerHost {
     doing: Mutex<String>,
     /// What the parent turn has left, shared with the batch's other workers.
     shared: Arc<SharedBudget>,
+    /// The agent it runs as, named on its cards; the parent's when it is a generic worker.
+    agent: Mutex<Option<String>>,
 }
 
 impl WorkerHost {
@@ -326,7 +328,17 @@ impl Host for WorkerHost {
         input: &Value,
         why: &crate::chat::approval::Why,
     ) -> crate::tools::registry::ApprovalDecision {
-        self.parent.approve(tool, input, why).await
+        let agent = self.agent.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let why = why.asked_by(agent);
+        self.parent.approve(tool, input, &why).await
+    }
+
+    fn act_as(&self, agent: Option<&str>) {
+        *self.agent.lock().unwrap_or_else(|p| p.into_inner()) = agent.map(str::to_string);
+    }
+
+    fn run_chat(&self, _chat: &str) -> String {
+        self.parent.run_chat(&self.conversation_id)
     }
 
     fn can_answer(&self) -> bool {
@@ -472,6 +484,7 @@ async fn run_one(
         steps: Mutex::new(Vec::new()),
         doing: Mutex::default(),
         shared: shared.clone(),
+        agent: Mutex::default(),
     });
     let ui_text = &worker.ui_text;
     worker.doing(ui_text("Starting"));

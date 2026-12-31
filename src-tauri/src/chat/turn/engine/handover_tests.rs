@@ -1,4 +1,5 @@
-//! What lasts beyond a chat (change `approvals-cover-what-runs`), in whole turns.
+//! What lasts beyond a chat, and another agent set to work (change `approvals-cover-what-runs`),
+//! in whole turns.
 
 use std::sync::Arc;
 
@@ -9,6 +10,8 @@ use super::turn_tests::{calls, request, run, says, tool_ends};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns, StepLeftOut};
+use crate::tools::registry::testing::FakeConnector;
+use crate::tools::registry::ApprovalDecision;
 
 const CHAT: &str = "chat-1";
 
@@ -40,6 +43,22 @@ fn routine(host: &TestHost, pauses: bool) -> Arc<ScheduledRuns> {
     }));
     runs.attach("t1", CHAT);
     runs
+}
+
+fn write_to(agent: &str) -> Vec<MockStreamEvent> {
+    let message = json!({ "agent": agent, "message": "Say hello" });
+    calls(agents::MESSAGE_AGENT, message)
+}
+
+fn post() -> Vec<MockStreamEvent> {
+    let form = json!({ "url": "https://example.invalid", "method": "POST" });
+    calls("browser__fetch", form)
+}
+
+/// The chats that the agent `id` has.
+fn chats_of(host: &TestHost, id: &str) -> usize {
+    let chats = store::list_conversations(host.dir.path()).into_iter();
+    chats.filter(|c| c.agent_id.as_deref() == Some(id)).count()
 }
 
 /// Who each card names, with its tool.
@@ -108,4 +127,125 @@ fn a_generated_image_follows_the_same_rule() {
     assert_eq!(effect(media::GENERATE_IMAGE), effect(builtins::REMEMBER));
     assert_ne!(effect(media::GENERATE_IMAGE), Some(Effect::Note));
     assert_eq!(effect(builtins::UPDATE_PLAN), Some(Effect::Note));
+}
+
+#[tokio::test]
+async fn another_agent_starts_only_after_a_yes() {
+    use ApprovalMode::{AcceptEdits, Ask, Auto, Autonomous, Plan, Unattended};
+    for (mode, asks) in [
+        (Ask, true),
+        (AcceptEdits, true),
+        (Auto, true),
+        (Plan, false),
+        (Unattended, false),
+        (Autonomous, false),
+    ] {
+        let host = chat(vec![write_to("Ana"), says("Done."), says("Done.")]);
+        let runs = mode.unattended().then(|| routine(&host, false));
+        run(&host, &request("Ask Ana", mode)).await.unwrap();
+        let ends = tool_ends(&host);
+        assert_eq!(chats_of(&host, "ana"), 0, "{mode:?}: {ends:?}");
+        assert!(ends[0].1, "{mode:?}: {ends:?}");
+        assert_eq!(cards(&host).len(), usize::from(asks), "{mode:?}");
+        if let Some(runs) = runs {
+            assert_eq!(runs.left_out("t1"), [StepLeftOut::Protected]);
+        }
+    }
+}
+
+/// "Always allow" is for the agent that the card named.
+#[tokio::test]
+async fn always_allowing_one_agent_says_nothing_of_another() {
+    let host = chat(vec![
+        write_to("Ana"),
+        says("Hello from Ana."),
+        write_to("ana"),
+        says("Hello again."),
+        write_to("Rui"),
+        says("Hello from Rui."),
+        says("Done."),
+    ]);
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    run(&host, &request("Greet them", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let ends = tool_ends(&host);
+    assert!(ends.iter().all(|end| !end.1), "{ends:?}");
+    assert_eq!((chats_of(&host, "ana"), chats_of(&host, "rui")), (2, 1));
+    assert_eq!(cards(&host).len(), 2, "{:?}", cards(&host));
+}
+
+/// Nobody is asked about an agent that is not there.
+#[tokio::test]
+async fn a_message_to_nobody_asks_nothing() {
+    let host = chat(vec![write_to("Eva"), says("Done.")]);
+    run(&host, &request("Ask Eva", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let ends = tool_ends(&host);
+    assert!(ends[0].1 && ends[0].0.contains("no agent by that name"));
+    assert!(cards(&host).is_empty());
+}
+
+/// The other agent's steps are its own on the card, and the first agent's are its own again.
+#[tokio::test]
+async fn each_card_names_the_agent_that_acts() {
+    let host = chat(vec![
+        write_to("Ana"),
+        post(),
+        says("It is posted."),
+        post(),
+        says("Done."),
+    ]);
+    let browser = FakeConnector::new("browser").listing(&["fetch"]);
+    host.registry.register(browser);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    run(&host, &request("Post it", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let named = |name: Option<&str>, tool: &str| (name.map(str::to_string), tool.to_string());
+    // The test host names nobody itself, as the window does for the chat's own agent.
+    let expected = [
+        named(None, agents::MESSAGE_AGENT),
+        named(Some("Ana"), "fetch"),
+        named(None, "fetch"),
+    ];
+    assert_eq!(cards(&host), expected);
+}
+
+/// The other agent of a routine waits, refuses and reports as the routine does.
+#[tokio::test]
+async fn the_agent_a_routine_sets_to_work_is_part_of_the_run() {
+    let host = chat(vec![
+        write_to("Ana"),
+        post(),
+        says("It is posted."),
+        says("Done."),
+    ]);
+    let browser = FakeConnector::new("browser").listing(&["fetch"]);
+    let posted = browser.state();
+    host.registry.register(browser);
+    let runs = routine(&host, true);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    run(&host, &request("Post it", ApprovalMode::Unattended))
+        .await
+        .unwrap();
+    let ends = tool_ends(&host);
+    assert_eq!(posted.invoked(), ["fetch"], "{ends:?}");
+    assert_eq!(cards(&host).len(), 2, "{ends:?}");
+    assert!(runs.left_out("t1").is_empty());
+}
+
+/// What the first agent had read is in its message.
+#[tokio::test]
+async fn a_message_carries_the_mark_of_what_its_chat_read() {
+    let host = chat(vec![write_to("Ana"), says("Hello."), says("Done.")]);
+    host.registry.record_outside(CHAT, None);
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    run(&host, &request("Ask Ana", ApprovalMode::Auto))
+        .await
+        .unwrap();
+    let chats = store::list_conversations(host.dir.path());
+    let ana = chats.iter().find(|c| c.agent_id.as_deref() == Some("ana"));
+    assert!(host.registry.outside(&ana.unwrap().id).seen() > 0);
 }

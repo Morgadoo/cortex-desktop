@@ -59,6 +59,11 @@ pub trait Host: Send + Sync {
     }
     /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
     fn act_as(&self, _agent: Option<&str>) {}
+    /// The chat whose routine or messenger the turn in `chat` is part of: `chat` itself, unless an
+    /// agent there set this one to work.
+    fn run_chat(&self, chat: &str) -> String {
+        chat.to_owned()
+    }
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
     /// status ("Precisa de ti"). [`Host::approve`] calls it around every approval card.
     fn waiting(&self, _why: Option<crate::chat::code::Waiting>) {}
@@ -224,10 +229,8 @@ impl Host for TauriHost {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
         self.tell_paused();
-        let mut why = why.clone();
-        if why.agent.is_none() {
-            why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        }
+        let agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let why = why.asked_by(agent);
         let decision = crate::chat::approval::request_approval(
             &self.app,
             tool,

@@ -47,6 +47,13 @@ export interface Asker {
   machine: boolean;
 }
 
+/** Who acts: the agent the request names, which can work for the chat's own, else the chat's. */
+export function askerOf(request: Pick<ApprovalRequest, 'agent'>, chatAgent: string | undefined, agents: { id: string; name: string; machine?: unknown }[]): Asker | null {
+  const agent = agents.find((a) => (request.agent ? a.name === request.agent : a.id === chatAgent));
+  if (agent) return { name: agent.name, machine: Boolean(agent.machine) };
+  return request.agent ? { name: request.agent, machine: false } : null;
+}
+
 /** One request in the assistant's words and in an agent's. */
 interface Ask {
   assistant: string;
@@ -126,6 +133,11 @@ export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 't
     }
     const domain = domains[0] ?? '';
     return asker ? `The agent ${asker.name} tried to reach ${domain}` : `The agent tried to reach ${domain}`;
+  }
+  if (!request.connector_id && request.tool_name === 'message_agent') {
+    const other = (request.input as { agent?: unknown } | null)?.agent;
+    const name = typeof other === 'string' ? other.trim() : '';
+    return asker ? `Allow the agent ${asker.name} to set the agent ${name} to work?` : `Allow the assistant to set the agent ${name} to work?`;
   }
   const fullName = request.connector_id ? `${request.connector_id}__${request.tool_name}` : request.tool_name;
   if (fullName === 'email__send_email') {

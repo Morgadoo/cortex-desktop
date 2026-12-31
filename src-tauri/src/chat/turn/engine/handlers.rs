@@ -80,6 +80,7 @@ pub(in crate::chat::turn::engine) fn decides_itself(name: &str) -> bool {
             | crate::chat::webpage::BROWSER_ACT
             | builtins::VIDEO_EVIDENCE
             | builtins::SAVE_SKILL
+            | agents::MESSAGE_AGENT
             | crate::chat::script_tools::PROMOTE_TOOL
             | crate::chat::script_tools::REQUEST_CAPABILITY
     )

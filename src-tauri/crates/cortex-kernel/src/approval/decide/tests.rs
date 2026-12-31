@@ -11,10 +11,11 @@ const PLACES: [Place; 5] = [
     Place::Machine { online: true },
     Place::Host,
 ];
-const EFFECTS: [Effect; 15] = [
+const EFFECTS: [Effect; 16] = [
     Effect::Read,
     Effect::Note,
     Effect::Keeps,
+    Effect::Handover,
     Effect::Change { undo: false },
     Effect::Change { undo: true },
     Effect::Code,
@@ -124,7 +125,7 @@ fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
                 let said = held.act || unwatched;
                 (said && !facts.read_outside) || facts.place == Place::Machine { online: false }
             }
-            Effect::Unknown => held.tool,
+            Effect::Unknown | Effect::Handover => held.tool,
             Effect::Keeps => {
                 facts.presence == Presence::Watching || facts.mode == Mode::Auto || held.tool
             }

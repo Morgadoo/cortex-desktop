@@ -40,6 +40,11 @@ pub(crate) fn machine(id: &str) -> String {
     format!("machine:{id}")
 }
 
+/// The grant to set the agent `id` to work with a message.
+pub(crate) fn handover(id: &str) -> String {
+    format!("{}:{id}", crate::chat::agents::MESSAGE_AGENT)
+}
+
 /// One grant.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

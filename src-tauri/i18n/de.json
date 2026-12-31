@@ -5708,5 +5708,10 @@
  "The key is sent with every call to this address. Check that it belongs to the service.": "Der Schlüssel wird bei jeder Anfrage an diese Adresse gesendet. Prüfe, ob sie zum Dienst gehört.",
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Sie waren in der Datei enthalten und sind ausgeschaltet. Eingeschaltet läuft ein Befehl auf diesem Computer mit deinen Rechten, und eine Adresse erhält, was der Agent ihr sendet. Schalte nur ein, was du kennst und dem du vertraust.",
  "You can change this later in Connections.": "Du kannst das später unter Verbindungen ändern.",
- "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex konnte deine Modelleinstellungen nicht lesen, deshalb ist Privat eingeschaltet und nichts wird gesendet. Wenn du Privat ausschaltest, werden neue Einstellungen an ihrer Stelle gespeichert: Richte deine Dienste neu ein."
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex konnte deine Modelleinstellungen nicht lesen, deshalb ist Privat eingeschaltet und nichts wird gesendet. Wenn du Privat ausschaltest, werden neue Einstellungen an ihrer Stelle gespeichert: Richte deine Dienste neu ein.",
+ "Allow the assistant to set the agent {0} to work?": "Dem Assistenten erlauben, den Agenten {0} arbeiten zu lassen?",
+ "Allow the agent {0} to set the agent {1} to work?": "Dem Agenten {0} erlauben, den Agenten {1} arbeiten zu lassen?",
+ "Wants to set another agent to work": "Möchte einen anderen Agenten arbeiten lassen",
+ "Set another agent to work": "Einen anderen Agenten arbeiten lassen",
+ "it sets another agent to work, with that agent's own permissions": "es lässt einen anderen Agenten arbeiten, mit dessen eigenen Berechtigungen"
 }

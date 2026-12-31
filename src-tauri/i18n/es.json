@@ -5708,5 +5708,10 @@
  "The key is sent with every call to this address. Check that it belongs to the service.": "La clave se envía en cada petición a esta dirección. Comprueba que pertenece al servicio.",
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Venían en el archivo y están desactivados. Una vez activados, un comando se ejecuta en este ordenador con tus permisos y una dirección recibe lo que el agente le envíe. Activa solo lo que reconozcas y en lo que confíes.",
  "You can change this later in Connections.": "Puedes cambiarlo más tarde en Conexiones.",
- "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex no pudo leer tus ajustes de modelos, así que Privado está activado y no se envía nada. Al desactivar Privado se guardan ajustes nuevos en su lugar: vuelve a configurar tus servicios."
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex no pudo leer tus ajustes de modelos, así que Privado está activado y no se envía nada. Al desactivar Privado se guardan ajustes nuevos en su lugar: vuelve a configurar tus servicios.",
+ "Allow the assistant to set the agent {0} to work?": "¿Permitir que el asistente ponga a trabajar al agente {0}?",
+ "Allow the agent {0} to set the agent {1} to work?": "¿Permitir que el agente {0} ponga a trabajar al agente {1}?",
+ "Wants to set another agent to work": "Quiere poner a trabajar a otro agente",
+ "Set another agent to work": "Poner a trabajar a otro agente",
+ "it sets another agent to work, with that agent's own permissions": "pone a trabajar a otro agente, con los permisos de ese agente"
 }

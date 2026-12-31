@@ -353,8 +353,9 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
         | SEARCH_PROJECT | NOTES_SEARCH | NOTES_READ | RULES_CHECK | LIST_TODOS | NOTIFY => {
             Effect::Read
         }
-        // Their turns' own calls are decided one by one.
-        DELEGATE | agents::MESSAGE_AGENT => Effect::Read,
+        // A worker has its parent's tools and folders, and its calls are decided one by one.
+        DELEGATE => Effect::Read,
+        agents::MESSAGE_AGENT => Effect::Handover,
         deferred::FIND_TOOLS
         | "unload_tools"
         | "context_status"
@@ -674,8 +675,19 @@ fn kept(call: &Call<'_>, now: &Current, place: Place) -> bool {
     if place == Place::Isolated && runs_command(call.tool) {
         return kept_for_agent(call.tool, now, place);
     }
-    let named = as_connector(call.tool);
-    now.granted_always(task_commands::grant_key(&named, &now.scope, place))
+    now.granted_always(&grant_key(call, now, place))
+}
+
+/// What "Always allow" on the call's card is kept under. A yes to set an agent to work is for that
+/// agent.
+pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String {
+    let tool = as_connector(call.tool);
+    if tool.name != agents::MESSAGE_AGENT {
+        return task_commands::grant_key(&tool, &now.scope, place).into();
+    }
+    let team = agents::standalone_team(call.dir);
+    let named = call.input["agent"].as_str().unwrap_or_default();
+    grants::handover(agents::by_name(&team, named).map_or("", |agent| &agent.id))
 }
 
 /// Whether the chat holds a yes to its agent's "ask first" for `tool` where the call runs.

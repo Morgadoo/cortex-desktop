@@ -69,7 +69,10 @@ pub(in crate::chat::turn) fn current(
     let task_of = |id: &str| state.tasks().iter().find(|t| t.id == id).cloned();
     let task = (parent.as_ref().as_ref()).and_then(|c| task_of(c.task_id.as_deref()?));
     // A follow-up works in a chat that is not its routine's own.
-    let running = match runs.task_in(owner) {
+    // An agent set to work is part of the run that did it: it may change no more, and is asked
+    // about what it sends itself.
+    let run = host.run_chat(owner);
+    let running = match runs.task_in(&run) {
         Some(id) => task_of(&id),
         None => task.clone(),
     };
@@ -109,7 +112,12 @@ pub(in crate::chat::turn) fn current(
         },
         act_outside: match runs.message(owner) {
             Some(messenger) => messenger.act_outside,
-            None => (running.as_ref()).is_some_and(|t| t.act_outside == Some(true)),
+            None => {
+                run == owner
+                    && running
+                        .as_ref()
+                        .is_some_and(|t| t.act_outside == Some(true))
+            }
         },
         needs_choice: (running.as_ref()).is_some_and(|t| t.needs_choice(dir)),
         allow_changes: running.map(|t| t.allow_changes),

@@ -106,6 +106,10 @@ fn each_mode_asks_about_what_it_says() {
         (own(DELETE_TODO, json!({ "id": "x" })), "AANANN"),
         (own(REMEMBER, json!({ "fact": "x" })), "RRNRNR"),
         (own(UPDATE_PLAN, json!({ "steps": [] })), "RRRRRR"),
+        (
+            own(agents::MESSAGE_AGENT, json!({ "agent": "Ana" })),
+            "AANANN",
+        ),
         (own(ASK_USER, json!({ "question": "Which?" })), "RRRRRR"),
     ] {
         let said: String = modes

@@ -129,6 +129,8 @@ export interface ApprovalRequest {
   chat?: boolean;
   /** The websites that "Always allow" would let the chat use (`Why::sites`). */
   sites?: string[];
+  /** The agent whose turn makes the call, by name (`Why::agent`): not always the chat's own. */
+  agent?: string | null;
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */

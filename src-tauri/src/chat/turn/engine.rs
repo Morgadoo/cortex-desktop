@@ -724,6 +724,7 @@ mod runner;
 pub(in crate::chat::turn) mod saving;
 pub(in crate::chat) use saving::go_without;
 mod scheduled;
+mod set_to_work;
 mod steps;
 mod time;
 mod titles;

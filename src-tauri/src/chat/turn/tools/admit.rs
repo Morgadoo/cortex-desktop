@@ -416,7 +416,7 @@ fn remember(
     let agent = now.agent.as_ref().map(|a| a.name.as_str());
     let grant = |key: &str| grants::grant(call.dir, store::owner_chat(call.chat), key, agent);
     let tool = facts::as_connector(call.tool);
-    let key = task_commands::grant_key(&tool, &now.scope, facts.place);
+    let key = &facts::grant_key(call, now, facts.place);
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.
     let own = task_commands::agent_key(&tool, facts.place);
     let can_keep = !matches!(keep, Keep::Never | Keep::ReadOutside | Keep::Website);
@@ -519,7 +519,7 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         }
         Reason::Outside(Outward::Send) => StepLeftOut::SendNotAllowed,
         Reason::Deletes => StepLeftOut::Delete,
-        Reason::Protected(_) | Reason::Authority => StepLeftOut::Protected,
+        Reason::Protected(_) | Reason::Authority | Reason::Handover => StepLeftOut::Protected,
         Reason::Website => StepLeftOut::Website,
         Reason::Mode => StepLeftOut::Changes,
         Reason::NoIsolation | Reason::OnComputer | Reason::Network => StepLeftOut::Isolation,

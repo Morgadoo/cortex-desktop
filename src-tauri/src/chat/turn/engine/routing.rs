@@ -23,17 +23,9 @@ fn implicit_routes_and_messages_exclude_project_roles() {
 
 /// `message_agent`: the receiving agent answers in a new chat of its own (unread, so the user
 /// sees it), and its reply comes back as the tool's result.
-#[allow(clippy::too_many_arguments)] // the sending turn's parts
-pub(super) async fn message_agent(
-    host: &Arc<dyn Host>,
-    config_dir: &std::path::Path,
-    from_chat: &str,
-    from: Option<&agents::Agent>,
-    arguments: &Value,
-    scope: &crate::tools::session_scope::SessionScope,
-    approval: ApprovalMode,
-    stay_here: bool,
-) -> tools::Outcome {
+pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::Outcome {
+    let (host, config_dir, from_chat, from) = (r.host, r.config_dir, r.id, r.agent);
+    let (scope, stay_here) = (r.scope, r.gate.read_confidential());
     let fail = |text: String| tools::Outcome {
         text,
         is_error: true,
@@ -74,6 +66,10 @@ pub(super) async fn message_agent(
         Ok(f) => f,
         Err(e) => return fail(e.to_string()),
     };
+    // Asked only once the message can be sent: the other agent works with its own permissions.
+    if let Err(told) = r.admitted(agents::MESSAGE_AGENT, arguments, false).await {
+        return told;
+    }
     let Some(depth) = host.chat_state().enter_message(agents::MAX_MESSAGE_DEPTH) else {
         return fail(
             "Messages are already going back and forth; answer with what you have.".into(),
@@ -110,7 +106,7 @@ pub(super) async fn message_agent(
             // The sender's mode: the same person is (or is not) there to approve. From a chat in
             // Auto the other agent runs its code and makes its changes; from Ask it asks; from a
             // scheduled run nobody watches it stays unattended.
-            approval,
+            approval: r.request.approval,
             project_id: None,
             agent_id: Some(target.id.clone()),
             images: Vec::new(),
@@ -131,7 +127,12 @@ pub(super) async fn message_agent(
             instructions_off: false,
             ..TurnRequest::default()
         };
+        // What the message says may come from what this chat read.
+        if host.registry().outside(from_chat).seen() > 0 {
+            host.registry().record_outside(&id, None);
+        }
         // A turn of its own, so the other agent's events stream to its chat as usual.
+        let host = &set_to_work::SetToWork::by(host.clone(), from_chat);
         queue_turn(host, request, cancel)
             .await
             .map_err(|_| "The other agent's turn stopped.".to_string())
