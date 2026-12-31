@@ -110,4 +110,12 @@ fn without_a_store_the_connection_closes_and_the_command_still_runs() {
     );
     assert!(out.stdout.ends_with(b"ran\n"), "{out:?}");
     assert!(!String::from_utf8_lossy(&out.stdout).contains("store"));
+    let quiet = run(
+        &socket,
+        &["sh", "-c", "test -z \"$HTTPS_PROXY\" && echo ran"],
+    );
+    assert_eq!(
+        (quiet.stdout.as_slice(), quiet.stderr.as_slice()),
+        (&b"ran\n"[..], &b""[..])
+    );
 }

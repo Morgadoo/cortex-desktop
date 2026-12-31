@@ -52,10 +52,12 @@ mod relay {
         let mut command = Command::new(&program);
         command.args(words);
         match start(&socket) {
-            Ok(port) => {
+            Ok(Some(port)) => {
                 let proxy = format!("http://127.0.0.1:{port}");
                 command.env("HTTPS_PROXY", &proxy).env("https_proxy", proxy);
             }
+            // Nobody is there. The app knows, and tells the assistant.
+            Ok(None) => {}
             // The command may need no package.
             Err(why) => eprintln!("Cortex: packages cannot be fetched in this command: {why}"),
         }
@@ -68,17 +70,19 @@ mod relay {
         })
     }
 
-    /// Starts the relay and gives its port. It is no child of the command, which could wait for it,
+    /// Starts the relay and gives its port; `None` without a store. The relay is no child of the command, which could wait for it,
     /// and holds nothing of the command's output, which would seem not to have ended.
-    fn start(socket: &OsStr) -> io::Result<u16> {
+    fn start(socket: &OsStr) -> io::Result<Option<u16>> {
         // The store takes the socket's name away at the first connection, so that nobody else finds
         // it. Here it stays, as it is mounted.
-        UnixStream::connect(socket)?;
+        if UnixStream::connect(socket).is_err() {
+            return Ok(None);
+        }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let port = listener.local_addr()?.port();
         let status = itself(socket, APART, OwnedFd::from(listener).into())?.status()?;
         match status.success() {
-            true => Ok(port),
+            true => Ok(Some(port)),
             false => Err(io::Error::other("the relay did not start")),
         }
     }
