@@ -217,11 +217,8 @@ export async function cleanupTask(task: CodeTask): Promise<boolean> {
   let to: string[] | null = null;
   const ask = (now: string[], again: boolean) => askWhere('Clean up this merged task?', cleanupLines(task, now.length > 0), (to = now), again, 'Clean up', true);
   try {
-    const clean = (confirmed: boolean) =>
-      attempted(
-        agreed((at) => invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed, to: at }), ask, to),
-        CODE_FAILURES.cleanUpTask
-      );
+    const work = (confirmed: boolean) => agreed((at) => invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed, to: at }), ask, to);
+    const clean = (confirmed: boolean) => attempted(work(confirmed), CODE_FAILURES.cleanUpTask);
     let done = await clean(false);
     if (done?.kind === 'atRisk') {
       const deleted = lostLines(done.lost, task.worktree);

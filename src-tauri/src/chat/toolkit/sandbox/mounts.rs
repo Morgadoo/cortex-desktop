@@ -656,9 +656,8 @@ pub(super) fn probe(host: &Host) -> Result<Vec<OsString>, ChatError> {
     let mut view = view(host);
     view.system(true)?;
     // And whether it takes a file that is open, as Git's settings are given (here from its input).
-    let mut args = view.finish();
-    args.extend(["--ro-bind-data", "0", "/tmp/settings"].map(OsString::from));
-    Ok(args)
+    let open = ["--ro-bind-data", "0", "/tmp/settings"].map(OsString::from);
+    Ok([&view.finish()[..], &open].concat())
 }
 
 /// The mounts of a command in a folder (a code task, a chat's Code folder, a renderer), which

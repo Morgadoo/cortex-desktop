@@ -84,6 +84,9 @@ impl Lfs {
         let all = ["remote", "get-url", "--push", "--all", "origin"];
         let to = out(&self.tree, &all);
         let to = to.lines().map(super::super::tasks::without_credentials);
+        // And to where the files go, so that what comes after the question is seen.
+        let files = super::apart(&self.tree, &self.task.branch).ok().flatten();
+        let to = to.chain(files.map(|at| format!("\t{at}")));
         push(&self.w.config, &self.task.id, to.collect())
             .map(drop)
             .map_err(String::from)
@@ -251,7 +254,7 @@ fn only_a_plain_host_goes_into_a_command() {
 fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     let nowhere = tempfile::tempdir().unwrap();
     let nowhere = nowhere.path();
-    super::elsewhere(&super::Lfs { dir, nowhere }).unwrap()
+    super::destination(&super::Lfs { dir, nowhere }).unwrap().1
 }
 
 #[test]
@@ -546,6 +549,13 @@ fn servers_are_those_that_git_lfs_names() {
                 ours.2 = None;
             }
             assert_eq!(ours, theirs, "{key} {url}: {said}");
+            if url.contains('?') {
+                continue;
+            }
+            let named = key.contains("lfs");
+            let asked = endpoint(&rewritten(&at, url.into()).unwrap().0, "https", named);
+            let theirs = field("Endpoint=").unwrap().replace("u:p@H", "h");
+            assert_eq!(asked, theirs, "{key} {url}: {said}");
         }
     }
 }
@@ -752,5 +762,116 @@ fn files_and_branch_go_only_where_the_person_agreed() {
         assert_eq!(out(&other, &["--git-dir=.", "for-each-ref"]), "");
         assert!(!lfs.arrived());
         assert!(changes || !lfs.on_server("one\n"), "{by_task}");
+    }
+}
+
+/// Another path of the same server is another place, which the question before a push names.
+#[test]
+fn files_that_go_elsewhere_have_a_line_of_their_own() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    let set = |key, value| sh(&lfs.tree, &["config", key, value]);
+    let line = || super::apart(&lfs.tree, &lfs.task.branch).unwrap();
+    set("remote.origin.url", "https://me:secret@h.invalid/team/app");
+    set("lfs.url", "https://me:secret@h.invalid/other/app");
+    // Only when there are such files to send.
+    assert_eq!(line(), None);
+    lfs.add("one.bin", "one\n", false);
+    let other = Some("https://h.invalid/other/app".to_string());
+    assert_eq!(line(), other);
+    assert_eq!(super::apart(&lfs.tree, "HEAD").unwrap(), other);
+    // Also one that the person chose, as it is not where the branch goes.
+    for (push, files, apart) in [
+        (
+            "https://h.invalid/a.git",
+            "https://h.invalid/a.git/info/lfs",
+            None,
+        ),
+        (
+            "https://h.invalid/a",
+            "https://H.invalid/a.git/info/lfs/",
+            None,
+        ),
+        (
+            "git@h.invalid:a.git",
+            "https://h.invalid/a.git/info/lfs",
+            None,
+        ),
+        (
+            "ssh://h.invalid:2222/a",
+            "https://h.invalid/a.git/info/lfs",
+            None,
+        ),
+        (
+            "git://h.invalid/a",
+            "https://h.invalid/a.git/info/lfs",
+            None,
+        ),
+        (
+            "https://h.invalid/a",
+            "https://h.invalid/a",
+            Some("https://h.invalid/a"),
+        ),
+        (
+            "https://h.invalid/a",
+            "git@h.invalid:b",
+            Some("https://h.invalid/b"),
+        ),
+        ("/srv/a", "/srv/b", Some("/srv/b")),
+        ("/srv/a", "/srv/a", None),
+    ] {
+        set("remote.origin.url", push);
+        set("lfs.url", files);
+        assert_eq!(line().as_deref(), apart, "{push} and {files}");
+    }
+    // With none of their own, they go where the last push address says.
+    sh(&lfs.tree, &["config", "--unset", "lfs.url"]);
+    assert_eq!(line(), None);
+}
+
+#[test]
+fn the_question_names_the_address_of_the_files_after_a_tab() {
+    let Some(lfs) = Lfs::new(&programs()[0], true) else {
+        return;
+    };
+    let ask = |to| {
+        let asked = crate::chat::code::push_agreed(&lfs.w.config, &lfs.task.id, to, false);
+        asked.map_err(String::from)
+    };
+    let remote = lfs.w.remote.to_str().unwrap();
+    lfs.add("one.bin", "one\n", false);
+    assert_eq!(ask(None).unwrap_err(), format!("[push-to]\n{remote}"));
+    sh(&lfs.tree, &["config", "lfs.url", "/srv/files"]);
+    // What was agreed to before is not enough now, and nothing is sent.
+    let both = format!("[push-to]\n{remote}\n\t/srv/files");
+    assert_eq!(ask(Some(lfs.w.to())).unwrap_err(), both);
+    let pushed = push(&lfs.w.config, &lfs.task.id, lfs.w.to());
+    assert_eq!(String::from(pushed.unwrap_err()), both);
+    assert!(!lfs.on_server("one\n") && !lfs.arrived());
+    let to = vec![remote.to_string(), "\t/srv/files".into()];
+    assert_eq!(ask(Some(to.clone())).unwrap(), to);
+    // A clean-up sends no files.
+    let asked = crate::chat::code::push_agreed(&lfs.w.config, &lfs.task.id, None, true);
+    assert_eq!(
+        String::from(asked.unwrap_err()),
+        format!("[push-to]\n{remote}")
+    );
+}
+
+/// A chat's own branch sends again what an earlier push left behind, so the question names where.
+#[test]
+fn the_question_covers_files_that_an_earlier_push_left() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    lfs.add("one.bin", "one\n", false);
+    sh(&lfs.tree, &["config", "lfs.url", "/srv/files"]);
+    for (branch, again) in [("ai/one", true), ("cortex/one", true), ("own", false)] {
+        sh(&lfs.tree, &["switch", "-q", "-c", branch]);
+        sh(&lfs.tree, &["push", "-q", "origin", branch]);
+        let apart = super::apart(&lfs.tree, "HEAD").unwrap();
+        assert_eq!(apart.is_some(), again, "{branch}");
+        sh(&lfs.tree, &["push", "-q", "origin", "--delete", branch]);
     }
 }

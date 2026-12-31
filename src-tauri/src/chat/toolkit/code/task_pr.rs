@@ -173,11 +173,12 @@ fn folder(task: &CodeTask, repo: &Repo) -> PathBuf {
     }
 }
 
-/// `to`, the addresses the person agreed to, when a push from `dir` goes to those and no other;
-/// else an answer that has those of now, without credentials (`push-to.ts` asks with it).
-pub(super) fn agreed(
+/// `to` when a push from `dir` goes to those addresses alone, else an answer with those of now,
+/// without credentials, for `push-to.ts`; one for large files of `branch` alone is after a tab.
+pub(in crate::chat) fn agreed(
     dir: &Path,
     to: Option<Vec<String>>,
+    branch: Option<&str>,
     ui_text: &dyn Fn(&str) -> String,
 ) -> Result<Vec<String>, ChatError> {
     // Git takes a group of that name before the remote, and `get-url` does not say so.
@@ -185,9 +186,12 @@ pub(super) fn agreed(
         return Err(ChatError::Invalid(ui_text("This project’s Git settings have remotes.origin, which sends a push to other remotes than origin. Remove it and try again.")));
     }
     let mut now = Vec::new();
-    if origin(dir).is_some() {
+    let remotes = run(dir, &["remote"], &[])?;
+    if remotes.lines().any(|name| name == "origin") {
         let all = ["remote", "get-url", "--push", "--all", "origin"];
         now.extend(run(dir, &all, &[])?.lines().map(super::without_credentials));
+        let files = branch.map(|branch| super::lfs::apart(dir, branch));
+        now.extend(files.transpose()?.flatten().map(|at| format!("	{at}")));
     }
     to.filter(|to| *to == now)
         .ok_or_else(|| ChatError::Invalid(format!("[push-to]\n{}", now.join("\n"))))
@@ -204,7 +208,8 @@ pub(in crate::chat) fn push_agreed(
     let repo = find_repo(config_dir, &task.repo_id)?;
     let dir = cleanup.then(|| PathBuf::from(&repo.path));
     let dir = dir.unwrap_or_else(|| folder(&task, &repo));
-    agreed(&dir, to, &crate::chat::ui_language::shown_text(config_dir))
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    agreed(&dir, to, (!cleanup).then_some(&task.branch), &ui_text)
 }
 
 /// `origin`'s address, as git has it.
@@ -382,8 +387,7 @@ pub(in crate::chat) fn draft(
     })
 }
 
-/// `git push -u origin <branch>`, only to the addresses `to`; what git printed (hosts print a
-/// new-PR link there).
+/// `git push -u origin <branch>`, only to `to`; what git printed (hosts print a new-PR link).
 fn push_branch(
     config_dir: &Path,
     dir: &Path,
@@ -392,9 +396,9 @@ fn push_branch(
 ) -> Result<String, ChatError> {
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
     let range = super::lfs::Range::Made(Some(&task.base_commit));
-    let to = agreed(dir, Some(to), &ui_text)?;
+    let to = agreed(dir, Some(to), Some(&task.branch), &ui_text)?;
     super::lfs::send(dir, &task.branch, range, &ui_text)?;
-    agreed(dir, Some(to), &ui_text)?;
+    agreed(dir, Some(to), Some(&task.branch), &ui_text)?;
     let branch = task.branch.as_str();
     let out = cortex_machines::task_shell::worktree_git(dir, &["push", "-u", "origin", branch])
         .env("LC_ALL", "C")

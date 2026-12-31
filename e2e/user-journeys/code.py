@@ -404,6 +404,19 @@ def _():
     return f"toast {toast!r}; notes.txt is back to {kept.count(chr(10))} lines"
 
 
+@step("a pull request asks where it goes before it stops a command")
+def _():
+    chat = task(NOTES)["conversations"][0]
+    started = invoke("chat_terminal_start", {"conversationId": chat, "command": "sleep 120"})
+    asked = d.execute_async_script("""const done = arguments[arguments.length - 1];
+        window.__TAURI__.core.invoke('chat_code_pull_request', { conversationId: arguments[0], title: 'Count', to: null })
+            .then(() => done('no question'), (e) => done(String(e)));""", chat)
+    assert asked.startswith("[push-to]") and str(world.REMOTE) in asked, asked
+    here = next(c for c in invoke("chat_terminal_list", {"conversationId": chat}) if c["id"] == started)
+    assert here["status"] == "running", here
+    invoke("chat_terminal_stop", {"id": started})
+
+
 def own_env(t):
     """An ignored file that the person writes in the task's folder, which no commit has."""
     exclude = world.REPO / ".git/info/exclude"

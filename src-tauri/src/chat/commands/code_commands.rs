@@ -508,6 +508,9 @@ pub async fn chat_code_pull_request(
     if title.trim().is_empty() {
         return Err("Give the pull request a title.".into());
     }
+    let ui_text = crate::chat::ui_language::shown_text(&config);
+    let ask = || crate::chat::code::agreed(dir.as_ref(), to, Some("HEAD"), &ui_text);
+    let to = tokio::task::block_in_place(ask)?;
     if let Some(task) = &task {
         stop_task_writers(&config, &state, task).await?;
     }
@@ -515,8 +518,7 @@ pub async fn chat_code_pull_request(
         if let Some(task) = task {
             crate::chat::code::branch_changes(&dir, &task.base_commit)?;
         }
-        let ui_text = crate::chat::ui_language::shown_text(&config);
-        crate::chat::code::open_pull_request(&dir, &title, to, &ui_text)
+        crate::chat::code::open_pull_request(&dir, &title, Some(to), &ui_text)
     })
     .await
     .map_err(|e| e.to_string())?

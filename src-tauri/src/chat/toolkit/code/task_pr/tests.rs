@@ -510,3 +510,29 @@ fn a_group_in_place_of_the_remote_is_refused() {
     assert!(String::from(said).contains("remotes.origin"));
     assert_eq!(out(&other, &["--git-dir=.", "for-each-ref"]), "");
 }
+
+/// A question that Git cannot answer is not a repository with nowhere to push to.
+#[test]
+fn an_address_that_cannot_be_read_is_an_error() {
+    let Some(w) = World::new(false) else { return };
+    let none = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    assert_eq!(none.unwrap(), Vec::<String>::new());
+    std::fs::write(w.repo.join(".git/config"), "[broken\n").unwrap();
+    let said = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    let said = String::from(said.unwrap_err());
+    assert!(!said.contains("[push-to]"), "{said}");
+}
+
+/// A chat's pull request asks with the same question, before it makes a branch.
+#[test]
+fn a_chat_s_pull_request_changes_nothing_before_the_person_agreed() {
+    let Some(w) = World::new(true) else { return };
+    let dir = w.repo.to_str().unwrap();
+    let before = out(&w.repo, &["for-each-ref"]);
+    for to in [None, Some(vec!["elsewhere".to_string()])] {
+        let asked = super::super::open_pull_request(dir, "Fix it", to, &str::to_string);
+        assert!(String::from(asked.unwrap_err()).starts_with("[push-to]"));
+        assert_eq!(out(&w.repo, &["for-each-ref"]), before);
+        assert_eq!(out(&w.repo, &["symbolic-ref", "HEAD"]), "refs/heads/main");
+    }
+}

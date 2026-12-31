@@ -566,10 +566,8 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
       const ask = (now: string[], again: boolean) => askWhere('Push and open pull request?', ['The branch and its commits go to the remote origin:'], now, again);
       pullRequest.setAttribute('disabled', '');
       try {
-        const pr = await attempted(
-          agreed((to) => invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title, to }), ask),
-          CODE_FAILURES.openPullRequest
-        );
+        const work = (to: string[] | null) => invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title, to });
+        const pr = await attempted(agreed(work, ask), CODE_FAILURES.openPullRequest);
         if (!pr) return;
         if (pr.url) window.open(pr.url, '_blank', 'noopener');
         toast(

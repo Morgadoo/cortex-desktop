@@ -17,6 +17,7 @@ use cortex_machines::task_shell::{
 
 use super::folder_git::without_files;
 use crate::chat::error::ChatError;
+use url::Position::{AfterHost, AfterPort, BeforeHost, BeforePath};
 
 /// A pointer file is smaller than this (Git LFS's own limit).
 const POINTER_BYTES: u64 = 1024;
@@ -63,7 +64,7 @@ pub(super) fn send(
     if !set_up(&lfs)? {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
-    if let Some((to, plain)) = elsewhere(&lfs)? {
+    if let Some((to, plain)) = destination(&lfs)?.1 {
         // The project chose this text: it goes into a command only when it is a plain host.
         let note = if plain {
             ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
@@ -116,8 +117,11 @@ pub(super) fn send(
 
 /// The LFS pointers among the files that the commits of `range` bring.
 fn pointers(dir: &Path, branch: &str, range: Range) -> Result<Vec<Pointer>, ChatError> {
-    let tip = format!("refs/heads/{branch}");
-    let exclude = format!("--exclude=origin/{branch}");
+    let chat = branch == "HEAD";
+    let heads = if chat { "" } else { "refs/heads/" };
+    let own = if chat { "cortex/*" } else { branch };
+    let tip = format!("{heads}{branch}");
+    let exclude = format!("--exclude=origin/{own}");
     let mut args = vec!["rev-list", "--objects", &tip, "--not"];
     if let Range::Made(base) = range {
         args.extend(base);
@@ -292,10 +296,22 @@ fn set_up(lfs: &Lfs) -> Result<bool, ChatError> {
     Ok(clean.is_some_and(|clean| !clean.is_empty()))
 }
 
-/// The server, when the settings send the LFS files to another one than the push goes to, and
-/// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`. With it, whether it
-/// is a plain host.
-fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
+/// Where the LFS files of a push of `branch` go, when Git LFS makes that of no push address.
+pub(super) fn apart(dir: &Path, branch: &str) -> Result<Option<String>, ChatError> {
+    // As in [`send`], those that an earlier push of the app's own branches left behind too.
+    if pointers(dir, branch, Range::Made(Some("--exclude=origin/ai/*")))?.is_empty() {
+        return Ok(None);
+    }
+    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    let nowhere = nowhere.path();
+    Ok(destination(&Lfs { dir, nowhere })?.0)
+}
+
+type Destination = (Option<String>, Option<(String, bool)>);
+
+/// The address for LFS files alone, for [`apart`]. Then the server and whether it is a plain host,
+/// when it is not the push's and the person's `lfs.url` or `cortex.lfsHost` does not allow it.
+fn destination(lfs: &Lfs) -> Result<Destination, ChatError> {
     // As Git LFS takes them: the first of these that is set, else the remote's own address.
     let keys = [
         "lfs.pushurl",
@@ -317,35 +333,35 @@ fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
         let own = key.contains("lfs");
         if let Some(line) = ask(lfs, &["config", "--show-scope", "--get", key])? {
             let (scope, url) = line.split_once('\t').unwrap_or_default();
-            found = Some((url.to_string(), own && theirs(scope)));
+            found = Some((url.to_string(), own && theirs(scope), own));
         } else if there && own && key != "remote.origin.lfspushurl" {
             // That one it ignores in this file.
             let url = ask(lfs, &["config", "--blob", file, "--get", key])?;
-            found = url.map(|url| (url, false));
+            found = url.map(|url| (url, false, own));
         }
         if found.is_some() {
             break;
         }
     }
-    let Some((url, own)) = found else {
-        return Ok(None);
+    let Some((url, own, named)) = found else {
+        return Ok((None, None));
     };
     let (url, own_rule) = rewritten(lfs, url)?;
-    if own && own_rule {
-        return Ok(None);
-    }
     // The push itself goes from the checkout.
     let pushes = ["remote", "get-url", "--push", "--all", "origin"];
     let pushes = read(lfs.dir, &pushes, Vec::new())?;
     let pushes = String::from_utf8_lossy(&pushes);
     let git = ask(lfs, &["config", "--get", "lfs.gitprotocol"])?.unwrap_or_default();
+    let at = endpoint(&url, &git, named);
+    let mut made = pushes.lines().map(|push| endpoint(push, &git, false));
+    let apart = (!made.any(|made| made == at)).then(|| super::without_credentials(&at));
     let to = server(&url, &git);
     let same = pushes.lines().any(|push| match (&to, server(push, &git)) {
         (Some(to), Some(push)) => is_that_of(to, &push),
         _ => url == push && (url.starts_with("file://") || !url.contains(':')),
     });
-    if same {
-        return Ok(None);
+    if same || own && own_rule {
+        return Ok((apart, None));
     }
     // A folder on this computer has no host to allow: the address says which.
     let plain = to.as_ref().is_some_and(|(_, host, _)| plain_host(host));
@@ -358,7 +374,7 @@ fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
     .lines()
     .filter_map(|line| line.split_once('\t'))
     .any(|(scope, value)| theirs(scope) && value.eq_ignore_ascii_case(&to));
-    Ok((!allowed).then_some((to, plain)))
+    Ok((apart, (!allowed).then_some((to, plain))))
 }
 
 /// Whether a setting of this scope is the person's own, not the repository's.
@@ -393,9 +409,23 @@ fn rewritten(lfs: &Lfs, url: String) -> Result<(String, bool), ChatError> {
 /// `https`, `http` or `ssh`, the host in lower case, and the port unless it is the usual one.
 type Server = (String, String, Option<u16>);
 
+/// What Git LFS asks: `url`, or what it makes of a repository's where no setting `named` it.
+fn endpoint(url: &str, git: &str, named: bool) -> String {
+    let Some(at) = parsed(url, git) else {
+        return url.into();
+    };
+    let ssh = at.scheme() == "ssh";
+    let by = if ssh { "https" } else { at.scheme() };
+    let host = &at[BeforeHost..if ssh { AfterHost } else { AfterPort }];
+    let path = at[BeforePath..].trim_matches('/');
+    let made = format!("{}.git/info/lfs", path.strip_suffix(".git").unwrap_or(path));
+    let path = if named { path } else { &made };
+    format!("{by}://{}/{path}", host.to_lowercase())
+}
+
 /// Where Git LFS goes for `url`, with `git` in place of `git://`; `None` for a folder, and where
 /// it could read another host than Git or goes there in no usual way.
-fn server(url: &str, git: &str) -> Option<Server> {
+fn parsed(url: &str, git: &str) -> Option<url::Url> {
     let (by, rest) = match url.split_once("://") {
         Some(("git", rest)) => (git, rest.into()),
         Some(("git+ssh" | "ssh+git", rest)) => ("ssh", rest.into()),
@@ -408,9 +438,13 @@ fn server(url: &str, git: &str) -> Option<Server> {
     let odd = |c: char| !c.is_ascii_graphic() || c == '\\';
     let odd = host.is_empty() || host.contains(odd) || host.rsplit('@').next()?.contains('%');
     let url = url::Url::parse(&format!("{by}://{rest}")).ok()?;
+    (!odd && matches!(url.scheme(), "https" | "http" | "ssh")).then_some(url)
+}
+
+fn server(url: &str, git: &str) -> Option<Server> {
+    let url = parsed(url, git)?;
     let port = url.port().filter(|p| (url.scheme(), *p) != ("ssh", 22));
-    let usual = !odd && matches!(url.scheme(), "https" | "http" | "ssh");
-    usual.then_some((url.scheme().into(), url.host_str()?.to_lowercase(), port))
+    Some((url.scheme().into(), url.host_str()?.to_lowercase(), port))
 }
 
 /// Whether files for `to` stay with the server of `push`, no less protected. From `ssh`, Git LFS

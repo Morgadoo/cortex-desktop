@@ -1,7 +1,7 @@
 /** A push only goes on once the person agreed to where it goes, as the backend reads it. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agreed } from './push-to';
+import { agreed, CHANGED } from './push-to';
 
 /** A backend whose addresses are `now` at each try. */
 function backend(...now: string[][]) {
@@ -40,4 +40,10 @@ test('any other failure is not a question', async () => {
   const work = () => Promise.reject('no [push-to]');
   const failed = await agreed(work, async () => true).catch((e: unknown) => e);
   assert.equal(failed, 'no [push-to]');
+});
+
+test('what is said when the addresses changed is true also after large files went', () => {
+  assert.equal(/nothing was sent/i.test(CHANGED), false);
+  assert.match(CHANGED, /branch was not sent/);
+  assert.match(CHANGED, /large files may already have gone/);
 });

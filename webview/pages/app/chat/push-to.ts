@@ -1,11 +1,9 @@
 /** Where a push goes, as the backend read it, and the question before it. */
 import { h } from '../ui/h';
 import { confirmDialog } from '../ui/overlay';
+import { sentence } from '../core/i18n';
 
-/**
- * Does `work` once the person agreed to the addresses it pushes to; null when they said no. Where they
- * are not those in `to`, the backend sends nothing and answers with those of now, to ask (again).
- */
+/** Does `work` once the person agreed to its addresses, null when not: until `to` has those of now, the backend answers with them and pushes nothing. */
 export async function agreed<T>(work: (to: string[] | null) => Promise<T>, ask: (now: string[], again: boolean) => Promise<boolean>, to: string[] | null = null): Promise<T | null> {
   try {
     return await work(to);
@@ -16,8 +14,12 @@ export async function agreed<T>(work: (to: string[] | null) => Promise<T>, ask: 
   }
 }
 
-/** Asks with `lines`, then each address. */
+/** What the question says when it comes again. */
+export const CHANGED = 'The addresses changed since you were asked, so the branch was not sent. Any large files may already have gone to the earlier address.';
+const KEPT = 'The addresses changed since you were asked. Nothing was deleted.';
+
+/** Asks with `lines`, then each address; one after a tab is for large files only. */
 export function askWhere(title: string, lines: string[], now: string[], again: boolean, action = 'Push', danger = false) {
-  const said = again ? ['The addresses changed since you were asked. Nothing was sent.', ...lines] : lines;
-  return confirmDialog(title, [...said, ...now.map((address) => [h('code', { class: 'no-translate' }, h('bdi', {}, address))])], action, danger);
+  const addresses = now.map((at) => sentence(at.startsWith('\t') ? 'Large files go to: {0}' : '{0}', h('code', { class: 'no-translate' }, h('bdi', {}, at.trim()))));
+  return confirmDialog(title, [...(again ? [danger ? KEPT : CHANGED] : []), ...lines, ...addresses], action, danger);
 }
