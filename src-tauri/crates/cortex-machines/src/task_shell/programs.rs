@@ -37,7 +37,7 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// What every run is told.
@@ -252,9 +252,7 @@ const TOO_LONG: &str = "the settings of this Git repository could not be read in
 /// The settings that count for `git`; `None` when it could not read them all in time.
 pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     git.args(["config", "--list", "--show-scope", "-z"]);
-    ends_with_the_app(&mut git);
-    git.stdin(Stdio::null()).stdout(Stdio::piped());
-    let mut child = git.stderr(Stdio::null()).spawn().ok()?;
+    let mut child = start(&git).ok()?;
     let mut out = child.stdout.take()?;
     let (say, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -263,7 +261,7 @@ pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
         let _ = say.send(read.map(|_| all));
     });
     let Ok(listed) = heard.recv_timeout(LISTING) else {
-        let _ = child.kill();
+        end(&mut child);
         // Elsewhere, as a process that waits for a disk ends only when that answers.
         std::thread::spawn(move || child.wait());
         return None;
@@ -272,29 +270,51 @@ pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     listed.ok().map(|all| parse(&all))
 }
 
-/// Has the system end `git` when the thread that starts it is gone, and with it the app: that
-/// thread waits for `git`.
+/// Starts `git` in a group of its own. On Linux `timeout` ends it also when the app is gone by
+/// then; where there is none, only the app does. (To have the system end it with the app would
+/// copy the app's memory tables at every start.)
 #[cfg(target_os = "linux")]
-fn ends_with_the_app(git: &mut Command) {
-    use rustix::process::{getpid, getppid, set_parent_process_death_signal, Signal};
+fn start(git: &Command) -> std::io::Result<Child> {
     use std::os::unix::process::CommandExt as _;
-    let app = getpid();
-    // SAFETY: only `prctl` and `getppid` run between fork and exec. Both are async-signal-safe
-    // and touch no memory of the app.
-    unsafe {
-        git.pre_exec(move || {
-            set_parent_process_death_signal(Some(Signal::KILL))?;
-            // Gone before that was said.
-            if getppid() != Some(app) {
-                return Err(std::io::ErrorKind::NotFound.into());
-            }
-            Ok(())
-        });
-    }
+    let mut limited = Command::new("timeout");
+    let limit = LISTING.as_secs().to_string();
+    limited.args(["-s", "KILL", &limit]).arg(git.get_program());
+    let run = |git: Command| quiet(git).process_group(0).spawn();
+    run(like(git, limited)).or_else(|_| run(like(git, Command::new(git.get_program()))))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn ends_with_the_app(_: &mut Command) {}
+fn start(git: &Command) -> std::io::Result<Child> {
+    quiet(like(git, Command::new(git.get_program()))).spawn()
+}
+
+fn quiet(mut git: Command) -> Command {
+    git.stdin(Stdio::null()).stdout(Stdio::piped());
+    git.stderr(Stdio::null());
+    git
+}
+
+/// Ends what [`start`] started, with the Git below it.
+fn end(child: &mut Child) {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::process::{kill_process_group, Pid, Signal};
+        let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+    }
+    let _ = child.kill();
+}
+
+/// `new` with the arguments and the environment of `git` as well.
+pub(super) fn like(git: &Command, mut new: Command) -> Command {
+    new.args(git.get_args());
+    for (name, value) in git.get_envs() {
+        match value {
+            Some(value) => new.env(name, value),
+            None => new.env_remove(name),
+        };
+    }
+    new
+}
 
 /// Git that reads no settings and fails, saying `why`, whatever else it is given.
 fn failing(why: &str) -> Command {

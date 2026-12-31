@@ -162,10 +162,13 @@ pub fn worktree_git_knowing(
                 | "write-tree"
                 | "reset"
         ) {
-            // An ordinary repository can still be waiting for its first commit.
+            // An ordinary repository can still be waiting for its first commit. The settings were
+            // read already.
+            let mut ask = programs::like(&cmd, Command::new(cmd.get_program()));
+            ask.env("GIT_NO_LAZY_FETCH", "1");
             let source = if base == "HEAD"
                 && dir.join(".git").is_dir()
-                && run(again(&cmd).args(["rev-parse", "--verify", "HEAD"])).is_err()
+                && run(ask.args(["rev-parse", "--verify", "HEAD"])).is_err()
             {
                 "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
             } else {
@@ -183,19 +186,6 @@ pub fn worktree_git_knowing(
         cmd.args(rest);
     }
     cmd
-}
-
-/// `cmd` as it is so far, for a question before it: its settings were read already.
-fn again(cmd: &Command) -> Command {
-    let mut ask = Command::new(cmd.get_program());
-    ask.args(cmd.get_args()).env("GIT_NO_LAZY_FETCH", "1");
-    for (name, value) in cmd.get_envs() {
-        match value {
-            Some(value) => ask.env(name, value),
-            None => ask.env_remove(name),
-        };
-    }
-    ask
 }
 
 fn run(cmd: &mut Command) -> io::Result<String> {

@@ -858,6 +858,7 @@ fn settings_that_never_end_stop_the_run() {
     let _pipe = Pipe::new(f.app.join("pipe"));
     f.set("include.path", "../pipe");
     let (said, heard) = std::sync::mpsc::channel();
+    let start = Instant::now();
     for args in [&["rev-parse", "HEAD"][..], &["status"]] {
         let (said, app) = (said.clone(), f.app.clone());
         std::thread::spawn(move || {
@@ -869,16 +870,21 @@ fn settings_that_never_end_stop_the_run() {
         let said = heard.recv_timeout(LISTING + Duration::from_secs(5));
         assert!(said.unwrap().contains("could not be read in time"));
     }
+    // Read once for each.
+    assert!(start.elapsed() < LISTING + Duration::from_secs(5));
     assert!(!lists_in(&f.app));
 }
 
-/// Whether Git still lists the settings of `app`.
+/// Whether Git still lists the settings of `app`, after a moment to end.
 fn lists_in(app: &Path) -> bool {
-    let of_this = format!("git -C {} .*--list", app.display());
+    let app = app.to_str().unwrap();
     let start = Instant::now();
     loop {
-        let found = Command::new("pgrep").args(["-f", &of_this]).output();
-        let runs = found.unwrap().status.success();
+        let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+        let runs = all
+            .filter_map(|process| fs::read(process.path().join("cmdline")).ok())
+            .map(|line| String::from_utf8_lossy(&line).into_owned())
+            .any(|line| line.contains(app) && line.contains("--list"));
         if !runs || start.elapsed() > Duration::from_secs(3) {
             return runs;
         }
@@ -909,6 +915,7 @@ fn a_listing_ends_also_when_the_program_that_asked_is_gone() {
         .stdout(Stdio::null())
         .status();
     assert!(asked.unwrap().success());
+    std::thread::sleep(LISTING);
     assert!(!lists_in(&f.app), "it was left behind");
 }
 
@@ -969,10 +976,12 @@ fn an_address_starts_only_a_helper_that_the_person_allows() {
     let ran = BTreeSet::from(["helper".to_string()]);
     f.set("remote.named.url", "y");
     f.set("remote.named.vcs", "x");
-    f.set("protocol.allow", "always");
-    f.set("protocol.x.allow", "always");
-    for address in ["x::a", "x://a/b", "named"] {
-        assert_eq!(asks_helper(&f, address), BTreeSet::new(), "{address}");
+    for key in ["user.name", "protocol.allow", "protocol.x.allow"] {
+        f.set(key, "always");
+        for address in ["x::a", "x://a/b", "named"] {
+            let ran = asks_helper(&f, address);
+            assert_eq!(ran, BTreeSet::new(), "{key} {address}");
+        }
     }
     for key in ["protocol.x.allow", "protocol.allow"] {
         f.person(&[(key, "always")]);
@@ -1118,4 +1127,5 @@ fn git_needs_no_other_program() {
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("could not be read in time"));
+    assert!(!lists_in(&f.app));
 }
