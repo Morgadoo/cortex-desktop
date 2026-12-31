@@ -318,6 +318,14 @@ impl Controls {
         run(now.control == Control::Paused)
     }
 
+    /// Who holds `agent`'s machine and how many times a stop or removal of it was asked for so far,
+    /// as they were at one moment.
+    pub(crate) fn standing(&self, agent: &str) -> (Control, u64) {
+        let entry = self.entry(agent);
+        let now = entry.borrow();
+        (now.control, now.stops)
+    }
+
     /// How many times a stop or removal of `agent`'s machine was asked for so far.
     pub(crate) fn stops(&self, agent: &str) -> u64 {
         self.entry(agent).borrow().stops

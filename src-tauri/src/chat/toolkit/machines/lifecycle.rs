@@ -400,6 +400,19 @@ impl Manager<'_> {
         by_agent: bool,
     ) -> MachineStart {
         let done = |state| MachineStart::Done { state };
+        // Judged by one look on arrival, where a stop can be under way that is over when the turn
+        // comes, and again then: a stop or a removal asked for since can be over too.
+        let controls = &self.machines.controls;
+        let (held, stops) = controls.standing(agent);
+        let not_yours = |(held, now): (policy::Control, u64)| {
+            let refused = by_agent && !(policy::agent_may_act(held) && now == stops);
+            refused.then(|| MachineState::Error {
+                message: NOT_YOURS.into(),
+            })
+        };
+        if let Some(refused) = not_yours((held, stops)) {
+            return done(refused);
+        }
         if !crate::chat::store::valid_id(agent) {
             return done(MachineState::Error {
                 message: "Invalid agent id.".into(),
@@ -408,24 +421,9 @@ impl Manager<'_> {
         if !self.runner.reachable() {
             return done(MachineState::Unavailable);
         }
-        let controls = &self.machines.controls;
-        // The counter first: a stop asked for between the two is seen by one of them.
-        let stops = controls.stops(agent);
-        let not_yours = || {
-            let its_own = policy::agent_may_act(controls.control(agent));
-            let refused = by_agent && !(its_own && controls.stops(agent) == stops);
-            refused.then(|| MachineState::Error {
-                message: NOT_YOURS.into(),
-            })
-        };
-        // Looked at on arrival, where a stop can be under way that is over when the turn comes,
-        // and again then: a stop or a removal asked for since can be over too.
-        if let Some(refused) = not_yours() {
-            return done(refused);
-        }
         // One change at a time: two starts must not both see one free place.
         let _one = self.machines.changing.lock().await;
-        if let Some(refused) = not_yours() {
+        if let Some(refused) = not_yours(controls.standing(agent)) {
             return done(refused);
         }
         let Some(config) = &config() else {
@@ -470,7 +468,7 @@ impl Manager<'_> {
             }
         };
         // Building the image takes minutes, and the person can have asked for something meanwhile.
-        if let Some(refused) = not_yours() {
+        if let Some(refused) = not_yours(controls.standing(agent)) {
             return done(refused);
         }
         match self.runner.output(&args(&["start", &id])).await {
