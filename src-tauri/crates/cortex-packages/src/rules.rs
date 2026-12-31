@@ -1,0 +1,181 @@
+//! Whether a version enters, by the rules of design D7 of `trusted-packages`, in their order.
+//!
+//! Rules 1 and 2 are here. V1.10 adds the others after them, each with what it needs in [`Facts`]
+//! and its own [`Decision`].
+
+use std::fmt;
+
+use crate::list::{Doubt, List, ReportKind};
+use crate::lockfile::{Package, PackageOrigin};
+use crate::name::Ecosystem;
+
+/// What is known of a version, established by the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Facts {
+    /// The reports of malicious code about it that were not withdrawn.
+    pub malicious: Vec<String>,
+    pub bytes: Bytes,
+}
+
+/// What is known of the bytes of its file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bytes {
+    /// They are not here yet: this is asked before anything is fetched, or to show a version.
+    NotSeen,
+    AsAnnounced,
+    /// The registry announced a checksum, and these give another.
+    NotAsAnnounced,
+    /// They are as announced, and not those that this version had the first time.
+    ChangedSinceFirst,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allowed,
+    Refused(Refusal),
+}
+
+/// Why a version never enters. Nobody can allow it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// With the reports.
+    Malicious(Vec<String>),
+    NotAsAnnounced,
+    ChangedSinceFirst,
+}
+
+/// The rules, in the order of D7: the first that applies decides.
+pub fn decide(facts: &Facts) -> Decision {
+    if !facts.malicious.is_empty() {
+        return Decision::Refused(Refusal::Malicious(facts.malicious.clone()));
+    }
+    match facts.bytes {
+        Bytes::NotAsAnnounced => Decision::Refused(Refusal::NotAsAnnounced),
+        Bytes::ChangedSinceFirst => Decision::Refused(Refusal::ChangedSinceFirst),
+        Bytes::NotSeen | Bytes::AsAnnounced => Decision::Allowed,
+    }
+}
+
+/// The reports of malicious code about a published version. One that cannot be understood counts:
+/// it is about this package, and which versions it means is not known.
+pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -> Vec<String> {
+    let compared = list.compare(&Package {
+        ecosystem,
+        name: name.to_owned(),
+        version: Some(version.to_owned()),
+        origin: PackageOrigin::Registry,
+        chosen: None,
+    });
+    let findings = compared.findings.into_iter();
+    let malicious = findings.filter(|finding| finding.kind == ReportKind::Malicious);
+    let mut reports: Vec<String> = malicious.flat_map(|finding| finding.ids).collect();
+    reports.extend(compared.doubts.into_iter().filter_map(|doubt| match doubt {
+        Doubt::ReportNotUnderstood { id } if id.starts_with("MAL-") => Some(id),
+        _ => None,
+    }));
+    reports
+}
+
+impl Refusal {
+    /// What the assistant reads in the command's result. The name and the version come from a
+    /// request that was understood, so neither can hold a sentence of its own.
+    pub fn sentence(&self, name: &str, version: &str) -> impl fmt::Display {
+        let package = format!("{name} {version}");
+        match self {
+            Self::Malicious(reports) => format!(
+                "Cortex did not let {package} in: it is reported as malicious ({}). Nobody can \
+                 allow it. Use another version or another package, and tell the person.",
+                reports.join(", ")
+            ),
+            Self::NotAsAnnounced => format!(
+                "Cortex did not let {package} in: the file that came is not the one its registry \
+                 announced. Try once more. If it happens again, stop and tell the person."
+            ),
+            Self::ChangedSinceFirst => format!(
+                "Cortex did not let {package} in: its registry now has another file for this \
+                 version than the first time. A published version should never change. Use \
+                 another version, and tell the person."
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write as _;
+
+    const EVERY: [Bytes; 4] = [
+        Bytes::NotSeen,
+        Bytes::AsAnnounced,
+        Bytes::NotAsAnnounced,
+        Bytes::ChangedSinceFirst,
+    ];
+
+    fn facts(malicious: &[&str], bytes: Bytes) -> Facts {
+        Facts {
+            malicious: malicious.iter().map(|id| id.to_string()).collect(),
+            bytes,
+        }
+    }
+
+    #[test]
+    fn a_malicious_version_is_refused_whatever_else_is_known() {
+        for bytes in EVERY {
+            let refusal = Refusal::Malicious(vec!["MAL-2026-1".into()]);
+            let decided = decide(&facts(&["MAL-2026-1"], bytes));
+            assert_eq!(decided, Decision::Refused(refusal), "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn other_bytes_than_announced_are_refused() {
+        let decided = EVERY.map(|bytes| decide(&facts(&[], bytes)));
+        let expected = [
+            Decision::Allowed,
+            Decision::Allowed,
+            Decision::Refused(Refusal::NotAsAnnounced),
+            Decision::Refused(Refusal::ChangedSinceFirst),
+        ];
+        assert_eq!(decided, expected);
+    }
+
+    #[test]
+    fn only_a_report_of_malicious_code_counts_as_one() {
+        let sample = include_str!("../tests/fixtures/package-list.txt").replace(
+            "|MAL-2026-2|=1.3.1 =1.3.2",
+            "|MAL-2026-2|=1.3.1 =1.3.2\tM|MAL-2026-9|?",
+        );
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        packed.write_all(sample.as_bytes()).unwrap();
+        let list = List::read(&packed.finish().unwrap()).unwrap();
+        let of = |name, version| malicious(&list, Ecosystem::Npm, name, version);
+        assert_eq!(of("evil-pad", "1.0.0"), ["MAL-2026-1"]);
+        assert_eq!(of("left", "1.3.1"), ["MAL-2026-2", "MAL-2026-9"]);
+        // Of one that is not understood, any version may be meant.
+        assert_eq!(of("left", "1.0.0"), ["MAL-2026-9"]);
+        // A known vulnerability does not block, and a withdrawn report says nothing.
+        assert_eq!(of("calendar-table", "1.0.0"), [""; 0]);
+        assert_eq!(of("fine", "1.0.0"), [""; 0]);
+    }
+
+    #[test]
+    fn each_refusal_says_what_it_is_about_and_what_to_do() {
+        for (refusal, word) in [
+            (
+                Refusal::Malicious(vec!["MAL-1".into()]),
+                "malicious (MAL-1)",
+            ),
+            (
+                Refusal::NotAsAnnounced,
+                "not the one its registry announced",
+            ),
+            (Refusal::ChangedSinceFirst, "another file for this version"),
+        ] {
+            let sentence = refusal.sentence("left", "1.0.0").to_string();
+            assert!(sentence.contains("left 1.0.0"), "{sentence}");
+            assert!(sentence.contains(word), "{sentence}");
+            assert!(sentence.contains("tell the person"), "{sentence}");
+        }
+    }
+}

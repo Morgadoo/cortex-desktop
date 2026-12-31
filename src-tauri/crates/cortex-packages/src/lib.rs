@@ -14,6 +14,7 @@ pub mod lockfile;
 pub mod manifest;
 pub mod name;
 pub mod request;
+pub mod rules;
 mod tree;
 pub mod version;
 
