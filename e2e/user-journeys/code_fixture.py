@@ -7,11 +7,13 @@ bare X server, so the profile starts with the repository already approved, as if
 answered it (`code_folders` in the local account's settings).
 
     python3 code_fixture.py            # prints the repository's path
+    python3 code_fixture.py api        # also approves a clone of it beside it, with that name
 """
 import json
 import os
 import pathlib
 import subprocess
+import sys
 
 HOME = pathlib.Path(os.environ["HOME"])
 REPO = HOME / "work" / "demo"
@@ -68,6 +70,11 @@ def main():
     git("remote", "add", "origin", str(REMOTE), cwd=REPO)
     git("push", "-q", "-u", "origin", "main", cwd=REPO)
 
+    # Beside it: in a folder with another repository inside, each command that may write asks first.
+    clones = [REPO.parent / name for name in sys.argv[1:]]
+    for clone in clones:
+        git("clone", "-q", str(REPO), str(clone))
+
     BIN.mkdir(parents=True, exist_ok=True)
     GH_STATE.mkdir(parents=True, exist_ok=True)
     gh = BIN / "gh"
@@ -77,7 +84,7 @@ def main():
     config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "io.github.morgadoo.cortex-desktop"
     account = config / "accounts" / "local"
     account.mkdir(parents=True, exist_ok=True)
-    (account / "settings.json").write_text(json.dumps({"code_folders": [str(REPO)]}))
+    (account / "settings.json").write_text(json.dumps({"code_folders": [str(folder) for folder in (REPO, *clones)]}))
     print(REPO)
 
 

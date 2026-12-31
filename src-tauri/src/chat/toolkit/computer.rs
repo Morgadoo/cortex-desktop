@@ -73,11 +73,17 @@ pub struct ComputerSettings {
     pub review_pause: Option<u8>,
 }
 
-/// Whether an action may run with `window` in front, under the per-app rules.
+/// Whether an action may run with `window` in front, under the per-app rules. An empty title is one
+/// that is not known (`xdotool` gives none for a window of Wayland's own), and no rule can be held
+/// against it.
 pub(in crate::chat::toolkit) fn app_allowed(
     settings: &ComputerSettings,
     window: &str,
 ) -> Result<(), ChatError> {
+    let mut rules = settings.blocked_apps.iter().chain(&settings.only_apps);
+    if window.trim().is_empty() && rules.any(|r| !r.trim().is_empty()) {
+        return Err(ChatError::Invalid("Nothing was done: the title of the window in front is not known (usual on Linux with Wayland, or when every window is minimised), so the user's rules on which apps you may act in cannot be checked. Tell the user, and ask them to do this step, or to remove the rules in Settings → Privacy & permissions → Computer use if you may act in any app.".into()));
+    }
     let w = window.to_lowercase();
     let has = |rule: &String| !rule.trim().is_empty() && w.contains(&rule.trim().to_lowercase());
     if let Some(rule) = settings.blocked_apps.iter().find(|r| has(r)) {
@@ -466,6 +472,10 @@ pub(crate) trait Screen: Send + Sync {
     ) -> Result<String, ChatError>;
     /// The title of the window in front, for the per-app rules.
     async fn active_window(&self) -> String;
+    /// Whether it is certain that no window is open, so that there is no app to act in.
+    async fn nothing_open(&self) -> bool {
+        false
+    }
 }
 
 /// The user's own screen, through the platform's tools.
@@ -728,8 +738,19 @@ pub async fn run(
     run_on(&HostScreen, screens, conversation_id, input).await
 }
 
-/// Runs one computer action on `screen`.
+/// Runs one computer action on `screen`, under the person's rules as they are now.
 pub(crate) async fn run_on(
+    screen: &dyn Screen,
+    screens: &Screens,
+    conversation_id: &str,
+    input: &Value,
+) -> Result<String, ChatError> {
+    let rules = crate::reporting::early_config_dir().map_or_else(Default::default, |d| load(&d));
+    run_under(&rules, screen, screens, conversation_id, input).await
+}
+
+pub(in crate::chat::toolkit) async fn run_under(
+    rules: &ComputerSettings,
     screen: &dyn Screen,
     screens: &Screens,
     conversation_id: &str,
@@ -742,19 +763,18 @@ pub(crate) async fn run_on(
     if action == "screenshot" {
         return screenshot(screen, screens, conversation_id).await;
     }
-    // Per-app rules: the window in front decides whether the action may run.
-    if let Some(dir) = crate::reporting::early_config_dir() {
-        let settings = load(&dir);
-        if !settings.blocked_apps.is_empty() || !settings.only_apps.is_empty() {
-            let window = screen.active_window().await;
-            app_allowed(&settings, &window)?;
-        }
-    }
     let at = if takes_point(action, input) {
         Some(point(screens, conversation_id, input)?)
     } else {
         None
     };
+    // Per-app rules: the window in front decides whether the action may run, asked just before it.
+    if !rules.blocked_apps.is_empty() || !rules.only_apps.is_empty() {
+        let window = screen.active_window().await;
+        if !window.trim().is_empty() || !screen.nothing_open().await {
+            app_allowed(rules, &window)?;
+        }
+    }
     let done = screen.act(action, at, input).await?;
     tokio::time::sleep(std::time::Duration::from_millis(700)).await;
     let shot = screenshot(screen, screens, conversation_id)
@@ -792,6 +812,52 @@ mod tests {
             .to_string()
             .contains("only allowed"));
         assert!(app_allowed(&ComputerSettings::default(), "anything").is_ok());
+        // A title that is not known can be any app's.
+        for rules in [&blocked, &only] {
+            for unknown in ["", " "] {
+                let said = app_allowed(rules, unknown).unwrap_err().to_string();
+                assert!(said.contains("is not known"), "{said}");
+            }
+        }
+        let none = ComputerSettings {
+            blocked_apps: vec!["  ".into()],
+            ..Default::default()
+        };
+        assert!(app_allowed(&none, "").is_ok(), "no rules, as before");
+    }
+
+    /// On the person's own screen nothing says for certain that no window is open.
+    #[tokio::test]
+    async fn a_screen_that_cannot_tell_is_not_acted_on_under_a_rule() {
+        struct Untitled(Mutex<bool>);
+        #[async_trait::async_trait]
+        impl Screen for Untitled {
+            async fn capture(&self) -> Result<Vec<u8>, ChatError> {
+                Err(ChatError::Invalid("no picture".into()))
+            }
+            async fn act(
+                &self,
+                action: &str,
+                _: Option<(i64, i64)>,
+                _: &Value,
+            ) -> Result<String, ChatError> {
+                *self.0.lock().unwrap() = true;
+                Ok(action.into())
+            }
+            async fn active_window(&self) -> String {
+                String::new()
+            }
+        }
+        assert!(!HostScreen.nothing_open().await);
+        let rule = ComputerSettings {
+            blocked_apps: vec!["Bank".into()],
+            ..Default::default()
+        };
+        for (rules, acts) in [(rule, false), (ComputerSettings::default(), true)] {
+            let (screen, input) = (Untitled(Mutex::new(false)), json!({ "action": "type" }));
+            let done = run_under(&rules, &screen, &Screens::default(), "c", &input).await;
+            assert_eq!((done.is_ok(), *screen.0.lock().unwrap()), (acts, acts));
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@
 
 src-tauri/crates/cortex-sandbox/src/host.rs | a crate without the app's settings: script_tools/calling.rs drops hosts the gate refuses before a tool runs
 src-tauri/crates/cortex-sandbox/src/reach.rs | the same crate: it connects only to hosts calling.rs let through
-src-tauri/src/chat/automation/skills.rs
+src-tauri/src/chat/automation/skills/importing.rs
 src-tauri/src/chat/automation/tasks/feeds.rs
 src-tauri/src/chat/automation/tasks/webhooks.rs
 src-tauri/src/chat/commands/canvases_commands.rs

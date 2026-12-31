@@ -141,6 +141,7 @@ export async function computerCard(): Promise<HTMLElement> {
     blocked,
     h('label', { class: 'field-label' }, 'Only act in these apps'),
     only,
+    h('p', { class: 'muted small' }, 'While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.'),
     showAdvanced.get() ? reviewPauseRow(current.reviewPause ?? REVIEW_DEFAULT, (seconds) => save({ reviewPause: seconds }, 'Saved.')) : null
   );
 }
