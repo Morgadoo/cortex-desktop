@@ -76,11 +76,11 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
     for folder in &library.folders {
         walk(Path::new(folder), 0, &mut files);
     }
-    let present: std::collections::HashSet<String> = files
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
-    // Gone, or changed: the old copy goes.
+    // Once each: a folder and one inside it can both be mirrored.
+    let mut present = std::collections::HashSet::new();
+    files.retain(|p| present.insert(p.to_string_lossy().into_owned()));
+    // The copy of one that is gone or changed goes in `save_synced`, once the library is saved.
+    let mut old = Vec::new();
     let mut keep = Vec::new();
     for doc in std::mem::take(&mut library.documents) {
         // Documents from connectors are kept in step by `sync_connectors`.
@@ -99,7 +99,7 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             continue;
         }
         if changed {
-            report.updated += 1;
+            old.push(doc);
         } else {
             report.removed += 1;
         }
@@ -139,10 +139,16 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             Err(e)
                 if e.to_string().contains("no readable text")
                     || e.to_string().contains("no text layer") => {}
-            Err(e) => report.errors.push(e.to_string()),
+            Err(e) => {
+                // With its old time too, so the next sync tries again.
+                let same = |d: &mut Document| d.source.as_ref() == Some(&source);
+                library.documents.extend(old.extract_if(.., same));
+                report.errors.push(e.to_string());
+            }
         }
     }
     // A document re-read after a change was counted as added too.
+    report.updated = old.len();
     report.added = report.added.saturating_sub(report.updated);
     save_synced(config_dir, &before, library)?;
     Ok(report)

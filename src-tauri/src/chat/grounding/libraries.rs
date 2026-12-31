@@ -621,11 +621,12 @@ pub(in crate::chat) fn remove_folder(
 }
 
 /// Syncs every library that mirrors folders (at start and every few minutes).
-pub(crate) fn sync_all(config_dir: &Path) {
+pub(crate) fn sync_all(config_dir: &Path, state: &crate::chat::ChatState) {
     for library in list(config_dir)
         .into_iter()
         .filter(|l| !l.folders.is_empty())
     {
+        let _alone = tauri::async_runtime::block_on(state.syncing(&library.id));
         match sync(config_dir, &library.id) {
             Ok(r) if r.added + r.updated + r.removed > 0 => log::info!(
                 "synced library {}: +{} ~{} -{}",
@@ -759,6 +760,15 @@ mod connector_tests {
             "wiki://onboarding".into(),
             "Laptops are ordered by Tomas.".into(),
         )];
+        // It ends before the library is saved: the library still names the old text.
+        let blocked = docs_dir(dir.path(), &lib.id)
+            .unwrap()
+            .with_file_name("library.json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        let stopped = sync_connectors(dir.path(), &lib.id, &connectors).await;
+        assert!(stopped.is_err());
+        assert!(!search(dir.path(), &[], "Rita", 3).is_empty());
+        std::fs::remove_dir(&blocked).unwrap();
         let r = sync_connectors(dir.path(), &lib.id, &connectors)
             .await
             .unwrap();
@@ -1149,7 +1159,7 @@ mod tests {
             ),
             ("__MACOSX/x.md", b"junk"),
         ]);
-        let files = archive_files(&export, 0).unwrap();
+        let files = archive_files(&export, 0, &mut 1000).unwrap();
         let names: Vec<String> = files.iter().map(|(p, _)| archive_name(p)).collect();
         assert_eq!(names, ["Home.md", "Tasks.csv"]);
 

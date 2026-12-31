@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import pt from '../../../../src-tauri/i18n/pt.json';
-import { load, sentence, translate, translateText } from './i18n';
+import { load, sentence, translate, translateFailure, translateText } from './i18n';
 
 test('the DOM pass preserves plan text even when it matches the files template', () => {
   load({ '{0} files': '{0} ficheiros' }, 'pt');
@@ -28,6 +28,15 @@ test('interface text is translated, whitespace around it kept', () => {
   load(ptText);
   assert.equal(translate('Settings'), word('Settings'));
   assert.equal(translate('  Settings \n'), `  ${word('Settings')} \n`);
+});
+
+test('a failure that names its file keeps the name and translates the sentence', () => {
+  load(ptText);
+  for (const said of ['The file is too large to read.', 'The file is damaged.', 'This file is protected with a password or saved in an old Office format. Save it as .docx, .pptx or .xlsx and try again.']) {
+    assert.equal(translateFailure(said), word(said));
+    assert.equal(translateFailure(`/docs/a: b/report.docx: ${said}`), `/docs/a: b/report.docx: ${word(said)}`);
+  }
+  assert.equal(translateFailure('report.docx: something else'), 'report.docx: something else');
 });
 
 test('templates keep inserted values and translate inserted interface words', () => {

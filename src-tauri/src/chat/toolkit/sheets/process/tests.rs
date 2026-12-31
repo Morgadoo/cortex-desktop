@@ -10,8 +10,9 @@ pub(super) const CHILD_VAR: &str = "CORTEX_TEST_CALCULATE_SHEET";
 /// Not a test of its own: the process that the other tests start.
 #[test]
 fn the_process_that_calculates() {
-    if std::env::var(CHILD_VAR).as_deref() == Ok(ARGUMENT) {
-        std::process::exit(answer());
+    if let Ok(argument) = std::env::var(CHILD_VAR) {
+        // Where Cortex itself would start.
+        std::process::exit(answer(&argument).unwrap_or(99));
     }
 }
 
@@ -189,4 +190,150 @@ fn what_changes_by_itself_is_told() {
     let found = calculate(&one("=TODAY(),=A1+1,=SUM(A1:B1),=1+1,=D1*2")).unwrap();
     let changes: Vec<bool> = found.iter().map(|f| f.changes).collect();
     assert_eq!(changes, [true, true, true, false, false]);
+}
+
+/// The exit code of `child`, which must end within some seconds.
+fn ends(mut child: Child) -> Option<i32> {
+    let begun = std::time::Instant::now();
+    while begun.elapsed() < Duration::from_secs(20) {
+        if let Some(status) = child.try_wait().unwrap() {
+            return status.code();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    panic!("the process stayed");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_process_gets_no_key_folder_or_open_file_and_little_memory() {
+    use std::os::fd::AsRawFd as _;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    // As a library opens one: every program that is started gets it.
+    // SAFETY: the file is open, and the call changes only its flags.
+    unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, 0) };
+    let mut child = start(READ).unwrap();
+    // It waits for its input.
+    let open = std::fs::read_dir(format!("/proc/{}/fd", child.id())).unwrap();
+    let open = open
+        .flatten()
+        .filter_map(|fd| std::fs::read_link(fd.path()).ok());
+    assert!(!open.into_iter().any(|path| path == file.path()));
+    let about = |what: &str| std::fs::read(format!("/proc/{}/{what}", child.id())).unwrap();
+    // Empty until the system has started the program.
+    let environment = (0..500)
+        .map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            about("environ")
+        })
+        .find(|environment| !environment.is_empty())
+        .expect("its environment");
+    let limits = String::from_utf8(about("limits")).unwrap();
+    let memory = limits.lines().find(|l| l.starts_with("Max data size"));
+    assert!(memory.unwrap().contains(&(2u64 << 30).to_string()));
+    for variable in String::from_utf8_lossy(&environment).split_terminator('\0') {
+        let name = variable.split('=').next().unwrap();
+        assert!(KEPT.contains(&name) || name == tests::CHILD_VAR, "{name}");
+    }
+    assert!(std::env::var_os("HOME").is_some(), "the app has more");
+    drop(child.stdin.take());
+    assert_eq!(ends(child), Some(1));
+}
+
+#[test]
+fn the_process_ends_with_the_app() {
+    // In the middle of its input: it must not go on, which would start Cortex.
+    let mut child = start(READ).unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    pipe.write_all(&100u64.to_le_bytes()).unwrap();
+    pipe.write_all(b"ten bytes.").unwrap();
+    drop(pipe);
+    assert_eq!(ends(child), Some(1));
+    // In the middle of its work, which would take minutes.
+    let row = "1,\"=SUMPRODUCT(COUNTIF(A$1:A$9000,A1:A9000))\"\n";
+    let input = serde_json::to_vec(&(one(&row.repeat(9_000)), ["Sheet1"])).unwrap();
+    let mut child = start(ARGUMENT).unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    pipe.write_all(&(input.len() as u64).to_le_bytes()).unwrap();
+    pipe.write_all(&input).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(child.try_wait().unwrap().is_none(), "it still works");
+    drop(pipe);
+    assert_eq!(ends(child), Some(1));
+}
+
+#[test]
+fn an_answer_that_is_cut_short_too_long_or_of_another_kind_is_refused() {
+    let whole = [MARK, b"[[\"A\",\"1\"]]"].concat();
+    type Sheets = Vec<(String, String)>;
+    assert_eq!(said::<Sheets>(&whole).unwrap().len(), 1);
+    for wrong in [&whole[..whole.len() - 1], &whole[2..], b"", MARK] {
+        assert_eq!(said::<Sheets>(wrong), Err(NotCalculated::Failed));
+    }
+    assert_eq!(said::<Vec<u32>>(&whole), Err(NotCalculated::Failed));
+    let mut long = whole;
+    long.resize(ANSWER as usize, b' ');
+    assert_eq!(said::<Sheets>(&long), Err(NotCalculated::TooLarge));
+}
+
+/// A workbook in the old binary form of a ZIP, whose list of texts says nothing: calamine panics.
+fn panics() -> Vec<u8> {
+    crate::support::archive::zip_of(&[
+        ("xl/workbook.bin", b""),
+        ("xl/sharedStrings.bin", &[0x9F, 0x01, 0x00]),
+    ])
+}
+
+/// 600 bytes that repeat one cell over 6,000 rows of 16,384 columns: more than 2 GiB.
+#[cfg(target_os = "linux")]
+fn fills_the_memory() -> Vec<u8> {
+    let content = "<office:document-content><office:body><office:spreadsheet><table:table table:name=\"A\">\
+        <table:table-row table:number-rows-repeated=\"6000\"><table:table-cell table:number-columns-repeated=\"16384\" \
+        office:value-type=\"float\" office:value=\"1\"/></table:table-row></table:table></office:spreadsheet></office:body>\
+        </office:document-content>";
+    crate::support::archive::zip_of(&[
+        (
+            "mimetype",
+            b"application/vnd.oasis.opendocument.spreadsheet",
+        ),
+        ("META-INF/manifest.xml", b"<manifest:manifest/>"),
+        ("content.xml", content.as_bytes()),
+    ])
+}
+
+#[test]
+fn a_workbook_that_ends_its_reader_gives_a_sentence_and_the_next_one_opens() {
+    let readers = Readers::default();
+    let said =
+        |bytes: &[u8]| String::from(super::super::read_workbook(&readers, bytes).unwrap_err());
+    let sentence = "The file is too large or damaged.";
+    assert_eq!(said(&panics()), sentence);
+    #[cfg(target_os = "linux")]
+    assert_eq!(said(&fills_the_memory()), sentence);
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    workbook.add_worksheet().write_number(0, 0, 7).unwrap();
+    let workbook = workbook.save_to_buffer().unwrap();
+    let sheets = super::super::read_workbook(&readers, &workbook).unwrap();
+    assert_eq!(sheets, [("Sheet1".to_string(), "7".to_string(), None)]);
+}
+
+#[test]
+fn two_workbooks_are_read_together_and_a_third_waits() {
+    let readers = std::sync::Arc::new(Readers::default());
+    let read = || {
+        let (readers, (done, ended)) = (readers.clone(), mpsc::channel());
+        std::thread::spawn(move || {
+            let _ = done.send(super::super::read_workbook(&readers, &panics()).is_err());
+        });
+        ended
+    };
+    let first = readers.0[0].lock().unwrap();
+    assert!(read().recv_timeout(Duration::from_secs(20)).unwrap());
+    let second = readers.0[1].lock().unwrap();
+    let third = read();
+    assert!(third.recv_timeout(Duration::from_secs(1)).is_err());
+    drop((first, second));
+    assert!(third.recv_timeout(Duration::from_secs(20)).unwrap());
 }

@@ -184,6 +184,7 @@ pub async fn chat_delete_library_folder(
     folder: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::remove_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?
@@ -196,6 +197,7 @@ pub async fn chat_sync_library(
     id: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     let (d, i) = (dir.clone(), id.clone());
     let mut report = tokio::task::spawn_blocking(move || crate::chat::libraries::sync(&d, &i))
         .await
@@ -249,6 +251,7 @@ pub async fn chat_set_library_connector(
     on: bool,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     crate::chat::libraries::set_connector(&dir, &id, &connector_id, on)?;
     let report = crate::chat::libraries::sync_connectors(
         &dir,

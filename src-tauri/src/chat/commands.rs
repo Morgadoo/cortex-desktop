@@ -353,6 +353,7 @@ pub async fn chat_add_library_folder(
     };
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::add_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?

@@ -22,7 +22,7 @@ const MOST_BYTES: usize = 20 * 1024 * 1024;
 
 /// Kinds of file that the app reads into text when they are attached.
 const READ_INTO_TEXT: &[&str] = &[
-    "pdf", "docx", "pptx", "odt", "odp", "zip", "xlsx", "xlsm", "xls", "ods",
+    "pdf", "docx", "pptx", "odt", "odp", "zip", "xlsx", "xlsm", "xlsb", "xls", "ods",
 ];
 
 /// The note the message box writes for files that went to the "Uploads" library, each with its
