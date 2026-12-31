@@ -61,6 +61,18 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     })
 }
 
+/// The files of `dir` that each hold one record, in no particular order; none when it cannot be
+/// read. While a record is saved, a copy of it stands beside it under another ending, and stays
+/// after a crash: a list that read it would show the record twice.
+pub fn record_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+}
+
 // Chats and durable run results must use the same execution vocabulary.
 pub use cortex_artifacts::{RunPlace, Speed};
 
