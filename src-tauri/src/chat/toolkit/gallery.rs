@@ -625,7 +625,9 @@ mod tests {
             "in the order asked, unknown ids left out"
         );
         let total = make(d, "sheet", "Total", "item,cost\nrent,800\nall,=SUM(B2:B2)");
-        let shown = preview_sources(d, &[total.to_string()]).remove(0).text;
+        let shown = preview_sources(d, std::slice::from_ref(&total))
+            .remove(0)
+            .text;
         assert_eq!(shown.as_deref(), Some("item,cost\nrent,800\nall,800"));
         let text = |i: usize| sources[i].text.as_deref();
         assert_eq!(text(0), Some("# Plan\n\nThe **first** steps."));

@@ -45,6 +45,17 @@ pub(in crate::chat) struct Formula {
     pub(in crate::chat) changes: bool,
 }
 
+/// The engine refused a sheet's name or a cell. Its words go nowhere: the process that calculates
+/// ends without an answer, and the window has a sentence for that.
+#[derive(Debug)]
+pub(super) struct EngineError;
+
+impl From<String> for EngineError {
+    fn from(_: String) -> Self {
+        Self
+    }
+}
+
 /// The error a refused formula shows.
 fn code(issue: &FormulaIssue) -> &'static str {
     match issue {
@@ -56,7 +67,7 @@ fn code(issue: &FormulaIssue) -> &'static str {
 
 /// Every formula of `sheets` with its result, in order. `names` are the sheets' names in a
 /// workbook, one for each.
-pub(super) fn calculate(sheets: &[Rows], names: &[String]) -> Result<Vec<Formula>, String> {
+pub(super) fn calculate(sheets: &[Rows], names: &[String]) -> Result<Vec<Formula>, EngineError> {
     let zone = time_zone();
     let mut model = Model::new_empty("sheet", "en", &zone, "en")
         .or_else(|_| Model::new_empty("sheet", "en", "UTC", "en"))?;
@@ -138,7 +149,7 @@ fn put(
     (sheet, row, column): (u32, i32, i32),
     text: String,
     array: bool,
-) -> Result<(), String> {
+) -> Result<(), EngineError> {
     if !array {
         model.set_user_input(sheet, row, column, text.clone())?;
         let cell = model.workbook.worksheet(sheet)?.cell(row, column);
@@ -153,14 +164,14 @@ fn put(
             return Ok(());
         }
     }
-    model.set_user_array_formula(sheet, row, column, 1, 1, &text)
+    Ok(model.set_user_array_formula(sheet, row, column, 1, 1, &text)?)
 }
 
 fn value(
     model: &Model,
     at @ (sheet, row, column): (usize, i32, i32),
     kinds: &mut Kinds,
-) -> Result<Value, String> {
+) -> Result<Value, EngineError> {
     let error = model.get_cell_type(sheet as u32, row, column)? == CellType::ErrorValue;
     let value = model.get_cell_value_by_index(sheet as u32, row, column)?;
     Ok(match value {
