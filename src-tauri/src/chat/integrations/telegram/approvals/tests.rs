@@ -15,6 +15,11 @@ struct FakeBot {
 
 impl FakeBot {
     async fn start() -> FakeBot {
+        Self::start_doing(|| {}).await
+    }
+
+    /// One that does `first` before it answers a call.
+    async fn start_doing(first: impl Fn() + Clone + Send + Sync + 'static) -> FakeBot {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let next = Arc::new(AtomicI64::new(100));
         let kept = calls.clone();
@@ -23,10 +28,11 @@ impl FakeBot {
             axum::routing::post(
                 move |axum::extract::Path((bot, method)): axum::extract::Path<(String, String)>,
                       axum::Json(body): axum::Json<Value>| {
-                    let (kept, next) = (kept.clone(), next.clone());
+                    let (kept, next, first) = (kept.clone(), next.clone(), first.clone());
                     async move {
                         assert_eq!(bot, "botTEST-TOKEN");
                         kept.lock().unwrap().push((method, body));
+                        first();
                         let id = next.fetch_add(1, Ordering::SeqCst);
                         axum::Json(json!({ "ok": true, "result": { "message_id": id } }))
                     }
@@ -41,6 +47,7 @@ impl FakeBot {
 
     fn api(&self) -> Api {
         Api {
+            pass: crate::chat::egress::only_here(),
             base: self.base.clone(),
             token: "TEST-TOKEN".into(),
         }
@@ -531,4 +538,44 @@ async fn a_step_that_cannot_be_shown_whole_has_no_buttons() {
     runs.begin_message("c1", message);
     let card = secret.asked_in(&runs, Some("c1"), &hello(), &Default::default());
     assert_eq!(card.asked.unwrap().arguments, None);
+}
+
+/// Turned off after the first card went out: the other account gets none, and messages stop with
+/// their own switch.
+#[tokio::test]
+async fn nothing_is_sent_to_telegram_once_it_is_turned_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().to_path_buf();
+    let on = Settings {
+        enabled: true,
+        ..settings(&[7, 8])
+    };
+    super::super::save(dir.path(), &on).unwrap();
+    let off = Settings {
+        approvals: false,
+        ..on.clone()
+    };
+    let bot = FakeBot::start_doing(move || super::super::save(&folder, &off).unwrap()).await;
+    let api = Api {
+        pass: offers(dir.path()),
+        ..bot.api()
+    };
+    let (remote, approvals, sent) = (
+        Remote::default(),
+        PendingApprovals::default(),
+        Sent::default(),
+    );
+    let (card, _rx) = waiting(&remote, &approvals, false);
+    deliver(&api, &remote, &sent, &on, &card, false, &english).await;
+    assert_eq!(bot.calls("sendMessage").len(), 1);
+
+    // Messages are still on; without either, nothing is asked of it.
+    let api = Api {
+        pass: super::super::pass(dir.path()),
+        ..bot.api()
+    };
+    assert!(api.call("getUpdates", json!({})).await.is_ok());
+    super::super::save(dir.path(), &Settings::default()).unwrap();
+    let refused = api.call("getUpdates", json!({})).await;
+    assert_eq!(refused, Err("Telegram is turned off.".into()));
 }

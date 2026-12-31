@@ -106,18 +106,31 @@ pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
     }
 }
 
-async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
-    call_at(&api_base(), token, method, body).await
+/// When something may be sent to Telegram, once it is set up: for messages or approvals.
+fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Telegram", |dir| {
+        let settings = load(dir);
+        settings.enabled || settings.approvals
+    })
+}
+
+async fn call(pass: &Pass, token: &str, method: &str, body: Value) -> Result<Value, String> {
+    call_at(pass, &api_base(), token, method, body).await
 }
 
 /// [`call`] on the Bot API at `base`. An error never carries the request's URL, which holds the
 /// token.
-async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
-    let pass = Pass::app(Purpose::Messaging);
+async fn call_at(
+    pass: &Pass,
+    base: &str,
+    token: &str,
+    method: &str,
+    body: Value,
+) -> Result<Value, String> {
     pass.check(base)?;
     // The token is in the address.
     let key = Key::new(token, base).ok_or("There is no Telegram token.")?;
-    let r = (pass.carrying(&key))
+    let r = (pass.clone().carrying(&key))
         .client(base, Duration::from_secs(60))?
         .post(format!("{base}/bot{token}/{method}"))
         .json(&body)
@@ -138,7 +151,7 @@ async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<V
 
 /// Checks a token and returns the bot's @name.
 pub async fn check(token: &str) -> Result<String, String> {
-    let me = call(token, "getMe", json!({})).await?;
+    let me = call(&Pass::app(Purpose::Messaging), token, "getMe", json!({})).await?;
     Ok(me
         .get("username")
         .and_then(Value::as_str)
@@ -418,6 +431,8 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
     let Some(token) = token().await.filter(|_| settings.enabled) else {
         return;
     };
+    // Approvals alone answer no message.
+    let pass = &platform::pass(&config_dir, "Telegram", |dir| load(dir).enabled);
     let number = |at: &str| message.pointer(at).and_then(Value::as_i64).unwrap_or(0);
     let (chat_id, user_id) = (number("/chat/id"), number("/from/id"));
     let name = message
@@ -430,7 +445,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
         async move {
             for piece in chunks(&t) {
                 let body = json!({ "chat_id": chat_id, "text": piece });
-                if let Err(e) = call(&token, "sendMessage", body).await {
+                if let Err(e) = call(pass, &token, "sendMessage", body).await {
                     log::warn!("telegram: could not send: {e}");
                 }
             }
@@ -457,7 +472,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
         }
         Action::Ask(t) => {
             let typing = json!({ "chat_id": chat_id, "action": "typing" });
-            let _ = call(&token, "sendChatAction", typing).await;
+            let _ = call(pass, &token, "sendChatAction", typing).await;
             // A button answers only in the person's own chat with the bot.
             let ask_in = (user_id == chat_id).then_some(chat_id);
             let rules = settings.rules(ask_in);
@@ -501,6 +516,7 @@ pub fn start(app: &AppHandle) {
                 break;
             };
             let updates = match call(
+                &pass(&config_dir),
                 &token,
                 "getUpdates",
                 json!({ "offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"] }),
@@ -514,6 +530,8 @@ pub fn start(app: &AppHandle) {
                     continue;
                 }
             };
+            // As they are now: the answer can take half a minute.
+            let settings = load(&config_dir);
             for update in updates.as_array().cloned().unwrap_or_default() {
                 offset =
                     offset.max(update.get("update_id").and_then(Value::as_i64).unwrap_or(0) + 1);
