@@ -5825,5 +5825,7 @@
  "Update {0} from {1} to {2} and check that the project still works": "Actualiza {0} de {1} a {2} y comprueba que el proyecto sigue funcionando",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "Quita {0} {1} del proyecto, porque esta versión es dañina, y usa otra cosa en su lugar",
  "{0} packages to know about, with nothing to decide": "{0, plural, one {Un paquete que conviene conocer, sin nada que decidir} many {# de paquetes que conviene conocer, sin nada que decidir} other {# paquetes que conviene conocer, sin nada que decidir}}",
- "One package to know about, with nothing to decide": "{0, plural, one {Un paquete que conviene conocer, sin nada que decidir} many {# de paquetes que conviene conocer, sin nada que decidir} other {# paquetes que conviene conocer, sin nada que decidir}}"
+ "One package to know about, with nothing to decide": "{0, plural, one {Un paquete que conviene conocer, sin nada que decidir} many {# de paquetes que conviene conocer, sin nada que decidir} other {# paquetes que conviene conocer, sin nada que decidir}}",
+ "The answer is confidential and stays on this computer. Open the chat in Cortex to read it.": "La respuesta es confidencial y se queda en este ordenador. Abre el chat en Cortex para leerla.",
+ "This computer has no voice of its own, and this text is sent to no other.": "Este ordenador no tiene voz propia, y este texto no se envía a ningún otro."
 }

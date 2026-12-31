@@ -367,7 +367,7 @@ async function audioForm() {
     onClick: async () => {
       try {
         await reported(persist(), providerSaveMessage);
-        await reported(speakText('Hello! This is how answers will sound.'));
+        await reported(speakText('Hello! This is how answers will sound.', null));
       } catch {
         // Already shown.
       }

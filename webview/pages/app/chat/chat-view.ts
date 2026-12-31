@@ -739,7 +739,7 @@ export class ChatView {
   /** Reads the newest answer aloud, when auto-play is on. */
   readLatestAloud() {
     const last = this.conversation?.turns[this.conversation.turns.length - 1];
-    if (last?.role === 'assistant') autoPlay(textOf(last.parts));
+    if (last?.role === 'assistant' && this.conversation) autoPlay(textOf(last.parts), this.conversation.id);
   }
 
   /** `rest`: what the last reply made is still to be kept in view, should it come back to the chat. */

@@ -22,10 +22,10 @@ function stopSpeaking() {
 /** Automatic read-aloud stops for the session after it fails, rather than failing on every answer. */
 let autoPlayFailed = false;
 
-export function autoPlay(text: string) {
+export function autoPlay(text: string, chat: string) {
   if (autoPlayFailed || !audioSettings?.tts.autoPlay || audioSettings.tts.engine === 'off' || !text.trim() || voiceActive()) return;
   stopSpeaking();
-  void speakText(text)
+  void speakText(text, chat)
     .then((playback) => {
       speaking = { playback, button: null };
     })
@@ -36,7 +36,7 @@ export function autoPlay(text: string) {
 }
 
 /** Reads an answer aloud with the voice model; a second click stops it. */
-export function readAloudButton(text: string): HTMLButtonElement {
+export function readAloudButton(text: string, chat: string): HTMLButtonElement {
   const button = iconButton({ icon: 'speaker', title: 'Read aloud', size: 'sm' });
   button.addEventListener('click', async () => {
     if (speaking?.button === button) return stopSpeaking();
@@ -45,7 +45,7 @@ export function readAloudButton(text: string): HTMLButtonElement {
     button.replaceChildren(activity('audio'));
     speaking = { playback: null, button };
     try {
-      const playback = await speakText(text);
+      const playback = await speakText(text, chat);
       if (speaking?.button !== button) return playback.stop();
       speaking.playback = playback;
       button.replaceChildren(icon('stop', 14));

@@ -638,7 +638,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
           const row = more.closest('.turn-actions');
           let speaker = row?.querySelector<HTMLElement>('.read-aloud-promoted') ?? null;
           if (!speaker) {
-            speaker = readAloudButton(textOf(turn.parts));
+            speaker = readAloudButton(textOf(turn.parts), conversation.id);
             speaker.classList.add('read-aloud-promoted');
             more.after(speaker);
           }

@@ -203,6 +203,8 @@ pub enum SpeechOut {
         text: String,
         rate: f32,
         voice: String,
+        /// Only by a voice that works on this computer.
+        here: bool,
     },
     /// Only a service the person has not chosen for voice could read it: the page uses the
     /// computer's voice, or asks before anything is sent.
