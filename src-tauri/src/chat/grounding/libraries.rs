@@ -554,11 +554,12 @@ pub(in crate::chat) fn remove_folder(
 }
 
 /// Syncs every library that mirrors folders (at start and every few minutes).
-pub(crate) fn sync_all(config_dir: &Path) {
+pub(crate) fn sync_all(config_dir: &Path, state: &crate::chat::ChatState) {
     for library in list(config_dir)
         .into_iter()
         .filter(|l| !l.folders.is_empty())
     {
+        let _alone = tauri::async_runtime::block_on(state.syncing(&library.id));
         match sync(config_dir, &library.id) {
             Ok(r) if r.added + r.updated + r.removed > 0 => log::info!(
                 "synced library {}: +{} ~{} -{}",

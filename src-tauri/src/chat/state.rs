@@ -23,6 +23,8 @@ pub struct ChatState {
     message_depth: AtomicUsize,
     /// Tools' vectors by embedding model and text, for finding tools by meaning.
     tool_vectors: Mutex<HashMap<String, Vec<f32>>>,
+    /// Library id → held while it is synced: two syncs at once delete texts that the other names.
+    syncs: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// What other modules keep while the app runs, one value per type: see [`ChatState::part`].
     parts: Mutex<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
 }
@@ -41,6 +43,11 @@ impl ChatState {
     /// Tools' vectors by embedding model and text, so each tool is embedded once.
     pub(crate) fn tool_vectors(&self) -> &Mutex<HashMap<String, Vec<f32>>> {
         &self.tool_vectors
+    }
+
+    pub(crate) async fn syncing(&self, id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let one = Arc::clone(Self::lock(&self.syncs).entry(id.into()).or_default());
+        one.lock_owned().await
     }
 
     /// The state a module keeps while the app runs (its running commands, a cache), made on first

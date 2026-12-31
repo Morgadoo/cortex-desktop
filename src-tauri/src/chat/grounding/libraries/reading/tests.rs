@@ -132,6 +132,37 @@ fn a_changed_document_keeps_its_old_text_until_the_new_one_is_there() {
 }
 
 #[test]
+fn two_syncs_of_one_library_do_not_run_together() {
+    use std::sync::{mpsc, Arc};
+    let (config, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(folder.path().join("a.md"), "A note").unwrap();
+    let config = config.path().to_path_buf();
+    let [one, other] = ["One", "Other"].map(|name| {
+        let mut library = create(&config, name, "").unwrap();
+        library.folders = vec![folder.path().to_string_lossy().into_owned()];
+        save(&config, &library).unwrap();
+        library.id
+    });
+    let documents = |id: &str| load(&config, id).unwrap().documents.len();
+    let state = Arc::new(crate::chat::ChatState::default());
+    let running = tauri::async_runtime::block_on(state.syncing(&one));
+    // Another library does not wait for this one.
+    drop(tauri::async_runtime::block_on(state.syncing(&other)));
+    let (done, ended) = mpsc::channel();
+    let (dir, on) = (config.clone(), state.clone());
+    std::thread::spawn(move || {
+        sync_all(&dir, &on);
+        done.send(()).unwrap();
+    });
+    let wait = std::time::Duration::from_millis(500);
+    assert!(ended.recv_timeout(wait).is_err());
+    assert_eq!(documents(&one), 0);
+    drop(running);
+    ended.recv_timeout(20 * wait).unwrap();
+    assert_eq!((documents(&one), documents(&other)), (1, 1));
+}
+
+#[test]
 fn the_documents_in_an_archive_import_share_its_limit() {
     let config = tempfile::tempdir().unwrap();
     let id = create(config.path(), "Wiki", "").unwrap().id;

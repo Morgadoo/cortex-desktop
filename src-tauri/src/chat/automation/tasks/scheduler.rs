@@ -1,8 +1,9 @@
 //! The app's background loop: due tasks, mirrored libraries and the daily maintenance jobs.
 
 use super::*;
-use crate::chat::error::ChatError;
+use crate::chat::{error::ChatError, ChatState};
 use cortex_artifacts::RunTrigger;
+use tauri::Manager;
 
 /// Starts the scheduler loop.
 pub fn start(app: AppHandle) {
@@ -26,16 +27,16 @@ pub fn start(app: AppHandle) {
             // Mirrored library folders: at start, then every 10 minutes.
             if ticks.is_multiple_of(20) {
                 if let Ok(config_dir) = crate::settings::get_config_dir(&app) {
-                    let dir = config_dir.clone();
-                    let _ =
-                        tokio::task::spawn_blocking(move || crate::chat::libraries::sync_all(&dir))
-                            .await;
+                    let (dir, on) = (config_dir.clone(), app.clone());
+                    let folders = move || crate::chat::libraries::sync_all(&dir, &on.state());
+                    let _ = tokio::task::spawn_blocking(folders).await;
                     // Connector documents: the connectors answer slower, so after the folders.
                     let connectors = crate::chat::tools::registry_connectors(&app);
                     for library in crate::chat::libraries::list(&config_dir)
                         .into_iter()
                         .filter(|l| !l.connectors.is_empty())
                     {
+                        let _alone = app.state::<ChatState>().syncing(&library.id).await;
                         match crate::chat::libraries::sync_connectors(
                             &config_dir,
                             &library.id,
