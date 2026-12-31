@@ -55,3 +55,37 @@ pub(in crate::chat) fn model_call(
     });
     cortex_traces::model_call(config_dir, run, step, model, millis, spent, error);
 }
+
+/// Why an answer was rated as it was, in the person's words. The database is never encrypted, so
+/// with encryption on they are only in the chat.
+pub(crate) fn feedback_reason(config_dir: &Path, conversation: &str, message: usize, reason: &str) {
+    let reason = match crate::chat::at_rest::marker(config_dir).enabled {
+        true => "",
+        false => reason,
+    };
+    cortex_traces::feedback_reason(config_dir, conversation, message, reason);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_persons_words_are_not_in_the_database_with_encryption_on() {
+        use crate::chat::at_rest;
+        let name = "the_persons_words_are_not_in_the_database_with_encryption_on";
+        if !crate::chat::audit::isolated(name) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        at_rest::unlock(d.to_owned(), Some(at_rest::new_key()));
+        let since = chrono::Utc::now() - chrono::Duration::hours(1);
+        feedback(d, "c", 1, -1, None, None);
+        feedback_reason(d, "c", 1, "wrong year");
+        assert_eq!(rating_reasons(d, since).len(), 1);
+        at_rest::enable_with(d, at_rest::held_key().unwrap()).unwrap();
+        feedback_reason(d, "c", 1, "another year");
+        assert!(rating_reasons(d, since).is_empty());
+    }
+}
