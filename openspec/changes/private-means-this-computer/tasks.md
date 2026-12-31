@@ -31,5 +31,6 @@
 - [x] 9.4 A chat used as a source, and one that refers to another, read for what they refer to, with tests
 - [x] 9.5 The question of a search asked about right before each request, with tests that change it in between
 - [x] 9.6 Messenger replies, reading aloud, agents and workers asked with what the text was made from, with tests and the five translations
+- [x] 9.7 What a tool read kept with its chat by id, damaged decision logs, damaged linked chats, old approval buttons and auto-play, with tests
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [x] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

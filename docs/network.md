@@ -26,8 +26,9 @@ filter is on and new artifacts are confidential.
 
 Turning Privado on takes effect for every request that has not begun: one already sent finishes,
 and so does a command that is already running with the network. A connection that stays open (live
-speech, a messenger, a mail server, the proxy of an agent's machine) carries nothing more. The switch answers once the
-sessions with servers elsewhere are closed.
+speech, a messenger, a mail server, the proxy of an agent's machine) carries nothing more from the app, though it can
+stay open for a while. The switch answers once the sessions of MCP servers elsewhere are closed. What changes in the
+instant between the last look and the sending counts from the next request.
 
 "This computer" is decided by the address a request really goes to. Ollama, LM Studio or
 `llama-server` at another machine's address is a model elsewhere, for Privado, confidential
@@ -38,11 +39,12 @@ requests on. An address here is never reached through the system's proxy.
 A chat that holds or refers to confidential content asks no model elsewhere for anything: not its
 answer, nor a completion, a translation, an improvement, a title or the next questions. With no model
 here, a message in it is not sent. A chat, a library or an artifact that cannot be read counts as
-confidential, and what a request carries is looked up again before each try. A chat that another one,
-a search or a project uses as a source counts for what it refers to, and what another agent or a worker
-is told counts for what it was made from.
+confidential, and what a request carries is looked up again before each try. A chat counts for what the person
+refers to in it and for what its tools read, also when another chat, a search or a project uses it as a
+source. What another agent or a worker is told counts for what it was made from. In a chat from before this
+version, what the tools read is not known.
 
-A messenger does not get the answer of such a chat, but one sentence that says to open it in Cortex. Read
+A messenger gets no more of the answer of such a chat, but one sentence that says to open it in Cortex. Read
 aloud uses a voice of this computer for it. Dictation is not told the chat: with a speech service elsewhere,
 what you say goes to it.
 

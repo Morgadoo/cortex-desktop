@@ -22,7 +22,7 @@ The gate SHALL be asked again before every request of an open session, before ev
 
 #### Scenario: A connection that stays open
 - **WHEN** Privado is turned on while live speech, a messenger or an agent's machine has a connection to a server elsewhere
-- **THEN** nothing more is written on it, and it ends
+- **THEN** nothing more is written on it
 
 #### Scenario: A redirect in Privado
 - **WHEN** Privado is on and a server on this computer redirects a request to another machine
@@ -47,11 +47,18 @@ A request to an address on this computer SHALL NOT go through a proxy.
 - **THEN** the request goes to it directly
 
 ### Requirement: The Privado switch changes nothing else
-Turning Privado on or off SHALL change only that setting, and turning it on SHALL be confirmed after the open sessions with servers elsewhere are closed. Saving any other setting SHALL leave Privado as it is.
+Turning Privado on or off SHALL change only that setting, and turning it on SHALL be confirmed after the open sessions of connectors with servers elsewhere are closed. Saving any other setting SHALL leave Privado as it is.
 
 #### Scenario: Settings read before the switch
 - **WHEN** a screen that was read before Privado was turned on saves another model setting
 - **THEN** Privado stays on
+
+### Requirement: A button in a messenger decides nothing once it may not
+A press of an approval button SHALL decide nothing while approvals through that messenger are turned off, or Privado is on.
+
+#### Scenario: A button sent before
+- **WHEN** approvals are turned off after a card was sent, and the person presses its button
+- **THEN** the call goes on waiting, and the press is answered as one that no longer counts
 
 ### Requirement: What is turned off sends nothing more
 When a messenger, the email account or a connector is turned off, the app SHALL start no further request to it, also in a call or a reply that is under way.
@@ -83,7 +90,7 @@ A request that carries a key or something the person or the model wrote SHALL NO
 - **THEN** neither that server nor another engine gets the search, and the person is told why
 
 ### Requirement: A plain read may go on to another origin
-Only a read with no body, query, user name or header of its own SHALL go on to another origin, and only to an address with no user name. A header that asks for part of a file MAY be sent on. That server SHALL NOT be told which address the read came from.
+Only a read with no body, query, user name or header of its own SHALL go on to another origin. A redirect to an address with a user name SHALL NOT be followed, on any origin. A header that asks for part of a file MAY be sent on. That server SHALL NOT be told which address the read came from.
 
 #### Scenario: A download at a signed address
 - **WHEN** the download of a model is redirected to an address of another server that has a signature in its query

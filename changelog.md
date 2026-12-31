@@ -94,17 +94,18 @@
 - When the key of your encrypted data is missing, Cortex shows one page that says "Your data is locked", why and what to do, instead of an empty app. Nothing is deleted: your chats are still on this computer, and "Try again" opens them once your system's keychain gives the key.
 - With Private on, testing a model that is not on this computer in Settings sends nothing and says why, as a chat does.
 - When Cortex cannot read your model settings, Private counts as on, and Settings and the message box say why. It used to look off.
-- Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once connections to servers elsewhere are closed, and saving other settings never turns it off.
+- Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once the connections of your connectors to servers elsewhere are closed, and saving other settings never turns it off.
 - In a chat that uses confidential content, completing what you type, Improve, translation, follow-up questions and library search also stay on this computer. What Cortex cannot read counts as confidential, and a chat it cannot read is no longer answered as a new one.
 - A message that refers to something confidential, in a chat with no model on this computer, is no longer sent without it: the question itself could tell. Cortex says why and what to do.
 - "Search everything" gives documents and chats to a new chat by reference, and an answer is made from what they hold now, so a confidential one reaches only a model on this computer.
 - The key of a model provider or another service belongs to the address you gave it for. When you change the address, Cortex removes the key and asks for one. A key is not sent over HTTP to another computer, on your network either.
 - A page, feed or calendar address with a question mark in it, or with a key, is no longer followed to another website when it redirects there. Use the address it leads to.
 - When you make a library confidential during a sync, it stays confidential.
-- Turning Private on now also ends connections that were already open: live speech, Telegram, Slack, Discord, email and the network of an agent's machine send nothing more. Turning one of these services off does the same.
-- An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex.
-- Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and sends nothing.
-- A chat that refers to something confidential counts as confidential wherever its text is used: in search, in other chats of its project, and by other agents.
+- Turning Private on now also counts for connections that were already open: Cortex sends nothing more over live speech, Telegram, Slack, Discord, email and the network of an agent's machine. Turning Telegram, Slack, Discord or email off does the same.
+- An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex. A linked chat that cannot be read is no longer replaced by a new one without a word.
+- An approval button in Telegram decides nothing after you turn those approvals off, or while Private is on.
+- Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
+- A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
 - Making a library confidential deletes the search data that a service elsewhere made for it.

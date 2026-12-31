@@ -40,8 +40,19 @@ The text of a chat that holds or refers to confidential content, and of a messag
 - **WHEN** a chat refers to a confidential document and the person asks to improve, complete or translate a text in it with a model elsewhere
 - **THEN** that model gets no request
 
+### Requirement: What a tool read counts for the later turns of its chat
+When a tool gives a model the text of an artifact, of a library's document or of another chat, the app SHALL keep with the chat what it was, by id. The chat SHALL count as confidential while any of these is. What a search only looked through SHALL NOT count.
+
+#### Scenario: Confidential after the turn that read it
+- **WHEN** a turn read an internal document, the person makes its library confidential, and then sends another message with a model elsewhere
+- **THEN** that model gets no request
+
+#### Scenario: A search that found nothing in it
+- **WHEN** a chat searched its project, nothing of the notebook was among what it matched, and the notebook becomes confidential
+- **THEN** the chat does not count as confidential for it
+
 ### Requirement: A chat used as a source counts for what it refers to
-When the app gives a chat's text or card to a model, a search or another chat, that chat SHALL count as confidential when it is marked so, or when the person refers in it to something confidential, also through another chat it refers to.
+When the app gives a chat's text or card to a model, a search or another chat, that chat SHALL count as confidential when it is marked so, or when the person refers in it to something confidential or one of its tools read it, also through another chat it refers to.
 
 #### Scenario: A chat that was never marked
 - **WHEN** a chat without the mark refers to a confidential artifact, and a model elsewhere is asked for an answer from search results that include that chat
@@ -59,21 +70,29 @@ A message to another agent and the task of a worker SHALL be asked about with wh
 - **THEN** that model gets no request
 
 ### Requirement: A messenger gets no confidential answer
-The app SHALL NOT send to Telegram, Slack or Discord the answer of a chat that is confidential, or one whose turn used confidential content. The person SHALL get one sentence there that says to open the chat in Cortex, with nothing of the content.
+The app SHALL NOT send to Telegram, Slack or Discord the answer of a chat that is confidential, or one whose turn used confidential content. The person SHALL get one sentence there that says to open the chat in Cortex, with nothing of the content. When the linked chat is there and cannot be read, the person SHALL get one sentence that says so, and no new chat SHALL take its place.
 
 #### Scenario: Confidential between two parts of a long answer
 - **WHEN** what the answer used becomes confidential after its first message was sent
-- **THEN** no further part is sent, and the sentence is
+- **THEN** no further part is sent, and the person gets the sentence, which does not say that nothing was sent
+
+#### Scenario: A linked chat that is damaged
+- **WHEN** a message arrives for a linked chat whose file cannot be read
+- **THEN** no model gets the message, and the person is told how to start another chat
 
 ### Requirement: Confidential text is read aloud on this computer
 The text of a confidential chat, and a text whose chat is not known, SHALL be read aloud only by a voice on this computer. With none, the app SHALL say so and send nothing.
 
 #### Scenario: A voice service elsewhere
 - **WHEN** the person presses Read aloud in a confidential chat and the voice set up is a service elsewhere
-- **THEN** the service gets no request, and the computer's own voice reads the text
+- **THEN** the service gets no request, and the computer's own voice reads the text when there is one
+
+#### Scenario: No voice here, with answers read by themselves
+- **WHEN** a confidential answer cannot be read because this computer has no voice, and an answer of another chat ends after it
+- **THEN** the other answer is read aloud
 
 ### Requirement: What cannot be read counts as confidential
-When a chat, a library or an artifact is there and its classification cannot be read, the app SHALL treat it as confidential. Only when there is no such chat SHALL a message start a new one; a chat that cannot be read SHALL NOT be answered as a new one nor written over.
+When a chat, a library or an artifact is there and its classification cannot be read, the app SHALL treat it as confidential, and so a decision log whose content cannot be read. Only when there is no such chat SHALL a message start a new one; a chat that cannot be read SHALL NOT be answered as a new one nor written over.
 
 #### Scenario: A damaged chat
 - **WHEN** the file of a chat cannot be read and the person sends a message in it
