@@ -2,9 +2,8 @@
  * A file in a message, written and read as the engine does (`storage/uploads.rs`). The person wrote
  * neither its name nor its text, so neither may end the block, start another or refer to anything.
  */
-const TAG = '\\\\*[ \\t\\r\\n]*/?[ \\t\\r\\n]*(?:attachment|artifact|chat|document)\\b';
-const OWN_TAG = new RegExp(`<(${TAG})`, 'gi');
-const QUOTED_TAG = new RegExp(`<\\\\(${TAG})`, 'gi');
+const OWN_TAG = /<(\\*[ \t\r\n]*\/?[ \t\r\n]*(?:attachment|artifact|chat|document)\b)/gi;
+const QUOTED_TAG = /<\\(\\*[ \t\r\n]*\/?[ \t\r\n]*(?:attachment|artifact|chat|document)\b)/gi;
 
 /** A name on one line, without what ends the attribute or the quotes it is in. */
 export const plainName = (name: string): string => name.replace(/["<>]/g, '').replace(/[\p{Cc}\u2028\u2029]/gu, ' ');

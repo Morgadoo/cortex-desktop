@@ -203,7 +203,7 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -
         return ok(json!({ "query": query, "conversations": [], "note": note }).to_string());
     }
     for hit in &hits {
-        gate.from_chat(&hit.id, &hit.snippet);
+        gate.note_chat(&hit.id, &hit.snippet);
     }
     let rows: Vec<Value> = hits
             .iter()

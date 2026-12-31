@@ -42,15 +42,19 @@ fn answer(called: &AtomicUsize, cuts: bool, reads: bool, method: Method, body: &
 
 type Running = (u16, Arc<AtomicUsize>, tokio::runtime::Runtime);
 
-/// A server on `port` (0: any) in a runtime of its own, which takes its connections with it.
-fn server(port: u16, cuts: bool, reads: bool) -> Running {
+fn listener() -> std::net::TcpListener {
+    std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap()
+}
+
+/// A server on `listener` in a runtime of its own, which takes its connections with it. The caller
+/// can keep the port with a clone, so that no other test gets it in between.
+fn server(listener: std::net::TcpListener, cuts: bool, reads: bool) -> Running {
     let called = Arc::new(AtomicUsize::new(0));
     let seen = called.clone();
     let app = axum::Router::new().fallback(move |method: Method, body: String| {
         let seen = seen.clone();
         async move { answer(&seen, cuts, reads, method, &body) }
     });
-    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -106,7 +110,7 @@ async fn again(registry: &ToolRegistry) -> Result<Value, ToolError> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_whose_answer_was_lost_is_sent_once() {
     for (reads, calls) in [(false, 1), (true, 2)] {
-        let (port, called, running) = server(0, true, reads);
+        let (port, called, running) = server(listener(), true, reads);
         let result = post(&registry(port)).await;
         assert_eq!(called.load(Ordering::SeqCst), calls, "{result:?}");
         assert!(matches!(result, Err(ToolError::Lost(_))), "{result:?}");
@@ -122,11 +126,12 @@ async fn stop(running: tokio::runtime::Runtime) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_was_started_again_gets_the_call_once() {
-    let (port, first, running) = server(0, false, false);
+    let kept = listener();
+    let (port, first, running) = server(kept.try_clone().unwrap(), false, false);
     let registry = registry(port);
     assert!(post(&registry).await.is_ok());
     stop(running).await;
-    let (_, second, running) = server(port, false, false);
+    let (_, second, running) = server(kept, false, false);
     let result = again(&registry).await;
     assert!(result.is_ok(), "{result:?}");
     let calls = [first, second].map(|called| called.load(Ordering::SeqCst));

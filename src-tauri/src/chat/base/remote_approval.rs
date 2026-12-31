@@ -131,9 +131,7 @@ fn unsaid(why: &Why) -> bool {
     use cortex_kernel::approval::decide::{Raised, Reason};
     let chosen = [Raised::AskFirst, Raised::AskMore].map(|raised| Reason::Raised(raised).why());
     let known = |reason: &&'static str| chosen.contains(&Some(*reason));
-    why.untrusted.is_some()
-        || why.decisor.is_some()
-        || !why.reasons.iter().all(|reason| known(&reason))
+    why.untrusted.is_some() || why.decisor.is_some() || !why.reasons.iter().all(known)
 }
 
 /// Every argument of a call, one after the other, for a person to read before a yes. `None` with

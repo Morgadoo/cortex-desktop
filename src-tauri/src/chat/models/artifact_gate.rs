@@ -135,7 +135,7 @@ impl Gate {
 
     /// `text` of the chat `id`, or made from it, goes to the reader: what that chat had read from
     /// outside may be in it.
-    pub(crate) fn from_chat(&self, id: &str, text: &str) {
+    pub(crate) fn note_chat(&self, id: &str, text: &str) {
         use sha2::{Digest, Sha256};
         let hash = format!("{:x}", Sha256::digest(format!("{id}\n{text}").as_bytes()));
         let mut from = self.from_chats.lock().unwrap_or_else(|e| e.into_inner());

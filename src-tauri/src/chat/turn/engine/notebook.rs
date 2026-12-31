@@ -184,13 +184,13 @@ pub(crate) fn project_context(
     );
     for (summary, card) in &rows {
         if context.used.chats.iter().any(|chat| chat.id == summary.id) {
-            gate.from_chat(&summary.id, &crate::chat::chat_cards::said(card));
+            gate.note_chat(&summary.id, &crate::chat::chat_cards::said(card));
         }
     }
     let shown = context.notebook.as_deref().unwrap_or_default();
     let sections = notebook.iter().flat_map(|n| n.written_from());
     for (section, chat) in sections.filter(|(section, _)| shown.contains(&section.body)) {
-        gate.from_chat(&chat, &section.body);
+        gate.note_chat(&chat, &section.body);
     }
     context
 }

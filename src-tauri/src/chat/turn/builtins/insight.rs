@@ -82,7 +82,7 @@ pub(super) async fn read_chat(
         // Not a project chat the user kept out of its project's sharing.
         Ok(c) if !c.temporary && (c.project_id.is_none() || c.share_with_project) => {
             let said = crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT);
-            gate.from_chat(&c.id, &said);
+            gate.note_chat(&c.id, &said);
             ok(said)
         }
         _ => err("There is no conversation with that id; use an id from search_chats."),

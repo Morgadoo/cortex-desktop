@@ -109,9 +109,10 @@ fn on_this_computer_only_commands_kept_in_their_folder_read_only() {
 async fn on_this_computer_reading_through_a_link_out_of_the_folder_asks() {
     let Some(s) = setup() else { return };
     let (host, task) = (&s.host, &s.alpha);
-    let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
-    without.push(host.dir.path().to_path_buf());
-    drop(without);
+    {
+        let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
+        without.push(host.dir.path().to_path_buf());
+    }
     *host.answer.lock().unwrap() = ApprovalDecision::Deny;
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("private.txt"), "PRIVATE\n").unwrap();

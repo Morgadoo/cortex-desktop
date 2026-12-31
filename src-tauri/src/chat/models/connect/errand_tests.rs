@@ -103,6 +103,10 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
     ),
     ("chat/turn/subagents.rs", "sub-agent turns"),
     (
+        "chat/turn/engine/set_to_work.rs",
+        "an agent's message to another: for_run chose the model, and the sender's host connects it",
+    ),
+    (
         "chat/automation/evals.rs",
         "evals: the scheduler's model went through errand; the CLI's is named",
     ),
