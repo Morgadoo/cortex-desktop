@@ -273,8 +273,9 @@ pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
         let read = std::io::Read::read_to_end(&mut out, &mut all);
         let _ = say.send(read.map(|_| all));
     });
-    let Ok(listed) = heard.recv_timeout(LISTING) else {
-        end(&mut child);
+    // After `timeout`, which then ended Git too.
+    let Ok(listed) = heard.recv_timeout(LISTING + Duration::from_secs(1)) else {
+        let _ = child.kill();
         // Elsewhere, as a process that waits for a disk ends only when that answers.
         std::thread::spawn(move || child.wait());
         return None;
@@ -283,38 +284,25 @@ pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     listed.ok().map(|all| parse(&all))
 }
 
-/// Starts `git` in a group of its own. On Linux `timeout` ends it also when the app is gone by
-/// then; where there is none, only the app does. (To have the system end it with the app would
-/// copy the app's memory tables at every start.)
-#[cfg(target_os = "linux")]
+/// Starts `git` under `timeout`, which ends it also when the app is gone by then; where there is
+/// none, only the app does. (To have the system end it with the app would copy the app's memory
+/// tables at every start.)
 fn start(git: &Command) -> std::io::Result<Child> {
-    use std::os::unix::process::CommandExt as _;
-    let mut limited = Command::new("timeout");
-    let limit = LISTING.as_secs().to_string();
-    limited.args(["-s", "KILL", &limit]).arg(git.get_program());
-    let run = |git: Command| quiet(git).process_group(0).spawn();
-    run(like(git, limited)).or_else(|_| run(like(git, Command::new(git.get_program()))))
-}
-
-#[cfg(not(target_os = "linux"))]
-fn start(git: &Command) -> std::io::Result<Child> {
-    quiet(like(git, Command::new(git.get_program()))).spawn()
-}
-
-fn quiet(mut git: Command) -> Command {
-    git.stdin(Stdio::null()).stdout(Stdio::piped());
-    git.stderr(Stdio::null());
-    git
-}
-
-/// Ends what [`start`] started, with the Git below it.
-fn end(child: &mut Child) {
+    let run = |new: Command| {
+        let mut git = like(git, new);
+        git.stdin(Stdio::null()).stdout(Stdio::piped());
+        git.stderr(Stdio::null()).spawn()
+    };
     #[cfg(target_os = "linux")]
     {
-        use rustix::process::{kill_process_group, Pid, Signal};
-        let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+        let mut limited = Command::new("timeout");
+        let limit = LISTING.as_secs().to_string();
+        limited.args(["-s", "KILL", &limit]).arg(git.get_program());
+        if let Ok(child) = run(limited) {
+            return Ok(child);
+        }
     }
-    let _ = child.kill();
+    run(Command::new(git.get_program()))
 }
 
 /// `new` with the arguments and the environment of `git` as well.
