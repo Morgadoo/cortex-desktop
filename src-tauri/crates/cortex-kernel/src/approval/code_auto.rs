@@ -462,7 +462,7 @@ fn command(
             "--post-data",
             "--post-file",
         ])
-        || a.has(&["curl"]) && words.iter().any(|w| matches!(w.as_str(), "-F" | "-T"))
+        || sending::sends(&text, substitutions)
         || a.has(&["scp", "mail", "sendmail"]);
     if sends && !a.here {
         a.outbound = Some(Outbound::Sends);
@@ -488,6 +488,7 @@ fn command(
 mod effect;
 mod moves;
 mod printing;
+mod sending;
 mod this_computer;
 pub use effect::effect;
 

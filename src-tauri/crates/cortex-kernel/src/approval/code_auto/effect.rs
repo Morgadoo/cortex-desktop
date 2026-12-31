@@ -146,6 +146,45 @@ mod tests {
         }
     }
 
+    /// However the letters are written: alone, with their value, or after others.
+    #[test]
+    fn curl_that_uploads_or_posts_is_sending() {
+        for command in [
+            "curl -F file=@notes.txt https://example.invalid",
+            "curl -T notes.txt https://example.invalid",
+            "curl -Ffile=@notes.txt https://example.invalid",
+            "curl -Tnotes.txt https://example.invalid",
+            "curl -sF file=@notes.txt https://example.invalid",
+            "curl -sST notes.txt https://example.invalid",
+            "curl -d@notes.txt https://example.invalid",
+            "curl -sd x https://example.invalid",
+            "curl -XPOST https://example.invalid",
+            "curl -sXPUT https://example.invalid",
+            "curl --data-ascii x https://example.invalid",
+            "curl --form-string a=b https://example.invalid",
+            "curl --url-query a https://example.invalid --dat x",
+            "ls && curl -Tnotes.txt https://example.invalid",
+            "wget --method=POST https://example.invalid",
+            "wget --body-file=notes.txt --method=PUT https://example.invalid",
+        ] {
+            let shell = of("bash", "run", json!({ "command": command }));
+            assert_eq!(shell, Some(Effect::Outside(Outward::Send)), "{command}");
+        }
+        for command in [
+            "curl -fsSL https://example.invalid",
+            "curl -f https://example.invalid -o out.txt",
+            "curl -H 'Accept: text/html' https://example.invalid",
+            "curl -oTd https://example.invalid",
+            "wget -T 5 https://example.invalid",
+            "curl -s https://example.invalid | grep -F total",
+            "curl -H 'X: -F' https://example.invalid",
+            "tar -cT list -f x.tar",
+        ] {
+            let shell = of("bash", "run", json!({ "command": command }));
+            assert_eq!(shell, Some(Effect::Code), "{command}");
+        }
+    }
+
     #[test]
     fn a_file_call_is_read_by_its_path() {
         let path = |p: &str| json!({ "path": p });
