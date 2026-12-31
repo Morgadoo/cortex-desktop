@@ -24,6 +24,8 @@ version; it corrects facts of R13.8a and R13.8a2 and adds no new approval mode.
 - Text that a chat took from outside keeps its mark in the project's cards and notebook and in what
   other chats read of it. Feed titles leave the tool's description.
 - The name and text of an attached file cannot end its block.
+- The messenger says why a card asks, what the chat had read and what else a yes covers, and has
+  buttons only where it shows what the yes lets happen. Anything else is answered in the app.
 
 ## Out of scope
 

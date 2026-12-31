@@ -46,6 +46,8 @@ fn card(request_id: &str) -> Card {
         reasons: Vec::new(),
         isolated: false,
         more_in_app: false,
+        notes: Vec::new(),
+        unsaid: false,
         asked: None,
     }
 }

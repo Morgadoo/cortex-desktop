@@ -819,6 +819,8 @@ mod tests {
             reasons: Vec::new(),
             isolated: false,
             more_in_app: false,
+            notes: Vec::new(),
+            unsaid: false,
             asked: None,
         });
         let waiting = {

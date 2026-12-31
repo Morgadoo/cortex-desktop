@@ -133,6 +133,7 @@ impl ApprovalGate for InteractiveApprovalGate {
                 .into_iter()
                 .collect(),
             untrusted: reason.cloned(),
+            gate: reason.is_some(),
             agent: config_dir
                 .as_deref()
                 .and_then(|dir| agent_of(dir, conversation)),

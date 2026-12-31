@@ -4,8 +4,8 @@
 //! `base/remote_approval.rs`; this module only speaks Telegram.
 //!
 //! Plain text only (no `parse_mode`), so a chat's title cannot add markup. A confidential chat,
-//! or Privado, gets one line naming the agent and no buttons; an irreversible call gets no
-//! buttons unless the person allowed it.
+//! or Privado, gets one line naming the agent and no buttons. An irreversible call gets none unless
+//! the person allowed it and a message from there started the turn, so that it is shown whole.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -122,6 +122,7 @@ pub(super) fn message(
         OnComputer::Chat => ui_text("Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions."),
         OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
     }));
+    lines.extend(card.notes.iter().map(|note| ui_text(note)));
     if !buttons {
         lines.push(match card.irreversible {
             _ if card.more_in_app || card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
@@ -145,10 +146,15 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
     }
 }
 
-/// Whether a card's message may carry buttons.
+/// Whether a card's message may carry buttons: only where it shows what a yes lets happen, what the
+/// chat had read and what else the yes covers.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
     let in_app = card.irreversible || card.computer.is_some();
-    let shown = card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
+    let shown = match &card.asked {
+        Some(asked) => asked.arguments.is_some(),
+        // The app's own card: nothing of the call is in the message.
+        None => !in_app && !card.unsaid,
+    };
     !card.confidential
         && !privado
         && !card.more_in_app

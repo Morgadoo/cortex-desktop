@@ -37,7 +37,8 @@ pub(crate) struct Card {
     /// What a yes lets run on the person's computer, not isolated.
     pub computer: Option<OnComputer>,
     /// Irreversible or always asks. Such a card, and one of a command on this computer, is
-    /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
+    /// approved in the app, unless the person allowed it from the messenger and the message shows
+    /// all of it ([`Asked`], [`irreversible`]).
     pub irreversible: bool,
     /// Why it asks, in the app's fixed words; none for a confidential chat.
     pub reasons: Vec<&'static str>,
@@ -45,6 +46,11 @@ pub(crate) struct Card {
     pub isolated: bool,
     /// The app's card shows something that a yes covers and a message cannot.
     pub more_in_app: bool,
+    /// What the app's card says besides: what the chat had read, and that the next steps will not
+    /// ask ([`notes`]).
+    pub notes: Vec<&'static str>,
+    /// Without the call's arguments, the message would not say what a yes lets happen.
+    pub unsaid: bool,
     /// Set when the turn answers a message from a messenger and may ask there.
     pub asked: Option<Asked>,
 }
@@ -59,6 +65,75 @@ pub(crate) struct Asked {
     pub reasons: Vec<&'static str>,
     /// Every argument of the call; `None` when one of them cannot be shown as it is.
     pub arguments: Option<String>,
+}
+
+/// The sentences of the app's card about what the chat read (`approval-reasons.ts`, which a test
+/// keeps in step).
+#[rustfmt::skip]
+mod says {
+    pub const WEB: &str = "This chat has read web pages, which other people write. Check that you expected this step.";
+    pub const MAIL: &str = "This chat has read mail, which other people write. Check that you expected this step.";
+    pub const SERVICE: &str = "This chat has read content from a connected service, which other people may write. Check that you expected this step.";
+    pub const SEVERAL: &str = "This chat has read content from outside, such as a web page or a message. Check that you expected this step.";
+    pub const OWN: &str = "This chat has read what its commands printed, and this step can change files or send something. Check that you expected it.";
+    pub const CONNECTOR: &str = "This chat can use a connection that you added by hand, and Cortex cannot check what it tells the assistant. Check that you expected this step.";
+    pub const READ_ELSEWHERE: &str = "You let this chat act here before. Since then it read content from somewhere else, such as another web page or a message. Check that you expected this step. If you allow it, the next ones here run without asking until the chat reads from somewhere else again.";
+    pub const READ_THEN_ACTS: &str = "You let it send messages and act on websites by itself. Since then it read content from outside, such as a web page or a message. Check what this step sends, and where. If you allow it, the next ones run without asking until it reads something from outside again.";
+}
+
+/// What the app's card says of `why` beside its reasons: that any yes, one from a messenger too,
+/// covers the next steps, and else what the chat had read before this one.
+fn notes(why: &Why) -> Vec<&'static str> {
+    use cortex_kernel::approval::decide::Reason;
+    let first = why.reasons.first().copied();
+    let is = |reason: Reason| first.is_some() && first == reason.why();
+    if !why.once_only {
+        if is(Reason::ReadElsewhere) {
+            return vec![says::READ_ELSEWHERE];
+        }
+        if is(Reason::ReadThenActs) {
+            return vec![says::READ_THEN_ACTS];
+        }
+        // Said with where the command runs ([`OnComputer::AfterReading`]).
+        if is(Reason::ReadOutside) {
+            return Vec::new();
+        }
+    }
+    // The card says one main reason, and this one only where no rule gives another.
+    let level = why.decisor.filter(|_| first.is_none());
+    let mut said: Vec<_> = level.map(RiskLevel::sentence).into_iter().collect();
+    said.extend(
+        why.untrusted
+            .as_ref()
+            .and_then(|read| had_read(read, why.gate)),
+    );
+    said
+}
+
+/// What the chat had read before the call; `asks` when that is why the card is there.
+fn had_read(read: &cortex_tools::exposure::ApprovalReason, asks: bool) -> Option<&'static str> {
+    let has = |from: &str| read.sources.contains(&from);
+    Some(match (has("web"), has("mail"), has("service")) {
+        (true, false, false) => says::WEB,
+        (false, true, false) => says::MAIL,
+        (false, false, true) => says::SERVICE,
+        (false, false, false) if !asks => return None,
+        (false, false, false) if has("connector") => says::CONNECTOR,
+        (false, false, false) => says::OWN,
+        _ => says::SEVERAL,
+    })
+}
+
+/// Whether a message without the call's arguments leaves out what a yes lets happen. Only what the
+/// rules let run, and that asks because the person or the agent's list said so, needs no more than
+/// the tool's name.
+fn unsaid(why: &Why) -> bool {
+    use cortex_kernel::approval::decide::{Raised, Reason};
+    let chosen = [Raised::AskFirst, Raised::AskMore].map(|raised| Reason::Raised(raised).why());
+    let known = |reason: &&'static str| chosen.contains(&Some(*reason));
+    why.untrusted.is_some()
+        || why.decisor.is_some()
+        || !why.reasons.iter().all(|reason| known(&reason))
 }
 
 /// Every argument of a call, one after the other, for a person to read before a yes. `None` with
@@ -149,7 +224,11 @@ impl Card {
                 false => why.reasons.clone(),
             },
             isolated: why.task,
-            more_in_app: (why.untrusted.as_ref()).is_some_and(|read| read.kind == "hidden_text"),
+            // The app's card says what the machine may send to a site once it is allowed.
+            more_in_app: tool.tool_name == "allow_domain"
+                || (why.untrusted.as_ref()).is_some_and(|read| read.kind == "hidden_text"),
+            notes: notes(why),
+            unsaid: unsaid(why),
             asked: None,
         }
     }

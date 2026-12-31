@@ -11,6 +11,7 @@
 - **The mark follows the chat.** The registry already keeps, per chat, whether it read from outside. A card, a notebook section or a transcript carries the mark of the chats it came from. Each is counted once per version, or every message in a project would ask again.
 - **Saved facts are left out on purpose.** They are in every prompt, so one fact saved after a web search would stop every routine from sending. They can no longer be written unwatched without "Allow changes".
 - **An attachment is escaped, not cut.** A backslash after `<` in the app's own tags, taken out again where the text is read back, so a program gets the file as it was.
+- **The phone shows it or leaves it to the app.** What the chat had read and what a yes covers are fixed sentences, so they are in the message. What a step would send or do is in its arguments, which a message about a card of the app never has: such a card has no buttons, whatever the setting says. The setting keeps its words: it is about a chat started from Telegram, which shows the step whole. The other way, putting the arguments in every message, would send recipients and texts to Telegram for work that did not start there.
 
 ## Approval and isolation
 
