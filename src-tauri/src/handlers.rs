@@ -228,6 +228,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_open_app_window,
         crate::chat::commands::chat_open_chat_window,
         crate::chat::commands::chat_open_preview,
+        crate::chat::commands::chat_open_sync_kept,
         crate::chat::commands::chat_open_workspace_file,
         crate::chat::commands::chat_openapi_servers,
         crate::chat::commands::chat_outputs,

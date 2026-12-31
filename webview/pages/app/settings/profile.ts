@@ -371,13 +371,16 @@ function programmerRow(): HTMLElement {
   );
 }
 
+/** The first five of `names`, and how many more there are. */
+const firstNames = (names: string[]): string => names.slice(0, 5).join(', ') + (names.length > 5 ? ` +${names.length - 5}` : '');
+
 /**
  * Sync between devices (Osaurus): conversations, agents, knowledge, memories, projects, canvases
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
-function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], hasPassphrase: false };
+export function syncCard(): HTMLElement {
+  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastErrors: string[]; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastErrors: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -457,9 +460,38 @@ function syncCard(): HTMLElement {
             { class: 'hint' },
             h('span', {}, 'The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:'),
             ' ',
-            h('span', { class: 'no-translate', dir: 'auto' }, view.lastKept.slice(0, 5).join(', ')),
+            h('span', { class: 'no-translate', dir: 'auto' }, firstNames(view.lastKept))
+          )
+        : null,
+      view.lastKept.some((name) => name.startsWith('chat/sync-kept/'))
+        ? h(
+            'p',
+            { class: 'hint' },
+            'Files were set aside in a folder of their own, and nothing clears it. Those that are encrypted can be read after “Export all data”.',
             ' ',
-            h('span', {}, 'Files are in Cortex’s folder, and “Export all data” takes them along.')
+            h('button', { class: 'link-btn', type: 'button', on: { click: () => void call('chat_open_sync_kept').catch(() => undefined) } }, 'Open the folder')
+          )
+        : null,
+      view.lastErrors.length
+        ? h(
+            'div',
+            { class: 'hint' },
+            h('p', {}, 'Some things did not sync:'),
+            view.lastErrors.slice(0, 5).map((why) => h('p', { class: 'no-translate', dir: 'auto' }, why))
+          )
+        : null,
+      view.lastExtra.length
+        ? h(
+            'p',
+            { class: 'hint' },
+            plural(
+              view.lastExtra.length,
+              {
+                one: '{0} file in the sync folder is not one of Cortex’s, so it was left alone: {1}. Sync services make such copies when two devices write at the same time. You can delete it.',
+                other: '{0} files in the sync folder are not Cortex’s, so they were left alone: {1}. Sync services make such copies when two devices write at the same time. You can delete them.',
+              },
+              firstNames(view.lastExtra)
+            )
           )
         : null,
       view.lastLinks.length

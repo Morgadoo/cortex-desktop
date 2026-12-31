@@ -309,6 +309,16 @@ pub async fn chat_save_sync_settings(
     chat_sync_settings(app).await
 }
 
+/// Opens the folder of the versions that sync set aside. The page names no path.
+#[tauri::command]
+pub(crate) fn chat_open_sync_kept(app: AppHandle) -> Result<(), String> {
+    let folder = crate::chat::sync::kept_folder(&config_dir(&app)?);
+    if !folder.is_dir() {
+        return Err("Nothing is set aside on this computer.".into());
+    }
+    open::that_detached(&folder).map_err(|e| format!("The folder could not be opened: {e}"))
+}
+
 /// Syncs now; returns what happened, in words.
 #[tauri::command]
 pub async fn chat_sync_now(app: AppHandle) -> Result<String, String> {

@@ -1,0 +1,40 @@
+/** The sync card says what was set aside, what did not sync and which files are not Cortex's. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { byTag, installFakeDom } from '../../../testing/fake-dom';
+
+installFakeDom();
+const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastErrors: [], hasPassphrase: true };
+let view: object = quiet;
+const asked: string[] = [];
+const invoke = async (name: string) => {
+  asked.push(name);
+  return name === 'chat_sync_settings' ? view : null;
+};
+Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout, addEventListener: () => undefined } });
+const { syncCard } = await import('./profile');
+
+const drawn = async (now: object) => {
+  view = { ...quiet, ...now };
+  const card = syncCard();
+  await new Promise((done) => setTimeout(done, 5));
+  return card;
+};
+
+test('files that were set aside are named, and their folder opens', async () => {
+  const names = Array.from({ length: 7 }, (_, n) => `chat/sync-kept/a/${n}.json`);
+  const card = await drawn({ lastKept: names });
+  assert.match(card.textContent!, /a\/4\.json \+2/);
+  const open = byTag(card, 'button').find((b) => b.textContent === 'Open the folder')!;
+  open.fire('click');
+  assert.ok(asked.includes('chat_open_sync_kept'));
+  // A second chat is in the list of chats, not in that folder.
+  assert.ok(!/Open the folder/.test((await drawn({ lastKept: ['Trip (2)'] })).textContent!));
+});
+
+test('what did not sync and other files say why', async () => {
+  const card = await drawn({ lastErrors: ['chat/memories.json: disk full'], lastExtra: ['x (copy).cortex'] });
+  assert.match(card.textContent!, /Some things did not sync:.*disk full/);
+  assert.match(card.textContent!, /1 file in the sync folder is not one of Cortex’s.*x \(copy\)\.cortex/);
+  assert.ok(!/did not sync|not one of/.test((await drawn({})).textContent!));
+});

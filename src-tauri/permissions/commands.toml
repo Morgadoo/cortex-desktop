@@ -493,6 +493,7 @@ commands.allow = [
   "chat_encryption_status",
   "chat_extraction",
   "chat_grants",
+  "chat_open_sync_kept",
   "chat_save_api_server",
   "chat_save_discord",
   "chat_save_slack",

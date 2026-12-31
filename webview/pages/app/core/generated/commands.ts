@@ -231,6 +231,7 @@ export type Command =
   | 'chat_open_app_window'
   | 'chat_open_chat_window'
   | 'chat_open_preview'
+  | 'chat_open_sync_kept'
   | 'chat_open_workspace_file'
   | 'chat_openapi_servers'
   | 'chat_outputs'

@@ -167,6 +167,11 @@ fn state_path(config_dir: &Path) -> PathBuf {
     config_dir.join("chat").join("sync-state.json")
 }
 
+/// Where the versions that sync set aside are.
+pub(in crate::chat) fn kept_folder(config_dir: &Path) -> PathBuf {
+    config_dir.join(kept::FOLDER)
+}
+
 pub fn settings(config_dir: &Path) -> Settings {
     read(&settings_path(config_dir)).unwrap_or_default()
 }
