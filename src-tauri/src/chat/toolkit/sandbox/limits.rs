@@ -78,6 +78,13 @@ pub(super) fn memory_limit() -> u64 {
 /// and time limit bound what it starts instead.
 #[cfg(target_os = "linux")]
 pub(super) fn limit_memory(command: &mut tokio::process::Command, bytes: u64) {
+    limit_memory_of(command.as_std_mut(), bytes);
+}
+
+/// [`limit_memory`] for a command that is not Tokio's.
+#[cfg(target_os = "linux")]
+pub(in crate::chat) fn limit_memory_of(command: &mut std::process::Command, bytes: u64) {
+    use std::os::unix::process::CommandExt;
     // SAFETY: the closure runs in the child between fork and exec, and calls only `getrlimit`
     // and `setrlimit`, which are async-signal-safe and touch no memory the parent shares.
     unsafe {

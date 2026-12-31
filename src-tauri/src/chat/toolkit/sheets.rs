@@ -6,6 +6,14 @@
 use crate::chat::error::ChatError;
 use std::path::Path;
 
+mod cells;
+mod engine;
+mod kinds;
+mod process;
+mod rules;
+
+pub(crate) use process::maybe_run;
+
 /// Rows read from an uploaded workbook, per sheet.
 const MAX_ROWS: usize = 5_000;
 
@@ -93,6 +101,28 @@ pub(in crate::chat) fn split_sheets(content: &str, fallback_name: &str) -> Vec<(
     out.into_iter()
         .map(|(n, c)| (n, c.trim().to_string()))
         .collect()
+}
+
+/// The names of `sheets` in a workbook, one for each: at most 31 characters, without those that
+/// Excel refuses, and no two alike.
+fn workbook_names(sheets: &[engine::Rows]) -> Vec<String> {
+    let mut used: Vec<String> = Vec::new();
+    for (i, (name, _)) in sheets.iter().enumerate() {
+        let clean: String = name
+            .chars()
+            .filter(|c| !"[]:*?/\\".contains(*c) && !c.is_control())
+            .collect();
+        let clean: String = clean.trim().trim_matches('\'').chars().take(31).collect();
+        let clean = clean.trim().trim_end_matches('\'').to_string();
+        let taken = |n: &String| used.iter().any(|u| u.to_lowercase() == n.to_lowercase());
+        let numbered = (i + 1..).map(|n| format!("Sheet{n}"));
+        let name = std::iter::once(clean)
+            .filter(|n| !n.is_empty())
+            .chain(numbered)
+            .find(|n| !taken(n));
+        used.push(name.unwrap_or_default());
+    }
+    used
 }
 
 /// Writes sheets into one workbook, in order: numbers stay numbers, each first row is a bold header.

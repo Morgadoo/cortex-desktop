@@ -67,6 +67,10 @@ pub fn run() {
 /// modes, which exit. When the app cannot start on its data, nothing after the check runs and
 /// `setup` says why.
 fn before_any_window() -> data_folder::Startup {
+    // Started to calculate a sheet: it opens nothing.
+    if let Some(code) = crate::chat::sheets::maybe_run() {
+        std::process::exit(code);
+    }
     let config_dir = crate::reporting::early_config_dir();
     // First of all: a folder from before v1 is set aside, and newer data is refused before
     // anything opens a file in it.
