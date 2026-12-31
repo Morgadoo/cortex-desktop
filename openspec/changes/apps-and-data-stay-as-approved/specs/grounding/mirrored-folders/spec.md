@@ -20,7 +20,7 @@ A library SHALL read only files that are in the folder the person chose. A link 
 - **THEN** its document leaves the library and the file it leads to is not read
 
 ### Requirement: A mirrored folder that was replaced is not read
-When a link that a program can change is in the place of the folder that was chosen, the library SHALL keep its documents as they are, read nothing, and ask the person to choose the folder again.
+When a link that a program can change is in the place of the folder that was chosen, the library SHALL keep its documents as they are, read nothing, and ask the person to choose the folder again. Its page SHALL say so also when the sync ran by itself.
 
 #### Scenario: The folder became a link
 - **WHEN** the mirrored folder is replaced by a link to another folder

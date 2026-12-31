@@ -24,6 +24,14 @@
 - [x] 5.2 The window says what a start encrypted, could not encrypt or refused; five translations
 - [x] 5.3 The copy before a migration is encrypted; test
 
-## 6. Checks
+## 6. After the review
 
-- [ ] 6.1 Everything under "Before you push" in CONTRIBUTING.md
+- [x] 6.1 Artifacts and skills stay whole when a deletion arrives; tests with two devices
+- [x] 6.2 A device that joins, a copied folder, other files and running replies; tests
+- [x] 6.3 The first sync after updating makes no second chat of one that went on; test
+- [x] 6.4 Settings that cannot be read count as the strict choice; tests
+- [x] 6.5 The window says what was set aside, what did not sync and which library is not updated; five translations
+
+## 7. Checks
+
+- [ ] 7.1 Everything under "Before you push" in CONTRIBUTING.md

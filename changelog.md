@@ -91,6 +91,13 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
+- Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
+- A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place.
+- An artifact or a skill that you delete on one device and change on another stays on both, whole.
+- With encryption on, a file that is not encrypted is not used until you say so in Settings → Privacy, for example after you put back an old backup. If it holds your model or privacy settings, Private and the privacy filter are on meanwhile.
+- A tool you approved waits for your approval again when your system’s keychain does not give the key that shows it is as you approved it.
+- A library no longer follows links that lead out of its folder. If a link is in the place of the folder itself, the library’s page asks you to choose the folder again.
 - A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
 - The line that shows a section's advanced options names what is behind it. Terminal, computer use and the tools you always allow are now in Privacy & permissions.

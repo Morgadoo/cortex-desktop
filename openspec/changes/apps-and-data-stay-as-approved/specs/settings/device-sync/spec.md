@@ -20,7 +20,7 @@ Sync SHALL take a copy or a deletion from the shared folder only when it was mad
 - **THEN** the file does not come back
 
 ### Requirement: Both versions are kept when neither came after the other
-When a file changed on two devices, or the order cannot be told, sync SHALL keep both versions and say so in its result. The later one by its date SHALL stay in place. The other SHALL become a chat of its own when it is a chat with other messages, or be kept in `chat/sync-kept`. A deletion SHALL NOT remove a version that changed.
+When a file changed on two devices, or the order cannot be told, sync SHALL keep both versions and say so in its result. The later one by its date SHALL stay in place. The other SHALL become a chat of its own when it is a chat with other messages, or be kept in `chat/sync-kept`. A deletion SHALL NOT remove a version that changed. A chat that only went on from the other version SHALL stay one chat.
 
 #### Scenario: A chat changed on two devices
 - **WHEN** the same chat got messages on two devices before they synced
@@ -33,6 +33,39 @@ When a file changed on two devices, or the order cannot be told, sync SHALL keep
 #### Scenario: Deleted on one, changed on the other
 - **WHEN** a file is deleted on one device and changed on the other before they synced
 - **THEN** the changed file stays on both
+
+#### Scenario: A chat went on, on one device only
+- **WHEN** one version of a chat has all the messages of the other and more
+- **THEN** the longer one stays and there is no second chat
+
+### Requirement: What is kept as several files stays whole
+Sync SHALL NOT delete a file that an artifact on this device still names, or a file of a skill that changed on either device since they last synced. It SHALL send that file again. When an artifact here cannot be read, sync SHALL delete no stored content.
+
+#### Scenario: An artifact deleted on one device, with a new version on the other
+- **WHEN** one device deletes an artifact and the other saves a new version of it before they synced
+- **THEN** the artifact opens on both, with all its versions
+
+#### Scenario: Two artifacts share a file
+- **WHEN** an artifact is deleted on one device, and another artifact on the other device uses one of its files
+- **THEN** the other artifact opens on both
+
+### Requirement: A device that joins replaces no list
+When a device that never synced has a list of projects, agents, knowledge pages or memories of its own, the shared list SHALL stay and the records that only the device has SHALL be added by their id. Its version of a record that is in both SHALL be set aside. A copy of a data folder on another computer SHALL count as another device where the system can tell.
+
+#### Scenario: A new computer with one project
+- **WHEN** a computer with one project of its own joins devices that have ten
+- **THEN** every device has the eleven
+
+### Requirement: Other files and running replies do not stop sync
+A file in the sync folder that Cortex did not name SHALL be left alone and named in Settings, and the rest SHALL sync. A chat that is answering SHALL wait for the next sync.
+
+#### Scenario: A copy made by the sync service
+- **WHEN** the sync service leaves a second copy of an item under another name
+- **THEN** the other items sync, and Settings names the copy
+
+#### Scenario: Messages arrive during a reply
+- **WHEN** another device added messages to a chat that is answering here
+- **THEN** after the reply both devices have the messages of both
 
 ### Requirement: Sync stays in its folders
 Sync SHALL read, write and delete only files that are in the shared folder and in Cortex's data folder. It SHALL NOT follow a link that is in the place of one of those files or folders.
