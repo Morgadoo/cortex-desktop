@@ -4,11 +4,6 @@
 //! [`report`] reads the lockfiles where they are and connects to nothing. What it cannot read, or
 //! cannot compare, it says: no report and "not known" are never the same.
 
-#![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "the page of task 2.6 is its first caller")
-)]
-
 use std::collections::BTreeMap;
 use std::path::Path;
 

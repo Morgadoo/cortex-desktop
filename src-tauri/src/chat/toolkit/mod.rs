@@ -15,7 +15,7 @@ pub(crate) mod mcp_views;
 pub mod office_import;
 pub mod openapi;
 pub mod outputs;
-pub mod packages;
+pub(crate) mod packages;
 pub mod presentation;
 pub mod project_folder;
 #[cfg(feature = "self-improvement")]

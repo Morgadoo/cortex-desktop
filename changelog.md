@@ -8,6 +8,7 @@
 
 ### Added
 
+- “Code packages”, in Code, shows what your repositories use that others made and whether something is known against it, with one next step for each. It is compared on your computer with a list that comes with Cortex: nothing is sent, and what could not be checked is said.
 - Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
 - A sheet saved as Excel keeps its formulas with their results, and one imported from Excel keeps the formulas that give the same result here. CSV files hold the values.
 - When a formula is wrong, the sheet says which cell and why, and the assistant is told too, so that it can correct it.

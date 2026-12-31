@@ -6,6 +6,14 @@
 //! chat/packages/list.gz      a list newer than the app's own; its first line has its layout and date
 //! ```
 
+#![cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "only the list is read so far; the choices are written by the rules of V1.10"
+    )
+)]
+
 use std::io;
 use std::path::Path;
 

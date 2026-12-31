@@ -144,7 +144,7 @@ async function buildApp(source) {
   }
   visit(entry)
   const inputs = new Set([...initial].flatMap((path) => Object.keys(outputs[path].inputs)))
-  for (const page of ['settings/dialog', 'pages/agents', 'pages/activity-page', 'pages/project-home', 'pages/library', 'pages/notes-editor', 'canvas/gallery']) {
+  for (const page of ['settings/dialog', 'pages/agents', 'pages/activity-page', 'pages/packages', 'pages/project-home', 'pages/library', 'pages/notes-editor', 'canvas/gallery']) {
     const input = `webview/pages/app/${page}.ts`
     if (!metafile.inputs[input] || inputs.has(input)) fail(`expected lazy module: ${input}`)
   }
