@@ -483,6 +483,18 @@ where
     }
 }
 
+/// What a chosen engine answered. One that sends the search on to another server is not followed.
+async fn json(r: reqwest::Response) -> Result<serde_json::Value, ChatError> {
+    let status = r.status();
+    if status.is_redirection() {
+        return Err(ChatError::Invalid(MOVED.into()));
+    }
+    if !status.is_success() {
+        return Err(ChatError::Invalid(format!("HTTP {status}")));
+    }
+    r.json().await.map_err(ChatError::internal)
+}
+
 async fn engine_search(
     config_dir: &std::path::Path,
     settings: &SearchSettings,
@@ -490,18 +502,6 @@ async fn engine_search(
     max: usize,
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
-    let json = |r: reqwest::Response| async move {
-        let status = r.status();
-        if status.is_redirection() {
-            return Err(ChatError::Invalid(MOVED.into()));
-        }
-        if !status.is_success() {
-            return Err(ChatError::Invalid(format!("HTTP {status}")));
-        }
-        r.json::<serde_json::Value>()
-            .await
-            .map_err(ChatError::internal)
-    };
     match settings.engine.as_str() {
         "searxng" => {
             if settings.base_url.is_empty() {
@@ -566,16 +566,11 @@ async fn tavily(
         body["include_domains"] = sites.into();
     }
     crate::chat::audit::searching(config_dir, "Tavily");
-    let r = client.post(TAVILY).bearer(&key).json(&body).send().await?;
-    let status = r.status();
-    if !status.is_success() {
-        return Err(ChatError::Invalid(format!("HTTP {status}")));
-    }
-    Ok(parse_tavily(
-        &r.json::<serde_json::Value>()
-            .await
-            .map_err(ChatError::internal)?,
-    ))
+    tavily_answer(client.post(TAVILY).bearer(&key).json(&body)).await
+}
+
+async fn tavily_answer(request: egress::Request) -> Result<Vec<Hit>, ChatError> {
+    Ok(parse_tavily(&json(request.send().await?).await?))
 }
 
 /// One search with a key the person just pasted, so that only a key that works is kept.
@@ -895,6 +890,10 @@ mod tests {
                 .post(&base_url)
                 .form(&[("q", "mine")]);
             let _ = form.send().await;
+            // Tavily's address is its own: what it answers is read as the others' is.
+            let tavily = client(dir.path(), &base_url).unwrap().post(&base_url);
+            let found = tavily_answer(tavily.json(&"mine")).await;
+            assert_eq!(found.unwrap_err().to_string(), MOVED);
         }
         assert_eq!(asked.load(Ordering::SeqCst), 0);
     }

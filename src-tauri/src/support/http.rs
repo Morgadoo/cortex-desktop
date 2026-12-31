@@ -99,7 +99,11 @@ fn asked() -> Policy {
             return attempt.stop();
         };
         let start = attempt.previous().first().map(reqwest::Url::origin);
-        if !redirects.roams && start != Some(attempt.url().origin()) {
+        let to = attempt.url();
+        // A user name in it would be sent as a header. Its query is the server's own words: a
+        // download is often sent on to a signed address.
+        let named = !to.username().is_empty() || to.password().is_some();
+        if (named || !redirects.roams) && start != Some(to.origin()) {
             return attempt.stop();
         }
         if attempt.previous().len() > MAX_REDIRECTS {

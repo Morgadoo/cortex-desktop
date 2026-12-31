@@ -30,6 +30,8 @@ async fn server(other: u16, first: impl Fn() + Clone + Send + Sync + 'static) ->
         let to = match uri.path() {
             "/end" => return "read".into_response(),
             path if path.starts_with("/here") => "/end".to_string(),
+            "/named" => format!("http://me:mine@0.0.0.0:{other}/end"),
+            "/signed" => format!("http://0.0.0.0:{other}/end?signature=1"),
             _ => format!("http://0.0.0.0:{other}/end"),
         };
         first();
@@ -117,6 +119,8 @@ async fn only_a_plain_read_goes_on_to_another_server_and_is_not_told_from_where(
         client.get(format!("http://me@127.0.0.1:{port}/away")),
         client.get(&away).header("accept", "text/plain"),
         client.get(&away).keeps_to_its_server(),
+        // The address it is sent on to has a user name.
+        client.get(format!("{start}/named")),
         client.get(&away).json(&"mine"),
         client.post(&away),
         client.get(&away).bearer(&Key::new("sk-1", &start).unwrap()),
@@ -131,11 +135,14 @@ async fn only_a_plain_read_goes_on_to_another_server_and_is_not_told_from_where(
     assert_eq!(answer.text().await.unwrap(), "read");
     let headers = reached.lock().unwrap()[0].1.clone();
     assert!(!headers.contains_key("referer"), "{headers:?}");
+    // A signed address, as downloads are sent on to, is the first server's to write.
+    let signed = client.get(format!("{start}/signed")).send().await.unwrap();
+    assert_eq!(signed.text().await.unwrap(), "read");
     // With Private on it does not go there, whoever sends it on.
     set_private(dir.path(), true);
     let why = refused(client.get(&away).send().await);
     assert!(why.starts_with("[privado-blocked:web-page]"), "{why}");
-    assert_eq!(paths(&reached).len(), 1);
+    assert_eq!(paths(&reached), ["/end", "/end?signature=1"]);
 }
 
 #[tokio::test]
