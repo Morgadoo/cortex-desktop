@@ -10,10 +10,12 @@ mod engine;
 mod files;
 mod kinds;
 mod process;
+mod report;
 mod rules;
 
 pub(in crate::chat) use files::{export, write_workbook};
 pub(crate) use process::maybe_run;
+pub(in crate::chat) use report::{errors, values, SheetValues};
 
 /// Rows read from an uploaded workbook, per sheet.
 const MAX_ROWS: usize = 5_000;
@@ -64,10 +66,16 @@ fn csv_field(value: &str) -> String {
 }
 
 pub(in crate::chat::toolkit) fn to_csv(rows: &[Vec<String>]) -> String {
-    rows.iter()
+    let mut lines: Vec<String> = rows
+        .iter()
         .map(|r| r.iter().map(|v| csv_field(v)).collect::<Vec<_>>().join(","))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    // An empty first line would be trimmed when the sheet is read, and every row would move up
+    // under the formulas that name them.
+    if let Some(first) = lines.first_mut().filter(|l| l.trim().is_empty()) {
+        *first = "\"\"".into();
+    }
+    lines.join("\n")
 }
 
 /// A sheet canvas's content: the CSV, unwrapped from a ```csv fence if the model added one.
@@ -187,6 +195,13 @@ mod tests {
         );
         assert_eq!(parse_csv(&to_csv(&rows)), rows);
         assert_eq!(sheet_csv("```csv\na,b\n1,2\n```"), "a,b\n1,2");
+    }
+
+    #[test]
+    fn an_empty_first_row_keeps_its_place() {
+        let rows = vec![vec![String::new()], vec!["=A1".to_string()]];
+        let back = rows_of(&to_csv(&rows), "x");
+        assert_eq!(back[0].1, rows);
     }
 
     #[test]
