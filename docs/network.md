@@ -9,14 +9,15 @@ Cortex sends no telemetry, no crash reports and no usage counts. Logs and diagno
 this computer until you export them yourself.
 
 "Privado" is the Privacy switch "Privado (no computador)", linked from Model and the model picker. When it is on, nothing leaves
-this computer: conversations are answered only by a model here, and every other connection asks
+this computer: conversations are answered only by a model here, and what the app itself sends asks
 one egress gate (`src-tauri/src/chat/models/egress.rs`) first, which lets through only this
 computer (`localhost`, loopback addresses; an address on your network is another machine). A
 blocked action says so, "Blocked by Private: …", with a link to the setting. Two exceptions,
 both visible: downloading a built-in model, which sends nothing of yours and is how Privado gets
 a model; and web search through the engine you chose, only when you turn on Settings → Model →
 "In Private, allow internet search" (off by default; the composer's mark then reads "Private +
-web search"). `scripts/check-network.py` fails when a file that connects does not ask the gate.
+web search"). `scripts/check-network.py` fails when a file that connects in a way it knows does not ask
+the gate. Programs of their own that Cortex starts are in the table.
 
 If the model settings exist and cannot be read (a damaged file, or a missing key for encrypted
 data), Privado counts as on: Settings and the composer's mark say so and why. A new profile starts
@@ -24,7 +25,8 @@ with it off. Privacy settings that cannot be read count as the stricter ones: th
 filter is on and new artifacts are confidential.
 
 Turning Privado on takes effect for every request that has not begun: one already sent finishes,
-and so does a command that is already running with the network. The switch answers once the
+and so does a command that is already running with the network. A connection that stays open (live
+speech, a messenger, a mail server, the proxy of an agent's machine) carries nothing more. The switch answers once the
 sessions with servers elsewhere are closed.
 
 "This computer" is decided by the address a request really goes to. Ollama, LM Studio or
@@ -36,15 +38,23 @@ requests on. An address here is never reached through the system's proxy.
 A chat that holds or refers to confidential content asks no model elsewhere for anything: not its
 answer, nor a completion, a translation, an improvement, a title or the next questions. With no model
 here, a message in it is not sent. A chat, a library or an artifact that cannot be read counts as
-confidential, and what a request carries is looked up again before each try.
+confidential, and what a request carries is looked up again before each try. A chat that another one,
+a search or a project uses as a source counts for what it refers to, and what another agent or a worker
+is told counts for what it was made from.
+
+A messenger does not get the answer of such a chat, but one sentence that says to open it in Cortex. Read
+aloud uses a voice of this computer for it. Dictation is not told the chat: with a speech service elsewhere,
+what you say goes to it.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
 messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
 
-Everything sends through one client (`src-tauri/src/chat/models/egress/send.rs`). It asks the gate
-before each request, also for one that waited for a key, another try and every redirect. A redirect to
-another origin (scheme, host and port) is followed only by a read with no body, no query and no key
-or header of its own, and no request tells a server which address it came from.
+HTTP requests go through one client (`src-tauri/src/chat/models/egress/send.rs`), or ask the same pass
+(MCP). The gate is asked before each request, also for one that waited for a key, another try and every
+redirect; mail, WebSockets and the machine's proxy ask before each write. The updater asks before the check
+it makes at start. A redirect to another origin (scheme, host and port) is followed only by a read with no
+body, no query and no key or header of its own, except the one that asks for part of a file, and no request
+tells a server which address it came from.
 
 A key is kept with the server it was given for, and goes nowhere else: over HTTPS, or to this
 computer. Changing the address of a service removes its key, and Settings asks for one.

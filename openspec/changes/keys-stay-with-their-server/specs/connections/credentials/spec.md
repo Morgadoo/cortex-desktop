@@ -38,7 +38,7 @@ A provider key found in an environment variable SHALL be used only when the prov
 - **THEN** the provider counts as not set up and nothing is sent to that address
 
 ### Requirement: A saved key belongs to one server
-The key of a model provider, a speech, search, embedding or reranking service, a vector store and a connector SHALL be sent only to the server (scheme, host and port) it was given for, over HTTPS or to this computer. When the address changes and no key is given, the saved key SHALL be removed and the window SHALL say that a key is needed. A save that fails halfway SHALL end with no key.
+The key of a model provider, a speech, search, embedding or reranking service, a vector store and a connector SHALL be sent only to the server (scheme, host and port) it was given for, over HTTPS or to this computer. When the address changes and no key is given, the saved key SHALL be removed and the window SHALL say that a key is needed. A save that fails halfway SHALL end with no key that the new address, or another server, can use; the settings MAY then still say that there is one.
 
 #### Scenario: A provider moves
 - **WHEN** the person changes a provider's address and leaves the key blank

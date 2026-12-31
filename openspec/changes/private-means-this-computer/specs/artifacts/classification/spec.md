@@ -40,6 +40,38 @@ The text of a chat that holds or refers to confidential content, and of a messag
 - **WHEN** a chat refers to a confidential document and the person asks to improve, complete or translate a text in it with a model elsewhere
 - **THEN** that model gets no request
 
+### Requirement: A chat used as a source counts for what it refers to
+When the app gives a chat's text or card to a model, a search or another chat, that chat SHALL count as confidential when it is marked so, or when the person refers in it to something confidential, also through another chat it refers to.
+
+#### Scenario: A chat that was never marked
+- **WHEN** a chat without the mark refers to a confidential artifact, and a model elsewhere is asked for an answer from search results that include that chat
+- **THEN** the model does not get the chat, and the person is told that it was left out
+
+#### Scenario: Two chats that refer to each other
+- **WHEN** one of them also refers to a confidential artifact
+- **THEN** both count as confidential
+
+### Requirement: The class goes with a text to agents and workers
+A message to another agent and the task of a worker SHALL be asked about with what their sender was given, and what they read SHALL count for whoever gets their answer.
+
+#### Scenario: Confidential while the other agent works
+- **WHEN** something the sender read becomes confidential before the other agent's model elsewhere is asked
+- **THEN** that model gets no request
+
+### Requirement: A messenger gets no confidential answer
+The app SHALL NOT send to Telegram, Slack or Discord the answer of a chat that is confidential, or one whose turn used confidential content. The person SHALL get one sentence there that says to open the chat in Cortex, with nothing of the content.
+
+#### Scenario: Confidential between two parts of a long answer
+- **WHEN** what the answer used becomes confidential after its first message was sent
+- **THEN** no further part is sent, and the sentence is
+
+### Requirement: Confidential text is read aloud on this computer
+The text of a confidential chat, and a text whose chat is not known, SHALL be read aloud only by a voice on this computer. With none, the app SHALL say so and send nothing.
+
+#### Scenario: A voice service elsewhere
+- **WHEN** the person presses Read aloud in a confidential chat and the voice set up is a service elsewhere
+- **THEN** the service gets no request, and the computer's own voice reads the text
+
 ### Requirement: What cannot be read counts as confidential
 When a chat, a library or an artifact is there and its classification cannot be read, the app SHALL treat it as confidential. Only when there is no such chat SHALL a message start a new one; a chat that cannot be read SHALL NOT be answered as a new one nor written over.
 
@@ -67,7 +99,7 @@ Passages of a `confidential` or `restricted` library SHALL NOT be sent to an emb
 - **THEN** it gets the passages of both libraries
 
 ### Requirement: The question of a confidential search stays here
-The question of a chat that holds or refers to confidential content, and of a search only in `confidential` or `restricted` libraries, SHALL NOT be sent to an embedding, reranking or vector service on another machine. The search SHALL then use the words, or vectors made on this computer.
+The question of a chat that holds or refers to confidential content, one that refers to some itself, also in the Libraries page or through the local API, and that of a search only in `confidential` or `restricted` libraries, SHALL NOT be sent to an embedding, reranking or vector service on another machine. The search SHALL then use the words, or vectors made on this computer.
 
 #### Scenario: The question of a confidential chat
 - **WHEN** a chat that refers to a confidential document searches the libraries and the embedding service is on another machine
@@ -101,6 +133,10 @@ The app SHALL read the classification of what a request carries again before eac
 #### Scenario: Confidential between two tries
 - **WHEN** a request to a model elsewhere fails, and the artifact it carried is made confidential before the next try
 - **THEN** the next try is not sent and the chat says why
+
+#### Scenario: Confidential during a search
+- **WHEN** what a search refers to becomes confidential while the libraries are searched
+- **THEN** neither the reranking service nor the web gets the question
 
 #### Scenario: Confidential during a sync
 - **WHEN** the person makes a library confidential while it is being synced

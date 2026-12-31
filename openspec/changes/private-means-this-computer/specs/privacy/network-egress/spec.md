@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Privado keeps every connection on this computer
-With Privado on, the app SHALL NOT connect to any destination outside this computer. Every file that opens connections SHALL ask one egress gate first, with what the connection is for. The gate SHALL let through only this computer (`localhost` and loopback addresses), the download of a built-in model, and web search as the next requirement allows. The gate SHALL be asked again before every request of an open session and for every address a redirect leads to.
+With Privado on, the app SHALL NOT connect to any destination outside this computer. What the app itself sends SHALL ask one egress gate first, with what the connection is for; a program of its own that the app starts is asked about before it starts. The gate SHALL let through only this computer (`localhost` and loopback addresses), the download of a built-in model, and web search as the next requirement allows.
 
 #### Scenario: Web search in Privado
 - **WHEN** Privado is on, internet search is not allowed, and the assistant searches the web with the keyless engines or a SearXNG on another machine
@@ -15,14 +15,25 @@ With Privado on, the app SHALL NOT connect to any destination outside this compu
 - **WHEN** Privado is on and the person dictates with a cloud service, uses an MCP server elsewhere, or starts the app with automatic update checks on
 - **THEN** nothing is sent, and the update check does not run
 
+## ADDED Requirements
+
+### Requirement: The gate is asked again at each step
+The gate SHALL be asked again before every request of an open session, before every write of a connection that stays open, and for every address a redirect leads to.
+
+#### Scenario: A connection that stays open
+- **WHEN** Privado is turned on while live speech, a messenger or an agent's machine has a connection to a server elsewhere
+- **THEN** nothing more is written on it, and it ends
+
 #### Scenario: A redirect in Privado
 - **WHEN** Privado is on and a server on this computer redirects a request to another machine
 - **THEN** the second address gets no request, and the refusal says why
 
-## ADDED Requirements
-
 ### Requirement: What was prepared before Privado does not start after
 A request, a download or a program with the network that was prepared before Privado was turned on SHALL NOT start after it, also when it waited for a key or is a redirect on the same server. A request already sent MAY finish, and a program MAY still start in the moment between the last check and its start.
+
+#### Scenario: Turned on between two starts
+- **WHEN** Privado is turned on while the first of two downloads, or the first of two starts of the browser, is under way
+- **THEN** the second one does not start
 
 #### Scenario: Turned on during a turn
 - **WHEN** Privado is turned on while a turn with a model elsewhere is running
@@ -42,6 +53,13 @@ Turning Privado on or off SHALL change only that setting, and turning it on SHAL
 - **WHEN** a screen that was read before Privado was turned on saves another model setting
 - **THEN** Privado stays on
 
+### Requirement: What is turned off sends nothing more
+When a messenger, the email account or a connector is turned off, the app SHALL start no further request to it, also in a call or a reply that is under way.
+
+#### Scenario: Email turned off during a call
+- **WHEN** the email account is turned off while a call is signing in
+- **THEN** no further command is sent to the server
+
 ### Requirement: A connector's session ends when Privado is turned on
 With Privado on, the app SHALL send nothing to a connector's server on another machine: not to sign in or refresh a token, not over a session that was already open, and not to close one. Turning Privado on SHALL close those sessions and leave the ones with servers on this computer open.
 
@@ -54,11 +72,22 @@ With Privado on, the app SHALL send nothing to a connector's server on another m
 - **THEN** the next call is refused and the server gets no further request
 
 ### Requirement: Credentials and contents stay on their origin
-A request that carries a key or something the person or the model wrote SHALL NOT be repeated on another origin (scheme, host and port) because of a redirect. Only a read with no body, query, user name or header of its own SHALL go on to another origin, and that server SHALL NOT be told which address it came from.
+A request that carries a key or something the person or the model wrote SHALL NOT be repeated on another origin (scheme, host and port) because of a redirect. When a chosen search engine answers with such a redirect, the search SHALL NOT go to another service instead.
 
 #### Scenario: Another port of the same host
 - **WHEN** a call that sends a body is answered with a redirect to another port
 - **THEN** that address gets no request, and the caller is told where the redirect leads
+
+#### Scenario: A search engine that sends searches on
+- **WHEN** the chosen search engine answers a search with a redirect to another server
+- **THEN** neither that server nor another engine gets the search, and the person is told why
+
+### Requirement: A plain read may go on to another origin
+Only a read with no body, query, user name or header of its own SHALL go on to another origin, and only to an address with no user name. A header that asks for part of a file MAY be sent on. That server SHALL NOT be told which address the read came from.
+
+#### Scenario: A download at a signed address
+- **WHEN** the download of a model is redirected to an address of another server that has a signature in its query
+- **THEN** the download goes on there
 
 #### Scenario: An address with words in it
 - **WHEN** a read whose address has a query is redirected to another server

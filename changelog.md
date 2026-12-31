@@ -98,6 +98,11 @@
 - The key of a model provider or another service belongs to the address you gave it for. When you change the address, Cortex removes the key and asks for one. A key is not sent over HTTP to another computer, on your network either.
 - A page, feed or calendar address with a question mark in it, or with a key, is no longer followed to another website when it redirects there. Use the address it leads to.
 - When you make a library confidential during a sync, it stays confidential.
+- Turning Private on now also ends connections that were already open: live speech, Telegram, Slack, Discord, email and the network of an agent's machine send nothing more. Turning one of these services off does the same.
+- An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex.
+- Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and sends nothing.
+- A chat that refers to something confidential counts as confidential wherever its text is used: in search, in other chats of its project, and by other agents.
+- A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.

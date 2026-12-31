@@ -25,5 +25,11 @@
 - [x] 8.2 One reading with three answers, the project and damaged artifacts included, with tests that count requests
 - [x] 8.3 The class asked again before each try, and libraries saved as they are by then, with tests that change it in between
 - [x] 8.4 "Search everything" by id, and a library search by name that never widens, with tests
+- [x] 9.1 Connections that stay open asked before each write, with tests that turn Privado or the service off in between
+- [x] 9.2 Email, messengers, MCP, the browser, forge programs, downloads and programs that answer asked again before each start, with tests that count what was asked
+- [x] 9.3 Only a pass asks the gate, so that every caller also asks whether the content is confidential
+- [x] 9.4 A chat used as a source, and one that refers to another, read for what they refer to, with tests
+- [x] 9.5 The question of a search asked about right before each request, with tests that change it in between
+- [x] 9.6 Messenger replies, reading aloud, agents and workers asked with what the text was made from, with tests and the five translations
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [ ] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"
