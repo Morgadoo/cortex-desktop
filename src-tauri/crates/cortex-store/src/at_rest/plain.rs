@@ -130,6 +130,14 @@ fn database_of(path: &Path) -> Option<PathBuf> {
     Some(path.with_file_name(database))
 }
 
+/// The log or the index of `database`, by how its name ends.
+#[cfg(unix)]
+fn beside(database: &Path, end: &str) -> PathBuf {
+    let mut path = database.as_os_str().to_owned();
+    path.push(end);
+    path.into()
+}
+
 /// The opened files of one database, or a single file, each beside the sealed one. The database is
 /// the last. SQLite destroys a database that is open without its log, or the other way round, so
 /// one that fails leaves all of them sealed.
@@ -147,7 +155,9 @@ fn written(
     // SQLite writes an open log over a sealed database, and deletes a sealed log, unless it cannot
     // write the database. It can again when the open one takes the place, now or at a later start.
     #[cfg(unix)]
-    if last.is_some() && !files.is_empty() {
+    let has_log = || ["-wal", "-journal"].map(|end| beside(database, end).exists());
+    #[cfg(unix)]
+    if last.is_some() && has_log().contains(&true) {
         std::fs::set_permissions(database, PermissionsExt::from_mode(0o400))?;
     }
     let write = |path: PathBuf| {
@@ -191,8 +201,7 @@ fn swap(unit: &[Beside], take: impl Fn(&Beside) -> io::Result<()>) -> io::Result
 fn index_can_be_written(_database: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
-        let mut index = _database.as_os_str().to_owned();
-        index.push("-shm");
+        let index = beside(_database, "-shm");
         if std::fs::symlink_metadata(&index).is_ok_and(|m| m.is_file()) {
             std::fs::set_permissions(index, PermissionsExt::from_mode(0o600))?;
         }
@@ -528,6 +537,36 @@ mod tests {
                 }
                 assert_eq!(sum(&paths[0]), Ok(whole), "wal {wal}, fails {fails:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_database_beside_an_open_log_is_kept_until_it_can_be_opened() {
+        for wal in [true, false] {
+            let (files, whole) = killed_at_work(wal);
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            // An earlier version was cut short after the database and before its log.
+            for (end, bytes) in &files[1..] {
+                put(root, &format!("{COOKIES}{end}"), bytes, 0o600);
+            }
+            let sealed = seal(&KEY, &files[0].1).unwrap();
+            let database = put(root, COOKIES, &sealed[..sealed.len() - 1], 0o600);
+            open_again(root, &KEY, true).unwrap();
+            // A program comes before a start that can open it.
+            let _ = sum(&database);
+            assert!(fs::read(&database).unwrap() == sealed[..sealed.len() - 1]);
+            fs::remove_file(&database).unwrap();
+            put(root, COOKIES, &sealed, 0o400);
+            open_again(root, &KEY, true).unwrap();
+            assert_eq!(sum(&database), Ok(whole), "wal {wal}");
+            // One that a program made anew beside an old log stays as it is.
+            put_sealed(root, &format!("{COOKIES}{}", files[1].0), &files[1].1);
+            open_again(root, &KEY, true).unwrap();
+            assert_eq!(
+                database.metadata().unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
     }
 
