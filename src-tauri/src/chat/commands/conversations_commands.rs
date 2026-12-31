@@ -223,6 +223,7 @@ pub fn chat_set_conversation(
         return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
+    let stays = engine::text_stays(&state, &dir, Some(&update.id), "");
     let retract_from = store::edit_conversation(&dir, &update.id, |conversation| {
         if let Some(title) = update.title {
             conversation.greeting_title = false;
@@ -267,7 +268,7 @@ pub fn chat_set_conversation(
             // A rated-down answer waits in the regressions suite for the user's expectations.
             if rating < 0 {
                 if let Err(e) =
-                    crate::chat::evals::regression_from_rating(&dir, conversation, index)
+                    crate::chat::evals::regression_from_rating(&dir, conversation, index, &stays)
                 {
                     log::warn!("could not keep a regression case: {e}");
                 }

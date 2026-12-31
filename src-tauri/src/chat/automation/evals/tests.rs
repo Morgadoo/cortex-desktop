@@ -175,7 +175,10 @@ fn a_rated_down_answer_becomes_a_waiting_regression_case() {
     ));
     c.messages
         .push(rig_core::completion::Message::assistant("Sydney."));
-    regression_from_rating(dir.path(), &c, 1).unwrap();
+    let stays = |stays| crate::chat::artifact_gate::Ask::new(move || stays);
+    regression_from_rating(dir.path(), &c, 1, &stays(true)).unwrap();
+    assert!(cases(dir.path(), REGRESSIONS).is_empty());
+    regression_from_rating(dir.path(), &c, 1, &stays(false)).unwrap();
     let saved = cases(dir.path(), REGRESSIONS);
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].prompt, "What is the capital of Australia?");
