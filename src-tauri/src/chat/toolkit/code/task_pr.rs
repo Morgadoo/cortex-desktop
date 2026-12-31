@@ -189,7 +189,8 @@ pub(in crate::chat) fn agreed(
     let remotes = run(dir, &["remote"], &[])?;
     if remotes.lines().any(|name| name == "origin") {
         let all = ["remote", "get-url", "--push", "--all", "origin"];
-        now.extend(run(dir, &all, &[])?.lines().map(super::without_credentials));
+        let read = run(dir, &all, &[])?;
+        now.extend(read.split_terminator('\n').map(super::without_credentials));
         let files = branch.map(|branch| super::lfs::apart(dir, branch));
         now.extend(files.transpose()?.flatten().map(|at| format!("\t{at}")));
     }

@@ -536,3 +536,15 @@ fn a_chat_s_pull_request_changes_nothing_before_the_person_agreed() {
         assert_eq!(out(&w.repo, &["symbolic-ref", "HEAD"]), "refs/heads/main");
     }
 }
+
+/// White space at the end is part of an address, so the question has it.
+#[test]
+fn an_address_keeps_the_white_space_at_its_end() {
+    let Some(w) = World::new(true) else { return };
+    for end in [" ", "\t", "\r"] {
+        let at = format!("/srv/a{end}");
+        sh(&w.repo, &["config", "remote.origin.url", &at]);
+        let asked = agreed(&w.repo, None, None, &str::to_string).unwrap_err();
+        assert_eq!(String::from(asked), format!("[push-to]\n{at}"));
+    }
+}

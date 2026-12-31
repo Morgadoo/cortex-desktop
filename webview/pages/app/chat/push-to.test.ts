@@ -1,7 +1,7 @@
 /** A push only goes on once the person agreed to where it goes, as the backend reads it. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { agreed, CHANGED } from './push-to';
+import { agreed, CHANGED, shown } from './push-to';
 
 /** A backend whose addresses are `now` at each try. */
 function backend(...now: string[][]) {
@@ -46,4 +46,14 @@ test('what is said when the addresses changed is true also after large files wen
   assert.equal(/nothing was sent/i.test(CHANGED), false);
   assert.match(CHANGED, /branch was not sent/);
   assert.match(CHANGED, /large files may already have gone/);
+});
+
+test('white space at an end of an address can be seen', () => {
+  assert.equal(shown('/srv/a b'), '/srv/a b');
+  assert.equal(shown('/srv/a '), '“/srv/a ”');
+  assert.equal(shown(' /srv/a'), '“ /srv/a”');
+  assert.equal(shown('/srv/a\t'), '“/srv/a\t”');
+  // The mark of an address for large files is no part of it.
+  assert.equal(shown('\t/srv/a'), '/srv/a');
+  assert.equal(shown('\t/srv/a '), '“/srv/a ”');
 });
