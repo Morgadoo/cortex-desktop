@@ -27,6 +27,99 @@ pub(crate) enum Reader {
     Cloud,
 }
 
+/// Content the gate's reader was given, by what says its classification now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Given {
+    Artifact(String),
+    Library(String),
+    Chat(String),
+    /// A text, by a reading of what it and its chat refer to.
+    Text(Ask),
+}
+
+/// Says whether something stays on this computer now.
+#[derive(Clone)]
+pub(crate) struct Ask(std::sync::Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl Ask {
+    pub(crate) fn new(stays: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Ask(std::sync::Arc::new(stays))
+    }
+
+    pub(crate) fn stays(&self) -> bool {
+        (self.0)()
+    }
+}
+
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Ask")
+    }
+}
+
+impl PartialEq for Ask {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Ask {}
+
+impl Given {
+    /// Whether it stays on this computer now. What is gone keeps nothing here.
+    fn stays(&self, config_dir: &Path) -> bool {
+        match self {
+            Given::Text(ask) => ask.stays(),
+            Given::Artifact(id) => id.parse().is_ok_and(|id| {
+                match cortex_store::artifacts::ArtifactStore::local(config_dir).load(&id) {
+                    Ok(envelope) => envelope.classification.stays_here(),
+                    Err(e) => !matches!(e, StoreError::NotFound { .. }),
+                }
+            }),
+            Given::Library(id) => match crate::chat::libraries::find(config_dir, id) {
+                Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
+                Err(_) => true,
+            },
+            Given::Chat(id) => {
+                let listed = crate::chat::index::list(config_dir);
+                match listed.iter().find(|s| s.id == *id) {
+                    Some(chat) => chat.confidential,
+                    None => crate::chat::store::find_conversation(config_dir, id)
+                        .map_or(true, |chat| chat.is_some_and(|c| c.confidential)),
+                }
+            }
+        }
+    }
+}
+
+/// What a turn's gates gave, also after a backup model took over: asked again before each request.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GivenSoFar(std::sync::Arc<Mutex<Vec<Given>>>);
+
+impl GivenSoFar {
+    pub(crate) fn of(given: impl IntoIterator<Item = Given>) -> Self {
+        GivenSoFar(std::sync::Arc::new(Mutex::new(given.into_iter().collect())))
+    }
+
+    /// Adds what was asked, beside what the gate gave.
+    pub(crate) fn also(&self, stays: Ask) {
+        let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        given.push(Given::Text(stays));
+    }
+
+    /// Asks, when called, whether what was given by then may still leave.
+    pub(crate) fn open(&self, config_dir: &Path) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (given, dir) = (self.clone(), config_dir.to_path_buf());
+        move || given.may_leave(&dir)
+    }
+
+    /// Whether none of it stays on this computer now.
+    pub(crate) fn may_leave(&self, config_dir: &Path) -> bool {
+        let given = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        !given.iter().any(|one| one.stays(config_dir))
+    }
+}
+
 /// The gate for one reader. Shared by everything one turn (or one call) sends.
 #[derive(Debug)]
 pub(crate) struct Gate {
@@ -40,6 +133,7 @@ pub(crate) struct Gate {
     /// The ids of the artifacts let through, for the activity log's record of what left
     /// (R6.11).
     passed: Mutex<Vec<String>>,
+    given: GivenSoFar,
 }
 
 impl Gate {
@@ -51,6 +145,7 @@ impl Gate {
             read_confidential: AtomicBool::new(false),
             question_stays: AtomicBool::new(false),
             passed: Mutex::new(Vec::new()),
+            given: GivenSoFar::default(),
         }
     }
 
@@ -111,7 +206,21 @@ impl Gate {
         if !ids.iter().any(|i| i == id) {
             ids.push(id.to_string());
         }
+        self.gave(Given::Artifact(id.to_string()));
         Some(passed)
+    }
+
+    /// Remembers that the reader was given `content`, which may become confidential before the next
+    /// request that carries it.
+    pub(crate) fn gave(&self, content: Given) {
+        let mut given = self.given.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !given.contains(&content) {
+            given.push(content);
+        }
+    }
+
+    pub(crate) fn given(&self) -> GivenSoFar {
+        self.given.clone()
     }
 
     /// The ids of the artifacts let through so far.
@@ -201,7 +310,8 @@ impl Gate {
     ) {
         let reader = reader_of(config_dir, reference);
         if self.reader != reader {
-            let next = Self::new(reader);
+            let mut next = Self::new(reader);
+            next.given = self.given.clone();
             if self.question_stays.load(Ordering::Relaxed) {
                 next.keep_question();
             }
@@ -260,9 +370,10 @@ pub(crate) async fn for_errand(
     config_dir: &Path,
     reference: &str,
     artifact_id: Option<String>,
-    stays: bool,
+    stays: Ask,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
+    let named = artifact_id.clone();
     let (title, class) = match artifact_id.and_then(|id| id.parse().ok()) {
         Some(id) => match cortex_store::artifacts::ArtifactStore::local(config_dir).load(&id) {
             Ok(envelope) => (envelope.title, envelope.classification),
@@ -272,13 +383,17 @@ pub(crate) async fn for_errand(
         },
         None => Default::default(),
     };
-    let class = match stays && !class.stays_here() {
+    let class = match stays.stays() && !class.stays_here() {
         true => Classification::Confidential,
         false => class,
     };
     let fast = crate::chat::profiles::Profile::Fast;
     let model = model_for(config_dir, Some(concrete), class, fast).await;
     let gate = Gate::for_model(config_dir, model.as_deref().unwrap_or_default());
+    gate.gave(Given::Text(stays));
+    if let Some(id) = named {
+        gate.gave(Given::Artifact(id));
+    }
     match (gate.pass(&title, class, ()), model) {
         (Some(()), Some(model)) => Ok((model, gate)),
         _ if title.is_empty() => Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into())),
@@ -296,11 +411,12 @@ pub(crate) async fn for_chat(
     config_dir: &Path,
     reference: &str,
     title: &str,
-    confidential: bool,
+    stays: Ask,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
     let gate = Gate::for_model(config_dir, &concrete);
-    if gate.chat(title, confidential) {
+    if gate.chat(title, stays.stays()) {
+        gate.gave(Given::Text(stays));
         Ok((concrete, gate))
     } else {
         Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()))

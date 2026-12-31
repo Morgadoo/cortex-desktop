@@ -103,35 +103,39 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
     }))
 }
 
-/// Reads each file into library `id`: what could not be read, and why. A reason that holds for all
-/// the photos comes first, on its own so that the window translates it, and then their names.
+/// Reads each file into library `id`: what could not be read, and why. A reason that holds for
+/// several photos comes first, on its own so that the window translates it, and then their names.
 async fn add_files(
     dir: &std::path::Path,
     id: &str,
     paths: Vec<std::path::PathBuf>,
 ) -> Result<Vec<String>, String> {
     let mut errors: Vec<String> = Vec::new();
-    let mut unseen: Vec<String> = Vec::new();
+    let mut unseen: Vec<(String, Vec<String>)> = Vec::new();
     for path in paths {
         // For each file: a long list may outlast a change of the classification.
         let class = crate::chat::libraries::load(dir, id)?.classification;
+        // And again before a request that comes after a wait.
+        let open = crate::chat::libraries::open_now(dir, vec![id.to_string()]);
         // Photos and scans of documents: a model that can see reads their text, here when Privado
         // or the classification asks (`image_reader`).
         if let Some(media_type) = crate::chat::libraries::is_image(&path) {
             let name = path
                 .file_name()
                 .map_or_else(|| "image".into(), |n| n.to_string_lossy().into_owned());
-            match crate::chat::image_reader::read_text(dir, &path, media_type, class).await {
+            let read = crate::chat::image_reader::read_text(dir, &path, media_type, class);
+            match crate::chat::egress::only_while(open, read).await {
                 Ok(text) => {
                     if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                         errors.push(e.to_string());
                     }
                 }
                 Err(e) if crate::chat::image_reader::refused(&e.to_string()) => {
-                    if !errors.contains(&e.to_string()) {
-                        errors.insert(0, e.to_string());
+                    let reason = e.to_string();
+                    match unseen.iter_mut().find(|(said, _)| *said == reason) {
+                        Some((_, names)) => names.push(name),
+                        None => unseen.push((reason, vec![name])),
                     }
-                    unseen.push(name);
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),
             }
@@ -145,7 +149,8 @@ async fn add_files(
                 .file_name()
                 .map_or_else(|| "document".into(), |n| n.to_string_lossy().into_owned());
             if let Ok(bytes) = std::fs::read(&path) {
-                match crate::chat::extraction::convert(&engine, &name, bytes).await {
+                let read = crate::chat::extraction::convert(&engine, &name, bytes);
+                match crate::chat::egress::only_while(open, read).await {
                     Ok(text) => {
                         if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                             errors.push(e.to_string());
@@ -167,11 +172,9 @@ async fn add_files(
             errors.push(e.to_string());
         }
     }
-    if !unseen.is_empty() {
-        let reasons = (errors.iter()).take_while(|e| crate::chat::image_reader::refused(e));
-        errors.insert(reasons.count(), format!("({})", unseen.join(", ")));
-    }
-    Ok(errors)
+    let unseen = unseen.into_iter();
+    let unseen = unseen.flat_map(|(reason, names)| [reason, format!("({})", names.join(", "))]);
+    Ok(unseen.chain(errors).collect())
 }
 
 #[tauri::command]

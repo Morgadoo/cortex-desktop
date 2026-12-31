@@ -258,7 +258,11 @@ pub(in crate::chat) async fn ask(
         ));
     };
     let max_tokens = max_tokens.unwrap_or(1_000).clamp(1, MAX_TOKENS);
-    let answer = models.complete(&reference, text, max_tokens).await?;
+    let answer = crate::chat::egress::only_while(
+        gate.given().open(config_dir),
+        models.complete(&reference, text, max_tokens),
+    )
+    .await?;
     Ok(AppAnswer::Answered {
         text: answer,
         model: reference,

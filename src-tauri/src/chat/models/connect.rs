@@ -243,6 +243,19 @@ pub(crate) async fn ask_text_gated(
     secs: u64,
     gate: Option<&crate::chat::artifact_gate::Gate>,
 ) -> Result<String, ChatError> {
+    let given = gate.map(|g| g.given()).unwrap_or_default();
+    let tries = ask_in_turn(config_dir, reference, request, secs, gate);
+    crate::chat::egress::only_while(given.open(config_dir), tries).await
+}
+
+/// The model, once more when the fault passes, then the backup model.
+async fn ask_in_turn(
+    config_dir: &std::path::Path,
+    reference: &str,
+    request: CompletionRequest,
+    secs: u64,
+    gate: Option<&crate::chat::artifact_gate::Gate>,
+) -> Result<String, ChatError> {
     // With Privado on, an errand runs here or not at all (R5.8).
     let model = errand(config_dir, reference).await?;
     let reference = model.as_str();
@@ -250,10 +263,11 @@ pub(crate) async fn ask_text_gated(
     let asked = AtomicU64::new(0);
     let asked = &asked;
     let attempt = |reference: String, request: CompletionRequest| async move {
-        let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
+        let filtered = crate::chat::privacy::applies(config_dir, &sent_to, None);
+        let model = connect_model(config_dir, &sent_to).await?;
         let mut request = as_errand(&sent_to, request);
-        let redactions = crate::chat::privacy::filter(config_dir, &sent_to, &mut request);
+        let redactions = crate::chat::privacy::filter(config_dir, &sent_to, &mut request, filtered);
         record_egress(
             config_dir,
             "errand",

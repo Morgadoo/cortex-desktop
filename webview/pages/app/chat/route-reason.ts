@@ -34,6 +34,8 @@ export const STAY_HERE_ERRORS = [
   'Not sent: this message has personal data, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.',
   // R5.10: a chat or a message that holds or refers to confidential content (`artifact_gate::STOPPED`).
   'Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.',
+  // It became confidential after the message was written (`egress::send::CONTENT_STAYS`).
+  'Not sent: what this would send is confidential now, and stays on this computer.',
 ];
 
 /**

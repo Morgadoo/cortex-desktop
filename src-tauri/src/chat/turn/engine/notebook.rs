@@ -12,6 +12,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 
 use super::*;
+use crate::chat::artifact_gate::{Given, GivenSoFar};
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::decision_log::{self, retraction::Retracted};
 use crate::chat::profiles::{self, Profile};
@@ -154,21 +155,18 @@ pub(crate) fn project_context(
 ) -> crate::chat::project_notebook::ProjectContext {
     // Each is an artifact with its own classification (R5.10).
     let (notebook_class, decisions_class) = state.project_classes(&project.id);
-    let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
-        class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
-    };
     // One that cannot be read gives nothing to anyone; a model elsewhere is told it was left out.
-    for (title, class) in [&notebook_class, &decisions_class].into_iter().flatten() {
-        if !gate.admits(*class) {
-            gate.pass(title, *class, ());
-        }
-    }
-    let mut notebook = state
-        .project_notebook(&project.id)
-        .filter(|_| readable(notebook_class));
+    let readable = |found: Option<crate::chat::turn::state_cache::Class>| {
+        found.is_none_or(|one| {
+            gate.pass_artifact(&one.id, &one.title, one.class, ())
+                .is_some()
+        })
+    };
+    let (notebook_may, decisions_may) = (readable(notebook_class), readable(decisions_class));
+    let mut notebook = state.project_notebook(&project.id).filter(|_| notebook_may);
     let mut decisions = state
         .project_decisions(&project.id)
-        .filter(|_| readable(decisions_class));
+        .filter(|_| decisions_may);
     let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
     let rows = if project.share_mode == store::ShareMode::Cards {
         cortex_store::index::project_cards(state.dir(), &project.id, id)
@@ -182,6 +180,9 @@ pub(crate) fn project_context(
         &rows,
     );
     let rows = hidden.cards(rows);
+    for (chat, _) in &rows {
+        gate.gave(Given::Chat(chat.id.clone()));
+    }
     crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
@@ -276,14 +277,21 @@ where
     } else {
         choose(cards.iter().filter_map(|(s, _)| s.model.clone()).collect()).await
     };
-    let result = consolidate_into(
-        host,
-        &artifacts,
-        &project,
-        &cards,
-        &retracted.withdrawn,
-        trigger,
-        reference,
+    let mut from: Vec<Given> = (cards.iter())
+        .map(|(chat, _)| Given::Chat(chat.id.clone()))
+        .collect();
+    from.extend((head.iter()).map(|head| Given::Artifact(head.envelope.id.to_string())));
+    let result = crate::chat::egress::only_while(
+        GivenSoFar::of(from).open(dir),
+        consolidate_into(
+            host,
+            &artifacts,
+            &project,
+            &cards,
+            &retracted.withdrawn,
+            trigger,
+            reference,
+        ),
     )
     .await;
     lock(&jobs.last).insert(project_id.to_string(), Utc::now());

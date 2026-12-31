@@ -13,7 +13,7 @@
 //! messages of chats kept on this computer, the notebook and decisions, none of which goes to a
 //! reranker elsewhere.
 
-use crate::chat::artifact_gate::Gate;
+use crate::chat::artifact_gate::{Gate, Given, GivenSoFar};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -29,6 +29,9 @@ use crate::chat::embeddings::{self, space, EmbeddingSettings};
 use crate::chat::error::ChatError;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
+
+mod excerpt;
+use excerpt::{excerpt, excerpt_limit};
 
 /// Results a search returns.
 const RESULTS: usize = 8;
@@ -74,6 +77,16 @@ pub enum Origin {
     Notebook { section: String },
     /// An active decision of the project's log.
     Decision { id: String },
+}
+
+impl Origin {
+    /// The chat it was said in.
+    fn chat(&self) -> Option<String> {
+        match self {
+            Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// A searchable piece of the project.
@@ -303,41 +316,6 @@ fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
         .collect()
 }
 
-/// The text around the first word of `query` found in `text`, at most [`EXCERPT_CHARS`].
-fn excerpt(text: &str, query: &str) -> String {
-    excerpt_limit(text, query, EXCERPT_CHARS)
-}
-
-fn excerpt_limit(text: &str, query: &str, limit: usize) -> String {
-    let lower = text.to_lowercase();
-    let start = tokens(query)
-        .iter()
-        .filter_map(|w| lower.find(w.as_str()))
-        .min()
-        .filter(|_| lower.len() == text.len())
-        .unwrap_or(0);
-    // From the start when the match fits; otherwise from a word a little before it.
-    let mut from = if start + 60 <= limit {
-        0
-    } else {
-        start.saturating_sub(80.min(limit / 2))
-    };
-    while !text.is_char_boundary(from) {
-        from -= 1;
-    }
-    if from > 0 {
-        if let Some(space) = text[from..start].find(char::is_whitespace) {
-            from += space + 1;
-        }
-    }
-    let body = clip(&text[from..], limit);
-    if from > 0 {
-        format!("…{body}")
-    } else {
-        body
-    }
-}
-
 /// Whether the embedding model runs on this computer: the built-in one, or a server on this
 /// machine.
 fn embeds_here(settings: &EmbeddingSettings) -> bool {
@@ -473,13 +451,19 @@ async fn chat_semantic(
     let allowed = sendable(config_dir, project, docs, embeds_here(settings));
     let question = embeddings::embed_query_via(config_dir, local, settings, query).await?;
     space::settle(config_dir, &settings.model, question.len())?;
-    let vectors = doc_vectors(
-        local,
-        config_dir,
-        settings,
-        (&project.id, question.len()),
-        docs,
-        &allowed,
+    let sent = docs.iter().zip(&allowed).filter(|(_, allowed)| **allowed);
+    let chats: std::collections::BTreeSet<String> =
+        sent.filter_map(|(doc, _)| doc.origin.chat()).collect();
+    let vectors = crate::chat::egress::only_while(
+        GivenSoFar::of(chats.into_iter().map(Given::Chat)).open(config_dir),
+        doc_vectors(
+            local,
+            config_dir,
+            settings,
+            (&project.id, question.len()),
+            docs,
+            &allowed,
+        ),
     )
     .await?;
     Ok(semantic_rank(&question, &vectors))
@@ -647,9 +631,11 @@ async fn search_via(
     } else {
         rerank_here(local, &settings, &docs, fused, query, &mut note).await
     };
+    let ranked: Vec<usize> = ranked.into_iter().take(RESULTS).collect();
+    let chats = ranked.iter().filter_map(|&i| docs[i].origin.chat());
+    chats.for_each(|chat| gate.gave(Given::Chat(chat)));
     let found = ranked
         .into_iter()
-        .take(RESULTS)
         .map(|i| Found {
             origin: docs[i].origin.clone(),
             date: docs[i].date,

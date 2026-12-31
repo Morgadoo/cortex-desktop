@@ -11,7 +11,7 @@ use cortex_store::artifacts::ArtifactStore;
 use regex::Regex;
 use rig_core::completion::message::{Message, UserContent};
 
-use crate::chat::artifact_gate::Gate;
+use crate::chat::artifact_gate::{Gate, Given};
 use crate::chat::{canvas, libraries};
 
 use super::attached;
@@ -51,6 +51,7 @@ fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
             if gate.pass(&lib.name, lib.classification, ()).is_none() {
                 return "(The referenced document stays on this computer.)".to_string();
             }
+            gate.gave(Given::Library(lib.id.clone()));
             match libraries::document_text(dir, &lib.id, &doc.id, canvas::PROMPT_CHARS) {
                 Ok(body) => format!("<attachment name=\"{}\">\n{body}\n</attachment>", doc.name),
                 Err(_) => missing,
@@ -163,11 +164,14 @@ fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
     CHAT.replace_all(text, |c: &regex::Captures<'_>| {
         let named = c.get(2).map_or("", |m| m.as_str());
         match crate::chat::store::load_conversation(config_dir, &c[1]) {
-            Ok(chat) if gate.chat(&chat.title, chat.confidential) => format!(
-                "<attachment name=\"Chat: {}\">\n{}\n</attachment>",
-                chat.title,
-                crate::chat::store::chat_transcript(&chat, CHAT_CHARS)
-            ),
+            Ok(chat) if gate.chat(&chat.title, chat.confidential) => {
+                gate.gave(Given::Chat(chat.id.clone()));
+                format!(
+                    "<attachment name=\"Chat: {}\">\n{}\n</attachment>",
+                    chat.title,
+                    crate::chat::store::chat_transcript(&chat, CHAT_CHARS)
+                )
+            }
             Ok(chat) => format!(
                 "(\u{201c}{}\u{201d} was left out: it read a confidential artifact, which stays on this computer.)",
                 chat.title

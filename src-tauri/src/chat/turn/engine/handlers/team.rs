@@ -201,6 +201,8 @@ fn change_canvas<'a>(
                     envelope.title
                 ));
             }
+            let id = envelope.id.to_string();
+            r.gate.gave(crate::chat::artifact_gate::Given::Artifact(id));
         }
         if let Some(ask) = arguments.as_object().and_then(canvas::reading::asked) {
             let ask = match serde_json::from_value(ask.clone()) {

@@ -88,7 +88,7 @@ pub(super) async fn compact_if_needed(
     };
     let call = CompletionRequest::new(Message::user(prompt)).max_tokens(most);
     let mut call = crate::chat::connect::as_errand(reference, call);
-    let redactions = privacy::filter(config_dir, reference, &mut call);
+    let redactions = privacy::filter(config_dir, reference, &mut call, false);
     crate::chat::connect::record_egress(
         config_dir,
         "compaction",

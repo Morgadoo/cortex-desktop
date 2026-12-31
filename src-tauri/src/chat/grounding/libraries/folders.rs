@@ -68,6 +68,7 @@ pub(super) fn modified_secs(path: &Path) -> Option<i64> {
 /// ones re-read, and files that are gone (or folders no longer mirrored) leave the library.
 pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, ChatError> {
     let mut library = load(config_dir, library_id)?;
+    let before = library.documents.clone();
     let docs = docs_dir(config_dir, library_id)?;
     std::fs::create_dir_all(&docs).map_err(ChatError::internal)?;
     let mut report = SyncReport::default();
@@ -97,7 +98,6 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             keep.push(doc);
             continue;
         }
-        drop_document_files(&docs, &doc.id);
         if changed {
             report.updated += 1;
         } else {
@@ -144,9 +144,39 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
     }
     // A document re-read after a change was counted as added too.
     report.added = report.added.saturating_sub(report.updated);
-    library.synced_at = Some(Utc::now());
-    save(config_dir, &library)?;
+    save_synced(config_dir, &before, library)?;
     Ok(report)
+}
+
+/// Saves what a sync changed in the documents it started from (`before`), into the library as it is
+/// now: a sync takes minutes, in which the person may have changed the rest.
+pub(super) fn save_synced(
+    config_dir: &Path,
+    before: &[Document],
+    synced: Library,
+) -> Result<(), ChatError> {
+    let has = |documents: &[Document], id: &str| documents.iter().any(|d| d.id == id);
+    let (_, mut gone) = change(config_dir, &synced.id, |now| {
+        let mut gone = Vec::new();
+        now.documents.retain(|d| {
+            let leaves = has(before, &d.id) && !has(&synced.documents, &d.id);
+            leaves.then(|| gone.push(d.id.clone()));
+            !leaves
+        });
+        for doc in synced.documents.iter().filter(|d| !has(before, &d.id)) {
+            // Another sync brought the same file at the same time.
+            match now.documents.iter().any(|d| d.source == doc.source) {
+                true => gone.push(doc.id.clone()),
+                false => now.documents.push(doc.clone()),
+            }
+        }
+        now.synced_at = Some(Utc::now());
+        Ok(gone)
+    })?;
+    let docs = docs_dir(config_dir, &synced.id)?;
+    gone.drain(..)
+        .for_each(|id| drop_document_files(&docs, &id));
+    Ok(())
 }
 
 /// Removes a document's text and its embeddings.

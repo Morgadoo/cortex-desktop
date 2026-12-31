@@ -79,6 +79,17 @@ pub(super) struct TurnSteps<'a> {
 }
 
 impl TurnSteps<'_> {
+    /// The whole turn; whether the person stopped it. No request elsewhere starts once something it
+    /// was given, or refers to, is confidential.
+    pub(super) async fn run_to_end(&mut self, max_steps: usize) -> Result<bool, ChatError> {
+        let given = self.gate.given();
+        given.also(super::routing::messages_stay(&self.config_dir, self.id));
+        let open = given.open(&self.config_dir);
+        let running = cortex_kernel::agent_loop::run(self, max_steps);
+        let ended = crate::chat::egress::only_while(open, running).await;
+        ended.map_err(ChatError::Invalid)
+    }
+
     /// Before a model call: the notice at 80% of the cost cap, once, and, with the money gone,
     /// the end of the turn without the call (change `shared-turn-budget`). `true` when it ended.
     fn spend_checked(&mut self, last: bool) -> Result<bool, ChatError> {
@@ -113,6 +124,8 @@ impl TurnSteps<'_> {
         let check_over = self.check_over().filter(|_| last);
         let notes = self.notes_now();
         self.go_on = false;
+        self.filter |=
+            privacy::applies(&self.config_dir, &self.model_ref, self.fallback.as_deref());
         let TurnSteps {
             host,
             request,
@@ -312,6 +325,20 @@ fn still_open(
     Err(crate::chat::connect::PRIVATE_CHAT.into())
 }
 
+/// Puts `call` through the personal-data filter when it was turned on after the call was made.
+fn filter_from_now(
+    config_dir: &std::path::Path,
+    model_ref: &str,
+    call: &mut CompletionRequest,
+    redactions: &mut privacy::Redactions,
+    filter: &mut bool,
+) {
+    if !*filter && privacy::applies(config_dir, model_ref, None) {
+        *redactions = privacy::filter(config_dir, model_ref, call, true);
+        *filter = true;
+    }
+}
+
 impl TurnSteps<'_> {
     /// Adds what a call used to the chat's count and tells the window; the budget's warnings go to
     /// the step that follows, when one does.
@@ -370,7 +397,7 @@ impl Steps for TurnSteps<'_> {
         if !crate::chat::connect::may_take_over(&self.config_dir, &self.model_ref) {
             return Err(crate::chat::connect::PRIVATE_CHAT.into());
         }
-        let call = self.prepare_request(last).await?;
+        let mut call = self.prepare_request(last).await?;
         let retries = self.retries();
         let TurnSteps {
             host,
@@ -388,7 +415,7 @@ impl Steps for TurnSteps<'_> {
             gate,
             ..
         } = self;
-        let (host, id, run, window, filter) = (*host, *id, *run, *known_window, *filter);
+        let (host, id, run, window) = (*host, *id, *run, *known_window);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff: `FailedCalls` says how often.
@@ -402,12 +429,13 @@ impl Steps for TurnSteps<'_> {
         let response = loop {
             // Or during the wait before another try; what the failed one had said is taken back.
             still_open(config_dir, conversation, model_ref, &mut notice)?;
+            filter_from_now(config_dir, model_ref, &mut call, redactions, filter);
             sent_out(config_dir, id, run, model_ref, &call, gate);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
                 .stream(prompt_cache(ordered, model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
+            let read = read_stream(&mut stream, cancel, *filter, redactions, &mut notice).await;
             if read.cancelled {
                 keep_streamed(config_dir, id, conversation, read)?;
                 return Ok(Reply::Cancelled);
@@ -453,7 +481,7 @@ impl Steps for TurnSteps<'_> {
                     let e = gave_up(host, id, model_ref, &failed, &e);
                     warn!("model call failed ({e}); switching to {backup}");
                     // The filter was settled for where the backup model was then.
-                    let filtered = filter || !privacy::applies(config_dir, &backup, None);
+                    let filtered = *filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {
                         Ok(next) if filtered => {
                             gate.switch_reader(config_dir, &backup);
@@ -492,7 +520,7 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
         };
-        let (message, calls) = reply_of(&response, filter, redactions);
+        let (message, calls) = reply_of(&response, *filter, redactions);
         self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
             .await;
         super::widget_gate::prepare_calls(&mut self.conversation, &calls);

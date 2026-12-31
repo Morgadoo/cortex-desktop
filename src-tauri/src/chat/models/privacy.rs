@@ -84,14 +84,16 @@ pub(in crate::chat) fn applies(config_dir: &Path, model: &str, backup: Option<&s
 
 /// The filter over a whole request for `model`, system text included, when it applies: for what
 /// the app asks besides a chat's replies, whose own messages the turn redacts. What the model
-/// writes is given back through the answer's `restore`.
+/// writes is given back through the answer's `restore`. `before`: whether it applied before the
+/// model's client was made, which may have read other settings than these.
 pub(in crate::chat) fn filter(
     config_dir: &Path,
     model: &str,
     request: &mut CompletionRequest,
+    before: bool,
 ) -> Redactions {
     let mut redactions = Redactions::default();
-    if applies(config_dir, model, None) {
+    if before || applies(config_dir, model, None) {
         let messages: Vec<Message> = request
             .chat_history
             .iter()
@@ -148,7 +150,7 @@ mod tests {
             let view = serde_json::to_value(view(dir)).unwrap();
             let read = |name: &str| view[name].clone();
             let request = &mut CompletionRequest::new(Message::user("a@example.com"));
-            filter(dir, "openai/gpt-5.5", request);
+            filter(dir, "openai/gpt-5.5", request, false);
             let sent = serde_json::to_string(&request.chat_history).unwrap();
             (
                 read("enabled"),

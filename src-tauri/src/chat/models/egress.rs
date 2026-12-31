@@ -22,7 +22,7 @@ use crate::chat::error::ChatError;
 
 pub(crate) mod key;
 pub(crate) mod receipt;
-mod send;
+pub(crate) mod send;
 
 pub(crate) use key::{check_key, Key};
 pub(crate) use send::{only_here, only_while, refusal, rig_reason, Client, Failed, Pass, Request};

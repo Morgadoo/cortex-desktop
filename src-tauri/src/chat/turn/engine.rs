@@ -532,10 +532,7 @@ async fn traced_turn(
         note: request.continuation(),
         ran: None,
     };
-    if cortex_kernel::agent_loop::run(&mut steps, max_steps)
-        .await
-        .map_err(ChatError::Invalid)?
-    {
+    if steps.run_to_end(max_steps).await? {
         return Ok(Finish::Cancelled);
     }
     let (conversation, finish) = verification::finish(steps, max_steps, &usage_at_start)?;
@@ -770,6 +767,8 @@ mod animation_tests;
 mod audit_tests;
 #[cfg(test)]
 mod background_tests;
+#[cfg(test)]
+mod between_tries_tests;
 #[cfg(test)]
 mod budget_tests;
 #[cfg(test)]

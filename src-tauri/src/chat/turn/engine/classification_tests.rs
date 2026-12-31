@@ -10,7 +10,7 @@ use serde_json::json;
 
 use super::turn_tests::{calls, request, run, says};
 use super::*;
-use crate::chat::artifact_gate::{self, Gate, Reader};
+use crate::chat::artifact_gate::{self, Ask, Gate, Reader};
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::host::testing::TestHost;
 use crate::chat::project_notebook::stored as notebook;
@@ -377,7 +377,7 @@ async fn a_damaged_artifact_still_belongs_to_its_chat_or_project() {
     let mut chat = Conversation::new("chat-1".into(), None, None);
     chat.messages.push(Message::user("hello"));
     store::save_conversation(dir, &chat).unwrap();
-    let stays = |id: &str| text_stays(&host.state, dir, Some(id), "And now?");
+    let stays = |id: &str| text_stays(&host.state, dir, Some(id), "And now?").stays();
     assert!(!stays("chat-1"));
     damage_manifest(&host, "chat-1");
     assert!(stays("chat-1") && !stays("chat-2"));
@@ -401,14 +401,14 @@ async fn errands_outside_turns_ask_the_gate() {
     let c = canvas::write(&dir, "chat-1", None, Some("Salaries"), SECRET, "user").unwrap();
 
     // Improve with AI: a cloud model for an internal artifact, refused for a confidential one.
-    let (model, _) = artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), false)
+    let (model, _) = artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), Ask::new(|| false))
         .await
         .unwrap();
     assert_eq!(model, CLOUD);
     classify(&host, &c.id, Classification::Confidential);
     // Whatever this machine has installed, the cloud model never gets it: the nearest model here
     // or the sentence.
-    match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), false).await {
+    match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), Ask::new(|| false)).await {
         Ok((model, _)) => assert!(
             model != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &model)
         ),
@@ -421,7 +421,7 @@ async fn errands_outside_turns_ask_the_gate() {
     assert_eq!(none, None);
     let here = artifact_gate::model_on(&Here(Some(HERE)), Some(CLOUD.into()), confidential, fast);
     assert_eq!(here.await.as_deref(), Some(HERE));
-    let (model, _) = artifact_gate::for_errand(&dir, HERE, Some(c.id.clone()), false)
+    let (model, _) = artifact_gate::for_errand(&dir, HERE, Some(c.id.clone()), Ask::new(|| false))
         .await
         .unwrap();
     assert_eq!(model, HERE);
@@ -847,7 +847,7 @@ fn what_a_message_refers_to_and_cannot_be_read_stays_here() {
         ),
         "<chat id=\"c-9\" title=\"a\"/>".to_string(),
     ];
-    let stays = |id: Option<&str>, text: &str| text_stays(&host.state, dir, id, text);
+    let stays = |id: Option<&str>, text: &str| text_stays(&host.state, dir, id, text).stays();
     for text in &texts {
         assert!(!stays(None, text), "{text}");
     }

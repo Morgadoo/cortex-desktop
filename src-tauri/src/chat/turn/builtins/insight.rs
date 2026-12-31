@@ -81,6 +81,7 @@ pub(super) async fn read_chat(
         Ok(c) if !gate.chat(&c.title, c.confidential) => err(gate.sentence().unwrap_or_default()),
         // Not a project chat the user kept out of its project's sharing.
         Ok(c) if !c.temporary && (c.project_id.is_none() || c.share_with_project) => {
+            gate.gave(crate::chat::artifact_gate::Given::Chat(c.id.clone()));
             ok(crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT))
         }
         _ => err("There is no conversation with that id; use an id from search_chats."),

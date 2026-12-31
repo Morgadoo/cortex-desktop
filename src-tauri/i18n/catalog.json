@@ -3144,6 +3144,7 @@
  "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.",
  "Not sent: this message has personal data and Private keeps it on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.",
  "Not sent: this message has personal data, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.",
+ "Not sent: what this would send is confidential now, and stays on this computer.",
  "Not sent.",
  "Not set",
  "Not set up",

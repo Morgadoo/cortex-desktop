@@ -335,7 +335,7 @@ impl TurnState<'_> {
         let read = self.envelopes(&store);
         let of_chat = (read.iter())
             .filter(|(_, e)| canvas::of_chat(e, conversation))
-            .map(|(_, e)| (e.title.clone(), e.classification))
+            .map(|(_, e)| Class::of(e))
             .collect();
         let known: std::collections::HashSet<&Path> =
             read.iter().map(|(m, _)| m.as_path()).collect();
@@ -397,14 +397,13 @@ impl TurnState<'_> {
             read.iter().map(|(m, _)| m.as_path()).collect();
         let unread = stored::unread(&store, |manifest| known.contains(manifest));
         let found: Vec<_> = read.iter().map(|(_, e)| e.clone()).collect();
-        let class = |e: cortex_artifacts::Envelope| (e.title, e.classification);
+        let class = |e: cortex_artifacts::Envelope| Class::of(&e);
         let damaged = |kind, name: &str| {
-            let one = unread.iter().any(|u| u.is(kind, project));
-            one.then(|| {
-                (
-                    name.to_string(),
-                    cortex_artifacts::Classification::Confidential,
-                )
+            let one = unread.iter().find(|u| u.is(kind, project))?;
+            Some(Class {
+                id: one.id.clone(),
+                title: name.to_string(),
+                class: cortex_artifacts::Classification::Confidential,
             })
         };
         use cortex_artifacts::ArtifactType;
@@ -438,7 +437,21 @@ impl TurnState<'_> {
 }
 
 /// An artifact's title and classification.
-pub(crate) type Class = (String, cortex_artifacts::Classification);
+pub(crate) struct Class {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) class: cortex_artifacts::Classification,
+}
+
+impl Class {
+    fn of(envelope: &cortex_artifacts::Envelope) -> Self {
+        Class {
+            id: envelope.id.to_string(),
+            title: envelope.title.clone(),
+            class: envelope.classification,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

@@ -77,7 +77,7 @@ pub(super) async fn learn_from_turn(host: &dyn Host, id: &str) {
     let prompt =
         crate::chat::learning::reflect_prompt(&agent.name, &request, &steps, &answer, &existing);
     // A chat that holds or refers to confidential content is reflected on only by a model here (R5.10).
-    let stays = routing::chat_needs(host, &dir, &c).stay_here();
+    let stays = routing::chat_stays(host, &dir, &c);
     let Ok((reference, gate)) =
         crate::chat::artifact_gate::for_chat(&dir, &reference, &c.title, stays).await
     else {

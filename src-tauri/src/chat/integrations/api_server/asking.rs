@@ -122,9 +122,10 @@ impl Asking {
         }
         // Another app's request: with Privado on it runs here or not at all (R5.8).
         let reference = connect::errand(config_dir, &wanted).await?;
+        let filtered = privacy::applies(config_dir, &reference, None);
         let model = crate::chat::engine::connect_model(config_dir, &reference).await?;
         let mut request = with_agent(request, agent.as_ref().map(|a| preamble(config_dir, a)));
-        let redactions = privacy::filter(config_dir, &reference, &mut request);
+        let redactions = privacy::filter(config_dir, &reference, &mut request, filtered);
         let run = uuid::Uuid::new_v4().to_string();
         let limited = (agent.as_ref()).is_some_and(|a| a.monthly_budget.is_some_and(|b| b > 0.0));
         let agent = agent.as_ref().map(|a| a.id.as_str());
