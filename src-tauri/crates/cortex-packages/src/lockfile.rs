@@ -271,8 +271,8 @@ impl Found {
 
 /// A checksum as it is kept: empty when it is longer than any.
 pub(crate) fn kept(checksum: &str) -> String {
-    let fits = checksum.len() <= LONGEST_CHECKSUM;
-    fits.then_some(checksum).unwrap_or_default().to_owned()
+    let fits = |text: &&str| text.len() <= LONGEST_CHECKSUM;
+    Some(checksum).filter(fits).unwrap_or_default().to_owned()
 }
 
 /// The packages of a file that has them as a list. Without one, or with anything else in it, the
