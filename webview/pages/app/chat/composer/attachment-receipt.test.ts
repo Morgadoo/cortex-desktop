@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { authorizeSpeech, extracted, medium, recipientNames, representation } from './attachment-receipt';
+import { authorizeSpeech, extracted, medium, recipientNames, representation, workbook } from './attachment-receipt';
 import { prepareFiles } from '../drafts';
 
 const pending = new File(['synthetic'], 'recording.wav');
@@ -19,10 +19,31 @@ test('receipts distinguish actual cut, search, images, references and pending me
     representation(part, (n) => n > 20_000),
     ['Partial text (first 400,000 characters)', 'Uploads reference; sends text if storage fails']
   );
-  const rows = { ...extracted('plan.xlsx', 'Sheet "A" (CSV, first 5000 of 12000 rows):\n1', 'cut'), partial: true };
+  const says = 'Not all of this workbook is here: "A" (first 5000 of 12000 rows), "C" (could not be read).\n\nSheet "A" (CSV, first 5000 of 12000 rows):\n';
+  const book = (csv: string) =>
+    workbook('plan.xlsx', [
+      ['A', csv, 'first 5000 of 12000 rows'],
+      ['B', '2', null],
+      ['C', '', 'could not be read'],
+    ]);
+  const rows = book('1');
+  assert.equal(rows.text, `${says}1\n\nSheet "B" (CSV):\n2\n\nSheet "C" (CSV, could not be read):\n`);
   assert.deepEqual(
     representation(rows, () => false),
     ['Partial text (rows or sheets are missing)']
+  );
+  // The heading of C is cut with the rest; the first line still names it.
+  const both = book(text);
+  assert.ok(both.text.startsWith(says) && !both.text.includes('Sheet "C"'));
+  assert.deepEqual(
+    representation(both, () => false),
+    ['Partial text (first 400,000 characters)', 'Partial text (rows or sheets are missing)']
+  );
+  const whole = workbook('plan.xlsx', [['A', '1', null]]);
+  assert.equal(whole.text, 'Sheet "A" (CSV):\n1');
+  assert.deepEqual(
+    representation(whole, () => false),
+    ['Text']
   );
   const skip = () => assert.fail('unexpected text lookup');
   assert.equal(representation({ ...full, document: { documentId: 'd', libraryId: 'l' } }, skip)[0], 'Reference to content');

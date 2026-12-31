@@ -3,7 +3,7 @@ import { clear } from '../../ui/h';
 import { confirmDialog, popover, toast } from '../../ui/overlay';
 import { audioApi } from '../../voice/audio';
 import { searchInstead } from '../uploads';
-import { authorizeSpeech, extracted, medium, recipientNames, representation } from './attachment-receipt';
+import { authorizeSpeech, extracted, medium, recipientNames, representation, workbook } from './attachment-receipt';
 import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
@@ -443,9 +443,7 @@ const methods = {
       if (/\.(xlsx|xlsm|xlsb|xls|ods)$/i.test(file.name)) {
         try {
           const data = await blobToBase64(file);
-          const sheets = await invoke<[string, string, string | null][]>('chat_read_spreadsheet', { data });
-          const text = sheets.map(([name, csv, missing]) => `Sheet "${name}" (CSV${missing ? `, ${missing}` : ''}):\n${csv}`).join('\n\n');
-          target.push({ ...extracted(file.name, text, '… (cut; analyse the full file with run_code)'), partial: text.length > 400_000 || sheets.some((s) => s[2]) });
+          target.push(workbook(file.name, await invoke<[string, string, string | null][]>('chat_read_spreadsheet', { data })));
         } catch (e) {
           toast(`${file.name}: ${translateFailure(String(e))}`, 'error');
         }
