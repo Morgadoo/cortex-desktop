@@ -19,7 +19,7 @@ use cortex_packages::checksum::Checksum;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::list::List;
 use cortex_packages::request::{crates_config, may_go_on_to, Asked, AskedFile, Fetch, Refused};
-use cortex_packages::rules::{decide, malicious, outside, Bytes, Decision, Facts};
+use cortex_packages::rules::{decide, malicious, outside, Bytes, Decision, Facts, Refusal};
 use cortex_packages::Ecosystem;
 use futures::stream::{self, BoxStream};
 use futures::StreamExt as _;
@@ -332,8 +332,11 @@ impl Store {
     }
 
     fn judge(&self, asked: &AskedFile, bytes: Bytes) -> Result<(), No> {
-        self.refusal(asked.ecosystem, &asked.name, &asked.version, bytes)
-            .map_or(Ok(()), |why| Err(No::Refused(why)))
+        let (name, version) = (&asked.name, &asked.version);
+        match self.refusal(asked.ecosystem, name, version, bytes) {
+            Some(why) => Err(No::Refused(why.sentence(name, version).to_string())),
+            None => Ok(()),
+        }
     }
 
     fn refusal(
@@ -342,11 +345,11 @@ impl Store {
         name: &str,
         version: &str,
         bytes: Bytes,
-    ) -> Option<String> {
+    ) -> Option<Refusal> {
         let reports = malicious(&self.list, ecosystem, name, version);
         match decide(&Facts { reports, bytes }) {
             Decision::Allowed => None,
-            Decision::Refused(why) => Some(why.sentence(name, version).to_string()),
+            Decision::Refused(why) => Some(why),
         }
     }
 
@@ -382,12 +385,18 @@ impl Store {
         bytes: &[u8],
     ) -> Result<(Vec<u8>, Vec<String>), No> {
         let answer = Answer::read(ecosystem, name, bytes)?;
-        let mut left_out = Vec::new();
+        let (mut left_out, mut named) = (Vec::new(), Vec::new());
         let shown = answer.without(|file| {
-            let why = self.refusal(ecosystem, name, &file.version, Bytes::NotSeen);
-            let let_in = why.is_none();
-            left_out.extend(why);
-            let_in
+            let version = &file.version;
+            let why = self.refusal(ecosystem, name, version, Bytes::NotSeen);
+            if let Some(why) = &why {
+                // A version of Python has several files.
+                if named.len() < MOST_SAID && !named.contains(version) {
+                    left_out.push(why.sentence(name, version).to_string());
+                    named.push(version.clone());
+                }
+            }
+            why.is_none()
         });
         // These are the registry's words and no version that is understood: only what can be one.
         let plain = |v: &&String| {

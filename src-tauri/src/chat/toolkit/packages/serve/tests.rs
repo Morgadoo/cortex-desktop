@@ -387,3 +387,16 @@ async fn a_command_that_asks_for_much_is_told_little() {
     }
     assert_eq!(world.visit.said(false).len(), MOST_SAID + 1);
 }
+
+/// Only as many as the assistant is told.
+#[tokio::test]
+async fn no_more_sentences_are_made_than_are_told() {
+    let world = World::new();
+    let versions: Vec<String> = (0..50).map(|n| format!("1.0.{n}")).collect();
+    let versions: Vec<_> = versions.iter().map(|v| (v.as_str(), GOOD)).collect();
+    world.registry.npm("odd", &versions);
+    let fetch = Fetch::metadata(Ecosystem::Npm, "odd");
+    let (bytes, _) = world.store.whole(fetch, &world.visit).await.unwrap();
+    let (_, said) = world.store.shown(Ecosystem::Npm, "odd", &bytes).unwrap();
+    assert_eq!(said.len(), MOST_SAID);
+}
