@@ -6,6 +6,8 @@
 - [x] 1.4 The settings of a submodule's own Git folder
 - [x] 1.5 A fixed list of transports, with a helper as the test
 - [x] 1.6 A push with the person's own filter for Git LFS
+- [x] 1.7 The program for the other side refused for its own remote only, also over `ssh`
+- [x] 1.8 Settings under a condition, for a commit, Git LFS, a new worktree and the isolated view
 
 ## 2. Checks
 
