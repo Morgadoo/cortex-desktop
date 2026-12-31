@@ -107,12 +107,16 @@ impl Outside {
     /// Counts the texts `versions` of chats that read from outside, as one reading, unless each was
     /// counted before. Returns whether there is something to keep.
     pub(crate) fn pass_on(&mut self, versions: Vec<String>) -> bool {
-        let known = |version: &String| self.passed_on.contains(version);
-        let new: Vec<_> = versions.into_iter().filter(|v| !known(v)).collect();
-        if new.is_empty() {
+        let mut new = false;
+        for version in versions {
+            if !self.passed_on.contains(&version) {
+                self.passed_on.push(version);
+                new = true;
+            }
+        }
+        if !new {
             return false;
         }
-        self.passed_on.extend(new);
         let over = self.passed_on.len().saturating_sub(MOST_PASSED_ON);
         self.passed_on.drain(..over);
         self.read(None);

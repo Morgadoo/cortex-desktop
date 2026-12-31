@@ -304,6 +304,19 @@ fn a_call_that_may_have_arrived_is_repeated_only_if_it_reads() {
     }
 }
 
+/// The same id more than once in what a chat gets takes one place among the texts it remembers.
+#[test]
+fn a_text_that_comes_twice_is_remembered_once() {
+    let registry = ToolRegistry::new();
+    registry.record_outside("a", None);
+    let text = ("a".to_string(), "version".to_string());
+    registry.record_passed_on("b", vec![text.clone(), text]);
+    let state = registry.state_snapshot();
+    let kept = serde_json::to_string(&state.exposed_conversations["b"]).unwrap();
+    assert_eq!(kept.matches("version").count(), 1, "{kept}");
+    assert_eq!(registry.outside("b").seen(), 1);
+}
+
 /// A branch holds the same messages under another id.
 #[test]
 fn a_branch_of_a_chat_has_read_what_the_chat_had() {

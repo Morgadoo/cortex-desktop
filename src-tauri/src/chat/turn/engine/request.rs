@@ -261,11 +261,12 @@ impl TurnRequest {
         gate: &Gate,
     ) {
         for carried in &self.carried {
-            for chat in &carried.chats {
-                gate.note_chat(chat, &carried.text);
-            }
             if carried.outside {
                 registry.record_text(&self.conversation_id, &carried.text);
+                continue;
+            }
+            for chat in &carried.chats {
+                gate.note_chat(chat, &carried.text);
             }
         }
         registry.record_passed_on(&self.conversation_id, gate.take_from_chats());

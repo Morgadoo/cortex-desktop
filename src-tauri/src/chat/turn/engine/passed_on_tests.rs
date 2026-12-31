@@ -164,6 +164,8 @@ async fn what_the_apps_buttons_attach_keeps_the_mark() {
         (false, sibling(), false, 0),
         (true, Vec::new(), false, 0),
         (false, Vec::new(), true, 1),
+        // Results of a search, from the web and from a chat that was found twice.
+        (true, [sibling(), sibling()].concat(), true, 1),
     ] {
         let host = siblings(marked, "Blue ones.");
         for (question, text, times) in [
