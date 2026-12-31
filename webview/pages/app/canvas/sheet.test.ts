@@ -62,6 +62,14 @@ test('the grid shows values, and the formula of the cell being edited', async ()
   assert.equal(td(root, 1, 1).getAttribute('aria-label'), null);
 });
 
+test('amounts are aligned like the results that come from them', () => {
+  const root = card('Item,Cost\nRent,€1200\nTax,23%\nCode,A12');
+  assert.deepEqual(
+    [0, 1, 2, 3].map((r) => td(root, r, 1).classList.contains('sheet-num')),
+    [false, true, true, false]
+  );
+});
+
 test('a change recalculates the rest, and an unchanged cell asks nothing', async () => {
   answer = sum;
   const root = card('Item,Cost\nRent,1000\nFood,350\nTotal,=SUM(B2:B3)');

@@ -135,9 +135,14 @@ export function valueRows(sheets: readonly Sheet[], index: number, values: Sheet
 
 const NUMBER = /^[+\-−]?\s*[€$£¥₹₩]?[\d\s.,]*\d(e[+-]?\d+)?\s*[%€$£¥₹₩]?$/i;
 
+/** Whether a cell that is not a formula shows a number, an amount or a percentage. */
+export function isNumber(cell: string): boolean {
+  return NUMBER.test(cell.trim());
+}
+
 /** `rows` for another spreadsheet: a text it would take for a formula gets a `'` in front. */
 export function harmless(rows: readonly (readonly string[])[]): string[][] {
-  return rows.map((r) => r.map((cell) => (/^\s*[=+\-@]\s*\S/.test(cell) && !NUMBER.test(cell.trim()) ? `'${cell}` : cell)));
+  return rows.map((r) => r.map((cell) => (/^\s*[=+\-@]\s*\S/.test(cell) && !isNumber(cell) ? `'${cell}` : cell)));
 }
 
 /**

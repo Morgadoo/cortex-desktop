@@ -11,7 +11,7 @@ import { call } from '../core/call';
 import type { SheetCell, SheetValues } from '../core/generated/ipc';
 import { plural } from '../core/plural';
 import { canvasSaved } from './canvas-state';
-import { calculateSheets, columnName, formulaLabel, harmless, isFormula, noteLines, problemText, type Sheet, valueRows } from './sheet-values';
+import { calculateSheets, columnName, formulaLabel, harmless, isFormula, isNumber, noteLines, problemText, type Sheet, valueRows } from './sheet-values';
 
 /** CSV with quoted fields, embedded commas, quotes and newlines. */
 export function parseCsv(text: string): string[][] {
@@ -111,7 +111,7 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
     const raw = rows[r]?.[c] ?? '';
     const result = isFormula(raw) ? results.get(`${current}:${r}:${c}`) : undefined;
     if (editing?.r !== r || editing.c !== c) td.textContent = result?.text ?? raw;
-    td.classList.toggle('sheet-num', result ? result.number : r > 0 && /^-?\d[\d\s.,]*$/.test(raw.trim()));
+    td.classList.toggle('sheet-num', result ? result.number : r > 0 && isNumber(raw));
     td.classList.toggle('sheet-error', !!result?.error);
     // Editable cells are the person's text, which the page does not translate: this is, already.
     if (result) td.setAttribute('aria-label', formulaLabel(result));
@@ -153,17 +153,29 @@ export function renderSheetCard(part: Extract<Part, { kind: 'tool' }>, live: boo
           while (rows[r]!.length <= c) rows[r]!.push('');
           rows[r]![c] = text;
         };
+        // Where a formula takes the place of its value, the caret goes to its end.
+        let swapped = false;
+        const toEnd = () => {
+          const caret = window.getSelection?.();
+          caret?.selectAllChildren(td);
+          caret?.collapseToEnd();
+        };
         td.addEventListener('focus', () => {
           const raw = rows[r]?.[c] ?? '';
           editing = { r, c, had: raw, dirty };
           if (td.textContent === raw) return;
           td.textContent = raw;
-          const caret = window.getSelection?.();
-          caret?.selectAllChildren(td);
-          caret?.collapseToEnd();
+          swapped = true;
+          toEnd();
+        });
+        // A click places the caret after the focus, by where the value was: before the `=`.
+        td.addEventListener('click', () => {
+          if (swapped) toEnd();
+          swapped = false;
         });
         td.addEventListener('blur', () => {
           const had = editing?.had;
+          swapped = false;
           editing = null;
           paint(r, c);
           if (had !== undefined && had !== (rows[r]?.[c] ?? '')) void recalculate();
