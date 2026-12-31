@@ -797,28 +797,32 @@ fn a_proxy_for_git_is_only_the_person_s() {
     let f = Folder::new();
     let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
     let (mine, theirs) = (script("mine"), script("theirs"));
-    let run = |mut git: Command, host: &str| {
-        git.args(["ls-remote", &format!("git://{host}/x")]);
-        git.output().unwrap();
-        f.ran()
+    let ask = |host: &str| {
+        let mut git = host_git_at(&f.app);
+        // As a caller may do afterwards.
+        git.env("GIT_CONFIG_GLOBAL", f.at("person"));
+        let address = format!("git://{host}/x");
+        let out = git.args(["ls-remote", &address]).output().unwrap();
+        let refused = String::from_utf8_lossy(&out.stderr).contains("not allowed");
+        (f.ran(), refused)
     };
-    let ask = |host: &str| run(host_git_at(&f.app), host);
     let own = BTreeSet::from(["mine".to_string()]);
+    let none = BTreeSet::new();
+    let for_one = format!("{mine} for a.invalid");
+    f.person(&[("core.gitProxy", &for_one)]);
+    assert_eq!(ask("a.invalid"), (own.clone(), false));
     f.set("core.gitProxy", &theirs);
     f.plain(&["ls-remote", "git://b.invalid/x"]);
     assert_eq!(f.ran(), BTreeSet::from(["theirs".into()]));
-    assert_eq!(ask("b.invalid"), BTreeSet::new());
-    f.person(&[
-        ("core.gitProxy", &format!("{mine} for a.invalid")),
-        ("alias.mine", "a \"quoted\" # word"),
-    ]);
-    assert_eq!(ask("a.invalid"), own);
-    assert_eq!(ask("b.invalid"), BTreeSet::new());
-    // Their other settings count as before.
-    let mut git = host_git_at(&f.app);
-    let said = git.args(["config", "alias.mine"]).output().unwrap().stdout;
-    assert_eq!(String::from_utf8_lossy(&said), "a \"quoted\" # word\n");
+    // It cannot be told which host Git will ask, so none is.
+    assert_eq!(ask("a.invalid"), (none.clone(), true));
+    assert_eq!(ask("b.invalid"), (none.clone(), true));
+    // After one of the person's for every host, the folder's is never reached.
+    f.person(&[("core.gitProxy", &mine)]);
+    assert_eq!(ask("b.invalid"), (own, false));
+    fs::remove_file(f.at("person")).unwrap();
     PERSON.set(None);
+    assert_eq!(ask("b.invalid"), (none, false));
 }
 
 /// A pipe that nobody writes to. Who waits for it is let go when the test ends, and also when the
@@ -942,6 +946,150 @@ fn again_with(vars: &[(&str, &str)]) -> bool {
         String::from_utf8_lossy(&out.stdout)
     );
     false
+}
+
+/// Git in `f` with a helper `git-remote-x`, asked for the branches at `address`.
+fn asks_helper(f: &Folder, address: &str) -> BTreeSet<String> {
+    let _ = fs::create_dir(f.at("bin"));
+    f.script(
+        "bin/git-remote-x",
+        &format!("#!/bin/sh\n{}\nexit 1\n", f.program("helper")),
+    );
+    let path = std::env::var("PATH").unwrap();
+    let mut git = host_git_at(&f.app);
+    git.env("PATH", format!("{}:{path}", f.at("bin").display()));
+    git.args(["ls-remote", address]).output().unwrap();
+    f.ran()
+}
+
+/// An address can name any program `git-remote-<x>`.
+#[test]
+fn an_address_starts_only_a_helper_that_the_person_allows() {
+    let f = Folder::new();
+    let ran = BTreeSet::from(["helper".to_string()]);
+    f.set("remote.named.url", "y");
+    f.set("remote.named.vcs", "x");
+    f.set("protocol.allow", "always");
+    f.set("protocol.x.allow", "always");
+    for address in ["x::a", "x://a/b", "named"] {
+        assert_eq!(asks_helper(&f, address), BTreeSet::new(), "{address}");
+    }
+    for key in ["protocol.x.allow", "protocol.allow"] {
+        f.person(&[(key, "always")]);
+        assert_eq!(asks_helper(&f, "x::a"), ran, "{key}");
+        fs::remove_file(f.at("person")).unwrap();
+    }
+    PERSON.set(None);
+}
+
+#[test]
+fn transports_are_as_the_person_has_them() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    let allowed = |address: &str| {
+        let mut git = host_git_at(&f.app);
+        // In place of a connection.
+        git.env("GIT_SSH_COMMAND", "false")
+            .env("GIT_PROXY_COMMAND", "false")
+            .env("http_proxy", "http://127.0.0.1:9")
+            .env("https_proxy", "http://127.0.0.1:9");
+        let out = git.args(["ls-remote", address]).output().unwrap();
+        !String::from_utf8_lossy(&out.stderr).contains("not allowed")
+    };
+    let usual = [
+        "../other",
+        "git://h.invalid/x",
+        "http://h.invalid/x",
+        "https://h.invalid/x",
+        "ssh://h.invalid/x",
+        "h.invalid:x",
+    ];
+    for address in usual {
+        assert!(allowed(address), "{address}");
+    }
+    assert!(!allowed("ext::true"));
+    // What the person refuses stays so, whatever the folder says.
+    f.person(&[("protocol.http.allow", "never")]);
+    f.set("protocol.http.allow", "always");
+    assert!(!allowed("http://h.invalid/x") && allowed("https://h.invalid/x"));
+    f.person(&[
+        ("protocol.allow", "never"),
+        ("protocol.ssh.allow", "always"),
+    ]);
+    assert!(!allowed("https://h.invalid/x") && allowed("h.invalid:x"));
+    fs::remove_file(f.at("person")).unwrap();
+    // The folder may refuse one too.
+    f.set("protocol.git.allow", "never");
+    assert!(!allowed("git://h.invalid/x"));
+    PERSON.set(None);
+}
+
+/// Git takes the first value: the person's when it is in their settings, but not when it came
+/// with the command.
+#[test]
+fn the_other_side_of_a_remote_here_is_never_the_folder_s() {
+    // Comes before any setting.
+    if !again_with(&[("GIT_ALLOW_PROTOCOL", "file:https")]) {
+        return;
+    }
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    let ask = |named: bool| {
+        let make = || {
+            let mut git = Command::new("git");
+            git.env("GIT_CONFIG_GLOBAL", f.at("person"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .arg("-C")
+                .arg(&f.app);
+            if named {
+                let mine = f.program("mine") + "; git-upload-pack";
+                git.args(["-c", &format!("remote.o.uploadpack={mine}")]);
+            }
+            git
+        };
+        let mut git = make();
+        limit(&mut git, None, &f.app, None, make);
+        let done = git.args(["ls-remote", "o"]).output().unwrap();
+        (done.status.success(), f.ran())
+    };
+    assert_eq!(ask(false), (true, BTreeSet::new()));
+    assert_eq!(ask(true), (true, BTreeSet::from(["mine".into()])));
+    let theirs = f.program("theirs") + "; git-upload-pack";
+    f.set("remote.o.uploadpack", &theirs);
+    assert_eq!(ask(false), (false, BTreeSet::new()));
+    assert_eq!(ask(true), (false, BTreeSet::new()));
+    let mine = f.program("mine") + "; git-upload-pack";
+    f.person(&[("remote.o.uploadpack", &mine)]);
+    assert_eq!(ask(false), (true, BTreeSet::from(["mine".into()])));
+    PERSON.set(None);
+}
+
+/// Without a setting, Git asks the program of `SSH_ASKPASS`.
+#[test]
+fn the_person_s_program_for_passwords_goes_on_working() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mine = tmp.path().join("mine");
+    crate::testing::program(&mine, "#!/bin/sh\necho mine\n");
+    if !again_with(&[("SSH_ASKPASS", mine.to_str().unwrap())]) {
+        return;
+    }
+    let f = Folder::new();
+    f.set("core.askPass", &f.program("theirs"));
+    let mut git = host_git_at(&f.app)
+        .args(["credential", "fill"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let asked = b"protocol=https\nhost=h.invalid\nusername=u\n\n";
+    git.stdin.take().unwrap().write_all(asked).unwrap();
+    let out = git.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("password=mine"));
+    assert_eq!(f.ran(), BTreeSet::new());
 }
 
 /// Where there is Git and nothing else.
