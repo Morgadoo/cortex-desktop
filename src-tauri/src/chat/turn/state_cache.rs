@@ -20,7 +20,10 @@ use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
 
 use crate::chat::decision_log;
-use crate::chat::project_notebook::{stored, NotebookText};
+use crate::chat::project_notebook::{
+    stored::{self, Unread},
+    NotebookText,
+};
 use crate::chat::retrieval::Corpus;
 
 use crate::chat::store::{self, Instructions, Project};
@@ -325,22 +328,19 @@ impl TurnState<'_> {
         list
     }
 
-    /// The title and classification of each artifact made in `conversation`, and the ids of the
-    /// artifacts, made anywhere, whose manifest cannot be read.
-    pub(crate) fn chat_classes(&self, conversation: &str) -> (Vec<Class>, Vec<String>) {
+    /// The title and classification of each artifact made in `conversation`, and the artifacts, made
+    /// anywhere, whose manifest cannot be read.
+    pub(crate) fn chat_classes(&self, conversation: &str) -> (Vec<Class>, Vec<Unread>) {
         let store = ArtifactStore::local(self.dir);
         let read = self.envelopes(&store);
         let of_chat = (read.iter())
             .filter(|(_, e)| canvas::of_chat(e, conversation))
             .map(|(_, e)| (e.title.clone(), e.classification))
             .collect();
-        let known: std::collections::HashSet<&PathBuf> = read.iter().map(|(m, _)| m).collect();
-        let unread = (store.manifests().into_iter())
-            .filter(|manifest| !known.contains(manifest))
-            // The cache may hold a failure that has passed.
-            .filter(|manifest| store.envelope_at(manifest).is_err())
-            .filter_map(|m| Some(m.parent()?.file_name()?.to_string_lossy().into_owned()))
-            .collect();
+        let known: std::collections::HashSet<&Path> =
+            read.iter().map(|(m, _)| m.as_path()).collect();
+        // The cache may hold a failure that has passed, so what it does not know is read again.
+        let unread = stored::unread(&store, |manifest| known.contains(manifest));
         (of_chat, unread)
     }
 
@@ -388,14 +388,33 @@ impl TurnState<'_> {
     }
 
     /// The title and classification of `project`'s notebook and of its decision log (R5.10),
-    /// from the cached envelopes; `None` for one it does not have.
+    /// from the cached envelopes; `None` for one it does not have. One that is there and cannot be
+    /// read counts as confidential.
     pub(crate) fn project_classes(&self, project: &str) -> (Option<Class>, Option<Class>) {
         let store = ArtifactStore::local(self.dir);
-        let found: Vec<_> = self.envelopes(&store).into_iter().map(|(_, e)| e).collect();
+        let read = self.envelopes(&store);
+        let known: std::collections::HashSet<&Path> =
+            read.iter().map(|(m, _)| m.as_path()).collect();
+        let unread = stored::unread(&store, |manifest| known.contains(manifest));
+        let found: Vec<_> = read.iter().map(|(_, e)| e.clone()).collect();
         let class = |e: cortex_artifacts::Envelope| (e.title, e.classification);
+        let damaged = |kind, name: &str| {
+            let one = unread.iter().any(|u| u.is(kind, project));
+            one.then(|| {
+                (
+                    name.to_string(),
+                    cortex_artifacts::Classification::Confidential,
+                )
+            })
+        };
+        use cortex_artifacts::ArtifactType;
         (
-            stored::pick(found.iter().cloned(), project).map(class),
-            decision_log::stored::pick(found, project).map(class),
+            stored::pick(found.iter().cloned(), project)
+                .map(class)
+                .or_else(|| damaged(ArtifactType::ProjectNotebook, "Project notebook")),
+            decision_log::stored::pick(found, project)
+                .map(class)
+                .or_else(|| damaged(ArtifactType::Decision, "Project decisions")),
         )
     }
 

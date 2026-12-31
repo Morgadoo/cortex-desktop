@@ -317,22 +317,25 @@ fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
     }
 }
 
-/// What a turn would read that stays on this computer (R5.10): the titles of the confidential
-/// or restricted artifacts among the chat's canvases, the project's notebook and decision log
-/// and the artifacts its messages mention, and whether the chat's history holds such content (a
-/// confidential canvas of the chat, whose tool calls are in the history, or a chat already
-/// marked confidential). What is there and cannot be read counts as confidential.
+/// What a turn, or an errand on its text, does with the confidential content it would read
+/// (R5.10). What is there and cannot be read counts as confidential.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Needs {
-    pub(super) titles: Vec<String>,
-    pub(super) in_history: bool,
+pub(super) enum Needs {
+    /// There is none.
+    #[default]
+    Nothing,
+    /// Only what surrounds the chat, its project's notebook or decision log, is confidential, by
+    /// title. A model elsewhere answers without it: a question that does not refer to it is not a
+    /// question about it.
+    LeaveOut(Vec<String>),
+    /// The chat holds or read such content, or what was written refers to some: neither goes to a
+    /// model elsewhere.
+    StayHere,
 }
 
 impl Needs {
-    /// Whether the text of the turn stays on this computer: what the app asks on the side about
-    /// it (the model, the agent, the title) then goes to no model elsewhere.
     pub(super) fn stay_here(&self) -> bool {
-        self.in_history || !self.titles.is_empty()
+        *self == Needs::StayHere
     }
 }
 
@@ -343,16 +346,14 @@ fn needs_of(
     request: &TurnRequest,
     conversation: Option<&Conversation>,
 ) -> Needs {
-    let project = conversation
-        .and_then(|c| c.project_id.as_deref())
-        .or(request.project_id.as_deref());
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(dir);
+    let id = &request.conversation_id;
     needs(
         &state,
         conversation,
-        &request.conversation_id,
-        project,
+        id,
+        request.project_id.as_deref(),
         &request.text,
     )
 }
@@ -400,85 +401,90 @@ pub(crate) fn text_stays(
     needs(&state, chat.as_ref(), id.unwrap_or_default(), None, text).stay_here()
 }
 
+/// The one reading of what the chat `id` holds and refers to, with the message `text` on the way:
+/// for the turn and everything the app asks on the side. A chat not saved yet is in `new_in`.
 pub(super) fn needs(
     state: &crate::chat::turn::state_cache::TurnState,
     conversation: Option<&Conversation>,
     id: &str,
-    project: Option<&str>,
+    new_in: Option<&str>,
     text: &str,
 ) -> Needs {
-    let mut needs = Needs {
-        in_history: conversation.is_some_and(|c| c.confidential),
-        ..Needs::default()
+    if conversation.is_some_and(|c| c.confidential) || holds(state, conversation, id) {
+        return Needs::StayHere;
+    }
+    let messages = (conversation.into_iter()).flat_map(|c| c.messages.iter());
+    let said = messages
+        .filter(|m| matches!(m, Message::User { .. }))
+        .map(crate::chat::context::message_text);
+    let dir = state.dir();
+    if refers(dir, text) || said.into_iter().any(|text| refers(dir, &text)) {
+        return Needs::StayHere;
+    }
+    let project = conversation.and_then(|c| c.project_id.as_deref());
+    let Some(project) = project.or(new_in) else {
+        return Needs::Nothing;
     };
-    let mut add = |title: &str, class: cortex_artifacts::Classification| {
-        if class.stays_here() && !needs.titles.iter().any(|t| t == title) {
-            needs.titles.push(title.to_string());
-        }
-    };
-    const UNREAD: cortex_artifacts::Classification = cortex_artifacts::Classification::Confidential;
+    let (notebook, decisions) = state.project_classes(project);
+    let around = notebook.into_iter().chain(decisions);
+    let titles: Vec<String> = around
+        .filter(|(_, class)| class.stays_here())
+        .map(|(title, _)| title)
+        .collect();
+    match titles.is_empty() {
+        true => Needs::Nothing,
+        false => Needs::LeaveOut(titles),
+    }
+}
+
+/// Whether the chat `id` made an artifact that stays here: its calls are in the history.
+fn holds(
+    state: &crate::chat::turn::state_cache::TurnState,
+    conversation: Option<&Conversation>,
+    id: &str,
+) -> bool {
     let (made_here, unread) = state.chat_classes(id);
-    for (title, class) in made_here {
-        add(&title, class);
-        needs.in_history |= class.stays_here();
+    if made_here.iter().any(|(_, class)| class.stays_here()) || unread.iter().any(|u| u.names(id)) {
+        return true;
     }
-    if !unread.is_empty() {
-        // Whose it is cannot be read either: the chat that made it names it.
-        let messages = conversation.map(|c| serde_json::to_string(&c.messages).unwrap_or_default());
-        for id in unread {
-            if messages.as_ref().is_some_and(|m| m.contains(&id)) {
-                add(&id, UNREAD);
-                needs.in_history = true;
-            }
-        }
+    if unread.is_empty() {
+        return false;
     }
-    if let Some(project) = project {
-        let (notebook, decisions) = state.project_classes(project);
-        for (title, class) in notebook.into_iter().chain(decisions) {
-            add(&title, class);
-        }
-    }
-    let mut said = vec![text.to_string()];
-    for m in conversation
-        .map(|c| c.messages.as_slice())
-        .unwrap_or_default()
-    {
-        if matches!(m, Message::User { .. }) {
-            said.push(crate::chat::context::message_text(m));
-        }
-    }
-    let mentioned: Vec<String> = said.iter().flat_map(|t| super::mentions::ids(t)).collect();
-    for id in said.iter().flat_map(|t| super::mentions::library_ids(t)) {
-        match crate::chat::libraries::find(state.dir(), id) {
-            Ok(Some(lib)) => add(&lib.name, lib.classification),
-            Ok(None) => {}
-            Err(_) => add(id, UNREAD),
-        }
-    }
-    for chat in said.iter().flat_map(|t| super::mentions::chat_ids(t)) {
-        match store::find_conversation(state.dir(), &chat) {
-            Ok(Some(c)) if c.confidential => add(&c.title, UNREAD),
-            Ok(_) => {}
-            Err(_) => add(&chat, UNREAD),
-        }
-    }
-    let store = cortex_store::artifacts::ArtifactStore::local(state.dir());
-    for id in mentioned {
-        // An id of another kind names no artifact.
-        let Ok(artifact) = id.parse() else { continue };
-        match store.load(&artifact) {
-            Ok(e) => add(&e.title, e.classification),
-            Err(StoreError::NotFound { .. }) => {}
-            Err(_) => add(&id, UNREAD),
-        }
-    }
-    needs
+    // Whose they are cannot be read either: the chat that made one names it.
+    let messages = conversation.map(|c| serde_json::to_string(&c.messages).unwrap_or_default());
+    messages.is_some_and(|m| unread.iter().any(|u| m.contains(&u.id)))
+}
+
+/// Whether `text` refers to an artifact, a library or a chat that stays here.
+pub(in crate::chat) fn refers(dir: &std::path::Path, text: &str) -> bool {
+    use super::mentions;
+    let artifacts = cortex_store::artifacts::ArtifactStore::local(dir);
+    // An id of another kind names no artifact.
+    let mentioned = mentions::ids(text)
+        .into_iter()
+        .filter_map(|id| id.parse().ok());
+    let artifact = mentioned.into_iter().any(|id| match artifacts.load(&id) {
+        Ok(envelope) => envelope.classification.stays_here(),
+        Err(StoreError::NotFound { .. }) => false,
+        Err(_) => true,
+    });
+    let library = |id: &str| match crate::chat::libraries::find(dir, id) {
+        Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
+        Err(_) => true,
+    };
+    let chat = |id: &String| match store::find_conversation(dir, id) {
+        Ok(chat) => chat.is_some_and(|c| c.confidential),
+        Err(_) => true,
+    };
+    artifact
+        || mentions::library_ids(text).any(library)
+        || mentions::chat_ids(text).iter().any(chat)
 }
 
 /// R5.10, after the model is concrete: a turn on a cloud model that would read confidential
 /// content moves to the nearest model on this computer (R5.8's rungs), and the reply says why.
-/// With none, the content is left out and the chat says so in one sentence; a chat whose history
-/// already holds such content stops instead. Pipes and external agents read no artifact.
+/// With none, a turn that has to stay stops with one sentence, and what only surrounds the chat is
+/// left out, said in the chat. Pipes and external agents read no artifact.
 pub(super) async fn classification_route(
     host: &dyn Host,
     request: TurnRequest,
@@ -506,11 +512,15 @@ pub(super) async fn classification_route_on(
     }
     let conversation = store::find_conversation(&dir, &request.conversation_id)?;
     let needs = needs_of(host, &dir, &request, conversation.as_ref());
-    if !needs.stay_here() {
+    if needs == Needs::Nothing {
         return Ok(request);
     }
+    // A project role keeps the model it was given: it stops, or answers without what surrounds it.
     if request.project_agent.is_some() {
-        return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
+        return match needs.stay_here() {
+            true => Err(ChatError::Invalid(artifact_gate::STOPPED.into())),
+            false => Ok(request),
+        };
     }
     let wanted = request
         .route
@@ -531,7 +541,7 @@ pub(super) async fn classification_route_on(
         request.model = model;
         return Ok(request);
     }
-    if needs.in_history {
+    if needs.stay_here() {
         return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
     }
     // The turn's gate leaves the rest out, and the turn says so in a notice of its own.

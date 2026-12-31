@@ -271,71 +271,126 @@ async fn no_cloud_backup_after_a_confidential_read_here() {
     );
 }
 
-/// What a turn would read decides the classification step.
+/// The three answers of the one reading: nothing, leave out what surrounds the chat, stay here.
 #[test]
 fn needs_name_what_stays_here() {
+    use routing::Needs;
     let host = TestHost::new();
     let dir = host.dir.path();
     let mine = canvas::write(dir, "chat-1", None, Some("Mine"), "x", "user").unwrap();
     let other = canvas::write(dir, "other", None, Some("Theirs"), "y", "user").unwrap();
     classify(&host, &mine.id, Classification::Confidential);
     classify(&host, &other.id, Classification::Restricted);
+    notebook_with_secret(&host, Classification::Confidential);
+    let chat = project_chat(&host, "chat-3", CLOUD, &["hello"]);
     let cache = TurnStateCache::default();
     let state = cache.at(dir);
-    let text = format!("<artifact id=\"{}\" title=\"Theirs\"/>", other.id);
-    let needs = routing::needs(&state, None, "chat-1", None, &text);
-    assert_eq!(needs.titles, ["Mine", "Theirs"]);
-    assert!(
-        needs.in_history,
-        "a confidential canvas of the chat is in its history"
-    );
-    let public = routing::needs(&state, None, "chat-2", None, "hello");
-    assert_eq!(public, routing::Needs::default());
+    let read = |chat: Option<&Conversation>, id, new_in, text: &str| {
+        routing::needs(&state, chat, id, new_in, text)
+    };
+    let mention = format!("<artifact id=\"{}\" title=\"Theirs\"/>", other.id);
+    // A canvas of the chat is in its history; a mention is what the message is about.
+    assert_eq!(read(None, "chat-1", None, "hello"), Needs::StayHere);
+    assert_eq!(read(None, "chat-2", None, &mention), Needs::StayHere);
+    assert_eq!(read(None, "chat-2", None, "hello"), Needs::Nothing);
+    // The project is read from the chat, or from what a new one is to join.
+    let around = Needs::LeaveOut(vec!["Payroll".into()]);
+    assert_eq!(read(Some(&chat), "chat-3", None, "hello"), around);
+    assert_eq!(read(None, "chat-2", Some(PROJECT), "hello"), around);
+    assert_eq!(read(Some(&chat), "chat-3", None, &mention), Needs::StayHere);
 }
 
-/// A turn on a cloud model that needs a confidential artifact moves to the model here, with the
-/// reason on the reply; with none here, a mentioned artifact is left out with one sentence.
+/// A turn on a cloud model whose message refers to confidential content moves to the model here,
+/// with the reason on the reply; with none here it stops, since the question is content too.
 #[tokio::test]
-async fn the_turn_moves_here_or_says_what_it_left_out() {
+async fn a_turn_about_confidential_content_moves_here_or_stops() {
     let host = Arc::new(TestHost::new());
-    let dir = host.dir.path().to_path_buf();
-    let other = canvas::write(&dir, "other", None, Some("Salaries"), SECRET, "user").unwrap();
-    classify(&host, &other.id, Classification::Confidential);
-    let mut turn = request(
-        &format!("Sum up <artifact id=\"{}\" title=\"Salaries\"/>", other.id),
-        ApprovalMode::Auto,
-    );
+    let mut turn = request(&about_a_secret(&host), ApprovalMode::Auto);
     turn.model = CLOUD.into();
-
-    // No model here: the turn stays on the cloud model, leaves the artifact out and says so once.
-    let left = classification_route_on(host.as_ref(), turn.clone(), &Here(None))
-        .await
-        .unwrap();
-    assert_eq!(left.model, CLOUD);
-    assert!(left.route.is_none());
-    host.model(
-        CLOUD,
-        MockCompletionModel::from_stream_turns(vec![says("ok")]).erase(),
-    );
-    run(&host, &left).await.unwrap();
-    let notes: Vec<String> = host
-        .events()
-        .into_iter()
-        .filter_map(|e| match e {
-            ChatEvent::Notice { text, .. } => Some(text),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].starts_with("Left out:") && notes[0].contains("Salaries"));
-
-    // A model here: the turn moves to it.
+    let stopped = classification_route_on(host.as_ref(), turn.clone(), &Here(None)).await;
+    assert_eq!(stopped.unwrap_err().to_string(), artifact_gate::STOPPED);
     let moved = classification_route_on(host.as_ref(), turn, &Here(Some(HERE)))
         .await
         .unwrap();
     assert_eq!(moved.model, HERE);
     let route = moved.route.unwrap();
     assert_eq!(route.reason, crate::chat::store::RouteReason::Confidential);
+}
+
+/// What only surrounds the chat stops no turn: with a model here it goes there, with none it is
+/// left out, said once, also when it cannot be read.
+#[tokio::test]
+async fn a_confidential_or_damaged_notebook_is_left_out_of_a_chat_of_its_project() {
+    for damaged in [false, true] {
+        let host = Arc::new(TestHost::new());
+        let class = match damaged {
+            true => Classification::Internal,
+            false => Classification::Confidential,
+        };
+        notebook_with_secret(&host, class);
+        if damaged {
+            damage_manifest(&host, "project-notebook");
+        }
+        project_chat(&host, "chat-1", CLOUD, &[]);
+        let mut turn = request("Plan the dinners", ApprovalMode::Auto);
+        turn.model = CLOUD.into();
+        let here = classification_route_on(host.as_ref(), turn.clone(), &Here(Some(HERE)));
+        assert_eq!(here.await.unwrap().model, HERE);
+        let left = classification_route_on(host.as_ref(), turn, &Here(None))
+            .await
+            .unwrap();
+        assert_eq!(left.model, CLOUD);
+        assert!(left.route.is_none());
+        let model = MockCompletionModel::from_stream_turns(vec![says("ok")]);
+        host.model(CLOUD, model.clone().erase());
+        run(&host, &left).await.unwrap();
+        assert!(!format!("{:?}", model.requests()).contains(SECRET));
+        let notes: Vec<String> = host
+            .events()
+            .into_iter()
+            .filter_map(|e| match e {
+                ChatEvent::Notice { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].starts_with("Left out:"), "{notes:?}");
+    }
+}
+
+/// Cuts the end off the manifest that holds `mark`, which then still says whose it was.
+fn damage_manifest(host: &TestHost, mark: &str) {
+    let all = ArtifactStore::local(host.dir.path()).manifests();
+    let text = |m: &std::path::PathBuf| std::fs::read_to_string(m).unwrap();
+    let manifest = all.iter().find(|m| text(m).contains(mark)).unwrap();
+    let whole = text(manifest);
+    std::fs::write(manifest, &whole[..whole.rfind('}').unwrap()]).unwrap();
+}
+
+/// A damaged canvas keeps the chat that made it here also when no message names it, and a damaged
+/// notebook is neither given to a writer elsewhere nor written over.
+#[tokio::test]
+async fn a_damaged_artifact_still_belongs_to_its_chat_or_project() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    canvas::write(dir, "chat-1", None, Some("Pay"), SECRET, "user").unwrap();
+    let mut chat = Conversation::new("chat-1".into(), None, None);
+    chat.messages.push(Message::user("hello"));
+    store::save_conversation(dir, &chat).unwrap();
+    let stays = |id: &str| text_stays(&host.state, dir, Some(id), "And now?");
+    assert!(!stays("chat-1"));
+    damage_manifest(&host, "chat-1");
+    assert!(stays("chat-1") && !stays("chat-2"));
+
+    notebook_with_secret(&host, Classification::Internal);
+    let writer = || super::notebook::notebook_reader(dir, PROJECT, CLOUD.into());
+    assert_eq!(writer().await.as_deref(), Some(CLOUD));
+    damage_manifest(&host, "project-notebook");
+    assert_ne!(writer().await.as_deref(), Some(CLOUD));
+    let artifacts = ArtifactStore::local(dir);
+    let (project, record) = (project(&host), Default::default());
+    let by = notebook::Author::Person;
+    assert!(notebook::save(&artifacts, &project, "# New", &record, by, "test").is_err());
 }
 
 /// Outside turns: "Improve with AI", the notebook's consolidation and the chat card.

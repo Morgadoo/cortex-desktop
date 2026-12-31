@@ -12,6 +12,7 @@ use cortex_artifacts::{
     MediaType, ModelId, Origin, PrincipalKind, Saved, Slug, Source,
 };
 use serde::Serialize;
+use std::path::Path;
 
 use super::{Notebook, NotebookText, Record};
 use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Save};
@@ -127,6 +128,65 @@ pub(crate) fn find(store: &ArtifactStore, project: &str) -> Option<Envelope> {
     pick(store.list(), project)
 }
 
+/// An artifact that is there and whose manifest cannot be read.
+pub(crate) struct Unread {
+    pub(crate) id: String,
+    /// What is left of the manifest's text; `None` when not even that can be opened.
+    pub(crate) says: Option<String>,
+}
+
+impl Unread {
+    /// Whether what is left still says it is the `kind` of `project`.
+    pub(crate) fn is(&self, kind: ArtifactType, project: &str) -> bool {
+        self.names(kind.as_str()) && self.names(project)
+    }
+
+    /// Whether what is left still holds `value`.
+    pub(crate) fn names(&self, value: &str) -> bool {
+        let value = format!("\"{value}\"");
+        (self.says.as_ref()).is_some_and(|says| says.contains(&value))
+    }
+}
+
+/// The artifacts whose manifest cannot be read, without the ones `known` to be fine.
+pub(crate) fn unread(store: &ArtifactStore, known: impl Fn(&Path) -> bool) -> Vec<Unread> {
+    (store.manifests().into_iter())
+        .filter(|manifest| !known(manifest) && store.envelope_at(manifest).is_err())
+        .filter_map(|manifest| {
+            Some(Unread {
+                id: manifest
+                    .parent()?
+                    .file_name()?
+                    .to_string_lossy()
+                    .into_owned(),
+                says: crate::chat::at_rest::read(&manifest)
+                    .ok()
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+            })
+        })
+        .collect()
+}
+
+/// `found`, the `kind` of `project`; an error when there is none because the project's is there and
+/// cannot be read, so that nobody writes a second one or takes it for a new project.
+pub(crate) fn whole(
+    store: &ArtifactStore,
+    kind: ArtifactType,
+    project: &str,
+    found: Option<Envelope>,
+) -> Result<Option<Envelope>, ChatError> {
+    if found.is_none() && unread(store, |_| false).iter().any(|u| u.is(kind, project)) {
+        let why = "What this project keeps cannot be read, so it was left as it is.";
+        return Err(ChatError::Invalid(why.into()));
+    }
+    Ok(found)
+}
+
+fn find_whole(store: &ArtifactStore, project: &str) -> Result<Option<Envelope>, ChatError> {
+    let found = find(store, project);
+    whole(store, ArtifactType::ProjectNotebook, project, found)
+}
+
 /// The text and record of `envelope`'s head.
 pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, ChatError> {
     let version = envelope
@@ -149,7 +209,9 @@ pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Head, C
 
 /// The head of `project`'s notebook, when it has one.
 pub(crate) fn load(store: &ArtifactStore, project: &str) -> Result<Option<Head>, ChatError> {
-    find(store, project).map(|e| head(store, &e)).transpose()
+    find_whole(store, project)?
+        .map(|e| head(store, &e))
+        .transpose()
 }
 
 /// A draft must not replace a change made outside the window.
@@ -200,7 +262,7 @@ pub(crate) fn save(
     message: &str,
 ) -> Result<Option<Envelope>, ChatError> {
     let _grant = vault::lock(store, &project.id);
-    let existing = find(store, &project.id);
+    let existing = find_whole(store, &project.id)?;
     let prepared = vault::prepare(store, existing.as_ref())?;
     let (source, files) = files(markdown, record)?;
     let saved = match existing {

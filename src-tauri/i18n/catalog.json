@@ -3141,7 +3141,7 @@
  "Not sent",
  "Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.",
  "Not sent: Private keeps this on this computer, and there is no model here to do it. Download one under Settings → Model, or turn off Private.",
- "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.",
+ "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.",
  "Not sent: this message has personal data and Private keeps it on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.",
  "Not sent: this message has personal data, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.",
  "Not sent.",

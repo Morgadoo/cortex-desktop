@@ -3133,7 +3133,6 @@
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "تُرك جانبًا: «{0}» سري ويبقى على هذا الحاسوب، ولا يوجد هنا نموذج لقراءته.",
  "Left out: {0} are confidential and stay on this computer, and there is no model here to read them.": "تُركت جانبًا: {0} سرية وتبقى على هذا الحاسوب، ولا يوجد هنا نموذج لقراءتها.",
  "Let this app use the model?": "هل تسمح لهذا التطبيق باستخدام النموذج؟",
- "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.": "لم تُرسل: تحتوي هذه المحادثة على عنصر سري يبقى على هذا الحاسوب، لكن لا يوجد هنا نموذج للرد عليها. أعدّ واحدًا من الإعدادات ← النموذج.",
  "Public": "عام",
  "Restricted": "مقيد",
  "Send some text.": "أرسل بعض النص.",
@@ -5749,5 +5748,6 @@
  "This sheet took too long to calculate.": "استغرق حساب هذه الورقة وقتًا طويلًا جدًا.",
  "What it looks for was not found.": "لم يُعثر على ما تبحث عنه الصيغة.",
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "كان المفتاح المحفوظ للعنوان الآخر، لذلك أُزيل. إذا كان هذا العنوان يحتاج إلى مفتاح، فأدخله هنا.",
- "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "يحوّل محرك البحث الذي اخترته عمليات البحث إلى خادم آخر. أدخل عنوان ذلك الخادم إذا كنت تثق به."
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "يحوّل محرك البحث الذي اخترته عمليات البحث إلى خادم آخر. أدخل عنوان ذلك الخادم إذا كنت تثق به.",
+ "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "لم يُرسل: تشير هذه المحادثة أو الرسالة إلى محتوى سري أو إلى محتوى تتعذر قراءته، لذلك تبقى على هذا الكمبيوتر، ولكن لا يوجد هنا نموذج للرد عليها. أعد نموذجًا من الإعدادات ← النموذج، أو ابدأ محادثة جديدة من دونه."
 }

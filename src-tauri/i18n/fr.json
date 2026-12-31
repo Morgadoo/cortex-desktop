@@ -3133,7 +3133,6 @@
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "Laissé de côté : « {0} » est confidentiel et reste sur cet ordinateur, et aucun modèle ici ne peut le lire.",
  "Left out: {0} are confidential and stay on this computer, and there is no model here to read them.": "Laissés de côté : {0} sont confidentiels et restent sur cet ordinateur, et aucun modèle ici ne peut les lire.",
  "Let this app use the model?": "Autoriser cette app à utiliser le modèle ?",
- "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.": "Non envoyé : cette discussion contient un artefact confidentiel, qui reste sur cet ordinateur, mais aucun modèle ici ne peut y répondre. Configurez-en un dans Paramètres → Modèle.",
  "Public": "Public",
  "Restricted": "Restreint",
  "Send some text.": "Envoyez du texte.",
@@ -5749,5 +5748,6 @@
  "This sheet took too long to calculate.": "Le calcul de cette feuille a pris trop de temps.",
  "What it looks for was not found.": "Ce qu’elle cherche est introuvable.",
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "La clé enregistrée était destinée à l’autre adresse ; elle a donc été supprimée. Si celle-ci a besoin d’une clé, saisissez-la ici.",
- "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "Le moteur de recherche que vous avez choisi transmet les recherches à un autre serveur. Saisissez l’adresse de ce serveur si vous lui faites confiance."
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "Le moteur de recherche que vous avez choisi transmet les recherches à un autre serveur. Saisissez l’adresse de ce serveur si vous lui faites confiance.",
+ "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "Non envoyé : cette discussion ou ce message fait référence à un contenu confidentiel, ou à un contenu illisible, et reste donc sur cet ordinateur, mais aucun modèle ici ne peut y répondre. Configurez-en un dans Paramètres → Modèle, ou commencez une nouvelle discussion sans ce contenu."
 }

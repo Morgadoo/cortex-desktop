@@ -573,14 +573,7 @@ async fn prepare_conversation(
     {
         let cache = host.chat_state().part::<TurnStateCache>();
         let state = cache.at(&config_dir);
-        let needs = routing::needs(
-            &state,
-            Some(&conversation),
-            id,
-            conversation.project_id.as_deref(),
-            &text,
-        );
-        if !needs.in_history && needs.titles.is_empty() {
+        if !routing::needs(&state, Some(&conversation), id, None, &text).stay_here() {
             let workdir = conversation.workdir.clone();
             text = crate::chat::hooks::shape_text(
                 &config_dir,

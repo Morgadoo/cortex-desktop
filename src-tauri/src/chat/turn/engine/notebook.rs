@@ -133,11 +133,12 @@ pub(super) async fn notebook_reader(
     picked: String,
 ) -> Option<String> {
     let store = ArtifactStore::local(dir);
-    let Some(notebook) = stored::find(&store, project_id) else {
-        return Some(picked);
+    let class = match stored::load(&store, project_id) {
+        Ok(None) => return Some(picked),
+        Ok(Some(notebook)) => notebook.envelope.classification,
+        Err(_) => cortex_artifacts::Classification::Confidential,
     };
-    crate::chat::artifact_gate::model_for(dir, Some(picked), notebook.classification, Profile::Fast)
-        .await
+    crate::chat::artifact_gate::model_for(dir, Some(picked), class, Profile::Fast).await
 }
 
 /// What the project gives a chat's prompt besides its instructions (its active decisions, the
@@ -156,6 +157,12 @@ pub(crate) fn project_context(
     let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
         class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
     };
+    // One that cannot be read gives nothing to anyone; a model elsewhere is told it was left out.
+    for (title, class) in [&notebook_class, &decisions_class].into_iter().flatten() {
+        if !gate.admits(*class) {
+            gate.pass(title, *class, ());
+        }
+    }
     let mut notebook = state
         .project_notebook(&project.id)
         .filter(|_| readable(notebook_class));

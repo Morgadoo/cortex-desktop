@@ -3131,7 +3131,6 @@
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "Deixado de fora: “{0}” é confidencial e fica neste computador, e não há aqui nenhum modelo para o ler.",
  "Left out: {0} are confidential and stay on this computer, and there is no model here to read them.": "Deixados de fora: {0} são confidenciais e ficam neste computador, e não há aqui nenhum modelo para os ler.",
  "Let this app use the model?": "Deixar esta app usar o modelo?",
- "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.": "Não enviada: este chat tem um artefacto confidencial, que fica neste computador, mas não há aqui nenhum modelo para lhe responder. Configura um em Definições → Modelo.",
  "Public": "Público",
  "Restricted": "Restrito",
  "Send some text.": "Envia algum texto.",
@@ -5749,5 +5748,6 @@
  "This sheet took too long to calculate.": "Esta folha demorou demasiado a calcular.",
  "What it looks for was not found.": "O que procura não foi encontrado.",
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "A chave guardada era para o outro endereço, por isso foi removida. Se este precisar de uma chave, indica-a aqui.",
- "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "O motor de pesquisa que escolheste envia as pesquisas para outro servidor. Indica o endereço desse servidor se confiares nele."
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "O motor de pesquisa que escolheste envia as pesquisas para outro servidor. Indica o endereço desse servidor se confiares nele.",
+ "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "Não enviado: este chat ou mensagem refere algo confidencial, ou algo que não se consegue ler, por isso fica neste computador, mas não há aqui nenhum modelo para responder. Configura um em Definições → Modelo ou começa um novo chat sem isso."
 }

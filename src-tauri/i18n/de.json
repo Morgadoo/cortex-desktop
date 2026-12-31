@@ -3133,7 +3133,6 @@
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "Ausgelassen: „{0}“ ist vertraulich und bleibt auf diesem Computer, und hier gibt es kein Modell, das es lesen kann.",
  "Left out: {0} are confidential and stay on this computer, and there is no model here to read them.": "Ausgelassen: {0} sind vertraulich und bleiben auf diesem Computer, und hier gibt es kein Modell, das sie lesen kann.",
  "Let this app use the model?": "Darf diese App das Modell verwenden?",
- "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.": "Nicht gesendet: Dieser Chat enthält ein vertrauliches Artefakt, das auf diesem Computer bleibt, aber hier gibt es kein Modell, das ihn beantworten kann. Richte eines unter Einstellungen → Modell ein.",
  "Public": "Öffentlich",
  "Restricted": "Eingeschränkt",
  "Send some text.": "Sende etwas Text.",
@@ -5749,5 +5748,6 @@
  "This sheet took too long to calculate.": "Die Berechnung dieser Tabelle hat zu lange gedauert.",
  "What it looks for was not found.": "Der gesuchte Wert wurde nicht gefunden.",
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "Der gespeicherte Schlüssel war für die andere Adresse und wurde deshalb entfernt. Wenn diese einen Schlüssel braucht, gib ihn hier ein.",
- "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "Die gewählte Suchmaschine leitet Suchanfragen an einen anderen Server weiter. Gib die Adresse dieses Servers ein, wenn du ihm vertraust."
+ "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "Die gewählte Suchmaschine leitet Suchanfragen an einen anderen Server weiter. Gib die Adresse dieses Servers ein, wenn du ihm vertraust.",
+ "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "Nicht gesendet: Dieser Chat oder diese Nachricht bezieht sich auf etwas Vertrauliches oder auf etwas, das nicht gelesen werden kann, und bleibt deshalb auf diesem Computer. Hier gibt es aber kein Modell, das antworten kann. Richte eines unter Einstellungen → Modell ein oder beginne einen neuen Chat ohne diesen Inhalt."
 }

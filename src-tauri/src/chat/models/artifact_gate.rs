@@ -344,7 +344,7 @@ pub(crate) const CHAT_STAYS: &str = "Not sent: this chat read a confidential art
 
 /// Said when a chat whose history holds confidential content would go to a cloud model and
 /// there is no model here.
-pub(crate) const STOPPED: &str = "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.";
+pub(crate) const STOPPED: &str = "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.";
 
 #[cfg(test)]
 mod tests {
