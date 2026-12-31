@@ -14,7 +14,11 @@ Before an isolated command that is not known to only read, the app SHALL look fo
 #### Scenario: A chat that asks about every command
 - **WHEN** the person allows a command there in a mode that asks about every command
 - **THEN** it runs, and no permission is kept for later commands
-- **AND** the card can be allowed in the app only
+- **AND** the card counts as one about what cannot be undone, which the app alone answers by default
+
+#### Scenario: A repository made while the card waits
+- **WHEN** the card did not name a repository and one is there at the answer
+- **THEN** the command does not run, and no permission is kept
 
 #### Scenario: Reading
 - **WHEN** a command there only lists or reads files

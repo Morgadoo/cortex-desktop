@@ -46,6 +46,7 @@ const RESERVED: &[&str] = &[
     "WINDIR",
     "COMSPEC",
     "PATHEXT",
+    "GIT_OPTIONAL_LOCKS",
 ];
 
 tokio::task_local! {
@@ -235,6 +236,7 @@ mod tests {
         assert!(valid_name("GITHUB_TOKEN").is_ok());
         assert!(valid_name("API_KEY_2").is_ok());
         for bad in [
+            "GIT_OPTIONAL_LOCKS",
             "",
             "github_token",
             "2FA",

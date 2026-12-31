@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Place, Verdict};
+use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Place, Raised, Reason, Verdict};
 
 use super::admit::read;
 use super::code_auto::resolved;
@@ -24,10 +24,19 @@ type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 /// is inside the folder.
 pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
     let call = saved(call, turn).await;
-    if !facts::runs_command(call.tool) {
-        return call;
+    Call {
+        repository: could_change_a_repository(&call, turn).await,
+        ..call
     }
-    let (now, facts) = read(&call, turn, None).await;
+}
+
+/// Whether the command of `call` could change a repository that is inside the folder now. Looked at
+/// again after a card, which may have waited while one was made there.
+pub(super) async fn could_change_a_repository(call: &Call<'_>, turn: &SessionScope) -> bool {
+    if call.repository || !facts::runs_command(call.tool) {
+        return call.repository;
+    }
+    let (now, facts) = read(call, turn, None).await;
     // One left running does not count as reading elsewhere, but it changes nothing either.
     let line = call.input["command"].as_str().unwrap_or_default();
     let only_reads = call.input.get("script").is_none()
@@ -35,16 +44,13 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
         && facts.place != Place::Host;
     let refused = matches!(decide(&facts), Verdict::Refuse(_));
     if refused || only_reads || matches!(facts.effect, Effect::Read | Effect::Note) {
-        return call;
+        return false;
     }
     // On this computer a command reaches every repository, and the card for that says so. The yes
     // to change a folder added to the chat was given for isolated commands only.
     let added = added_folder(&now.scope);
     let folder = changed_folder(&now.scope).filter(|_| facts.place != Place::Host);
-    Call {
-        repository: repository_in(added.or(folder)).await,
-        ..call
-    }
+    repository_in(added.or(folder)).await
 }
 
 /// `call` with what could be saved for it. Only what would otherwise run is saved here: a card
@@ -132,9 +138,12 @@ fn in_worktree(call: &Call<'_>, turn: &SessionScope) -> bool {
 }
 
 /// Keeps the person's yes to a card about space for the rest of the request.
-pub(super) fn allowed(call: &Call<'_>, turn: &SessionScope) {
-    if let (Some(NoPoint::NoRoom), Some(saves)) = (call.unsaved, &turn.saves) {
-        saves.0.go_on();
+pub(super) fn allowed(turn: &SessionScope, asked: Verdict) {
+    let no_room = Reason::Raised(Raised::NoRestorePoint(NoPoint::NoRoom));
+    if let (Verdict::Ask { reason, .. }, Some(saves)) = (asked, &turn.saves) {
+        if reason == no_room {
+            saves.0.go_on();
+        }
     }
 }
 
@@ -223,3 +232,6 @@ fn no_point(why: Unsaved) -> Option<NoPoint> {
         Unsaved::Stopped => return None,
     })
 }
+
+#[cfg(test)]
+mod tests;

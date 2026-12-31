@@ -167,6 +167,26 @@ pub(in crate::chat::turn) async fn admit(
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
     }
+    // The card may have waited for hours: what the chat may use is read again, before the yes keeps
+    // anything. The person saw this very call, so what a worker read meanwhile is for the next one.
+    let call = &Call {
+        repository: super::saved::could_change_a_repository(call, turn).await,
+        ..*call
+    };
+    let (_, again) = read(call, turn, heard.raised()).await;
+    let covered = [false, facts.read_outside].into_iter().any(|read_outside| {
+        let again = Facts {
+            read_outside,
+            ..again
+        };
+        still_covered(verdict, decide(&again))
+    });
+    if !covered {
+        return Err(Outcome::err(
+            "This call was not made: what this chat may use changed while the approval waited. \
+             Look at what is available now before you go on.",
+        ));
+    }
     if !matches!(
         verdict,
         Verdict::Ask {
@@ -177,20 +197,9 @@ pub(in crate::chat::turn) async fn admit(
     {
         remember(call, &now, &facts, verdict, said);
     }
-    super::saved::allowed(call, turn);
-    // The card may have waited for hours: what the chat may use is read again. The person saw this
-    // very call, so what a worker read meanwhile is for the next one.
+    super::saved::allowed(turn, verdict);
+    // With what the yes keeps.
     let (now, facts) = read(call, turn, heard.raised()).await;
-    let covered = decide(&Facts {
-        read_outside: false,
-        ..facts
-    });
-    if !still_covered(verdict, covered) {
-        return Err(Outcome::err(
-            "This call was not made: what this chat may use changed while the approval waited. \
-             Look at what is available now before you go on.",
-        ));
-    }
     Ok(Admitted {
         // If the chat read more while the card was up, that gate asks on its own.
         confirmed: untrusted(&now.scope) == shown,

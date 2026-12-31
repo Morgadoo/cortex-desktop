@@ -717,3 +717,40 @@ async fn git_status_leaves_a_repository_inside_as_it_was() {
     assert!(said.contains("nothing to commit"), "{said}");
     assert_eq!((s.cards(), index() == before), (0, true));
 }
+
+/// A yes to one command is that command's also where the agent asks first, and one given to a card
+/// that did not name a repository made meanwhile is for nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_yes_is_checked_before_it_keeps_anything() {
+    if !sandbox_here() {
+        return;
+    }
+    let mut s = setup(Task);
+    s.asked.approval = ApprovalMode::Ask;
+    asks_first(&mut s, RUN);
+    s.answer(ApprovalDecision::Once);
+    let said = s.command(RUN, "touch one", false).await;
+    assert!(s.folder.join("one").exists(), "{said}");
+
+    let mut s = setup(Task);
+    s.asked.approval = ApprovalMode::Ask;
+    s.answer(ApprovalDecision::Once);
+    let (host, folder, held) = (s.host.clone(), s.folder.clone(), std::sync::mpsc::channel());
+    let maker = std::thread::spawn(move || {
+        let answer = host.answer.lock().unwrap();
+        held.0.send(()).unwrap();
+        while host.approvals.lock().unwrap().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        git(&folder, &["init", "-q", "parts"]);
+        drop(answer);
+    });
+    held.1.recv().unwrap();
+    let said = s.command(RUN, "touch two", false).await;
+    maker.join().unwrap();
+    assert!(!s.folder.join("two").exists(), "{said}");
+    assert!(
+        grants::list(s.host.dir.path()).is_empty(),
+        "nothing is kept"
+    );
+}
