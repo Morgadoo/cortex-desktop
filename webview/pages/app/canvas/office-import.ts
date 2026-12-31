@@ -82,6 +82,7 @@ function report(file: ImportedFile) {
         { class: 'import-left' },
         file.left.map((l) => h('li', {}, leftSentence(l)))
       ),
+      file.left.some((l) => l.what === 'formulas') ? h('p', { class: 'muted' }, 'Cortex keeps a formula when it gets the result that the file holds.') : null,
       h('p', { class: 'muted' }, 'The original file is kept with the artifact.'),
       h('div', { class: 'dialog-actions' }, h('button', { class: 'btn btn-primary', on: { click: close } }, 'OK'))
     )
