@@ -359,3 +359,35 @@ fn git_lfs_starts_no_program_of_a_condition() {
     git.args(["ls-remote", "h.invalid:x"]).output().unwrap();
     assert!(!ran.exists());
 }
+
+/// Settings that the app itself was started with count for `git-lfs` too.
+#[test]
+fn git_lfs_keeps_the_settings_that_came_with_the_app() {
+    const NAME: &str = "GIT_CONFIG_PARAMETERS";
+    const AGAIN: &str = "CORTEX_TEST_LFS_AGAIN";
+    if std::env::var_os(AGAIN).is_none() {
+        let own = std::thread::current().name().unwrap().to_owned();
+        for given in [None, Some(""), Some("'cortex.given=yes'")] {
+            let mut again = Command::new(std::env::current_exe().unwrap());
+            again.args([own.as_str(), "--exact"]).env_remove(NAME);
+            again.envs(given.map(|given| (NAME, given)));
+            let given = given.unwrap_or_default();
+            let done = again.env(AGAIN, given).output().unwrap();
+            assert!(done.status.success(), "{given:?}: {done:?}");
+        }
+        return;
+    }
+    let Some(w) = World::new(false) else { return };
+    let lfs = super::Lfs {
+        dir: &w.repo,
+        nowhere: w.base.path(),
+    };
+    let command = lfs.command().unwrap();
+    let (_, all) = command.get_envs().find(|(name, _)| *name == NAME).unwrap();
+    let mut git = Command::new("git");
+    let git = git.env(NAME, all.unwrap()).args(["config", "--list"]);
+    let listed = String::from_utf8(git.output().unwrap().stdout).unwrap();
+    assert!(listed.contains("lfs.allowincompletepush=false\n"));
+    let given = !std::env::var(AGAIN).unwrap().is_empty();
+    assert_eq!(listed.contains("cortex.given=yes\n"), given);
+}

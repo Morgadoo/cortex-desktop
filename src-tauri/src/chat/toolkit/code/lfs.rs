@@ -6,6 +6,7 @@
 //! Git folder, by the pointers of what was committed, and `.lfsconfig` as it is staged or
 //! committed. The rest asks Git for commits and settings, which opens no file either.
 
+use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -220,12 +221,14 @@ impl Lfs<'_> {
             .env("XDG_CONFIG_HOME", "/dev/null");
         let places = without_files(self.dir, self.nowhere)?;
         limit_programs(&mut command, self.dir, &places);
+        let mut parameters = OsString::from("'lfs.allowincompletepush=false' ");
+        parameters.push(std::env::var_os("GIT_CONFIG_PARAMETERS").unwrap_or_default());
         command
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GCM_INTERACTIVE", "never")
             // A repository may ask to push without the files it cannot find.
-            .env("GIT_CONFIG_PARAMETERS", "'lfs.allowincompletepush=false'");
+            .env("GIT_CONFIG_PARAMETERS", parameters);
         Ok(command)
     }
 
