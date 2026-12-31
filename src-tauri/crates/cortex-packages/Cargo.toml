@@ -1,0 +1,24 @@
+[package]
+name = "cortex-packages"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Which code packages a project uses, read from its lockfiles, and what is reported against them."
+
+# No files, network, window or clock: the caller brings the bytes and the time, so a hosted Cortex
+# can use the same rules (design D13 of `trusted-packages`).
+[dependencies]
+# Python's versions and their order (PEP 440).
+pep440_rs = "0.7.3"
+# The versions of npm and Cargo, which have the same order.
+semver = "1"
+serde = { workspace = true }
+ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
+
+[features]
+# TypeScript declarations of the types the window receives (scripts/generate-types.sh).
+typescript = ["dep:ts-rs"]
+
+[lints]
+workspace = true
