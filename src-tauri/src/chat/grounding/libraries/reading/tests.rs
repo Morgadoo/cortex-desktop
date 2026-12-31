@@ -108,3 +108,18 @@ fn an_archive_import_names_what_it_refuses_and_counts_the_archives_inside() {
         Refusal::Full
     );
 }
+
+#[test]
+fn a_text_full_of_ampersands_is_read_at_once() {
+    assert_eq!(
+        decode_entities("&lt;a&gt; &amp; b & c, and then &#8364; &#x41; &nbsp; &notanentity; &"),
+        "<a> & b & c, and then \u{20ac} A &nbsp; &notanentity; &"
+    );
+    // A loose one just before an entity keeps both as written, as it always has.
+    assert_eq!(decode_entities("a & b &amp; c"), "a & b &amp; c");
+    // Each `&` used to look for its `;` to the end of the text: this took 16 seconds.
+    let many = "&".repeat(1024 * 1024);
+    let begun = std::time::Instant::now();
+    assert_eq!(decode_entities(&many), many);
+    assert!(begun.elapsed() < std::time::Duration::from_secs(4));
+}

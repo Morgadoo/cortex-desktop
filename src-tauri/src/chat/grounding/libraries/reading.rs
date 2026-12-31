@@ -119,7 +119,8 @@ pub(super) fn decode_entities(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        let Some(end) = tail.find(';').filter(|e| *e <= 10) else {
+        // Looked for only as far as an entity goes: a file can hold a million `&` and no `;`.
+        let Some(end) = tail.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             rest = &tail[1..];
             continue;
