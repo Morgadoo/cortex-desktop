@@ -212,6 +212,12 @@ pub async fn build(bench: &Bench, config_dir: &Path) -> Status {
         Status::Unavailable { .. } | Status::Building => return status(bench).await,
         _ => {}
     }
+    // Not kept as the workbench's state: with Privado off it can be prepared.
+    if let Err(blocked) = crate::chat::egress::check_image() {
+        return Status::Failed {
+            error: blocked.message(),
+        };
+    }
     bench.remember(&Status::Building);
     let result = async {
         let dir = chat_dir(config_dir).join("workbench");

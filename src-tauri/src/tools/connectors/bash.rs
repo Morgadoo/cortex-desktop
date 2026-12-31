@@ -18,8 +18,8 @@ pub(crate) use isolation::{cargo_note, remove_built, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    added_folder, on_computer_property, on_this_computer, place, sandbox_available, Place,
-    ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
+    added_folder, always_online, on_computer_property, on_this_computer, place, sandbox_available,
+    Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;
@@ -36,6 +36,7 @@ use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use crate::tools::session_scope::{Network, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
+pub(crate) use cortex_machines::task_shell::NOT_DOWNLOADED;
 use place::{asks_for_computer, online, task_root, work_root};
 use refusals::NOT_ISOLATED;
 pub(crate) use refusals::{is_not_isolated, is_timeout};
@@ -682,7 +683,13 @@ impl BashConnector {
             Some(command) => command,
             // Decided as isolated, which is not possible now: not on the host unasked.
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
-                return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
+                let why = prepared.notices.join(" ");
+                return Err(ToolError::AccessDenied(
+                    match why.contains(NOT_DOWNLOADED) {
+                        true => format!("{NOT_ISOLATED} {NOT_DOWNLOADED}."),
+                        false => NOT_ISOLATED.into(),
+                    },
+                ));
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };

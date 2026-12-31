@@ -664,11 +664,13 @@ async fn podman(
     let configured = settings.configured_image().map(str::to_string);
     let workbench = crate::chat::workbench::image_tag();
     let runner_prefix = prefix.to_vec();
+    let private = crate::chat::egress::private_in(&places.config_dir);
     let chosen = tokio::task::spawn_blocking(move || {
         task_shell::choose_image(
             &PrefixRunner(&runner_prefix),
             configured.as_deref(),
             &workbench,
+            private,
         )
     })
     .await

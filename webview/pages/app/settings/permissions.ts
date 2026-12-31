@@ -4,6 +4,7 @@ import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
+import { blockedSentence } from '../core/privado';
 import { changed } from '../core/state';
 import { chooseFolder, folderList } from './allowed-folders';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
@@ -51,7 +52,7 @@ export async function workbenchCard(): Promise<HTMLElement> {
                 ? 'Ready. Runs can use the NVIDIA GPU.'
                 : 'Ready. Runs use the CPU: the GPU is not reachable from containers (the host needs a current NVIDIA CDI spec).'
               : 'It could not be prepared.';
-    clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, s.error) : null);
+    clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, blockedSentence(s.error) ?? s.error) : null);
     const canBuild = s.state === 'missing' || s.state === 'failed';
     clear(
       actions,
@@ -605,7 +606,7 @@ async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   select.addEventListener('change', () => {
     void saveTaskSettings({ shellNetwork: select.value as ShellNetwork }).then((now) => now && toast('Saved.'));
   });
-  return row('Network for code task commands', 'The assistant’s commands in a code task or a Code folder run isolated. By default they reach the internet only when the chat’s agent may.', select);
+  return row('Network for code task commands', 'The assistant’s commands in a code task or a Code folder run isolated. By default they reach the internet only when the chat’s agent may, and never while Private is on.', select);
 }
 
 /**

@@ -1,8 +1,16 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
+use crate::tools::connectors::bash;
 use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
 use futures::future::BoxFuture;
+
+/// What the person reads in the chat when Privado kept isolated code offline (`CODE_NOTICES`
+/// in the window's `core/privado.ts` carries both for translation).
+pub(super) const PRIVATE_OFFLINE: &str = "Private is on, so this code ran without the internet.";
+pub(super) const PRIVATE_IMAGE: &str =
+    "Private is on, so the container image for this code was not downloaded.";
+const PRIVATE_NOTES: [&str; 2] = [PRIVATE_OFFLINE, PRIVATE_IMAGE];
 
 mod background;
 mod outside;
@@ -234,6 +242,11 @@ impl Runner<'_> {
             .unwrap_or_else(|e| e.into_inner())
             .drain(..)
         {
+            // What Privado keeps offline is said once in a chat.
+            let said = |(_, said): &(usize, String)| *said == text;
+            if PRIVATE_NOTES.contains(&text.as_str()) && conversation.notices.iter().any(said) {
+                continue;
+            }
             conversation
                 .notices
                 .push((conversation.messages.len(), text));
@@ -354,7 +367,42 @@ impl Runner<'_> {
         let target = self.screen_target();
         let call = self.call(tool, input, &target);
         let opinions = self.opinions(&tool.name, input);
-        tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
+        let done = tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
+        self.note_private(tool, input, &done);
+        done
+    }
+
+    /// Tells the person, in the chat, what Privado changed for isolated code: no network where
+    /// they had allowed it, or no container image downloaded.
+    fn note_private(&self, tool: &ChatTool, input: &Value, done: &tools::Outcome) {
+        if tool.connector_id.as_deref() != Some("bash")
+            || !crate::chat::egress::private_in(self.config_dir)
+        {
+            return;
+        }
+        if done.text.contains(bash::NOT_DOWNLOADED) {
+            self.note(PRIVATE_IMAGE);
+        }
+        let isolated = bash::place(self.scope, self.config_dir, input) != bash::Place::Computer;
+        if isolated && !done.is_error {
+            self.note_offline(bash::always_online(self.scope, self.config_dir));
+        }
+    }
+
+    /// Says that isolated code ran offline, when only Privado took the network it `had`, by the
+    /// settings or by the agent's.
+    fn note_offline(&self, had: bool) {
+        let had = had || self.agent.is_some_and(|a| a.code_network);
+        if had && crate::chat::egress::private_in(self.config_dir) {
+            self.note(PRIVATE_OFFLINE);
+        }
+    }
+
+    fn note(&self, text: &str) {
+        let mut notes = self.auto_notes.lock().unwrap_or_else(|e| e.into_inner());
+        if !notes.iter().any(|said| said == text) {
+            notes.push(text.into());
+        }
     }
 
     /// Whether the call may wait on the user: a question, or one that the rules ask about. Those
@@ -603,6 +651,9 @@ impl Runner<'_> {
         // An agent's code runs in its own environment (home, packages), kept across its chats;
         // whether it reaches the network is the session's to say.
         let network = admitted.scope.network == crate::tools::session_scope::Network::Open;
+        if isolated {
+            self.note_offline(false);
+        }
         let env = self
             .agent
             .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());

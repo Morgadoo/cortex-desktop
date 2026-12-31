@@ -271,6 +271,44 @@ async fn a_command_runs_isolated_in_a_task_and_in_a_code_folder() {
     assert!(s.card_says_computer());
 }
 
+/// With Privado on, the network the person turned on for code tasks is off, and the chat says so
+/// once.
+#[tokio::test]
+async fn with_privado_on_a_task_has_no_network_and_the_chat_says_so_once() {
+    use super::runner::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
+    let window = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../webview/pages/app/core/privado.ts"
+    ));
+    for text in [PRIVATE_OFFLINE, PRIVATE_IMAGE] {
+        assert!(window.contains(&format!("'{text}'")), "{text}");
+    }
+    if !sandbox_here() {
+        return;
+    }
+    const HERE: &str = "ollama/qwen3.5-4b";
+    let mut s = setup(Task);
+    let config = s.host.dir.path();
+    let mut code = crate::chat::code::load_settings(config);
+    code.shell_network = crate::chat::code::ShellNetwork::Always;
+    crate::chat::code::save_settings(config, code).unwrap();
+    crate::chat::egress::set_private(config, true);
+    s.asked.model = HERE.into();
+    for _ in 0..2 {
+        let line = "n=no; [ $(wc -l < /proc/net/dev) -gt 3 ] && n=yes; echo network=$n";
+        let mut turns = vec![calls(RUN, json!({ "command": line }))];
+        turns.extend((0..30).map(|_| says("Done.")));
+        let model = MockCompletionModel::from_stream_turns(turns);
+        s.host.model(HERE, model.clone().erase());
+        run(&s.host, &s.asked).await.unwrap();
+        let sent = format!("{:?}", model.requests()[1].chat_history);
+        assert!(sent.contains("network=no"), "{sent}");
+    }
+    let chat = store::load_conversation(s.host.dir.path(), &s.asked.conversation_id).unwrap();
+    let said = |text: &str| chat.notices.iter().filter(|(_, n)| n == text).count();
+    assert_eq!((said(PRIVATE_OFFLINE), said(PRIVATE_IMAGE)), (1, 0));
+}
+
 /// Where nothing isolates commands, Automatic asks and the card says why. A routine nobody watches
 /// leaves the command for the person, however it starts it (owner's decision, 22/12).
 #[tokio::test]

@@ -4,6 +4,7 @@
  * sentence that refuses a third machine. Kept apart so it is tested without a window.
  */
 import type { MachineImageEvent, MachineState } from '../core/generated/ipc';
+import { blockedSentence } from '../core/privado';
 
 export type MachineAction = 'create' | 'start' | 'stop' | 'destroy';
 
@@ -48,7 +49,7 @@ export function machineNote(state: MachineState): string {
     case 'running':
       return 'Its desktop and browser are on.';
     case 'error':
-      return state.message;
+      return blockedSentence(state.message) ?? state.message;
   }
 }
 

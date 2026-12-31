@@ -53,6 +53,8 @@ pub enum Purpose {
     SkillDownload,
     /// Downloading a program a tool runs (the animation renderer).
     ProgramDownload,
+    /// Downloading a container image, or building one from what it downloads (Podman does it).
+    ContainerImage,
     /// Downloading a built-in model or its runtime: allowed in Privado (it sends nothing of the
     /// person's, and Privado needs a model here).
     ModelDownload,
@@ -78,6 +80,7 @@ impl Purpose {
             Purpose::Webhook => "webhook",
             Purpose::SkillDownload => "skill-download",
             Purpose::ProgramDownload => "program-download",
+            Purpose::ContainerImage => "container-image",
             Purpose::ModelDownload => "model-download",
             Purpose::AutomaticUpdate => "update",
         }
@@ -106,6 +109,9 @@ impl Purpose {
             }
             Purpose::ProgramDownload => {
                 "the program this tool needs would be downloaded from outside this computer"
+            }
+            Purpose::ContainerImage => {
+                "the container image would be downloaded from outside this computer"
             }
             Purpose::ModelDownload => "the download is outside this computer",
             Purpose::AutomaticUpdate => "the update check would ask GitHub",
@@ -192,7 +198,7 @@ pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Bl
 
 /// Whether Privado is on, for code that hands the connection to another program. A settings file
 /// that cannot be read counts as on: the usual loader would read it as off.
-pub(in crate::chat) fn private_in(config_dir: &Path) -> bool {
+pub(crate) fn private_in(config_dir: &Path) -> bool {
     SettingsFile::<crate::chat::providers::ProvidersFile>::sealed("chat/providers.json")
         .try_load(config_dir)
         .map_or(true, |file| file.profiles.private)
@@ -202,14 +208,26 @@ pub(in crate::chat) fn private_in(config_dir: &Path) -> bool {
 /// it. Without one (no home folder) nothing is set up, so Privado is off. Tests never read the
 /// real one: they ask with a folder of their own ([`private_folder`], [`in_folder`]).
 pub fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
-    #[cfg(test)]
-    let dir = FOLDER.with_borrow(Clone::clone);
-    #[cfg(not(test))]
-    let dir = crate::reporting::early_config_dir();
-    match dir {
+    match folder() {
         Some(dir) => check_in(&dir, purpose, url),
         None => Ok(()),
     }
+}
+
+/// [`check`] before Podman is asked for a container image that is not here, by the rule of
+/// [`private_in`].
+pub(in crate::chat) fn check_image() -> Result<(), Blocked> {
+    match folder() {
+        Some(dir) if private_in(&dir) => Err(Blocked(Purpose::ContainerImage)),
+        _ => Ok(()),
+    }
+}
+
+fn folder() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    return FOLDER.with_borrow(Clone::clone);
+    #[cfg(not(test))]
+    crate::reporting::early_config_dir()
 }
 
 /// Follows a request's redirects, asking the gate for each address they lead to. Only for reading
@@ -301,6 +319,7 @@ mod tests {
             Purpose::Webhook,
             Purpose::SkillDownload,
             Purpose::ProgramDownload,
+            Purpose::ContainerImage,
             Purpose::AutomaticUpdate,
         ] {
             assert_eq!(decide(true, false, purpose, REMOTE), Err(Blocked(purpose)));

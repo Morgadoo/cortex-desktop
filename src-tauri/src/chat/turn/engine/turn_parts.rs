@@ -136,6 +136,7 @@ pub(super) fn turn_scope(
         let grants = granted(state.dir(), &conversation.id);
         crate::chat::scope::allow_changes(&mut scope, &grants);
     }
+    crate::chat::scope::keep_here(&mut scope, state.dir());
     scope
 }
 

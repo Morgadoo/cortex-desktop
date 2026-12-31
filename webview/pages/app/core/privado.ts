@@ -26,9 +26,13 @@ const SENTENCES: Record<string, string> = {
   webhook: 'Blocked by Private: this webhook is outside this computer.',
   'skill-download': 'Blocked by Private: the skill would be downloaded from outside this computer.',
   'program-download': 'Blocked by Private: the program this tool needs would be downloaded from outside this computer.',
+  'container-image': 'Blocked by Private: the container image would be downloaded from outside this computer.',
   update: 'Blocked by Private: the update check would ask GitHub.',
 };
 const GENERAL = 'Blocked by Private: this would leave this computer.';
+
+/** What the engine says in a chat when Privado kept its code offline (`turn/engine/runner.rs`), listed so that it is translated. */
+export const CODE_NOTICES = ['Private is on, so this code ran without the internet.', 'Private is on, so the container image for this code was not downloaded.'] as const;
 
 /** The sentence for an error the gate gave, or null for any other error. */
 export function blockedSentence(error: unknown): string | null {
