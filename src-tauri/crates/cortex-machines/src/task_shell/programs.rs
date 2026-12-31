@@ -219,8 +219,8 @@ const TOO_LONG: &str = "the settings of this Git repository could not be read in
 /// The settings that count for `git`; `None` when it could not read them all in time.
 pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     git.args(["config", "--list", "--show-scope", "-z"]);
-    let mut git = ends_by_itself(git);
-    let git = git.stdin(Stdio::null()).stdout(Stdio::piped());
+    ends_with_the_app(&mut git);
+    git.stdin(Stdio::null()).stdout(Stdio::piped());
     let mut child = git.stderr(Stdio::null()).spawn().ok()?;
     let mut out = child.stdout.take()?;
     let (say, heard) = std::sync::mpsc::channel();
@@ -230,45 +230,45 @@ pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
         let _ = say.send(read.map(|_| all));
     });
     let Ok(listed) = heard.recv_timeout(LISTING) else {
-        // Elsewhere, as a process that waits for a disk ends only when that answers. On Linux it is
-        // ended by its own limit, with the Git below it.
-        std::thread::spawn(move || {
-            #[cfg(not(target_os = "linux"))]
-            let _ = child.kill();
-            child.wait()
-        });
+        let _ = child.kill();
+        // Elsewhere, as a process that waits for a disk ends only when that answers.
+        std::thread::spawn(move || child.wait());
         return None;
     };
     child.wait().ok().filter(|status| status.success())?;
     listed.ok().map(|all| parse(&all))
 }
 
-/// `git`, with a limit that holds also when the app is gone by then.
+/// Has the system end `git` when the thread that starts it is gone, and with it the app: that
+/// thread waits for `git`.
 #[cfg(target_os = "linux")]
-fn ends_by_itself(git: Command) -> Command {
-    let mut command = Command::new("timeout");
-    let limit = LISTING.as_secs().to_string();
-    command.args(["-s", "KILL", &limit]).arg(git.get_program());
-    command.args(git.get_args());
-    for (name, value) in git.get_envs() {
-        match value {
-            Some(value) => command.env(name, value),
-            None => command.env_remove(name),
-        };
+fn ends_with_the_app(git: &mut Command) {
+    use rustix::process::{getpid, getppid, set_parent_process_death_signal, Signal};
+    use std::os::unix::process::CommandExt as _;
+    let app = getpid();
+    // SAFETY: only `prctl` and `getppid` run between fork and exec. Both are async-signal-safe
+    // and touch no memory of the app.
+    unsafe {
+        git.pre_exec(move || {
+            set_parent_process_death_signal(Some(Signal::KILL))?;
+            // Gone before that was said.
+            if getppid() != Some(app) {
+                return Err(std::io::ErrorKind::NotFound.into());
+            }
+            Ok(())
+        });
     }
-    command
 }
 
 #[cfg(not(target_os = "linux"))]
-fn ends_by_itself(git: Command) -> Command {
-    git
-}
+fn ends_with_the_app(_: &mut Command) {}
 
-/// In place of Git: it fails as Git does, saying `why`, whatever else it is given.
+/// Git that reads no settings and fails, saying `why`, whatever else it is given.
 fn failing(why: &str) -> Command {
-    let mut cmd = Command::new("sh");
-    cmd.args(["-c", "printf 'fatal: %s\\n' \"$0\" >&2; exit 128", why]);
-    cmd
+    let mut git = Command::new("git");
+    // Nothing can be there.
+    git.arg("-C").arg(format!("/dev/null/{why}"));
+    git
 }
 
 /// Has `git` take a proxy for `git://` only from the person. Git takes the first rule that fits a

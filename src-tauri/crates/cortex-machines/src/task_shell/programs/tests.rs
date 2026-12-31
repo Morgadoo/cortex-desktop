@@ -862,7 +862,7 @@ fn settings_that_never_end_stop_the_run() {
         });
     }
     for _ in 0..2 {
-        let said = heard.recv_timeout(Duration::from_secs(25));
+        let said = heard.recv_timeout(LISTING + Duration::from_secs(5));
         assert!(said.unwrap().contains("could not be read in time"));
     }
     assert!(!lists_in(&f.app));
@@ -888,9 +888,12 @@ fn lists_in(app: &Path) -> bool {
 fn a_listing_ends_also_when_the_program_that_asked_is_gone() {
     const NAME: &str = "CORTEX_TEST_LISTS_IN";
     if let Some(app) = std::env::var_os(NAME) {
-        std::thread::spawn(move || worktree_git(Path::new(&app), &["status"]).output());
+        let app = PathBuf::from(app);
+        let of_it = app.clone();
+        std::thread::spawn(move || worktree_git(&of_it, &["status"]).output());
         std::thread::sleep(Duration::from_secs(1));
-        std::process::exit(0);
+        // It had started.
+        std::process::exit(if lists_in(&app) { 0 } else { 1 });
     }
     let f = Folder::new();
     let _pipe = Pipe::new(f.app.join("pipe"));
@@ -902,8 +905,6 @@ fn a_listing_ends_also_when_the_program_that_asked_is_gone() {
         .stdout(Stdio::null())
         .status();
     assert!(asked.unwrap().success());
-    assert!(lists_in(&f.app), "it had started");
-    std::thread::sleep(LISTING);
     assert!(!lists_in(&f.app), "it was left behind");
 }
 
@@ -918,4 +919,55 @@ fn a_git_folder_is_told_from_its_own_settings() {
     };
     assert!(told(super::super::git_dir_at(&other.app.join(".git"))));
     assert!(!told(super::super::git_dir_at(&f.app.join(".git"))));
+}
+
+/// Runs this test again as a program of its own with these variables, which count for the whole
+/// program. `true` in that one, where the test goes on.
+fn again_with(vars: &[(&str, &str)]) -> bool {
+    const AGAIN: &str = "CORTEX_TEST_AGAIN";
+    if std::env::var_os(AGAIN).is_some() {
+        return true;
+    }
+    let own = std::thread::current().name().unwrap().to_owned();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([own.as_str(), "--exact"])
+        .env_remove("GIT_ASKPASS")
+        .envs(vars.iter().copied())
+        .env(AGAIN, "1")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    false
+}
+
+/// Where there is Git and nothing else.
+#[test]
+fn git_needs_no_other_program() {
+    let bin = tempfile::tempdir().unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let git = std::env::split_paths(&path).map(|dir| dir.join("git"));
+    let git = git.into_iter().find(|file| file.exists()).unwrap();
+    std::os::unix::fs::symlink(git, bin.path().join("git")).unwrap();
+    let pipe = bin.path().join("pipe");
+    let again = std::env::var_os("CORTEX_TEST_PIPE").is_some();
+    let _pipe = (!again).then(|| Pipe::new(pipe.clone()));
+    let vars = [
+        ("PATH", bin.path().to_str().unwrap()),
+        ("CORTEX_TEST_PIPE", pipe.to_str().unwrap()),
+    ];
+    if !again_with(&vars) {
+        return;
+    }
+    let f = Folder::new();
+    f.git(&["rev-parse", "--show-toplevel"]);
+    f.git(&["status"]);
+    f.set("include.path", &std::env::var("CORTEX_TEST_PIPE").unwrap());
+    let out = worktree_git(&f.app, &["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("could not be read in time"));
 }
