@@ -339,3 +339,39 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     let report = sync_once(a.path(), &remote, &shared.key);
     assert_eq!((report.errors.len(), report.sent), (1, 0), "{report:?}");
 }
+
+#[test]
+fn a_copied_data_folder_counts_as_another_device() {
+    let shared = Shared::new();
+    let desktop = device(&[(MEMORIES, "[0]")]);
+    if versions::mark_of(desktop.path()).is_none() {
+        return; // This file system cannot tell a copy.
+    }
+    for n in 1..4 {
+        write(&desktop, MEMORIES, &format!("[{n}]"));
+        shared.sync(&desktop);
+    }
+    // The laptop starts from a copy of the whole folder.
+    let laptop = device(&[]);
+    std::fs::create_dir_all(laptop.path().join("chat")).unwrap();
+    for file in [MEMORIES, "chat/sync-state.json"] {
+        std::fs::copy(desktop.path().join(file), laptop.path().join(file)).unwrap();
+    }
+    assert_eq!(shared.sync(&laptop).conflicts.len(), 0, "nothing changed");
+    // Without the service between them, one changes it once and the other twice.
+    let before = shared.copy(MEMORIES);
+    write(&laptop, MEMORIES, "[\"laptop\"]");
+    dated(&laptop, MEMORIES, -60);
+    shared.sync(&laptop);
+    shared.put_back(MEMORIES, &before);
+    for text in ["[\"desktop\"]", "[\"desktop again\"]"] {
+        write(&desktop, MEMORIES, text);
+        shared.sync(&desktop);
+    }
+    let report = shared.sync(&laptop);
+    assert_eq!(report.kept.len(), 1, "{report:?}");
+    assert_eq!(
+        text(laptop.path(), &report.kept[0]).unwrap(),
+        "[\"laptop\"]"
+    );
+}

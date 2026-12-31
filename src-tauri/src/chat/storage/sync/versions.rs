@@ -3,6 +3,7 @@
 //! Dates are not asked: a clock can be wrong, and an old copy put back keeps its own.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
@@ -65,21 +66,45 @@ pub(super) struct State {
     /// not to be counted twice.
     #[serde(default)]
     pub device: String,
+    /// What tells the data folder from a copy of it ([`mark_of`]). It stays on this computer.
+    #[serde(default)]
+    folder: Option<String>,
     /// The version last synced, by path; a deleted file keeps its own.
     #[serde(default)]
     pub files: BTreeMap<String, Version>,
 }
 
 impl State {
-    /// What `previous` says about `store`, or a new state.
-    pub(super) fn of(previous: Option<Self>, store: String) -> Self {
-        previous
-            .filter(|s| s.store == store && !s.device.is_empty())
-            .unwrap_or_else(|| Self {
+    /// What `previous` says about `store`, or a new state, for the data folder marked `folder`. In
+    /// a copy of that folder this is another device, which last synced the same.
+    pub(super) fn of(previous: Option<Self>, store: String, folder: Option<String>) -> Self {
+        let previous = previous.filter(|s| s.store == store);
+        let same = |s: &Self| !s.device.is_empty() && s.folder == folder;
+        match previous {
+            Some(state) if same(&state) => state,
+            other => Self {
                 store,
                 device: uuid::Uuid::new_v4().simple().to_string(),
-                files: BTreeMap::new(),
-            })
+                folder,
+                files: other.map(|s| s.files).unwrap_or_default(),
+            },
+        }
+    }
+}
+
+/// What a folder keeps for its whole life and a copy of it does not have: when it was made, and
+/// its number where that lasts. `None` where the file system does not say.
+pub(super) fn mark_of(folder: &Path) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let mark = crate::tools::allowed_folder::Mark::of(folder)?;
+        serde_json::to_string(&mark).ok()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let made = folder.metadata().ok()?.created().ok()?;
+        let made = made.duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(made.as_nanos().to_string())
     }
 }
 
@@ -198,9 +223,11 @@ mod tests {
 
     #[test]
     fn another_store_or_a_lost_state_counts_as_another_device() {
-        let first = State::of(None, "one".into());
-        let again = State::of(Some(first.clone()), "one".into());
+        let folder = || Some("folder".to_string());
+        let first = State::of(None, "one".into(), folder());
+        let again = State::of(Some(first.clone()), "one".into(), folder());
         assert_eq!(again.device, first.device);
-        assert_ne!(State::of(Some(first), "two".into()).device, again.device);
+        let other = State::of(Some(first), "two".into(), folder());
+        assert_ne!(other.device, again.device);
     }
 }

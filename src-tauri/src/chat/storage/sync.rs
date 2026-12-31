@@ -436,7 +436,7 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
             return report;
         }
     };
-    let mut state = State::of(previous, store);
+    let mut state = State::of(previous, store, versions::mark_of(config_dir));
 
     let remote_items = read_remote(remote, key, &mut report);
     if !report.errors.is_empty() {
