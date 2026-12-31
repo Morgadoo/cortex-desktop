@@ -22,4 +22,4 @@
 - [x] 5.0 A journey in the real app: the assistant's correction, the grid by keyboard and the Excel file.
 - [x] 5.1 Open an exported workbook in LibreOffice, with saved results and recalculated, and compare with the grid.
 - [x] 5.2 Measure the release binary before and after, and write it in `design.md`.
-- [ ] 5.3 Run the checks listed in CONTRIBUTING.md under "Before you push", and Clippy with and without the optional features.
+- [x] 5.3 Run the checks listed in CONTRIBUTING.md under "Before you push", and Clippy with and without the optional features.
