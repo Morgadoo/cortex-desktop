@@ -440,7 +440,7 @@ const methods = {
         continue;
       }
       // Workbooks are read into CSV, one block per sheet.
-      if (/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
+      if (/\.(xlsx|xlsm|xlsb|xls|ods)$/i.test(file.name)) {
         try {
           const data = await blobToBase64(file);
           const sheets = await invoke<[string, string, string | null][]>('chat_read_spreadsheet', { data });
