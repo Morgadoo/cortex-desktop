@@ -318,7 +318,8 @@ fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
         if let Some(line) = ask(lfs, &["config", "--show-scope", "--get", key])? {
             let (scope, url) = line.split_once('\t').unwrap_or_default();
             found = Some((url.to_string(), own && theirs(scope)));
-        } else if there && own {
+        } else if there && own && key != "remote.origin.lfspushurl" {
+            // That one it ignores in this file.
             let url = ask(lfs, &["config", "--blob", file, "--get", key])?;
             found = url.map(|url| (url, false));
         }
@@ -337,18 +338,18 @@ fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
     let pushes = ["remote", "get-url", "--push", "--all", "origin"];
     let pushes = read(lfs.dir, &pushes, Vec::new())?;
     let pushes = String::from_utf8_lossy(&pushes);
-    let to = host_of(&url);
-    let same = pushes.lines().any(|push| match (&to, host_of(push)) {
-        (Some(to), Some(host)) => *to == host,
-        (None, None) => url == push,
-        _ => false,
+    let git = ask(lfs, &["config", "--get", "lfs.gitprotocol"])?.unwrap_or_default();
+    let to = server(&url, &git);
+    let same = pushes.lines().any(|push| match (&to, server(push, &git)) {
+        (Some(to), Some(push)) => is_that_of(to, &push),
+        _ => url == push && (url.starts_with("file://") || !url.contains(':')),
     });
     if same {
         return Ok(None);
     }
     // A folder on this computer has no host to allow: the address says which.
-    let plain = to.as_deref().is_some_and(plain_host);
-    let to = to.unwrap_or(url);
+    let plain = to.as_ref().is_some_and(|(_, host, _)| plain_host(host));
+    let to = to.map_or_else(|| super::without_credentials(&url), |to| name(&to));
     let allowed = ask(
         lfs,
         &["config", "--show-scope", "--get-all", "cortex.lfshost"],
@@ -389,30 +390,46 @@ fn rewritten(lfs: &Lfs, url: String) -> Result<(String, bool), ChatError> {
     Ok((url, true))
 }
 
-/// The host of an address, in lower case; `None` for a folder on this computer.
-fn host_of(url: &str) -> Option<String> {
-    let authority = match url.split_once("://") {
-        Some(("file", _)) => return None,
-        Some((_, rest)) => rest.split(['/', '?', '#']).next()?,
+/// `https`, `http` or `ssh`, the host in lower case, and the port unless it is the usual one.
+type Server = (String, String, Option<u16>);
+
+/// Where Git LFS goes for `url`, with `git` in place of `git://`; `None` for a folder, and where
+/// it could read another host than Git or goes there in no usual way.
+fn server(url: &str, git: &str) -> Option<Server> {
+    let (by, rest) = match url.split_once("://") {
+        Some(("git", rest)) => (git, rest.into()),
+        Some(("git+ssh" | "ssh+git", rest)) => ("ssh", rest.into()),
+        Some((by, rest)) => (by, rest.to_string()),
         // `user@host:path`
-        None => {
-            let (before, _) = url.split_once(':')?;
-            if before.contains('/') {
-                return None;
-            }
-            before
-        }
+        None => ("ssh", url.replacen(':', "/", 1)),
     };
-    let host = authority.rsplit('@').next()?;
-    let host = match host.strip_prefix('[') {
-        Some(v6) => v6.split(']').next()?,
-        None => host.split(':').next()?,
-    };
-    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+    url.split('/').next()?.find(':')?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let odd = |c: char| !c.is_ascii_graphic() || c == '\\';
+    let odd = host.is_empty() || host.contains(odd) || host.rsplit('@').next()?.contains('%');
+    let url = url::Url::parse(&format!("{by}://{rest}")).ok()?;
+    let port = url.port().filter(|p| (url.scheme(), *p) != ("ssh", 22));
+    let usual = !odd && matches!(url.scheme(), "https" | "http" | "ssh");
+    usual.then_some((url.scheme().into(), url.host_str()?.to_lowercase(), port))
+}
+
+/// Whether files for `to` stay with the server of `push`, no less protected. From `ssh`, Git LFS
+/// goes to `https` at its usual port by itself.
+fn is_that_of(to: &Server, push: &Server) -> bool {
+    let port = to.2.map_or(push.0 == "ssh", |_| to.2 == push.2);
+    to == push || to.0 == "https" && to.1 == push.1 && port
+}
+
+/// Its name in `cortex.lfsHost`. Plain `http` and an unusual port have to be said.
+fn name((by, host, port): &Server) -> String {
+    let http = if by == "http" { "http://" } else { "" };
+    let alone = || format!("{http}{}", host.trim_matches(['[', ']']));
+    port.map_or_else(alone, |port| format!("{http}{host}:{port}"))
 }
 
 /// Whether `host` is a name or an IPv6 address that means nothing else in a command line.
 fn plain_host(host: &str) -> bool {
+    let host = host.trim_matches(['[', ']']);
     let name = |b: u8| b.is_ascii_alphanumeric() || b == b'.' || b == b'-';
     host.parse::<std::net::Ipv6Addr>().is_ok()
         || (!host.is_empty() && !host.starts_with('-') && host.bytes().all(name))

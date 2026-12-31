@@ -224,18 +224,23 @@ fn only_a_plain_host_goes_into_a_command() {
         return;
     };
     lfs.add("one.bin", "one\n", false);
-    let said = |url: &str| {
+    let said_of = |url: &str| {
         let _ = std::fs::remove_file(lfs.tree.join(".lfsconfig"));
         sh(&lfs.tree, &["config", "-f", ".lfsconfig", "lfs.url", url]);
         sh(&lfs.tree, &["add", ".lfsconfig"]);
         lfs.push().unwrap_err()
     };
     for host in ["$(x).invalid", "`x`.invalid", "a;b.invalid", "-x.invalid"] {
-        let said = said(&format!("https://{host}/app"));
+        let said = said_of(&format!("https://{host}/app"));
         assert!(said.contains(&format!("“{host}”")), "{said}");
         assert!(!said.contains("git config"), "{said}");
     }
-    let said = said("https://[2001:db8::1]:8443/app");
+    let said = said_of("https://[2001:db8::1]:8443/app");
+    assert!(
+        said.contains("cortex.lfsHost [2001:db8::1]:8443”"),
+        "{said}"
+    );
+    let said = said_of("https://[2001:db8::1]/app");
     assert!(said.contains("cortex.lfsHost 2001:db8::1”"), "{said}");
     assert!(!lfs.arrived());
 }
@@ -296,21 +301,249 @@ fn a_push_without_lfs_files_does_not_need_git_lfs() {
     assert!(lfs.arrived());
 }
 
+fn server(url: &str) -> Option<Server> {
+    super::server(url, "https")
+}
+
 #[test]
-fn hosts_of_addresses() {
-    for (url, host) in [
+fn servers_of_addresses() {
+    for (url, by, host, port) in [
         (
-            "https://user@Example.invalid:8443/a.git",
-            Some("example.invalid"),
+            "https://user@Example.invalid:8443/a",
+            "https",
+            "example.invalid",
+            Some(8443),
         ),
-        ("ssh://git@example.invalid/a.git", Some("example.invalid")),
-        ("git@example.invalid:team/a.git", Some("example.invalid")),
-        ("http://[::1]:80/a", Some("::1")),
-        ("/srv/a.git", None),
-        ("file:///srv/a.git", None),
-        ("./a:b", None),
+        ("HTTPS://example.invalid", "https", "example.invalid", None),
+        (
+            "https://u:p%40x@example.invalid/a",
+            "https",
+            "example.invalid",
+            None,
+        ),
+        (
+            "https://one.invalid?@two.invalid/a",
+            "https",
+            "one.invalid",
+            None,
+        ),
+        (
+            "ssh://git@example.invalid:2222/a",
+            "ssh",
+            "example.invalid",
+            Some(2222),
+        ),
+        (
+            "git+ssh://example.invalid/a",
+            "ssh",
+            "example.invalid",
+            None,
+        ),
+        (
+            "git@example.invalid:22/a.git",
+            "ssh",
+            "example.invalid",
+            None,
+        ),
+        (
+            "git://example.invalid/a.git",
+            "https",
+            "example.invalid",
+            None,
+        ),
+        ("http://[::1]/a", "http", "[::1]", None),
+        ("http://[::1]:81/a", "http", "[::1]", Some(81)),
     ] {
-        assert_eq!(host_of(url).as_deref(), host, "{url}");
+        let (by, host) = (by.to_string(), host.to_string());
+        assert_eq!(server(url), Some((by, host, port)), "{url}");
+    }
+    // Folders, and what Git LFS reads otherwise than Git or not at all.
+    for url in [
+        "/srv/a:b",
+        "file:///srv/a.git",
+        "../a.git",
+        "ftp://example.invalid/a",
+        "x::https://example.invalid/a",
+        "https://%68.invalid/a",
+        "https://a\\@example.invalid/a",
+        "https://example.invalid:x/a",
+        "https:///example.invalid/a",
+        "https://example\u{ff0e}invalid/a",
+        "./a:b",
+    ] {
+        assert_eq!(server(url), None, "{url}");
+    }
+}
+
+/// The same host is not enough: files go by another port or without protection only with a yes.
+#[test]
+fn files_go_to_the_server_of_the_push_and_no_less_protected() {
+    for (push, files, same) in [
+        ("https://h.invalid/a", "https://h.invalid:443/other", true),
+        ("https://h.invalid/a", "http://h.invalid/a", false),
+        ("https://h.invalid/a", "https://h.invalid:8443/a", false),
+        ("https://h.invalid:8443/a", "https://h.invalid:8443/a", true),
+        ("https://h.invalid:8443/a", "https://h.invalid/a", false),
+        ("https://h.invalid/a", "http://h.invalid:443/a", false),
+        ("https://h.invalid/a", "ssh://h.invalid/a", false),
+        ("git@h.invalid:a", "https://h.invalid/a", true),
+        ("ssh://h.invalid:2222/a", "https://h.invalid/a", true),
+        ("ssh://h.invalid:2222/a", "ssh://git@h.invalid:2222/a", true),
+        ("ssh://h.invalid:2222/a", "ssh://h.invalid/a", false),
+        ("git@h.invalid:a", "https://h.invalid:8443/a", false),
+        ("git@h.invalid:a", "http://h.invalid/a", false),
+        ("http://h.invalid/a", "http://h.invalid/a", true),
+        ("http://h.invalid/a", "http://h.invalid:81/a", false),
+        ("http://h.invalid:81/a", "https://h.invalid:81/a", true),
+        ("http://h.invalid/a", "https://h.invalid/a", false),
+        ("git://h.invalid/a", "https://h.invalid/a", true),
+        ("https://h.invalid/a", "https://other.invalid/a", false),
+    ] {
+        let there = is_that_of(&server(files).unwrap(), &server(push).unwrap());
+        assert_eq!(there, same, "{push} and {files}");
+    }
+}
+
+/// A yes is for the usual ports of a protected way; the rest the person has to write.
+#[test]
+fn a_yes_for_a_host_covers_no_other_port_and_no_plain_http() {
+    use cortex_machines::task_shell::PERSON;
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    let set = |key, value| sh(&lfs.tree, &["config", key, value]);
+    set("remote.origin.url", "https://example.invalid/a");
+    let own = tempfile::NamedTempFile::new().unwrap();
+    for (files, name) in [
+        ("https://f.invalid/a", "f.invalid"),
+        ("ssh://f.invalid/a", "f.invalid"),
+        ("https://f.invalid:8443/a", "f.invalid:8443"),
+        ("http://f.invalid/a", "http://f.invalid"),
+        ("http://f.invalid:81/a", "http://f.invalid:81"),
+    ] {
+        set("lfs.url", files);
+        for yes in [
+            "f.invalid",
+            "f.invalid:8443",
+            "http://f.invalid",
+            "http://f.invalid:81",
+        ] {
+            let text = format!("[cortex]\n\tlfsHost = {yes}\n");
+            std::fs::write(own.path(), text).unwrap();
+            PERSON.set(Some(own.path().into()));
+            let refused = (yes != name).then(|| (name.to_string(), true));
+            assert_eq!(elsewhere(&lfs.tree), refused, "{files} with {yes}");
+        }
+    }
+    PERSON.set(None);
+}
+
+/// The project's file can say where a `git://` address goes by, staged or committed.
+#[test]
+fn a_file_of_the_project_does_not_take_the_protection_away() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    let push = "https://example.invalid/a";
+    sh(&lfs.tree, &["config", "remote.origin.pushurl", push]);
+    let text = "[lfs]\n\tgitprotocol = http\n\turl = git://example.invalid/a\n";
+    std::fs::write(lfs.tree.join(".lfsconfig"), text).unwrap();
+    sh(&lfs.tree, &["add", ".lfsconfig"]);
+    assert_eq!(elsewhere(&lfs.tree), None);
+    let nowhere = tempfile::tempdir().unwrap();
+    let real = |lfs: &Lfs| {
+        let at = super::Lfs {
+            dir: &lfs.tree,
+            nowhere: nowhere.path(),
+        };
+        let out = at.command().unwrap().arg("env").output().ok()?;
+        String::from_utf8(out.stdout).ok()
+    };
+    PROGRAM.set(Some("git-lfs".into()));
+    let https = "Endpoint=https://example.invalid/a ";
+    let says = |lfs| real(lfs).is_none_or(|said| said.contains(https));
+    assert!(says(&lfs));
+    sh(&lfs.tree, &["commit", "-qm", "settings"]);
+    sh(&lfs.tree, &["rm", "-q", "--cached", ".lfsconfig"]);
+    assert!(says(&lfs));
+    // One that Git LFS ignores there hides none of the others.
+    let text = "[remote \"origin\"]\n\tlfspushurl = https://example.invalid/a\n\tlfsurl = https://f.invalid/a\n";
+    std::fs::write(lfs.tree.join(".lfsconfig"), text).unwrap();
+    sh(&lfs.tree, &["add", ".lfsconfig"]);
+    assert_eq!(elsewhere(&lfs.tree), Some(("f.invalid".into(), true)));
+}
+
+/// A folder of this computer is the push's only when it is the same one, and one that Git LFS
+/// would take for a server is none.
+#[test]
+fn a_folder_is_the_server_of_the_push_only_when_it_is_the_same() {
+    let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+        return;
+    };
+    for (push, files, same) in [
+        ("/srv/a", "/srv/a", true),
+        ("/srv/a", "/srv/b", false),
+        ("file:///srv/a", "file:///srv/a", true),
+        ("h.invalid/x:a", "h.invalid/x:a", false),
+    ] {
+        sh(&lfs.tree, &["config", "remote.origin.url", push]);
+        sh(&lfs.tree, &["config", "lfs.url", files]);
+        assert_eq!(elsewhere(&lfs.tree).is_none(), same, "{push} and {files}");
+    }
+}
+
+/// What the app takes for the server, against what `git-lfs` itself says.
+#[test]
+fn servers_are_those_that_git_lfs_names() {
+    let Some(program) = programs().into_iter().nth(1) else {
+        return;
+    };
+    let Some(lfs) = Lfs::new(&program, true) else {
+        return;
+    };
+    let set = |key: &str, value: &str| sh(&lfs.tree, &["config", key, value]);
+    let nowhere = tempfile::tempdir().unwrap();
+    let at = super::Lfs {
+        dir: &lfs.tree,
+        nowhere: nowhere.path(),
+    };
+    set(
+        "url.https://to.invalid:8443/.insteadOf",
+        "https://from.invalid/",
+    );
+    set("url.ssh://to.invalid/.insteadOf", "short:");
+    for key in ["remote.origin.url", "remote.origin.lfsurl", "lfs.url"] {
+        for url in [
+            "https://h.invalid/a.git",
+            "https://u:p@H.invalid:8443/a",
+            "http://h.invalid:81/a",
+            "https://one.invalid?@two.invalid/a",
+            "ssh://git@h.invalid:2222/a.git",
+            "git+ssh://h.invalid/a",
+            "git@h.invalid:22/a.git",
+            "git://h.invalid/a",
+            "git://h.invalid:99/a",
+            "https://from.invalid/a",
+            "short:a",
+        ] {
+            set(key, url);
+            let ours = rewritten(&at, url.into()).unwrap().0;
+            let mut ours = server(&ours).unwrap();
+            let said = at.command().unwrap().arg("env").output().unwrap();
+            let said = String::from_utf8(said.stdout).unwrap();
+            let field = |name: &str| {
+                let mut lines = said.lines().map(str::trim);
+                let value = lines.find_map(|line| line.strip_prefix(name))?;
+                value.split(' ').next()
+            };
+            let theirs = field("SSH=").or_else(|| field("Endpoint=")).unwrap();
+            let theirs = server(theirs).unwrap();
+            if ours.0 == "ssh" {
+                // It does not say the port.
+                ours.2 = None;
+            }
+            assert_eq!(ours, theirs, "{key} {url}: {said}");
+        }
     }
 }
 
