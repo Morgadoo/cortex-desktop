@@ -21,6 +21,7 @@ fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> Tas
         program: Program::Shell(line),
         timeout_secs: 30,
         checked: Checked::default(),
+        packages: None,
     }
 }
 
@@ -86,6 +87,53 @@ fn the_container_is_locked_down_and_sees_only_the_worktree() {
     // The image, then the command, last; nothing after the image is an option of Podman.
     let at = args.iter().position(|a| a == DEFAULT_IMAGE).unwrap();
     assert_eq!(&args[at + 1..], ["sh", "-c", "echo hi"].map(OsString::from));
+}
+
+/// The way to the package store is three files, and without it the command lines are the same but
+/// for them.
+#[test]
+fn a_command_gets_its_own_way_to_the_store_and_nothing_else_changes() {
+    let (tree, folder) = (Path::new("/w"), Path::new("/run/user/1/cortex/x"));
+    let line = |made_here, packages| {
+        let spec = TaskShell {
+            made_here,
+            packages,
+            ..shell(tree, tree, false, "npm ci")
+        };
+        let podman = podman_args(&spec, None, "img", "n", Path::new("/e"));
+        let bwrap = bwrap_args(&spec, None, Path::new("/c"), system_mounts(&merged_usr));
+        (joined(&podman), joined(&bwrap))
+    };
+    let relay = "/run/cortex-packages/relay /run/cortex-packages/socket ";
+    for (made_here, z) in [(true, ",z"), (false, "")] {
+        let (podman, bwrap) = line(made_here, Some(folder));
+        let volumes =
+            [("socket", "rw"), ("relay", "ro"), ("ca.pem", "ro")].map(|(file, access)| {
+                let from = folder.join(file);
+                let from = from.display();
+                format!("--volume {from}:/run/cortex-packages/{file}:{access}{z} ")
+            });
+        let mounts = [
+            ("socket", "--bind"),
+            ("relay", "--ro-bind"),
+            ("ca.pem", "--ro-bind"),
+        ];
+        let mounts = mounts.map(|(file, flag)| {
+            let from = folder.join(file);
+            format!("{flag} {} /run/cortex-packages/{file} ", from.display())
+        });
+        let without = |text: String, own: &[String]| {
+            own.iter().fold(text, |text, own| {
+                assert_eq!(text.matches(own.as_str()).count(), 1, "{own} in {text}");
+                text.replace(own.as_str(), "")
+            })
+        };
+        let own = [volumes.as_slice(), &[relay.to_owned()]].concat();
+        let podman = without(podman, &own);
+        let own = [mounts.as_slice(), &[relay.to_owned()]].concat();
+        let bwrap = without(bwrap, &own);
+        assert_eq!((podman, bwrap), line(made_here, None));
+    }
 }
 
 #[test]

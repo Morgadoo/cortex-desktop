@@ -324,6 +324,46 @@ fn a_command_runs_and_ends_as_it_does_alone() {
     }
 }
 
+/// What only this command may use goes at once when it is stopped, has ended or is dropped, and
+/// not before.
+#[test]
+fn what_is_held_for_a_command_goes_with_it() {
+    let ends: [fn(Keeper) -> Option<Keeper>; 3] = [
+        |keeper| {
+            keeper.stop();
+            Some(keeper)
+        },
+        |keeper| {
+            keeper.ended();
+            Some(keeper)
+        },
+        |keeper| {
+            drop(keeper);
+            None
+        },
+    ];
+    let dir = podman_dir();
+    let podman = OsString::from(dir.path().join("no-podman"));
+    for end in ends {
+        for sandbox in [true, false] {
+            let keeper = match sandbox {
+                true => Keeper::of_sandbox(None).unwrap().0,
+                false => {
+                    let prefix = [podman.clone()];
+                    Keeper::of_container(&prefix, "name", Vec::new(), None)
+                        .unwrap()
+                        .0
+                }
+            };
+            let held = Arc::new(());
+            keeper.hold(Box::new(held.clone()));
+            assert_eq!(Arc::strong_count(&held), 2);
+            let _keeper = end(keeper);
+            assert_eq!(Arc::strong_count(&held), 1, "sandbox: {sandbox}");
+        }
+    }
+}
+
 /// Another program that has the number by then is left alone.
 #[test]
 fn the_sh_ends_only_the_process_it_was_told_of() {

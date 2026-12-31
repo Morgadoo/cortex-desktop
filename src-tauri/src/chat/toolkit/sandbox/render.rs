@@ -107,6 +107,7 @@ fn bubblewrapped(
         program: Program::Argv(program, render.args),
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
+        packages: None,
     };
     let view = super::command_mounts()?;
     let mut args = task_shell::bwrap_args(&shell, None, render.scratch, view);

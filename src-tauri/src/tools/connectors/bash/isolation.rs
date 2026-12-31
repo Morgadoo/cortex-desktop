@@ -446,6 +446,7 @@ pub(crate) async fn prepare(
         program: request.program,
         timeout_secs: request.timeout_secs,
         checked: Checked::default(),
+        packages: None,
     };
     let held = request.folder.hold(Path::new("")).map_err(not_started)?;
     let git = match backends.any() {
@@ -948,6 +949,7 @@ mod tests {
             program: Program::Shell("if git status; then exit 1; fi; echo ran"),
             timeout_secs: 5,
             checked: Checked::default(),
+            packages: None,
         };
         let cache = tempfile::tempdir().unwrap();
         let args = task_shell::bwrap_args(

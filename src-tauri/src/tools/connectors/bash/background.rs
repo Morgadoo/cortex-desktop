@@ -51,6 +51,7 @@ pub(crate) fn in_task_sandbox(
         // Not used by bubblewrap's arguments: a background command has no time limit.
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
+        packages: None,
     };
     let held = folder
         .hold(Path::new(""))

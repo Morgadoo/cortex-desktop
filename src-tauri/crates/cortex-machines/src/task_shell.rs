@@ -33,11 +33,16 @@ impl Keeper {
         match self.0 {}
     }
 
+    pub fn hold(&self, _held: Box<dyn Send>) {
+        match self.0 {}
+    }
+
     pub fn wait(&self, _limit: Duration) {
         match self.0 {}
     }
 }
 mod linked;
+pub mod packages;
 mod programs;
 #[cfg(any(test, feature = "test-utils"))]
 pub use linked::PERSON;
@@ -150,6 +155,9 @@ pub struct TaskShell<'a> {
     pub program: Program<'a>,
     pub timeout_secs: u64,
     pub checked: Checked<'a>,
+    /// The folder with this command's own way to the package store ([`packages`]). `None`: it has
+    /// none, and starts as if there were no store.
+    pub packages: Option<&'a Path>,
 }
 
 impl TaskShell<'_> {
@@ -183,6 +191,9 @@ impl TaskShell<'_> {
 
     fn command(&self) -> Vec<OsString> {
         let mut command = self.checked.before_the_command();
+        if self.packages.is_some() {
+            command.extend(packages::before_the_command());
+        }
         match self.program {
             Program::Shell(line) => command.extend(["sh", "-c", line].map(OsString::from)),
             Program::Argv(program, args) => {
@@ -367,6 +378,11 @@ pub fn podman_args(
     if let Some(git) = git {
         volume(bind(git, "ro"), &mut args);
     }
+    if let Some(folder) = shell.packages {
+        for spec in packages::volumes(folder, shell.made_here) {
+            volume(spec, &mut args);
+        }
+    }
     // `U`: owned by the user inside, as `--userns=keep-id` runs the command as the user.
     volume(format!("{CACHE_VOLUME}:{CACHE}:U").into(), &mut args);
     args.push("--env-file".into());
@@ -481,6 +497,9 @@ pub fn bwrap_args(
         own.extend(shell.checked.mount(false, git));
     }
     own.extend(["--bind".into(), cache.into(), CACHE.into()]);
+    if let Some(folder) = shell.packages {
+        own.extend(packages::mounts(folder));
+    }
     own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
     args.push("--".into());

@@ -108,6 +108,7 @@ mod tests {
                 network: true,
                 program: Program::Argv("echo", &args),
                 timeout_secs: 60,
+                packages: None,
                 checked: Checked {
                     places: &places,
                     otherwise: "not the same folder",
