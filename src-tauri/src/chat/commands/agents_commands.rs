@@ -458,11 +458,7 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, 
     // a file is not agreeing to run the programs it names. Their keys are set under Connectors.
     let account = crate::account::AccountId::parse(crate::chat::LOCAL_ACCOUNT)?;
     let existing = crate::tools::connectors::load_mcp_servers(&app, &account)?;
-    let servers: Vec<crate::tools::connectors::McpServerConfig> = bundle
-        .mcp_servers
-        .iter()
-        .filter_map(|value| serde_json::from_value(value.clone()).ok())
-        .collect();
+    let servers = crate::chat::agents::servers_of(&bundle)?;
     let view = |server: &crate::tools::connectors::McpServerConfig| ImportedServer {
         connector_id: format!("mcp-{}", server.id),
         name: server.display_name.clone(),
@@ -476,8 +472,6 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, 
         .map(view)
         .collect();
     let new: Vec<_> = servers.into_iter().filter(|s| !is_here(&s.id)).collect();
-    let brought: Vec<String> = new.iter().map(|s| view(s).connector_id).collect();
-    let installed = crate::chat::agents::install(&config_dir(&app)?, bundle, &brought)?;
     let mut added = Vec::new();
     for server in new {
         let view = view(&server);
@@ -493,6 +487,9 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, 
             Err(e) => log::warn!("could not add the agent's tool server {}: {e}", view.name),
         }
     }
+    // Only the tools of the servers that were really saved are the agent's.
+    let brought: Vec<String> = added.iter().map(|s| s.connector_id.clone()).collect();
+    let installed = crate::chat::agents::install(&config_dir(&app)?, bundle, &brought)?;
     Ok(Some(ImportedAgent {
         id: installed.agent.id,
         name: installed.agent.name,

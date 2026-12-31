@@ -97,6 +97,29 @@ pub(crate) struct Installed {
     pub(crate) asks_all: bool,
 }
 
+const NOT_AN_AGENT: &str = "This file is not an exported agent.";
+
+/// The tool servers in the file. Two of one id are refused: the person would be shown one and could
+/// be left with the other.
+pub(crate) fn servers_of(
+    bundle: &Bundle,
+) -> Result<Vec<crate::tools::connectors::McpServerConfig>, ChatError> {
+    let mut out: Vec<crate::tools::connectors::McpServerConfig> = Vec::new();
+    let read = bundle
+        .mcp_servers
+        .iter()
+        .cloned()
+        .map(serde_json::from_value);
+    for server in read.filter_map(Result::ok) {
+        let server: crate::tools::connectors::McpServerConfig = server;
+        if bundle.format != "cortex-agent" || out.iter().any(|s| s.id == server.id) {
+            return Err(ChatError::Invalid(NOT_AN_AGENT.into()));
+        }
+        out.push(server);
+    }
+    Ok(out)
+}
+
 /// Adds a bundled agent as a new one; skills of the same name already here are kept as they are.
 /// `brought` are the connector ids of the servers that come in the file and are not here yet.
 pub(crate) fn install(
@@ -105,9 +128,7 @@ pub(crate) fn install(
     brought: &[String],
 ) -> Result<Installed, ChatError> {
     if bundle.format != "cortex-agent" {
-        return Err(ChatError::Invalid(
-            "This file is not an exported agent.".into(),
-        ));
+        return Err(ChatError::Invalid(NOT_AN_AGENT.into()));
     }
     let existing = load(config_dir);
     let mut agent = bundle.agent;
@@ -124,9 +145,10 @@ pub(crate) fn install(
     if agent.tools.is_empty() {
         agent.tools = STARTING_TOOLS.map(String::from).to_vec();
     }
-    // What a file may not decide: which of this person's secrets it reads, whether its code
+    // What a file may not decide: which of this person's secrets and libraries it reads, whether its code
     // reaches the internet, and whether it runs other agents. The person turns those on.
     agent.secrets.clear();
+    agent.libraries.clear();
     agent.code_network = false;
     agent.can_manage_agents = false;
     agent.reports_to = None;

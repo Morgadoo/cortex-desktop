@@ -639,6 +639,7 @@ mod tests {
         let imported = |tools: &[&str]| {
             let mut agent = templates().remove(0);
             agent.tools = tools.iter().map(|t| (*t).to_string()).collect();
+            agent.libraries = vec!["somebody's".into()];
             let bundle = Bundle {
                 format: "cortex-agent".into(),
                 version: 1,
@@ -658,13 +659,34 @@ mod tests {
         // An empty list would mean every tool: when all is taken out, and when the file has none.
         for tools in [&["bash", "web_search"][..], &[][..]] {
             let two = imported(tools);
-            for tool in ["web_search", "browser__navigate", "email__send", "delegate"] {
+            for tool in [
+                "web_search",
+                "browser__navigate",
+                "email__send",
+                "delegate",
+                "search_library",
+            ] {
                 assert!(!allows(&two.agent, tool), "{tools:?}: {tool}");
             }
             assert!(allows(&two.agent, "update_plan"));
             assert_eq!(two.asks, tools);
             assert_eq!(two.asks_all, tools.is_empty());
         }
+    }
+
+    #[test]
+    fn a_file_with_two_servers_of_one_id_is_refused() {
+        let server = |command: &str| serde_json::json!({ "id": "a", "display_name": "A", "transport": "stdio", "command": command, "args": [], "env": {}, "secret_env": [] });
+        let bundle = |servers| Bundle {
+            format: "cortex-agent".into(),
+            version: 1,
+            agent: templates().remove(0),
+            notebook: String::new(),
+            skills: Vec::new(),
+            mcp_servers: servers,
+        };
+        assert_eq!(servers_of(&bundle(vec![server("x")])).unwrap().len(), 1);
+        assert!(servers_of(&bundle(vec![server("x"), server("y")])).is_err());
     }
 
     #[test]
