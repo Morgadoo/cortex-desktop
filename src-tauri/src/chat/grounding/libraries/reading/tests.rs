@@ -163,6 +163,23 @@ fn two_syncs_of_one_library_do_not_run_together() {
 }
 
 #[test]
+fn a_file_in_a_folder_and_in_one_inside_it_is_one_document() {
+    let (config, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (config, inside) = (config.path(), folder.path().join("inside"));
+    std::fs::create_dir(&inside).unwrap();
+    std::fs::write(inside.join("a.md"), "A note").unwrap();
+    let id = create(config, "Shared", "").unwrap().id;
+    let mut library = load(config, &id).unwrap();
+    library.folders = [folder.path(), &inside]
+        .map(|f| f.to_string_lossy().into_owned())
+        .into();
+    save(config, &library).unwrap();
+    let report = sync(config, &id).unwrap();
+    assert_eq!((report.added, report.updated), (1, 0));
+    assert_eq!(load(config, &id).unwrap().documents.len(), 1);
+}
+
+#[test]
 fn the_documents_in_an_archive_import_share_its_limit() {
     let config = tempfile::tempdir().unwrap();
     let id = create(config.path(), "Wiki", "").unwrap().id;

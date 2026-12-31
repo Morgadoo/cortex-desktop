@@ -75,10 +75,9 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
     for folder in &library.folders {
         walk(Path::new(folder), 0, &mut files);
     }
-    let present: std::collections::HashSet<String> = files
-        .iter()
-        .map(|p| p.to_string_lossy().into_owned())
-        .collect();
+    // Once each: a folder and one inside it can both be mirrored.
+    let mut present = std::collections::HashSet::new();
+    files.retain(|p| present.insert(p.to_string_lossy().into_owned()));
     // Gone: its copy goes. Changed: the old copy stays until the new text is there.
     let mut old = Vec::new();
     let mut keep = Vec::new();
