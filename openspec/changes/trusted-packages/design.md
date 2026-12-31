@@ -91,12 +91,23 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 - **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served. A damaged one is not served, and the same file fetched again takes its place. It is not removed when it is found, because another command may have just put the good one there.
 - **Registry answers are kept as they came**, in `meta/`, by the fetching part (3.3), with when they came. They are read and filtered again each time, so a new report also counts offline.
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
-- **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key.
+- **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key, which is the same one when the folder is the repository's main checkout.
+- **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. Where the file system keeps no such numbers (a USB stick), only the path counts.
+- **One folder for each kind of isolation**, `container` and `bubblewrap`: what was built with the computer's libraries may not start with those of an image.
+- **A folder that holds Cortex's caches, or is inside them, has no isolated commands**, as its commands could write those of every project.
 - **Compiled output is never shared between projects.** It depends on features, flags, target and toolchain, and it is made by code that ran.
 
 A download is kept once, but each project has its own unpacked copy. To save that space later, the app could unpack each package once and let projects clone it. Trial with 4,000 files: hard links and reflinks used no more space, copies used 33 MB. Writing through a hard link changed the original, even one that had been read-only, because the owner can change the mode back. Writing to a reflink or a copy did not. So hard links are ruled out. Reflinks work from a read-only mount to a writable one on Btrfs **[tried]**, and other file systems need copies. This comes after v1, once the space it saves is measured.
 
-**The present cache.** The folder and the Podman volume shared by all tasks stop being mounted. Nothing is imported, because no record says where its content came from. Packages are downloaded again when needed, and the old folder and volume are removed once no running command uses them.
+**The present cache.** The folder and the Podman volume shared by all tasks stop being mounted. Nothing is imported, because no record says where its content came from. Packages are downloaded again when needed, and the old folder and volume are removed when the app starts:
+
+- not while another Cortex is open, which may be an older one that still uses them, nor while a command that was given the folder runs. The next start tries again;
+- the folder is renamed first and looked at again, so no command can begin to use it while it is removed;
+- Podman itself refuses to remove a volume that a container has, and is never told to force it;
+- a failure is only logged;
+- a profile that is new, or whose cache folder was emptied, leaves the volume. Podman has one volume for all profiles, so a trial with another profile must not remove the person's. `podman volume rm cortex-task-cache` removes it by hand.
+
+**Space, until the page of V1.12.** Each project now has its own downloads, and nothing in the app shows how much they take. So a cache that no command used for 90 days (D12) is removed when the app starts. Its time is that of the last command that started, commands end with the app, and none starts while caches are being chosen for removal. What an archived task built goes at once, now for containers too. Each cache has a file, `folder`, that says which project it is of, so a person can look in `<app cache>/task-shell/projects/` and delete any of them when no command runs.
 
 ### D6. Checksums
 
