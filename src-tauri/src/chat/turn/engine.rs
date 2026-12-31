@@ -813,6 +813,8 @@ mod sending_after_reading_tests;
 #[cfg(test)]
 mod sending_tests;
 #[cfg(test)]
+mod sheet_tests;
+#[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]
 mod todo_tests;

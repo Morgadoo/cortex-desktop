@@ -71,6 +71,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_audit_view,
         crate::chat::commands::chat_backup_model,
         crate::chat::commands::chat_bookmark,
+        crate::chat::commands::chat_calculate_sheet,
         crate::chat::commands::chat_calendar_refresh,
         crate::chat::commands::chat_calendar_sources,
         crate::chat::commands::chat_calendar_today,

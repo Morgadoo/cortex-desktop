@@ -982,6 +982,11 @@ export type FolderView = { use: FolderUse, path: string, chosen: string | null, 
  */
 export type Forge = "github" | "gitlab";
 
+/**
+ * Why a formula is not calculated. The window has a sentence for each.
+ */
+export type FormulaIssue = { "kind": "function", "name": string } | { "kind": "arguments", "name": string } | { "kind": "name", "name": string } | { "kind": "sheet", "name": string } | { "kind": "unclosed" } | { "kind": "separator" } | { "kind": "several" } | { "kind": "tooLong" } | { "kind": "unreadable" };
+
 export type Frequency = { "kind": "once", date: string, time: string, } | { "kind": "daily", time: string, } | { "kind": "hourly", every: number, minute: number, } | { "kind": "weekly", days: Array<number>, time: string, } | { "kind": "monthly", day: number, time: string, } | { "kind": "yearly", month: number, day: number, time: string, } | { "kind": "newFiles", folder: string, } | { "kind": "newFeedItems", url: string, } | { "kind": "cron", expression: string, };
 
 /**
@@ -1524,6 +1529,11 @@ export type NetBlocked = { agent: string, host: string, };
  * The one thing to do next. The window words it; the app never does it for the person.
  */
 export type NextStep = "verify" | "startDockerService" | "openDockerDesktop" | "startPodmanMachine" | "startPodmanSocket" | "joinDockerGroup" | "installLinux" | "installMacos" | "installWindows" | "flatpakAccess";
+
+/**
+ * Why a sheet was not calculated. The window has a sentence for each.
+ */
+export type NotCalculated = "tooLarge" | "tooSlow" | "failed";
 
 /**
  * One version, as the notebook's history shows it.
@@ -2304,6 +2314,20 @@ export type SetupState = "none" | "waiting" | "started";
  * What a project's chats share with each other.
  */
 export type ShareMode = "off" | "cards";
+
+/**
+ * A formula's value in the grid; places count from 0.
+ */
+export type SheetCell = { sheet: number, row: number, column: number, text: string, number: boolean, error: boolean, 
+/**
+ * It is wrong only because a cell it reads is.
+ */
+follows: boolean, issue: FormulaIssue | null, };
+
+/**
+ * The formulas of a sheet with their values, or why there are none.
+ */
+export type SheetValues = { cells: Array<SheetCell>, problem: NotCalculated | null, };
 
 /**
  * Whether a code task's commands may reach the network. The report leaves it open ("rede

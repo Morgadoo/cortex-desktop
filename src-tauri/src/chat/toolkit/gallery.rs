@@ -342,6 +342,9 @@ pub(crate) const PREVIEWS_PER_CALL: usize = 48;
 /// A source larger than this gives no miniature text (its card shows the type's icon).
 const PREVIEW_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
+/// Time that one call spends on calculating sheets; after it, miniatures show their formulas.
+const CALCULATING: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// How much of a type's source its miniature needs: a page's start, a sheet's first rows, a few
 /// lines of code; a whole deck or diagram, which their renderers need to draw anything.
 fn preview_cap(artifact_type: ArtifactType) -> Option<usize> {
@@ -370,7 +373,11 @@ fn cut_at_line(text: &str, cap: usize) -> &str {
     head.rfind('\n').map_or(head, |nl| &head[..nl])
 }
 
-fn preview_source(store: &ArtifactStore, envelope: &Envelope) -> PreviewSource {
+fn preview_source(
+    store: &ArtifactStore,
+    envelope: &Envelope,
+    calculating: &mut std::time::Duration,
+) -> PreviewSource {
     let id = envelope.id.to_string();
     let empty = PreviewSource {
         id: id.clone(),
@@ -402,6 +409,15 @@ fn preview_source(store: &ArtifactStore, envelope: &Envelope) -> PreviewSource {
             ..empty
         };
     }
+    // Calculated whole, before it is cut: a total reads rows that the miniature leaves out.
+    let text = if envelope.artifact_type == ArtifactType::Sheet && *calculating < CALCULATING {
+        let begun = std::time::Instant::now();
+        let shown = crate::chat::sheets::with_values(&text);
+        *calculating += begun.elapsed();
+        shown.unwrap_or(text)
+    } else {
+        text
+    };
     PreviewSource {
         text: Some(cut_at_line(&text, cap).to_string()),
         ..empty
@@ -412,12 +428,13 @@ fn preview_source(store: &ArtifactStore, envelope: &Envelope) -> PreviewSource {
 /// [`PREVIEWS_PER_CALL`]; an id that names no listed artifact is left out. Reads only.
 pub(crate) fn preview_sources(config_dir: &Path, ids: &[String]) -> Vec<PreviewSource> {
     let store = ArtifactStore::local(config_dir);
+    let mut calculating = std::time::Duration::ZERO;
     ids.iter()
         .take(PREVIEWS_PER_CALL)
         .filter_map(|id| {
             let uuid: Uuid7 = id.parse().ok()?;
             let envelope = store.load(&uuid).ok().filter(|e| shown(e.artifact_type))?;
-            Some(preview_source(&store, &envelope))
+            Some(preview_source(&store, &envelope, &mut calculating))
         })
         .collect()
 }
@@ -607,6 +624,11 @@ mod tests {
             ids.iter().map(String::as_str).collect::<Vec<_>>(),
             "in the order asked, unknown ids left out"
         );
+        let total = make(d, "sheet", "Total", "item,cost\nrent,800\nall,=SUM(B2:B2)");
+        let shown = preview_sources(d, std::slice::from_ref(&total))
+            .remove(0)
+            .text;
+        assert_eq!(shown.as_deref(), Some("item,cost\nrent,800\nall,800"));
         let text = |i: usize| sources[i].text.as_deref();
         assert_eq!(text(0), Some("# Plan\n\nThe **first** steps."));
         assert!(text(1).unwrap().contains("# Q3 plan"), "the deck, whole");

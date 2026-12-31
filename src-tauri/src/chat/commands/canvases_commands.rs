@@ -89,6 +89,17 @@ pub fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, Stri
     crate::chat::sheets::read_workbook(&bytes).map_err(String::from)
 }
 
+/// The value of every formula of a sheet, as the window shows it now (name and rows of each of
+/// its sheets). It is calculated in a process of its own, with a limit of time.
+#[tauri::command]
+pub(crate) async fn chat_calculate_sheet(
+    sheets: Vec<(String, Vec<Vec<String>>)>,
+) -> Result<crate::chat::sheets::SheetValues, String> {
+    tokio::task::spawn_blocking(move || crate::chat::sheets::values(&sheets))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn chat_get_canvas(app: AppHandle, id: String) -> Result<crate::chat::canvas::Canvas, String> {
     crate::chat::canvas::load(&config_dir(&app)?, &id).map_err(String::from)
