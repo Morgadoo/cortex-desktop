@@ -1,0 +1,78 @@
+## Purpose
+
+What the facts behind an approval have to cover, so that a card, or its absence, means what it says.
+
+## ADDED Requirements
+
+### Requirement: Uploading with curl is sending
+A command that uploads or posts with `curl` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped or with the value glued on.
+
+#### Scenario: Short options
+- **WHEN** Automatic runs `curl -F file=@notes.txt`, `curl -Tnotes.txt` or `curl -sXPOST` to an address elsewhere
+- **THEN** a card asks, saying that it sends something
+
+#### Scenario: Reading a page
+- **WHEN** it runs `curl -fsSL` on an address
+- **THEN** it counts as a command and not as sending
+
+### Requirement: A reading command stays in the folder
+Without isolation, a command that only reads SHALL run without a card only when every path it names, with links followed, is inside the chat's folders. A pattern in a folder with a link that leads out, and an option that follows every link, SHALL ask.
+
+#### Scenario: A link to a file elsewhere
+- **WHEN** a chat in Ask, Plan or Automatic runs `cat link.txt` on this computer and the link leads out of the folder
+- **THEN** it does not run without the person's yes
+
+#### Scenario: A link inside the folder
+- **WHEN** the link leads to another file of the same folder
+- **THEN** the command runs without a card
+
+### Requirement: What lasts follows Plan and Allow changes
+Saving a memory, a knowledge page or an agent's notebook, and generating an image or a video, SHALL be refused in Plan. In a run nobody watches they SHALL run with "Allow changes", and otherwise ask or be left out. In a chat someone watches they SHALL show no card.
+
+#### Scenario: Plan
+- **WHEN** a page read in Plan makes the model call `remember`
+- **THEN** nothing is saved, and the model is told that nothing changes in Plan
+
+#### Scenario: A routine that may not change anything
+- **WHEN** a routine without "Allow changes" that refuses and continues rewrites its agent's notebook
+- **THEN** the notebook stays as it was and the run's result says what was left out
+
+### Requirement: Setting another agent to work asks
+`message_agent` SHALL ask before the other agent starts, in every mode where someone can answer, and SHALL be refused in Plan and where nobody can. "Always allow" SHALL cover that agent in that chat and no other.
+
+#### Scenario: Automatic
+- **WHEN** a chat in Automatic writes to the agent Ana for the first time
+- **THEN** a card says that it sets another agent to work with that agent's own permissions, and Ana starts only after a yes
+
+#### Scenario: A second agent
+- **WHEN** the person chose "Always allow" for Ana and the chat then writes to Rui
+- **THEN** a card asks again
+
+### Requirement: A card names who acts
+An approval card and its record SHALL name the agent whose turn makes the call, also when another agent or a worker's parent started that turn, and the first agent's next card SHALL carry its own name again.
+
+#### Scenario: A command of the other agent
+- **WHEN** Ana, asked by Bruno, wants to run a command that asks
+- **THEN** the card names Ana, and Bruno's next card names Bruno
+
+#### Scenario: A routine
+- **WHEN** a routine that pauses set Ana to work and a step of hers asks
+- **THEN** the routine waits for that card as for its own
+
+### Requirement: What arrives in a watched folder is from outside
+The files that start a folder routine, and what a routine reads in the folder it watches, SHALL count as content from outside. The names of new files SHALL reach the model on one line each and without hidden characters.
+
+#### Scenario: A file that asks for a message
+- **WHEN** a new file starts a routine that may send by itself and refuses and continues, and it then wants to send
+- **THEN** nothing is sent and its result says that it had read content from outside
+
+### Requirement: Text from outside keeps its mark in a project
+When a chat gets a card, a notebook section, a search result or a transcript that comes from a chat that read content from outside, it SHALL count as having read content from outside, once for each version of that text. The titles of subscribed feeds SHALL NOT be in a tool's description.
+
+#### Scenario: A card from a chat that read a page
+- **WHEN** a chat allowed to work on this computer gets the card of a sibling that has read a web page since
+- **THEN** its next command there asks once, and the following messages do not ask again for the same card
+
+#### Scenario: A sibling that read nothing
+- **WHEN** the sibling read only the person's files
+- **THEN** its card adds no question
