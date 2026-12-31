@@ -669,26 +669,13 @@ pub fn chat_set_params(
     })
 }
 
-/// Changes a chat with `delete` and saves it. The reasons of its ratings leave the statistics.
-fn delete_in<T>(
-    dir: &std::path::Path,
-    id: &str,
-    delete: impl FnOnce(&mut store::Conversation) -> Result<T, crate::support::error::StoreError>,
-) -> Result<T, crate::support::error::StoreError> {
+/// The view may be older than the chat: a number that is not a message the user sent is refused.
+fn delete_one(dir: &std::path::Path, id: &str, index: usize) -> Result<(), String> {
     let mut conversation = store::load_conversation(dir, id)?;
-    let done = delete(&mut conversation)?;
+    store::delete_exchange(&mut conversation, index)?;
     store::save_conversation(dir, &conversation)?;
     crate::chat::traces::clear_reasons(dir, Some(id));
-    Ok(done)
-}
-
-/// The view may be older than the chat: a number that is not a message the user sent is refused.
-fn delete_one(
-    dir: &std::path::Path,
-    id: &str,
-    index: usize,
-) -> Result<(), crate::support::error::StoreError> {
-    delete_in(dir, id, |chat| store::delete_exchange(chat, index))
+    Ok(())
 }
 
 /// Removes a message the user sent and the reply to it.
@@ -702,7 +689,7 @@ pub fn chat_delete_exchange(
     if state.is_running(&id) {
         return Err("Wait for the reply to finish.".into());
     }
-    delete_one(&config_dir(&app)?, &id, index).map_err(String::from)
+    delete_one(&config_dir(&app)?, &id, index)
 }
 
 /// Deletes the exchanges (prompt and answer) holding the given messages; returns how many went.
@@ -716,8 +703,12 @@ pub fn chat_delete_exchanges(
     if state.is_running(&id) {
         return Err("Wait for the reply to finish.".into());
     }
-    let delete = |chat: &mut _| store::delete_exchanges(chat, &indices);
-    delete_in(&config_dir(&app)?, &id, delete).map_err(String::from)
+    let dir = config_dir(&app)?;
+    let mut conversation = store::load_conversation(&dir, &id)?;
+    let count = store::delete_exchanges(&mut conversation, &indices)?;
+    store::save_conversation(&dir, &conversation)?;
+    crate::chat::traces::clear_reasons(&dir, Some(&id));
+    Ok(count)
 }
 
 /// Deletes one conversation from the trash for good, or empties it.
@@ -808,7 +799,7 @@ fn deleting_a_message_refuses_an_old_number_and_clears_its_reason() {
     let messages = || store::load_conversation(d, "chat").unwrap().messages;
     // The number of an answer, and one past the end.
     for old in [3, 6] {
-        let refused = delete_one(d, "chat", old).unwrap_err().to_string();
+        let refused = delete_one(d, "chat", old).unwrap_err();
         assert!(refused.contains("not a message you sent"), "{refused}");
         assert_eq!(messages(), chat.messages);
         assert_eq!(traces::rating_reasons(d, since).len(), 1);
