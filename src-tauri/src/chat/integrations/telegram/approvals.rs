@@ -250,6 +250,20 @@ pub(super) fn press(
     }
 }
 
+/// [`press`] as things are now: with approvals turned off, or Private on, it decides nothing.
+fn press_now(
+    config_dir: &std::path::Path,
+    remote: &Remote,
+    approvals: &PendingApprovals,
+    callback: &Value,
+) -> Reply {
+    let settings = super::load(config_dir);
+    match settings.approvals && !crate::chat::egress::private_in(config_dir) {
+        true => press(remote, approvals, &settings, callback),
+        false => Reply::NotWaiting,
+    }
+}
+
 /// What the person sees on the phone after pressing.
 fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
     match reply {
@@ -261,20 +275,16 @@ fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
 }
 
 /// A `callback_query` from the polling loop: decide, and answer the press.
-pub(super) async fn pressed(app: &AppHandle, token: &str, settings: &Settings, callback: &Value) {
-    let approvals = app.state::<PendingApprovals>();
-    let reply = press(
-        &crate::chat::approval::remote(app),
-        &approvals,
-        settings,
-        callback,
-    );
-    if !matches!(reply, Reply::Decided { .. }) {
-        log::info!("telegram: a button press was refused ({reply:?})");
-    }
+pub(super) async fn pressed(app: &AppHandle, token: &str, callback: &Value) {
     let Ok(dir) = crate::settings::get_config_dir(app) else {
         return;
     };
+    let approvals = app.state::<PendingApprovals>();
+    let remote = crate::chat::approval::remote(app);
+    let reply = press_now(&dir, &remote, &approvals, callback);
+    if !matches!(reply, Reply::Decided { .. }) {
+        log::info!("telegram: a button press was refused ({reply:?})");
+    }
     let ui_text = crate::chat::ui_language::shown_text(&dir);
     let api = Api {
         pass: super::pass(&dir),

@@ -78,7 +78,7 @@ impl Reply {
         }
         if self.stays.stays() {
             let ui_text = crate::chat::ui_language::shown_text(config_dir);
-            send(ui_text("The answer is confidential and stays on this computer. Open the chat in Cortex to read it.")).await;
+            send(ui_text("Cortex sends no more of this answer here, because it is confidential. Open the chat in Cortex to read it.")).await;
         }
     }
 }
@@ -283,7 +283,7 @@ mod tests {
                 got
             }
         };
-        let place = "The answer is confidential and stays on this computer. Open the chat in Cortex to read it.";
+        let place = "Cortex sends no more of this answer here, because it is confidential. Open the chat in Cortex to read it.";
         assert_eq!(sent(9).await, ["one", "two", "three"]);
         assert_eq!(sent(0).await, [place]);
         assert_eq!(sent(2).await, ["one", "two", place]);

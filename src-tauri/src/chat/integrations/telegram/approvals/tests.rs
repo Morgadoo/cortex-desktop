@@ -579,3 +579,32 @@ async fn nothing_is_sent_to_telegram_once_it_is_turned_off() {
     let refused = api.call("getUpdates", json!({})).await;
     assert_eq!(refused, Err("Telegram is turned off.".into()));
 }
+
+/// A button sent before approvals were turned off, or before Private was turned on, decides nothing.
+#[tokio::test]
+async fn an_old_button_decides_nothing_once_approvals_are_off_or_private_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let bot = FakeBot::start().await;
+    let (remote, approvals, sent) = (
+        Remote::default(),
+        PendingApprovals::default(),
+        Sent::default(),
+    );
+    let (card, mut rx) = waiting(&remote, &approvals, false);
+    let mut s = settings(&[7]);
+    deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+    let (approve, _) = buttons(&bot.calls("sendMessage")[0]);
+    let press = || press_now(dir, &remote, &approvals, &press_by(7, 7, &approve));
+    // Telegram still answers messages.
+    (s.enabled, s.approvals) = (true, false);
+    crate::chat::telegram::save(dir, &s).unwrap();
+    assert_eq!(press(), Reply::NotWaiting);
+    s.approvals = true;
+    crate::chat::telegram::save(dir, &s).unwrap();
+    crate::chat::egress::set_private(dir, true);
+    assert_eq!(press(), Reply::NotWaiting);
+    assert!(rx.try_recv().is_err());
+    crate::chat::egress::set_private(dir, false);
+    assert_eq!(press(), Reply::Decided { approve: true });
+}

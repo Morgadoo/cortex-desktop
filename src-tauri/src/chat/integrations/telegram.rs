@@ -252,6 +252,15 @@ fn with_left_out(
     [vec![answer], said].concat().join("\n\n")
 }
 
+/// What the person is told when their linked chat is there and cannot be read: it may be confidential,
+/// so no new one takes its place.
+fn unreadable(config_dir: &Path, existing: Option<&str>, fresh: &str) -> Option<String> {
+    let e = crate::chat::store::find_conversation(config_dir, existing?).err()?;
+    log::warn!("a linked chat cannot be read: {e}");
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    Some(ui_text("This chat cannot be read on the computer, so your message was not answered. Send {0} to start another.").replace("{0}", fresh))
+}
+
 /// Runs a message from a channel (Telegram, Slack) as a turn in a Cortex chat: the chat
 /// `existing` when it still exists, else a new one titled `title`. Returns the chat's id and the
 /// answer. What `rules` do not allow is left out, or asked about where they say.
@@ -272,6 +281,9 @@ pub(in crate::chat::integrations) async fn run_message(
         fresh,
         ask_in,
     } = rules;
+    if let Some(why) = unreadable(config_dir, existing.as_deref(), fresh) {
+        return (None, why.into());
+    }
     let agent = agent_id
         .as_deref()
         .and_then(|a| crate::chat::agents::find(config_dir, a));
@@ -545,7 +557,7 @@ pub fn start(app: &AppHandle) {
                 offset =
                     offset.max(update.get("update_id").and_then(Value::as_i64).unwrap_or(0) + 1);
                 if let Some(press) = update.get("callback_query") {
-                    approvals::pressed(&app, &token, &settings, press).await;
+                    approvals::pressed(&app, &token, press).await;
                     continue;
                 }
                 // With only approvals on, messages are not answered.
@@ -565,6 +577,25 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A linked chat that cannot be read is no reason to start another; one that is gone is.
+    #[test]
+    fn a_linked_chat_that_cannot_be_read_is_answered_with_a_sentence() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let chat = crate::chat::store::Conversation::new("c1".into(), None, None);
+        crate::chat::store::save_conversation(dir, &chat).unwrap();
+        let ask = |id| unreadable(dir, id, "/new");
+        assert_eq!(
+            [ask(Some("c1")), ask(Some("gone")), ask(None)],
+            [None, None, None]
+        );
+        let file = crate::chat::store::chat_dir(dir).join("conversations/c1.json");
+        std::fs::write(&file, "{ damaged").unwrap();
+        assert!(ask(Some("c1"))
+            .unwrap()
+            .contains("Send /new to start another"));
+    }
 
     #[test]
     fn half_a_failed_reply_is_no_answer() {
