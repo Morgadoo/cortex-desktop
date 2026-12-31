@@ -67,7 +67,8 @@ pub(in crate::chat) fn spend_this_month(
 
 /// What `agent` has spent this calendar month, known costs and estimates: the larger of the
 /// trace database's total and its conversations', so a run traced before prices were known
-/// (or a chat whose estimate the traces do not hold) still counts.
+/// (or a chat whose estimate the traces do not hold) still counts. What other apps asked of it
+/// has no conversation, only its trace.
 fn spent_this_month(config_dir: &Path, agent: &str) -> f64 {
     let month_start = {
         use chrono::{Datelike, TimeZone};
@@ -80,7 +81,8 @@ fn spent_this_month(config_dir: &Path, agent: &str) -> f64 {
         .get(agent)
         .map_or(0.0, |s| s.cost + s.estimated_cost);
     let traced = crate::chat::traces::agent_cost(config_dir, agent, month_start).unwrap_or(0.0);
-    chats.max(traced)
+    let outside = crate::chat::traces::agent_cost_outside_chats(config_dir, agent, month_start);
+    (chats + outside).max(traced)
 }
 
 /// What is left of the agent's monthly budget, in US dollars, when it has one; at most zero once

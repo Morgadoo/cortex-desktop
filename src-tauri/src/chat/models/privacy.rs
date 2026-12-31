@@ -37,6 +37,33 @@ pub(crate) fn load(config_dir: &Path) -> PrivacySettings {
     PRIVACY_FILE.load(config_dir)
 }
 
+/// Whether the filter applies to a request for `model`: it is on, and the model or the `backup`
+/// that may take over its request is not on this computer.
+pub(in crate::chat) fn applies(config_dir: &Path, model: &str, backup: Option<&str>) -> bool {
+    let file = crate::chat::providers::load(config_dir);
+    load(config_dir).enabled
+        && [Some(model), backup]
+            .into_iter()
+            .flatten()
+            .any(|m| !crate::chat::profiles::runs_here(&file, m))
+}
+
+/// Restores placeholders in streamed text. A placeholder can arrive split across chunks, so an
+/// unclosed `[` is held back until its `]` arrives (or it is clearly not a placeholder).
+pub(in crate::chat) fn restore_streamed(
+    redactions: &Redactions,
+    held: &mut String,
+    chunk: &str,
+) -> String {
+    held.push_str(chunk);
+    let cut = match held.rfind('[') {
+        Some(open) if !held[open..].contains(']') && held.len() - open < 24 => open,
+        _ => held.len(),
+    };
+    let ready: String = held.drain(..cut).collect();
+    redactions.restore(&ready)
+}
+
 /// The classification a new artifact the person or the assistant makes gets.
 pub(crate) fn new_artifacts(config_dir: &Path) -> cortex_artifacts::Classification {
     load(config_dir).default_classification

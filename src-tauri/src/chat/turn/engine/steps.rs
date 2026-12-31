@@ -654,19 +654,3 @@ fn track_loaded_tools(
         }
     }
 }
-
-/// Restores placeholders in streamed text. A placeholder can arrive split across chunks, so an
-/// unclosed `[` is held back until its `]` arrives (or it is clearly not a placeholder).
-pub(super) fn restore_streamed(
-    redactions: &privacy::Redactions,
-    held: &mut String,
-    chunk: &str,
-) -> String {
-    held.push_str(chunk);
-    let cut = match held.rfind('[') {
-        Some(open) if !held[open..].contains(']') && held.len() - open < 24 => open,
-        _ => held.len(),
-    };
-    let ready: String = held.drain(..cut).collect();
-    redactions.restore(&ready)
-}

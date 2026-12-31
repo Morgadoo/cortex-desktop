@@ -369,17 +369,6 @@ fn turn_fallback(
         .filter(|f| f != &request.model && crate::chat::connect::may_take_over(config_dir, f))
 }
 
-/// Whether the privacy filter applies to a turn: it is on, and the model or the backup that may
-/// take over its request is not on this computer.
-fn filtered(config_dir: &std::path::Path, model: &str, fallback: Option<&str>) -> bool {
-    let file = providers::load(config_dir);
-    privacy::load(config_dir).enabled
-        && [Some(model), fallback]
-            .into_iter()
-            .flatten()
-            .any(|m| !crate::chat::profiles::runs_here(&file, m))
-}
-
 /// A run nobody watches checks its own work before it ends, unless the task turned that off.
 fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
     match request.unwatched {
@@ -482,7 +471,7 @@ async fn traced_turn(
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let usage_at_start = conversation.usage.clone();
-    let filter = filtered(&config_dir, &request.model, fallback.as_deref());
+    let filter = privacy::applies(&config_dir, &request.model, fallback.as_deref());
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         images: Default::default(),

@@ -550,7 +550,7 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        let text = if filter { restore_streamed(redactions, &mut held, &text) } else { text };
+                        let text = if filter { privacy::restore_streamed(redactions, &mut held, &text) } else { text };
                         streamed_text.push_str(&text);
                         notice.shown.text += units(&text);
                         if !text.is_empty() {

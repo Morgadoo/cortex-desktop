@@ -220,19 +220,14 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
                 },
                 m => m,
             };
-            let (connected, agent) = match resolve(&ctx.config_dir, &model).await {
-                Ok(m) => m,
-                Err(e) => return tool_text(e, true),
+            let request = CompletionRequest::new(Message::user(prompt));
+            let asking = match Asking::begin(&ctx.config_dir, &model, request).await {
+                Ok(a) => a,
+                Err(e) => return tool_text(e.message(), true),
             };
-            match connected
-                .call(with_agent(
-                    CompletionRequest::new(Message::user(prompt)),
-                    agent,
-                ))
-                .await
-            {
-                Ok(response) => tool_text(response.text(), false),
-                Err(e) => tool_text(crate::chat::context::short_error(&e.to_string()), true),
+            match asking.answer().await {
+                Ok(answer) => tool_text(answer.text, false),
+                Err(e) => tool_text(crate::chat::context::short_error(&e), true),
             }
         }
         "list_models" => {

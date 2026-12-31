@@ -61,11 +61,13 @@ pub(super) async fn responses(
             Ok(r) => r,
             Err(e) => return error(StatusCode::BAD_REQUEST, &e),
         };
-        let (model, agent) = match resolve(&ctx.config_dir, &body.model).await {
-            Ok(m) => m,
-            Err(e) => return error(StatusCode::BAD_REQUEST, &format!("{e} Use an id from /v1/models.")),
+        let asking = match Asking::begin(&ctx.config_dir, &body.model, request).await {
+            Ok(a) => a,
+            Err(e) => {
+                let (status, why) = e.said(StatusCode::BAD_REQUEST, "Use an id from /v1/models.");
+                return error(status, &why);
+            }
         };
-        let request = with_agent(request, agent);
         let id = format!("resp_{}", uuid::Uuid::new_v4().simple());
         let created = chrono::Utc::now().timestamp();
         let (response_id, model_id) = (id.clone(), body.model.clone());
@@ -78,14 +80,14 @@ pub(super) async fn responses(
             })
         };
         if !body.stream {
-            return match model.call(request).await {
-                Ok(r) => Json(finished(&r.text(), r.usage.input_tokens.unwrap_or(0), r.usage.output_tokens.unwrap_or(0))).into_response(),
-                Err(e) => error(upstream_status(&e.to_string()), &crate::chat::context::short_error(&e.to_string())),
+            return match asking.answer().await {
+                Ok(answer) => Json(finished(&answer.text, answer.input, answer.output)).into_response(),
+                Err(e) => error(upstream_status(&e), &crate::chat::context::short_error(&e)),
             };
         }
-        let mut stream = match model.stream(request) {
-            Ok(s) => s,
-            Err(e) => return error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        let mut reply = match asking.stream() {
+            Ok(r) => r,
+            Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
         };
         let (tx, rx) = tokio::sync::mpsc::channel::<Event>(64);
         let shell = json!({ "id": id, "object": "response", "created_at": created, "status": "in_progress", "model": body.model, "output": [] });
@@ -93,16 +95,10 @@ pub(super) async fn responses(
             let event = |kind: &str, data: Value| Event::default().event(kind).data(data.to_string());
             let _ = tx.send(event("response.created", json!({ "type": "response.created", "response": shell }))).await;
             let mut text = String::new();
-            while let Some(item) = stream.next().await {
-                match item {
-                    Ok(Item::Event(StreamEvent::Text { text: delta, .. })) if !delta.is_empty() => {
-                        text.push_str(&delta);
-                        if tx.send(event("response.output_text.delta", json!({ "type": "response.output_text.delta", "output_index": 0, "content_index": 0, "delta": delta }))).await.is_err() {
-                            return;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(_) => break,
+            while let Some(delta) = reply.next().await {
+                text.push_str(&delta);
+                if tx.send(event("response.output_text.delta", json!({ "type": "response.output_text.delta", "output_index": 0, "content_index": 0, "delta": delta }))).await.is_err() {
+                    return;
                 }
             }
             let _ = tx.send(event("response.output_text.done", json!({ "type": "response.output_text.done", "output_index": 0, "content_index": 0, "text": text }))).await;

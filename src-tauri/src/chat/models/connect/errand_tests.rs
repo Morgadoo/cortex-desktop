@@ -68,7 +68,7 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
         "instructions preview: errand",
     ),
     (
-        "chat/integrations/api_server/mod.rs",
+        "chat/integrations/api_server/asking.rs",
         "another app's request: errand",
     ),
     (
