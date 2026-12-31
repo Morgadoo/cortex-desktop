@@ -1,0 +1,21 @@
+## Decisions
+
+### D1. One rule for every folder
+The look for another repository moves out of the two places that served folders added to a chat, and answers for whichever folder the command can change: a Code folder, a code task's worktree or an added folder.
+
+### D2. Each command asks
+A yes to one command says nothing of the next, which can do something else to the same repository. So the yes is not kept, as in an added folder. Isolated commands that only read do not ask, also when they are left running.
+
+### D3. Not on this computer
+A command that runs on this computer already asks about all of it, and one yes there can cover the chat. A second question would add nothing. An added folder keeps asking there too, because the yes to change it was given for isolated commands.
+
+### D4. Looked for before each command
+A command can make or bring a repository, so the answer is not remembered. The look goes through the names in the folder, without following links, and stops at the first repository found. What cannot be read counts as one.
+
+Measured in a debug build: about 1 ms with 900 files and folders, 20 ms with 32,000 and 83 ms with 80,000 (250 ms the first time). A command that only reads does not wait for it.
+
+## Limits
+- A repository that the command itself makes is seen by the next command, not by that one.
+- A command that was already running when a repository appeared goes on.
+- An external agent in a code task runs its own commands under its own profile, and does not pass here.
+- The file tools are not commands and keep their own rules for `.git`.

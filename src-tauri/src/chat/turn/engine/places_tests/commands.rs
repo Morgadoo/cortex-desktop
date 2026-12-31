@@ -593,3 +593,46 @@ async fn what_is_read_while_the_card_waits_is_for_the_next_command() {
     s.command(RUN, "touch two", false).await;
     assert!(s.cards() == 2 && s.last_reason().contains(SINCE));
 }
+
+/// Only the folder's own `.git` is kept from an isolated command. With another repository inside,
+/// each command that can change files asks, however it starts, and the card says why.
+#[tokio::test]
+async fn a_command_asks_where_another_repository_is_inside_the_folder() {
+    if !sandbox_here() {
+        return;
+    }
+    const WHY: &str = "it could change a Git repository inside the folder";
+    for (surface, tool) in [
+        (Folder, RUN),
+        (Folder, terminal::START),
+        (Folder, sandbox::RUN_CODE),
+        (Task, RUN),
+        (Task, sandbox::RUN_CODE),
+        (Worker, terminal::START),
+    ] {
+        let s = setup(surface);
+        let inside = s.folder.join("parts/engine");
+        std::fs::create_dir_all(&inside).unwrap();
+        git(&inside, &["init", "-q"]);
+        let said = s.probe(surface == Worker, tool).await;
+        assert!(!said.starts_with("keys="), "{surface:?} {tool}: {said}");
+        assert_eq!(s.cards(), 1, "{surface:?} {tool}");
+        assert!(s.last_reason().contains(WHY), "{}", s.last_reason());
+        assert!(!s.folder.join("here.txt").exists(), "{surface:?} {tool}");
+        // Reading changes nothing, and a yes to one command is not a yes to the next.
+        for reads in [RUN, terminal::START] {
+            s.command(reads, "cat a.txt && ls parts", false).await;
+            assert_eq!(s.cards(), 1, "{surface:?} {tool} {reads}");
+        }
+        s.answer(ApprovalDecision::Always);
+        for cards in [2, 3] {
+            assert_eq!(s.probe(surface == Worker, tool).await, ISOLATED);
+            assert_eq!(s.cards(), cards, "{surface:?} {tool}");
+        }
+    }
+    // With nobody there to answer, the command does not run.
+    let s = setup(Routine);
+    git(&s.folder, &["init", "-q", "parts"]);
+    let said = s.probe(false, RUN).await;
+    assert!(!said.starts_with("keys="), "{said}");
+}

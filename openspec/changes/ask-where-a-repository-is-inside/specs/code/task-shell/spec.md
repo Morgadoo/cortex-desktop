@@ -1,0 +1,20 @@
+## ADDED Requirements
+
+### Requirement: A command asks where another repository is inside
+Before an isolated command that is not known to only read, the app SHALL look for a Git repository inside the folder that the command can change, other than the folder's own. When there is one, or the folder cannot be read, the app SHALL ask first in every approval mode, and the card SHALL say that the command could change that repository. The answer SHALL cover that command only.
+
+#### Scenario: Two repositories in one Code folder
+- **WHEN** a chat in Automatic works in a Code folder with another repository inside, and a command would change files
+- **THEN** a card asks and says why, and Decline runs nothing
+
+#### Scenario: The next command
+- **WHEN** the person allowed one command there and another follows
+- **THEN** the other asks too
+
+#### Scenario: Reading
+- **WHEN** a command there only lists or reads files
+- **THEN** it runs without a card
+
+#### Scenario: Nobody to answer
+- **WHEN** a routine runs such a command with nobody there
+- **THEN** the command does not run, and the routine is told why
