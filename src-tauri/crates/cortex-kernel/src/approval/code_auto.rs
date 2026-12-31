@@ -445,25 +445,7 @@ fn command(
     }
     a.main = a.has(&["merge"])
         && (on_main() || (a.has(&["switch", "checkout"]) && a.has(&["main", "master"])));
-    let sends = a.has(&["curl", "wget"])
-        && a.has(&[
-            "post",
-            "put",
-            "delete",
-            "patch",
-            "-d",
-            "--data",
-            "--data-binary",
-            "--upload-file",
-            "--data-raw",
-            "--data-urlencode",
-            "--json",
-            "--form",
-            "--post-data",
-            "--post-file",
-        ])
-        || sending::sends(&text, substitutions)
-        || a.has(&["scp", "mail", "sendmail"]);
+    let sends = sending::sends(&text) || a.has(&["scp", "mail", "sendmail"]);
     if sends && !a.here {
         a.outbound = Some(Outbound::Sends);
     }

@@ -5,11 +5,19 @@ What the facts behind an approval have to cover, so that a card, or its absence,
 ## ADDED Requirements
 
 ### Requirement: Uploading with curl is sending
-A command that uploads or posts with `curl` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped or with the value glued on.
+A command that uploads or posts with `curl` or `wget` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped, cut short or with the value glued on. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one. The program SHALL count where a command starts or where another program may run it, and not where it is only text that a command prints or searches for. What cannot be told SHALL count as sending.
 
 #### Scenario: Short options
 - **WHEN** Automatic runs `curl -F file=@notes.txt`, `curl -Tnotes.txt` or `curl -sXPOST` to an address elsewhere
 - **THEN** a card asks, saying that it sends something
+
+#### Scenario: The value of an option
+- **WHEN** it runs `curl --output wget -Ffile=@notes.txt` with an address elsewhere
+- **THEN** a card asks, saying that it sends something
+
+#### Scenario: A command that is only named
+- **WHEN** it runs `echo curl -Ffile=@notes.txt`
+- **THEN** it does not count as sending
 
 #### Scenario: Reading a page
 - **WHEN** it runs `curl -fsSL` on an address
