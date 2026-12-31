@@ -31,6 +31,7 @@
 - [x] 6.3 The first sync after updating makes no second chat of one that went on; test
 - [x] 6.4 Settings that cannot be read count as the strict choice; tests
 - [x] 6.5 The window says what was set aside, what did not sync and which library is not updated; five translations
+- [x] 6.6 A damaged artifact is named while deletions wait for it; the index of earlier versions is joined; tests
 
 ## 7. Checks
 

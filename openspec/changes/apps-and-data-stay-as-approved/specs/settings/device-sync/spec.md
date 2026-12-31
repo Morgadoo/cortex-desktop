@@ -39,7 +39,7 @@ When a file changed on two devices, or the order cannot be told, sync SHALL keep
 - **THEN** the longer one stays and there is no second chat
 
 ### Requirement: What is kept as several files stays whole
-Sync SHALL NOT delete a file that an artifact on this device still names, or a file of a skill that changed on either device since they last synced. It SHALL send that file again. When an artifact here cannot be read, sync SHALL delete no stored content.
+Sync SHALL NOT delete a file that an artifact on this device still names, or a file of a skill that changed on either device since they last synced. It SHALL send that file again. While an artifact here cannot be read, sync SHALL delete no stored content that may be its own, and Settings SHALL name the artifact.
 
 #### Scenario: An artifact deleted on one device, with a new version on the other
 - **WHEN** one device deletes an artifact and the other saves a new version of it before they synced
@@ -48,6 +48,17 @@ Sync SHALL NOT delete a file that an artifact on this device still names, or a f
 #### Scenario: Two artifacts share a file
 - **WHEN** an artifact is deleted on one device, and another artifact on the other device uses one of its files
 - **THEN** the other artifact opens on both
+
+#### Scenario: An artifact is damaged
+- **WHEN** an artifact on this device cannot be read and another one was deleted elsewhere
+- **THEN** the stored content stays, Settings names the damaged artifact, and the content goes once that artifact is repaired or removed
+
+### Requirement: Earlier versions stay in view on every device
+When two devices have a different index of which artifact has the versions of each agent, workflow, tool, page and memory list, sync SHALL join both by name, and the shared entry SHALL stay. After a sync the index SHALL name every such artifact in the store.
+
+#### Scenario: A new computer that saved something first
+- **WHEN** a computer that already saved a workflow joins devices where another workflow has a version marked as production
+- **THEN** both workflows have their versions on every device, and the marked version still runs
 
 ### Requirement: A device that joins replaces no list
 When a device that never synced has a list of projects, agents, knowledge pages or memories of its own, the shared list SHALL stay and the records that only the device has SHALL be added by their id. Its version of a record that is in both SHALL be set aside. A copy of a data folder on another computer SHALL count as another device where the system can tell.
