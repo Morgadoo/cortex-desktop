@@ -68,8 +68,10 @@ fn for_build(debug: bool, shop: Option<Arc<Shop>>) -> Option<Arc<Shop>> {
     shop.filter(|_| debug)
 }
 
-/// Different packages kept for one repository.
+/// Different packages kept for one repository, and reports.
 const MOST_PACKAGES: usize = 100_000;
+/// Bytes that the lockfiles of one repository may leave in memory, about.
+const MOST_KEPT: usize = 256 << 20;
 
 /// What is known of the packages of every repository.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -263,12 +265,19 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     let mut not_known = Vec::new();
     let mut used = Used::default();
     let mut locks = Vec::new();
+    let mut left = MOST_KEPT;
     for file in &files {
         let Is::Lockfile(kind) = file.is else {
             continue;
         };
         let contents = open(&folder, file).and_then(|bytes| {
-            lockfile::read(kind, &bytes).map_err(|reason| WhyNotKnown::Unread { reason })
+            let contents = lockfile::read(kind, &bytes);
+            let contents = contents.map_err(|reason| WhyNotKnown::Unread { reason })?;
+            // Each package, and each thing left out, is kept with the name of the file.
+            let named = contents.packages.len() + contents.gaps.len();
+            let kept = 2 * bytes.len() + named * (file.shown.len() + 400);
+            left = left.checked_sub(kept).ok_or(WhyNotKnown::NotAllSearched)?;
+            Ok(contents)
         });
         locks.push(Lock {
             ecosystem: kind.ecosystem(),
@@ -278,7 +287,8 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
         match contents {
             Err(why) => not_known.push(about(&file.shown, why)),
             Ok(contents) => {
-                for package in contents.packages {
+                for mut package in contents.packages {
+                    package.checksums = Vec::new();
                     whole &= used.add(package, &file.shown);
                 }
                 let gaps = contents.gaps.into_iter();
@@ -289,10 +299,11 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     }
     not_known.extend(without_versions(&folder, &files, &locks));
     not_known.sort_by(|a, b| a.file.cmp(&b.file));
-    if !whole {
+    let (different, packages) = (used.0.len(), used.compared(list));
+    if !whole || packages.len() < different {
         not_known.push(about("", WhyNotKnown::NotAllSearched));
     }
-    (used.compared(list), not_known)
+    (packages, not_known)
 }
 
 fn open(folder: &Folder, file: &Found) -> Result<Vec<u8>, WhyNotKnown> {
@@ -407,16 +418,18 @@ impl Used {
     }
 
     fn compared(self, list: Option<&List>) -> Vec<UsedPackage> {
+        let mut left = MOST_PACKAGES;
         let compare = |(package, files): (Package, Vec<String>)| {
             let compared = list.map(|list| list.compare(&package)).unwrap_or_default();
-            UsedPackage {
+            left = left.checked_sub(compared.findings.len() + compared.doubts.len())?;
+            Some(UsedPackage {
                 package,
                 files,
                 findings: compared.findings,
                 doubts: compared.doubts,
                 corrected_by: compared.corrected_by,
-            }
+            })
         };
-        self.0.into_values().map(compare).collect()
+        self.0.into_values().map_while(compare).collect()
     }
 }
