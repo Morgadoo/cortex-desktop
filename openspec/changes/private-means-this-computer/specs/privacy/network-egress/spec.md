@@ -21,6 +21,27 @@ With Privado on, the app SHALL NOT connect to any destination outside this compu
 
 ## ADDED Requirements
 
+### Requirement: What was prepared before Privado does not start after
+A request, a download or a program with the network that was prepared before Privado was turned on SHALL NOT start after it. A request already sent MAY finish.
+
+#### Scenario: Turned on during a turn
+- **WHEN** Privado is turned on while a turn with a model elsewhere is running
+- **THEN** its next request is not sent, and the chat says that Private is on
+
+### Requirement: This computer is reached directly
+A request to an address on this computer SHALL NOT go through a proxy.
+
+#### Scenario: A system proxy
+- **WHEN** the system has a proxy and a model on this computer is asked
+- **THEN** the request goes to it directly
+
+### Requirement: The Privado switch changes nothing else
+Turning Privado on or off SHALL change only that setting, and turning it on SHALL be confirmed after the open sessions with servers elsewhere are closed. Saving any other setting SHALL leave Privado as it is.
+
+#### Scenario: Settings read before the switch
+- **WHEN** a screen that was read before Privado was turned on saves another model setting
+- **THEN** Privado stays on
+
 ### Requirement: A connector's session ends when Privado is turned on
 With Privado on, the app SHALL send nothing to a connector's server on another machine: not to sign in or refresh a token, not over a session that was already open, and not to close one. Turning Privado on SHALL close those sessions and leave the ones with servers on this computer open.
 
@@ -60,3 +81,10 @@ When the file with the model settings exists and cannot be read, every part of t
 #### Scenario: A new profile
 - **WHEN** there is no settings file
 - **THEN** Privado is off
+
+### Requirement: Privacy settings that cannot be read are the stricter ones
+When the file with the privacy settings exists and cannot be read, the personal-data filter SHALL count as on and new content SHALL be confidential, and Settings SHALL say so where these settings are shown.
+
+#### Scenario: A damaged file
+- **WHEN** the privacy settings are damaged and a message with an email address goes to a model elsewhere
+- **THEN** the model gets a placeholder, and Settings shows the filter on with the reason

@@ -13,5 +13,13 @@
 - [x] 5.3 Documents and photos of a confidential library read on this computer only, with tests that count requests
 - [x] 5.4 The personal-data filter on summaries, titles, cards and other errands, with tests
 - [x] 5.5 The switch of the window tested through its command, sessions included
+- [x] 6.1 The gate asked before each request of a model's client, each download and each start with the network, with tests that turn Privado on in between
+- [x] 6.2 This computer reached without the system's proxy, with a test
+- [x] 6.3 The words of a search and what a page request carried kept on their origin, with tests
+- [x] 7.1 One reading of what a chat holds and refers to for turns and errands, and what cannot be read counted as confidential, with tests
+- [x] 7.2 The question kept from embedding, reranking and vector services elsewhere, vectors deleted and batches stopped when a library becomes confidential, with tests
+- [x] 7.3 Privacy settings that cannot be read count as the stricter ones and Settings says so, with tests
+- [x] 7.4 The Privado switch as its own command, and one change at a time to the model settings, with tests
+- [x] 7.5 The local API: no request of an agent with a budget that cannot be counted, no names from another app's text, with tests
 - [ ] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [ ] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

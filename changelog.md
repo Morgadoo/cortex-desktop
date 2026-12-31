@@ -74,6 +74,13 @@
 - When the key of your encrypted data is missing, Cortex shows one page that says "Your data is locked", why and what to do, instead of an empty app. Nothing is deleted: your chats are still on this computer, and "Try again" opens them once your system's keychain gives the key.
 - With Private on, testing a model that is not on this computer in Settings sends nothing and says why, as a chat does.
 - When Cortex cannot read your model settings, Private counts as on, and Settings and the message box say why. It used to look off.
+- Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once connections to servers elsewhere are closed, and saving other settings never turns it off.
+- In a chat that uses confidential content, completing what you type, Improve, translation, follow-up questions and library search also stay on this computer. What Cortex cannot read counts as confidential, and a chat it cannot read is no longer answered as a new one.
+- When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
+- Making a library confidential deletes the search data that a service elsewhere made for it.
+- An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
+- A connector you turned off is not started or used by anything until you turn it on.
+- The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
 - Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
 - "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.

@@ -20,13 +20,22 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 
 If the model settings exist and cannot be read (a damaged file, or a missing key for encrypted
 data), Privado counts as on: Settings and the composer's mark say so and why. A new profile starts
-with it off.
+with it off. Privacy settings that cannot be read count as the stricter ones: the personal-data
+filter is on and new artifacts are confidential.
+
+Turning Privado on takes effect for every request that has not begun: one already sent finishes,
+and so does a command that is already running with the network. The switch answers once the
+sessions with servers elsewhere are closed.
 
 "This computer" is decided by the address a request really goes to. Ollama, LM Studio or
 `llama-server` at another machine's address is a model elsewhere, for Privado, confidential
 content, the personal-data filter, the activity log and prices alike. A server added as
 "OpenAI-compatible" counts as elsewhere for a chat even at an address here, because it may pass
-requests on.
+requests on. An address here is never reached through the system's proxy.
+
+A chat that holds or refers to confidential content asks no model elsewhere for anything: not its
+answer, nor a completion, a translation, an improvement, a title or the next questions. A chat, a
+library or an artifact that cannot be read counts as confidential.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
 messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
@@ -45,8 +54,8 @@ reads something public may be sent on, without the headers meant for the first s
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
-| Embedding and reranking services | Library search with a cloud model instead of the built-in one; one elsewhere never gets a passage of a confidential library, which is found by its words | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
-| Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
+| Embedding and reranking services | Library search with a cloud model instead of the built-in one; one elsewhere never gets a passage of a confidential library, nor the question of a chat that holds or refers to confidential content; both are found by their words | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
+| Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, nor the question of a confidential chat, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
 | Document extraction server | Reading scans and complex files with a server you run; one elsewhere never gets a document of a confidential library, which this computer reads instead | You give its address | Stopped, unless the server is on this computer |
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Keyless web search, second try: `*.wikipedia.org` (Wikipedia's Action API, `/w/api.php`) | The words of a `web_search` whose Bing and DuckDuckGo pages gave nothing usable: one edition (the language of the query, else of the interface), then at most one more, one request at a time, identified as `Cortex/<version>` and nothing else | Default, only while no engine is chosen | Never asked while Privado is on, also with "In Private, allow internet search" |
