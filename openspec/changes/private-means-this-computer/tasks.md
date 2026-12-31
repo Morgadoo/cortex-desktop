@@ -21,5 +21,5 @@
 - [x] 7.3 Privacy settings that cannot be read count as the stricter ones and Settings says so, with tests
 - [x] 7.4 The Privado switch as its own command, and one change at a time to the model settings, with tests
 - [x] 7.5 The local API: no request of an agent with a budget that cannot be counted, no names from another app's text, with tests
-- [ ] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
+- [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [ ] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

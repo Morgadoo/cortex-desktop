@@ -10,5 +10,5 @@
 - [x] 4.2 No call, start or session of a connector that is off, with tests
 - [x] 4.3 No tool that is already here for an imported agent until the person gives it, with tests and the five translations
 - [x] 4.4 The email password bound to what it signs in to, with a test
-- [ ] 3.2 Import an agent with a tool server in the running app, and see that nothing starts until it is turned on
+- [x] 3.2 Import an agent with a tool server in the running app, and see that nothing starts until it is turned on
 - [ ] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push"
