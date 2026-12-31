@@ -7,48 +7,22 @@ mod shell;
 
 use options::Program;
 
-/// Programs that do not run what their arguments say.
+/// What has no option to run anything, besides what [`read_only`](crate::read_only) knows to only
+/// read. Everything else may run a program that an option, a setting or a file names.
 const INERT: &[&str] = &[
-    "echo", "printf", "grep", "egrep", "fgrep", "rg", "man", "cat", "ls", "head", "tail", "wc",
-    "cut", "tr", "sort", "uniq", "diff", "which", "type", "whereis", "stat", "file", "tree",
-    "test", "[", "cd", "mkdir", "touch", "rm", "cp", "mv", "chmod", "for", "case", "select", "tee",
+    "printf", "mkdir", "touch", "cp", "mv", "rm", "chmod", "test", "[", "for", "case", "select",
 ];
 
-/// Git's subcommands of which the same is true.
-const GIT_INERT: &[&str] = &[
-    "add", "branch", "checkout", "commit", "diff", "grep", "log", "show", "stash", "status", "tag",
-];
+/// Shells, whose `-c` takes commands.
+const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "ksh", "ash"];
 
-/// Programs that run text, which can come from anywhere in the command.
-const INTERPRETERS: &[&str] = &[
-    "sh",
-    "bash",
-    "dash",
-    "zsh",
-    "fish",
-    "ksh",
-    "ash",
-    "python",
-    "pypy",
-    "node",
-    "deno",
-    "bun",
-    "perl",
-    "ruby",
-    "php",
-    "lua",
-    "eval",
-    "source",
-    "parallel",
-    "powershell",
-    "pwsh",
-    "cmd",
-    "ssh",
-];
+/// Shells inside one another that are followed.
+const SHELL_DEPTH: usize = 8;
 
 /// Words after which a command starts.
 const KEYWORDS: &[&str] = &[
-    "if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time",
+    "if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time", "done", "fi",
+    "esac",
 ];
 
 /// Whether a `curl` or `wget` in `text` sends more than the address it asks for.
@@ -60,16 +34,31 @@ pub(super) fn sends(text: &str) -> bool {
             return false;
         }
     }
-    let Some(commands) = shell::commands(text) else {
+    let Some(commands) = commands(text, 0) else {
         return true;
     };
     let commands: Vec<Command> = commands.iter().map(|words| Command::of(words)).collect();
     commands.iter().any(Command::sends)
-        || commands.iter().any(|c| c.runs_text(text)) && anywhere(text)
+        || commands.iter().any(Command::may_run) && anywhere(text)
         || commands.iter().any(Command::is_given_options) && {
             let given: Vec<&str> = commands.iter().flat_map(Command::gives).collect();
             Program::ALL.iter().any(|program| program.sends(&given))
         }
+}
+
+/// The commands in `text`, with those of a `sh -c` in its place. `None` where they are too deep.
+fn commands(text: &str, depth: usize) -> Option<Vec<Vec<String>>> {
+    if depth > SHELL_DEPTH {
+        return None;
+    }
+    let mut all = Vec::new();
+    for words in shell::commands(text)? {
+        match Command::of(&words).shell_text() {
+            Some(inner) => all.extend(commands(inner, depth + 1)?),
+            None => all.push(words),
+        }
+    }
+    Some(all)
 }
 
 struct Command<'a> {
@@ -79,32 +68,55 @@ struct Command<'a> {
     name: String,
     program: &'a str,
     args: Vec<&'a str>,
+    /// The program and its arguments.
+    argv: &'a [String],
 }
 
 impl<'a> Command<'a> {
     fn of(words: &'a [String]) -> Self {
-        let mut words = words.iter().map(String::as_str).peekable();
         let mut assigned = Vec::new();
-        while let Some(word) = words.peek() {
+        let mut argv = words;
+        while let Some((word, rest)) = argv.split_first() {
             if let Some(value) = assignment(word) {
                 assigned.push(value);
-            } else if !KEYWORDS.contains(word) {
+            } else if !KEYWORDS.contains(&word.as_str()) {
                 break;
             }
-            words.next();
+            argv = rest;
         }
+        let mut words = argv.iter().map(String::as_str);
         let program = words.next().unwrap_or_default();
         Self {
             assigned,
             name: name(program),
             program,
             args: words.collect(),
+            argv,
         }
     }
 
+    /// Whether it can run no other program. A variable set for it alone can name one.
     fn inert(&self) -> bool {
-        INERT.contains(&self.name.as_str())
-            || self.name == "git" && self.args.first().is_some_and(|sub| GIT_INERT.contains(sub))
+        self.program.is_empty()
+            || self.assigned.is_empty()
+                && (INERT.contains(&self.program) || crate::read_only::allowed(self.argv))
+    }
+
+    /// Whether it may run another program, `curl` or `wget` among them: then the text of one counts
+    /// wherever it stands, as a file or a variable can carry it here.
+    fn may_run(&self) -> bool {
+        Program::named(&self.name).is_none() && !self.inert()
+    }
+
+    /// The commands that a shell is given, where that is all it is given.
+    fn shell_text(&self) -> Option<&'a str> {
+        let (text, options) = self.args.split_last()?;
+        let short = |word: &&&str| word.starts_with('-') && !word.starts_with("--");
+        let plain = SHELLS.contains(&self.program)
+            && self.assigned.is_empty()
+            && options.iter().all(|word| word.starts_with('-'))
+            && options.iter().filter(short).any(|word| word.contains('c'));
+        plain.then_some(*text)
     }
 
     fn sends(&self) -> bool {
@@ -121,25 +133,6 @@ impl<'a> Command<'a> {
             Program::named(&name(word)).is_some_and(|program| program.sends(rest))
                 || word.contains(char::is_whitespace) && anywhere(word)
         })
-    }
-
-    /// Whether it may run text that stands elsewhere in the command: by its name, as an argument
-    /// of another program, as a variable, or as a file that the command wrote.
-    fn runs_text(&self, text: &str) -> bool {
-        let interprets = |word: &str| {
-            let name = name(word);
-            let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-            INTERPRETERS.contains(&name)
-        };
-        self.program == "."
-            || interprets(self.program)
-            || !self.inert() && self.args.iter().any(|word| interprets(word))
-            || self.program.starts_with('$')
-            || self.program.contains('/') && self.is_unknown() && text.contains('>')
-    }
-
-    fn is_unknown(&self) -> bool {
-        Program::named(&self.name).is_none() && !self.inert()
     }
 
     /// Whether `curl` or `wget` may get options here that stand elsewhere: from a variable, from
@@ -159,10 +152,7 @@ impl<'a> Command<'a> {
         let printed = matches!(self.name.as_str(), "echo" | "printf");
         // `A=(-F x)` leaves a command that starts with its first option.
         let listed = self.program.starts_with('-').then_some(self.program);
-        let args = self
-            .args
-            .iter()
-            .filter(move |_| printed || self.is_unknown());
+        let args = self.args.iter().filter(move |_| printed || self.may_run());
         // `export A='-F x'` gives a value too.
         let args = args.map(|word| assignment(word).unwrap_or(word));
         let all = self.assigned.iter().copied().chain(args).chain(listed);
@@ -199,14 +189,14 @@ fn anywhere(text: &str) -> bool {
         let goes_on = line.ends_with([',', '[', '(', '\\']);
         plain.push_str([" ; ", " "][usize::from(goes_on)]);
     }
-    for end in ["&&", "|", "; ", "& "] {
+    for end in ["&&", "|", "; ", "& ", "\\n"] {
         plain = plain.replace(end, " ; ");
     }
     let between = ['\'', '"', '`', '(', ')', '[', ']', '{', '}', ',', '\\'];
     let plain = plain.replace(between, " ");
     let words: Vec<&str> = plain.split_whitespace().collect();
     words.iter().enumerate().any(|(at, word)| {
-        let word = word.rsplit('=').next().unwrap_or(word);
+        let word = word.rsplit(['=', ';', '&', '!']).next().unwrap_or(word);
         let rest = words[at + 1..].split(|w| *w == ";").next();
         Program::named(&name(word)).is_some_and(|p| p.sends(rest.unwrap_or_default()))
     })
