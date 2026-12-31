@@ -75,7 +75,8 @@ impl World {
 
 fn list(date: &str, rows: &str) -> Vec<u8> {
     let count = rows.lines().count();
-    let text = format!("cortex-package-list\t1\t{date}T00:00:00Z\t{count}\t{count}\n{rows}\n");
+    let text =
+        format!("cortex-package-list\t2\t{date}T00:00:00Z\t{count}\t{count}\tattacks\n{rows}\n");
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     out.write_all(text.as_bytes()).unwrap();
     out.finish().unwrap()

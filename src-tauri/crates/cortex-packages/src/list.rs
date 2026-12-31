@@ -15,7 +15,7 @@ use crate::name::Ecosystem;
 use crate::version::{Affects, Version, Versions};
 
 const MARK: &str = "cortex-package-list";
-const LAYOUT: &str = "1";
+const LAYOUT: &str = "2";
 /// The list has 14 MB today. More than this is no list, or one made to fill the memory.
 const LARGEST: u64 = 128 << 20;
 /// How many corrected versions are tried until one has nothing reported.
@@ -44,6 +44,19 @@ pub struct ListInfo {
     pub date: DateTime<Utc>,
     pub packages: usize,
     pub reports: usize,
+    /// Whether it says what is already used in attacks: it can be made without that.
+    pub attacks: bool,
+}
+
+/// Who lists a vulnerability as already used in attacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub enum AttackSource {
+    /// The European Union's agency for cybersecurity.
+    Enisa,
+    /// The United States' one.
+    Cisa,
 }
 
 /// What a report says of a package, the most serious first.
@@ -80,6 +93,8 @@ pub struct Finding {
     pub kind: ReportKind,
     /// `None` when no report says it.
     pub severity: Option<Severity>,
+    /// Who says that it is already used in attacks; empty when nobody does.
+    pub used_in_attacks: Vec<AttackSource>,
     /// The reports' ids (`GHSA-…`, `MAL-…`), then their CVE numbers.
     pub ids: Vec<String>,
     /// The report's own words, in English and short; empty for malicious code. Text from a
@@ -133,12 +148,15 @@ impl List {
         let (head, rows) = text.split_once('\n').ok_or(NoList::Damaged)?;
         let head: Vec<&str> = head.split('\t').collect();
         let info = match head[..] {
-            [MARK, LAYOUT, date, packages, reports] => ListInfo {
-                date: date.parse().map_err(|_| NoList::Damaged)?,
-                packages: packages.parse().map_err(|_| NoList::Damaged)?,
-                reports: reports.parse().map_err(|_| NoList::Damaged)?,
-            },
-            [MARK, ..] => return Err(NoList::UnknownLayout),
+            [MARK, LAYOUT, date, packages, reports, attacks @ ("attacks" | "no-attacks")] => {
+                ListInfo {
+                    attacks: attacks == "attacks",
+                    date: date.parse().map_err(|_| NoList::Damaged)?,
+                    packages: packages.parse().map_err(|_| NoList::Damaged)?,
+                    reports: reports.parse().map_err(|_| NoList::Damaged)?,
+                }
+            }
+            [MARK, layout, ..] if layout != LAYOUT => return Err(NoList::UnknownLayout),
             _ => return Err(NoList::Damaged),
         };
         let mut before = "";
@@ -225,6 +243,7 @@ fn key(line: &str) -> &str {
 struct Report<'a> {
     kind: ReportKind,
     severity: Option<Severity>,
+    attacks: Vec<AttackSource>,
     id: &'a str,
     versions: &'a str,
     aliases: Vec<&'a str>,
@@ -245,6 +264,15 @@ fn row(text: &str) -> Row<'_> {
     let (kind, id) = (next(), next());
     let malicious = kind.starts_with('M') || id.starts_with("MAL-");
     let not_understood = || Row::NotUnderstood(not_understood(id, malicious));
+    let (kind, attacks) = kind.split_once('!').unwrap_or((kind, ""));
+    let by = |letter| match letter {
+        'e' => Some(AttackSource::Enisa),
+        'c' => Some(AttackSource::Cisa),
+        _ => None,
+    };
+    let Some(attacks) = attacks.chars().map(by).collect() else {
+        return not_understood();
+    };
     let mut letters = kind.chars();
     let kind = match letters.next() {
         Some('W') => return Row::Withdrawn,
@@ -269,6 +297,7 @@ fn row(text: &str) -> Row<'_> {
     Row::Report(Report {
         kind,
         severity,
+        attacks,
         id,
         versions: next(),
         aliases: next().split(',').filter(|a| !a.is_empty()).collect(),
@@ -339,7 +368,13 @@ fn judge(ecosystem: Ecosystem, line: &str, version: Option<&str>) -> (Vec<Findin
         findings.push(merged(ecosystem, same));
     }
     findings.sort_by(|a, b| {
-        let weight = |f: &Finding| (f.kind, std::cmp::Reverse(f.severity));
+        let weight = |f: &Finding| {
+            (
+                f.kind,
+                f.used_in_attacks.is_empty(),
+                std::cmp::Reverse(f.severity),
+            )
+        };
         weight(a).cmp(&weight(b)).then_with(|| a.ids.cmp(&b.ids))
     });
     (findings, doubts)
@@ -362,6 +397,9 @@ fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Findin
     cves.sort_unstable();
     cves.dedup();
     ids.extend(cves.into_iter().map(str::to_owned));
+    let mut attacks: Vec<_> = same.iter().flat_map(|(r, _)| r.attacks.clone()).collect();
+    attacks.sort_unstable();
+    attacks.dedup();
     // Where they disagree, the later version is good for all of them.
     let corrected = same.iter().filter_map(|(_, corrected)| *corrected);
     let corrected = corrected.reduce(|a, b| Version::later(ecosystem, a, b));
@@ -369,6 +407,7 @@ fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Findin
     Finding {
         kind: same[0].0.kind,
         severity: same.iter().filter_map(|(r, _)| r.severity).max(),
+        used_in_attacks: attacks,
         ids,
         summary: summary.unwrap_or_default().to_owned(),
         corrected_by: corrected.map(str::to_owned),

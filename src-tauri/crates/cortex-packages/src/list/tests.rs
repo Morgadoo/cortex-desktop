@@ -15,7 +15,10 @@ fn packed(text: &str) -> Vec<u8> {
 
 /// A list of these lines, which must be in order.
 fn list(lines: &[&str]) -> List {
-    let head = format!("{MARK}\t1\t2026-12-03T10:00:00Z\t{}\t9\n", lines.len());
+    let head = format!(
+        "{MARK}\t2\t2026-12-03T10:00:00Z\t{}\t9\tattacks\n",
+        lines.len()
+    );
     let rows: String = lines.iter().map(|line| format!("{line}\n")).collect();
     List::read(&packed(&(head + &rows))).unwrap()
 }
@@ -110,6 +113,31 @@ fn the_most_serious_comes_first() {
     let sample = list(&["na\tA|A-1|*\tVl|A-2|*\tV|A-3|*\tVc|A-4|*\tM|A-5|*\tU|A-6|*"]);
     let all = compare(&sample, Npm, "a", "1.0.0");
     assert_eq!(ids(&all), ["A-5", "A-4", "A-2", "A-3", "A-6", "A-1"]);
+}
+
+#[test]
+fn what_is_used_in_attacks_comes_before_what_is_only_more_serious() {
+    use AttackSource::{Cisa, Enisa};
+    let sample = List::read(&packed(SAMPLE)).unwrap();
+    assert!(sample.info().attacks);
+    // Two reports of one thing, of which only one may be marked.
+    let snake = compare(&sample, PyPi, "snake-tool", "1.0");
+    assert_eq!(snake.findings[0].used_in_attacks, [Enisa, Cisa]);
+    let marked = list(&["na\tVc|A-1|*\tVl!e|A-2|*|CVE-1\tVm!c|A-3|*|CVE-1\tM|A-4|*\tA!c|A-5|*"]);
+    let all = compare(&marked, Npm, "a", "1.0.0");
+    assert_eq!(ids(&all), ["A-4", "A-3", "A-2", "CVE-1", "A-1", "A-5"]);
+    assert_eq!(all.findings[1].used_in_attacks, [Enisa, Cisa]);
+    assert_eq!(all.findings[2].used_in_attacks, []);
+    // Another letter is a report that is not understood, also of malicious code.
+    let odd = list(&["na\tVc!x|A-1|*", "nb\tM!x|A-2|*"]);
+    assert_eq!(
+        compare(&odd, Npm, "a", "1.0.0").doubts,
+        [not_understood("A-1")]
+    );
+    let maybe = Doubt::MaybeMalicious { id: "A-2".into() };
+    assert_eq!(compare(&odd, Npm, "b", "1.0.0").doubts, [maybe]);
+    let without = SAMPLE.replacen("\tattacks\n", "\tno-attacks\n", 1);
+    assert!(!List::read(&packed(&without)).unwrap().info().attacks);
 }
 
 #[test]
@@ -211,8 +239,12 @@ fn a_list_that_is_not_whole_is_refused() {
     );
     assert_eq!(List::read(b"").err(), Some(NoList::Damaged));
     assert_eq!(read("a page about a list\n"), Some(NoList::Damaged));
-    let newer = SAMPLE.replacen("\t1\t", "\t2\t", 1);
-    assert_eq!(read(&newer), Some(NoList::UnknownLayout));
+    for layout in ["1", "3"] {
+        let other = SAMPLE.replacen("\t2\t", &format!("\t{layout}\t"), 1);
+        assert_eq!(read(&other), Some(NoList::UnknownLayout));
+    }
+    let unsaid = SAMPLE.replacen("\tattacks\n", "\n", 1);
+    assert_eq!(read(&unsaid), Some(NoList::Damaged));
     let lines: Vec<&str> = SAMPLE.lines().collect();
     assert_eq!(read(&(lines[..8].join("\n") + "\n")), Some(NoList::Damaged));
     let mut turned = lines.clone();

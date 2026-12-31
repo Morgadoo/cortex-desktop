@@ -219,7 +219,7 @@ mod tests {
     }
 
     fn listed(rows: &str) -> List {
-        let head = "cortex-package-list\t1\t2026-12-31T10:00:00Z\t1\t1\n";
+        let head = "cortex-package-list\t2\t2026-12-31T10:00:00Z\t1\t1\tattacks\n";
         let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         writeln!(packed, "{head}{rows}").unwrap();
         List::read(&packed.finish().unwrap()).unwrap()

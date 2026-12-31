@@ -49,7 +49,9 @@ export interface Sorted {
 
 const RANK: Record<Finding['kind'], number> = { malicious: 0, vulnerability: 1, unsound: 2, abandoned: 3, notice: 4 };
 const HOW_BAD = { critical: 0, high: 1, medium: 2, low: 3 };
-const weight = (p: UsedPackage) => Math.min(...p.findings.map((f) => RANK[f.kind] * 10 + (f.severity ? HOW_BAD[f.severity] : 4)));
+/** Lower is more serious. What is already used in attacks comes before what could be. */
+const rank = (f: Finding) => RANK[f.kind] * 100 + (f.usedInAttacks.length ? 0 : 10) + (f.severity ? HOW_BAD[f.severity] : 4);
+const weight = (p: UsedPackage) => Math.min(...p.findings.map(rank));
 
 /** A repository's packages by what there is to say of each. */
 export function sorted(repository: RepositoryPackages): Sorted {
@@ -63,12 +65,13 @@ export function sorted(repository: RepositoryPackages): Sorted {
 
 /** What the most serious thing known of a package means, in everyday words. */
 export function meaning(p: UsedPackage): string {
-  const worst = [...p.findings].sort((a, b) => RANK[a.kind] - RANK[b.kind] || (a.severity ? HOW_BAD[a.severity] : 4) - (b.severity ? HOW_BAD[b.severity] : 4))[0];
+  const worst = [...p.findings].sort((a, b) => rank(a) - rank(b))[0];
   if (!worst) return '';
   switch (worst.kind) {
     case 'malicious':
       return 'This version was made to do harm. Do not run the project until it is replaced.';
     case 'vulnerability':
+      if (worst.usedInAttacks.length) return 'This version has a mistake that is already being used in attacks.';
       if (worst.severity === 'critical' || worst.severity === 'high') return 'This version has a serious mistake that others can use to attack.';
       return 'This version has a known mistake that others can use to attack.';
     case 'unsound':
@@ -80,10 +83,20 @@ export function meaning(p: UsedPackage): string {
   }
 }
 
+/** Who says that something of a package is already used in attacks; null when nobody does. */
+export function attackSource(p: UsedPackage): string | null {
+  const by = new Set(p.findings.flatMap((f) => f.usedInAttacks));
+  if (by.has('enisa') && by.has('cisa')) return 'Source: the lists of ENISA, the European cybersecurity agency, and CISA, the American one.';
+  if (by.has('enisa')) return 'Source: the list of ENISA, the European cybersecurity agency.';
+  if (by.has('cisa')) return 'Source: the list of CISA, the American cybersecurity agency.';
+  return null;
+}
+
 /** The word on a package's badge, with its tone. */
 export function badgeOf(p: UsedPackage): { label: string; tone: 'danger' | 'warning' | 'neutral' } {
   const kinds = new Set(p.findings.map((f) => f.kind));
   if (kinds.has('malicious')) return { label: 'Harmful', tone: 'danger' };
+  if (attackSource(p)) return { label: 'Used in attacks', tone: 'danger' };
   if (needsPerson(p)) return { label: p.correctedBy ? 'Update it' : 'No correction yet', tone: 'warning' };
   return { label: 'Good to know', tone: 'neutral' };
 }

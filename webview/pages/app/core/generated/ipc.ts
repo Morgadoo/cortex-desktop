@@ -277,6 +277,11 @@ export type ArtifactType = "document" | "sheet" | "slides" | "app" | "image" | "
 export type Asset = { path: ContentPath, mediaType: MediaType, };
 
 /**
+ * Who lists a vulnerability as already used in attacks.
+ */
+export type AttackSource = "enisa" | "cisa";
+
+/**
  * One run of the task's check.
  */
 export type AttemptCheck = { command: string, tree: string, outcome: CheckOutcome, exitCode: number | null, corrected: boolean, judging: Array<string>, judgingTotal: number, output: string | null, conversationId: string, run: string, at: string, seconds: number, };
@@ -896,6 +901,10 @@ export type Finding = { kind: ReportKind,
  */
 severity: Severity | null, 
 /**
+ * Who says that it is already used in attacks; empty when nobody does.
+ */
+usedInAttacks: Array<AttackSource>, 
+/**
  * The reports' ids (`GHSA-…`, `MAL-…`), then their CVE numbers.
  */
 ids: Array<string>, 
@@ -1234,7 +1243,11 @@ export type ListInfo = {
 /**
  * When its newest record was changed: the list knows nothing later than this.
  */
-date: string, packages: number, reports: number, };
+date: string, packages: number, reports: number, 
+/**
+ * Whether it says what is already used in attacks: it can be made without that.
+ */
+attacks: boolean, };
 
 /**
  * The list the packages were compared with.

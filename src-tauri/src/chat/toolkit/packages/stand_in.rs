@@ -131,7 +131,7 @@ impl Registry for StandIn {
 fn list(rows: &str) -> List {
     use std::io::Write as _;
     let count = rows.lines().count();
-    let head = format!("cortex-package-list\t1\t2026-12-31T00:00:00Z\t{count}\t{count}\n");
+    let head = format!("cortex-package-list\t2\t2026-12-31T00:00:00Z\t{count}\t{count}\tattacks\n");
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     out.write_all(format!("{head}{rows}").as_bytes()).unwrap();
     List::read(&out.finish().unwrap()).unwrap()
