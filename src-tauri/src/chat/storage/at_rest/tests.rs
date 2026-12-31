@@ -207,6 +207,25 @@ async fn at_rest_key_loss_and_retry_preserve_receipts_in_both_modes() {
 }
 
 #[tokio::test]
+async fn turning_encryption_on_clears_the_reasons_of_ratings() {
+    use crate::chat::traces;
+    if !audit::isolated("turning_encryption_on_clears_the_reasons_of_ratings") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let store = InMemorySecrets::with(&[(KEY_NAME, &key_hex(&new_key()))]);
+    let since = chrono::Utc::now() - chrono::Duration::hours(1);
+    traces::feedback(root, "c", 1, -1, Some("m"), None);
+    traces::feedback_reason(root, "c", 1, "wrong year");
+    traces::clear_reasons_when_on(root);
+    assert_eq!(traces::rating_reasons(root, since).len(), 1, "it is off");
+    enable_from(root, store.as_ref()).await.unwrap();
+    assert!(traces::rating_reasons(root, since).is_empty());
+    assert_eq!(traces::ratings(root, since), [("m".to_string(), 0, 1)]);
+}
+
+#[tokio::test]
 async fn at_rest_locks_and_key_retries_are_profile_specific() {
     if !audit::isolated("at_rest_locks_and_key_retries_are_profile_specific") {
         return;

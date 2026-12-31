@@ -33,6 +33,13 @@ A database and its logs SHALL be opened together or stay encrypted together. If 
 - **WHEN** a program opens the database before Cortex starts again
 - **THEN** nothing is lost, and after the next start the program reads all of it and can write
 
+### Requirement: The words given with a rating leave the statistics
+With encryption on, the start and turning encryption on SHALL clear the reasons of ratings from the trace database and its log. Deleting a chat or a message SHALL clear those of its chat, with encryption on or off. The ratings, the numbers and the reasons in chats that remain SHALL stay. A database that is busy or damaged SHALL NOT stop the start, and SHALL be tried again at the next one.
+
+#### Scenario: Encryption is turned on after a rating with a reason
+- **WHEN** the person turns encryption on
+- **THEN** the words are in no file of the statistics, and the chat still has them
+
 ### Requirement: Settings says what is not encrypted
 The encryption setting SHALL name what stays readable, the sign-ins of agents' browsers included.
 

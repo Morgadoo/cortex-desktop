@@ -16,7 +16,9 @@ Each entry of the earlier list was looked at by itself.
 | `restore-points/`, `audit/temporary/` | Cortex | Encrypted, as before |
 | `wikipedia-wait.json`, `activity-days.incomplete`, `repos/ports.lock` | Cortex | Encrypted; the first was read as plain, so a wait was forgotten |
 
-The trace database has names, times, tokens and costs. The one text of the person in it was the reason given with a rating. With encryption on that is kept in the chat only.
+The trace database has names, times, tokens and costs. The one text of the person in it was the reason given with a rating. With encryption on that is kept in the chat only: the reasons that are there already are cleared at the start and when encryption is turned on, also those whose chat is gone. Nothing reads them from the database. The ratings and the numbers stay. When a chat or a message is deleted, the reasons of that chat are cleared from the database, with encryption on or off.
+
+Clearing writes the database anew the first time (`VACUUM`; `application_id` says it was done), because an earlier version left withdrawn text in it. From then on `secure_delete` overwrites what is removed, and the log is emptied. A database that is busy or damaged is tried again at the next start.
 
 What stays plain is not evidence of a key either, so a link that a program made there no longer locks the profile.
 
@@ -39,14 +41,14 @@ The first start with the key opens the encrypted files in those places and then 
 
 ## Layers
 
-`cortex-store::at_rest::plain`, `cortex-store::data_folder` (store); `data_folder.rs`, `app.rs` (application).
+`cortex-store::at_rest::plain`, `cortex-store::data_folder` (store); `cortex-traces`; `data_folder.rs`, `app.rs` (application).
 
 ## Limits
 
 - The sign-ins in the browser profiles of agents and the files in their homes can be read by who copies the folder.
 - What a program did after its files were encrypted cannot be undone: a browser that made a new profile keeps the new files, and SQLite deletes the log of a database that it cannot read. The changes that were only in that log are lost.
 - A program that starts in another way than those D2 knows does not get its mark back, nor does one that was opened by turning encryption off in an earlier version. Installing it again does.
-- Reasons given with ratings before stay in the trace database.
+- With encryption off, the reasons given in a temporary chat stay in the trace database after the chat is gone, and so do those of a deleted chat when the database was busy. Those that an earlier version left for deleted chats stay until encryption is turned on.
 - A home or browser profile that is put back alone from an encrypted backup stays encrypted, because `traces.db` does not show it. Turning encryption off and on again opens it.
 - On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
 - On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.

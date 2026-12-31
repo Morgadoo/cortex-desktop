@@ -100,6 +100,29 @@ pub fn feedback_reason(config_dir: &Path, conversation: &str, message: usize, re
     });
 }
 
+/// Clears the reasons given in one chat, or in all, from the database and its log. The ratings stay.
+/// What fails is left for the next time.
+pub fn clear_reasons(config_dir: &Path, conversation: Option<&str>) {
+    let some = "feedback WHERE reason IS NOT NULL AND conversation = ifnull(?1, conversation)";
+    let clear = |c: &Connection| {
+        // Without the id, an earlier version may have left the words of a withdrawn rating.
+        let find = format!("SELECT EXISTS (SELECT 1 FROM {some}) OR (SELECT application_id = 0 FROM pragma_application_id)");
+        if c.query_row(&find, [conversation], |r| r.get(0))? {
+            c.execute_batch("VACUUM; PRAGMA application_id = 1;")?;
+            let update = some.replace("WHERE", "SET reason = NULL WHERE");
+            c.execute(&format!("UPDATE {update}"), [conversation])?;
+        }
+        c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+    };
+    with(config_dir, |c| {
+        // The start waits for this.
+        c.busy_timeout(std::time::Duration::from_millis(250))?;
+        let cleared = clear(c);
+        c.busy_timeout(std::time::Duration::from_secs(5))?;
+        cleared
+    });
+}
+
 /// The reasons given with ratings since `since`: (conversation, message, rating, reason).
 pub fn rating_reasons(config_dir: &Path, since: DateTime<Utc>) -> Vec<(String, i64, i64, String)> {
     with(config_dir, |c| {

@@ -143,9 +143,11 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
         true => conn,
         false => Connection::open_in_memory().ok()?,
     };
-    conn.execute_batch(&format!("PRAGMA journal_mode=WAL; {SCHEMA}"))
-        .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
-        .ok()?;
+    conn.execute_batch(&format!(
+        "PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; {SCHEMA}"
+    ))
+    .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
+    .ok()?;
     // Added after the first release: why the user rated an answer as they did. Fails harmlessly
     // when the column is already there.
     let _ = conn.execute("ALTER TABLE feedback ADD COLUMN reason TEXT", []);
@@ -310,6 +312,80 @@ mod tests {
                 "It cited the wrong year.".to_string()
             )]
         );
+    }
+
+    #[test]
+    fn cleared_reasons_are_gone_from_the_files_and_the_ratings_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let since = Utc::now() - chrono::Duration::days(1);
+        let holds = |text: &str| {
+            ["", "-wal"].iter().any(|end| {
+                let file = std::fs::read(chat_dir(d).join(format!("traces.db{end}")));
+                file.is_ok_and(|b| b.windows(text.len()).any(|w| w == text.as_bytes()))
+            })
+        };
+        // An earlier version left the words of a rating that was withdrawn, in pages of their own.
+        let withdrawn = "withdrawn words ".repeat(1000);
+        with(d, |c| c.execute_batch("PRAGMA secure_delete=OFF"));
+        for (chat, message, reason) in [
+            ("a", 1, withdrawn.as_str()),
+            ("a", 3, "words of a"),
+            ("b", 1, "words of b"),
+        ] {
+            feedback(d, chat, message, -1, Some("m"), None);
+            feedback_reason(d, chat, message, reason);
+        }
+        feedback(d, "a", 1, 0, Some("m"), None);
+        with(d, |c| c.query_row("PRAGMA wal_checkpoint", [], |_| Ok(())));
+        assert!(holds("withdrawn words") && holds("words of a"));
+        // This version opens it.
+        forget(d);
+
+        // Somebody reads the database: the start goes on, and the next one clears it.
+        let path = chat_dir(d).join("traces.db");
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT * FROM feedback;")
+            .unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let before = std::time::Instant::now();
+        clear_reasons(d, None);
+        assert!(before.elapsed().as_secs() < 3);
+        assert_eq!(rating_reasons(d, since).len(), 2);
+        drop(writer);
+        clear_reasons(d, Some("a"));
+        assert_eq!(rating_reasons(d, since).len(), 1);
+        assert!(holds("words of a"), "the reader still holds the log");
+        drop(reader);
+
+        clear_reasons(d, Some("a"));
+        assert!(!holds("words of a") && !holds("withdrawn words"));
+        assert!(holds("words of b"));
+        clear_reasons(d, None);
+        assert!(!holds("words of b"));
+        assert_eq!(ratings(d, since), vec![("m".to_string(), 0, 2)]);
+        // A rating withdrawn from now on takes its words with it.
+        feedback(d, "c", 1, -1, Some("m"), None);
+        feedback_reason(d, "c", 1, "words of c");
+        with(d, |c| c.query_row("PRAGMA wal_checkpoint", [], |_| Ok(())));
+        assert!(holds("words of c"));
+        feedback(d, "c", 1, 0, Some("m"), None);
+        clear_reasons(d, None);
+        assert!(!holds("words of c"));
+
+        // A damaged one stops nothing.
+        let damaged = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(chat_dir(damaged.path())).unwrap();
+        let file = chat_dir(damaged.path()).join("traces.db");
+        std::fs::write(
+            &file,
+            "not a database, and longer than its header".repeat(9),
+        )
+        .unwrap();
+        clear_reasons(damaged.path(), None);
+        assert!(file.exists());
     }
 
     #[test]

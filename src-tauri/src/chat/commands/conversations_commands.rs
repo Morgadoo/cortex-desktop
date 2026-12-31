@@ -313,6 +313,7 @@ pub fn chat_delete_conversation(
     state.cancel(&id);
     let dir = config_dir(&app)?;
     store::delete_conversation(&dir, &id).map_err(String::from)?;
+    crate::chat::traces::clear_reasons(&dir, Some(&id));
     // It waits for a reply that is still being stopped.
     std::thread::spawn(move || crate::chat::folder_points::remove_chat(&dir, &id));
     Ok(())
@@ -676,13 +677,7 @@ pub fn chat_delete_exchange(
     id: String,
     index: usize,
 ) -> Result<(), String> {
-    if state.is_running(&id) {
-        return Err("Wait for the reply to finish.".into());
-    }
-    let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    store::delete_exchange(&mut conversation, index)?;
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    chat_delete_exchanges(app, state, id, vec![index]).map(drop)
 }
 
 /// Deletes the exchanges (prompt and answer) holding the given messages; returns how many went.
@@ -700,6 +695,7 @@ pub fn chat_delete_exchanges(
     let mut conversation = store::load_conversation(&dir, &id)?;
     let count = store::delete_exchanges(&mut conversation, &indices)?;
     store::save_conversation(&dir, &conversation)?;
+    crate::chat::traces::clear_reasons(&dir, Some(&id));
     Ok(count)
 }
 

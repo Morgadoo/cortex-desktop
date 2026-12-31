@@ -91,11 +91,9 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32], all: bool) -> io::Result<(
             }
         }
         match on_disk(root) {
-            Ok(()) => failed.extend(
-                ready
-                    .iter()
-                    .filter_map(|u| swap(u, Beside::take_place).err()),
-            ),
+            Ok(()) => ready
+                .iter()
+                .for_each(|unit| failed.extend(swap(unit, Beside::take_place).err())),
             Err(e) => failed.push(e),
         }
     }

@@ -66,6 +66,13 @@ pub(crate) fn feedback_reason(config_dir: &Path, conversation: &str, message: us
     cortex_traces::feedback_reason(config_dir, conversation, message, reason);
 }
 
+/// The same for the reasons that are there already.
+pub(crate) fn clear_reasons_when_on(config_dir: &Path) {
+    if crate::chat::at_rest::marker(config_dir).enabled {
+        clear_reasons(config_dir, None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
