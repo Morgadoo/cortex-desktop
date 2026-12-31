@@ -785,6 +785,8 @@ fn the_person_s_program_comes_before_a_known_one_of_the_folder() {
     for name in ["gpg.program", "gpg.openpgp.program"] {
         f.set(name, "gpg");
         assert_eq!(run(&sign), BTreeSet::from(["my-gpg".into()]), "{name}");
+        // Each by itself.
+        f.plain(&["config", "--unset", name]);
     }
     PERSON.set(None);
 }
