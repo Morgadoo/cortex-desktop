@@ -1050,7 +1050,7 @@ mod tests {
             ),
             ("__MACOSX/x.md", b"junk"),
         ]);
-        let files = archive_files(&export, 0).unwrap();
+        let files = archive_files(&export, 0, &mut 1000).unwrap();
         let names: Vec<String> = files.iter().map(|(p, _)| archive_name(p)).collect();
         assert_eq!(names, ["Home.md", "Tasks.csv"]);
 
