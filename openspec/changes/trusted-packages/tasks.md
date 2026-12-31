@@ -29,7 +29,7 @@ Off in release builds until package 4 is merged.
 
 - [x] 3.1 Files by checksum: write, check, serve, and replace a damaged one
 - [x] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
-- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5)
+- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
 - [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
 - [x] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
 - [ ] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
@@ -44,7 +44,7 @@ Off in release builds until package 4 is merged.
 - [ ] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
 - [ ] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
 - [ ] 4.3 New packages and names like well-known ones; a list of well-known names made with the script of 2.3
-- [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers
+- [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4

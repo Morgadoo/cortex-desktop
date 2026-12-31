@@ -43,7 +43,7 @@ Package tools do not speak HTTP over a Unix socket. A small static helper, mount
 - **Network on:** a container with a network is given no way to the store. The store as its proxy would close every other site to it, and its tools reach the registries by themselves. The page says that such packages were not checked on entry.
 - **The names go at once.** The helper connects before the command starts, and the app then deletes the socket's folder. The mount stays, so the command goes on using it, and nobody else finds it, also when the app is killed. A folder whose app was killed before that is removed when the next command starts.
 - **No way:** when the socket cannot be made, or the helper does not come to it, the command runs all the same, and the assistant is told once in that folder that packages cannot be fetched.
-- **One command, many requests:** each request on a connection is judged by itself. A host other than the one connected to, a body or a second `Host` is refused, and after a body the connection closes. A command has 64 connections, and limits of time and size; its slow or silent ones hold up no other command.
+- **One command, many requests:** each request on a connection is judged by itself. A host other than the one connected to, a body or a second `Host` is refused, and after a body the connection closes. A command has 64 connections, and limits of time and size; its slow or silent ones hold up no other command. The helper also passes on 64 at a time, and the others wait in its listener's queue, so a flood takes no threads without end.
 
 The keeper that ends a command also closes its socket.
 
@@ -65,7 +65,7 @@ The helper is given to the tools as `HTTPS_PROXY`. The store answers `CONNECT` f
 - The authority's key stays in the app's memory. Its public certificate is mounted in the isolation and named in `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `PIP_CERT` and `CARGO_HTTP_CAINFO`. It is never added to the system or to a person's settings.
 - Lockfiles then hold the official addresses, so the project works for people without Cortex **[tried]** for npm, uv and cargo.
 
-The authority may sign only for the five hosts (a name constraint) and signs one certificate. Its key is then dropped, so nothing in the app can sign another. `rcgen` makes both, with the cryptography the app already has.
+The authority may sign only for the five hosts and names below them (a name constraint) and signs one certificate. Its key is then dropped, so nothing in the app can sign another. `rcgen` makes both, with the cryptography the app already has.
 
 The alternative is to give each tool the store as its registry. It needs no certificate, but npm wrote the local address into `package-lock.json` **[tried]**. It remains the fallback for a tool that ignores the proxy. A tool that ignores both has no network and fails; nothing leaks.
 
@@ -88,7 +88,7 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 <app data>/packages/…                         choices, inventory, alerts (format `packages`, v1)
 ```
 
-- **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served; a damaged one is dropped and fetched again.
+- **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served. A damaged one is not served, and the same file fetched again takes its place. It is not removed when it is found, because another command may have just put the good one there.
 - **Registry answers are kept as they came**, in `meta/`, by the fetching part (3.3), with when they came. They are read and filtered again each time, so a new report also counts offline.
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key.
@@ -106,9 +106,9 @@ A download is kept once, but each project has its own unpacked copy. To save tha
 | PyPI | sha256 in the Simple JSON, also for the separate metadata file | `upload-time` |
 | crates.io | `cksum` (sha256) in the index | `pubtime` in the index |
 
-The store records its own sha256 at the first download. If a registry later announces other bytes for the same version, the store refuses them and shows an alert. A package that has only sha1 is accepted and marked in advanced options.
+The store records its own sha256 at the first download. If a registry later announces other bytes for the same version, the store refuses them and shows an alert. A record that is damaged counts as none: whoever can damage it can also delete it, and refusing the package for ever would help nobody. A package that has only sha1 is accepted and marked in advanced options.
 
-A registry's entry with no checksum that is understood, or with an address the store does not serve, is left out of what the tools see. npm's `latest`, when its version is left out, goes back to the newest version before it that is no pre-release and not deprecated. If all of those are deprecated, it is the newest of them. If there is none, the answer has no `latest`. It never goes on to a later version, which its author did not choose as `latest`.
+A registry's entry with no checksum that is understood, or with an address the store does not serve, is left out of what the tools see. npm's `latest`, when its version is left out, goes back to the newest version before it that is no pre-release and not deprecated. If all of those are deprecated, it is the newest of them. If there is none, the answer has no `latest`. It never goes on to a later version, which its author did not choose as `latest`. When `latest` itself cannot be read, the answer has none, as nobody knows what comes before it.
 
 A checksum shows that the file is what the registry announced. It says nothing about who published it. Signatures and provenance are later work.
 
@@ -123,7 +123,9 @@ In this order, for a project and a version:
 5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
 6. **Otherwise:** allowed.
 
-A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1, and the refusal says that the report could not be read. On 31 December 2026 the list had none.
+A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1, and the refusal says that the report could not be read. So does one that is understood when the version asked for is not. What makes it such a report is its kind, or its `MAL-` name where the kind cannot be read. Only a part that is understood and is about the version says more: that the version is malicious.
+
+One exact version in no order (`=v_05`) is the same as the same text. Any other text is not known: PyPI takes several spellings as one version, and an old name can have another form in its file. On 31 December 2026 one report of 238,573 had such a part, and none a range that could not be read. For a known vulnerability such a name says nothing of the other versions, as before, so the page does not fill with doubts. It does say when a report of malicious code could not be read, also beside another report.
 
 A known vulnerability does not block. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
 
@@ -248,6 +250,34 @@ Each state has a word and an icon as well as a colour. Text from a registry is s
 | `src-tauri/src/chat/turn/` | 2 | The cards, as facts for `approval/decide.rs` |
 | `src-tauri/src/chat/commands/packages_commands.rs` | 3 | What the window calls |
 | `webview/pages/app/pages/packages*.ts` | window | The page, with its model apart |
+
+### D16. Conditions for fetching (3.3)
+
+From the independent reading of 3.1 to 3.5 on 31 December 2026. What the decisions above already say is not repeated.
+
+**Before 3.3 is merged**
+
+1. **The project goes with each request.** Its key is made with the command's way to the store, from the folder the app opened, and travels with every fetch, rule and log entry. It is never read from what the command sends.
+2. **A redirect stays with what was asked.** Metadata stays about the same package, and a file stays the one announced. Today only the host is checked. A `Location` with a query, a user name or another port is refused.
+3. **The gate is asked for each request**, also for each redirect, immediately before it leaves.
+4. **Time has limits** for connecting, for the first bytes, for silence and for the whole. Empty parts without end count as silence. A closed way ends its fetches.
+5. **An error is an error.** A status other than 200, or a kind of content that was not asked for, never becomes "there is no such package", an empty list or an allowed version.
+6. **`meta/` saves a request and proves nothing.** What is read from it goes through the same reading, rules and checksums. The time it was fetched is never the time of publication. One that is missing or damaged gives nothing. It is written whole or not at all, and has limits.
+7. **Separate metadata of a Python file is announced only when its checksum is understood.** Today the tool is shown it and then refused.
+8. **"Packages cannot be fetched" is said when it is so.** Today the helper's first connection counts as having come, before it listens for the tools.
+9. **A folder of the store that others can read is corrected or refused.** Today only a new one gets its mode.
+10. **A made-up registry proves it**, by recording what it was sent: methods, headers, nothing of the command's, redirects in circles, answers that are slow, too large or without end, a full disk, a restart, and two processes correcting one file.
+
+**Before the store is on for everyone (V1.10, 4.8)**
+
+11. **Limits over all commands**, for hashing and reading at the same time and for the disk that fetching may fill. Today each command has its own, so many together have none. Work that began is not stopped when its connection closes.
+
+**Left out of the reading's list, and why**
+
+- *Package files made durable before the record of the first time:* a package that a power cut damages is found by its hash and fetched again. The record was already written to the disk before it got its name; its folder is now too.
+- *A body that was not read could be taken for a request:* the HTTP library closes the connection unless it read all of it, and a test sends seven forms of it.
+- *Never using the system's proxy:* the app's other connections use it, and in some companies nothing else reaches the internet. TLS is still checked with the system's authorities.
+- *A certificate that lasts a year:* it is made again at each start of the app.
 
 ## Approval and sandbox
 
