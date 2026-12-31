@@ -1,6 +1,6 @@
 //! Turning rig's message history into the turns and view the window shows, and a project's digest.
 
-use rig_core::completion::message::{DocumentSourceKind, MimeType};
+use rig_core::completion::message::{AssistantMessage, DocumentSourceKind, MimeType};
 
 use super::*;
 
@@ -111,6 +111,79 @@ fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usi
     }
 }
 
+/// Whether the reply at `index` is an earlier version of the answer: the engine went on after it,
+/// and the same turn then ended with an answer of its own. One that is much shorter ("It works
+/// now.") does not take its place, and a turn that stopped before it answered again has only this.
+fn is_draft(conversation: &Conversation, index: usize) -> bool {
+    let marked = |at: usize| conversation.drafts.iter().any(|(i, _)| *i == at);
+    let said = |reply: &AssistantMessage| -> usize {
+        let texts = reply.content.iter().filter_map(|c| match c {
+            AssistantContent::Text(t) => Some(t.text.trim().len()),
+            _ => None,
+        });
+        texts.sum()
+    };
+    let Some(Message::Assistant(draft)) =
+        conversation.messages.get(index).filter(|_| marked(index))
+    else {
+        return false;
+    };
+    let later = conversation.messages.iter().enumerate().skip(index + 1);
+    later
+        .take_while(|(_, message)| !super::editing::is_prompt(message))
+        .any(|(at, message)| match message {
+            Message::Assistant(reply) => {
+                let calls = |c: &AssistantContent| matches!(c, AssistantContent::ToolCall(_));
+                !marked(at) && !reply.content.iter().any(calls) && said(reply) * 2 >= said(draft)
+            }
+            _ => false,
+        })
+}
+
+/// The reply at `index` as its parts, after the notes made just before it.
+fn reply_parts(
+    conversation: &Conversation,
+    index: usize,
+    assistant: &AssistantMessage,
+) -> Vec<Part> {
+    let draft = is_draft(conversation, index);
+    let parts = assistant.content.iter().filter_map(|c| match c {
+        AssistantContent::Text(t) if draft && !t.text.is_empty() => Some(Part::Draft {
+            text: t.text.clone(),
+        }),
+        AssistantContent::Text(t) if !t.text.is_empty() => Some(Part::Text {
+            text: t.text.clone(),
+        }),
+        AssistantContent::Reasoning(r) if !r.text.is_empty() => Some(Part::Reasoning {
+            text: r.text.clone(),
+            ms: conversation
+                .thought
+                .iter()
+                .find(|(k, _)| *k == index)
+                .map(|(_, ms)| *ms),
+        }),
+        AssistantContent::ToolCall(call) => Some(Part::Tool {
+            call_id: call.id.to_string(),
+            name: call.function.name.to_string(),
+            arguments: Value::Object(call.function.arguments.clone()),
+            output: None,
+            is_error: false,
+            widget: conversation
+                .widgets
+                .iter()
+                .find(|w| w.call_id == call.id.to_string())
+                .cloned(),
+        }),
+        _ => None,
+    });
+    let notices = conversation
+        .notices
+        .iter()
+        .filter(|(k, _)| *k == index)
+        .map(|(_, text)| Part::Notice { text: text.clone() });
+    notices.chain(parts).collect()
+}
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -193,38 +266,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                 }
             }
             Message::Assistant(assistant) => {
-                let parts = assistant.content.iter().filter_map(|c| match c {
-                    AssistantContent::Text(t) if !t.text.is_empty() => Some(Part::Text {
-                        text: t.text.clone(),
-                    }),
-                    AssistantContent::Reasoning(r) if !r.text.is_empty() => Some(Part::Reasoning {
-                        text: r.text.clone(),
-                        ms: conversation
-                            .thought
-                            .iter()
-                            .find(|(k, _)| *k == index)
-                            .map(|(_, ms)| *ms),
-                    }),
-                    AssistantContent::ToolCall(call) => Some(Part::Tool {
-                        call_id: call.id.to_string(),
-                        name: call.function.name.to_string(),
-                        arguments: Value::Object(call.function.arguments.clone()),
-                        output: None,
-                        is_error: false,
-                        widget: conversation
-                            .widgets
-                            .iter()
-                            .find(|w| w.call_id == call.id.to_string())
-                            .cloned(),
-                    }),
-                    _ => None,
-                });
-                let notices = conversation
-                    .notices
-                    .iter()
-                    .filter(|(k, _)| *k == index)
-                    .map(|(_, text)| Part::Notice { text: text.clone() });
-                let parts: Vec<Part> = notices.chain(parts).collect();
+                let parts = reply_parts(conversation, index, assistant);
                 let at = vec![index; parts.len()];
                 let route = conversation
                     .routes

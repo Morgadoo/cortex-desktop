@@ -185,6 +185,7 @@ impl TurnSteps<'_> {
             None => return None,
         };
         info!("chat turn: a page left out of reach is kept as an app");
+        self.answers_again();
         // Also when the call fails: the turn does not try again and again.
         self.pages.opened = true;
         self.offer_canvas();

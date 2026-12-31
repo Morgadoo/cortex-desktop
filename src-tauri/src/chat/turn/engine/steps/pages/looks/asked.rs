@@ -213,6 +213,7 @@ impl TurnSteps<'_> {
         }
         self.pages.task = Some(told.replace("{lines}", &format!("- {}", lines.join("\n- "))));
         self.go_on = true;
+        self.answers_again();
         // The work this adds has a share of its own, and is not told that the time was over.
         self.drop_finish();
         if !app {

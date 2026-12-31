@@ -264,6 +264,21 @@ Before an ordinary chat's turn ends with an answer that has at least eight figur
 - **WHEN** the model does not answer in the form asked for, two minutes pass, the person stops the turn or sends a message
 - **THEN** the answer stays as it was
 
+### Requirement: One answer stands at the end of a turn
+When Cortex has the turn go on after a reply and the turn then ends with an answer of its own, the chat SHALL show the earlier reply folded among the steps, as an earlier version of the answer. Copying, exporting and reading the answer aloud SHALL leave it out. An earlier reply SHALL stay as text where no answer followed it, or where what followed is less than half as long.
+
+#### Scenario: The app was mended after the first answer
+- **WHEN** the reply says that the app was not tested, Cortex has it tried and mended, and the model answers again
+- **THEN** the chat shows the last answer, and the first one opens from the steps
+
+#### Scenario: The person stops the check
+- **WHEN** the person stops the turn before the model answered again
+- **THEN** the first reply stays as the answer
+
+#### Scenario: The last word is short
+- **WHEN** the model closes the check with one sentence
+- **THEN** both replies stay as text
+
 ### Requirement: Checking an app does not get in the person's way
 The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
 

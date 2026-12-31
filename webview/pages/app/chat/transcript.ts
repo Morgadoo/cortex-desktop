@@ -28,6 +28,7 @@ import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
 import { wasStopped } from './run-report';
+import { EARLIER_ANSWER, renderDraft, renderReasoning, seconds, thoughtTitle } from './said-before';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
 import { CORRECTED_NOTICE } from './route-reason';
@@ -53,17 +54,6 @@ export function recordStepTimes(conversationId: string, startedAt: number[], end
     conversationId,
     startedAt.map((start, i) => Math.max(0, (endedAt[i] ?? Date.now()) - start))
   );
-}
-
-export function seconds(ms: number | undefined): string {
-  if (ms === undefined || ms < 950) return '';
-  const s = Math.round(ms / 1000);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-}
-
-export function thoughtTitle(ms: number | undefined): string {
-  const took = seconds(ms);
-  return took ? `Thought for ${took}` : 'Thought';
 }
 
 export function host(url: string): string {
@@ -460,26 +450,6 @@ function renderToolStep(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
   return step;
 }
 
-/** Thoughts the person opened, by group and step, so a redraw while it streams keeps them open. */
-const thoughtsOpen = new Set<string>();
-
-/**
- * A thought among other steps: its title, and the model's raw thinking folded under it (change
- * `parallel-work-clarity`): a reasoning model's notes to itself are long and in its own words, so
- * they open only when the person asks.
- */
-function renderReasoning(text: string, live: boolean, duration: number | undefined, key: string): HTMLElement {
-  const raw = h('details', { class: 'step-raw reasoning-raw', open: thoughtsOpen.has(key) });
-  raw.addEventListener('toggle', () => (raw.open ? thoughtsOpen.add(key) : thoughtsOpen.delete(key)));
-  raw.append(h('summary', { class: 'app-text' }, 'Show the thinking'), h('div', { class: 'reasoning-text' }, text.trim()));
-  return h(
-    'div',
-    { class: 'step' },
-    h('div', { class: 'step-row' }, h('span', { class: 'step-icon' }, live ? activity('thinking') : icon('checkCircle', 16)), h('span', { class: `step-title${live ? ' shimmer' : ''}` }, live ? 'Thinking' : thoughtTitle(duration))),
-    h('div', { class: 'step-content' }, raw)
-  );
-}
-
 /** What each kind of tool call counts as in a group's header. */
 const KINDS: [RegExp, PluralForms][] = [
   [/^web_search$/, { one: '{0} search', other: '{0} searches' }],
@@ -538,6 +508,7 @@ function groupSummary(parts: Part[], live: boolean): string[] {
   }
   const tools = parts.filter((p): p is Extract<Part, { kind: 'tool' }> => p.kind === 'tool');
   if (!tools.length) {
+    if (parts.some((p) => p.kind === 'draft')) return [EARLIER_ANSWER];
     // "Thought for 4s", from the time measured while it streamed or the one stored with it.
     const ms = parts.reduce((n, p) => n + (p.kind === 'reasoning' ? (p.ms ?? 0) : 0), 0);
     return [thoughtTitle(ms)];
@@ -676,6 +647,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
       const stepLive = isTail && index === newest;
       // A group that is only a thought: its title names it, so the thought shows without a second one (D8).
       if (p.kind === 'reasoning' && members.length === 1) timeline.append(h('div', { class: 'step-content reasoning-text' }, p.text.trim()));
+      else if (p.kind === 'draft') timeline.append(renderDraft(p.text, `${groupKey}:${index}`));
       else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms, `${groupKey}:${index}`));
       j += 1;
       continue;

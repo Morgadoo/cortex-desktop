@@ -93,6 +93,16 @@ async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends()
     );
     assert!(last.contains("AQID"), "the picture goes with the result");
     assert!(host.approvals.lock().unwrap().is_empty(), "nobody is asked");
+    // Both replies say what was made: the chat shows the last one, with the first among the steps.
+    let c = store::load_conversation(host.dir.path(), &ask.conversation_id).unwrap();
+    let said: Vec<_> = store::turns(&c).pop().unwrap().parts;
+    let has = |part: store::Part| said.contains(&part);
+    assert!(has(store::Part::Draft {
+        text: "Here is it.".into()
+    }));
+    assert!(has(store::Part::Text {
+        text: "The clock is ready.".into()
+    }));
 }
 
 /// A turn that changes the chat's app once for every one of `looks`, which say how it opens after

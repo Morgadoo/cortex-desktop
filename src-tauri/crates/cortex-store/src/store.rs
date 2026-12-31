@@ -185,6 +185,10 @@ pub struct Conversation {
     /// refuse a thought it did not finish.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_thoughts: Vec<(usize, CutThought)>,
+    /// Replies the engine went on after, by message index: once an answer follows in the same turn,
+    /// what they said is an earlier version of it ([`Part::Draft`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<(usize, ())>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -364,6 +368,7 @@ impl Conversation {
             times: Vec::new(),
             thought: Vec::new(),
             cut_thoughts: Vec::new(),
+            drafts: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,
@@ -770,5 +775,7 @@ pub use workplace::*;
 
 #[cfg(test)]
 mod cut_thought_tests;
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod tests;

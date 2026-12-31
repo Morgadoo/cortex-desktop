@@ -18,6 +18,7 @@
 - [x] 2.12 The app's notes and the person's messages during a turn as messages of their own, with tests of an imitated note and of the strict order
 - [x] 2.13 Make the calls of a step that work on the same files in their order, with turn tests
 - [ ] 2.14 Check with a program what an answer states, and correct only the words the evidence shows to be wrong, with turn tests, measured on requests of many kinds and on plain questions
+- [x] 2.15 Fold what a reply said before the engine had the turn go on, once an answer follows it, with tests of what stays as text
 - [ ] 2.9 The setting for how far to insist
 
 ## 3. Close

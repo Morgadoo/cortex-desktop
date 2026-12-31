@@ -237,6 +237,7 @@ impl TurnSteps<'_> {
             return None;
         };
         reply.content.push(AssistantContent::ToolCall(call.clone()));
+        self.answers_again();
         self.pages.looks.rounds += 1;
         let cost = self.conversation.usage.charged();
         let (took, spent) = self.budget.so_far(cost);

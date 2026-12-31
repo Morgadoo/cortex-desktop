@@ -4174,6 +4174,8 @@
  "{0} waiting for your approval, an answer or a decision after a limit": "{0, plural, one {# en attente de ton approbation, d’une réponse ou d’une décision après avoir atteint une limite} many {# en attente de ton approbation, d’une réponse ou d’une décision après avoir atteint une limite} other {# en attente de ton approbation, d’une réponse ou d’une décision après avoir atteint une limite}}",
  "Routine run": "Exécution de la routine",
  "Show the thinking": "Afficher le raisonnement",
+ "An earlier version of the answer": "Une version antérieure de la réponse",
+ "Show what it said": "Afficher ce qu’elle disait",
  "The assistant is working on it.": "L’assistant y travaille.",
  "This task and “{1}” changed the same {0} files: {2}.": "{0, plural, one {Cette tâche et « {1} » ont modifié le même fichier : {2}.} many {Cette tâche et « {1} » ont modifié les mêmes # fichiers : {2}.} other {Cette tâche et « {1} » ont modifié les mêmes # fichiers : {2}.}}",
  "To review: a check of its pull request failed. \"Fix CI\" sends the failure to the agent.": "À relire : une vérification de sa pull request a échoué. « Corriger la CI » envoie l’échec à l’agent.",
