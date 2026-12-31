@@ -124,6 +124,19 @@ async fn stop(running: tokio::runtime::Runtime) {
     tokio::task::spawn_blocking(stop).await.unwrap();
 }
 
+/// Waits until nothing listens on `port`. A program that another test is starting holds a copy of
+/// every open socket for a moment, and the system still takes connections for it.
+async fn closed(port: u16) {
+    for _ in 0..500 {
+        let tried = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
+        if tried.is_err_and(|e| e.kind() == std::io::ErrorKind::ConnectionRefused) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("port {port} is still open");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_was_started_again_gets_the_call_once() {
     let kept = listener();
@@ -138,6 +151,7 @@ async fn a_server_that_was_started_again_gets_the_call_once() {
     assert_eq!(calls, [1, 1]);
     // Nothing was sent to one that is not there.
     stop(running).await;
+    closed(port).await;
     let down = again(&registry).await;
     assert!(matches!(down, Err(ToolError::Unreachable(_))), "{down:?}");
 }
