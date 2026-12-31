@@ -13,6 +13,7 @@ import { call, reported, shown } from '../core/call';
 import { openChatSettings } from './chat-settings';
 import { composer } from './composer/current';
 import { viewCache } from './views';
+import { asShown, CHAT_CHANGED, onShown } from './shown';
 import { showAdvanced } from '../core/prefs';
 import { conversationGroups, type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
@@ -248,6 +249,7 @@ export async function selectMessages(conversationId: string) {
   if (!(await view.history.expandHistory())) return;
   transcript.classList.add('selecting');
   const turns = [...transcript.querySelectorAll<HTMLElement>('.turn[data-index]')].filter((t) => Number(t.dataset.index) >= 0);
+  const messages = new Map(view.conversation?.turns.map((t) => [t.index, asShown(t)]));
   const selected = new Set<HTMLElement>();
   const count = h('span', { class: 'select-count' });
   const textOf = (turn: HTMLElement) => {
@@ -378,15 +380,16 @@ export async function selectMessages(conversationId: string) {
       'trash',
       'Delete',
       async () => {
-        const indices = chosen().map((t) => Number(t.dataset.index));
-        if (!(await confirmDialog(plural(indices.length, { one: 'Delete this message?', other: 'Delete {0} messages?' }), 'Each message goes with the question or answer it belongs to, and any other versions of them.', 'Delete'))) return;
+        const ticked = chosen().map((t) => messages.get(Number(t.dataset.index)));
+        if (!(await confirmDialog(plural(ticked.length, { one: 'Delete this message?', other: 'Delete {0} messages?' }), 'Each message goes with the question or answer it belongs to, and any other versions of them.', 'Delete'))) return;
         try {
-          const n = await call<number>('chat_delete_exchanges', { id: conversationId, indices });
+          const n = await onShown(call<number>('chat_delete_exchanges', { id: conversationId, shown: ticked }));
           exit();
           await reported(viewCache.chat?.refresh(false));
           toast(plural(n, { one: 'Deleted {0} exchange.', other: 'Deleted {0} exchanges.' }));
-        } catch {
+        } catch (e) {
           // Already shown.
+          if (e === CHAT_CHANGED) exit();
         }
       },
       true

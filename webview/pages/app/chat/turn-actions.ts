@@ -19,6 +19,7 @@ import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { readyModel } from './ready-model';
 import { viewCache } from './views';
+import { asShown, CHAT_CHANGED, onShown } from './shown';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelLabel } from './send';
@@ -67,7 +68,7 @@ const isBookmarked = (turn: Turn, conversationId: string) => bookmarked.get(conv
 async function toggleBookmark(turn: Turn, conversationId: string): Promise<boolean | null> {
   const next = !isBookmarked(turn, conversationId);
   try {
-    await call('chat_bookmark', { id: conversationId, index: turn.index, on: next });
+    await onShown(call('chat_bookmark', { id: conversationId, shown: asShown(turn), on: next }));
     const set = bookmarked.get(conversationId) ?? new Set<number>();
     if (next) set.add(turn.index);
     else set.delete(turn.index);
@@ -135,7 +136,7 @@ function openBranchHere(anchor: HTMLElement, turn: Turn, conversationId: string)
   const go = async (withoutFiles: boolean) => {
     close();
     try {
-      const branch = await reported(api.forkConversation(conversationId, turn.index, withoutFiles));
+      const branch = await onShown(reported(api.forkConversation(conversationId, asShown(turn), withoutFiles)));
       await reported(refreshConversations());
       navigate({ kind: 'chat', id: branch });
       toast(withoutFiles ? 'Branched from that answer, without the attached files.' : 'Branched from that answer.');
@@ -205,9 +206,9 @@ export function linkChatCitations(el: HTMLElement, parts: Part[]) {
 const TRANSLATE_TO = ['English', 'Português', 'Español', 'Français', 'Deutsch', 'Italiano', '日本語', '中文'];
 
 /** Saves an edited message in place; no new reply is asked for. */
-async function rewrite(conversationId: string, index: number, text: string) {
+async function rewrite(conversationId: string, turn: Turn, text: string, typed = text) {
   try {
-    await call('chat_rewrite_message', { id: conversationId, index, text });
+    await onShown(call('chat_rewrite_message', { id: conversationId, shown: asShown(turn), text }), conversationId, typed);
     await reported(viewCache.chat?.refresh(false));
     toast('Saved.');
   } catch {
@@ -224,7 +225,7 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   area.value = texts[texts.length - 1]!.text;
   area.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') void viewCache.chat?.refresh(false);
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void rewrite(conversationId, turn.index, area.value);
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void rewrite(conversationId, turn, area.value);
   });
   el.replaceChildren(
     h(
@@ -237,7 +238,7 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
         h('small', { class: 'muted' }, 'The final text of this answer; tool steps stay as they were.'),
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
-        h('button', { class: 'btn btn-primary', on: { click: () => void rewrite(conversationId, turn.index, area.value) } }, 'Save')
+        h('button', { class: 'btn btn-primary', on: { click: () => void rewrite(conversationId, turn, area.value) } }, 'Save')
       )
     )
   );
@@ -319,7 +320,7 @@ export function deleteExchangeButton(turn: Turn, conversationId: string): HTMLEl
         click: async () => {
           if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the chat.'))) return;
           try {
-            await call('chat_delete_exchange', { id: conversationId, index: turn.index });
+            await onShown(call('chat_delete_exchange', { id: conversationId, shown: asShown(turn) }));
             await reported(viewCache.chat?.refresh(false));
           } catch {
             // Already shown.
@@ -355,12 +356,13 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
       if (state.live.get(conversationId)?.ended) state.live.delete(conversationId);
       changed();
       try {
-        await reported(api.send({ conversationId, text: sent, model, speed: state.speed, approval: approvalNow(conversationId), editIndex: turn.index }));
-      } catch {
+        await onShown(reported(api.send({ conversationId, text: sent, model, speed: state.speed, approval: approvalNow(conversationId), edited: asShown(turn) })), conversationId, typed);
+      } catch (e) {
         // Already shown. The chat comes back as it was, with the editor and what was typed.
         state.awaiting.delete(conversationId);
         putBack?.();
         changed();
+        if (e === CHAT_CHANGED) return;
         view?.el.querySelector<HTMLButtonElement>(`.turn[data-index="${turn.index}"] .edit-turn`)?.click();
         const again = view?.el.querySelector<HTMLTextAreaElement>(`.turn[data-index="${turn.index}"] .edit-area`);
         if (again) again.value = typed;
@@ -383,7 +385,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
           { class: 'dialog-actions' },
           h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
           // Fix a typo or a detail for the record, keeping the answer that came back.
-          h('button', { class: 'btn btn-secondary', title: 'Keep the answer below; the model reads the edited message from now on', on: { click: () => void rewrite(conversationId, turn.index, full()) } }, 'Save without reply'),
+          h('button', { class: 'btn btn-secondary', title: 'Keep the answer below; the model reads the edited message from now on', on: { click: () => void rewrite(conversationId, turn, full(), area.value) } }, 'Save without reply'),
           h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Send')
         )
       )
@@ -545,13 +547,13 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
   const rate = (value: number) => async () => {
     const next = turn.rating === value ? 0 : value;
     turn.rating = next;
-    await api.updateConversation({ id: conversation.id, rating: [turn.index, next] });
+    await onShown(reported(api.updateConversation({ id: conversation.id, rating: [asShown(turn), next] })));
     changed();
     viewCache.chat?.refresh(false);
     // A thumbs down can say what went wrong; kept with the conversation for later review.
     if (next < 0) {
       const reason = await promptText('What was wrong with this reply? (optional)', '', 'Inaccurate, too long, missed the point…');
-      if (reason) await callQuiet('chat_rate_reason', { id: conversation.id, index: turn.index, reason });
+      if (reason) await onShown(call('chat_rate_reason', { id: conversation.id, shown: asShown(turn), reason }));
     }
   };
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 16));

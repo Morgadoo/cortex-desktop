@@ -154,9 +154,9 @@ pub struct UpdateConversation {
     pub archived: Option<bool>,
     #[serde(default)]
     pub tags: Option<Vec<String>>,
-    /// `(turn index, -1 | 0 | 1)`.
+    /// `(turn, -1 | 0 | 1)`.
     #[serde(default)]
-    pub rating: Option<(usize, i8)>,
+    pub rating: Option<(store::Shown, i8)>,
     /// Whether the project's other chats may see this one.
     #[serde(default)]
     pub share_with_project: Option<bool>,

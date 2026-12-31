@@ -4,7 +4,7 @@
  * the Rust types themselves are in `generated/ipc.ts`.
  */
 import { tauriInvoke } from '../../../shared/tauri';
-import type { ChatAssignment, ChatGroups, FolderUse, FolderView, GroupEdit, PickedFolder } from './generated/ipc';
+import type { ChatAssignment, ChatGroups, FolderUse, FolderView, GroupEdit, PickedFolder, Shown } from './generated/ipc';
 import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
@@ -203,7 +203,7 @@ export const api = {
     agentId?: string | null;
     projectTaskId?: string;
     projectReview?: [string, string];
-    editIndex?: number;
+    edited?: Shown;
     temporary?: boolean;
     images?: { mediaType: string; data: string }[];
     connectors?: string[] | null;
@@ -213,7 +213,7 @@ export const api = {
     folders?: string[];
     // The interface language goes with every message, for the chat's title (R2.17).
   }) => {
-    const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, storageChecked });
+    const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, edited: request.edited, storageChecked });
     try {
       await send(false);
     } catch (e) {
@@ -227,7 +227,7 @@ export const api = {
   readAhead: (request: { conversationId: string; model: string }) => call<void>('chat_read_ahead', { request: { ...request, uiLanguage: interfaceLanguage() } }),
   cancel: (conversationId: string) => call<boolean>('chat_cancel', { conversationId }),
   answer: (callId: string, answer: string) => call<boolean>('chat_answer', { callId, answer }),
-  updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [number, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
+  updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [Shown, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
     call<void>('chat_set_conversation', { update }),
   selectVersion: (id: string, from: number, index: number) => call<void>('chat_select_version', { id, from, index }),
   steer: (conversationId: string, text: string) => call<boolean>('chat_steer', { conversationId, text }),
@@ -242,7 +242,7 @@ export const api = {
   storageHealth: () => call<StorageHealth>('chat_storage_health'),
   recoverConversation: (id: string) => call<string>('chat_recover_conversation', { id }),
   contextBreakdown: (id: string) => call<ContextBreakdown>('chat_context_breakdown', { id }),
-  forkConversation: (id: string, upto: number | null = null, withoutFiles = false, agentId: string | null = null) => call<string>('chat_fork_conversation', { id, upto, withoutFiles, agentId }),
+  forkConversation: (id: string, upto: Shown | null = null, withoutFiles = false, agentId: string | null = null) => call<string>('chat_fork_conversation', { id, upto, withoutFiles, agentId }),
   keepConversation: (id: string) => call<void>('chat_keep_conversation', { id }),
   exportConversation: (id: string) => call<boolean>('chat_export_conversation', { id }),
 

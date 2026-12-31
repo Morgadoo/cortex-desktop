@@ -775,6 +775,52 @@ mod tests {
     }
 
     #[test]
+    fn a_message_that_sync_moved_is_not_taken_for_the_one_shown() {
+        use crate::chat::store;
+        use base64::Engine as _;
+        use rig_core::completion::message::Message;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut chat = store::Conversation::new("c1".into(), None, None);
+        for (i, text) in ["a", "b", "c"].iter().enumerate() {
+            chat.messages.push(Message::user(*text));
+            chat.messages.push(Message::assistant(*text));
+            let at = chrono::Utc::now() + chrono::Duration::seconds(i as i64);
+            chat.times.push((2 * i, at));
+        }
+        store::save_conversation(root, &chat).unwrap();
+        // The window shows b, at 2.
+        let turn = store::view(&chat).turns.swap_remove(2);
+        let shown = store::Shown {
+            index: turn.index,
+            time: turn.time,
+            text: "b".into(),
+        };
+        // Another device deleted a.
+        store::delete_exchange(&mut chat, 0).unwrap();
+        let rel = "chat/conversations/c1.json";
+        let bytes = serde_json::to_vec(&chat).unwrap();
+        let item = Item {
+            path: rel.into(),
+            hash: sha256(&bytes),
+            modified: now_ms(),
+            device: "remote".into(),
+            deleted: false,
+            counts: Counts::default(),
+            content: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        };
+        let here = Snapshot::read(root, &root.join(rel)).unwrap();
+        write_item(root, &item, Some(&here.stored_hash)).unwrap();
+        let refused: Result<(), StoreError> = store::edit_conversation(root, "c1", |chat| {
+            store::check_shown(chat, &[&shown])?;
+            store::delete_exchange(chat, 2)
+        });
+        assert_eq!(refused.unwrap_err().to_string(), store::CHAT_CHANGED);
+        let now = store::load_conversation(root, "c1").unwrap();
+        assert_eq!(now.messages, chat.messages);
+    }
+
+    #[test]
     fn sync_rejects_stale_downloads_and_tombstones() {
         use base64::Engine as _;
         for rel in ["chat/memories.json", "chat/conversations/c1.json"] {

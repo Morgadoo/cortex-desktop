@@ -2348,6 +2348,15 @@ export type ShellNetwork = "agent" | "always";
  */
 export type ShellPrograms = "computer" | "image";
 
+/**
+ * A message as the window shows it: its number can be another message's by now.
+ */
+export type Shown = { index: number, time: string | null, 
+/**
+ * Compared only without a time: ticking a box changes the text.
+ */
+text: string, };
+
 export type Skill = { name: string, description: string, body: string, 
 /**
  * `user` or `builtin`.

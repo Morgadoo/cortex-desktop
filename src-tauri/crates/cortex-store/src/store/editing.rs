@@ -28,6 +28,36 @@ pub(super) fn is_prompt(message: &Message) -> bool {
         && !is_app_check(message)
 }
 
+/// A message as the window shows it: its number can be another message's by now.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct Shown {
+    pub index: usize,
+    pub time: Option<DateTime<Utc>>,
+    /// Compared only without a time: ticking a box changes the text.
+    pub text: String,
+}
+
+/// The window knows this one, and loads the chat again.
+pub const CHAT_CHANGED: &str = "Nothing was done: this chat has changed. It is shown again.";
+
+/// Refuses unless every message in `shown` is still the one at its number.
+pub fn check_shown(conversation: &Conversation, shown: &[&Shown]) -> Result<(), StoreError> {
+    let turns = turns(conversation);
+    let same = |t: &Turn, s: &Shown| t.time == s.time && (t.time.is_some() || said(t) == s.text);
+    let is_there = |s: &&Shown| turns.iter().any(|t| t.index == s.index && same(t, s));
+    let all = shown.iter().all(is_there).then_some(());
+    all.ok_or_else(|| StoreError::Invalid(CHAT_CHANGED.into()))
+}
+
+fn said(turn: &Turn) -> String {
+    let texts = turn.parts.iter().filter_map(|p| match p {
+        Part::Text { text } => Some(text.as_str()),
+        _ => None,
+    });
+    texts.collect::<Vec<_>>().join(" ")
+}
+
 /// Removes the message the user typed at `prompt` and the reply to it (everything up to the
 /// next typed message), with any other versions of it. Refused inside the summarized part.
 pub fn delete_exchange(conversation: &mut Conversation, prompt: usize) -> Result<(), StoreError> {
@@ -177,18 +207,7 @@ pub fn set_bookmark(
             .into_iter()
             .find(|t| t.index == index)
             .ok_or_else(|| StoreError::Invalid("That message no longer exists.".into()))?;
-        let text: String = turn
-            .parts
-            .iter()
-            .filter_map(|p| {
-                if let Part::Text { text } = p {
-                    Some(text.as_str())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        let text = said(&turn);
         // Attached files and Markdown marks are noise in a list.
         let text = text.split("<attachment").next().unwrap_or_default();
         let flat: String = text
