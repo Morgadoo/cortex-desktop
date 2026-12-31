@@ -15,10 +15,13 @@ use super::{
 };
 use crate::chat::egress::{self, Purpose};
 
-/// The folders of the active tasks, and those that the other tasks had.
-pub(crate) fn task_folders(config_dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let (active, gone): (Vec<_>, Vec<_>) = list_tasks(config_dir, None)
+/// The folders of the active tasks of the repository at `main`, and those that its others had.
+pub(crate) fn task_folders(config_dir: &Path, main: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let is_it = |path: &Path| super::main_checkout(path).as_deref().unwrap_or(path) == main;
+    let (active, gone): (Vec<_>, Vec<_>) = list_repos(config_dir)
         .into_iter()
+        .filter(|repo| is_it(Path::new(&repo.path)))
+        .flat_map(|repo| list_tasks(config_dir, Some(&repo.id)))
         .partition(|task| task.state == TaskState::Active);
     let folders = |tasks: Vec<CodeTask>| tasks.into_iter().map(|t| t.worktree.into()).collect();
     (folders(active), folders(gone))

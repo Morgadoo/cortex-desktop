@@ -151,13 +151,15 @@ fn remove_unused(cache_dir: &Path, now: SystemTime) -> io::Result<()> {
     going.iter().try_for_each(|path| remove_all(path))
 }
 
-/// Deletes what the commands of the code tasks that are archived or lost built. Blocks.
+/// Deletes what archived or lost code tasks built, in the caches of their own repository. Blocks.
 pub(crate) fn remove_built(cache_dir: &Path, config_dir: &Path) {
-    let (kept, gone) = crate::chat::code::task_folders(config_dir);
     let Ok(projects) = projects(cache_dir).canonicalize() else {
         return;
     };
     for project in fs::read_dir(projects).into_iter().flatten().flatten() {
+        // Its path, as no key can be made of a repository that is gone.
+        let main = fs::read_to_string(project.path().join(FOLDER)).unwrap_or_default();
+        let (kept, gone) = crate::chat::code::task_folders(config_dir, Path::new(&main));
         for isolation in [Isolation::Container, Isolation::Bubblewrap] {
             // Commands write in the caches, so no link there is followed.
             let tasks = Path::new(isolation.as_str()).join("tasks");
