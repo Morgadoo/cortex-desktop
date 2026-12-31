@@ -428,9 +428,7 @@ impl Repository {
                     found.push((path, head.to_string()));
                     continue;
                 }
-                let out = task_shell::host_git_at(&self.shared)
-                    .arg("--git-dir")
-                    .arg(&path)
+                let out = task_shell::git_dir_at(&path)
                     .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
                     .output()
                     .map_err(ChatError::internal)?;

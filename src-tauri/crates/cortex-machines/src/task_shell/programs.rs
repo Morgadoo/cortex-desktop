@@ -19,7 +19,7 @@
 //!   extensions and transfers, and any other whose name ends as a command's does.
 //! - `remote.<name>.uploadpack` and `receivepack`: Git takes the first value, so nothing can
 //!   come after them. They matter for a remote on this computer, which is then not reached.
-//!   `core.gitProxy` is the same, and has an environment variable that comes first.
+//!   `core.gitProxy` is the same: the person's come first, and then none for any host ([`proxy`]).
 //! - `gc.recentObjectsHook` only adds up, so with one there the run leaves upkeep for later.
 //! - A remote inside the folder has hooks of its own, so nothing is pushed there.
 //! - `include.path` and `includeIf` bring more settings of the repository, listed with them.
@@ -33,9 +33,10 @@
 //! Attributes name a filter, a diff or a merge program only through those settings.
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// What every run is told.
 const ALWAYS: &[(&str, &str)] = &[
@@ -77,8 +78,7 @@ const HOOKS: &[&str] = &[
     "reference-transaction",
     "update",
 ];
-/// Commands that only read names, commits and the index: with nothing fetched for them, no
-/// setting names a program they start, and the settings are not listed.
+/// Commands that only read names, commits and the index: nothing is fetched for them.
 const PLAIN: &[&str] = &[
     "check-ignore",
     "check-ref-format",
@@ -134,19 +134,23 @@ pub(super) fn limit(
 ) {
     let mut told = always();
     if verb.is_some_and(|verb| PLAIN.contains(&verb)) {
-        tell(git, &told);
         git.env("GIT_NO_LAZY_FETCH", "1");
-        return;
     }
     let filters = match verb {
         Some("status" | "diff") => Filters::Skip,
         _ => Filters::Require,
     };
+    let since = Instant::now();
     let listed = match settings {
         Some(_) => None,
         None => settings_of(make()),
     };
     let Some(settings) = settings.or(listed.as_deref()) else {
+        if since.elapsed() >= LISTING {
+            // Git would not end either.
+            *git = failing(TOO_LONG);
+            return;
+        }
         // Git then fails: for what is wrong in the settings, or else for this.
         git.env("GIT_CONFIG_COUNT", "unknown");
         return;
@@ -157,8 +161,9 @@ pub(super) fn limit(
         .iter()
         .map(|s| s.key.as_str())
         .filter(|key| !theirs(key));
-    if only_here.clone().any(|key| key == "core.gitproxy") {
-        git.env("GIT_PROXY_COMMAND", "");
+    if proxy(git, settings).is_err() {
+        *git = failing("the proxies of your own Git settings could not be kept apart");
+        return;
     }
     let other_side = only_here.any(|key| {
         key.starts_with("remote.")
@@ -205,11 +210,124 @@ fn submodules(make: &impl Fn() -> Command) -> impl Iterator<Item = String> {
     names.into_iter()
 }
 
-/// The settings that count for `git`; `None` when it could not read them all.
+/// How long Git may take to list settings. They can include a file on a disk that does not answer,
+/// or a pipe.
+const LISTING: Duration = Duration::from_secs(10);
+const TOO_LONG: &str = "the settings of this Git repository could not be read in time, so Git was \
+     not started";
+
+/// The settings that count for `git`; `None` when it could not read them all in time.
 pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     git.args(["config", "--list", "--show-scope", "-z"]);
-    let out = git.output().ok()?;
-    out.status.success().then(|| parse(&out.stdout))
+    let mut git = ends_by_itself(git);
+    let git = git.stdin(Stdio::null()).stdout(Stdio::piped());
+    let mut child = git.stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let (say, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        let read = std::io::Read::read_to_end(&mut out, &mut all);
+        let _ = say.send(read.map(|_| all));
+    });
+    let Ok(listed) = heard.recv_timeout(LISTING) else {
+        // Elsewhere, as a process that waits for a disk ends only when that answers. On Linux it is
+        // ended by its own limit, with the Git below it.
+        std::thread::spawn(move || {
+            #[cfg(not(target_os = "linux"))]
+            let _ = child.kill();
+            child.wait()
+        });
+        return None;
+    };
+    child.wait().ok().filter(|status| status.success())?;
+    listed.ok().map(|all| parse(&all))
+}
+
+/// `git`, with a limit that holds also when the app is gone by then.
+#[cfg(target_os = "linux")]
+fn ends_by_itself(git: Command) -> Command {
+    let mut command = Command::new("timeout");
+    let limit = LISTING.as_secs().to_string();
+    command.args(["-s", "KILL", &limit]).arg(git.get_program());
+    command.args(git.get_args());
+    for (name, value) in git.get_envs() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+    command
+}
+
+#[cfg(not(target_os = "linux"))]
+fn ends_by_itself(git: Command) -> Command {
+    git
+}
+
+/// In place of Git: it fails as Git does, saying `why`, whatever else it is given.
+fn failing(why: &str) -> Command {
+    let mut cmd = Command::new("sh");
+    cmd.args(["-c", "printf 'fatal: %s\\n' \"$0\" >&2; exit 128", why]);
+    cmd
+}
+
+/// Has `git` take a proxy for `git://` only from the person. Git takes the first rule that fits a
+/// host, and theirs come before the repository's: with one for every other host after them, a
+/// repository's is never reached. What the environment names comes before all rules.
+fn proxy(git: &mut Command, settings: &[Setting]) -> std::io::Result<()> {
+    let rules = settings.iter().filter(|s| s.key == "core.gitproxy");
+    let (theirs, others): (Vec<_>, Vec<_>) = rules.partition(|s| s.theirs);
+    if others.is_empty() || std::env::var_os("GIT_PROXY_COMMAND").is_some() {
+        return Ok(());
+    }
+    if theirs.is_empty() {
+        git.env("GIT_PROXY_COMMAND", "");
+        return Ok(());
+    }
+    let given = |name: &str| {
+        let own = git.get_envs().find(|(own, _)| *own == name);
+        let own = own.map_or_else(
+            || std::env::var_os(name),
+            |(_, value)| value.map(OsStr::to_owned),
+        );
+        own.filter(|value| !value.is_empty()).map(PathBuf::from)
+    };
+    let home = given("HOME").unwrap_or_default();
+    let more = given("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let own = match given("GIT_CONFIG_GLOBAL") {
+        Some(file) => vec![file],
+        None => vec![more.join("git/config"), home.join(".gitconfig")],
+    };
+    let quoted = |value: &str| value.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut lines = String::new();
+    for file in own {
+        let file = text(file.as_os_str().as_encoded_bytes());
+        lines += &format!("[include]\n\tpath = \"{}\"\n", quoted(&file));
+    }
+    let rules = theirs.iter().map(|rule| rule.value.as_str());
+    for rule in rules.chain(["none"]) {
+        lines += &format!("[core]\n\tgitProxy = \"{}\"\n", quoted(rule));
+    }
+    git.env("GIT_CONFIG_GLOBAL", kept(raw(&lines).as_encoded_bytes())?);
+    Ok(())
+}
+
+/// A private file with these settings, for as long as the app runs: the same for the same ones,
+/// which are the person's and so hardly ever change.
+fn kept(settings: &[u8]) -> std::io::Result<PathBuf> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    static PLACE: std::sync::OnceLock<Option<tempfile::TempDir>> = std::sync::OnceLock::new();
+    let place = PLACE.get_or_init(|| tempfile::tempdir().ok()).as_ref();
+    let place = place.ok_or(std::io::ErrorKind::NotFound)?.path();
+    let mut name = DefaultHasher::new();
+    settings.hash(&mut name);
+    let file = place.join(format!("{:x}", name.finish()));
+    if !file.exists() {
+        let mut new = tempfile::NamedTempFile::new_in(place)?;
+        std::io::Write::write_all(&mut new, settings)?;
+        new.persist(&file).map_err(|e| e.error)?;
+    }
+    Ok(file)
 }
 
 /// Whether the repository that `git` finds names a filter that is left out. A file that needs it
@@ -283,12 +401,15 @@ fn parse(listed: &[u8]) -> Vec<Setting> {
 /// What to say in place of the repository's settings that name a program.
 fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
     let theirs = |key: &str| {
-        let own = settings.iter().rev().find(|s| s.theirs && s.key == key);
+        // Two names of one setting: Git takes the last of either.
+        let openpgp = ["gpg.program", "gpg.openpgp.program"];
+        let is_it = |name: &str| name == key || openpgp.contains(&key) && openpgp.contains(&name);
+        let own = settings.iter().rev().find(|s| s.theirs && is_it(&s.key));
         own.map(|s| s.value.clone())
     };
     let named: BTreeSet<&str> = settings
         .iter()
-        .filter(|s| !s.theirs && !known(&s.key, &s.value))
+        .filter(|s| !s.theirs && (!known(&s.key, &s.value) || theirs(&s.key).is_some()))
         .map(|s| s.key.as_str())
         .collect();
     let mut told = Vec::new();

@@ -91,6 +91,11 @@ fn git_of(dir: &Path, verb: &str) -> Command {
     cmd
 }
 
+/// Git on the repository whose Git folder is `dir`, for a command that only reads names.
+pub fn git_dir_at(dir: &Path) -> Command {
+    git_of(dir, "rev-parse")
+}
+
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
 pub fn limit_programs(program: &mut Command, dir: &Path) {
     let any = Some(programs::ANY_BY_OTHERS);

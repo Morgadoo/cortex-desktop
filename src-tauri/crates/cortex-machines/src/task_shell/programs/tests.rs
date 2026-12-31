@@ -764,3 +764,156 @@ fn a_filter_is_named_only_when_it_did_not_run() {
     assert_eq!(missing_filter(ran), None);
     assert_eq!(missing_filter("fatal: not a git repository"), None);
 }
+
+/// The person's choice of a program comes before one of the folder's that Git could start anyway.
+#[test]
+fn the_person_s_program_comes_before_a_known_one_of_the_folder() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
+    let (ssh, gpg) = (script("my-ssh"), script("my-gpg"));
+    f.person(&[("core.sshCommand", &ssh), ("gpg.program", &gpg)]);
+    f.set("core.sshCommand", "ssh -i ~/.ssh/work");
+    let run = |args: &[&str]| {
+        host_git_at(&f.app).args(args).output().unwrap();
+        f.ran()
+    };
+    let fetch = ["ls-remote", "ssh://h.invalid/x"];
+    assert_eq!(run(&fetch), BTreeSet::from(["my-ssh".into()]));
+    // Two names of one setting for Git.
+    let sign = ["commit", "-q", "-S", "--allow-empty", "-m", "a"];
+    for name in ["gpg.program", "gpg.openpgp.program"] {
+        f.set(name, "gpg");
+        assert_eq!(run(&sign), BTreeSet::from(["my-gpg".into()]), "{name}");
+    }
+    PERSON.set(None);
+}
+
+/// Git takes the first rule that fits the host, and the person's can be for another one.
+#[test]
+fn a_proxy_for_git_is_only_the_person_s() {
+    let f = Folder::new();
+    let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
+    let (mine, theirs) = (script("mine"), script("theirs"));
+    let run = |mut git: Command, host: &str| {
+        git.args(["ls-remote", &format!("git://{host}/x")]);
+        git.output().unwrap();
+        f.ran()
+    };
+    let ask = |host: &str| run(host_git_at(&f.app), host);
+    let own = BTreeSet::from(["mine".to_string()]);
+    f.set("core.gitProxy", &theirs);
+    f.plain(&["ls-remote", "git://b.invalid/x"]);
+    assert_eq!(f.ran(), BTreeSet::from(["theirs".into()]));
+    assert_eq!(ask("b.invalid"), BTreeSet::new());
+    f.person(&[
+        ("core.gitProxy", &format!("{mine} for a.invalid")),
+        ("alias.mine", "a \"quoted\" # word"),
+    ]);
+    assert_eq!(ask("a.invalid"), own);
+    assert_eq!(ask("b.invalid"), BTreeSet::new());
+    // Their other settings count as before.
+    let mut git = host_git_at(&f.app);
+    let said = git.args(["config", "alias.mine"]).output().unwrap().stdout;
+    assert_eq!(String::from_utf8_lossy(&said), "a \"quoted\" # word\n");
+    PERSON.set(None);
+}
+
+/// A pipe that nobody writes to. Who waits for it is let go when the test ends, and also when the
+/// test program is stopped.
+struct Pipe {
+    at: PathBuf,
+    watch: std::process::Child,
+}
+
+impl Pipe {
+    fn new(at: PathBuf) -> Self {
+        assert!(Command::new("mkfifo").arg(&at).status().unwrap().success());
+        let watch = "while kill -0 $PPID; do sleep 0.2; done 2>/dev/null; : <>\"$0\"";
+        let watch = Command::new("sh").args(["-c", watch]).arg(&at).spawn();
+        let watch = watch.unwrap();
+        Self { at, watch }
+    }
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        let _ = self.watch.kill();
+        let _ = self.watch.wait();
+        // Whoever waits for the other side finds it, and then the end.
+        let _ = fs::File::options().read(true).write(true).open(&self.at);
+    }
+}
+
+/// Git would wait for ever for a pipe that the settings include, whatever it is asked.
+#[test]
+fn settings_that_never_end_stop_the_run() {
+    let f = Folder::new();
+    let _pipe = Pipe::new(f.app.join("pipe"));
+    f.set("include.path", "../pipe");
+    let (said, heard) = std::sync::mpsc::channel();
+    for args in [&["rev-parse", "HEAD"][..], &["status"]] {
+        let (said, app) = (said.clone(), f.app.clone());
+        std::thread::spawn(move || {
+            let out = worktree_git(&app, args).output().unwrap();
+            said.send(String::from_utf8_lossy(&out.stderr).into_owned())
+        });
+    }
+    for _ in 0..2 {
+        let said = heard.recv_timeout(Duration::from_secs(25));
+        assert!(said.unwrap().contains("could not be read in time"));
+    }
+    assert!(!lists_in(&f.app));
+}
+
+/// Whether Git still lists the settings of `app`.
+fn lists_in(app: &Path) -> bool {
+    let of_this = format!("git -C {} .*--list", app.display());
+    let start = Instant::now();
+    loop {
+        let found = Command::new("pgrep").args(["-f", &of_this]).output();
+        let runs = found.unwrap().status.success();
+        if !runs || start.elapsed() > Duration::from_secs(3) {
+            return runs;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The app can end, or be ended, while Git waits for the settings: then nobody is left to end it.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_listing_ends_also_when_the_program_that_asked_is_gone() {
+    const NAME: &str = "CORTEX_TEST_LISTS_IN";
+    if let Some(app) = std::env::var_os(NAME) {
+        std::thread::spawn(move || worktree_git(Path::new(&app), &["status"]).output());
+        std::thread::sleep(Duration::from_secs(1));
+        std::process::exit(0);
+    }
+    let f = Folder::new();
+    let _pipe = Pipe::new(f.app.join("pipe"));
+    f.set("include.path", "../pipe");
+    let own = std::thread::current().name().unwrap().to_owned();
+    let asked = Command::new(std::env::current_exe().unwrap())
+        .args([own.as_str(), "--exact"])
+        .env(NAME, &f.app)
+        .stdout(Stdio::null())
+        .status();
+    assert!(asked.unwrap().success());
+    assert!(lists_in(&f.app), "it had started");
+    std::thread::sleep(LISTING);
+    assert!(!lists_in(&f.app), "it was left behind");
+}
+
+/// What is told comes from the settings of the repository that Git then uses.
+#[test]
+fn a_git_folder_is_told_from_its_own_settings() {
+    let (f, other) = (Folder::new(), Folder::new());
+    other.set("filter.late.clean", "cat");
+    let told = |git: Command| {
+        let mut values = git.get_envs().filter_map(|(_, value)| value);
+        values.any(|value| value == "filter.late.clean")
+    };
+    assert!(told(super::super::git_dir_at(&other.app.join(".git"))));
+    assert!(!told(super::super::git_dir_at(&f.app.join(".git"))));
+}
