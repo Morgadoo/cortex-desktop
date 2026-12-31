@@ -534,6 +534,7 @@ where
                 if *cancel.borrow() {
                     continue;
                 }
+                spec.may_go()?;
                 let outcome = match pick_option(&msg["params"]["options"], allowed) {
                     Some(option) => json!({"outcome": "selected", "optionId": option}),
                     None => json!({"outcome": "cancelled"}),
@@ -808,6 +809,57 @@ for line in sys.stdin:
         set_private(dir.path(), false);
         assert!(only_while(|| false, run()).await.is_err());
         assert_eq!(got(), "initialize\nsession/new\n");
+    }
+
+    /// Private is turned on while the card waits: the agent does not get the yes.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_yes_given_after_private_is_on_does_not_reach_the_agent() {
+        let Some(python) = ["python3", "python"].iter().find_map(|p| locate(p)) else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("agent.py");
+        std::fs::write(
+            &script,
+            r#"
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    open("got", "a").write(m.get("method", "answer") + "\n")
+    if m.get("method") == "session/prompt":
+        out = {"id": 99, "method": "session/request_permission", "params": {"toolCall": {}, "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"}]}}
+    elif "method" not in m: out = {"id": 3, "result": {"stopReason": "end_turn"}}
+    else: out = {"id": m["id"], "result": {"sessionId": "s1", "protocolVersion": 1, "agentCapabilities": {}}}
+    print(json.dumps({"jsonrpc": "2.0", **out}), flush=True)
+"#,
+        )
+        .unwrap();
+        let args = [script.to_string_lossy().into_owned()];
+        let prompt = agent_process::Prompt {
+            full: "hello".into(),
+            latest: "hello".into(),
+        };
+        let pass = crate::chat::connect::program_pass(dir.path());
+        let (_tx, rx) = watch::channel(false);
+        let spec = RunSpec {
+            access: None,
+            pass: &pass,
+            program: &python,
+            args: &args,
+            cwd: dir.path(),
+            prompt: &prompt,
+            resume: None,
+        };
+        let yes = |_| {
+            crate::chat::egress::set_private(dir.path(), true);
+            std::future::ready(ApprovalDecision::Once)
+        };
+        let ended = drive(spec, |_| {}, yes, |_| std::future::ready(None), rx).await;
+        let why = ended.map(|_| ()).unwrap_err().to_string();
+        assert_eq!(why, crate::chat::connect::PRIVATE_CHAT);
+        let got = std::fs::read_to_string(dir.path().join("got")).unwrap();
+        assert_eq!(got, "initialize\nsession/new\nsession/prompt\n");
     }
 
     /// A stand-in agent that speaks the protocol: answers, thinks, asks permission once.

@@ -797,13 +797,15 @@ impl Cdp {
     }
 
     /// Does a step in the page and says what it did; `None` for one that `careful` stops, because
-    /// it would press a payment.
+    /// it would press a payment. The gate is asked for `here`, the page it is on.
     async fn press(
         &mut self,
+        (config_dir, here): (&Path, &str),
         step: &Value,
         sites: &[String],
         careful: bool,
     ) -> Result<Option<String>, ChatError> {
+        gate(config_dir, here)?;
         let mut script = step_js(step)?;
         if let Some(look) = payment::look(step).filter(|_| careful) {
             let saw = self.eval(&on_sites(&look, sites)).await?;
@@ -1022,7 +1024,7 @@ pub(crate) async fn act(
                         i + 1
                     ));
                 }
-                match cdp.press(step, sites, on_payment.is_some()).await {
+                match cdp.press((config_dir, &here), step, sites, on_payment.is_some()).await {
                     Ok(Some(what)) => Ok(what),
                     Ok(None) => {
                         if let Some(tell) = on_payment {
@@ -1415,6 +1417,12 @@ mod act_tests {
         egress::set_private(dir.path(), true);
         let refused = cdp.open(dir.path(), "https://example.org/").await;
         assert!(refused.is_err());
+        // Nor is a step done on a page that was open.
+        let (open, step) = ("https://example.org/", json!({ "click": "text=Send" }));
+        let sites = ["example.org".to_string()];
+        let pressing = cdp.press((dir.path(), open), &step, &sites, false);
+        let refused = tokio::time::timeout(std::time::Duration::from_secs(5), pressing).await;
+        assert!(refused.unwrap().is_err());
         drop(cdp);
         assert!(!told.await.unwrap(), "the browser was told to go there");
     }

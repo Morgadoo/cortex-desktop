@@ -26,11 +26,15 @@ async fn server(other: u16, first: impl Fn() + Clone + Send + Sync + 'static) ->
     let got = Got::default();
     let seen = got.clone();
     let answer = move |uri: Uri, headers: axum::http::HeaderMap| async move {
-        seen.lock().unwrap().push((uri.to_string(), headers));
+        seen.lock()
+            .unwrap()
+            .push((uri.to_string(), headers.clone()));
         let to = match uri.path() {
             "/end" => return "read".into_response(),
             path if path.starts_with("/here") => "/end".to_string(),
             "/named" => format!("http://me:mine@0.0.0.0:{other}/end"),
+            "/named-here" => format!("http://me:mine@127.0.0.1:{}/end", port_of(&headers)),
+            "/round" => format!("http://0.0.0.0:{}/named-here", port_of(&headers)),
             "/signed" => format!("http://0.0.0.0:{other}/end?signature=1"),
             _ => format!("http://0.0.0.0:{other}/end"),
         };
@@ -39,6 +43,11 @@ async fn server(other: u16, first: impl Fn() + Clone + Send + Sync + 'static) ->
         moved
     };
     (serve(axum::Router::new().fallback(answer)).await, got)
+}
+
+fn port_of(headers: &axum::http::HeaderMap) -> String {
+    let host = headers["host"].to_str().unwrap();
+    host.rsplit(':').next().unwrap().to_string()
 }
 
 fn paths(got: &Got) -> Vec<String> {
@@ -143,6 +152,21 @@ async fn only_a_plain_read_goes_on_to_another_server_and_is_not_told_from_where(
     let why = refused(client.get(&away).send().await);
     assert!(why.starts_with("[privado-blocked:web-page]"), "{why}");
     assert_eq!(paths(&reached), ["/end", "/end?signature=1"]);
+}
+
+/// Also on the same server, and back to the first one after another.
+#[tokio::test]
+async fn no_redirect_leads_to_an_address_with_a_user_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, got) = server(0, || {}).await;
+    let start = format!("http://127.0.0.1:{port}");
+    let pass = Pass::new(dir.path(), Purpose::WebPage);
+    let client = pass.client(&start, WAIT).unwrap();
+    for path in ["named-here", "round"] {
+        let answer = client.get(format!("{start}/{path}")).send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::TEMPORARY_REDIRECT);
+    }
+    assert_eq!(paths(&got), ["/named-here", "/round", "/named-here"]);
 }
 
 #[tokio::test]

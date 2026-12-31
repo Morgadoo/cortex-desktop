@@ -103,7 +103,7 @@ fn asked() -> Policy {
         // A user name in it would be sent as a header. Its query is the server's own words: a
         // download is often sent on to a signed address.
         let named = !to.username().is_empty() || to.password().is_some();
-        if (named || !redirects.roams) && start != Some(to.origin()) {
+        if named || (!redirects.roams && start != Some(to.origin())) {
             return attempt.stop();
         }
         if attempt.previous().len() > MAX_REDIRECTS {
