@@ -236,6 +236,36 @@ pub(crate) fn unsandboxed_for_test() -> &'static std::sync::Mutex<Vec<PathBuf>> 
     DIRS.get_or_init(Default::default)
 }
 
+/// Python's packages here, asked once, and the advice on charts that goes with them. Nothing is
+/// known off Linux, where `python3` can be a stand-in that opens the system's installer.
+fn python_notes() -> &'static (&'static str, String) {
+    static FOUND: OnceLock<(&'static str, String)> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        // `-I` leaves out the person's own folder, which a run does not see.
+        let ask = "from importlib.util import find_spec as f; print(*[p for p in ('numpy', 'pandas', 'matplotlib', 'scipy', 'openpyxl', 'PIL') if f(p)], sep=', ')";
+        let python = interpreters().get("python").filter(|_| cfg!(target_os = "linux"));
+        let out = python.and_then(|python| {
+            let mut asked = std::process::Command::new(python);
+            asked.args(["-I", "-c", ask]).stdin(Stdio::null()).output().ok()
+        });
+        let out = out.filter(|out| out.status.success());
+        python_note(out.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()))
+    })
+}
+
+fn python_note(found: Option<String>) -> (&'static str, String) {
+    let charts = " (for Python charts, matplotlib with plt.savefig('chart.png'))";
+    let Some(found) = found else {
+        return (charts, String::new());
+    };
+    let charts = found.contains("matplotlib").then_some(charts);
+    let note = match found.is_empty() {
+        true => " Python has only its standard library: no numpy, pandas or matplotlib.".into(),
+        false => format!(" Besides its standard library Python has only {found}."),
+    };
+    (charts.unwrap_or_default(), note)
+}
+
 /// The `run_code` tool, when an interpreter is installed (or the workbench is ready).
 #[cfg(test)]
 pub(crate) fn definition(bench: &Bench, config_dir: &Path) -> Option<ChatTool> {
@@ -274,15 +304,20 @@ pub(crate) fn definition_with(bench: &Bench, workbench_on: bool) -> Option<ChatT
         None if bubblewrap().is_some() => "It runs isolated: no network, the user's files are hidden, and only the workspace is writable.".to_string(),
         None => "It runs on the user's machine with a cleared environment.".to_string(),
     };
+    // The workbench's own text lists what its image has.
+    let (charts, python) = match bench {
+        Some(_) => &python_note(None),
+        None => python_notes(),
+    };
     Some(ChatTool {
         name: RUN_CODE.into(),
         description: format!(
             "Run code and get its output: for calculations, data analysis, parsing files, \
              converting formats and making charts. Runs in this conversation's workspace folder, \
-             which keeps files between runs; save charts or results there as files (for Python \
-             charts, matplotlib with plt.savefig('chart.png')) and they are shown to the user. \
+             which keeps files between runs; save charts or results there as files{charts} \
+             and they are shown to the user. \
              An app or page for the user goes in `canvas`, not here: files left here do not open. \
-             Print what you need to see. {isolation} Languages: {}.",
+             Print what you need to see. {isolation}{python} Languages: {}.",
             langs.join(", ")
         ),
         parameters: json!({
@@ -660,6 +695,21 @@ mod tests {
         let new = "    --bind-fd FD DEST   Bind open\n    --ro-bind-fd FD DEST   The same\n";
         assert!(!says_it_mounts_open(old.as_bytes()));
         assert!(says_it_mounts_open([old, new].concat().as_bytes()));
+    }
+
+    #[test]
+    fn the_description_says_which_packages_python_has() {
+        let (charts, none) = python_note(Some(String::new()));
+        assert!(charts.is_empty() && none.contains("only its standard library"));
+        let (charts, some) = python_note(Some("numpy, matplotlib".into()));
+        assert!(charts.contains("plt.savefig") && some.ends_with("only numpy, matplotlib."));
+        assert!(python_note(None).1.is_empty(), "nothing is known");
+        if cfg!(target_os = "linux") && languages().contains(&"python") {
+            let text = definition_with(&Bench::default(), false)
+                .unwrap()
+                .description;
+            assert!(text.contains("standard library"), "{text}");
+        }
     }
 
     #[tokio::test]
