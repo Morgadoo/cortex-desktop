@@ -140,10 +140,13 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     // The start waits for this, and somebody else may hold the file.
     let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
     // A newer file is left alone: this session's statistics are kept in memory instead, and the
-    // warning is logged once.
-    let conn = match known_version(&conn) {
-        true => conn,
-        false => Connection::open_in_memory().ok()?,
+    // warning is logged once. While somebody else holds the file, each call tries to open it again.
+    let known = known_version(&conn)
+        .inspect_err(|e| log::warn!("could not read or mark the trace database's version: {e}"));
+    let conn = match known {
+        Ok(true) => conn,
+        Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => return None,
+        _ => Connection::open_in_memory().ok()?,
     };
     conn.execute_batch(&format!(
         "PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; {SCHEMA}"
@@ -164,24 +167,17 @@ pub const DB_VERSION: i64 = 1;
 
 /// Marks a new database with [`DB_VERSION`]; false for a newer one, which an older app must not
 /// write to.
-fn known_version(conn: &Connection) -> bool {
-    let found: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
-        Ok(v) => v,
-        Err(e) => {
-            log::warn!("could not read the trace database's version: {e}");
-            return false;
-        }
-    };
+fn known_version(conn: &Connection) -> rusqlite::Result<bool> {
+    let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if found > DB_VERSION {
         log::warn!("the trace database is at version {found}, newer than {DB_VERSION}; not used");
-        return false;
+        return Ok(false);
     }
     // Version 0 is every database from before v1 and a new one: the tables are the same.
-    found == DB_VERSION
-        || conn
-            .execute_batch(&format!("PRAGMA user_version = {DB_VERSION}"))
-            .map_err(|e| log::warn!("could not mark the trace database's version: {e}"))
-            .is_ok()
+    if found != DB_VERSION {
+        conn.execute_batch(&format!("PRAGMA user_version = {DB_VERSION}"))?;
+    }
+    Ok(true)
 }
 
 /// Runs `f` on the database; failures are logged and swallowed, since statistics must never stop
@@ -406,6 +402,12 @@ mod tests {
         let before = std::time::Instant::now();
         clear_reasons(d, None);
         assert!(before.elapsed().as_secs() < 3);
+        // Once it is free, the same session goes on writing to the file.
+        drop(holder);
+        feedback(d, "b", 1, -1, Some("m"), None);
+        let file = Connection::open(chat_dir(d).join("traces.db")).unwrap();
+        let rows = file.query_row("SELECT count(*) FROM feedback", [], |r| r.get::<_, i64>(0));
+        assert_eq!(rows, Ok(2));
     }
 
     #[test]
