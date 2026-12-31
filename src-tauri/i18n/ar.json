@@ -5762,5 +5762,6 @@
  "Some files are not encrypted, so Cortex does not use them until you decide.": "بعض الملفات غير مشفّرة، لذلك لا يستخدمها Cortex حتى تقرر.",
  "Some files could not be encrypted.": "تعذّر تشفير بعض الملفات.",
  "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "تعذّر على Cortex قراءة إعدادات النماذج، لذلك الوضع الخاص مفعّل ولا يُرسل أي شيء. إيقاف الوضع الخاص يحفظ إعدادات جديدة مكانها: أعد إعداد خدماتك.",
- "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "تعذّر على Cortex قراءة هذه الإعدادات، لذلك مرشّح الخصوصية مفعّل والعناصر الجديدة سرّية. تغيير أي إعداد يحفظ إعدادات جديدة مكانها."
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "تعذّر على Cortex قراءة هذه الإعدادات، لذلك مرشّح الخصوصية مفعّل والعناصر الجديدة سرّية. تغيير أي إعداد يحفظ إعدادات جديدة مكانها.",
+ "No longer updated: a link is in the place of this folder. Its documents stay as they were. Choose the folder again to go on.": "لم يعد يُحدَّث: يوجد رابط في مكان هذا المجلد. تبقى مستنداته كما كانت. للمتابعة، اختر المجلد مجددًا."
 }

@@ -234,6 +234,9 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
     // A document re-read after a change was counted as added too.
     report.added = report.added.saturating_sub(report.updated);
     library.synced_at = Some(Utc::now());
+    // The sync that runs by itself has nobody to tell: the library's page does.
+    library.not_read = report.replaced.clone();
+    library.left_links = report.links.clone();
     save(config_dir, &library)?;
     for folder in &report.replaced {
         log::warn!("{folder}: a link is in the place of this mirrored folder; it was not read");

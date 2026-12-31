@@ -47,6 +47,12 @@ pub struct Library {
     pub connectors: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synced_at: Option<DateTime<Utc>>,
+    /// Mirrored folders that the last sync did not read, because a link is in their place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_read: Vec<String>,
+    /// Links in them that the last sync left out, because they lead outside.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_links: Vec<String>,
     /// Who may read it, as for an artifact (R5.10): a `confidential` or `restricted` library
     /// goes to models on this computer only and is never copied to a vector store elsewhere.
     /// Libraries kept before it existed read as `internal`, the envelope's default.
@@ -128,6 +134,8 @@ pub(crate) fn create(
         folders: Vec::new(),
         connectors: Vec::new(),
         synced_at: None,
+        not_read: Vec::new(),
+        left_links: Vec::new(),
         // As new artifacts: a person who makes new content confidential keeps new libraries here.
         classification: crate::chat::privacy::new_artifacts(config_dir),
     };

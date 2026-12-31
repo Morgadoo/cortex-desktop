@@ -97,10 +97,14 @@ fn a_folder_with_a_link_in_its_place_is_not_read() {
     symlink(here.path("elsewhere"), here.path("notes")).unwrap();
     let report = here.sync();
     assert_eq!(report.replaced, [here.path("notes").to_str().unwrap()]);
+    // Kept, for the page to say after a sync that nobody watched.
+    let kept = || load(here.config.path(), &here.library).unwrap();
+    assert_eq!(kept().not_read, report.replaced);
     assert_eq!(here.kept(), (vec!["a.md".into()], "inside text".into()));
     // Chosen again, it is the folder that the link leads to now.
     here.add("notes");
     assert_eq!(here.kept().0, ["private.md"]);
+    assert!(kept().not_read.is_empty());
     assert_eq!(here.sync(), SyncReport::default());
 }
 

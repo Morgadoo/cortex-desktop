@@ -5762,5 +5762,6 @@
  "Some files are not encrypted, so Cortex does not use them until you decide.": "Algunos archivos no están cifrados, así que Cortex no los usa hasta que decidas.",
  "Some files could not be encrypted.": "No se pudieron cifrar algunos archivos.",
  "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex no pudo leer tus ajustes de modelos, así que Privado está activado y no se envía nada. Al desactivar Privado se guardan ajustes nuevos en su lugar: vuelve a configurar tus servicios.",
- "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "Cortex no pudo leer estos ajustes, así que el filtro de privacidad está activado y los artefactos nuevos son Confidenciales. Al cambiar uno se guardan ajustes nuevos en su lugar."
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "Cortex no pudo leer estos ajustes, así que el filtro de privacidad está activado y los artefactos nuevos son Confidenciales. Al cambiar uno se guardan ajustes nuevos en su lugar.",
+ "No longer updated: a link is in the place of this folder. Its documents stay as they were. Choose the folder again to go on.": "Ya no se actualiza: hay un enlace en el lugar de esta carpeta. Sus documentos quedan como estaban. Para continuar, elige la carpeta de nuevo."
 }
