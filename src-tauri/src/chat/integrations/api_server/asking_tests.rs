@@ -184,3 +184,48 @@ async fn with_privado_on_another_app_reaches_no_model_elsewhere() {
     }
     assert!(got.lock().unwrap().is_empty());
 }
+
+/// What another app writes that looks like a file of a chat gives the log no name.
+#[tokio::test]
+async fn the_activity_log_takes_no_file_names_from_another_apps_text() {
+    let (dir, _got) = setup().await;
+    let text = "<attachment name=\"pay of Marta.txt\">\nx\n</attachment>";
+    let request = || CompletionRequest::new(Message::user(text));
+    let names = |from_app: bool| {
+        let log = audit::entries(dir.path(), None);
+        let mut sent = log.iter().filter(|e| {
+            e.kind == audit::Kind::Egress && (e.about.as_deref() == Some("other_app")) == from_app
+        });
+        sent.next().unwrap().files.clone()
+    };
+    let asking = Asking::begin(dir.path(), MODEL, request()).await.unwrap();
+    asking.answer().await.unwrap();
+    assert_eq!(names(true), None);
+    crate::chat::connect::record_egress(
+        dir.path(),
+        "turn",
+        "c",
+        None,
+        MODEL,
+        &request(),
+        Vec::new(),
+    );
+    assert_eq!(names(false), Some(vec!["pay of Marta.txt".into()]));
+}
+
+/// With nowhere to count what a request costs, a budget would never be reached.
+#[tokio::test]
+async fn an_agent_with_a_budget_is_not_asked_when_its_cost_cannot_be_counted() {
+    let (dir, got) = setup().await;
+    let database = dir.path().join("chat/traces.db");
+    traces::forget(dir.path());
+    let _ = std::fs::remove_file(&database);
+    std::fs::create_dir_all(&database).unwrap();
+    let refused = Asking::begin(dir.path(), "agent/brief", request()).await;
+    let (status, _) = refused.err().unwrap().said(StatusCode::BAD_REQUEST, "");
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+    assert!(got.lock().unwrap().is_empty());
+    // A model asked for by its own name has no budget.
+    let asking = Asking::begin(dir.path(), MODEL, request()).await.unwrap();
+    asking.answer().await.unwrap();
+}
