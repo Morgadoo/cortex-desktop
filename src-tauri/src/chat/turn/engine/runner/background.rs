@@ -168,7 +168,9 @@ impl Runner<'_> {
         let (scope, command) = (self.scope.clone(), command.to_string());
         let config = self.config_dir.to_path_buf();
         tokio::task::spawn_blocking(move || {
-            bash::in_task_sandbox(&scope, &config, &cache, &command, &env)
+            let packages = crate::chat::packages::shop();
+            let packages = packages.as_deref();
+            bash::in_task_sandbox(&scope, &config, &cache, &command, &env, packages)
         })
         .await
         .map_err(|e| ChatError::Invalid(e.to_string()))?

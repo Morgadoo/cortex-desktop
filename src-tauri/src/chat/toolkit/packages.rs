@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use cortex_packages::list::{Doubt, Finding, List, ListInfo, NoList};
@@ -26,12 +27,45 @@ mod kept;
 mod serve;
 #[cfg(target_os = "linux")]
 mod socket;
+/// Commands are isolated on Linux only: elsewhere there is no store to give them.
+#[cfg(not(target_os = "linux"))]
+mod socket {
+    use std::path::Path;
+
+    pub(crate) enum Shop {}
+    pub(crate) use Shop as Words;
+
+    impl Shop {
+        pub(crate) fn way(&self, _folder: &Path) -> (Option<Self>, Self) {
+            match *self {}
+        }
+
+        pub(crate) fn folder(&self) -> &Path {
+            match *self {}
+        }
+
+        pub(crate) fn told(&self, _failed: bool) -> Vec<String> {
+            match *self {}
+        }
+    }
+}
 #[cfg(all(test, target_os = "linux"))]
-mod stand_in;
+pub(crate) mod stand_in;
 #[cfg(test)]
 mod tests;
 
 use find::{Found, Is};
+pub(crate) use socket::{Shop, Words};
+
+/// The store that this app gives its isolated commands: none, until task 3.3 brings what fetches.
+pub(crate) fn shop() -> Option<Arc<Shop>> {
+    for_build(cfg!(debug_assertions), None)
+}
+
+/// Off in a release build, whatever there is, until the rules of V1.10 are in.
+fn for_build(debug: bool, shop: Option<Arc<Shop>>) -> Option<Arc<Shop>> {
+    shop.filter(|_| debug)
+}
 
 /// Different packages kept for one repository.
 const MOST_PACKAGES: usize = 100_000;

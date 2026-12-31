@@ -5,6 +5,8 @@
 mod background;
 mod host;
 mod isolation;
+#[cfg(all(test, target_os = "linux"))]
+mod package_tests;
 mod place;
 mod refusals;
 mod run;
@@ -90,6 +92,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: crate::chat::packages::shop(),
             }),
             ..Self::new(enabled, allowed_roots)
         }
@@ -112,6 +115,7 @@ impl BashConnector {
             .map(|(config_dir, cache_dir)| isolation::Places {
                 config_dir,
                 cache_dir,
+                packages: crate::chat::packages::shop(),
             });
         Self {
             places,
@@ -240,6 +244,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: None,
             }),
             ..Self::new(false, Vec::new())
         }
@@ -710,6 +715,9 @@ impl BashConnector {
         {
             return Err(refused(&roots[0], Refused::Replaced));
         }
+        if let Some(words) = &prepared.words {
+            prepared.notices.extend(words.told(!status.success()));
+        }
         let mut out = report(&call, &cwd, ran);
         out["isolation"] = prepared.isolation.as_str().into();
         if !prepared.notices.is_empty() {
@@ -1029,6 +1037,7 @@ mod tests {
             places: Some(isolation::Places {
                 config_dir: base.join("config"),
                 cache_dir: base.join("cache"),
+                packages: None,
             }),
             ..connector
         }

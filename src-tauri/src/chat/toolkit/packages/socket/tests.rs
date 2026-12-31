@@ -20,15 +20,15 @@ const SOON: Duration = Duration::from_millis(300);
 
 /// The store and what it was asked for.
 struct World {
-    base: TempDir,
+    _base: TempDir,
     registry: StandIn,
-    store: Arc<Store>,
-    authority: Authority,
+    shop: Arc<Shop>,
 }
 
 /// What is mounted in the isolation of one command: it stays when the names are gone.
 struct Command {
     way: Way,
+    words: Words,
     socket: OwnedFd,
     trusted: RootCertStore,
 }
@@ -38,17 +38,17 @@ impl World {
         let (base, registry) = (tempfile::tempdir().unwrap(), StandIn::default());
         registry.npm("left", &[("1.0.0", GOOD), ("1.1.0", b"bad")]);
         std::fs::write(base.path().join("relay"), "the helper").unwrap();
+        let shop = registry.shop(base.path(), base.path().join("relay"));
         Self {
-            store: registry.store(base.path(), "nleft\tM|MAL-2026-1|=1.1.0\n"),
-            authority: Authority::new(chrono::Utc::now()).unwrap(),
-            base,
+            _base: base,
             registry,
+            shop,
         }
     }
 
     fn command(&self) -> Command {
-        let (base, store) = (self.base.path(), self.store.clone());
-        let way = Way::open(store, &self.authority, &base.join("relay"), base).unwrap();
+        let (way, words) = self.shop.way(Path::new("/w"));
+        let way = way.unwrap();
         let at = |file: &str| way.folder().join(file);
         let pem = CertificateDer::from_pem_file(at("ca.pem")).unwrap();
         let mut trusted = RootCertStore::empty();
@@ -56,6 +56,7 @@ impl World {
         let socket = rustix::fs::open(at(SOCKET), OFlags::PATH, Mode::empty()).unwrap();
         Command {
             way,
+            words,
             socket,
             trusted,
         }
@@ -68,29 +69,12 @@ impl Command {
         UnixStream::connect(path).await.unwrap()
     }
 
-    /// Says `CONNECT` and gives the first line of the answer.
     async fn connect(&self, target: &str) -> (UnixStream, String) {
-        let mut tool = self.dial().await;
-        let said = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
-        let _ = tool.write_all(said.as_bytes()).await;
-        let head = head(&mut tool).await;
-        (tool, head)
+        connect(self.dial().await, target).await
     }
 
     async fn tls(&self, name: Option<&str>) -> io::Result<TlsStream<UnixStream>> {
-        let (tool, head) = self.connect(&format!("{NPM}:443")).await;
-        assert!(head.contains(" 200 "), "{head}");
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let mut client = ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(self.trusted.clone())
-            .with_no_client_auth();
-        client.enable_sni = name.is_some();
-        let name = ServerName::try_from(name.unwrap_or(NPM).to_owned()).unwrap();
-        TlsConnector::from(Arc::new(client))
-            .connect(name, tool)
-            .await
+        tls(self.dial().await, self.trusted.clone(), name).await
     }
 
     /// Sends `requests` on one connection, at once, and gives all that comes until it closes.
@@ -99,6 +83,33 @@ impl Command {
         tool.write_all(requests.as_bytes()).await.unwrap();
         rest(&mut tool).await
     }
+}
+
+/// Says `CONNECT` and gives the head of the answer.
+async fn connect(mut tool: UnixStream, target: &str) -> (UnixStream, String) {
+    let said = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
+    let _ = tool.write_all(said.as_bytes()).await;
+    let head = head(&mut tool).await;
+    (tool, head)
+}
+
+async fn tls(
+    tool: UnixStream,
+    trusted: RootCertStore,
+    name: Option<&str>,
+) -> io::Result<TlsStream<UnixStream>> {
+    let (tool, head) = connect(tool, &format!("{NPM}:443")).await;
+    assert!(head.contains(" 200 "), "{head}");
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut client = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(trusted)
+        .with_no_client_auth();
+    client.enable_sni = name.is_some();
+    let name = ServerName::try_from(name.unwrap_or(NPM).to_owned()).unwrap();
+    let client = TlsConnector::from(Arc::new(client));
+    client.connect(name, tool).await
 }
 
 /// Up to the empty line; what there is when it closes before.
@@ -142,11 +153,11 @@ async fn a_tool_gets_a_checked_file_and_the_names_are_gone_by_then() {
     let mode = |file: &str| folder.join(file).metadata().unwrap().mode() & 0o777;
     let modes = [mode(""), mode(SOCKET), mode(RELAY)];
     assert_eq!(modes, [0o700, 0o600, 0o555]);
-    assert!(!command.way.reached());
+    assert_eq!(command.words.told(true), [UNREACHED]);
     let said = command.say(&last(FILE)).await;
     assert!(said.ends_with("what was published"), "{said}");
     assert!(said.contains("content-length: 18\r\n"), "{said}");
-    assert!(command.way.reached() && !folder.exists());
+    assert!(command.words.told(true).is_empty() && !folder.exists());
     // The tools' next connections find it all the same.
     assert_eq!(statuses(&command.say(&last("/left")).await), ["200"]);
 }
@@ -200,10 +211,12 @@ async fn each_request_of_a_connection_is_judged_by_itself() {
         assert_eq!(body == GOOD, status == "200");
     }
     drop(tool);
-    let told = command.way.said(false).join("\n");
+    let told = command.words.told(false).join("\n");
     assert!(told.contains("\"left 1.1.0\""), "{told}");
     // It is told of what this command asked for, and no other's.
-    assert_eq!(world.command().way.said(true), [""; 0]);
+    let other = world.command();
+    other.say(&last(FILE)).await;
+    assert_eq!(other.words.told(true), [""; 0]);
     world.registry.asked();
 
     // All sent at once, with each kind of refusal between two good ones.
@@ -292,40 +305,57 @@ async fn a_request_with_a_body_is_refused_and_nothing_in_it_is_a_request() {
     }
 }
 
+/// How far a tool comes before it says nothing more, or a letter at a time.
+#[derive(Clone, Copy, Debug)]
+enum Opened {
+    Nothing,
+    Connect,
+    Tls,
+}
+
+/// How long the store stays with such a tool. It is asked here and not at the tool's end: a program
+/// that another test starts holds a copy of the connection for a moment, in which it seems open.
+async fn stays(world: &World, opened: Opened, letters: bool) -> Duration {
+    let (tool, store) = UnixStream::pair().unwrap();
+    let shop = &world.shop;
+    let acceptor = TlsAcceptor::from(shop.authority.server());
+    let counter = (shop.store.clone(), acceptor, Arc::default());
+    let served = tokio::spawn(async move {
+        connection(store, counter).await;
+        Instant::now()
+    });
+    let mut tool: Box<dyn Both> = match opened {
+        Opened::Nothing => Box::new(tool),
+        Opened::Connect => Box::new(connect(tool, &format!("{NPM}:443")).await.0),
+        Opened::Tls => {
+            let trusted = world.command().trusted;
+            Box::new(tls(tool, trusted, Some(NPM)).await.unwrap())
+        }
+    };
+    let since = Instant::now();
+    while letters && !served.is_finished() && since.elapsed() < LIFE {
+        let _ = tool.write_all(b"G").await;
+        let _ = tool.flush().await;
+        sleep(Duration::from_secs(1)).await;
+    }
+    served.await.unwrap() - since
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_tool_that_says_nothing_or_too_slowly_is_dropped() {
     let world = World::new();
-    let command = world.command();
-    let second = Duration::from_secs(1);
-    // Nothing at all; nothing after `CONNECT`; nothing after the TLS.
-    let since = Instant::now();
-    assert_eq!(rest(&mut command.dial().await).await, "");
-    assert!(since.elapsed() <= OPENING + second, "{:?}", since.elapsed());
-    let since = Instant::now();
-    let (mut tool, _) = command.connect("registry.npmjs.org:443").await;
-    rest(&mut tool).await;
-    assert!(since.elapsed() <= OPENING + second, "{:?}", since.elapsed());
-    let mut tool = command.tls(Some(NPM)).await.unwrap();
-    let since = Instant::now();
-    rest(&mut tool).await;
-    assert!(since.elapsed() <= NEXT + second, "{:?}", since.elapsed());
-    // A letter at a time, never done.
-    for tls in [false, true] {
-        let mut tool: Box<dyn Both> = match tls {
-            true => Box::new(command.tls(Some(NPM)).await.unwrap()),
-            false => Box::new(command.dial().await),
-        };
-        let since = Instant::now();
-        while since.elapsed() < LIFE {
-            if tool.write_all(b"G").await.is_err() || tool.flush().await.is_err() {
-                break;
-            }
-            sleep(second).await;
-        }
+    for (opened, letters, limit) in [
+        (Opened::Nothing, false, OPENING),
+        (Opened::Nothing, true, OPENING),
+        (Opened::Connect, false, OPENING),
+        (Opened::Tls, false, NEXT),
+        (Opened::Tls, true, NEXT),
+    ] {
+        let stayed = stays(&world, opened, letters).await;
+        let second = Duration::from_secs(1);
         assert!(
-            since.elapsed() <= NEXT + second * 3,
-            "{:?}",
-            since.elapsed()
+            stayed + second >= limit && stayed <= limit + second,
+            "{opened:?}, {letters}: {stayed:?}"
         );
     }
 }
@@ -425,4 +455,93 @@ async fn nothing_listens_once_the_way_is_dropped() {
         }
     }
     assert_eq!(world.registry.asked(), [""; 0]);
+}
+
+#[tokio::test]
+async fn what_a_killed_app_left_goes_and_what_is_in_use_stays() {
+    let world = World::new();
+    let runtime = &world.shop.runtime;
+    let left = runtime.join("cortex-packages-left");
+    std::fs::create_dir(&left).unwrap();
+    drop(StdListener::bind(left.join(SOCKET)).unwrap());
+    // Neither a file by such a name nor a link to another folder is followed.
+    let other = runtime.join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("kept"), "").unwrap();
+    std::os::unix::fs::symlink(&other, runtime.join("cortex-packages-link")).unwrap();
+    let waiting = world.command();
+    assert!(!left.exists() && other.join("kept").exists());
+    // The other has not come to its socket yet.
+    let next = world.command();
+    assert!(waiting.way.folder().exists());
+    for command in [waiting, next] {
+        assert_eq!(statuses(&command.say(&last(FILE)).await), ["200"]);
+    }
+}
+
+/// The label of who listens there, as a client sees it. `None` without SELinux.
+fn label_of(path: &Path) -> Option<String> {
+    let tool = std::os::unix::net::UnixStream::connect(path).unwrap();
+    let (mut label, mut size) = ([0_u8; 256], 256);
+    // SAFETY: the kernel writes at most `size` bytes in `label`, and how many in `size`.
+    let got = unsafe {
+        let (level, name) = (libc::SOL_SOCKET, libc::SO_PEERSEC);
+        let to = label.as_mut_ptr().cast();
+        libc::getsockopt(tool.as_raw_fd(), level, name, to, &mut size)
+    };
+    let label = String::from_utf8_lossy(&label[..size as usize]).into_owned();
+    (got == 0).then(|| label.trim_end_matches('\0').to_owned())
+}
+
+/// A container confined by SELinux may only connect to a socket with this label. From a toolbox
+/// any does, so what is looked at is the label.
+#[tokio::test]
+async fn the_socket_itself_has_the_label_of_containers_and_no_other_socket_gets_it() {
+    let world = World::new();
+    let command = world.command();
+    let plain = world.shop.runtime.join("plain");
+    let _plain = StdListener::bind(&plain).unwrap();
+    let Some(label) = label_of(&command.way.folder().join(SOCKET)) else {
+        eprintln!("SKIP: no SELinux");
+        return;
+    };
+    assert!(label.starts_with(LABEL), "{label}");
+    assert!(!label_of(&plain).unwrap().contains(":container_t:"));
+}
+
+/// Between making a folder and holding it, another way must not take it for one that was left.
+#[tokio::test]
+async fn a_way_waits_while_another_is_made() {
+    let world = World::new();
+    let other = File::open(&world.shop.runtime).unwrap();
+    other.lock().unwrap();
+    let shop = world.shop.clone();
+    let made = tokio::task::spawn_blocking(move || shop.way(Path::new("/w")).0.is_some());
+    tokio::pin!(made);
+    assert!(timeout(SOON, &mut made).await.is_err());
+    drop(other);
+    assert!(timeout(SOON * 20, made).await.unwrap().unwrap());
+}
+
+/// Made at the same moment, none takes the folder of another for one that was left.
+#[tokio::test(flavor = "multi_thread")]
+async fn many_ways_can_be_made_at_once() {
+    let world = World::new();
+    let make = |_| {
+        let shop = world.shop.clone();
+        tokio::spawn(async move { shop.way(Path::new("/w")).0 })
+    };
+    let made: Vec<_> = (0..60).map(make).collect();
+    let mut ways = Vec::new();
+    for way in made {
+        ways.push(way.await.unwrap().unwrap());
+    }
+    assert!(ways.iter().all(|way| way.folder().join(SOCKET).exists()));
+}
+
+#[test]
+fn a_folder_from_which_no_program_runs_is_told_apart() {
+    let runs = |path: &str| runs_programs(&File::open(path).unwrap()).unwrap();
+    assert!(!runs("/proc"));
+    assert!(runs(env!("CARGO_MANIFEST_DIR")));
 }

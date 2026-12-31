@@ -1,6 +1,7 @@
 //! A registry that is only here, for the tests of the store: nothing leaves this computer.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -12,12 +13,14 @@ use cortex_packages::request::Fetch;
 use futures::stream::{self, StreamExt as _};
 use sha2::{Digest as _, Sha256};
 
+use super::authority::Authority;
 use super::serve::{Got, No, Registry, Store};
+use super::socket::Shop;
 
-pub(super) const NPM: &str = "https://registry.npmjs.org";
+pub(crate) const NPM: &str = "https://registry.npmjs.org";
 
 #[derive(Clone)]
-pub(super) enum Has {
+pub(crate) enum Has {
     Bytes(Vec<u8>),
     /// This many parts of a million bytes.
     Endless(usize),
@@ -27,19 +30,19 @@ pub(super) enum Has {
 
 /// What it has at each address, and what it was asked for.
 #[derive(Clone, Default)]
-pub(super) struct StandIn {
+pub(crate) struct StandIn {
     has: Arc<Mutex<HashMap<String, Has>>>,
     asked: Arc<Mutex<Vec<String>>>,
     taken: Arc<Mutex<usize>>,
 }
 
 impl StandIn {
-    pub(super) fn put(&self, address: &str, has: Has) {
+    pub(crate) fn put(&self, address: &str, has: Has) {
         self.has.lock().unwrap().insert(address.to_owned(), has);
     }
 
     /// An npm package with these versions and the bytes of their files.
-    pub(super) fn npm(&self, name: &str, versions: &[(&str, &[u8])]) {
+    pub(crate) fn npm(&self, name: &str, versions: &[(&str, &[u8])]) {
         self.announce(name, versions);
         for (version, bytes) in versions {
             let address = format!("{NPM}/{name}/-/{name}-{version}.tgz");
@@ -48,7 +51,7 @@ impl StandIn {
     }
 
     /// Only what the registry says of them.
-    pub(super) fn announce(&self, name: &str, versions: &[(&str, &[u8])]) {
+    pub(crate) fn announce(&self, name: &str, versions: &[(&str, &[u8])]) {
         let entry = |(version, bytes): &(&str, &[u8])| {
             let sum = BASE64_STANDARD.encode(Sha256::digest(bytes));
             let entry = serde_json::json!({"name": name, "version": version, "dist": {
@@ -67,18 +70,33 @@ impl StandIn {
     }
 
     /// The addresses asked for since the last time, without the host of npm.
-    pub(super) fn asked(&self) -> Vec<String> {
+    pub(crate) fn asked(&self) -> Vec<String> {
         let asked = std::mem::take(&mut *self.asked.lock().unwrap());
         let short = |address: String| address.replace(NPM, "");
         asked.into_iter().map(short).collect()
     }
 
     /// How many parts of an endless answer were read.
-    pub(super) fn taken(&self) -> usize {
+    pub(crate) fn taken(&self) -> usize {
         *self.taken.lock().unwrap()
     }
 
-    pub(super) fn store(&self, folder: &std::path::Path, reports: &str) -> Arc<Store> {
+    /// The store of an app whose helper is `relay`, with its folders in `base`.
+    pub(crate) fn shop(&self, base: &Path, relay: PathBuf) -> Arc<Shop> {
+        let store = self.store(base, "nleft\tM|MAL-2026-1|=1.1.0\n");
+        let authority = Authority::new(chrono::Utc::now()).unwrap();
+        std::fs::create_dir_all(base.join("r")).unwrap();
+        let runtime = base.join("r");
+        Arc::new(Shop {
+            store,
+            authority,
+            relay,
+            runtime,
+            unreached: Arc::default(),
+        })
+    }
+
+    pub(super) fn store(&self, folder: &Path, reports: &str) -> Arc<Store> {
         let files = Files::new(folder.join("packages"));
         Store::new(files, list(reports), Box::new(self.clone()))
     }
@@ -117,4 +135,31 @@ fn list(rows: &str) -> List {
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     out.write_all(format!("{head}{rows}").as_bytes()).unwrap();
     List::read(&out.finish().unwrap()).unwrap()
+}
+
+/// The helper as `cargo test --workspace` builds it beside this program, or as `CORTEX_TEST_RELAY`
+/// says.
+pub(crate) fn relay() -> Option<PathBuf> {
+    let named = std::env::var_os("CORTEX_TEST_RELAY").map(PathBuf::from);
+    let program = std::env::current_exe().unwrap();
+    let mut beside = program
+        .ancestors()
+        .map(|dir| dir.join("cortex-package-relay"));
+    let found = named.or_else(|| beside.find(|relay| relay.is_file()));
+    if found.is_none() {
+        let required = std::env::var("CORTEX_REQUIRE_BWRAP");
+        assert_ne!(required.as_deref(), Ok("1"), "the helper is not built");
+        eprintln!("SKIP: the helper is not built (cargo build -p cortex-packages)");
+    }
+    found
+}
+
+#[test]
+fn a_release_build_has_no_store() {
+    let base = tempfile::tempdir().unwrap();
+    let shop = || Some(StandIn::default().shop(base.path(), PathBuf::new()));
+    assert!(super::for_build(false, shop()).is_none());
+    assert!(super::for_build(true, shop()).is_some());
+    // And no build has one until task 3.3.
+    assert!(super::shop().is_none());
 }

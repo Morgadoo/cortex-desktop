@@ -13,14 +13,15 @@
     allow(dead_code, reason = "no command is given a way to the store yet")
 )]
 
+use std::collections::HashSet;
 use std::convert::Infallible;
-use std::fs::Permissions;
+use std::fs::{File, Permissions};
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener as StdListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -59,58 +60,108 @@ const LINES: usize = 64;
 /// file of its name is relabelled by Podman.
 const LABEL: &str = "system_u:system_r:container_t:s0";
 
+/// The package store as the isolated commands of the app are given it.
+pub(crate) struct Shop {
+    pub(super) store: Arc<Store>,
+    pub(super) authority: Authority,
+    /// The helper that runs inside, and a folder of this person only.
+    pub(super) relay: PathBuf,
+    pub(super) runtime: PathBuf,
+    /// The folders for whose commands it was said that they have no way here.
+    pub(super) unreached: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
 /// A command's way to the store. When it is dropped nothing listens any more.
-pub(super) struct Way {
+pub(crate) struct Way {
     folder: PathBuf,
-    visit: Arc<Visit>,
-    reached: Arc<AtomicBool>,
     listening: JoinHandle<()>,
 }
 
-impl Way {
-    /// Makes one in `runtime`, a folder of this person only; `relay` is the helper. The names of
-    /// the files go at the first connection, when they are mounted: from then on nobody else can
-    /// find them, whatever happens to the app.
-    pub(super) fn open(
-        store: Arc<Store>,
-        authority: &Authority,
-        relay: &Path,
-        runtime: &Path,
-    ) -> io::Result<Self> {
+/// What the assistant is told of the store at the end of one command.
+pub(crate) struct Words {
+    visit: Arc<Visit>,
+    reached: Arc<AtomicBool>,
+    /// Where the command runs.
+    folder: PathBuf,
+    unreached: Arc<Mutex<HashSet<PathBuf>>>,
+}
+
+/// Said once in a folder, when a command got no way or its helper did not come.
+pub(super) const UNREACHED: &str = "Packages cannot be fetched from npm, PyPI or crates.io in \
+    isolated commands here, because the way to Cortex's package store did not open. The commands \
+    still run. Do not try to install packages again; tell the person.";
+
+impl Words {
+    pub(crate) fn told(&self, failed: bool) -> Vec<String> {
+        if self.reached.load(Ordering::Relaxed) {
+            return self.visit.said(failed);
+        }
+        let mut told = self
+            .unreached
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let first = told.insert(self.folder.clone());
+        first.then(|| UNREACHED.to_owned()).into_iter().collect()
+    }
+}
+
+/// The start of the name of a command's folder.
+const FOLDER: &str = "cortex-packages-";
+
+impl Shop {
+    /// A way for one command in `folder`. Without one, which is told, the command still runs.
+    pub(crate) fn way(&self, folder: &Path) -> (Option<Way>, Words) {
+        let words = Words {
+            visit: Arc::default(),
+            reached: Arc::default(),
+            folder: folder.to_path_buf(),
+            unreached: self.unreached.clone(),
+        };
+        let way = self.open(&words);
+        let way = way.inspect_err(|why| log::warn!("no way to the package store: {why}"));
+        (way.ok(), words)
+    }
+
+    /// The names of the files go at the first connection, when they are mounted: from then on
+    /// nobody else can find them, whatever happens to the app.
+    fn open(&self, words: &Words) -> io::Result<Way> {
+        // One at a time, so that a new folder is not taken for one that was left.
+        let alone = File::open(&self.runtime)?;
+        alone.lock()?;
+        remove_left(&self.runtime);
         let folder = tempfile::Builder::new()
-            .prefix("cortex-packages-")
+            .prefix(FOLDER)
             .permissions(Permissions::from_mode(0o700))
-            .tempdir_in(runtime)?;
-        let at = |file: &str| folder.path().join(file);
-        std::fs::copy(relay, at(RELAY))?;
+            .tempdir_in(&self.runtime)?;
+        let path = folder.path().to_path_buf();
+        // The system lets go of it when the app ends, also when it is killed.
+        let lock = File::open(folder.path())?;
+        lock.try_lock()?;
+        if !runs_programs(&lock)? {
+            return Err(io::Error::other("no program runs from the runtime folder"));
+        }
+        let at = |file: &str| path.join(file);
+        std::fs::copy(&self.relay, at(RELAY))?;
         std::fs::set_permissions(at(RELAY), Permissions::from_mode(0o555))?;
-        authority.write_certificate(folder.path())?;
+        self.authority.write_certificate(folder.path())?;
         let listener = bind(&at(SOCKET))?;
         std::fs::set_permissions(at(SOCKET), Permissions::from_mode(0o600))?;
         listener.set_nonblocking(true)?;
         let listener = UnixListener::from_std(listener)?;
-        let (visit, reached) = (Arc::<Visit>::default(), Arc::<AtomicBool>::default());
-        let tls = TlsAcceptor::from(authority.server());
-        Ok(Self {
-            folder: folder.path().to_path_buf(),
-            visit: visit.clone(),
-            reached: reached.clone(),
-            listening: tokio::spawn(listen(listener, folder, reached, (store, tls, visit))),
+        let tls = TlsAcceptor::from(self.authority.server());
+        let counter = (self.store.clone(), tls, words.visit.clone());
+        let listen = listen(listener, (folder, lock), words.reached.clone(), counter);
+        Ok(Way {
+            folder: path,
+            listening: tokio::spawn(listen),
         })
     }
+}
 
+impl Way {
     /// What `cortex_machines::task_shell` mounts.
-    pub(super) fn folder(&self) -> &Path {
+    pub(crate) fn folder(&self) -> &Path {
         &self.folder
-    }
-
-    /// Whether the helper came. When it did not, the command has no way to packages.
-    pub(super) fn reached(&self) -> bool {
-        self.reached.load(Ordering::Relaxed)
-    }
-
-    pub(super) fn said(&self, failed: bool) -> Vec<String> {
-        self.visit.said(failed)
     }
 }
 
@@ -118,6 +169,26 @@ impl Drop for Way {
     fn drop(&mut self) {
         self.listening.abort();
     }
+}
+
+/// Removes what an app that was killed left before its command came to the socket. Nothing listens
+/// there, and no command is given another's folder.
+fn remove_left(runtime: &Path) {
+    for entry in std::fs::read_dir(runtime).into_iter().flatten().flatten() {
+        let ours = entry.file_name().to_string_lossy().starts_with(FOLDER);
+        // A link is none.
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let free = || File::open(entry.path()).is_ok_and(|folder| folder.try_lock().is_ok());
+        if ours && is_folder && free() {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Whether the helper can start from there. Mounted in the isolation, it keeps that rule.
+fn runs_programs(folder: &File) -> io::Result<bool> {
+    let flags = rustix::fs::fstatvfs(folder)?.f_flag;
+    Ok(!flags.contains(rustix::fs::StatVfsMountFlags::NOEXEC))
 }
 
 /// The label is asked for on a thread that ends here, so that no other socket of the app gets it.
@@ -131,9 +202,14 @@ fn bind(path: &Path) -> io::Result<StdListener> {
     made.unwrap_or_else(|_| Err(io::Error::other("the socket was not made")))
 }
 
-type Shop = (Arc<Store>, TlsAcceptor, Arc<Visit>);
+type Counter = (Arc<Store>, TlsAcceptor, Arc<Visit>);
 
-async fn listen(listener: UnixListener, folder: TempDir, reached: Arc<AtomicBool>, shop: Shop) {
+async fn listen(
+    listener: UnixListener,
+    folder: (TempDir, File),
+    reached: Arc<AtomicBool>,
+    counter: Counter,
+) {
     let mut folder = Some(folder);
     let me = rustix::process::geteuid().as_raw();
     // Dropped with this, it ends them all.
@@ -153,12 +229,12 @@ async fn listen(listener: UnixListener, folder: TempDir, reached: Arc<AtomicBool
         }
         drop(folder.take());
         reached.store(true, Ordering::Relaxed);
-        open.spawn(timeout(LIFE, connection(tool, shop.clone())));
+        open.spawn(timeout(LIFE, connection(tool, counter.clone())));
     }
 }
 
 /// One connection of a tool. `None` when it did not open as it should.
-async fn connection(mut tool: UnixStream, (store, tls, visit): Shop) -> Option<()> {
+async fn connection(mut tool: UnixStream, (store, tls, visit): Counter) -> Option<()> {
     let host = match timeout(OPENING, target(&mut tool)).await.ok()?.ok()? {
         Ok(host) => host,
         Err(why) => {

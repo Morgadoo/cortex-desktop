@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use cortex_machines::task_shell::{self, Keeper, Program, TaskShell};
 
+use crate::chat::packages::{Shop, Words};
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::Refused;
 use crate::tools::error::ToolError;
@@ -19,19 +20,23 @@ use crate::tools::session_scope::SessionScope;
 pub(crate) struct Isolated {
     pub(crate) process: tokio::process::Command,
     pub(crate) keeper: Arc<Keeper>,
+    /// Of the package store, when the command has a way to it.
+    pub(crate) words: Option<Words>,
 }
 
 /// The process that runs `command` isolated in the session's folder, with an environment of its own
 /// (no variable of the app's) and `env` (a task's ports, the secrets granted to the chat's
 /// agent). `None` where the session has no such folder or bubblewrap cannot run here: the
 /// caller then asks as for a command on this computer. Blocks the first time (it looks for
-/// bubblewrap and Podman). `config_dir` and `cache_dir` are the app's folders.
+/// bubblewrap and Podman). `config_dir` and `cache_dir` are the app's folders, and `packages` its
+/// package store.
 pub(crate) fn in_task_sandbox(
     scope: &SessionScope,
     config_dir: &Path,
     cache_dir: &Path,
     command: &str,
     env: &[(String, String)],
+    packages: Option<&Shop>,
 ) -> Result<Option<Isolated>, ToolError> {
     let Some(root) = super::work_root(scope) else {
         return Ok(None);
@@ -42,6 +47,8 @@ pub(crate) fn in_task_sandbox(
     };
     let folder = Folder::allowed(&root.folder).map_err(|why| super::refused(&root.folder, why))?;
     let worktree = folder.path();
+    let (way, words) = packages.map(|shop| shop.way(worktree)).unzip();
+    let way = way.flatten();
     let mut spec = TaskShell {
         worktree,
         made_here: super::task_root(scope).is_some(),
@@ -51,7 +58,7 @@ pub(crate) fn in_task_sandbox(
         // Not used by bubblewrap's arguments: a background command has no time limit.
         timeout_secs: 0,
         checked: task_shell::Checked::default(),
-        packages: None,
+        packages: way.as_ref().map(|way| way.folder()),
     };
     let held = folder
         .hold(Path::new(""))
@@ -71,6 +78,9 @@ pub(crate) fn in_task_sandbox(
         .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
     let mut vars = task_shell::environment(worktree);
     vars.extend(env.iter().cloned());
+    if way.is_some() {
+        vars.extend(task_shell::packages::variables());
+    }
     let mut process = tokio::process::Command::new(bwrap);
     let view = crate::chat::sandbox::command_mounts()
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
@@ -85,5 +95,12 @@ pub(crate) fn in_task_sandbox(
         .current_dir(worktree)
         .env_clear()
         .envs(vars);
-    Ok(Some(Isolated { process, keeper }))
+    if let Some(way) = way {
+        keeper.hold(Box::new(way));
+    }
+    Ok(Some(Isolated {
+        process,
+        keeper,
+        words,
+    }))
 }
