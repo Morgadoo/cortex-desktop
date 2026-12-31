@@ -71,6 +71,7 @@ pub(crate) struct Asked {
 /// keeps in step).
 #[rustfmt::skip]
 mod says {
+    pub const HIDDEN: &str = "What this step sends has characters that cannot be seen. Someone may have hidden something there.";
     pub const WEB: &str = "This chat has read web pages, which other people write. Check that you expected this step.";
     pub const MAIL: &str = "This chat has read mail, which other people write. Check that you expected this step.";
     pub const SERVICE: &str = "This chat has read content from a connected service, which other people may write. Check that you expected this step.";
@@ -112,6 +113,9 @@ fn notes(why: &Why) -> Vec<&'static str> {
 
 /// What the chat had read before the call; `asks` when that is why the card is there.
 fn had_read(read: &cortex_tools::exposure::ApprovalReason, asks: bool) -> Option<&'static str> {
+    if read.kind == "hidden_text" {
+        return Some(says::HIDDEN);
+    }
     let has = |from: &str| read.sources.contains(&from);
     Some(match (has("web"), has("mail"), has("service")) {
         (true, false, false) => says::WEB,
@@ -152,9 +156,13 @@ fn whole(input: &Value) -> Option<String> {
     let text = lines.join("\n");
     let unseen =
         |c: char| (c.is_control() && c != '\n' && c != '\t') || "\u{2028}\u{2029}".contains(c);
-    let masked = cortex_kernel::privacy::mask_secrets(&text).0;
-    let masked = crate::chat::vault::mask(&masked, &crate::chat::vault::current());
-    (masked == text && !text.contains(unseen)).then_some(text)
+    (masked(&text) == text && !text.contains(unseen)).then_some(text)
+}
+
+/// `text` without what looks like a key and without the values of the vault that the call has.
+fn masked(text: &str) -> String {
+    let masked = cortex_kernel::privacy::mask_secrets(text).0;
+    crate::chat::vault::mask(&masked, &crate::chat::vault::current())
 }
 
 /// What a card's yes lets run on the person's computer without isolation.
@@ -174,7 +182,8 @@ impl OnComputer {
         match why.on_computer() {
             false => None,
             true if why.chat => Some(Self::Chat),
-            true if again.is_some_and(|again| why.reasons.contains(&again)) => {
+            // One that asks each time says nothing of the next ones.
+            true if !why.once_only && again.is_some_and(|again| why.reasons.contains(&again)) => {
                 Some(Self::AfterReading)
             }
             true => Some(Self::Command),
@@ -202,7 +211,7 @@ impl Card {
         let task = chat
             .filter(|c| !confidential && !c.title.trim().is_empty())
             // A first message (the title until one is made) may hold a pasted key.
-            .map(|c| clip(&cortex_kernel::privacy::mask_secrets(c.title.trim()).0));
+            .map(|c| clip(&masked(c.title.trim())));
         let action = if confidential {
             String::new()
         } else {
@@ -312,11 +321,14 @@ pub(crate) enum Reply {
     Decided { approve: bool },
     /// Unknown token: replayed, forged, or its card already settled.
     NotWaiting,
+    /// The settings changed since the button was sent, so the card is answered in the app.
+    InApp,
     /// A live token pressed in another chat than the one it was sent to.
     WrongChat,
 }
 
 struct Waiting {
+    card: Card,
     terminal: bool,
     conversation: Option<String>,
     decided: Option<Messenger>,
@@ -363,6 +375,7 @@ impl Remote {
             inner.waiting.insert(
                 card.request_id.clone(),
                 Waiting {
+                    card: card.clone(),
                     terminal: false,
                     conversation: conversation.map(str::to_string),
                     decided: None,
@@ -395,6 +408,16 @@ impl Remote {
         }
         let refuse = pair.pop()?;
         Some((pair.pop()?, refuse))
+    }
+
+    /// The waiting card that the button with `token` is of.
+    pub(crate) fn card_of(&self, token: &str) -> Option<Card> {
+        let inner = self.lock();
+        let ticket = inner.tickets.get(token)?;
+        inner
+            .waiting
+            .get(&ticket.request_id)
+            .map(|w| w.card.clone())
     }
 
     /// A button pressed in `chat` with `token`. The first decision wins: the request's tokens

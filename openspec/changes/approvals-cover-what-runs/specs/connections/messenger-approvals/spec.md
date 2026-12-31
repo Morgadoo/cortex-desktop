@@ -14,7 +14,7 @@ A call that is irreversible or always asks (it deletes, sends, pays, submits, to
 ## ADDED Requirements
 
 ### Requirement: The message says why the card asks and what a yes covers
-Except for a confidential chat and with Privado on, the message SHALL say, in the words of the app's card, why it asks, what the chat had read from outside, and that the next steps will not ask where a yes covers them. None of these sentences SHALL come from a model.
+Except for a confidential chat and with Privado on, the message SHALL say, in the words of the app's card, why it asks, what the chat had read from outside, and that the next steps will not ask where a yes covers them. It SHALL NOT say that the next steps will not ask where a yes covers one step only. Its title SHALL be masked as the arguments are. Once the card is settled the message SHALL no longer ask the person to open the app. None of these sentences SHALL come from a model.
 
 #### Scenario: After reading a page
 - **WHEN** a chat started from Telegram read a web page and then wants to send an email
@@ -30,6 +30,10 @@ Except for a confidential chat and with Privado on, the message SHALL say, in th
 
 ### Requirement: Buttons need the message to show what they allow
 A message SHALL have buttons only when it shows what the yes lets happen. A card with hidden characters, one about a site that an agent's machine wants to reach, and a card of the app that asks for any reason other than the approval mode, the person's choice to be asked more often or the agent's "ask first" list, SHALL be answered in the app.
+
+#### Scenario: A setting turned off meanwhile
+- **WHEN** the person turns off approvals or irreversible actions in the messenger, or turns Privado on, and then presses a button sent before
+- **THEN** nothing is decided, and the answer says to open the app
 
 #### Scenario: Hidden characters
 - **WHEN** what a step sends has characters that cannot be seen

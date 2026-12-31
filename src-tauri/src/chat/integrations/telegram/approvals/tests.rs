@@ -143,27 +143,33 @@ async fn approve_from_the_phone_and_the_message_follows() {
 
     // A stranger, a forged token and another chat are all refused.
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(9, 9, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(9, 9, &approve)),
         Reply::WrongChat
     );
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 9, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 9, &approve)),
         Reply::WrongChat
     );
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &"f".repeat(32))),
+        press(
+            &remote,
+            &approvals,
+            &s,
+            false,
+            &press_by(7, 7, &"f".repeat(32))
+        ),
         Reply::NotWaiting
     );
     assert!(rx.try_recv().is_err());
 
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &approve)),
         Reply::Decided { approve: true }
     );
     assert_eq!(rx.try_recv().unwrap(), ApprovalDecision::Once);
     // A replay of the same press.
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &approve)),
         Reply::NotWaiting
     );
 
@@ -197,7 +203,7 @@ async fn the_app_answers_first_and_the_message_says_so() {
 
     approvals.respond(&card.request_id, Some("c1"), ApprovalDecision::Once);
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &refuse)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &refuse)),
         Reply::NotWaiting
     );
     assert_eq!(
@@ -477,11 +483,11 @@ async fn a_step_asked_from_the_phone_is_shown_whole_in_that_chat_alone() {
         let (approve, refuse) = buttons(&messages[0]);
         let pressed = if approves { approve } else { refuse };
         assert_eq!(
-            press(&remote, &approvals, &s, &press_by(8, 8, &pressed)),
+            press(&remote, &approvals, &s, false, &press_by(8, 8, &pressed)),
             Reply::WrongChat
         );
         assert_eq!(
-            press(&remote, &approvals, &s, &press_by(7, 7, &pressed)),
+            press(&remote, &approvals, &s, false, &press_by(7, 7, &pressed)),
             Reply::Decided { approve: approves }
         );
         let said = match approves {
@@ -855,5 +861,127 @@ async fn the_phone_says_that_the_next_steps_will_not_ask() {
             let (text, buttons) = on_the_phone(&tool, &why, false).await;
             assert!(!buttons, "{text}");
         }
+    }
+}
+
+/// As in the app: what cannot be seen comes before anything else that was read.
+#[tokio::test]
+async fn the_phone_says_that_something_cannot_be_seen() {
+    let tool = call("email", "send_email");
+    for gate in [true, false] {
+        let why = crate::chat::approval::Why {
+            untrusted: read("hidden_text", &["web"]),
+            gate,
+            ..Default::default()
+        };
+        let (text, buttons) = on_the_phone(&tool, &why, true).await;
+        assert!(!buttons);
+        let hidden = "What this step sends has characters that cannot be seen.";
+        assert!(text.contains(hidden), "{text}");
+        assert!(!text.contains("This chat has read"), "{text}");
+    }
+}
+
+/// A command that asks each time says nothing of the next ones.
+#[tokio::test]
+async fn a_yes_to_one_command_promises_nothing_of_the_next() {
+    use cortex_kernel::approval::decide::Reason;
+    use cortex_kernel::approval::OUTSIDE_SANDBOX;
+    for once_only in [false, true] {
+        let why = crate::chat::approval::Why {
+            reasons: vec![Reason::ReadOutside.why().unwrap(), OUTSIDE_SANDBOX],
+            once_only,
+            ..Default::default()
+        };
+        let (text, _) = on_the_phone(&call("bash", "run"), &why, true).await;
+        let promise = "the next ones run without asking";
+        assert_eq!(text.contains(promise), !once_only, "{text}");
+        let here = "It runs on your computer, with access to your files";
+        assert_eq!(text.contains(here), once_only, "{text}");
+    }
+}
+
+/// The title can be the first message, with a value that only the vault knows to be a secret.
+#[tokio::test]
+async fn a_secret_of_the_vault_is_not_in_the_title() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut chat = crate::chat::store::Conversation::new("c1".into(), None, None);
+    chat.title = "Sign in with azulejo-42".into();
+    crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+    let secrets = vec![("SHOP".to_string(), "azulejo-42".to_string())];
+    let card = async {
+        let (tool, input) = (call("files", "write_file"), json!({}));
+        let why = Default::default();
+        Card::of(Some(dir.path()), "r1", &tool, &input, &why, Some("c1"))
+    };
+    let card = crate::chat::vault::scope(secrets, card).await;
+    let text = message(&card, false, true, &english);
+    assert!(text.contains("Sign in with"), "{text}");
+    assert!(!text.contains("azulejo-42"), "{text}");
+}
+
+/// Once answered there is nothing left to open the app for.
+#[tokio::test]
+async fn a_settled_message_asks_for_nothing_more() {
+    for (privado, more_in_app, irreversible) in [
+        (false, false, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
+        let bot = FakeBot::start().await;
+        let (remote, approvals) = (Remote::default(), PendingApprovals::default());
+        let (mut card, _rx) = waiting(&remote, &approvals, irreversible);
+        card.more_in_app = more_in_app;
+        let (s, sent) = (settings(&[7]), Sent::default());
+        deliver(&bot.api(), &remote, &sent, &s, &card, privado, &english).await;
+        let first = bot.calls("sendMessage").remove(0);
+        let asks = |body: &Value| {
+            body["text"]
+                .to_string()
+                .to_lowercase()
+                .contains("open the app")
+        };
+        assert!(asks(&first), "{first}");
+        let messages = sent.settle(&card.request_id, Settled::ApprovedInApp);
+        edit(&bot.api(), &messages, Settled::ApprovedInApp, &english).await;
+        let last = bot.calls("editMessageText").remove(0);
+        assert!(!asks(&last), "{last}");
+        let text = last["text"].as_str().unwrap();
+        assert!(
+            text.contains("Researcher") && text.ends_with("Approved in the app."),
+            "{text}"
+        );
+    }
+}
+
+/// The person turned something off after the message was sent: its button does nothing any more.
+#[tokio::test]
+async fn a_button_counts_only_while_the_settings_allow_it() {
+    let on = Settings {
+        approve_irreversible: true,
+        ..settings(&[7])
+    };
+    let mut no_approvals = on.clone();
+    no_approvals.approvals = false;
+    for (what, now, privado) in [
+        ("irreversible actions", settings(&[7]), false),
+        ("approvals", no_approvals, false),
+        ("Privado", on.clone(), true),
+    ] {
+        let bot = FakeBot::start().await;
+        let (remote, approvals) = (Remote::default(), PendingApprovals::default());
+        remote.set_courier(Some(Arc::new(Quiet)));
+        let (id, mut rx) = approvals.register(Some("c1"));
+        let card = asked(&id, &json!({ "to": "ana@example.com" }));
+        remote.offer(Some("c1"), || card.clone());
+        let sent = Sent::default();
+        deliver(&bot.api(), &remote, &sent, &on, &card, false, &english).await;
+        let (approve, _) = buttons(&bot.calls("sendMessage")[0]);
+        let pressed = press_by(7, 7, &approve);
+        let reply = press(&remote, &approvals, &now, privado, &pressed);
+        assert_eq!(reply, Reply::InApp, "{what}");
+        assert!(rx.try_recv().is_err(), "{what}");
+        let reply = press(&remote, &approvals, &on, false, &pressed);
+        assert_eq!(reply, Reply::Decided { approve: true }, "{what}");
     }
 }

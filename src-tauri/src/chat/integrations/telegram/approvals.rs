@@ -39,7 +39,7 @@ pub(super) struct Sent {
     inner: Mutex<SentInner>,
 }
 
-/// A message sent for a card: its chat, its id, and its text.
+/// A message sent for a card: its chat, its id, and what it says of the card.
 type Message = (i64, i64, String);
 
 #[derive(Default)]
@@ -86,13 +86,33 @@ pub(super) fn message(
     buttons: bool,
     ui_text: &dyn Fn(&str) -> String,
 ) -> String {
-    let agent = card
-        .agent
-        .clone()
-        .unwrap_or_else(|| ui_text("The assistant"));
     if card.confidential || privado {
         return ui_text("{0} needs your approval. Open the app to see what it wants to do.")
-            .replace("{0}", &agent);
+            .replace("{0}", &agent(card, ui_text));
+    }
+    let said = said(card, privado, ui_text);
+    if buttons {
+        return said;
+    }
+    let whole = !card.more_in_app && card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
+    let answer = match (whole, card.irreversible) {
+        (false, _) => "This message cannot show all of it: open the app to see it and answer.",
+        (true, true) => "This cannot be undone: open the app to approve it.",
+        (true, false) => "Open the app to approve it.",
+    };
+    format!("{said}\n{}", ui_text(answer))
+}
+
+fn agent(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
+    let named = card.agent.clone();
+    named.unwrap_or_else(|| ui_text("The assistant"))
+}
+
+/// What the message says of the card, whether it still waits or not.
+fn said(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> String {
+    let agent = agent(card, ui_text);
+    if card.confidential || privado {
+        return ui_text("{0} needs your approval.").replace("{0}", &agent);
     }
     let mut lines = vec![
         ui_text("{0} needs your approval.").replace("{0}", &agent),
@@ -123,15 +143,6 @@ pub(super) fn message(
         OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
     }));
     lines.extend(card.notes.iter().map(|note| ui_text(note)));
-    if !buttons {
-        lines.push(match card.irreversible {
-            _ if card.more_in_app || card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
-                ui_text("This message cannot show all of it: open the app to see it and answer.")
-            }
-            true => ui_text("This cannot be undone: open the app to approve it."),
-            false => ui_text("Open the app to approve it."),
-        });
-    }
     lines.join("\n")
 }
 
@@ -148,6 +159,7 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 
 /// Whether a card's message may carry buttons: only where it shows what a yes lets happen, what the
 /// chat had read and what else the yes covers.
+/// Asked again when one is pressed.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
     let in_app = card.irreversible || card.computer.is_some();
     let shown = match &card.asked {
@@ -155,7 +167,8 @@ fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
         // The app's own card: nothing of the call is in the message.
         None => !in_app && !card.unsaid,
     };
-    !card.confidential
+    settings.approvals
+        && !card.confidential
         && !privado
         && !card.more_in_app
         && shown
@@ -211,7 +224,9 @@ pub(super) async fn deliver(
                 continue;
             }
         };
-        if let Some((late, settled)) = sent.add(&card.request_id, (chat, id, text)) {
+        // What it says once it is settled asks for nothing more.
+        let kept = (chat, id, said(card, privado, ui_text));
+        if let Some((late, settled)) = sent.add(&card.request_id, kept) {
             edit(api, &[late], settled, ui_text).await;
         }
     }
@@ -234,11 +249,13 @@ pub(super) async fn edit(
     }
 }
 
-/// What a button press comes to: only a paired account, in its own chat, with a live token.
+/// What a button press comes to: only a paired account, in its own chat, with a live token, and
+/// where the settings of now would still give the card its buttons.
 pub(super) fn press(
     remote: &Remote,
     approvals: &PendingApprovals,
     settings: &Settings,
+    privado: bool,
     callback: &Value,
 ) -> Reply {
     let from = callback.pointer("/from/id").and_then(Value::as_i64);
@@ -249,6 +266,10 @@ pub(super) fn press(
         .unwrap_or_default();
     match (from, chat) {
         (Some(from), Some(chat)) if from == chat && settings.paired.contains(&from) => {
+            let card = remote.card_of(token);
+            if card.is_some_and(|card| !with_buttons(&card, settings, privado)) {
+                return Reply::InApp;
+            }
             remote.answer(approvals, token, &chat.to_string(), Channel::Telegram)
         }
         _ => Reply::WrongChat,
@@ -260,26 +281,31 @@ fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
     match reply {
         Reply::Decided { approve: true } => ui_text("Approved."),
         Reply::Decided { approve: false } => ui_text("Refused."),
+        Reply::InApp => ui_text("Open the app to approve it."),
         Reply::NotWaiting => ui_text("This request is no longer waiting."),
         Reply::WrongChat => ui_text("Only the linked chat can answer this request."),
     }
 }
 
 /// A `callback_query` from the polling loop: decide, and answer the press.
-pub(super) async fn pressed(app: &AppHandle, token: &str, settings: &Settings, callback: &Value) {
+pub(super) async fn pressed(app: &AppHandle, token: &str, callback: &Value) {
+    let Ok(dir) = crate::settings::get_config_dir(app) else {
+        return;
+    };
+    // As they are now: the loop read its own before it waited for the press.
+    let settings = super::load(&dir);
+    let privado = crate::chat::providers::load(&dir).profiles.private;
     let approvals = app.state::<PendingApprovals>();
     let reply = press(
         &crate::chat::approval::remote(app),
         &approvals,
-        settings,
+        &settings,
+        privado,
         callback,
     );
     if !matches!(reply, Reply::Decided { .. }) {
         log::info!("telegram: a button press was refused ({reply:?})");
     }
-    let Ok(dir) = crate::settings::get_config_dir(app) else {
-        return;
-    };
     let ui_text = crate::chat::ui_language::shown_text(&dir);
     let api = Api {
         base: super::api_base(),

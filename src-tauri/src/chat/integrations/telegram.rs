@@ -320,6 +320,8 @@ pub(in crate::chat::integrations) async fn run_message(
         stop_key: None,
         workdir: None,
         folders: Vec::new(),
+        from_chats: Vec::new(),
+        from_outside: false,
         connectors: None,
         project_review: None,
         project_task_id: None,
@@ -521,7 +523,7 @@ pub fn start(app: &AppHandle) {
                 offset =
                     offset.max(update.get("update_id").and_then(Value::as_i64).unwrap_or(0) + 1);
                 if let Some(press) = update.get("callback_query") {
-                    approvals::pressed(&app, &token, &settings, press).await;
+                    approvals::pressed(&app, &token, press).await;
                     continue;
                 }
                 // With only approvals on, messages are not answered.
