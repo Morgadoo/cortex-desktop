@@ -1,19 +1,43 @@
 //! Whether a version enters, by the rules of design D7 of `trusted-packages`, in their order.
 //!
-//! Rules 1 and 2 are here. V1.10 adds the others after them, each with what it needs in [`Facts`]
-//! and its own [`Decision`].
+//! [`decide`] has all of them. Rules 1 and 2, [`refusal`], hold for every project, so they can be
+//! asked before it is known which one a command is of.
 
 use std::fmt;
+
+use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::list::{Doubt, List, ReportKind};
 use crate::lockfile::{Package, PackageOrigin};
 use crate::name::Ecosystem;
 
-/// What is known of a version, established by the caller.
+/// How long a version waits, unless the person chose another time.
+pub const WAIT: TimeDelta = TimeDelta::days(7);
+/// A package whose first version is younger than this is new.
+const NEW: TimeDelta = TimeDelta::days(30);
+
+/// What is known of a version for one project, established by the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
     pub reports: Reports,
     pub bytes: Bytes,
+    /// It is in the project's committed lockfile, with the same checksum where that has one
+    /// ([`Committed::has`](crate::lockfile::Committed::has)).
+    pub is_locked: bool,
+    /// The widely used package whose name is almost this one's.
+    pub looks_like: Option<String>,
+    /// When the package's first version was published; `None` when no time of it is known.
+    pub first_published: Option<DateTime<Utc>>,
+    /// When this version was. One that is not known counts as young.
+    pub published: Option<DateTime<Utc>>,
+    pub now: DateTime<Utc>,
+    pub wait: TimeDelta,
+}
+
+impl Facts {
+    fn is_younger(&self, time: Option<DateTime<Utc>>, than: TimeDelta) -> bool {
+        time.is_none_or(|time| self.now - time < than)
+    }
 }
 
 /// The reports of malicious code about a version that were not withdrawn.
@@ -38,8 +62,24 @@ pub enum Bytes {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Decision {
-    Allowed,
+    /// `recent`: it still would wait, if the project did not have it already.
+    Allowed {
+        recent: bool,
+    },
     Refused(Refusal),
+    /// A person is asked before its first use in the project.
+    Ask(Question),
+    /// Left out of what the tools are shown, so that they take the one before it.
+    Waits,
+}
+
+/// What is doubtful about a package.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Question {
+    /// Its name is almost that of this one, which is widely used.
+    LooksLike(String),
+    /// It was first published a short time ago, or nobody says when.
+    IsNew,
 }
 
 /// Why a version never enters. Nobody can allow it.
@@ -55,20 +95,41 @@ pub enum Refusal {
 
 /// The rules, in the order of D7: the first that applies decides.
 pub fn decide(facts: &Facts) -> Decision {
+    if let Some(why) = refusal(&facts.reports, facts.bytes) {
+        return Decision::Refused(why);
+    }
+    let is_young = facts.is_younger(facts.published, facts.wait);
+    if facts.is_locked {
+        return Decision::Allowed { recent: is_young };
+    }
+    if let Some(known) = &facts.looks_like {
+        return Decision::Ask(Question::LooksLike(known.clone()));
+    }
+    if facts.is_younger(facts.first_published, NEW) {
+        return Decision::Ask(Question::IsNew);
+    }
+    match is_young {
+        true => Decision::Waits,
+        false => Decision::Allowed { recent: false },
+    }
+}
+
+/// Rules 1 and 2: why a version enters no project.
+pub fn refusal(reports: &Reports, bytes: Bytes) -> Option<Refusal> {
     let Reports {
         about_it,
         not_understood,
-    } = &facts.reports;
+    } = reports;
     if !about_it.is_empty() {
-        return Decision::Refused(Refusal::Malicious(about_it.clone()));
+        return Some(Refusal::Malicious(about_it.clone()));
     }
     if !not_understood.is_empty() {
-        return Decision::Refused(Refusal::MaybeMalicious(not_understood.clone()));
+        return Some(Refusal::MaybeMalicious(not_understood.clone()));
     }
-    match facts.bytes {
-        Bytes::NotAsAnnounced => Decision::Refused(Refusal::NotAsAnnounced),
-        Bytes::ChangedSinceFirst => Decision::Refused(Refusal::ChangedSinceFirst),
-        Bytes::NotSeen | Bytes::AsAnnounced => Decision::Allowed,
+    match bytes {
+        Bytes::NotAsAnnounced => Some(Refusal::NotAsAnnounced),
+        Bytes::ChangedSinceFirst => Some(Refusal::ChangedSinceFirst),
+        Bytes::NotSeen | Bytes::AsAnnounced => None,
     }
 }
 
@@ -162,7 +223,82 @@ mod tests {
                 not_understood: Vec::new(),
             },
             bytes,
+            is_locked: false,
+            looks_like: None,
+            first_published: ago(400),
+            published: ago(100),
+            now: now(),
+            wait: WAIT,
         }
+    }
+
+    const LET_IN: Decision = Decision::Allowed { recent: false };
+
+    fn now() -> DateTime<Utc> {
+        "2026-12-31T10:00:00Z".parse().unwrap()
+    }
+
+    fn ago(days: i64) -> Option<DateTime<Utc>> {
+        Some(now() - TimeDelta::days(days))
+    }
+
+    /// Of every mix of facts, the first rule that applies decides, whatever the later ones say.
+    #[test]
+    fn the_rules_decide_in_their_order() {
+        let malicious = || Decision::Refused(Refusal::Malicious(vec!["MAL-1".into()]));
+        let like = || Decision::Ask(Question::LooksLike("left".into()));
+        for mix in 0..64 {
+            let is = |rule: u32| mix & (1 << rule) != 0;
+            let reports: &[&str] = if is(0) { &["MAL-1"] } else { &[] };
+            let bytes = if is(1) {
+                Bytes::NotAsAnnounced
+            } else {
+                Bytes::AsAnnounced
+            };
+            let facts = Facts {
+                is_locked: is(2),
+                looks_like: is(3).then(|| "left".into()),
+                first_published: if is(4) { ago(29) } else { ago(400) },
+                published: if is(5) { ago(6) } else { ago(100) },
+                ..facts(reports, bytes)
+            };
+            let expected = match (0..6).find(|rule| is(*rule)) {
+                Some(0) => malicious(),
+                Some(1) => Decision::Refused(Refusal::NotAsAnnounced),
+                Some(2) => Decision::Allowed { recent: is(5) },
+                Some(3) => like(),
+                Some(4) => Decision::Ask(Question::IsNew),
+                Some(_) => Decision::Waits,
+                None => LET_IN,
+            };
+            assert_eq!(decide(&facts), expected, "{facts:?}");
+        }
+    }
+
+    #[test]
+    fn a_version_waits_seven_days_and_a_package_is_new_for_thirty() {
+        let with = |first: Option<DateTime<Utc>>, published, wait| {
+            decide(&Facts {
+                first_published: first,
+                published,
+                wait,
+                ..facts(&[], Bytes::NotSeen)
+            })
+        };
+        let second = TimeDelta::seconds(1);
+        let almost = |days| ago(days).map(|time| time + second);
+        assert_eq!(with(ago(400), ago(7), WAIT), LET_IN);
+        assert_eq!(with(ago(400), almost(7), WAIT), Decision::Waits);
+        assert_eq!(with(ago(30), ago(8), WAIT), LET_IN);
+        let new = Decision::Ask(Question::IsNew);
+        assert_eq!(with(almost(30), ago(8), WAIT), new);
+        // Without a time, or with one that is still to come.
+        assert_eq!(with(ago(400), None, WAIT), Decision::Waits);
+        assert_eq!(with(ago(400), ago(-400), WAIT), Decision::Waits);
+        assert_eq!(with(None, ago(100), WAIT), new);
+        // Another number of days that the person chose.
+        assert_eq!(with(ago(400), ago(7), TimeDelta::days(14)), Decision::Waits);
+        assert_eq!(with(ago(400), ago(0), TimeDelta::zero()), LET_IN);
     }
 
     #[test]
@@ -188,8 +324,8 @@ mod tests {
     fn other_bytes_than_announced_are_refused() {
         let decided = EVERY.map(|bytes| decide(&facts(&[], bytes)));
         let expected = [
-            Decision::Allowed,
-            Decision::Allowed,
+            LET_IN,
+            LET_IN,
             Decision::Refused(Refusal::NotAsAnnounced),
             Decision::Refused(Refusal::ChangedSinceFirst),
         ];
@@ -239,7 +375,7 @@ mod tests {
                 let reports = malicious(&list, ecosystem, "left", version);
                 decide(&Facts {
                     reports,
-                    bytes: Bytes::AsAnnounced,
+                    ..facts(&[], Bytes::AsAnnounced)
                 })
             };
             let maybe = Decision::Refused(Refusal::MaybeMalicious(vec!["MAL-9".into()]));
@@ -266,7 +402,7 @@ mod tests {
             let certain = Decision::Refused(Refusal::Malicious(vec!["MAL-9".into()]));
             assert_eq!(decided("M|MAL-9|=1.0.0 =not-a-version", "1.0.0"), certain);
             assert_eq!(decided("M|MAL-9|=not-a-version", "not-a-version"), certain);
-            assert_eq!(decided("M|MAL-9|=1.0.0", "1.0.1"), Decision::Allowed);
+            assert_eq!(decided("M|MAL-9|=1.0.0", "1.0.1"), LET_IN);
             // It is the report's kind that counts, where that can be read, and else its name.
             for odd in ["M|GHSA-9|=not-a-version", "Mz|GHSA-9|*", "Z|MAL-9|*"] {
                 let refused = matches!(
@@ -276,7 +412,7 @@ mod tests {
                 assert!(refused, "{letter} {odd}");
             }
             for other in ["V|GHSA-9|=not-a-version", "V|GHSA-9|<not-a-version"] {
-                assert_eq!(decided(other, "1.0.0"), Decision::Allowed, "{other}");
+                assert_eq!(decided(other, "1.0.0"), LET_IN, "{other}");
             }
         }
     }

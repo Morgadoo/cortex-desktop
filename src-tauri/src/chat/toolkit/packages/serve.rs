@@ -19,7 +19,7 @@ use cortex_packages::checksum::Checksum;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::list::List;
 use cortex_packages::request::{crates_config, may_go_on_to, Asked, AskedFile, Fetch, Refused};
-use cortex_packages::rules::{decide, malicious, outside, Bytes, Decision, Facts, Refusal};
+use cortex_packages::rules::{malicious, outside, refusal, Bytes, Refusal};
 use cortex_packages::Ecosystem;
 use futures::stream::{self, BoxStream};
 use futures::StreamExt as _;
@@ -347,10 +347,8 @@ impl Store {
         bytes: Bytes,
     ) -> Option<Refusal> {
         let reports = malicious(&self.list, ecosystem, name, version);
-        match decide(&Facts { reports, bytes }) {
-            Decision::Allowed => None,
-            Decision::Refused(why) => Some(why),
-        }
+        // The other rules need the project, which a request does not bring yet (design D16).
+        refusal(&reports, bytes)
     }
 
     /// All of a registry's answer.

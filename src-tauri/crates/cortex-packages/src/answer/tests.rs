@@ -110,6 +110,21 @@ fn npm_tags_name_only_versions_that_are_there() {
 }
 
 #[test]
+fn a_package_is_as_old_as_its_first_version_with_a_time() {
+    let whole = read(Npm, "is-number", IS_NUMBER).first_published();
+    let mut text = json(IS_NUMBER);
+    let times = text["time"].as_object_mut().unwrap();
+    let last = times["7.0.0"].as_str().unwrap().parse().ok();
+    assert!(whole < last && whole.is_some());
+    times.retain(|version, _| version == "7.0.0");
+    let one = text.to_string();
+    assert_eq!(read(Npm, "is-number", &one).first_published(), last);
+    text["time"] = json("{}");
+    let none = text.to_string();
+    assert_eq!(read(Npm, "is-number", &none).first_published(), None);
+}
+
+#[test]
 fn latest_does_not_go_on_to_a_later_version() {
     let mut text = json(SCOPED);
     text["dist-tags"]["latest"] = "7.29.20".into();

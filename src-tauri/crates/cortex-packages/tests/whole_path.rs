@@ -5,7 +5,7 @@ use chrono::Utc;
 use cortex_packages::answer::Answer;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::request::{asked, Asked, AskedFile, Fetch};
-use cortex_packages::rules::{decide, Bytes, Decision, Facts, Refusal, Reports};
+use cortex_packages::rules::{decide, Bytes, Decision, Facts, Refusal, Reports, WAIT};
 use cortex_packages::Ecosystem;
 
 const HOST: &str = "registry.npmjs.org";
@@ -40,7 +40,17 @@ fn decision(version: &str, bytes: Bytes) -> Decision {
     if version == "1.1.0" {
         reports.about_it.push("MAL-2026-1".to_owned());
     }
-    decide(&Facts { reports, bytes })
+    let long_ago = "2020-01-01T00:00:00Z".parse().ok();
+    decide(&Facts {
+        reports,
+        bytes,
+        is_locked: false,
+        looks_like: None,
+        first_published: long_ago,
+        published: long_ago,
+        now: Utc::now(),
+        wait: WAIT,
+    })
 }
 
 fn metadata() -> Vec<u8> {
@@ -63,7 +73,8 @@ fn a_tool_gets_a_checked_file_and_never_sees_a_malicious_version() {
     let files = Files::new(folder.path().join("packages"));
     let bytes = metadata();
     let answer = Answer::read(Ecosystem::Npm, "left", &bytes).unwrap();
-    let let_in = |version: &str| decision(version, Bytes::NotSeen) == Decision::Allowed;
+    let let_in =
+        |version: &str| decision(version, Bytes::NotSeen) == Decision::Allowed { recent: false };
     let shown = answer.without(|file| let_in(&file.version));
     let shown: serde_json::Value = serde_json::from_slice(&shown).unwrap();
     assert_eq!(shown["dist-tags"]["latest"], "1.0.0");

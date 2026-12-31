@@ -109,6 +109,12 @@ impl<'a> Answer<'a> {
         &self.files
     }
 
+    /// When the first of them was published: how old the package is. One without a time does not
+    /// make an old package new.
+    pub fn first_published(&self) -> Option<DateTime<Utc>> {
+        self.files.iter().filter_map(|file| file.published).min()
+    }
+
     /// The versions, or files of Python, that are never shown: their entry says no checksum, or an
     /// address that the store does not serve, or is about something else.
     pub fn unusable(&self) -> &[String] {
