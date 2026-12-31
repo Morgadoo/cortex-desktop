@@ -44,7 +44,9 @@ Before anything else reads the folder (`src-tauri/src/data_folder.rs`, called fi
    the manifest and keeps the data as v1.
 3. **A version above this app's**, an unknown format, or a manifest that cannot be read: one
    dialog ("Cortex can't open your data"), then quit. Nothing writes to the folder.
-4. The at-rest key is unlocked.
+   An old folder that cannot be renamed, or a folder where the manifest cannot be written, ends
+   the start in the same way, with what to do. An old folder goes back to its place.
+4. The at-rest key is unlocked, only when the folder passed the steps above.
 5. **A version below the current one:** the migration steps run in order (D2). Before the first,
    what they touch and the manifest are copied to `data-backups/<YYYY-MM-DD-HHMMSS>/` with
    `backup.json`; the two newest backups are kept. If a step fails, everything is put back from
@@ -81,7 +83,7 @@ version inside the files themselves, which must equal the manifest's.
 | `activity` | `chat/audit/`, `page-reads/`, `recent-files.json`, `traces.db` | `storage/`, `cortex-traces` | 1 | page reads: `v` per line (1); `traces.db`: SQLite `user_version` (1) |
 | `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1); `app-data.json` (what a mini app stored with `localStorage`, beside its manifest, not synced): `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
-| `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | `enabled`, and `finished` once every file is encrypted; without it the next start goes on encrypting |
+| `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | `enabled`, and `finished` once every file is encrypted; without it the next start goes on encrypting; `programsOpened` once the files of other programs that an earlier version encrypted are open again |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
 
 Also in the data folder, and not formats of their own:

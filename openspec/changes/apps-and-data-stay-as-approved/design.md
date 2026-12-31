@@ -57,7 +57,7 @@ Of two versions the later one by its date stays in place. The other one becomes 
 
 A start says what it did: files it finished encrypting, files it could not encrypt and why, and files it refused, with "Encrypt and use them". A settings file that is refused counts as one that cannot be read, which is the strict choice: Private on, the privacy filter on, new artifacts confidential. The rule is that of `private-means-this-computer`; its words also say to decide about the files that wait first, since saving over them is refused. Restoring an old plain backup is the ordinary cause of the last. After "Encrypt and use them" Cortex starts again, because some files are read only at start. A migration that needs a refused file waits. A refused chat can be deleted, and stays plain in the trash; "Export all data" takes refused files along as they are.
 
-Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database), empty files and leftovers of a save that was cut short are treated as before.
+Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database) stay plain (change `other-programs-files-stay-readable`). Empty files and leftovers of a save that was cut short are treated as before.
 
 ## Layers
 

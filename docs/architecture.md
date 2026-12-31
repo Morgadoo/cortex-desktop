@@ -128,8 +128,10 @@ In the app's config folder (see the README for each platform). Each format's ver
 manifest `data-format.json` that records them, and what start does with a folder from before v1
 or from a newer version are in [data-formats.md](data-formats.md). Files under `chat/` are sealed
 when the user turns on encryption at rest (`storage/at_rest.rs`; `chat/artifact-store` always
-is), except the folders other
-programs read (`chat/sandbox`, `chat/agent-runs`, `skills`) and `chat/sandbox-runs`. What a run is
+is), except what other
+programs read (`cortex-store::at_rest::plain`): `chat/sandbox`, `chat/agent-runs`, `skills`, the
+homes and browser profiles of agents, installed coding agents, what Podman builds from and
+`chat/traces.db`; and `chat/sandbox-runs`. What a run is
 given in `chat/sandbox` (its program, the chat's attached files) is removed when it ends, or, after
 Cortex was killed, at the next start or before the chat's next run (`toolkit/sandbox/lent.rs`).
 

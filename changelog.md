@@ -39,6 +39,10 @@
 
 ### Fixed
 
+- With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
+- Settings now says what encryption leaves out: agents’ browser profiles, with their sign-ins, what agents install, files that code works on, skills and usage statistics.
+- If your data is from a newer Cortex, this version no longer changes anything in it, also with encryption on.
+- If Cortex can’t set old data aside or write in its folder, it now says why and what to do, instead of starting and leaving chats out of sight later.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
