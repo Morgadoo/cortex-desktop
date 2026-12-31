@@ -5807,5 +5807,6 @@
  "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "O Cortex não o consegue isolar aqui. Pode ler e alterar os teus ficheiros e usar a internet, como qualquer programa que abras.",
  "Replace this skill?": "Substituir esta competência?",
  "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Já tens uma competência chamada “{0}”. Fica nas tuas competências como “{1}”, desligada, com os ficheiros e as versões anteriores.",
- "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "O Cortex já traz uma competência chamada “{0}”. A importada fica no lugar dela até a eliminares."
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "O Cortex já traz uma competência chamada “{0}”. A importada fica no lugar dela até a eliminares.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Enquanto uma das listas tiver uma regra, nada é feito numa janela cujo título o Cortex não consegue ler, o que é habitual em Linux com Wayland."
 }

@@ -5666,6 +5666,7 @@
  "Which model makes the images, and which one the clips, that you ask for in a chat.",
  "Which repository?",
  "While Cortex runs, messages to your bot are answered here and the answer sent back.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.",
  "Whisper could not start. Check your connection and free space, then retry the download in Settings → Model → Models on this computer.",
  "Whisper could not transcribe the recording. Check the microphone and the downloaded model.",
  "Whiteboard",

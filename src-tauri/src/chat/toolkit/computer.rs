@@ -73,11 +73,17 @@ pub struct ComputerSettings {
     pub review_pause: Option<u8>,
 }
 
-/// Whether an action may run with `window` in front, under the per-app rules.
+/// Whether an action may run with `window` in front, under the per-app rules. An empty title is one
+/// that is not known (`xdotool` gives none for a window of Wayland's own), and no rule can be held
+/// against it.
 pub(in crate::chat::toolkit) fn app_allowed(
     settings: &ComputerSettings,
     window: &str,
 ) -> Result<(), ChatError> {
+    let mut rules = settings.blocked_apps.iter().chain(&settings.only_apps);
+    if window.trim().is_empty() && rules.any(|r| !r.trim().is_empty()) {
+        return Err(ChatError::Invalid("Nothing was done: the title of the window in front is not known (usual on Linux with Wayland), so the user's rules on which apps you may act in cannot be checked. Tell the user, and ask them to do this step, or to remove the rules in Settings → Privacy & permissions → Computer use if you may act in any app.".into()));
+    }
     let w = window.to_lowercase();
     let has = |rule: &String| !rule.trim().is_empty() && w.contains(&rule.trim().to_lowercase());
     if let Some(rule) = settings.blocked_apps.iter().find(|r| has(r)) {
@@ -792,6 +798,18 @@ mod tests {
             .to_string()
             .contains("only allowed"));
         assert!(app_allowed(&ComputerSettings::default(), "anything").is_ok());
+        // A title that is not known can be any app's.
+        for rules in [&blocked, &only] {
+            for unknown in ["", " "] {
+                let said = app_allowed(rules, unknown).unwrap_err().to_string();
+                assert!(said.contains("is not known"), "{said}");
+            }
+        }
+        let none = ComputerSettings {
+            blocked_apps: vec!["  ".into()],
+            ..Default::default()
+        };
+        assert!(app_allowed(&none, "").is_ok(), "no rules, as before");
     }
 
     #[test]
