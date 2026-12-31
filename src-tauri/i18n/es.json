@@ -5810,5 +5810,8 @@
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex ya incluye una habilidad llamada “{0}”. La importada ocupa su lugar hasta que la elimines.",
  "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Mientras alguna de las listas tenga una regla, no se hace nada en una ventana cuyo título Cortex no puede leer, algo habitual en Linux con Wayland.",
  "Nothing was imported, so import the skill again.": "No se importó nada, así que importa la habilidad de nuevo.",
- "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "La habilidad no se importó, y no se pudo dejar la tuya, “{0}”, como estaba. Está en la carpeta {1}"
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "La habilidad no se importó, y no se pudo dejar la tuya, “{0}”, como estaba. Está en la carpeta {1}",
+ "The final summary is missing, but this is saved in the chat: {0}.": "Falta el resumen final, pero esto quedó guardado en el chat: {0}.",
+ "The final summary is missing, but what the steps above did is kept.": "Falta el resumen final, pero lo que hicieron los pasos de arriba se conserva.",
+ "This is the last answer, written before the last changes:": "Esta es la última respuesta, escrita antes de los últimos cambios:"
 }

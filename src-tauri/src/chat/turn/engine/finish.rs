@@ -422,7 +422,7 @@ impl TurnSteps<'_> {
 
     /// Takes back the reply just saved: an empty assistant message is not kept, since some
     /// providers refuse one.
-    fn drop_reply(&mut self) {
+    pub(super) fn drop_reply(&mut self) {
         self.conversation.messages.pop();
         let len = self.conversation.messages.len();
         self.conversation.thought.retain(|(i, _)| *i < len);
