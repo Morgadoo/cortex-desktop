@@ -14,7 +14,7 @@ codeBlocks.run = async (language, code) => {
   const report = await run(false);
   // Null: nothing isolates it here, and it did not run.
   if (report !== null) return report;
-  const yes = await confirmDialog('Run this code on this computer?', 'Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.', 'Run', false);
+  const yes = await confirmDialog('Run this code on this computer?', 'Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.', 'Run', false);
   return yes ? run(true) : null;
 };
 // Learned once, at start.

@@ -141,6 +141,7 @@ def _():
         assert question not in text_of(d, ".modal"), "it asked"
         return "it ran isolated, with no question"
     until(lambda: question in text_of(d, ".modal"), "the question", 15)
+    assert "The code can read and change your files" in text_of(d, ".modal"), text_of(d, ".modal")
     assert not ran(), "it ran before the answer"
     screenshot(d, OUT / "automatic-open-run.png")
     click_text(d, "Cancel", ".modal")

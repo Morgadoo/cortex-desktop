@@ -1425,7 +1425,7 @@
  "Cortex cannot access your system’s keychain. Make sure it is running and unlocked, then try again.",
  "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.",
  "Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions.",
- "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.",
+ "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.",
  "Cortex cannot tell what it does",
  "Cortex checked this answer before the end and corrected: {0}",
  "Cortex closed before it knew what the request left",
