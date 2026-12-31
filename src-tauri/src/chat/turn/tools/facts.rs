@@ -364,11 +364,19 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
         | terminal::READ
         | webpage::BROWSER_VIEW
         | script_tools::RUN_SCRIPT => Effect::Read,
-        REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION | UPDATE_PLAN | CANVAS
-        | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Note,
-        agents::NOTEBOOK_TOOL | media::GENERATE_IMAGE | terminal::STOP => Effect::Note,
+        PROPOSE_DECISION
+        | UPDATE_PLAN
+        | CANVAS
+        | ADD_TODO
+        | COMPLETE_TODO
+        | UPDATE_TODO
+        | PROPOSE_TODOS
+        | terminal::STOP => Effect::Note,
+        REMEMBER | FORGET | KNOWLEDGE_WRITE | agents::NOTEBOOK_TOOL | media::GENERATE_IMAGE => {
+            Effect::Keeps
+        }
         #[cfg(feature = "media-extra")]
-        crate::chat::videogen::GENERATE_VIDEO => Effect::Note,
+        crate::chat::videogen::GENERATE_VIDEO => Effect::Keeps,
         NOTES_CREATE | NOTES_APPEND | NOTES_PATCH | SCHEDULE_TASK | script_tools::RETIRE_TOOL => {
             undo
         }
@@ -608,7 +616,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         without_isolation: folder
             && (ahead || never_asks(call, now) || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
-            && (kept(call.tool, now, place)
+            && (kept(call, now, place)
                 || (is_native_code(call.tool)
                     && place == Place::Isolated
                     && sandbox::always_allowed(call.dir))),
@@ -660,13 +668,13 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     .collect()
 }
 
-/// Whether the chat holds a yes for `tool` where the call runs. One for every command covers the
+/// Whether the chat holds a yes for the call's tool where it runs. One for every command covers the
 /// isolated ones, and never the other way round.
-fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
-    let named = as_connector(tool);
-    if place == Place::Isolated && runs_command(tool) {
-        return kept_for_agent(tool, now, place);
+fn kept(call: &Call<'_>, now: &Current, place: Place) -> bool {
+    if place == Place::Isolated && runs_command(call.tool) {
+        return kept_for_agent(call.tool, now, place);
     }
+    let named = as_connector(call.tool);
     now.granted_always(task_commands::grant_key(&named, &now.scope, place))
 }
 

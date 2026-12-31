@@ -104,7 +104,8 @@ fn each_mode_asks_about_what_it_says() {
         (fetch(json!({ "url": site, "method": "POST" })), "AANANN"),
         (own(SCHEDULE_TASK, json!({ "title": "News" })), "AANRNR"),
         (own(DELETE_TODO, json!({ "id": "x" })), "AANANN"),
-        (own(REMEMBER, json!({ "fact": "x" })), "RRRRRR"),
+        (own(REMEMBER, json!({ "fact": "x" })), "RRNRNR"),
+        (own(UPDATE_PLAN, json!({ "steps": [] })), "RRRRRR"),
         (own(ASK_USER, json!({ "question": "Which?" })), "RRRRRR"),
     ] {
         let said: String = modes

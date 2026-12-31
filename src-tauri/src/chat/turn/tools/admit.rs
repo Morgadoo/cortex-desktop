@@ -320,7 +320,7 @@ impl Opinions<'_> {
         let mut heard = Heard::default();
         // Nothing to add about what only reads, or what the person undoes in the app.
         let undone = Effect::Change { undo: true };
-        if matches!(facts.effect, Effect::Read | Effect::Note)
+        if matches!(facts.effect, Effect::Read | Effect::Note | Effect::Keeps)
             || facts.effect == undone
             || facts.mode == Mode::Plan
             || call.mode.unattended()

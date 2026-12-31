@@ -699,6 +699,8 @@ mod cut_call;
 mod finish;
 mod fold;
 mod handlers;
+#[cfg(test)]
+mod handover_tests;
 mod limits;
 mod read_ahead;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};

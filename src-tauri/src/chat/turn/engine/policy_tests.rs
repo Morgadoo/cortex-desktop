@@ -384,6 +384,13 @@ fn cases() -> Vec<Case> {
             Nothing,
             "RRR-RRRRR",
         ),
+        case(
+            "saved fact",
+            builtins::REMEMBER,
+            json!({ "fact": "Lives in Porto" }),
+            Nothing,
+            "RRR-RNKRR",
+        ),
         #[cfg(feature = "media-extra")]
         case(
             "animation, isolated",
