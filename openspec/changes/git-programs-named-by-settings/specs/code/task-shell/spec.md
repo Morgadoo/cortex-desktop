@@ -99,3 +99,14 @@ For `http`, `credential`, `lfs` and the proxy of a remote, the app's own Git and
 #### Scenario: A question that fails
 - **WHEN** Git cannot answer where the files of a push would go
 - **THEN** nothing is sent
+
+### Requirement: Git LFS files go to the server of the push
+The app SHALL send Git LFS files without a further yes only to the host and port of a push address, and never by a less protected way than the push. From `ssh`, `https` at its usual port on the same host SHALL count as that server. Any other place SHALL be refused, unless the person's own settings allow that host with that port, and plain `http` only where they name it.
+
+#### Scenario: The same host by plain http
+- **WHEN** a push goes by `https` and the project's settings send the files to the same host by `http` or to another port
+- **THEN** nothing is sent, and the message says how the person can allow that address
+
+#### Scenario: A project's file changes how the server is reached
+- **WHEN** a project's `.lfsconfig` says that `git://` addresses are reached by `http`
+- **THEN** Git LFS uses the person's choice, or `https`

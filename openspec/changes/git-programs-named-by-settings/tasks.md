@@ -10,6 +10,7 @@
 - [x] 1.8 Settings under a condition, for a commit, Git LFS, a new worktree and the isolated view
 - [x] 1.9 A list of harmless settings for the network and secrets, with made-up settings in the tests
 - [x] 1.10 No Git LFS, also not started by Git, while a setting is refused
+- [x] 1.11 The server of the files compared by host, port and protection, and every key of `.lfsconfig` looked at
 
 ## 2. Checks
 

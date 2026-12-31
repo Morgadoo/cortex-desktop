@@ -8,6 +8,7 @@ R13 follow-up. The app's own Git starts no program that only a repository's sett
 - An address reaches only `https`, `http`, `ssh`, `git` and a folder on this computer, unless the person's own settings allow another transport.
 - Where Git would take a repository's program for the other side of a remote, that remote is refused, on this computer and over `ssh`. Where it would take a repository's proxy, `git://` is refused, which happens where the person has a proxy for some hosts only and the repository names one.
 - Of the settings that reach the network or a secret (`http`, `credential`, `lfs`, the proxy of a remote), a repository's own count only when they are on a short list of harmless ones. Every other, also one the app does not know, is taken back to the person's or to none, or the connection is refused with a sentence that names the setting.
+- Git LFS files go only to the host and port of the push and never by a less protected way, unless the person allows that address, and a project's `.lfsconfig` cannot say that a `git://` address is reached by plain `http`.
 - A push of Git LFS files stops when Git cannot answer a question about where they go.
 - What a repository's settings bring under a condition (`includeIf`) is read for the branch and the folders that Git then works with.
 - Reading the settings has a limit for every Git command of the app: ten seconds with `timeout`, eleven without. After that the command is not run and the action says why. On Linux, `timeout` ends what reads them within that time also when the app ends first.
