@@ -41,10 +41,10 @@ Off in release builds until package 4 is merged.
 
 ## 4. V1.10 `package-rules` (M): rules and questions
 
-- [ ] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
-- [ ] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
-- [ ] 4.3 New packages and names like well-known ones; a list of well-known names made with the script of 2.3
-- [ ] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
+- [x] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
+- [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
+- [ ] 4.3 New packages and names like well-known ones; a list of well-known names made with the script of 2.3. Done: how old a package is, and comparing names. Missing: the list itself
+- [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
 - [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run

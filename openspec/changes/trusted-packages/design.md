@@ -146,6 +146,10 @@ A known vulnerability does not block, also when it is already used in attacks. B
 
 **Lockfiles.** Rule 3 reads the lockfile from the last commit of the main checkout, never from the task's working copy, which the assistant can edit. An entry that the assistant added is a new choice and follows the other rules. In the trial `npm ci` asked for the file directly, without its metadata, so for an unknown address the store looks up the metadata itself before deciding. For `cargo`, the versions of the lockfile are also listed.
 
+The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing.
+
+**Names.** One edit is a letter more, less or another, or two neighbours in each other's place, between names in their registry's one form. A widely used package is never doubtful for its own name.
+
 **A correction still waiting.** When a version under 7 days corrects a known vulnerability of the version in use, the package's page offers to use it now, for that project.
 
 **An unknown time.** A missing or unreadable publication time counts as young. For crates.io the file's `Last-Modified` is tried first.
