@@ -909,6 +909,69 @@ async fn the_next_turn_does_not_send_a_document_that_became_confidential() {
     assert_eq!(model.requests().len(), 2);
 }
 
+/// A skill, and a file of one, count for the later turns by the skill's artifact: the next message, the
+/// same one again, and going on.
+#[tokio::test]
+async fn a_skill_that_became_confidential_is_not_sent_again() {
+    use crate::chat::{skill_manifest, skills};
+    for args in [
+        json!({ "name": "pay" }),
+        json!({ "name": "pay", "file": "table.md" }),
+    ] {
+        let host = Arc::new(TestHost::new());
+        let dir = host.dir.path();
+        skills::save(dir, "pay", "About the pay", "The bonus is MARKER.").unwrap();
+        std::fs::write(dir.join("skills/pay/table.md"), "The table is MARKER.").unwrap();
+        let read = calls(builtins::USE_SKILL, args.clone());
+        let model = MockCompletionModel::from_stream_turns(vec![read, says("Noted."), says("No.")]);
+        host.model(CLOUD, model.clone().erase());
+        let mut turn = request("Use it", ApprovalMode::Auto);
+        turn.model = CLOUD.into();
+        run(&host, &turn).await.unwrap();
+        assert!(
+            format!("{:?}", model.requests()).contains("MARKER"),
+            "{args}"
+        );
+        let stays = || text_stays(&host.state, dir, Some("chat-1"), "").stays();
+        assert!(!stays(), "{args}");
+        let artifact = skill_manifest::origin(dir, "pay").unwrap().artifact_id;
+        classify(&host, &artifact, Classification::Confidential);
+        assert!(stays(), "{args}");
+        let next = turn.clone();
+        let again = TurnRequest {
+            edit_index: Some(0),
+            ..turn.clone()
+        };
+        let on = TurnRequest {
+            resume: true,
+            ..turn.clone()
+        };
+        for turn in [next, again, on] {
+            let route = classification_route_on(host.as_ref(), turn, &Here(None)).await;
+            assert!(route.is_err(), "{args}");
+        }
+        let cancel = host.state.begin("chat-1").unwrap();
+        run_turn_on(host.clone(), turn, cancel).await;
+        assert_eq!(model.requests().len(), 2, "{args}");
+    }
+}
+
+/// What surrounds a chat and cannot be loaded was not read: a turn on a model here leaves the chat open.
+#[tokio::test]
+async fn a_damaged_notebook_leaves_the_chat_of_a_model_here_open() {
+    let host = Arc::new(TestHost::new());
+    notebook_with_secret(&host, Classification::Internal);
+    damage_manifest(&host, "project-notebook");
+    project_chat(&host, "chat-1", HERE, &[]);
+    let model = MockCompletionModel::from_stream_turns(vec![says("ok")]);
+    host.model(HERE, model.erase());
+    let mut turn = request("Plan the dinners", ApprovalMode::Auto);
+    turn.model = HERE.into();
+    run(&host, &turn).await.unwrap();
+    let chat = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    assert!(!chat.confidential);
+}
+
 /// A decision log that is there and cannot be read is confidential, not empty: what it holds is no log,
 /// its file is damaged, or nothing of its manifest can be opened.
 #[tokio::test]
@@ -965,6 +1028,16 @@ async fn a_damaged_decision_log_counts_as_confidential() {
         assert!(kept(), "{damaged}");
         assert_ne!(writer().await.as_deref(), Some(CLOUD), "{damaged}");
         assert!(stored::load(&store, PROJECT).is_err(), "{damaged}");
+        // Nothing of it is read by a model here, and one elsewhere is told that it was left out.
+        let cache = TurnStateCache::default();
+        let around = |gate: &Gate| {
+            super::notebook::project_context(&cache.at(dir), &project, "me", HERE, gate);
+        };
+        let (here, cloud) = (Gate::new(Reader::Here), Gate::new(Reader::Cloud));
+        around(&here);
+        around(&cloud);
+        assert!(!here.read_confidential(), "{damaged}");
+        assert!(!cloud.withheld().is_empty(), "{damaged}");
     }
 }
 

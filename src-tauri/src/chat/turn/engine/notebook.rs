@@ -163,6 +163,11 @@ pub(crate) fn project_context(
 ) -> crate::chat::project_notebook::ProjectContext {
     // Each is an artifact with its own classification (R5.10).
     let (notebook_class, decisions_class) = state.project_classes(&project.id);
+    let mut notebook = state.project_notebook(&project.id);
+    let mut decisions = state.project_decisions(&project.id);
+    // One that cannot be loaded was not read by a model here.
+    let notebook_class = notebook_class.filter(|c| notebook.is_some() || !gate.admits(c.class));
+    let decisions_class = decisions_class.filter(|c| decisions.is_some() || !gate.admits(c.class));
     // One that cannot be read gives nothing to anyone; a model elsewhere is told it was left out.
     let readable = |found: Option<crate::chat::turn::state_cache::Class>| {
         found.is_none_or(|one| {
@@ -171,10 +176,8 @@ pub(crate) fn project_context(
         })
     };
     let (notebook_may, decisions_may) = (readable(notebook_class), readable(decisions_class));
-    let mut notebook = state.project_notebook(&project.id).filter(|_| notebook_may);
-    let mut decisions = state
-        .project_decisions(&project.id)
-        .filter(|_| decisions_may);
+    notebook = notebook.filter(|_| notebook_may);
+    decisions = decisions.filter(|_| decisions_may);
     let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
     let rows = if project.share_mode == store::ShareMode::Cards {
         cortex_store::index::project_cards(state.dir(), &project.id, id)
