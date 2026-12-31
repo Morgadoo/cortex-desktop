@@ -22,6 +22,9 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::chat::error::ChatError;
+#[cfg(test)]
+use crate::support::archive::zip_of;
+use crate::support::archive::Refusal;
 use package::{Package, LIMITS};
 
 /// The formats an import reads, by extension. Macro-enabled files (`.docm`, `.pptm`, `.xlsm`)
@@ -69,6 +72,17 @@ pub enum ImportRefusal {
     Protected,
     /// Built to harm a reader: a zip bomb, a document type declaration, paths that climb out.
     Unsafe,
+}
+
+impl From<Refusal> for ImportRefusal {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::TooLarge | Refusal::Full => Self::TooLarge,
+            Refusal::Damaged => Self::Damaged,
+            Refusal::Protected => Self::Protected,
+            Refusal::Ratio | Refusal::Overlapping => Self::Unsafe,
+        }
+    }
 }
 
 /// What an import leaves out, by kind (design D8).
@@ -229,24 +243,6 @@ pub(in crate::chat) fn import(
         kind: canvas.kind,
         left: converted.left.list(),
     }))
-}
-
-/// A ZIP of `(name, bytes)`, deflated: the tests' Office files are written by the tests.
-#[cfg(test)]
-fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
-    use std::io::Write;
-    let mut out = Vec::new();
-    {
-        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut out));
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-        for (name, bytes) in files {
-            zip.start_file(*name, options).unwrap();
-            zip.write_all(bytes).unwrap();
-        }
-        zip.finish().unwrap();
-    }
-    out
 }
 
 #[cfg(test)]

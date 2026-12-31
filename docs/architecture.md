@@ -98,7 +98,7 @@ the main checkout's `cortex.json` or the person's choice, never from the task's 
 | Module | Role |
 |---|---|
 | `app.rs`, `handlers.rs` | Startup and the command list (`handlers.rs` is generated) |
-| `support/` | Services below everything: settings files, HTTP clients, slugs |
+| `support/` | Services below everything: settings files, HTTP clients, slugs, ZIP archives read under limits |
 | `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
