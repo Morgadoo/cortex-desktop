@@ -446,7 +446,7 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
     let general = theirs(all);
     // Only the person allows another transport by its name.
     let named = settings.iter().map(|s| s.key.as_str());
-    for key in named.filter(|key| key.starts_with("protocol.") && *key != all) {
+    for key in named.filter(|key| key.starts_with("protocol.") && key.ends_with(".allow")) {
         let own = theirs(key).or_else(|| general.clone());
         told.push((key.into(), own.unwrap_or("never".into())));
     }

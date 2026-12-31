@@ -1129,3 +1129,15 @@ fn git_needs_no_other_program() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("could not be read in time"));
     assert!(!lists_in(&f.app));
 }
+
+/// Not every setting of that section says which transports may be used.
+#[test]
+fn the_folder_s_version_of_the_protocol_is_kept() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    f.set("protocol.version", "2");
+    f.git(&["fetch", "o"]);
+    assert_eq!(f.git(&["config", "protocol.version"]), "2");
+}
