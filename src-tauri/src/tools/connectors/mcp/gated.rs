@@ -2,7 +2,7 @@
 //! turning Privado on also ends what an open session, its reconnections and its token refresh
 //! would send.
 
-use super::{HeaderName, HeaderValue, ToolError};
+use super::{HeaderName, HeaderValue, McpConnector, McpTransport, ToolError};
 use crate::chat::egress::{self, Pass, Purpose};
 use crate::tools::connectors;
 use crate::tools::registry::Switch;
@@ -34,6 +34,19 @@ type Failed = StreamableHttpError<reqwest::Error>;
 pub(super) fn allowed(url: &str) -> Result<(), String> {
     let may = Pass::app(Purpose::Connector).check(url);
     may.map_err(|why| why.to_string())
+}
+
+impl McpConnector {
+    /// Whether the server may be asked now, for the task that asks: the session sends from a task of
+    /// its own, which does not know whether what it sends became confidential.
+    pub(super) fn may_ask(&self) -> Result<(), ToolError> {
+        self.switch.check()?;
+        let McpTransport::Http { url, .. } = &self.config.transport else {
+            return Ok(());
+        };
+        let may = connectors::pass(&self.switch).check(url);
+        may.map_err(|why| ToolError::AccessDenied(why.to_string()))
+    }
 }
 
 /// The client of a session. A redirect is followed on the same origin only: the session's id and

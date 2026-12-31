@@ -588,17 +588,6 @@ impl McpConnector {
         }
     }
 
-    /// Whether the server may be asked now, for the task that asks: the session sends from a task of
-    /// its own, which does not know whether what it sends became confidential.
-    fn may_ask(&self) -> Result<(), ToolError> {
-        self.switch.check()?;
-        let McpTransport::Http { url, .. } = &self.config.transport else {
-            return Ok(());
-        };
-        let may = super::pass(&self.switch).check(url);
-        may.map_err(|why| ToolError::AccessDenied(why.to_string()))
-    }
-
     async fn call_tool(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         let guard = self.client.lock().await;
         let service = guard

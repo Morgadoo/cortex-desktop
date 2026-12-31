@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 
-use super::retrieval_tests::{harrier, Fake};
+use super::retrieval_tests::{harrier, search_via, Fake};
 use super::*;
 
 /// Every request the fake Qdrant received: method, path and body.

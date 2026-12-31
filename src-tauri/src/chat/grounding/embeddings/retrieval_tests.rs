@@ -26,6 +26,17 @@ pub(in crate::chat::grounding) struct Fake {
     pub serves: bool,
 }
 
+/// [`search`] with the models served by `local`, for a question that may leave.
+pub(in crate::chat::grounding) async fn search_via(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    only: &[String],
+    query: &str,
+    k: usize,
+) -> (Vec<Passage>, Option<String>) {
+    search_kept(local, config_dir, only, (query, &Ask::new(|| false)), k).await
+}
+
 /// The meaning of a text, as the fake model sees it: ending an agreement, bread, or else.
 fn vector(text: &str, width: usize) -> Vec<f32> {
     let t = text.to_lowercase();

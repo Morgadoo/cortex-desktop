@@ -144,20 +144,7 @@ pub(super) async fn message_agent(
         if host.registry().outside(&id).seen() > 0 {
             host.registry().record_outside(from_chat, None);
         }
-        let done = store::load_conversation(config_dir, &id)?;
-        let stays = done.confidential || !given.may_leave(config_dir);
-        if stays && !gate.stays(config_dir) {
-            return Err(ChatError::Invalid(
-                crate::chat::artifact_gate::KEPT_IN.into(),
-            ));
-        }
-        gate.given().add(&given);
-        let reply = done
-            .messages
-            .last()
-            .filter(|m| matches!(m, Message::Assistant(_)))
-            .map(crate::chat::context::message_text)
-            .unwrap_or_default();
+        let reply = reply_for(config_dir, &id, gate, &given)?;
         if reply.trim().is_empty() {
             return Err(ChatError::Invalid(format!(
                 "{} could not answer.",
@@ -179,6 +166,29 @@ pub(super) async fn message_agent(
         },
         Err(e) => fail(e.to_string()),
     }
+}
+
+/// What the other agent answered in the chat `id`, for the sender whose `gate` it is. What that agent
+/// was `given` counts for the sender from then on; refused when it stays and the sender does not.
+fn reply_for(
+    config_dir: &std::path::Path,
+    id: &str,
+    gate: &Gate,
+    given: &GivenSoFar,
+) -> Result<String, ChatError> {
+    let done = store::load_conversation(config_dir, id)?;
+    let stays = done.confidential || !given.may_leave(config_dir);
+    if stays && !gate.stays(config_dir) {
+        return Err(ChatError::Invalid(
+            crate::chat::artifact_gate::KEPT_IN.into(),
+        ));
+    }
+    gate.given().add(given);
+    let last = done.messages.last();
+    let answer = last.filter(|m| matches!(m, Message::Assistant(_)));
+    Ok(answer
+        .map(crate::chat::context::message_text)
+        .unwrap_or_default())
 }
 
 /// The agents one of which would be chosen for the chat `request` starts; none when the chat

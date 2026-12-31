@@ -165,8 +165,7 @@ pub(in crate::chat) async fn run(
     let reference = request.model.as_str();
     // Routines share the desktop ChatState. An interactive grant cannot authorize them.
     let interactive = !request.approval.unattended() && request.unwatched.is_none();
-    let id = conversation.id.clone();
-    let name = agent.name().to_string();
+    let (id, name) = (conversation.id.clone(), agent.name().to_string());
     let prompt = agent_cli::prompt(&conversation);
     if prompt.full.trim().is_empty() {
         return Err(ChatError::Invalid("There is nothing to send.".into()));
@@ -183,10 +182,9 @@ pub(in crate::chat) async fn run(
     }
     let access = access?;
     let sessions = Sessions::begin(access.is_some(), task.as_ref(), config_dir, &id, reference)?;
-    let pass = crate::chat::connect::program_pass(config_dir);
     let spec = RunSpec {
         access: access.as_ref(),
-        pass: &pass,
+        pass: &crate::chat::connect::program_pass(config_dir),
         program: &program,
         args,
         cwd: &cwd,

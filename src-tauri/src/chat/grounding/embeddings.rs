@@ -695,17 +695,6 @@ pub(crate) async fn search(
     search_kept(&Sidecars, config_dir, only, (query, stays), k).await
 }
 
-#[cfg(test)]
-pub(in crate::chat::grounding) async fn search_via(
-    local: &dyn LocalServer,
-    config_dir: &Path,
-    only: &[String],
-    query: &str,
-    k: usize,
-) -> (Vec<Passage>, Option<String>) {
-    search_kept(local, config_dir, only, (query, &Ask::new(|| false)), k).await
-}
-
 pub(in crate::chat::grounding) async fn search_kept(
     local: &dyn LocalServer,
     config_dir: &Path,
@@ -811,6 +800,7 @@ pub(in crate::chat::grounding) mod retrieval_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::retrieval_tests::search_via;
     use super::*;
 
     fn p(document: &str, passage: usize) -> Passage {

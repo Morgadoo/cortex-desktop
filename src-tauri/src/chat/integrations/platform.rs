@@ -204,7 +204,8 @@ mod tests {
         use crate::chat::egress::send::tests::{listener, open, say};
         use crate::chat::integrations::{discord, slack};
         type Turn = fn(&Path, bool);
-        let platforms: [(fn(&Path) -> Pass, Turn, &str); 2] = [
+        type Platform = (fn(&Path) -> Pass, Turn, &'static str);
+        let platforms: [Platform; 2] = [
             (
                 slack::pass,
                 |dir, enabled| {
