@@ -545,3 +545,18 @@ fn a_folder_from_which_no_program_runs_is_told_apart() {
     assert!(!runs("/proc"));
     assert!(runs(env!("CARGO_MANIFEST_DIR")));
 }
+
+/// Podman would read a part of its name as another mount, or as an option.
+#[tokio::test]
+async fn no_way_is_made_in_a_folder_that_podman_would_read_otherwise() {
+    let world = World::new();
+    for (name, opens) in [("plain", true), ("a:b", false), ("a,b", false)] {
+        let runtime = world._base.path().join(name);
+        std::fs::create_dir(&runtime).unwrap();
+        let shop = world.registry.shop(&runtime, world.shop.relay.clone());
+        assert_eq!(shop.way(Path::new("/w")).0.is_some(), opens, "{name}");
+        let left = std::fs::read_dir(&shop.runtime).unwrap().flatten();
+        let left = left.filter(|e| e.file_name().to_string_lossy().starts_with(FOLDER));
+        assert!(opens || left.count() == 0, "{name}");
+    }
+}

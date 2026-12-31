@@ -28,6 +28,7 @@ use axum::body::Body;
 use axum::http::header::{CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, HOST};
 use axum::http::{HeaderValue, Request, Response, StatusCode};
 use cortex_machines::egress::{self, Kind};
+use cortex_machines::task_shell::check_mount_path;
 use cortex_machines::task_shell::packages::{RELAY, SOCKET};
 use cortex_packages::request::{asked, connects_to, Refused};
 use hyper::body::{Body as _, Incoming};
@@ -134,6 +135,7 @@ impl Shop {
             .permissions(Permissions::from_mode(0o700))
             .tempdir_in(&self.runtime)?;
         let path = folder.path().to_path_buf();
+        check_mount_path(&path).map_err(io::Error::other)?;
         // The system lets go of it when the app ends, also when it is killed.
         let lock = File::open(folder.path())?;
         lock.try_lock()?;

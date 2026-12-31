@@ -165,7 +165,10 @@ impl TaskShell<'_> {
     /// left in it, a working directory outside the worktree, and a character Podman's `--volume`
     /// syntax gives a meaning to.
     pub fn check_paths(&self) -> Result<(), String> {
-        for path in [self.worktree, self.workdir] {
+        for path in [self.worktree, self.workdir]
+            .into_iter()
+            .chain(self.packages)
+        {
             check_mount_path(path)?;
         }
         if !self.workdir.starts_with(self.worktree) {

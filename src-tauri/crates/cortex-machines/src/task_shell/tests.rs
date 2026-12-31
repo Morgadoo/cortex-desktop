@@ -136,6 +136,20 @@ fn a_command_gets_its_own_way_to_the_store_and_nothing_else_changes() {
     }
 }
 
+/// Podman would read a part of it as another mount, or as an option.
+#[test]
+fn the_folder_of_the_way_to_the_store_is_checked_as_the_others() {
+    let tree = Path::new("/w");
+    let with = |packages| TaskShell {
+        packages,
+        ..shell(tree, tree, false, "npm ci")
+    };
+    assert_eq!(with(Some(Path::new("/run/way"))).check_paths(), Ok(()));
+    for odd in ["/run/a:b", "/run/a,b", "/run/a\nb", "/run/../b", "run"] {
+        assert!(with(Some(Path::new(odd))).check_paths().is_err(), "{odd:?}");
+    }
+}
+
 #[test]
 fn the_network_follows_the_spec_and_argv_is_not_a_shell() {
     let tree = Path::new("/w");
