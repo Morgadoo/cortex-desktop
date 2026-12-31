@@ -319,3 +319,47 @@ fn a_task_s_files_are_written_by_no_program_of_a_condition() {
         cortex_machines::task_shell::PERSON.set(None);
     }
 }
+
+/// A commit is made with an empty folder in place of the files, and says who made it as Git does
+/// in the folder itself.
+#[test]
+fn a_commit_has_the_name_that_counts_in_its_folder() {
+    let Some(w) = World::new(false) else { return };
+    let root = w.base.path().canonicalize().unwrap();
+    let who = |name: &str| {
+        let file = root.join(name);
+        let text = format!("[user]\n\tname = {name}\n\temail = {name}@example.invalid\n");
+        std::fs::write(&file, text).unwrap();
+        file.display().to_string()
+    };
+    let (mine, other) = (who("mine"), who("other"));
+    let top = w.repo.canonicalize().unwrap();
+    for key in ["user.name", "user.email"] {
+        let _ = std::process::Command::new("git")
+            .args(["config", "--unset-all", key])
+            .current_dir(&w.repo)
+            .status();
+    }
+    let person = root.join("gitconfig");
+    cortex_machines::task_shell::PERSON.set(Some(person.clone()));
+    let commit = |text: &str| {
+        std::fs::write(w.repo.join("a.txt"), text).unwrap();
+        commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+        out(&w.repo, &["log", "-1", "--format=%an <%ae> %cn <%ce>"])
+    };
+    let expected = "mine <mine@example.invalid> mine <mine@example.invalid>";
+    for condition in ["gitdir", "worktree"] {
+        let at = top.display();
+        let settings = match condition {
+            "gitdir" => format!("[includeIf \"gitdir:{at}/\"]\n\tpath = {mine}\n"),
+            _ => format!("[includeIf \"worktree:{at}\"]\n\tpath = {mine}\n"),
+        };
+        std::fs::write(&person, settings).unwrap();
+        assert_eq!(commit(condition), expected, "{condition}");
+    }
+    // Nor does the project change it for that folder only.
+    let key = "includeIf.worktree:**/.tmp??????.path";
+    sh(&w.repo, &["config", key, &other]);
+    assert_eq!(commit("again"), expected);
+    cortex_machines::task_shell::PERSON.set(None);
+}
