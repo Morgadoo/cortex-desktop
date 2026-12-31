@@ -45,6 +45,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().join("image"),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 }
@@ -176,8 +177,8 @@ async fn a_refusal_names_the_agents() {
     );
     // A machine whose agent is gone goes by its container's name.
     assert_eq!(
-        names(dir, &["gone".to_string()]),
-        ["cortex-agent-gone".to_string()]
+        names(dir, &s.manager(), &["gone".to_string()]),
+        ["cortex-agent-test-gone".to_string()]
     );
 }
 
@@ -188,7 +189,7 @@ async fn deleting_the_agent_destroys_its_machine() {
     add(dir, "a1", "Ana");
     create(dir, &s.manager(), "a1", &mut |_| {}).await.unwrap();
     start(dir, &s.manager(), "a1", &mut |_| {}).await.unwrap();
-    assert!(s.fake.container("cortex-agent-a1").is_some());
+    assert!(s.fake.container("cortex-agent-test-a1").is_some());
 
     let left = delete_with_machine(dir, &s.manager(), "a1", false)
         .await
@@ -237,4 +238,28 @@ async fn destroying_leaves_the_agent_without_a_machine() {
         MachineState::Unavailable
     );
     assert_eq!(find(dir, "a1").unwrap().machine, None);
+}
+
+/// The page asks for the machine's state all the time, and the model may go on: neither gives a
+/// machine whose stop failed its way out again.
+#[tokio::test]
+async fn a_machine_whose_stop_failed_gets_no_new_proxy() {
+    use crate::chat::machines::control;
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    assert!(s.machines.net.get("a1").is_some());
+    *s.fake.broken.lock().unwrap() = vec!["stop"];
+    let state = stop(dir, &m, "a1").await.unwrap();
+    assert!(matches!(state, MachineState::Error { .. }));
+    assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Running);
+    ensure_network(dir, &m, "a1", true);
+    assert!(s.machines.net.get("a1").is_none());
+    // The person lets the agent go on.
+    let resume = Some(control::ControlRequest::Resume);
+    control::request(&s.machines, "a1", resume);
+    ensure_network(dir, &m, "a1", true);
+    assert!(s.machines.net.get("a1").is_some());
 }

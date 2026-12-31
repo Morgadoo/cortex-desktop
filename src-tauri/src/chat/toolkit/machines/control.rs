@@ -60,6 +60,7 @@ fn cause(change: Change) -> &'static str {
         Change::PersonInput => "pause_on_input",
         Change::EscTwice => "pause_on_esc",
         Change::StreamEnded => "pause_on_screen_closed",
+        Change::Stopping => "machine_stopping",
         Change::MachineStopped => "machine_stopped",
     }
 }

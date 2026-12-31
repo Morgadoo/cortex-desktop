@@ -13,7 +13,7 @@ use cortex_machines::egress::MachineNetwork;
 use super::{delete, find, load, Agent, AGENTS_FILE};
 use crate::chat::error::ChatError;
 use crate::chat::machines::image::ImageEvent;
-use crate::chat::machines::lifecycle::{container_name, net_dir, Manager};
+use crate::chat::machines::lifecycle::{net_dir, Manager};
 use crate::chat::machines::proxy::{Policy, Real};
 use crate::chat::machines::{DomainAction, DomainChange, MachineConfig, MachineNetView};
 use crate::chat::machines::{MachineStart, MachineState};
@@ -85,7 +85,7 @@ pub(crate) async fn start(
     };
     Ok(match manager.start(id, &config, on_event).await {
         MachineStart::Refused { running } => MachineStart::Refused {
-            running: names(config_dir, &running),
+            running: names(config_dir, manager, &running),
         },
         done => {
             if done
@@ -101,14 +101,14 @@ pub(crate) async fn start(
 }
 
 /// The agents' names for these agent ids, in the same order.
-fn names(config_dir: &Path, ids: &[String]) -> Vec<String> {
+fn names(config_dir: &Path, manager: &Manager<'_>, ids: &[String]) -> Vec<String> {
     let agents = load(config_dir);
     ids.iter()
         .map(|id| {
             agents
                 .iter()
                 .find(|a| &a.id == id)
-                .map_or_else(|| container_name(id), |a| a.name.clone())
+                .map_or_else(|| manager.owner(id).container(), |a| a.name.clone())
         })
         .collect()
 }
@@ -167,7 +167,9 @@ pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str,
         net.close(id);
         return;
     };
-    if !start && net.get(id).is_none() {
+    // A machine that nobody may act on gets no new way out: its stop closed the last one, and may
+    // have failed. The agent's next action after the person lets it go on asks again.
+    if net.get(id).is_none() && (!start || manager.is_paused(id)) {
         return;
     }
     let policy = Policy {
@@ -299,6 +301,8 @@ pub(crate) async fn delete_with_machine(
             ))
         })?;
     }
+    // Also where Podman cannot be reached: what runs there has no way out through the app.
+    manager.cut_off(id);
     delete(config_dir, id, keep_tasks)
 }
 

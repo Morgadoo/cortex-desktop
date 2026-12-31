@@ -2,10 +2,11 @@
 //! start, stop, destroy and status of one Podman container per agent, through the same command
 //! line the image build uses.
 //!
-//! Nothing about a machine is remembered here. Each container and home volume carries the label
-//! `cortex.machine.agent=<id>`, and every call asks Podman for the labelled list: after a restart
-//! (of the app or of the computer) the state is whatever Podman says. The same labels keep the
-//! app's hands off everything else: it stops, starts and removes only what is in that list.
+//! Nothing about a machine is remembered here. Each container and home volume carries the labels
+//! of its [`Owner`], the agent and the installation of the app, and every call asks Podman for the
+//! labelled list: after a restart (of the app or of the computer) the state is whatever Podman
+//! says. The same labels keep the app's hands off everything else, another installation's machines
+//! included: it stops, starts and removes only what is in that list.
 //!
 //! A machine is locked down by default: rootless, the person's user mapped in, no capability but
 //! the one Chromium's sandbox needs, no new privileges, a process cap, and no network of its
@@ -16,7 +17,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use cortex_machines::egress::MachineNetwork;
-use cortex_machines::snapshots::AGENT_LABEL;
+use cortex_machines::policy::{Change, Control};
+use cortex_machines::snapshots::{self, Owner, AGENT_LABEL, INSTALL_LABEL};
 
 use super::image::{self, ImageEvent, ImageStatus, MachineImage, Runner};
 use super::{MachineConfig, MachineStart, MachineState, Machines};
@@ -29,16 +31,18 @@ fn error(e: ChatError) -> MachineState {
     }
 }
 
+/// Something of the machine's name that does not carry its labels.
+fn not_ours(what: &str, name: &str) -> ChatError {
+    ChatError::Invalid(format!(
+        "A {what} named {name} exists that Cortex did not create. Rename or remove it, then try again."
+    ))
+}
+
 /// How many machines may run at the same time (decision C11).
 pub(crate) const LIMIT: usize = 2;
 
 const NETWORK_LABEL: &str = "cortex.machine.network";
 const IMAGE_LABEL: &str = "cortex.machine.image";
-
-/// The container of an agent's machine (report 07 §6.1).
-pub(crate) fn container_name(agent: &str) -> String {
-    format!("cortex-agent-{agent}")
-}
 
 /// Where the relay's folder is mounted in the machine, and the proxy programs there are told to
 /// use (`assets/desktop/net-relay.py`).
@@ -55,46 +59,42 @@ fn relayed(config: &MachineConfig) -> bool {
     config.network != MachineNetwork::None
 }
 
-/// The volume that holds the machine's home, kept when the container is recreated.
-pub(crate) fn volume_name(agent: &str) -> String {
-    cortex_machines::snapshots::home_volume(agent)
-}
-
 pub(super) fn args(parts: &[&str]) -> Vec<OsString> {
     parts.iter().map(OsString::from).collect()
 }
 
 /// The arguments after `podman` that make the machine's home volume, labelled, unless it is
 /// already there.
-pub(crate) fn volume_args(agent: &str) -> Vec<OsString> {
-    args(&[
-        "volume",
-        "create",
-        "--ignore",
-        "--label",
-        &format!("{AGENT_LABEL}={agent}"),
-        &volume_name(agent),
-    ])
+pub(crate) fn volume_args(owner: Owner<'_>) -> Vec<OsString> {
+    let mut out = args(&["volume", "create", "--ignore"]);
+    for label in owner.labels() {
+        out.extend(args(&["--label", &label]));
+    }
+    out.push(owner.home().into());
+    out
 }
 
 /// The arguments after `podman` that make the machine's container from `tag`, with its relay
 /// folder `net` when it has network. The image's own command starts the screen (and the relay
 /// when `/run/cortex-net` is there).
 pub(crate) fn create_args(
-    agent: &str,
+    owner: Owner<'_>,
     config: &MachineConfig,
     tag: &str,
     net: &Path,
 ) -> Vec<OsString> {
     let network = if relayed(config) { "proxy" } else { "off" };
+    let [install, agent] = owner.labels();
     let mut out = args(&[
         "create",
         "--name",
-        &container_name(agent),
+        &owner.container(),
         "--hostname",
         "cortex-machine",
         "--label",
-        &format!("{AGENT_LABEL}={agent}"),
+        &install,
+        "--label",
+        &agent,
         "--label",
         &format!("{NETWORK_LABEL}={network}"),
         "--label",
@@ -135,19 +135,19 @@ pub(crate) fn create_args(
     }
     out.extend(args(&[
         "--volume",
-        &format!("{}:/home/agent", volume_name(agent)),
+        &format!("{}:/home/agent", owner.home()),
         tag,
     ]));
     out
 }
 
-/// Every machine of the app, whatever its state, as JSON.
-fn list_args() -> Vec<OsString> {
+/// Every machine of the installation `install`, whatever its state, as JSON.
+fn list_args(install: &str) -> Vec<OsString> {
     args(&[
         "ps",
         "--all",
         "--filter",
-        &format!("label={AGENT_LABEL}"),
+        &format!("label={INSTALL_LABEL}={install}"),
         "--format",
         "json",
     ])
@@ -180,8 +180,9 @@ fn state_of(state: &str) -> MachineState {
     }
 }
 
-/// Reads `podman ps --format json`.
-pub(crate) fn parse_list(json: &str) -> Result<Vec<Found>, ChatError> {
+/// Reads `podman ps --format json`: the machines of the installation `install`, each in the one
+/// container that bears its name, so an agent never has two.
+pub(crate) fn parse_list(json: &str, install: &str) -> Result<Vec<Found>, ChatError> {
     if json.trim().is_empty() {
         return Ok(Vec::new());
     }
@@ -191,10 +192,18 @@ pub(crate) fn parse_list(json: &str) -> Result<Vec<Found>, ChatError> {
         .iter()
         .filter_map(|row| {
             let label = |key: &str| row["Labels"][key].as_str().map(str::to_string);
+            let (agent, name) = (label(AGENT_LABEL)?, row["Names"][0].as_str()?.to_string());
+            let owner = Owner {
+                install,
+                agent: &agent,
+            };
+            if !owner.has(&row["Labels"]) || name != owner.container() {
+                return None;
+            }
             Some(Found {
                 id: row["Id"].as_str()?.to_string(),
-                name: row["Names"][0].as_str().unwrap_or_default().to_string(),
-                agent: label(AGENT_LABEL)?,
+                name,
+                agent,
                 state: state_of(row["State"].as_str().unwrap_or_default()),
                 relayed: label(NETWORK_LABEL).as_deref() == Some("proxy"),
                 image: label(IMAGE_LABEL).unwrap_or_default(),
@@ -212,6 +221,8 @@ pub(crate) struct Manager<'a> {
     pub image_dir: PathBuf,
     /// The machines' relay folders, one per agent ([`net_dir`]).
     pub net_root: PathBuf,
+    /// Which installation of the app this is ([`image::install_id`]).
+    pub install: String,
 }
 
 type OnEvent<'e> = &'e mut (dyn FnMut(ImageEvent) + Send);
@@ -223,20 +234,31 @@ impl<'a> Manager<'a> {
         image: &'a MachineImage,
         config_dir: &std::path::Path,
     ) -> Self {
+        let image_dir = image::context_dir(config_dir);
         Manager {
             runner: &image::Podman,
             machines,
             image,
-            image_dir: image::context_dir(config_dir),
+            install: image::install_id(&image_dir),
+            image_dir,
             net_root: image::net_root(config_dir),
         }
     }
 }
 
 impl Manager<'_> {
-    /// Every machine Podman has with the app's label.
+    /// Whose the machine of `agent` is.
+    pub(crate) fn owner<'o>(&'o self, agent: &'o str) -> Owner<'o> {
+        Owner {
+            install: &self.install,
+            agent,
+        }
+    }
+
+    /// Every machine Podman has of this installation.
     pub(crate) async fn list(&self) -> Result<Vec<Found>, ChatError> {
-        parse_list(&self.runner.output(&list_args()).await?)
+        let json = self.runner.output(&list_args(&self.install)).await?;
+        parse_list(&json, &self.install)
     }
 
     pub(super) async fn mine(&self, agent: &str) -> Result<Option<Found>, ChatError> {
@@ -284,26 +306,35 @@ impl Manager<'_> {
         }
     }
 
+    /// Makes the home volume unless it is there. One of that name without the owner's labels is
+    /// someone else's, and no machine gets it.
+    pub(super) async fn make_home(&self, agent: &str) -> Result<(), ChatError> {
+        let owner = self.owner(agent);
+        self.runner.output(&volume_args(owner)).await?;
+        match self.disk(agent).await?.home {
+            Some(_) => Ok(()),
+            None => Err(not_ours("volume", &owner.home())),
+        }
+    }
+
     /// Makes the volume (if new) and the container. Refuses when a container of that name exists
     /// that the app did not make: it is someone else's.
     async fn make(&self, agent: &str, config: &MachineConfig, tag: &str) -> Result<(), ChatError> {
-        self.runner.output(&volume_args(agent)).await?;
+        self.make_home(agent).await?;
         let net = net_dir(&self.net_root, agent);
         if relayed(config) {
             make_private_dir(&net)?;
         }
-        let name = container_name(agent);
+        let name = self.owner(agent).container();
         if self
             .runner
             .succeeds(&args(&["container", "exists", &name]))
             .await
         {
-            return Err(ChatError::Invalid(format!(
-                "A container named {name} exists that Cortex did not create. Rename or remove it, then try again."
-            )));
+            return Err(not_ours("container", &name));
         }
         self.runner
-            .output(&create_args(agent, config, tag, &net))
+            .output(&create_args(self.owner(agent), config, tag, &net))
             .await
             .map(drop)
     }
@@ -392,7 +423,7 @@ impl Manager<'_> {
                 if let Err(e) = self.make(agent, config, &tag).await {
                     return done(error(e));
                 }
-                container_name(agent)
+                self.owner(agent).container()
             }
         };
         match self.runner.output(&args(&["start", &id])).await {
@@ -403,6 +434,8 @@ impl Manager<'_> {
 
     /// Stops the machine, giving its screen ten seconds to close.
     pub(crate) async fn stop(&self, agent: &str) -> MachineState {
+        // At once, also while another change of a machine is waited for.
+        self.let_nobody_act(agent);
         if !self.runner.reachable() {
             return MachineState::Unavailable;
         }
@@ -410,62 +443,75 @@ impl Manager<'_> {
         self.stop_held(agent).await
     }
 
-    /// [`stop`](Self::stop) for a caller that already holds the one-change-at-a-time lock.
-    pub(super) async fn stop_held(&self, agent: &str) -> MachineState {
-        // Its live screen and its proxy end with it, before Podman is asked, and it goes back
-        // to the agent.
+    /// Ends the machine's live screen and its proxy, and pauses the agent, before Podman is asked
+    /// to end the machine: that can fail, and then the person's stop still holds for the agent.
+    fn let_nobody_act(&self, agent: &str) {
+        self.cut_off(agent);
+        self.machines.controls.apply(agent, Change::Stopping);
+    }
+
+    /// Ends what reaches the machine through the app: its live screen and its proxy.
+    pub(crate) fn cut_off(&self, agent: &str) {
         self.machines.streams.end_agent(agent);
         self.machines.net.close(agent);
-        self.machines
-            .controls
-            .apply(agent, cortex_machines::policy::Change::MachineStopped);
-        match self.mine(agent).await {
-            Ok(Some(found)) if found.state == MachineState::Running => {
-                match self
-                    .runner
-                    .output(&args(&["stop", "--time", "10", &found.id]))
-                    .await
-                {
-                    Ok(_) => MachineState::Stopped,
-                    Err(e) => error(e),
-                }
+    }
+
+    /// Whether nobody may act on the machine now.
+    pub(crate) fn is_paused(&self, agent: &str) -> bool {
+        self.machines.controls.control(agent) == Control::Paused
+    }
+
+    /// [`stop`](Self::stop) for a caller that already holds the one-change-at-a-time lock. The
+    /// machine goes back to the agent, for its next start, only once Podman says that it ended.
+    pub(super) async fn stop_held(&self, agent: &str) -> MachineState {
+        self.let_nobody_act(agent);
+        let ended = match self.mine(agent).await {
+            Ok(Some(found)) if found.state != MachineState::Stopped => self.end(&found.id).await,
+            Ok(_) => Ok(()),
+            Err(e) => Err(e),
+        };
+        match ended {
+            Ok(()) => {
+                self.machines.controls.apply(agent, Change::MachineStopped);
+                MachineState::Stopped
             }
-            Ok(_) => MachineState::Stopped,
             Err(e) => error(e),
         }
+    }
+
+    async fn end(&self, id: &str) -> Result<(), ChatError> {
+        let stop = args(&["stop", "--time", "10", id]);
+        if self.runner.output(&stop).await.is_ok() {
+            return Ok(());
+        }
+        // Podman refuses to stop a frozen one, which a copy that was cut short leaves.
+        self.runner.succeeds(&args(&["unpause", id])).await;
+        self.runner.output(&stop).await.map(drop)
     }
 
     /// Removes the agent's labelled containers and volumes: its home and its restore points
     /// (R6.13), which carry the same label.
     pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
+        self.let_nobody_act(agent);
         if !self.runner.reachable() {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
         }
         let _one = self.machines.changing.lock().await;
-        self.machines.streams.end_agent(agent);
-        self.machines.net.close(agent);
-        self.machines
-            .controls
-            .apply(agent, cortex_machines::policy::Change::MachineStopped);
-        for found in self.list().await?.into_iter().filter(|m| m.agent == agent) {
+        self.let_nobody_act(agent);
+        if let Some(found) = self.mine(agent).await? {
             self.runner
                 .output(&args(&["rm", "--force", "--time", "5", &found.id]))
                 .await?;
         }
+        self.machines.controls.apply(agent, Change::MachineStopped);
+        let owner = self.owner(agent);
         let volumes = self
             .runner
-            .output(&args(&[
-                "volume",
-                "ls",
-                "--filter",
-                &format!("label={AGENT_LABEL}={agent}"),
-                "--format",
-                "{{.Name}}",
-            ]))
+            .output(&super::snapshots::list_args(&self.install))
             .await?;
-        for volume in volumes.lines().map(str::trim).filter(|v| !v.is_empty()) {
+        for volume in snapshots::volumes_of(&volumes, owner).map_err(ChatError::Internal)? {
             self.runner
-                .output(&args(&["volume", "rm", "--force", volume]))
+                .output(&args(&["volume", "rm", "--force", &volume]))
                 .await?;
         }
         // The relay folder is the app's own; nothing else is in it but the relay's socket.

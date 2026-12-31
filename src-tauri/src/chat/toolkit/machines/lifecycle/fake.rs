@@ -41,6 +41,8 @@ pub(crate) struct Fake {
     pub(crate) reflink: bool,
     /// Every copy fails.
     pub(crate) copy_fails: bool,
+    /// Podman's calls of these verbs fail.
+    pub(crate) broken: Mutex<Vec<&'static str>>,
     pub(crate) calls: Mutex<Vec<Vec<String>>>,
     /// The machine's end of each relay `pipe` started (R6.5): what the test reads is what
     /// reached the machine's VNC; what it writes is the machine's screen.
@@ -58,6 +60,7 @@ impl Fake {
             free: Mutex::new(100 << 30),
             reflink: true,
             copy_fails: false,
+            broken: Mutex::new(Vec::new()),
             calls: Mutex::new(Vec::new()),
             vnc: Mutex::new(Vec::new()),
         }
@@ -136,13 +139,15 @@ impl Fake {
         });
     }
 
-    fn ps_json(&self) -> String {
+    fn ps_json(&self, filter: &str) -> String {
+        let label = filter.strip_prefix("label=").unwrap();
+        let (key, value) = label.split_once('=').unwrap();
         let rows: Vec<serde_json::Value> = self
             .containers
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| c.labels.iter().any(|(k, _)| k == AGENT_LABEL))
+            .filter(|c| c.labels.iter().any(|(k, v)| k == key && v == value))
             .map(|c| {
                 let labels: serde_json::Map<String, serde_json::Value> = c
                     .labels
@@ -203,11 +208,14 @@ impl Runner for Fake {
         let a: Vec<String> = args.iter().map(|a| a.to_string_lossy().into()).collect();
         self.calls.lock().unwrap().push(a.clone());
         let last = a.last().cloned().unwrap_or_default();
+        if self.broken.lock().unwrap().iter().any(|verb| a[0] == *verb) {
+            return Err(ChatError::Internal("podman gave no answer".into()));
+        }
         let mut containers = self.containers.lock().unwrap();
         match a[0].as_str() {
             "ps" => {
                 drop(containers);
-                Ok(self.ps_json())
+                Ok(self.ps_json(&a[3]))
             }
             "create" => {
                 let flag = |name: &str| a.iter().position(|x| x == name).map(|i| a[i + 1].clone());

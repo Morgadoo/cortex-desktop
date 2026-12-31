@@ -41,6 +41,8 @@
 
 ### Fixed
 
+- Stopping an agent's machine pauses the agent at once. If the machine cannot be stopped, the agent stays paused and without network until you let it go on.
+- Two copies of Cortex on one computer no longer take each other's agent machines for their own.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.

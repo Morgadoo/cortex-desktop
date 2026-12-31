@@ -18,7 +18,7 @@ use cortex_machines::policy::{Change, Control};
 use cortex_machines::snapshots::{self as rules, CopyKind, Disk, PointTrigger, RestorePoint};
 use serde::Serialize;
 
-use super::lifecycle::{args, volume_args, Manager};
+use super::lifecycle::{args, Manager};
 use super::MachineState;
 use crate::chat::error::ChatError;
 
@@ -85,25 +85,26 @@ impl Chats {
     }
 }
 
-/// The arguments after `podman` that list every volume of `agent`: its home and its points.
-pub(crate) fn list_args(agent: &str) -> Vec<OsString> {
-    let filter = format!("label={}={agent}", rules::AGENT_LABEL);
+/// The arguments after `podman` that list every volume of the installation `install`: the homes
+/// and the points of its agents.
+pub(crate) fn list_args(install: &str) -> Vec<OsString> {
+    let filter = format!("label={}={install}", rules::INSTALL_LABEL);
     args(&["volume", "ls", "--filter", &filter, "--format", "json"])
 }
 
 /// … that make the volume of a new point, labelled.
 pub(crate) fn point_args(
-    agent: &str,
+    owner: rules::Owner<'_>,
     number: u32,
     trigger: PointTrigger,
     name: &str,
     bytes: u64,
 ) -> Vec<OsString> {
     let mut out = args(&["volume", "create"]);
-    for label in rules::labels(agent, number, trigger, name, bytes) {
+    for label in rules::labels(owner, number, trigger, name, bytes) {
         out.extend(args(&["--label", &label]));
     }
-    out.push(rules::point_volume(agent, number).into());
+    out.push(owner.point(number).into());
     out
 }
 
@@ -125,9 +126,9 @@ fn lost(what: &str) -> ChatError {
 
 impl Manager<'_> {
     /// `agent`'s disk as Podman lists it now.
-    async fn disk(&self, agent: &str) -> Result<Disk, ChatError> {
-        let json = self.runner.output(&list_args(agent)).await?;
-        rules::read_disk(&json, agent).map_err(ChatError::Internal)
+    pub(super) async fn disk(&self, agent: &str) -> Result<Disk, ChatError> {
+        let json = self.runner.output(&list_args(&self.install)).await?;
+        rules::read_disk(&json, self.owner(agent)).map_err(ChatError::Internal)
     }
 
     /// The size of the folder `path` and the free space of its filesystem, in bytes.
@@ -206,9 +207,9 @@ impl Manager<'_> {
             return Ok(Err((free, rules::RESERVE)));
         }
         let number = disk.next_number();
-        let volume = rules::point_volume(agent, number);
+        let volume = self.owner(agent).point(number);
         self.runner
-            .output(&point_args(agent, number, trigger, name, size))
+            .output(&point_args(self.owner(agent), number, trigger, name, size))
             .await?;
         let running = self
             .mine(agent)
@@ -337,7 +338,7 @@ impl Manager<'_> {
                     .await?;
             }
             self.runner.output(&args(&["volume", "rm", &home])).await?;
-            self.runner.output(&volume_args(agent)).await?;
+            self.make_home(agent).await?;
             let to = self.mountpoint(&home).await?;
             self.runner
                 .output(&copy_args(&from.mountpoint, &to, kind))
