@@ -12,6 +12,11 @@
 - [x] 6.2 No feed title in a tool's description, with a test
 - [x] 7.1 Attachments cannot end their block, in the window and in the backend, with tests
 - [x] 7.2 The messenger has buttons only for what its message shows, with tests
+- [x] 7.3 `curl` and `wget` count where a program can start, and an option's value is read as its value, with tests
+- [x] 7.4 Every run of a routine that watches a folder counts from its start as having read from outside, with tests
+- [x] 7.5 A yes is kept for the tool or the agent of its card and for no other, with tests
+- [x] 7.6 What the app's own buttons attach keeps the mark of where it was, with tests
+- [x] 7.7 A button on the phone counts under the settings of the moment, with a test
 - [x] 8.1 The five translations
 - [ ] 8.2 In the running app: message another agent in Automatic, and see one card that names both
 - [ ] 8.3 Run the checks listed in CONTRIBUTING.md under "Before you push"
