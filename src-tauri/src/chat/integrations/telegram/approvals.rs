@@ -103,14 +103,17 @@ pub(super) fn message(
             if let Some(arguments) = &asked.arguments {
                 lines.push(format!("\n{arguments}\n"));
             }
-            let reasons = asked.reasons.iter().map(|why| ui_text(why));
-            let reasons = reasons.collect::<Vec<_>>().join("; ");
-            if !reasons.is_empty() {
-                lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons));
-            }
         }
         (None, Some(task)) => lines.push(ui_text("Task: {0}").replace("{0}", task)),
         (None, None) => {}
+    }
+    let reasons = card.asked.as_ref().map_or(&card.reasons, |a| &a.reasons);
+    let reasons: Vec<_> = reasons.iter().map(|why| ui_text(why)).collect();
+    if !reasons.is_empty() {
+        lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons.join("; ")));
+    }
+    if card.isolated {
+        lines.push(ui_text("This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions."));
     }
     lines.extend(card.computer.map(|what| match what {
         OnComputer::Command => {
@@ -121,7 +124,7 @@ pub(super) fn message(
     }));
     if !buttons {
         lines.push(match card.irreversible {
-            _ if card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
+            _ if card.more_in_app || card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
                 ui_text("This message cannot show all of it: open the app to see it and answer.")
             }
             true => ui_text("This cannot be undone: open the app to approve it."),
@@ -146,7 +149,11 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
     let in_app = card.irreversible || card.computer.is_some();
     let shown = card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
-    !card.confidential && !privado && shown && (!in_app || settings.approve_irreversible)
+    !card.confidential
+        && !privado
+        && !card.more_in_app
+        && shown
+        && (!in_app || settings.approve_irreversible)
 }
 
 /// `card`, without what the call says when it would not fit in one message: half of it is not

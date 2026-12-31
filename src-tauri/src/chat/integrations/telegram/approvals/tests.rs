@@ -85,6 +85,9 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         confidential: false,
         computer: None,
         irreversible,
+        reasons: Vec::new(),
+        isolated: false,
+        more_in_app: false,
         asked: None,
     }
 }
@@ -531,4 +534,81 @@ async fn a_step_that_cannot_be_shown_whole_has_no_buttons() {
     runs.begin_message("c1", message);
     let card = secret.asked_in(&runs, Some("c1"), &hello(), &Default::default());
     assert_eq!(card.asked.unwrap().arguments, None);
+}
+
+/// What a yes covers beyond this call is in the message that has the button.
+#[tokio::test]
+async fn a_yes_from_the_phone_says_why_it_asks_and_what_else_it_covers() {
+    let tool = cortex_kernel::tool::ChatTool {
+        name: "bash__run".into(),
+        description: String::new(),
+        parameters: serde_json::Value::Null,
+        connector_id: Some("bash".into()),
+        tool_name: "run".into(),
+        read_only: false,
+    };
+    let why = crate::chat::approval::Why {
+        reasons: vec!["it sends something to other people or services"],
+        task: true,
+        ..Default::default()
+    };
+    let input = json!({ "command": "make secret-name" });
+    let card = Card::of(None, "r1", &tool, &input, &why, None);
+    let text = message(&card, false, true, &english);
+    assert!(
+        text.contains("It asks because it sends something"),
+        "{text}"
+    );
+    assert!(
+        text.contains("lets the next isolated commands run"),
+        "{text}"
+    );
+    assert!(!text.contains("secret-name"), "{text}");
+    let closed = message(&card, true, false, &english);
+    assert!(!closed.contains("asks because") && !closed.contains("isolated"));
+}
+
+/// A yes covers what the app's card shows. Where the message cannot show it, it has no button,
+/// also with irreversible actions allowed.
+#[tokio::test]
+async fn a_yes_to_something_the_message_cannot_show_is_given_in_the_app() {
+    let tool = cortex_kernel::tool::ChatTool {
+        name: "bash__run".into(),
+        description: String::new(),
+        parameters: serde_json::Value::Null,
+        connector_id: Some("bash".into()),
+        tool_name: "run".into(),
+        read_only: false,
+    };
+    let hidden = crate::chat::approval::Why {
+        untrusted: Some(cortex_tools::exposure::ApprovalReason {
+            kind: "hidden_text",
+            sources: Vec::new(),
+            destination: None,
+        }),
+        ..Default::default()
+    };
+    for (what, why, has_buttons) in [
+        ("nothing more", Default::default(), true),
+        ("hidden text", hidden, false),
+    ] {
+        let bot = FakeBot::start().await;
+        let (remote, approvals) = (Remote::default(), PendingApprovals::default());
+        remote.set_courier(Some(Arc::new(Quiet)));
+        let (id, _rx) = approvals.register(Some("c1"));
+        let card = Card::of(None, &id, &tool, &json!({ "command": "ls" }), &why, None);
+        remote.offer(Some("c1"), || card.clone());
+        let mut s = settings(&[7]);
+        s.approve_irreversible = true;
+        let sent = Sent::default();
+        deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+        let message = bot.calls("sendMessage").remove(0);
+        assert_eq!(message.get("reply_markup").is_some(), has_buttons, "{what}");
+        let text = message["text"].as_str().unwrap();
+        assert_eq!(
+            text.contains("cannot show all of it"),
+            !has_buttons,
+            "{what}: {text}"
+        );
+    }
 }

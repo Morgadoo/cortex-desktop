@@ -39,6 +39,12 @@ pub(crate) struct Card {
     /// Irreversible or always asks. Such a card, and one of a command on this computer, is
     /// approved in the app unless the person allowed it from the messenger ([`irreversible`]).
     pub irreversible: bool,
+    /// Why it asks, in the app's fixed words; none for a confidential chat.
+    pub reasons: Vec<&'static str>,
+    /// A yes also lets the chat's next isolated commands run ([`Why::task`]).
+    pub isolated: bool,
+    /// The app's card shows something that a yes covers and a message cannot.
+    pub more_in_app: bool,
     /// Set when the turn answers a message from a messenger and may ask there.
     pub asked: Option<Asked>,
 }
@@ -138,6 +144,12 @@ impl Card {
             confidential,
             computer: OnComputer::of(why),
             irreversible: undone(tool, input, why),
+            reasons: match confidential {
+                true => Vec::new(),
+                false => why.reasons.clone(),
+            },
+            isolated: why.task,
+            more_in_app: (why.untrusted.as_ref()).is_some_and(|read| read.kind == "hidden_text"),
             asked: None,
         }
     }

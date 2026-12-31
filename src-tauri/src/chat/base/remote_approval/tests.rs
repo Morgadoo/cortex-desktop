@@ -43,6 +43,9 @@ fn card(request_id: &str) -> Card {
         confidential: false,
         computer: None,
         irreversible: false,
+        reasons: Vec::new(),
+        isolated: false,
+        more_in_app: false,
         asked: None,
     }
 }

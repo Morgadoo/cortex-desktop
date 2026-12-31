@@ -816,6 +816,9 @@ mod tests {
             confidential: false,
             computer: None,
             irreversible: false,
+            reasons: Vec::new(),
+            isolated: false,
+            more_in_app: false,
             asked: None,
         });
         let waiting = {
