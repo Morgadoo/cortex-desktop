@@ -3496,6 +3496,8 @@
  "Paused {0} agents.": "{0, plural, one {# Agent pausiert.} other {# Agenten pausiert.}}",
  "{0} second": "{0, plural, one {# Sekunde} other {# Sekunden}}",
  "{0} seconds": "{0, plural, one {# Sekunde} other {# Sekunden}}",
+ "{0} asked for your approval.": "{0} hat um deine Freigabe gebeten.",
+ "{0} asked to use {1}.": "{0} wollte {1} verwenden.",
  "{0} needs your approval.": "{0} braucht deine Freigabe.",
  "{0} needs your approval. Open the app to see what it wants to do.": "{0} braucht deine Freigabe. Öffne die App, um zu sehen, was es tun will.",
  "⌛ Expired: nobody answered in time.": "⌛ Abgelaufen: Niemand hat rechtzeitig geantwortet.",

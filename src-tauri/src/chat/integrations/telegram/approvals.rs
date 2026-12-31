@@ -39,7 +39,7 @@ pub(super) struct Sent {
     inner: Mutex<SentInner>,
 }
 
-/// A message sent for a card: its chat, its id, and what it says of the card.
+/// A message sent for a card: its chat, its id, and what it says once the card is settled.
 type Message = (i64, i64, String);
 
 #[derive(Default)]
@@ -90,17 +90,19 @@ pub(super) fn message(
         return ui_text("{0} needs your approval. Open the app to see what it wants to do.")
             .replace("{0}", &agent(card, ui_text));
     }
-    let said = said(card, privado, ui_text);
+    let said = said(card, ui_text);
     if buttons {
         return said;
     }
     let whole = !card.more_in_app && card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
     let answer = match (whole, card.irreversible) {
-        (false, _) => "This message cannot show all of it: open the app to see it and answer.",
-        (true, true) => "This cannot be undone: open the app to approve it.",
-        (true, false) => "Open the app to approve it.",
+        (false, _) => {
+            ui_text("This message cannot show all of it: open the app to see it and answer.")
+        }
+        (true, true) => ui_text("This cannot be undone: open the app to approve it."),
+        (true, false) => ui_text("Open the app to approve it."),
     };
-    format!("{said}\n{}", ui_text(answer))
+    format!("{said}\n{answer}")
 }
 
 fn agent(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
@@ -108,25 +110,35 @@ fn agent(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
     named.unwrap_or_else(|| ui_text("The assistant"))
 }
 
-/// What the message says of the card, whether it still waits or not.
-fn said(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> String {
+/// What the step was about: all that the call says where the message shows it, else its chat.
+fn about(card: &Card, ui_text: &dyn Fn(&str) -> String) -> Option<String> {
+    match (&card.asked, &card.task) {
+        (Some(asked), _) => (asked.arguments.as_ref()).map(|all| format!("\n{all}\n")),
+        (None, Some(task)) => Some(ui_text("Task: {0}").replace("{0}", task)),
+        (None, None) => None,
+    }
+}
+
+/// What the message says once the card is settled: what was asked, and nothing of a yes to give.
+fn once_settled(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> String {
     let agent = agent(card, ui_text);
     if card.confidential || privado {
-        return ui_text("{0} needs your approval.").replace("{0}", &agent);
+        return ui_text("{0} asked for your approval.").replace("{0}", &agent);
     }
+    let asked = ui_text("{0} asked to use {1}.");
+    let asked = asked.replace("{0}", &agent).replace("{1}", &card.action);
+    let lines = std::iter::once(asked).chain(about(card, ui_text));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// What the message says of a card that waits.
+fn said(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
+    let agent = agent(card, ui_text);
     let mut lines = vec![
         ui_text("{0} needs your approval.").replace("{0}", &agent),
         ui_text("It wants to use {0}.").replace("{0}", &card.action),
     ];
-    match (&card.asked, &card.task) {
-        (Some(asked), _) => {
-            if let Some(arguments) = &asked.arguments {
-                lines.push(format!("\n{arguments}\n"));
-            }
-        }
-        (None, Some(task)) => lines.push(ui_text("Task: {0}").replace("{0}", task)),
-        (None, None) => {}
-    }
+    lines.extend(about(card, ui_text));
     let reasons = card.asked.as_ref().map_or(&card.reasons, |a| &a.reasons);
     let reasons: Vec<_> = reasons.iter().map(|why| ui_text(why)).collect();
     if !reasons.is_empty() {
@@ -224,8 +236,7 @@ pub(super) async fn deliver(
                 continue;
             }
         };
-        // What it says once it is settled asks for nothing more.
-        let kept = (chat, id, said(card, privado, ui_text));
+        let kept = (chat, id, once_settled(card, privado, ui_text));
         if let Some((late, settled)) = sent.add(&card.request_id, kept) {
             edit(api, &[late], settled, ui_text).await;
         }

@@ -985,3 +985,36 @@ async fn a_button_counts_only_while_the_settings_allow_it() {
         assert_eq!(reply, Reply::Decided { approve: true }, "{what}");
     }
 }
+
+/// What a yes would have allowed is of no use once somebody answered or nobody did.
+#[tokio::test]
+async fn a_settled_message_says_what_was_asked_and_how_it_ended() {
+    for settled in [
+        Settled::RefusedInApp,
+        Settled::Expired,
+        Settled::ApprovedThere,
+    ] {
+        let bot = FakeBot::start().await;
+        let (remote, approvals) = (Remote::default(), PendingApprovals::default());
+        let (card, _rx) = waiting(&remote, &approvals, false);
+        let card = Card {
+            isolated: true,
+            reasons: vec!["it sends something to other people or services"],
+            notes: vec!["If you allow it, the next ones run without asking."],
+            ..card
+        };
+        let (s, sent) = (settings(&[7]), Sent::default());
+        deliver(&bot.api(), &remote, &sent, &s, &card, false, &english).await;
+        let messages = sent.settle(&card.request_id, settled);
+        edit(&bot.api(), &messages, settled, &english).await;
+        let last = bot.calls("editMessageText").remove(0);
+        let text = last["text"].as_str().unwrap();
+        for gone in ["needs your approval", "asks because", "without asking"] {
+            assert!(!text.contains(gone), "{gone}: {text}");
+        }
+        for kept in ["Researcher", "write_file (files)", "Tidy the notes"] {
+            assert!(text.contains(kept), "{kept}: {text}");
+        }
+        assert!(text.ends_with(&settled_line(settled, &english)), "{text}");
+    }
+}

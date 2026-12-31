@@ -3496,6 +3496,8 @@
  "Paused {0} agents.": "{0, plural, zero {لم يتوقف أي وكيل.} one {أُوقف وكيل واحد مؤقتًا.} two {أُوقف وكيلان مؤقتًا.} few {أُوقف # وكلاء مؤقتًا.} many {أُوقف # وكيلًا مؤقتًا.} other {أُوقف # وكيل مؤقتًا.}}",
  "{0} second": "{0, plural, zero {# ثانية} one {ثانية واحدة} two {ثانيتان} few {# ثوانٍ} many {# ثانية} other {# ثانية}}",
  "{0} seconds": "{0, plural, zero {# ثانية} one {ثانية واحدة} two {ثانيتان} few {# ثوانٍ} many {# ثانية} other {# ثانية}}",
+ "{0} asked for your approval.": "طلب {0} موافقتك.",
+ "{0} asked to use {1}.": "طلب {0} استخدام {1}.",
  "{0} needs your approval.": "{0} يحتاج إلى موافقتك.",
  "{0} needs your approval. Open the app to see what it wants to do.": "{0} يحتاج إلى موافقتك. افتح التطبيق لترى ما يريد فعله.",
  "⌛ Expired: nobody answered in time.": "⌛ انتهت المهلة: لم يُجب أحد في الوقت المحدد.",
