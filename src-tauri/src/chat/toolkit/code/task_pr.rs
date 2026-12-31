@@ -191,7 +191,7 @@ pub(in crate::chat) fn agreed(
         let all = ["remote", "get-url", "--push", "--all", "origin"];
         now.extend(run(dir, &all, &[])?.lines().map(super::without_credentials));
         let files = branch.map(|branch| super::lfs::apart(dir, branch));
-        now.extend(files.transpose()?.flatten().map(|at| format!("	{at}")));
+        now.extend(files.transpose()?.flatten().map(|at| format!("\t{at}")));
     }
     to.filter(|to| *to == now)
         .ok_or_else(|| ChatError::Invalid(format!("[push-to]\n{}", now.join("\n"))))
