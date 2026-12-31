@@ -1,6 +1,7 @@
 //! Keep search current on writes without rewriting the entire sidebar file per save.
 
 use super::{cache, searchable, summarize, text_path, Conversation, Entry, IndexFile};
+use crate::references::References;
 use std::path::Path;
 
 pub(crate) fn saved(root: &Path, path: &Path, chat: &Conversation) {
@@ -56,6 +57,7 @@ impl IndexFile {
             summary: visible.map(summarize),
             damaged: chat.is_none(),
             card: visible.and_then(|c| c.card.clone()),
+            refers: chat.map(References::of).unwrap_or_default(),
         }
     }
 }

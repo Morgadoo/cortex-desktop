@@ -17,10 +17,14 @@ pub(crate) use updates::{deleted, saved};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::store::{chat_dir, write_json, ChatCard, Conversation, ConversationSummary};
+use crate::error::StoreError;
+use crate::references::References;
+use crate::store::{
+    chat_dir, find_conversation, write_json, ChatCard, Conversation, ConversationSummary,
+};
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 13;
+const INDEX_VERSION: u32 = 14;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 
@@ -37,6 +41,9 @@ struct Entry {
     /// the sidebar's rows do not carry it.
     #[serde(default)]
     card: Option<ChatCard>,
+    /// What the person refers to in it, also for a temporary conversation.
+    #[serde(default)]
+    refers: References,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -395,6 +402,32 @@ pub fn chat_messages(config_dir: &Path, id: &str) -> Vec<(usize, String)> {
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(i, line)| (i, line.to_string()))
         .collect()
+}
+
+/// What the conversation `id` refers to, as its file is now; `None` only when there is none. One that
+/// cannot be read is an error. Reads the file only when it changed since it was indexed.
+pub fn references(config_dir: &Path, id: &str) -> Result<Option<References>, StoreError> {
+    let known = || {
+        let path = chat_dir(config_dir)
+            .join("conversations")
+            .join(format!("{id}.json"));
+        let meta = path.metadata().ok()?;
+        let mut cache = cache();
+        let index = cache
+            .entry(config_dir.to_path_buf())
+            .or_insert_with(|| IndexFile::load(config_dir));
+        let entry = index.pending.get(id).or_else(|| index.entries.get(id))?;
+        let same = entry.modified == updates::modified(&meta) && entry.size == meta.len();
+        (same && !entry.damaged).then(|| entry.refers.clone())
+    };
+    let refers = known().or_else(|| {
+        sync_index(config_dir, None, true, |_| ());
+        known()
+    });
+    match refers {
+        Some(refers) => Ok(Some(refers)),
+        None => Ok(find_conversation(config_dir, id)?.map(|chat| References::of(&chat))),
+    }
 }
 
 /// Conversation files that exist but cannot be read.

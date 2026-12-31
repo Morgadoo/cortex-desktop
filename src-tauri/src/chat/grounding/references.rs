@@ -1,109 +1,43 @@
-//! What a text or a chat refers to by id (artifacts, documents of a library, other chats), and
-//! whether any of it stays on this computer (R5.10). What is there and cannot be read stays; what is
-//! gone keeps nothing here.
+//! Whether what a text or a chat refers to by id stays on this computer (R5.10). What is there and
+//! cannot be read stays; what is gone keeps nothing here.
 
 use std::collections::HashSet;
 use std::path::Path;
-use std::sync::LazyLock;
 
 use cortex_store::artifacts::ArtifactStore;
-use cortex_store::file_cache::FileCache;
-use regex::Regex;
-use rig_core::completion::message::Message;
+use cortex_store::index;
+use cortex_store::references::References;
+pub(crate) use cortex_store::references::{CHAT, DOCUMENT, MENTION};
 
 use crate::chat::artifact_gate::Ask;
 use crate::chat::{libraries, store};
 use crate::support::error::StoreError;
 
-/// A project's file, which stays in its library.
-pub(crate) static DOCUMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="([^"]*)"/>"#,
-    )
-    .expect("a valid pattern")
-});
-
-/// An artifact mentioned with `#` in the composer.
-pub(crate) static MENTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<artifact id="([0-9a-fA-F-]{36})"(?: title="([^"]*)")?\s*/>"#)
-        .expect("a valid pattern")
-});
-
-/// Another chat added as context (`#` in the composer).
-pub(crate) static CHAT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<chat id="([A-Za-z0-9_-]{1,80})"(?: title="([^"]*)")?\s*/>"#)
-        .expect("a valid pattern")
-});
-
-/// The ids a text, or what the person wrote in a chat, refers to.
-#[derive(Default)]
-struct References {
-    /// The chat read confidential content.
-    confidential: bool,
-    artifacts: HashSet<String>,
-    libraries: HashSet<String>,
-    chats: HashSet<String>,
+/// Whether any of `refers` stays now. `seen` holds the chats already looked at: two may refer to
+/// each other.
+fn stay(refers: &References, dir: &Path, seen: &mut HashSet<String>) -> bool {
+    let artifacts = ArtifactStore::local(dir);
+    // An id of another kind names no artifact.
+    let mut named = refers.artifacts.iter().filter_map(|id| id.parse().ok());
+    refers.confidential
+        || named.any(|id| match artifacts.load(&id) {
+            Ok(envelope) => envelope.classification.stays_here(),
+            Err(StoreError::NotFound { .. }) => false,
+            Err(_) => true,
+        })
+        || (refers.libraries.iter()).any(|id| match libraries::find(dir, id) {
+            Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
+            Err(_) => true,
+        })
+        || (refers.chats.iter()).any(|id| seen.insert(id.clone()) && saved(dir, id, seen))
 }
 
-impl References {
-    fn add(&mut self, text: &str) {
-        let ids = |of: &Regex| {
-            let found = of.captures_iter(text).map(|c| c[1].to_string());
-            found.collect::<Vec<_>>()
-        };
-        self.artifacts.extend(ids(&MENTION));
-        self.libraries.extend(ids(&DOCUMENT));
-        self.chats.extend(ids(&CHAT));
-    }
-
-    fn of(chat: &store::Conversation) -> Self {
-        let mut out = References {
-            confidential: chat.confidential,
-            ..References::default()
-        };
-        for message in &chat.messages {
-            if matches!(message, Message::User { .. }) {
-                out.add(&crate::chat::context::message_text(message));
-            }
-        }
-        out
-    }
-
-    /// `seen` holds the chats already looked at: two may refer to each other.
-    fn stay(&self, dir: &Path, seen: &mut HashSet<String>) -> bool {
-        let artifacts = ArtifactStore::local(dir);
-        // An id of another kind names no artifact.
-        let mut named = self.artifacts.iter().filter_map(|id| id.parse().ok());
-        self.confidential
-            || named.any(|id| match artifacts.load(&id) {
-                Ok(envelope) => envelope.classification.stays_here(),
-                Err(StoreError::NotFound { .. }) => false,
-                Err(_) => true,
-            })
-            || self
-                .libraries
-                .iter()
-                .any(|id| match libraries::find(dir, id) {
-                    Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
-                    Err(_) => true,
-                })
-            || (self.chats.iter()).any(|id| seen.insert(id.clone()) && saved(dir, id, seen))
-    }
-}
-
-/// [`References::stay`] for the chat `id` as it is saved. What it refers to is kept until its file
-/// changes, so that a search over many chats reads each once; what that is classified is asked now.
+/// [`stay`] for the chat `id` as it is saved. The index knows what it refers to, so that a search over
+/// many chats reads none again; what that is classified is asked now.
 fn saved(dir: &Path, id: &str, seen: &mut HashSet<String>) -> bool {
-    static READ: LazyLock<FileCache> = LazyLock::new(FileCache::default);
-    let read = || match store::find_conversation(dir, id) {
-        Ok(chat) => Some(chat.as_ref().map(References::of).unwrap_or_default()),
-        Err(_) => None,
-    };
-    let key = format!("{id}@{}", dir.display());
-    match READ.get_or_load(&key, &[], read).as_ref() {
-        Some(refers) => refers.stay(dir, seen),
-        // The failure may have passed since it was kept.
-        None => read().is_none_or(|refers| refers.stay(dir, seen)),
+    match index::references(dir, id) {
+        Ok(refers) => refers.is_some_and(|refers| stay(&refers, dir, seen)),
+        Err(_) => true,
     }
 }
 
@@ -111,7 +45,7 @@ fn saved(dir: &Path, id: &str, seen: &mut HashSet<String>) -> bool {
 pub(crate) fn text_stays(dir: &Path, text: &str) -> bool {
     let mut refers = References::default();
     refers.add(text);
-    refers.stay(dir, &mut HashSet::new())
+    stay(&refers, dir, &mut HashSet::new())
 }
 
 /// [`text_stays`], to be asked again right before the text is sent.
@@ -122,7 +56,8 @@ pub(crate) fn asking(dir: &Path, text: &str) -> Ask {
 
 /// Whether `chat` read confidential content, or the person refers in it to something that stays.
 pub(crate) fn chat_stays(dir: &Path, chat: &store::Conversation) -> bool {
-    References::of(chat).stay(dir, &mut HashSet::from([chat.id.clone()]))
+    let mut seen = HashSet::from([chat.id.clone()]);
+    stay(&References::of(chat), dir, &mut seen)
 }
 
 /// [`chat_stays`] for the chat `id` as it is saved.
@@ -134,6 +69,7 @@ pub(crate) fn saved_chat_stays(dir: &Path, id: &str) -> bool {
 mod tests {
     use super::*;
     use cortex_artifacts::Classification::{Confidential, Internal};
+    use rig_core::completion::message::Message;
 
     fn chat(dir: &Path, id: &str, text: &str) {
         let mut chat = store::Conversation::new(id.into(), None, None);
@@ -206,14 +142,22 @@ mod tests {
         assert!(!saved_chat_stays(dir, "one"));
     }
 
-    /// A search over many chats reads each file once.
+    /// The save itself tells the index: no chat is read for this, also in a search over many. One that
+    /// another program changed is read once.
     #[test]
-    fn a_chat_that_did_not_change_is_not_read_again() {
+    fn a_chat_is_read_only_when_another_program_changed_it() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
+        let reads = || cortex_store::io_stats::count(|| saved_chat_stays(dir, "one"));
         chat(dir, "one", "hello");
-        assert!(!saved_chat_stays(dir, "one"));
-        let (stays, reads) = cortex_store::io_stats::count(|| saved_chat_stays(dir, "one"));
-        assert_eq!((stays, reads), (false, 0));
+        assert_eq!(reads(), (false, 0));
+        chat(dir, "one", "hello again");
+        assert_eq!(reads(), (false, 0));
+        let file = store::chat_dir(dir).join("conversations/one.json");
+        let mut other: store::Conversation =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        other.confidential = true;
+        std::fs::write(&file, serde_json::to_vec(&other).unwrap()).unwrap();
+        assert_eq!((reads(), reads()), ((true, 1), (true, 0)));
     }
 }

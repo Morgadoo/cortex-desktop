@@ -150,8 +150,7 @@ pub(super) async fn notebook_reader(
 /// What the project gives a chat's prompt besides its instructions (its active decisions, the
 /// notebook and the other chats' cards without what was retracted, within one budget), and the
 /// record of it for the chat's "Using:" line. The decisions and the notebook come through the
-/// turn's state cache and the cards from the conversation index; a sibling's file is read once, for what
-/// it refers to.
+/// turn's state cache and the cards from the conversation index, so no sibling's file is opened.
 pub(crate) fn project_context(
     state: &TurnState,
     project: &Project,
