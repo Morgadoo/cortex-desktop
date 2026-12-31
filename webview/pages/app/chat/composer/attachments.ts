@@ -16,8 +16,8 @@ import { IMAGE_TEMPLATES } from '../send';
 import { type Attachment, Composer, RefTag } from './composer';
 import { prepareImage } from './fit-image';
 import { IMAGE_TYPES } from './image-header';
-import { call, invoke, reported } from '../../core/call';
-import { sentence, translate } from '../../core/i18n';
+import { invoke } from '../../core/call';
+import { sentence, translate, translateFailure } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
 import { openArtifact } from '../../canvas/artifact-panel';
 
@@ -435,19 +435,19 @@ const methods = {
           const text = await invoke<string>('chat_read_document', { name: file.name, data });
           target.push(extracted(file.name, text, '… (cut; add the file to a library to search all of it)'));
         } catch (e) {
-          toast(`${file.name}: ${String(e)}`, 'error');
+          toast(`${file.name}: ${translateFailure(String(e))}`, 'error');
         }
         continue;
       }
       // Workbooks are read into CSV, one block per sheet.
       if (/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
         try {
-          const data = await reported(blobToBase64(file));
-          const sheets = await call<[string, string][]>('chat_read_spreadsheet', { data });
+          const data = await blobToBase64(file);
+          const sheets = await invoke<[string, string][]>('chat_read_spreadsheet', { data });
           const text = sheets.map(([name, csv]) => `Sheet "${name}" (CSV):\n${csv}`).join('\n\n');
           target.push(extracted(file.name, text, '… (cut; analyse the full file with run_code)'));
-        } catch {
-          // Already shown.
+        } catch (e) {
+          toast(`${file.name}: ${translateFailure(String(e))}`, 'error');
         }
         continue;
       }
