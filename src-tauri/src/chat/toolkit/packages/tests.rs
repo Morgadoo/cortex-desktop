@@ -475,4 +475,23 @@ fn only_the_last_commit_of_the_main_checkout_counts_as_what_a_project_had() {
     // Once the person has it in the main checkout, it is what the project had.
     git(&main, &["commit", "-qm", "second"]);
     assert!(had(&task, "written") && !had(&task, "first"));
+    // A folder of the task is of the same project.
+    assert!(had(&task.join("web"), "written"));
+    // The two do not name each other any more: the task's branch, all that is left, is no answer.
+    git(&task, &["commit", "-q", "--allow-empty", "-m", "more"]);
+    assert!(git_says(&task).contains("web/package-lock.json"));
+    let back = main.join(".git/worktrees/task/gitdir");
+    let said = fs::read_to_string(&back).unwrap();
+    fs::write(&back, "/nowhere/.git\n").unwrap();
+    assert!(git_says(&task).contains("web/package-lock.json"));
+    for name in ["first", "written", "chosen"] {
+        assert!(!had(&task, name) && !had(&task.join("web"), name), "{name}");
+    }
+    assert!(had(&main, "written"));
+    fs::write(&back, said).unwrap();
+    assert!(had(&task, "written"));
+}
+
+fn git_says(dir: &Path) -> String {
+    crate::chat::code::git(dir, &["ls-tree", "-r", "HEAD"]).unwrap_or_default()
 }
