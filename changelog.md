@@ -8,6 +8,8 @@
 
 ### Added
 
+- When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.
+- Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
 - Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
 - A sheet saved as Excel keeps its formulas with their results, and one imported from Excel keeps the formulas that give the same result here. CSV files hold the values.
 - When a formula is wrong, the sheet says which cell and why, and the assistant is told too, so that it can correct it.
@@ -39,6 +41,8 @@
 
 ### Fixed
 
+- A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
+- Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.

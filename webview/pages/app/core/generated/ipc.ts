@@ -1612,7 +1612,7 @@ export type OwnerId = string;
 /**
  * One step of an assistant turn, as the page draws it.
  */
-export type Part = { "kind": "text", text: string, } | { "kind": "notice", text: string, } | { "kind": "reasoning", text: string, 
+export type Part = { "kind": "text", text: string, } | { "kind": "notice", text: string, } | { "kind": "draft", text: string, } | { "kind": "reasoning", text: string, 
 /**
  * How long the model thought, in milliseconds, when measured.
  */

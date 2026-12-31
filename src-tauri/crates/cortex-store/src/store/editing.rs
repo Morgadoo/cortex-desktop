@@ -243,6 +243,7 @@ pub fn branch_copy(
             shift_all(&mut conversation.bookmarks, end, len);
             shift_all(&mut conversation.thought, end, len);
             conversation.cut_thoughts.retain(|(i, _)| *i < end);
+            shift_all(&mut conversation.drafts, end, len);
             shift_all(&mut conversation.notices, end, len);
             shift_all(&mut conversation.routes, end, len);
             conversation.branches.retain(|v| v.start() < end);
@@ -367,6 +368,7 @@ pub fn delete_exchanges(
         shift_all(&mut conversation.thought, start, end);
         // Of a reply with nothing else left, the thought is keyed to the message that follows.
         shift_all(&mut conversation.cut_thoughts, start + 1, end + 1);
+        shift_all(&mut conversation.drafts, start, end);
         shift_all(&mut conversation.notices, start, end);
         shift_all(&mut conversation.routes, start, end);
         // A limit stop belongs to the answer it ended: gone with it, moved back with later ones.
@@ -545,6 +547,7 @@ pub fn select_version(
     conversation.times.retain(|(i, _)| *i < start);
     conversation.thought.retain(|(i, _)| *i < start);
     conversation.cut_thoughts.retain(|(i, _)| *i < start);
+    conversation.drafts.retain(|(i, _)| *i < start);
     conversation.notices.retain(|(i, _)| *i < start);
     conversation.routes.retain(|(i, _)| *i < start);
     conversation.ratings.retain(|(i, _)| *i < start);

@@ -427,6 +427,18 @@ impl TurnSteps<'_> {
         let len = self.conversation.messages.len();
         self.conversation.thought.retain(|(i, _)| *i < len);
         self.conversation.times.retain(|(i, _)| *i < len);
+        self.conversation.drafts.retain(|(i, _)| *i < len);
+    }
+
+    /// The turn goes on after the reply just made: once it answers again, that reply is an earlier
+    /// version of the answer, which may say what no longer holds.
+    pub(super) fn answers_again(&mut self) {
+        let Some(at) = self.conversation.messages.len().checked_sub(1) else {
+            return;
+        };
+        if !self.conversation.drafts.iter().any(|(i, _)| *i == at) {
+            self.conversation.drafts.push((at, ()));
+        }
     }
 
     /// Whether `text`, in a chat somebody reads, claims a change that the folder will not show:

@@ -83,8 +83,8 @@ pub(super) fn base(
 impl TurnSteps<'_> {
     /// Holds the reply just made, which called no tool, against the request where the turn made an
     /// app or left its plan open ([`TurnSteps::hold_against_request`]). Where that asks for no
-    /// more work, reads it as an answer ([`TurnSteps::judge_reply`]), and where
-    /// that added the check, the changes against the task ([`TurnSteps::review`]).
+    /// more work, reads it as an answer ([`TurnSteps::judge_reply`]) and checks what it says with
+    /// a program ([`TurnSteps::prove_answer`]), and where that added the check, the changes against the task ([`TurnSteps::review`]).
     pub(super) async fn judge_and_review(&mut self, last: bool, replied: bool) {
         if !last {
             self.hold_against_request().await;
@@ -93,6 +93,9 @@ impl TurnSteps<'_> {
             return;
         }
         self.judge_reply(last, replied);
+        if !self.go_on {
+            self.prove_answer().await;
+        }
         self.review().await;
     }
 

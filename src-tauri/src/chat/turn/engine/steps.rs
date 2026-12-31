@@ -3,6 +3,7 @@
 use super::limits::{note, note_warnings, stopped_unpaid};
 use super::*;
 use crate::chat::error::ChatError;
+mod aside;
 mod call;
 use call::{
     count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
@@ -10,6 +11,7 @@ use call::{
 };
 mod loops;
 mod pages;
+mod proof;
 mod request;
 use loops::{guard_call, stopped_stuck};
 pub(super) use request::{carried, remind, with_summary};

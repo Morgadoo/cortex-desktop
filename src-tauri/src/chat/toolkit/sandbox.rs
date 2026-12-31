@@ -554,11 +554,25 @@ pub(in crate::chat) async fn run_in(
     let failed = timed_out || exit_code != Some(0);
     let mut text = serde_json::to_string_pretty(&report).unwrap_or_default();
     if timed_out {
-        text.push_str(&format!("\n\nThe run was stopped after {timeout} seconds."));
+        text.push_str(&stopped_note(timeout, stdout.trim().is_empty()));
     }
     Outcome {
         text,
         is_error: failed,
+    }
+}
+
+/// What follows the report of a run that reached its limit. One that had printed nothing leaves
+/// nothing to go on, and the same program with more time mostly ends the same way.
+fn stopped_note(timeout: u64, silent: bool) -> String {
+    let stopped = format!("\n\nThe run was stopped after {timeout} seconds.");
+    match silent {
+        true => format!(
+            "{stopped} It had printed nothing, so nothing is known from it. Before you give it more \
+             time, change it: print what it has as it goes, have it end by itself before the limit \
+             with the best it found, or work part of it out first so that less is left to try."
+        ),
+        false => stopped,
     }
 }
 
@@ -739,6 +753,14 @@ mod tests {
 #[cfg(all(test, target_os = "linux"))]
 mod limit_tests {
     use super::*;
+
+    #[test]
+    fn only_a_stopped_run_that_said_nothing_is_told_how_to_go_on() {
+        let (silent, spoke) = (stopped_note(30, true), stopped_note(30, false));
+        assert!(silent.starts_with(&spoke));
+        assert!(silent.contains("print what it has as it goes"), "{silent}");
+        assert_eq!(spoke, "\n\nThe run was stopped after 30 seconds.");
+    }
 
     /// With a user scope, a run cannot start more than its share of processes.
     #[tokio::test]
