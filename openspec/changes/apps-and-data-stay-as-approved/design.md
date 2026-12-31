@@ -35,7 +35,7 @@ Each device has a random id and counts its changes to each file. An item carries
 | Neither, or it has no counts, or it counts more of our changes than we made | Both are kept |
 | Deleted there and changed here, or the other way round | The file stays |
 
-Of two versions the later one by its date stays in place. The other one becomes a second chat, or, for other files, goes to `chat/sync-kept`, which "Export all data" includes. The same version is kept once. Times decide only which of the two stays in place.
+Of two versions the later one by its date stays in place. The other one becomes a second chat when its messages differ; otherwise it goes to `chat/sync-kept`, which "Export all data" includes and nothing clears. The same version is kept once. Times decide only which of the two stays in place. The list of when artifacts were opened changes on every device, so its two versions are joined.
 
 ### D5. Plain files in an encrypted profile
 

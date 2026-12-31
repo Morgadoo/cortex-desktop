@@ -1,0 +1,300 @@
+//! Sync over a shared folder where earlier copies come back, and files that change on two devices.
+
+use super::tests::{device, text};
+use super::*;
+
+const MEMORIES: &str = "chat/memories.json";
+const CHAT: &str = "chat/conversations/c1.json";
+
+struct Shared {
+    folder: tempfile::TempDir,
+    key: [u8; 32],
+}
+
+impl Shared {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let key = unlock(&folder.path().join(DIR_NAME), "synthetic sync fixture").unwrap();
+        Self { folder, key }
+    }
+
+    fn sync(&self, dir: &tempfile::TempDir) -> Report {
+        let report = sync_once(dir.path(), &self.folder.path().join(DIR_NAME), &self.key);
+        assert!(report.errors.is_empty(), "{report:?}");
+        report
+    }
+
+    fn item(&self, rel: &str) -> PathBuf {
+        let items = self.folder.path().join(DIR_NAME).join(ITEMS);
+        items.join(item_name(&self.key, rel))
+    }
+
+    /// The item of `rel` as it is now, to be put back later.
+    fn copy(&self, rel: &str) -> Vec<u8> {
+        std::fs::read(self.item(rel)).unwrap()
+    }
+
+    fn put_back(&self, rel: &str, item: &[u8]) {
+        std::fs::write(self.item(rel), item).unwrap();
+    }
+
+    /// Changes the item of `rel` with the shared key.
+    fn edit(&self, rel: &str, change: impl FnOnce(&mut serde_json::Value)) {
+        let plain = open(&self.key, &self.copy(rel)).unwrap();
+        let mut item: serde_json::Value = serde_json::from_slice(&plain).unwrap();
+        change(&mut item);
+        let sealed = seal(&self.key, &serde_json::to_vec(&item).unwrap()).unwrap();
+        self.put_back(rel, &sealed);
+    }
+}
+
+fn write(dir: &tempfile::TempDir, rel: &str, text: &str) {
+    let path = dir.path().join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    crate::chat::at_rest::write(path, text).unwrap();
+}
+
+fn delete(dir: &tempfile::TempDir, rel: &str) {
+    std::fs::remove_file(dir.path().join(rel)).unwrap();
+}
+
+/// Sets the date of a file, in seconds from now.
+fn dated(dir: &tempfile::TempDir, rel: &str, seconds: i64) {
+    let now = std::time::SystemTime::now();
+    let by = std::time::Duration::from_secs(seconds.unsigned_abs());
+    let date = if seconds < 0 { now - by } else { now + by };
+    let file = std::fs::File::options()
+        .write(true)
+        .open(dir.path().join(rel))
+        .unwrap();
+    file.set_modified(date).unwrap();
+}
+
+/// The files under `rel`, and what they hold.
+fn all(dir: &tempfile::TempDir, rel: &str) -> Vec<String> {
+    let mut found: Vec<String> = walkdir::WalkDir::new(dir.path().join(rel))
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file())
+        .map(|e| std::fs::read_to_string(e.path()).unwrap())
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn an_earlier_copy_put_back_changes_nothing() {
+    for rel in [MEMORIES, CHAT] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[(rel, "[1]")]), device(&[]));
+        shared.sync(&a);
+        shared.sync(&b);
+        let first = shared.copy(rel);
+        write(&a, rel, "[2]");
+        shared.sync(&a);
+        shared.sync(&b);
+        let second = shared.copy(rel);
+        // Also on a device whose clock says that its file is older than the copy.
+        dated(&b, rel, -1_000_000);
+        shared.put_back(rel, &first);
+        let report = shared.sync(&b);
+        assert_eq!((report.received, report.sent), (0, 1), "{report:?}");
+        assert!(report.conflicts.is_empty());
+        assert_eq!(text(b.path(), rel).unwrap(), "[2]");
+        shared.sync(&a);
+        assert_eq!(text(a.path(), rel).unwrap(), "[2]");
+        // A deletion that was undone since, put back.
+        delete(&a, rel);
+        shared.sync(&a);
+        shared.sync(&b);
+        assert!(text(b.path(), rel).is_none());
+        let deletion = shared.copy(rel);
+        // Then the file from before the deletion: it does not come back.
+        shared.put_back(rel, &second);
+        assert_eq!(shared.sync(&b).received, 0);
+        assert!(text(b.path(), rel).is_none());
+        write(&b, rel, "[3]");
+        shared.sync(&b);
+        shared.sync(&a);
+        shared.put_back(rel, &deletion);
+        assert_eq!(shared.sync(&a).deleted, 0);
+        assert_eq!(text(a.path(), rel).unwrap(), "[3]");
+        assert_eq!(shared.sync(&b), Report::default());
+    }
+}
+
+#[test]
+fn a_file_changed_on_two_devices_is_kept_twice() {
+    // Whichever is the later one, and whichever syncs first.
+    for a_is_later in [true, false] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[(MEMORIES, "[]")]), device(&[]));
+        shared.sync(&a);
+        shared.sync(&b);
+        write(&a, MEMORIES, "[\"a\"]");
+        write(&b, MEMORIES, "[\"b\"]");
+        dated(&a, MEMORIES, if a_is_later { 60 } else { -60 });
+        shared.sync(&a);
+        let report = shared.sync(&b);
+        assert_eq!(report.conflicts, [MEMORIES]);
+        let (stays, other) = match a_is_later {
+            true => ("[\"a\"]", "[\"b\"]"),
+            false => ("[\"b\"]", "[\"a\"]"),
+        };
+        assert_eq!(text(b.path(), MEMORIES).unwrap(), stays);
+        assert_eq!(text(b.path(), &report.kept[0]).unwrap(), other);
+        assert!(report.kept[0].starts_with("chat/sync-kept/"));
+        shared.sync(&a);
+        assert_eq!(text(a.path(), MEMORIES).unwrap(), stays);
+        // Settled: nothing is kept again.
+        for dir in [&b, &a, &b] {
+            assert_eq!(shared.sync(dir).conflicts.len(), 0);
+        }
+        assert_eq!(all(&b, "chat/sync-kept"), [other]);
+    }
+}
+
+#[test]
+fn a_chat_changed_on_two_devices_becomes_two_chats() {
+    let shared = Shared::new();
+    let chat = |says: &str| format!(r#"{{"id":"c1","title":"Trip","messages":["{says}"]}}"#);
+    let (a, b) = (device(&[(CHAT, &chat("before"))]), device(&[]));
+    shared.sync(&a);
+    shared.sync(&b);
+    write(&a, CHAT, &chat("from a"));
+    write(&b, CHAT, &chat("from b"));
+    dated(&a, CHAT, -60);
+    shared.sync(&a);
+    let report = shared.sync(&b);
+    assert_eq!(
+        (report.conflicts, report.kept),
+        (vec![CHAT.into()], vec!["Trip (2)".into()])
+    );
+    // Both devices end with both chats.
+    for dir in [&b, &a, &b] {
+        shared.sync(dir);
+    }
+    assert_eq!(all(&a, "chat/conversations"), all(&b, "chat/conversations"));
+    let chats = all(&a, "chat/conversations");
+    assert_eq!(chats.len(), 2);
+    for says in ["from a", "from b"] {
+        assert!(chats.iter().any(|c| c.contains(says)), "{chats:?}");
+    }
+    for file in std::fs::read_dir(a.path().join("chat/conversations")).unwrap() {
+        let file = file.unwrap();
+        let read = std::fs::read_to_string(file.path()).unwrap();
+        let chat: serde_json::Value = serde_json::from_str(&read).unwrap();
+        let name = file.file_name().to_string_lossy().into_owned();
+        assert_eq!(name, format!("{}.json", chat["id"].as_str().unwrap()));
+    }
+}
+
+#[test]
+fn a_change_outlives_a_deletion_on_another_device() {
+    for a_deletes in [true, false] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[(MEMORIES, "[]")]), device(&[]));
+        shared.sync(&a);
+        shared.sync(&b);
+        let (deletes, writes) = if a_deletes { (&a, &b) } else { (&b, &a) };
+        delete(deletes, MEMORIES);
+        write(writes, MEMORIES, "[1]");
+        for dir in [&a, &b, &a, &b] {
+            shared.sync(dir);
+        }
+        for dir in [&a, &b] {
+            assert_eq!(text(dir.path(), MEMORIES).unwrap(), "[1]");
+        }
+    }
+}
+
+/// An item that does not say what it came after, as those of an earlier version.
+#[test]
+fn an_item_without_counts_undoes_nothing() {
+    for (deleted, kept) in [(false, 1), (true, 0)] {
+        let shared = Shared::new();
+        let a = device(&[(MEMORIES, "[1]")]);
+        shared.sync(&a);
+        write(&a, MEMORIES, "[2]");
+        shared.sync(&a);
+        shared.edit(MEMORIES, |item| {
+            let content = base64::engine::general_purpose::STANDARD.encode(b"[0]");
+            item.as_object_mut().unwrap().remove("counts");
+            item["modified"] = 1.into();
+            item["deleted"] = deleted.into();
+            item["hash"] = if deleted {
+                "".into()
+            } else {
+                sha256(b"[0]").into()
+            };
+            item["content"] = if deleted { "".into() } else { content.into() };
+        });
+        let report = shared.sync(&a);
+        assert_eq!((report.deleted, report.kept.len()), (0, kept), "{report:?}");
+        assert_eq!(text(a.path(), MEMORIES).unwrap(), "[2]");
+        let empty = device(&[]);
+        shared.sync(&empty);
+        assert_eq!(text(empty.path(), MEMORIES).unwrap(), "[2]");
+    }
+}
+
+/// The state is lost (a crash before it was written, a restored folder): nothing is undone.
+#[test]
+fn a_lost_state_loses_no_change() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[(MEMORIES, "[1]")]), device(&[]));
+    shared.sync(&a);
+    let before = std::fs::read(state_path(a.path())).unwrap();
+    write(&a, MEMORIES, "[2]");
+    shared.sync(&a);
+    shared.sync(&b);
+    // The state from before the last sync, and a change made since.
+    std::fs::write(state_path(a.path()), before).unwrap();
+    assert_eq!(
+        shared.sync(&a).conflicts.len(),
+        0,
+        "the same file is no conflict"
+    );
+    write(&a, MEMORIES, "[3]");
+    std::fs::remove_file(state_path(a.path())).unwrap();
+    write(&b, MEMORIES, "[4]");
+    shared.sync(&b);
+    let report = shared.sync(&a);
+    assert_eq!(report.conflicts, [MEMORIES]);
+    let mut versions = all(&a, "chat/sync-kept");
+    versions.push(text(a.path(), MEMORIES).unwrap());
+    versions.sort();
+    assert_eq!(versions, ["[3]", "[4]"]);
+}
+
+/// What is only about the list of chats, or about when something was opened, makes no second chat
+/// and no copy to look at.
+#[test]
+fn small_differences_do_not_make_a_second_chat() {
+    let opened = "chat/artifact-store/opened.json";
+    let shared = Shared::new();
+    let chat = |title: &str| format!(r#"{{"id":"c1","title":"{title}","messages":["hi"]}}"#);
+    let at = |id: &str, day: u8| format!(r#""{id}":"2026-12-{day}T10:00:00Z""#);
+    let (a, b) = (
+        device(&[(CHAT, &chat("Trip")), (opened, "{}")]),
+        device(&[]),
+    );
+    shared.sync(&a);
+    shared.sync(&b);
+    write(&a, CHAT, &chat("From a"));
+    write(&b, CHAT, &chat("From b"));
+    write(&a, opened, &format!("{{{},{}}}", at("x", 20), at("y", 21)));
+    write(&b, opened, &format!("{{{},{}}}", at("x", 22), at("z", 19)));
+    shared.sync(&a);
+    let report = shared.sync(&b);
+    assert_eq!(report.conflicts, [CHAT]);
+    assert!(report.kept[0].starts_with("chat/sync-kept/"), "{report:?}");
+    for dir in [&b, &a, &b, &a] {
+        assert!(shared.sync(dir).conflicts.is_empty());
+    }
+    let all_times = format!("{{{},{},{}}}", at("x", 22), at("y", 21), at("z", 19));
+    for dir in [&a, &b] {
+        assert_eq!(all(dir, "chat/conversations").len(), 1);
+        assert_eq!(text(dir.path(), opened).unwrap(), all_times);
+    }
+}

@@ -5745,5 +5745,9 @@
  "A link is in the place of the mirrored folder {0}, so it was not read. Its documents stay. To go on, choose the folder again.": "An der Stelle des gespiegelten Ordners {0} ist ein Link, deshalb wurde er nicht gelesen. Seine Dokumente bleiben. Wähle den Ordner erneut, um fortzufahren.",
  "{0} links lead outside the mirrored folder, so they were left out: {1}": "{0, plural, one {# Link führt aus dem gespiegelten Ordner hinaus, deshalb wurde er ausgelassen: {1}} other {# Links führen aus dem gespiegelten Ordner hinaus, deshalb wurden sie ausgelassen: {1}}}",
  "{0} link was left out, because sync does not follow links: {1}": "{0, plural, one {# Link wurde ausgelassen, weil die Synchronisierung Links nicht folgt: {1}} other {# Links wurden ausgelassen, weil die Synchronisierung Links nicht folgt: {1}}}",
- "{0} links were left out, because sync does not follow links: {1}": "{0, plural, one {# Link wurde ausgelassen, weil die Synchronisierung Links nicht folgt: {1}} other {# Links wurden ausgelassen, weil die Synchronisierung Links nicht folgt: {1}}}"
+ "{0} links were left out, because sync does not follow links: {1}": "{0, plural, one {# Link wurde ausgelassen, weil die Synchronisierung Links nicht folgt: {1}} other {# Links wurden ausgelassen, weil die Synchronisierung Links nicht folgt: {1}}}",
+ "Files are in Cortex’s folder, and “Export all data” takes them along.": "Dateien liegen im Ordner von Cortex, und „Alle Daten exportieren“ nimmt sie mit.",
+ "See which": "Anzeigen",
+ "Something changed on two of your devices. Both versions were kept.": "Auf zwei deiner Geräte wurde etwas geändert. Beide Versionen wurden behalten.",
+ "The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:": "Als zuletzt etwas auf zwei Geräten geändert wurde, bevor sie synchronisiert waren, wurden beide Versionen behalten. Die spätere wird verwendet; das ist die andere:"
 }

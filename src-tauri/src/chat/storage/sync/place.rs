@@ -1,11 +1,12 @@
 //! The data folder and the shared one, as sync reaches them: held open, each file from there and
 //! never through a link (`support/folder.rs`).
 
+use std::collections::BTreeSet;
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
-use super::{sha256, MAX_FILE};
-use crate::support::folder::Folder;
+use super::{sha256, Report, MAX_FILE};
+use crate::support::folder::{is_link, Entry, Folder};
 
 pub(super) struct Place(Folder);
 
@@ -88,4 +89,71 @@ pub(super) fn named(path: &Path) -> String {
         .map(|part| part.as_os_str().to_string_lossy())
         .collect();
     parts.join("/")
+}
+
+/// Paths (relative to the config folder, with `/`) of the files that sync. A link is no file of
+/// the folder: it is left out and named in the report.
+pub(super) fn local_files(place: &Place, report: &mut Report) -> BTreeSet<String> {
+    let folder = place.folder();
+    let mut out = BTreeSet::new();
+    let mut add = |path: &Path, report: &mut Report| {
+        let rel = named(path);
+        // What a mini app stored stays on this computer (change `app-storage`).
+        if rel.ends_with(cortex_store::artifacts::APP_DATA) {
+            return;
+        }
+        match folder.hold(path).and_then(|held| held.metadata()) {
+            Ok(m) if m.is_file() && m.len() <= MAX_FILE => {
+                out.insert(rel);
+            }
+            Err(e) if is_link(&e) => report.leave_link(&rel),
+            _ => {}
+        }
+    };
+    for file in [
+        "agents.json",
+        "memories.json",
+        "knowledge.json",
+        "projects.json",
+        "instructions.json",
+    ] {
+        add(&Path::new("chat").join(file), report);
+    }
+    let conversations = Path::new("chat/conversations");
+    match folder.list(conversations, usize::MAX) {
+        Ok(entries) => {
+            for entry in entries {
+                if entry.relative.extension().is_some_and(|x| x == "json") {
+                    add(&entry.relative, report);
+                }
+            }
+        }
+        Err(e) if is_link(&e) => report.leave_link(&named(conversations)),
+        Err(_) => {}
+    }
+    // `chat/canvases` holds canvases from before the artifact store, no longer read; it stays
+    // listed so they are not taken for deletions and removed on the other devices.
+    for dir in [
+        "chat/agents",
+        "chat/artifact-store",
+        "chat/canvases",
+        "skills",
+    ] {
+        if folder.hold(Path::new(dir)).is_err_and(|e| is_link(&e)) {
+            report.leave_link(dir);
+        }
+        let ours = |entry: &Entry| {
+            let name = entry.relative.file_name().unwrap_or_default();
+            let name = name.to_string_lossy();
+            entry.depth == 0 || !(name.starts_with('.') || name.ends_with(".tmp"))
+        };
+        for entry in folder.walk(Path::new(dir), ours) {
+            if entry.kind.is_symlink() {
+                report.leave_link(&named(&entry.relative));
+            } else if !entry.kind.is_dir() {
+                add(&entry.relative, report);
+            }
+        }
+    }
+    out
 }

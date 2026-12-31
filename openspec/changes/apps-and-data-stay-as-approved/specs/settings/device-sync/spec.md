@@ -20,7 +20,7 @@ Sync SHALL take a copy or a deletion from the shared folder only when it was mad
 - **THEN** the file does not come back
 
 ### Requirement: Both versions are kept when neither came after the other
-When a file changed on two devices, or the order cannot be told, sync SHALL keep both versions and say so in its result. The later one by its date SHALL stay in place. The other SHALL become a chat of its own when it is a chat, or be kept in `chat/sync-kept`. A deletion SHALL NOT remove a version that changed.
+When a file changed on two devices, or the order cannot be told, sync SHALL keep both versions and say so in its result. The later one by its date SHALL stay in place. The other SHALL become a chat of its own when it is a chat with other messages, or be kept in `chat/sync-kept`. A deletion SHALL NOT remove a version that changed.
 
 #### Scenario: A chat changed on two devices
 - **WHEN** the same chat got messages on two devices before they synced

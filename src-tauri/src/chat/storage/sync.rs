@@ -7,13 +7,13 @@
 //! kept in the folder's `keycheck.json`, which also tells a wrong passphrase from a right one).
 //! The item's name is a keyed hash of its path, so file names and folder layout stay hidden too.
 //!
-//! Each device remembers the content hash it last synced for every path (`chat/sync-state.json`,
-//! never synced). A side that changed since then wins; when both changed, the newer edit wins
-//! and the conflict is reported. Deleting leaves a tombstone, so a deletion reaches the other
-//! devices instead of the file coming back; a deleted conversation goes to their trash.
+//! Each device remembers the version it last synced of every path (`chat/sync-state.json`, never
+//! synced) and counts its own changes ([`versions`]). A copy that came after ours is taken and one
+//! that came before is not; when neither did, both are kept ([`kept`]) and the report says so.
+//! Deleting leaves a tombstone, so a deletion reaches the other devices instead of the file coming
+//! back; a deleted conversation goes to their trash.
 
 use crate::support::error::StoreError;
-use crate::support::folder::{is_link, Entry};
 use crate::support::settings_file::{self, Storage};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write as _};
@@ -26,10 +26,13 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod kept;
 mod place;
 mod reconcile;
+mod versions;
 
-use place::{named, Place};
+use place::{local_files, named, Place};
+use versions::{Counts, State};
 
 /// The folder Cortex makes inside the chosen one.
 pub const DIR_NAME: &str = "Cortex Sync";
@@ -53,6 +56,8 @@ pub struct Settings {
     pub last_report: String,
     /// What the last sync left out because it is a link, for the card in Settings.
     pub last_links: Vec<String>,
+    /// What was kept of the files that two devices changed, the last time there were any.
+    pub last_kept: Vec<String>,
 }
 
 /// What one sync did.
@@ -62,7 +67,11 @@ pub struct Report {
     pub sent: usize,
     pub received: usize,
     pub deleted: usize,
+    /// Files that changed on two devices: both versions were kept.
     pub conflicts: Vec<String>,
+    /// Where the person finds the version of each that is not in its place: the title of a chat,
+    /// or a path in the data folder.
+    pub kept: Vec<String>,
     pub errors: Vec<String>,
     /// Links in the data folder: sync does not follow them.
     pub links: Vec<String>,
@@ -89,11 +98,7 @@ impl Report {
             parts.push(format!("{} deleted", self.deleted));
         }
         if !self.conflicts.is_empty() {
-            parts.push(format!(
-                "{} conflict{} (newer kept)",
-                self.conflicts.len(),
-                if self.conflicts.len() == 1 { "" } else { "s" }
-            ));
+            parts.push(format!("{} kept in two versions", self.conflicts.len()));
         }
         if !self.errors.is_empty() {
             parts.push(format!(
@@ -120,6 +125,9 @@ struct Item {
     modified: i64,
     device: String,
     deleted: bool,
+    /// The changes it is based on, its own included; none from an earlier Cortex.
+    #[serde(default)]
+    counts: Counts,
     /// Base64 of the file; empty for a deletion.
     content: String,
 }
@@ -129,15 +137,6 @@ struct KeyCheck {
     version: u32,
     salt: String,
     check: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct State {
-    /// Which store this state is for (its salt): another folder starts from nothing.
-    #[serde(default)]
-    store: String,
-    /// The content hash last synced, by path.
-    synced: BTreeMap<String, String>,
 }
 
 fn settings_path(config_dir: &Path) -> PathBuf {
@@ -329,73 +328,6 @@ pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreE
 
 // ---- what syncs ----------------------------------------------------------------------------
 
-/// Paths (relative to the config folder, with `/`) of the files that sync. A link is no file of
-/// the folder: it is left out and named in the report.
-fn local_files(place: &Place, report: &mut Report) -> BTreeSet<String> {
-    let folder = place.folder();
-    let mut out = BTreeSet::new();
-    let mut add = |path: &Path, report: &mut Report| {
-        let rel = named(path);
-        // What a mini app stored stays on this computer (change `app-storage`).
-        if rel.ends_with(cortex_store::artifacts::APP_DATA) {
-            return;
-        }
-        match folder.hold(path).and_then(|held| held.metadata()) {
-            Ok(m) if m.is_file() && m.len() <= MAX_FILE => {
-                out.insert(rel);
-            }
-            Err(e) if is_link(&e) => report.leave_link(&rel),
-            _ => {}
-        }
-    };
-    for file in [
-        "agents.json",
-        "memories.json",
-        "knowledge.json",
-        "projects.json",
-        "instructions.json",
-    ] {
-        add(&Path::new("chat").join(file), report);
-    }
-    let conversations = Path::new("chat/conversations");
-    match folder.list(conversations, usize::MAX) {
-        Ok(entries) => {
-            for entry in entries {
-                if entry.relative.extension().is_some_and(|x| x == "json") {
-                    add(&entry.relative, report);
-                }
-            }
-        }
-        Err(e) if is_link(&e) => report.leave_link(&named(conversations)),
-        Err(_) => {}
-    }
-    // `chat/canvases` holds canvases from before the artifact store, no longer read; it stays
-    // listed so they are not taken for deletions and removed on the other devices.
-    for dir in [
-        "chat/agents",
-        "chat/artifact-store",
-        "chat/canvases",
-        "skills",
-    ] {
-        if folder.hold(Path::new(dir)).is_err_and(|e| is_link(&e)) {
-            report.leave_link(dir);
-        }
-        let ours = |entry: &Entry| {
-            let name = entry.relative.file_name().unwrap_or_default();
-            let name = name.to_string_lossy();
-            entry.depth == 0 || !(name.starts_with('.') || name.ends_with(".tmp"))
-        };
-        for entry in folder.walk(Path::new(dir), ours) {
-            if entry.kind.is_symlink() {
-                report.leave_link(&named(&entry.relative));
-            } else if !entry.kind.is_dir() {
-                add(&entry.relative, report);
-            }
-        }
-    }
-    out
-}
-
 /// Whether a path from the sync folder may be written here: only the kinds of files that sync,
 /// and never outside the config folder.
 fn allowed(path: &str) -> bool {
@@ -490,8 +422,7 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
             return report;
         }
     };
-    let mut state = previous.filter(|s| s.store == store).unwrap_or_default();
-    state.store = store;
+    let mut state = State::of(previous, store);
 
     let remote_items = read_remote(remote, key, &mut report);
     if !report.errors.is_empty() {
@@ -635,9 +566,8 @@ fn read_local(
     (local, local_hashes)
 }
 
-/// Writes an item from the sync folder into the config folder, after checking its hash; an
-/// overwritten conversation keeps a backup.
-fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<(), StoreError> {
+/// What the file in `item` holds, after checking its hash.
+fn contents(item: &Item) -> Result<Vec<u8>, StoreError> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let bytes = b64
         .decode(&item.content)
@@ -654,6 +584,13 @@ fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<
             "The sync item contains device-encrypted data.".into(),
         ));
     }
+    Ok(bytes)
+}
+
+/// Writes an item from the sync folder into the config folder; an overwritten conversation keeps
+/// a backup.
+fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<(), StoreError> {
+    let bytes = contents(item)?;
     let target = config_dir.join(&item.path);
     let place = Place::open(config_dir).map_err(|e| StoreError::write(&target, e))?;
     // An overwritten conversation keeps a backup, as any other change does.
@@ -749,6 +686,9 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
     s.last_sync = Some(chrono::Utc::now());
     s.last_report = report.summary();
     s.last_links = report.links.clone();
+    if !report.kept.is_empty() {
+        s.last_kept = report.kept.clone();
+    }
     save_settings(config_dir, &s)?;
     info!("sync: {}", s.last_report);
     for e in &report.errors {
@@ -774,10 +714,14 @@ pub fn start(app: tauri::AppHandle) {
             let every = settings(&config_dir).every_minutes;
             if every > 0 && settings(&config_dir).folder.is_some() {
                 match run(&syncing, &config_dir).await {
-                    Ok(report) if report.received > 0 || report.deleted > 0 => {
-                        let _ = app.emit("chat://synced", report.summary());
+                    Ok(report) => {
+                        if report.received + report.deleted + report.kept.len() > 0 {
+                            let _ = app.emit("chat://synced", report.summary());
+                        }
+                        if !report.kept.is_empty() {
+                            let _ = app.emit("chat://sync-kept", report.kept.len());
+                        }
                     }
-                    Ok(_) => {}
                     Err(e) => warn!("sync: {e}"),
                 }
             }
@@ -787,10 +731,13 @@ pub fn start(app: tauri::AppHandle) {
 }
 
 #[cfg(test)]
+mod order_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn device(files: &[(&str, &str)]) -> tempfile::TempDir {
+    pub(super) fn device(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         for (rel, text) in files {
             let p = dir.path().join(rel);
@@ -800,7 +747,7 @@ mod tests {
         dir
     }
 
-    fn text(dir: &Path, rel: &str) -> Option<String> {
+    pub(super) fn text(dir: &Path, rel: &str) -> Option<String> {
         crate::chat::at_rest::read_to_string(dir.join(rel)).ok()
     }
 
@@ -817,6 +764,7 @@ mod tests {
                 modified: now_ms(),
                 device: "remote".into(),
                 deleted: false,
+                counts: Counts::default(),
                 content: base64::engine::general_purpose::STANDARD.encode(b"[2]"),
             };
             let scanned = Snapshot::read(root, &path).unwrap();

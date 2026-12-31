@@ -58,7 +58,7 @@ import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
 import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
-import { noticeWaitingTools } from './start-notices';
+import { noticeKeptVersions, noticeWaitingTools } from './start-notices';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -586,6 +586,7 @@ async function start() {
       window.dispatchEvent(new Event('chat:conversations-changed'));
       toast(`Synced from your other devices: ${summary}`);
     });
+    void listen<number>('chat://sync-kept', () => noticeKeptVersions());
     void listen<string>('chat://quick-ask', (query) => {
       navigate({ kind: 'home' });
       composer.setText(query);

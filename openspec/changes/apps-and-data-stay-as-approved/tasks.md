@@ -15,8 +15,8 @@
 
 ## 4. Sync
 
-- [ ] 4.1 Counts per device in items and state, also for deletions; tests
-- [ ] 4.2 Both versions kept when neither came after the other, and said; five translations
+- [x] 4.1 Counts per device in items and state, also for deletions; tests
+- [x] 4.2 Both versions kept when neither came after the other, and said; five translations
 
 ## 5. Encrypted profiles
 

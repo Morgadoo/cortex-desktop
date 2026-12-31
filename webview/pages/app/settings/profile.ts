@@ -332,8 +332,8 @@ function programmerRow(): HTMLElement {
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], hasPassphrase: false };
+  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -407,6 +407,17 @@ function syncCard(): HTMLElement {
       h('label', { class: 'field-label' }, 'Sync automatically'),
       every,
       status,
+      view.lastKept.length
+        ? h(
+            'p',
+            { class: 'hint' },
+            h('span', {}, 'The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:'),
+            ' ',
+            h('span', { class: 'no-translate', dir: 'auto' }, view.lastKept.slice(0, 5).join(', ')),
+            ' ',
+            h('span', {}, 'Files are in Cortex’s folder, and “Export all data” takes them along.')
+          )
+        : null,
       view.lastLinks.length
         ? h(
             'p',
