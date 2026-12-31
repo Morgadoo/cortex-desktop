@@ -127,6 +127,7 @@ impl McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+        self.may_ask()?;
         let result = tokio::time::timeout(
             self.call_timeout,
             service.read_resource(rmcp::model::ReadResourceRequestParams::new(uri)),

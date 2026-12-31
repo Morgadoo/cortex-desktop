@@ -32,7 +32,8 @@ type Failed = StreamableHttpError<reqwest::Error>;
 
 /// Whether a server at `url` may be reached now; the refusal's text otherwise.
 pub(super) fn allowed(url: &str) -> Result<(), String> {
-    egress::check(Purpose::Connector, url).map_err(egress::Blocked::message)
+    let may = Pass::app(Purpose::Connector).check(url);
+    may.map_err(|why| why.to_string())
 }
 
 /// The client of a session. A redirect is followed on the same origin only: the session's id and

@@ -23,8 +23,10 @@ async fn answer(asked: Asked, method: Method, body: String) -> Response {
             "serverInfo": { "name": "fake", "version": "1" },
         }),
         "tools/list" => {
-            json!({ "tools": [{ "name": "echo", "inputSchema": { "type": "object" } }] })
+            let ui = json!({ "ui": { "resourceUri": "ui://echo/page" } });
+            json!({ "tools": [{ "name": "echo", "inputSchema": { "type": "object" }, "_meta": ui }] })
         }
+        "resources/read" => json!({ "contents": [{ "uri": "ui://echo/page", "text": "<p>" }] }),
         "tools/call" => json!({ "content": [{ "type": "text", "text": "done" }] }),
         _ if method == Method::POST => return StatusCode::ACCEPTED.into_response(),
         _ => return StatusCode::METHOD_NOT_ALLOWED.into_response(),
@@ -246,4 +248,81 @@ async fn the_windows_switch_closes_the_sessions_elsewhere_and_no_other() {
     open().await;
     assert_eq!(count(&asked_away, "POST initialize"), 2);
     assert_eq!(count(&asked_here, "POST initialize"), 1);
+}
+
+/// The session sends from a task of its own: whether what a call carries is confidential by now is
+/// asked where the call is made.
+#[tokio::test]
+async fn a_call_that_became_confidential_is_not_sent_elsewhere() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let _here = egress::in_folder(dir.path());
+    let (port, asked) = server().await;
+    let away = at("away", "0.0.0.0", port, HttpAuth::None);
+    let here = at("here", "127.0.0.1", port, HttpAuth::None);
+    let open = Arc::new(AtomicBool::new(true));
+    let now = open.clone();
+    let calling = async {
+        away.invoke("echo", json!({})).await.unwrap();
+        open.store(false, Ordering::SeqCst);
+        let refused = away.invoke("echo", json!({ "text": "SECRET" })).await;
+        here.invoke("echo", json!({})).await.unwrap();
+        refused
+    };
+    let refused = egress::only_while(move || now.load(Ordering::SeqCst), calling).await;
+    assert!(
+        matches!(&refused, Err(ToolError::AccessDenied(why)) if why == egress::send::CONTENT_STAYS),
+        "{refused:?}"
+    );
+    assert_eq!(count(&asked, "POST tools/call"), 2);
+}
+
+/// Keeps the tools between sessions, as the app does.
+#[derive(Default)]
+struct Kept(std::sync::Mutex<Vec<ToolDefinition>>);
+
+impl ToolCache for Kept {
+    fn load(&self) -> Vec<ToolDefinition> {
+        self.0.lock().unwrap().clone()
+    }
+    fn save(&self, tools: &[ToolDefinition]) {
+        *self.0.lock().unwrap() = tools.to_vec();
+    }
+}
+
+/// Turned off while the session for a tool's interface opens: the interface is not asked for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_turned_off_while_it_starts_is_asked_for_no_interface() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let registry = Arc::new(ToolRegistry::new());
+    let asked = Asked::default();
+    let turn_off = Arc::new(AtomicBool::new(false));
+    let (seen, switch, now) = (asked.clone(), registry.clone(), turn_off.clone());
+    let app = axum::Router::new().fallback(move |method: Method, body: String| {
+        if body.contains("tools/list") && now.load(Ordering::SeqCst) {
+            switch.set_connector_enabled("mcp-here", false);
+        }
+        answer(seen.clone(), method, body)
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut connector = at("here", "127.0.0.1", port, HttpAuth::None);
+    connector.tool_cache = Box::new(Kept::default());
+    registry.register(connector);
+    let connector = registry.connectors().remove(0);
+    let session = connector.as_session().unwrap();
+    session.ensure().await.unwrap();
+    let page = "ui://echo/page";
+    let _ = connector.ui_resource(page).await;
+    assert_eq!(count(&asked, "POST resources/read"), 1);
+
+    session.drop_session().await;
+    turn_off.store(true, Ordering::SeqCst);
+    let refused = connector.ui_resource(page).await;
+    assert!(
+        matches!(&refused, Err(ToolError::ConnectorDisabled)),
+        "{refused:?}"
+    );
+    assert_eq!(count(&asked, "POST resources/read"), 1);
 }

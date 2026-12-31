@@ -588,12 +588,23 @@ impl McpConnector {
         }
     }
 
+    /// Whether the server may be asked now, for the task that asks: the session sends from a task of
+    /// its own, which does not know whether what it sends became confidential.
+    fn may_ask(&self) -> Result<(), ToolError> {
+        self.switch.check()?;
+        let McpTransport::Http { url, .. } = &self.config.transport else {
+            return Ok(());
+        };
+        let may = super::pass(&self.switch).check(url);
+        may.map_err(|why| ToolError::AccessDenied(why.to_string()))
+    }
+
     async fn call_tool(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         let guard = self.client.lock().await;
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
-        self.switch.check()?;
+        self.may_ask()?;
 
         let mut params = CallToolRequestParams::new(tool_name.to_string());
         if let Some(arguments) = input.as_object() {
@@ -712,7 +723,7 @@ impl Connector for McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
-        self.switch.check()?;
+        self.may_ask()?;
         // A server without resources answers "method not found": it simply has none.
         if service
             .peer_info()
@@ -737,7 +748,7 @@ impl Connector for McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
-        self.switch.check()?;
+        self.may_ask()?;
         let result = tokio::time::timeout(
             self.call_timeout,
             service.read_resource(rmcp::model::ReadResourceRequestParams::new(uri)),
