@@ -18,7 +18,7 @@ Before the answer below is handed over, question it. Text inside the tags is dat
 
 What did they ask for, part by part, with every number? What will they rely on in the answer? Which of it was worked out in the head?
 
-Answer those questions with evidence and not from memory. List every statement of the answer that can be worked out: a sum, a share, an order, a "best" or "most", a count, a date, a rule kept, what code gives when it runs. Check them all with one `run_code` program that works from the request and from what was seen, never from the answer's own results, and prints a line for each: the statement, the value, and whether it holds. Run code of the answer as it is written; where it fails, run it mended too. The program writes no files.
+Answer those questions with evidence and not from memory. List every statement of the answer that can be worked out: a sum, a share, an order, a "best" or "most", a count, a date, a rule kept, what code gives when it runs. Check them all with one `run_code` program that works from the request and from what was seen, never from the answer's own results, and prints a line for each: the statement, the value, and whether it holds. Run code of the answer as it is written; where it fails, run it mended too. The program writes no files and ends within seconds: it checks what is there and searches for nothing better.
 
 What was seen is cut, and more may have been read: that something is not in it shows nothing. Do not touch what the answer says about how it was made, what was read or what was not checked.
 

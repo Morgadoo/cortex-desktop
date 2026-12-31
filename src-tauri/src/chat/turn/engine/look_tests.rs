@@ -490,6 +490,30 @@ async fn the_calls_of_a_step_that_make_something_run_in_their_order() {
     assert!(app.content().contains("new"), "{}", seen(&model, 1));
 }
 
+/// A model that saves the app and sends steps for it in one call gets both answers.
+#[tokio::test]
+async fn an_app_saved_with_steps_is_tried_at_once() {
+    let steps = json!([{ "wait": 1 }]);
+    let page = json!({ "kind": "app", "title": "Clock", "content": "<b>12</b>", "try": steps });
+    let turns = vec![
+        calls(builtins::CANVAS, page),
+        says("Here it is."),
+        says("Ready."),
+    ];
+    let (host, model) = host(vec![broken("late is null"), Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(
+        *host.tried.lock().unwrap(),
+        vec![vec![json!({ "wait": 1 })], vec![]]
+    );
+    let told = seen(&model, 1);
+    assert!(
+        told.contains("late is null") && told.contains(&made(&host)),
+        "{told}"
+    );
+}
+
 #[test]
 fn what_follows_a_call_that_waits_on_the_person_waits_too() {
     let call = |name: &str| {

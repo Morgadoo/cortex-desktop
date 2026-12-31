@@ -31,7 +31,7 @@ const CODE_LINES: usize = 5;
 /// The whole check, one reply of it, and one program.
 const CHECK: Duration = Duration::from_secs(120);
 const REPLY: Duration = Duration::from_secs(90);
-const PROGRAM_SECS: u64 = 30;
+const PROGRAM_SECS: u64 = 20;
 /// Replies of the model: a program, one more where the first fails, and what it found, twice.
 const REPLIES: usize = 5;
 const REPLY_TOKENS: u64 = 16_000;
@@ -222,8 +222,7 @@ impl TurnSteps<'_> {
             arguments.insert("timeout_seconds".into(), PROGRAM_SECS.into());
             let ran = self.run_batch(std::slice::from_ref(&call), true);
             let outcome = tokio::time::timeout_at(until, ran).await.ok()?.pop()??;
-            // Anything but a program's report says that it was not run, and then nothing is shown.
-            let text = clip(cortex_kernel::view::plain(&outcome.text)?, PRINTED);
+            let text = clip(report(&outcome.text)?, PRINTED);
             printed.push_str(&text);
             printed.push('\n');
             let mut result = call.result(vec![ToolResultContent::text(self.hidden(&text))]);
@@ -298,6 +297,14 @@ impl Talk {
     }
 }
 
+/// What a program printed and how it ended. Anything else says that it was not run, and then
+/// nothing can be shown. After the report of one that was stopped comes a line that says so.
+fn report(text: &str) -> Option<String> {
+    let end = text.rfind('}')? + 1;
+    let plain = cortex_kernel::view::plain(text.get(..end)?)?;
+    Some(plain + text.get(end..)?)
+}
+
 /// What the tools gave in `messages`, the newest results first to be kept, in their order.
 fn results(messages: &[Message]) -> String {
     let parts = messages.iter().filter_map(|message| match message {
@@ -327,4 +334,23 @@ fn results(messages: &[Message]) -> String {
         kept.push_front(text);
     }
     Vec::from(kept).join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_report_of_a_program_that_was_stopped_is_read_and_a_refusal_is_not() {
+        let ran = r#"{ "exit_code": null, "timed_out": true, "stdout": "a {1}", "stderr": "" }"#;
+        let stopped = format!("{ran}\n\nThe run was stopped after 20 seconds.");
+        let read = report(&stopped).unwrap();
+        assert!(
+            read.contains("a {1}") && read.contains("stopped after 20"),
+            "{read}"
+        );
+        for refused in ["This code was not run: its sandbox is gone.", "", "}{"] {
+            assert_eq!(report(refused), None);
+        }
+    }
 }

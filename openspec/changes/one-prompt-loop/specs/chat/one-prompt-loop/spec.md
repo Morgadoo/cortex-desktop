@@ -125,6 +125,10 @@ Before a turn that made an app ends, the engine SHALL open that app out of sight
 - **WHEN** a step of the trial makes the app print, ask for a file or open another dialog of the system
 - **THEN** nothing opens on the person's screen, the trial goes on, and the step says what the person will be asked
 
+#### Scenario: Steps beside the change
+- **WHEN** one call makes or changes an app and sends steps for it
+- **THEN** the app is saved, then the steps are made, and the result holds both
+
 #### Scenario: More steps than one trial makes
 - **WHEN** the model sends more steps than a trial makes
 - **THEN** the trial makes the first ones and the report says how many were not made

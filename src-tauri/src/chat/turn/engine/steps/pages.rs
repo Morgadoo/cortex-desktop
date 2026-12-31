@@ -70,6 +70,10 @@ impl Pages {
         let saved: Value = serde_json::from_str(first).unwrap_or_default();
         if saved["kind"] == "app" {
             self.looks.saved(&saved);
+            let steps = canvas::trial::asked_after(arguments);
+            if let (Some(steps), Some(report)) = (steps, saved[canvas::trial::TRIED].as_str()) {
+                self.looks.tried(steps, report);
+            }
         }
     }
 }

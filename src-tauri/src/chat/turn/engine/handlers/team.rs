@@ -135,8 +135,44 @@ fn canvas_failure(error: ChatError) -> tools::Outcome {
     }
 }
 
-#[allow(unused_variables, unused_mut)]
 pub(super) fn on_canvas<'a>(
+    r: &'a Runner<'a>,
+    call: &'a ToolCall,
+    arguments: Value,
+) -> BoxFuture<'a, tools::Outcome> {
+    Box::pin(async move {
+        let steps = arguments.as_object().and_then(canvas::trial::asked_after);
+        let steps = steps.cloned();
+        let made = change_canvas(r, call, arguments).await;
+        match steps {
+            Some(steps) if !made.is_error => tried_after(r, call, made, &steps).await,
+            _ => made,
+        }
+    })
+}
+
+/// The result of a call that saved an app and sent `steps` for it: with what they showed.
+async fn tried_after(
+    r: &Runner<'_>,
+    call: &ToolCall,
+    made: tools::Outcome,
+    steps: &Value,
+) -> tools::Outcome {
+    let Ok(mut saved) = serde_json::from_str::<Value>(&made.text) else {
+        return made;
+    };
+    if saved["kind"] != "app" {
+        return made;
+    }
+    let id = saved["id"].as_str().map(str::to_string);
+    // The app is saved whatever becomes of the trial.
+    let tried = try_app(r, call, id, steps).await;
+    saved[canvas::trial::TRIED] = tried.text.into();
+    tools::Outcome::ok(saved.to_string())
+}
+
+#[allow(unused_variables, unused_mut)]
+fn change_canvas<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,

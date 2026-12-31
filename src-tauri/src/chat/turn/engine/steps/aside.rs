@@ -25,26 +25,40 @@ impl TurnSteps<'_> {
             self.gate.sent(),
         );
         let call = prompt_cache(call, &self.model_ref);
+        let began = std::time::Instant::now();
         let model = &self.model;
         // Streamed: a connection that is silent while the model thinks is dropped on the way.
         let streamed = async {
-            let mut stream = model.stream(call).ok()?;
+            let mut stream = model.stream(call)?;
             while stream.next().await.is_some() {}
-            stream.finish().await.ok()
+            stream.finish().await
         };
         let reply = tokio::select! {
             _ = cancelled(&mut self.cancel) => return None,
-            reply = tokio::time::timeout(within, streamed) => reply.ok().flatten(),
+            reply = tokio::time::timeout(within, streamed) => reply,
         };
-        let Some(mut response) = reply else {
-            warn!("chat turn: a question beside the chat got no answer");
+        let Ok(mut finished) = reply else {
+            warn!("chat turn: a question beside the chat took too long");
             return None;
+        };
+        // Traced as the step it belongs to, so that what a turn cost can be read in full.
+        let step = store::last_prompt(&self.conversation).unwrap_or_default();
+        let step = self.conversation.messages.iter().skip(step);
+        let step = step.filter(|m| matches!(m, Message::Assistant(_))).count();
+        let took = began.elapsed().as_millis() as u64;
+        let (dir, model_ref) = (&self.config_dir, &self.model_ref);
+        let estimate = price_and_trace(dir, self.run, step, model_ref, took, &mut finished);
+        let response = match finished {
+            Ok(response) => response,
+            Err(e) => {
+                warn!("chat turn: a question beside the chat got no answer: {e}");
+                return None;
+            }
         };
         let usage = &mut self.conversation.usage;
         // This call says nothing of how full the chat's own context is.
         let context = usage.context_tokens;
-        usage.estimated_cost +=
-            crate::chat::pricing::settle(&self.config_dir, &self.model_ref, &mut response.usage);
+        usage.estimated_cost += estimate;
         usage.add(&response.usage);
         usage.context_tokens = context;
         tell_usage(self.host, &self.conversation, self.window);

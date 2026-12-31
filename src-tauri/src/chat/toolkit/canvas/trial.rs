@@ -90,6 +90,24 @@ pub(in crate::chat) fn asked(arguments: &Map<String, Value>) -> Option<&Value> {
     (!changes).then_some(steps)
 }
 
+/// The field of a saved app's result that holds what the steps of the same call showed.
+pub(in crate::chat) const TRIED: &str = "tried";
+
+/// The `try` of a call that also changes the app, when it has steps: they are made once it is
+/// saved. Left out in silence, as at first, they cost the model a call more. An empty list is what
+/// a model writes that fills in every field.
+pub(in crate::chat) fn asked_after(arguments: &Map<String, Value>) -> Option<&Value> {
+    let steps = arguments
+        .get("try")
+        .filter(|_| asked(arguments).is_none())?;
+    let some = match steps {
+        Value::Array(steps) => !steps.is_empty(),
+        Value::String(text) => !["", "[]"].contains(&text.trim()),
+        _ => false,
+    };
+    some.then_some(steps)
+}
+
 /// The steps of `value`, or what is wrong with them.
 pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> {
     let invalid = |text: String| Err(ChatError::Invalid(text));
@@ -422,6 +440,10 @@ mod tests {
         ));
         assert!(!asks(json!({ "id": "a", "try": [], "content": "<p>" })));
         assert!(!asks(json!({ "id": "a" })));
+        let after = |arguments: Value| asked_after(arguments.as_object().unwrap()).is_some();
+        assert!(after(json!({ "try": [{ "wait": 1 }], "content": "<p>" })));
+        assert!(!after(json!({ "try": [], "content": "<p>" })));
+        assert!(!after(json!({ "id": "a", "try": [{ "wait": 1 }] })));
     }
 
     #[test]
