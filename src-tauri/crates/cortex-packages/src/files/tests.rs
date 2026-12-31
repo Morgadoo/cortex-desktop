@@ -177,7 +177,7 @@ fn a_file_that_is_too_large_is_not_taken_in() {
 
 #[cfg(unix)]
 #[test]
-fn a_file_changed_on_disk_is_dropped_and_can_come_again() {
+fn a_file_changed_on_disk_is_never_served_and_can_come_again() {
     use std::os::unix::fs::PermissionsExt as _;
     let world = World::new();
     for change in [&b"0ne"[..], b"", b"one more"] {
@@ -185,12 +185,14 @@ fn a_file_changed_on_disk_is_dropped_and_can_come_again() {
         let path = world.path_of(b"one");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
         fs::write(&path, change).unwrap();
-        assert!(matches!(world.open("left-1.tgz", b"one"), Kept::Damaged));
-        assert!(!path.exists());
-        assert!(matches!(world.open("left-1.tgz", b"one"), Kept::NotHere));
+        // Looking takes nothing away: by then, the good one of another command may be there.
+        for _ in 0..2 {
+            assert!(matches!(world.open("left-1.tgz", b"one"), Kept::Damaged));
+            assert!(path.exists());
+        }
+        world.keep("left-1.tgz", b"one").unwrap();
+        assert_eq!(whole(world.open("left-1.tgz", b"one")), b"one");
     }
-    world.keep("left-1.tgz", b"one").unwrap();
-    assert_eq!(whole(world.open("left-1.tgz", b"one")), b"one");
 }
 
 #[test]
@@ -230,7 +232,6 @@ fn a_link_is_neither_followed_nor_written_through() {
     fs::remove_file(&path).unwrap();
     symlink(&outside, &path).unwrap();
     assert!(matches!(world.open("left-1.tgz", b"one"), Kept::Damaged));
-    symlink(&outside, &path).unwrap();
     world.keep("left-1.tgz", b"one").unwrap();
     assert!(fs::symlink_metadata(&path).unwrap().is_file());
     assert_eq!(whole(world.open("left-1.tgz", b"one")), b"one");

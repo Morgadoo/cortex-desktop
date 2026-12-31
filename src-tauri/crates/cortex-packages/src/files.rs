@@ -71,7 +71,8 @@ pub enum Kept {
         size: u64,
     },
     NotHere,
-    /// It was changed on disk. It is gone now, and can be fetched again.
+    /// It was changed on disk. The same one fetched again takes its place; it is not removed
+    /// here, where another process may have just put the good one.
     Damaged,
     /// It is as it was the first time, and the registry announces other bytes now.
     NotAsAnnounced,
@@ -132,7 +133,7 @@ impl Files {
         match fs::symlink_metadata(&path) {
             Ok(found) if found.is_file() => {}
             // A link, or anything else that is no file of the store.
-            Ok(_) => return gone(&path),
+            Ok(_) => return Ok(Kept::Damaged),
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Kept::NotHere),
             Err(e) => return Err(e),
         }
@@ -153,7 +154,7 @@ impl Files {
         }
         let hashed = hashing.finish();
         if hashed.own != first.sha256 {
-            return gone(&path);
+            return Ok(Kept::Damaged);
         }
         if !hashed.is_announced {
             return Ok(Kept::NotAsAnnounced);
@@ -242,14 +243,6 @@ fn make_folder(path: &Path, with_parents: bool) -> io::Result<()> {
     }
 }
 
-/// Takes away what is not the file it should be.
-fn gone(path: &Path) -> io::Result<Kept> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-        _ => Ok(Kept::Damaged),
-    }
-}
-
 /// The SHA-256 the file `key` had the first time, which is `own` when this is it.
 fn first_seen(path: &Path, key: FileKey, own: &str) -> io::Result<String> {
     if let Some(first) = read_first(path, &key)? {
@@ -265,7 +258,12 @@ fn first_seen(path: &Path, key: FileKey, own: &str) -> io::Result<String> {
     // Unlike a package, it cannot be fetched again.
     file.as_file().sync_all()?;
     match file.persist_noclobber(path) {
-        Ok(_) => Ok(first.sha256),
+        Ok(_) => {
+            // Else its name may be gone after a power cut.
+            #[cfg(unix)]
+            File::open(folder)?.sync_all()?;
+            Ok(first.sha256)
+        }
         // Another process was first, or what is there cannot be read.
         Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
             if let Some(other) = read_first(path, &first.key)? {
