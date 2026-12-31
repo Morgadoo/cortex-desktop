@@ -5707,5 +5707,6 @@
  "Enter the password again: the server or the username changed.": "أدخل كلمة المرور مرة أخرى: تغيّر الخادم أو اسم المستخدم.",
  "The key is sent with every call to this address. Check that it belongs to the service.": "يُرسَل المفتاح مع كل طلب إلى هذا العنوان. تحقّق من أنه يخص الخدمة.",
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "وردت في الملف وهي متوقفة. عند تشغيلها يعمل الأمر على هذا الحاسوب بصلاحياتك، ويتلقى العنوان ما يرسله إليه الوكيل. شغّل فقط ما تعرفه وتثق به.",
- "You can change this later in Connections.": "يمكنك تغيير هذا لاحقًا في الاتصالات."
+ "You can change this later in Connections.": "يمكنك تغيير هذا لاحقًا في الاتصالات.",
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "تعذّر على Cortex قراءة إعدادات النماذج، لذلك الوضع الخاص مفعّل ولا يُرسل أي شيء. إيقاف الوضع الخاص يحفظ إعدادات جديدة مكانها: أعد إعداد خدماتك."
 }

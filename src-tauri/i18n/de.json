@@ -5707,5 +5707,6 @@
  "Enter the password again: the server or the username changed.": "Gib das Passwort erneut ein: Der Server oder der Benutzername hat sich geändert.",
  "The key is sent with every call to this address. Check that it belongs to the service.": "Der Schlüssel wird bei jeder Anfrage an diese Adresse gesendet. Prüfe, ob sie zum Dienst gehört.",
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Sie waren in der Datei enthalten und sind ausgeschaltet. Eingeschaltet läuft ein Befehl auf diesem Computer mit deinen Rechten, und eine Adresse erhält, was der Agent ihr sendet. Schalte nur ein, was du kennst und dem du vertraust.",
- "You can change this later in Connections.": "Du kannst das später unter Verbindungen ändern."
+ "You can change this later in Connections.": "Du kannst das später unter Verbindungen ändern.",
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex konnte deine Modelleinstellungen nicht lesen, deshalb ist Privat eingeschaltet und nichts wird gesendet. Wenn du Privat ausschaltest, werden neue Einstellungen an ihrer Stelle gespeichert: Richte deine Dienste neu ein."
 }

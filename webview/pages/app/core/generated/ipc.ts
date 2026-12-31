@@ -1834,6 +1834,10 @@ options: Array<ModelOption>, };
  */
 export type ProfilesView = { settings: ProfileSettings, 
 /**
+ * The settings file could not be read, so Privado counts as on until it is saved again.
+ */
+unreadable: boolean, 
+/**
  * The cloud provider the profiles use now.
  */
 provider: string | null, 

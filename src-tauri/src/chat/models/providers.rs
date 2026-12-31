@@ -6,6 +6,7 @@
 
 use crate::chat::egress::{self, Purpose};
 use crate::chat::error::ChatError;
+use crate::support::settings_file::SettingsFile;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -201,11 +202,21 @@ pub(in crate::chat::models) fn file_path(config_dir: &Path) -> PathBuf {
     config_dir.join("chat").join("providers.json")
 }
 
+const PROVIDERS_FILE: SettingsFile<ProvidersFile> = SettingsFile::sealed("chat/providers.json");
+
+/// The saved settings, or a new profile's with no file. A file that cannot be read (damaged, or
+/// sealed with a key that is not here) counts as Privado on: what the person chose is not known.
 pub(crate) fn load(config_dir: &Path) -> ProvidersFile {
-    crate::chat::at_rest::read_to_string(file_path(config_dir))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    PROVIDERS_FILE.try_load(config_dir).unwrap_or_else(|_| {
+        let mut file = ProvidersFile::default();
+        file.profiles.private = true;
+        file
+    })
+}
+
+/// Whether there is a file and [`load`] cannot read it.
+pub(in crate::chat::models) fn unreadable(config_dir: &Path) -> bool {
+    PROVIDERS_FILE.try_load(config_dir).is_err()
 }
 
 /// Use the same API root as the client, including any custom path prefix.

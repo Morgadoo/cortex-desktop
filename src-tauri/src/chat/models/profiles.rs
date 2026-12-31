@@ -516,6 +516,8 @@ pub struct ProfileChoice {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub struct ProfilesView {
     pub settings: ProfileSettings,
+    /// The settings file could not be read, so Privado counts as on until it is saved again.
+    pub unreadable: bool,
     /// The cloud provider the profiles use now.
     pub provider: Option<String>,
     /// The ready cloud providers the profiles can use.
@@ -585,6 +587,7 @@ pub async fn view(config_dir: &Path) -> ProfilesView {
             .map(str::to_string)
             .collect(),
         settings: file.profiles,
+        unreadable: providers::unreadable(config_dir),
         provider,
         cloud,
         local,
