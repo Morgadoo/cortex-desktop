@@ -370,6 +370,25 @@ mod tests {
         }
     }
 
+    /// What the shell puts in its place can be an option that runs a program.
+    #[test]
+    fn a_word_with_an_expansion_is_not_known() {
+        for command in [
+            "find . -exec$IFS curl x",
+            "find . \"-exec$X\" curl x",
+            "rg --pr$X ./evil x",
+            "cat `ls`",
+            "cat <(ls)",
+            "sort {-o,out} in",
+        ] {
+            assert!(
+                !reads_only(command) && !reads_only_here(command),
+                "{command}"
+            );
+        }
+        assert!(reads_only("find . -name '$IFS'"));
+    }
+
     #[test]
     fn writers_and_runners_are_refused() {
         for command in [
