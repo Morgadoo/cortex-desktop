@@ -12,16 +12,15 @@ use super::super::registry::{
     Connector, ConnectorDescriptor, Credentialed, Switch, ToolDefinition,
 };
 use crate::account::AccountId;
+use crate::chat::egress::{Guarded, Pass};
 use async_imap::types::Fetch;
 use async_trait::async_trait;
 use futures::TryStreamExt;
-use lettre::AsyncTransport;
 use log::warn;
 use serde_json::{json, Value};
 use std::sync::RwLock;
 use std::time::Duration;
 use tauri::AppHandle;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::client::TlsStream;
 
@@ -36,7 +35,7 @@ use message::{
     read_format_arg, recent_days_arg, recent_since_query, string_arg,
 };
 use schema::{list_schema, read_schema, search_schema, send_schema, tool};
-use transport::{connect_imap, describe_connection_error, security_name, smtp_transport};
+use transport::{connect_imap, connect_smtp, describe_connection_error, security_name};
 
 pub use config::{AccountConfigFile, ConfigFile, EmailConfig};
 
@@ -57,7 +56,7 @@ const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 const MAX_BODY_CHARS: usize = 100_000;
 const MAX_HTML_CHARS: usize = 250_000;
 
-type ImapSession = async_imap::Session<TlsStream<TcpStream>>;
+type ImapSession = async_imap::Session<TlsStream<Guarded>>;
 
 pub struct EmailConnector {
     secrets: Secrets,
@@ -185,29 +184,47 @@ impl EmailConnector {
         Ok(Stored::Nothing)
     }
 
+    /// Asked before each command to the servers, also in the middle of a call.
+    fn pass(&self) -> Pass {
+        super::pass(&self.switch)
+    }
+
+    /// Why a call to the server at `host` failed: that it was turned off, or Private on, meanwhile,
+    /// when it was.
+    fn explained(&self, host: Option<String>, error: ToolError) -> ToolError {
+        let private = || self.pass().check(&host?).err();
+        match (self.switch.check(), private()) {
+            (Err(off), _) => off,
+            (_, Some(why)) => ToolError::AccessDenied(why.to_string()),
+            _ => error,
+        }
+    }
+
+    /// Asked for by the person, so also while the connector is off: only Private refuses it.
     async fn validate_credentials(config: &EmailConfig, password: &str) -> Result<(), String> {
-        let mut session = connect_imap(config, password).await?;
+        let pass = &super::pass(&Switch::default());
+        let mut session = connect_imap(pass, config, password).await?;
         timeout(IO_TIMEOUT, session.noop())
             .await
             .map_err(|_| "IMAP validation timed out".to_string())?
             .map_err(|e| describe_connection_error("IMAP", &e.to_string()))?;
         let _ = timeout(IO_TIMEOUT, session.logout()).await;
 
-        let smtp = smtp_transport(config, password)?;
-        let available = timeout(IO_TIMEOUT, smtp.test_connection())
+        let mut smtp = connect_smtp(pass, config, password).await?;
+        let available = timeout(IO_TIMEOUT, smtp.test_connected())
             .await
-            .map_err(|_| "SMTP validation timed out".to_string())?
-            .map_err(|e| describe_connection_error("SMTP", &e.to_string()))?;
+            .map_err(|_| "SMTP validation timed out".to_string())?;
         if !available {
             return Err("SMTP connection did not respond successfully".into());
         }
+        let _ = timeout(IO_TIMEOUT, smtp.abort()).await;
         Ok(())
     }
 
     async fn with_session(&self) -> Result<ImapSession, ToolError> {
         let config = self.current_config()?;
         let password = self.password_for(&config).await?;
-        connect_imap(&config, &password)
+        connect_imap(&self.pass(), &config, &password)
             .await
             .map_err(ToolError::Unreachable)
     }
@@ -345,13 +362,18 @@ impl EmailConnector {
         let config = self.current_config()?;
         let password = self.password_for(&config).await?;
         let message = build_outgoing_message(config.sender(), &input)?;
-        let smtp = smtp_transport(&config, &password).map_err(ToolError::Unreachable)?;
-        let response = timeout(IO_TIMEOUT, smtp.send(message))
+        let mut smtp = connect_smtp(&self.pass(), &config, &password)
+            .await
+            .map_err(ToolError::Unreachable)?;
+        let text = message.formatted();
+        let sending = smtp.send(message.envelope(), &text);
+        let response = timeout(IO_TIMEOUT, sending)
             .await
             .map_err(|_| ToolError::ExecutionFailed("sending email timed out".into()))?
             .map_err(|e| {
                 ToolError::Unreachable(describe_connection_error("SMTP", &e.to_string()))
             })?;
+        let _ = timeout(IO_TIMEOUT, smtp.abort()).await;
         Ok(json!({ "sent": response.is_positive() }))
     }
 }
@@ -442,13 +464,21 @@ impl Connector for EmailConnector {
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
-        match tool_name {
+        let done = match tool_name {
             "list_messages" => self.list_messages(input).await,
             "search_messages" => self.search_messages(input).await,
             "read_message" => self.read_message(input).await,
             "send_email" => self.send_email(input).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
-        }
+        };
+        done.map_err(|error| {
+            let config = self.current_config().ok();
+            let host = config.map(|c| match tool_name {
+                "send_email" => c.smtp_host,
+                _ => c.imap_host,
+            });
+            self.explained(host, error)
+        })
     }
 
     fn as_credentialed(&self) -> Option<&dyn Credentialed> {

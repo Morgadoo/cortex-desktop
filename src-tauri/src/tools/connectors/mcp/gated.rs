@@ -4,7 +4,7 @@
 
 use super::{HeaderName, HeaderValue, ToolError};
 use crate::chat::egress::{self, Pass, Purpose};
-use crate::chat::error::ChatError;
+use crate::tools::connectors;
 use crate::tools::registry::Switch;
 use reqwest::header::USER_AGENT;
 use rmcp::model::ClientJsonRpcMessage;
@@ -73,16 +73,10 @@ impl GatedClient {
 
 /// The pass of a connector's requests.
 fn pass(keyed: bool, switch: Option<Switch>) -> Pass {
-    let mut pass = Pass::app(Purpose::Connector);
-    if keyed {
-        pass = pass.when(egress::check_key);
-    }
-    match switch {
-        Some(switch) => pass.when(move |_| {
-            let on = switch.check();
-            on.map_err(|off| ChatError::Invalid(off.to_string()))
-        }),
-        None => pass,
+    let pass = connectors::pass(&switch.unwrap_or_default());
+    match keyed {
+        true => pass.when(egress::check_key),
+        false => pass,
     }
 }
 

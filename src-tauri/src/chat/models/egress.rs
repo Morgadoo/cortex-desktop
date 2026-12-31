@@ -26,7 +26,7 @@ pub(crate) mod send;
 
 pub(crate) use key::{check_key, Key};
 pub(crate) use send::{
-    only_here, only_while, refusal, refused, rig_reason, Client, Failed, Pass, Request,
+    only_here, only_while, refusal, refused, rig_reason, Client, Failed, Guarded, Pass, Request,
 };
 
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.

@@ -58,8 +58,9 @@ src-tauri/src/chat/toolkit/openapi.rs
 src-tauri/src/chat/toolkit/webpage.rs > a WebSocket to the browser it started on this computer; the gate is asked for the page
 src-tauri/src/chat/turn/engine/verification.rs | starts nothing: it recognises a project's own test commands by name
 src-tauri/src/support/http.rs | the maker of the clients: chat/models/egress/send.rs, which asks the gate, sends with them
+src-tauri/src/tools/connectors.rs
 src-tauri/src/tools/connectors/browser.rs
-src-tauri/src/tools/connectors/email/transport.rs > IMAP and SMTP, which are not HTTP: it asks the gate before each connection
+src-tauri/src/tools/connectors/email/transport.rs > IMAP and SMTP, which are not HTTP: its pass is asked before each command
 src-tauri/src/tools/connectors/mcp/gated.rs > the MCP library takes a client of its own kind: each of its requests goes through a pass
 src-tauri/src/updater.rs > the updater makes its own client: the gate is asked before the check made at start, and nothing of the person's is sent
 webview/pages/app/voice/service.ts | local speech sidecar on IPv4 loopback only

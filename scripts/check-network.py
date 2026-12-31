@@ -87,7 +87,7 @@ OWN = re.compile(
 # which asks it by itself.
 GATE = re.compile(
     r"\begress::(?:check|check_in|on_this_computer|decide|receipt::(?:Operation|vector))\b"
-    r"|\bPass::(?:new|app|here_or|by)\(|\bonly_here\("
+    r"|\bPass::(?:new|app|here_or|by)\(|\bonly_here\(|\bpass\.connect\("
 )
 
 NEVER_DESTINATIONS = [

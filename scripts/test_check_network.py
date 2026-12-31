@@ -35,6 +35,10 @@ class OwnConnections(unittest.TestCase):
             self.assertTrue(check_network.CLIENT.search(line), line)
             self.assertTrue(check_network.GATE.search(line), line)
 
+    def test_a_connection_opened_with_a_pass_asks_the_gate(self):
+        self.assertTrue(check_network.GATE.search("let tcp = pass.connect(host, host, port).await;"))
+        self.assertFalse(check_network.GATE.search("let tcp = http::connect(host, port).await;"))
+
 
 if __name__ == "__main__":
     unittest.main()
