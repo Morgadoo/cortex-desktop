@@ -4,6 +4,7 @@
 //! anything heavy).
 
 use crate::chat::error::ChatError;
+use crate::support::archive::{Archive, Limits, Refusal, LIMITS, OLE};
 
 mod cells;
 mod engine;
@@ -23,6 +24,13 @@ pub(in crate::chat) use report::{errors, values, with_values, SheetValues};
 
 /// Rows read from an uploaded workbook, per sheet.
 const MAX_ROWS: usize = 5_000;
+
+/// What a workbook may unpack to. One sheet may take all of it: a part is not kept in memory, and
+/// a sheet of a million rows is an ordinary file.
+const WORKBOOK: Limits = Limits {
+    part: LIMITS.total,
+    ..LIMITS
+};
 
 /// Parses CSV (quoted fields, embedded commas, quotes and newlines) into rows.
 pub(in crate::chat) fn parse_csv(text: &str) -> Vec<Vec<String>> {
@@ -149,9 +157,23 @@ fn workbook_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
 
 /// Reads a workbook (`.xlsx`, `.xls`, `.ods`) into CSV text per sheet, for the model.
 pub(in crate::chat) fn read_workbook(bytes: &[u8]) -> Result<Vec<(String, String)>, ChatError> {
-    use calamine::{open_workbook_auto_from_rs, Data, Reader};
-    let mut workbook = open_workbook_auto_from_rs(std::io::Cursor::new(bytes.to_vec()))
-        .map_err(|e| ChatError::Invalid(format!("Not a readable spreadsheet: {e}")))?;
+    use calamine::{open_workbook_auto_from_rs, Data, Reader, Sheets, Xls};
+    let data = std::io::Cursor::new(bytes);
+    let opened = if bytes.starts_with(&OLE) {
+        // An old `.xls` is not compressed, so the size of the file is what is limited. No other
+        // reader may try it: a ZIP can follow such a beginning and would go unchecked.
+        if bytes.len() > WORKBOOK.file {
+            return Err(Refusal::TooLarge.into());
+        }
+        Xls::new(data)
+            .map(Sheets::Xls)
+            .map_err(calamine::Error::Xls)
+    } else {
+        Archive::open(bytes, WORKBOOK)?.check()?;
+        open_workbook_auto_from_rs(data)
+    };
+    let mut workbook =
+        opened.map_err(|e| ChatError::Invalid(format!("Not a readable spreadsheet: {e}")))?;
     let mut out = Vec::new();
     for name in workbook.sheet_names().to_vec() {
         let Ok(range) = workbook.worksheet_range(&name) else {
@@ -250,5 +272,23 @@ mod tests {
         assert_eq!(sheets[0].0, "Budget May");
         assert_eq!(sheets[0].1, "Item,Cost\nRent,1200\nFood,350.5");
         assert!(read_workbook(b"not a workbook").is_err());
+    }
+
+    #[test]
+    fn a_workbook_that_somebody_made_to_fill_the_memory_is_refused() {
+        let said = |bytes: &[u8]| String::from(read_workbook(bytes).unwrap_err());
+        let letters = vec![b'a'; 2 * 1024 * 1024];
+        let bomb = crate::support::archive::zip_of(&[("xl/sharedStrings.xml", &letters)]);
+        assert_eq!(said(&bomb), "The file is too large to read.");
+        assert_eq!(said(b"not a workbook"), "The file is damaged.");
+        // An old `.xls`: its size is limited, and what follows its beginning is not read as a ZIP.
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        workbook.add_worksheet().write_number(0, 0, 1).unwrap();
+        let workbook = workbook.save_to_buffer().unwrap();
+        assert!(read_workbook(&workbook).is_ok());
+        let mut old = [&OLE[..], &workbook].concat();
+        assert!(said(&old).starts_with("Not a readable spreadsheet"));
+        old.resize(WORKBOOK.file + 1, 0);
+        assert_eq!(said(&old), "The file is too large to read.");
     }
 }
