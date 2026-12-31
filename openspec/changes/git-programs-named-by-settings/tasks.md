@@ -1,9 +1,11 @@
 ## 1. Programs
 
 - [x] 1.1 The person's programs before a repository's, with a test for `ssh` and for both names of `gpg`
-- [x] 1.2 A proxy only from the person, with a test for each of the two hosts
-- [x] 1.3 A limit for reading the settings, also without the app, with a pipe as the test
+- [x] 1.2 A proxy, and a program for the other side, never from the repository, with a test for each order of the values
+- [x] 1.3 A limit for reading the settings, also when the app ends first (Linux), with no program besides Git
 - [x] 1.4 The settings of a submodule's own Git folder
+- [x] 1.5 A fixed list of transports, with a helper as the test
+- [x] 1.6 A push with the person's own filter for Git LFS
 
 ## 2. Checks
 
