@@ -137,6 +137,8 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     let conn = Connection::open(&path)
         .map_err(|e| log::warn!("could not open the trace database: {e}"))
         .ok()?;
+    // The start waits for this, and somebody else may hold the file.
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
     // A newer file is left alone: this session's statistics are kept in memory instead, and the
     // warning is logged once.
     let conn = match known_version(&conn) {
@@ -151,6 +153,7 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     // Added after the first release: why the user rated an answer as they did. Fails harmlessly
     // when the column is already there.
     let _ = conn.execute("ALTER TABLE feedback ADD COLUMN reason TEXT", []);
+    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     let conn: &'static Mutex<Connection> = Box::leak(Box::new(Mutex::new(conn)));
     open.push((path, conn));
     Some(conn)
@@ -386,6 +389,23 @@ mod tests {
         .unwrap();
         clear_reasons(damaged.path(), None);
         assert!(file.exists());
+    }
+
+    #[test]
+    fn a_database_that_somebody_holds_does_not_keep_the_start_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        feedback(d, "a", 1, -1, Some("m"), None);
+        let waits = with(d, |c| c.query_row("PRAGMA busy_timeout", [], |r| r.get(0)));
+        assert_eq!(waits, Some(5000), "a turn waits longer than the start");
+        forget(d);
+        let holder = Connection::open(chat_dir(d).join("traces.db")).unwrap();
+        holder
+            .execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;")
+            .unwrap();
+        let before = std::time::Instant::now();
+        clear_reasons(d, None);
+        assert!(before.elapsed().as_secs() < 3);
     }
 
     #[test]
