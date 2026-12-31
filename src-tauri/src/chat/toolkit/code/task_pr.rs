@@ -19,16 +19,19 @@ use super::{
     compare_page, find_repo, link_from_push, load_task, parse_gh_pr, parse_glab_mr,
     remote_location, save_task, Check, CheckState, CodeTask, PrStatus, Repo, TaskState,
 };
+use crate::chat::egress::{Pass, Purpose};
 use crate::chat::error::ChatError;
 
 mod types;
 pub use types::*;
 
 /// The forge CLIs to run; tests point them at scripts.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct Forges {
     pub gh: String,
     pub glab: String,
+    /// Asked before each run of one, for what nobody asked for ([`Forges::by_itself`]).
+    pub may: Option<(Pass, String)>,
 }
 
 impl Default for Forges {
@@ -36,11 +39,21 @@ impl Default for Forges {
         Self {
             gh: "gh".into(),
             glab: "glab".into(),
+            may: None,
         }
     }
 }
 
 impl Forges {
+    /// For what the app reads by itself about `url`: nothing with Private on.
+    pub(crate) fn by_itself(config_dir: &Path, url: &str) -> Self {
+        let pass = Pass::new(config_dir, Purpose::Connector);
+        Self {
+            may: Some((pass, url.into())),
+            ..Self::default()
+        }
+    }
+
     fn program(&self, forge: Forge) -> &str {
         match forge {
             Forge::Github => &self.gh,
@@ -49,7 +62,7 @@ impl Forges {
     }
 
     fn installed(&self, forge: Forge) -> bool {
-        cli(self.program(forge), Path::new("."), &["--version"]).is_ok()
+        cli(self, forge, Path::new("."), &["--version"]).is_ok()
     }
 }
 
@@ -64,7 +77,16 @@ pub(crate) const POLL_MIN: Duration = Duration::from_secs(10);
 pub(crate) const POLL_MAX: Duration = Duration::from_secs(300);
 
 /// Runs a forge CLI in `dir`, never waiting on a prompt; its output, or its error message.
-pub(super) fn cli(program: &str, dir: &Path, args: &[&str]) -> Result<String, ChatError> {
+pub(super) fn cli(
+    forges: &Forges,
+    forge: Forge,
+    dir: &Path,
+    args: &[&str],
+) -> Result<String, ChatError> {
+    if let Some((pass, url)) = &forges.may {
+        pass.check(url)?;
+    }
+    let program = forges.program(forge);
     let mut command = super::pull_requests::forge(program, dir);
     command
         .args(args)
@@ -405,7 +427,8 @@ fn view(dir: &Path, forge: Forge, number: u64, tools: &Forges) -> Result<TaskPr,
     let (out, parse): (String, fn(&str) -> Option<PrStatus>) = match forge {
         Forge::Github => (
             cli(
-                &tools.gh,
+                tools,
+                Forge::Github,
                 dir,
                 &[
                     "pr",
@@ -418,7 +441,7 @@ fn view(dir: &Path, forge: Forge, number: u64, tools: &Forges) -> Result<TaskPr,
             parse_gh_pr,
         ),
         Forge::Gitlab => (
-            cli(&tools.glab, dir, &["mr", "view", &n, "-F", "json"])?,
+            cli(tools, Forge::Gitlab, dir, &["mr", "view", &n, "-F", "json"])?,
             parse_glab_mr,
         ),
     };
@@ -449,14 +472,16 @@ fn create(
 ) -> Result<TaskPr, ChatError> {
     let out = match forge {
         Forge::Github => cli(
-            &tools.gh,
+            tools,
+            Forge::Github,
             dir,
             &[
                 "pr", "create", "--head", branch, "--base", base, "--title", title, "--body", body,
             ],
         )?,
         Forge::Gitlab => cli(
-            &tools.glab,
+            tools,
+            Forge::Gitlab,
             dir,
             &[
                 "mr",
@@ -655,7 +680,8 @@ pub(in crate::chat) fn merge_pr(
                 MergeMethod::Rebase => "--rebase",
             };
             cli(
-                &tools.gh,
+                tools,
+                Forge::Github,
                 &dir,
                 &["pr", "merge", &n, flag, "--match-head-commit", revision],
             )?;
@@ -668,7 +694,7 @@ pub(in crate::chat) fn merge_pr(
                 MergeMethod::Rebase => args.push("--rebase"),
             }
             args.extend(["--sha", revision]);
-            cli(&tools.glab, &dir, &args)?;
+            cli(tools, Forge::Gitlab, &dir, &args)?;
         }
     }
     refresh_pr(config_dir, task_id, tools)
@@ -714,7 +740,8 @@ pub(in crate::chat) fn ci_failures(
             url: c.url.clone(),
             log: match (pr.forge, job_id(&c.url)) {
                 (Forge::Github, Some(job)) => cli(
-                    &tools.gh,
+                    tools,
+                    Forge::Github,
                     &dir,
                     &["run", "view", "--job", job, "--log-failed"],
                 )

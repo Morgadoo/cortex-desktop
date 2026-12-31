@@ -64,7 +64,9 @@ pub(in crate::chat) fn watch(app: &AppHandle, task_id: &str) {
             let (dir, id) = (config.clone(), task_id.clone());
             let still = tauri::async_runtime::spawn_blocking(move || {
                 let task = code::load_task(&dir, &id).ok().filter(worth_watching)?;
-                Some(code::refresh_pr(&dir, &task.id, &Forges::default()))
+                let at = task.pr.as_ref().map_or("", |pr| pr.url.as_str());
+                let forges = Forges::by_itself(&dir, at);
+                Some(code::refresh_pr(&dir, &task.id, &forges))
             })
             .await
             .ok()
