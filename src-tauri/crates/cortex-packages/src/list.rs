@@ -265,12 +265,13 @@ fn row(text: &str) -> Row<'_> {
     let malicious = kind.starts_with('M') || id.starts_with("MAL-");
     let not_understood = || Row::NotUnderstood(not_understood(id, malicious));
     let (kind, attacks) = kind.split_once('!').unwrap_or((kind, ""));
+    let attacks = matches!(attacks, "" | "e" | "c" | "ec").then_some(attacks);
     let by = |letter| match letter {
         'e' => Some(AttackSource::Enisa),
         'c' => Some(AttackSource::Cisa),
         _ => None,
     };
-    let Some(attacks) = attacks.chars().map(by).collect() else {
+    let Some(attacks) = attacks.and_then(|a| a.chars().map(by).collect()) else {
         return not_understood();
     };
     let mut letters = kind.chars();

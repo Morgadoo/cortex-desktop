@@ -177,6 +177,10 @@ fn what_is_not_understood_is_not_known() {
         "V|A-1|",
         "V|A-1",
         "V|A-1|<x",
+        "V!ce|A-1|*",
+        "V!ee|A-1|*",
+        "V!x|A-1|*",
+        &format!("V!{}|A-1|*", "ec".repeat(1000)),
     ] {
         let compared = compare(&list(&[&format!("na\t{odd}")]), Npm, "a", "1.0.0");
         assert!(!compared.doubts.is_empty(), "{odd}");
