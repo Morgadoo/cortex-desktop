@@ -72,6 +72,17 @@ impl ChatState {
         Some(rx)
     }
 
+    /// Runs `change` unless `conversation` is answering; `None` then. No turn starts meanwhile, so
+    /// `change` only does a file's reads and writes.
+    pub(super) fn unless_running<T>(
+        &self,
+        conversation: &str,
+        change: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let running = Self::lock(&self.running);
+        (!running.contains_key(conversation)).then(change)
+    }
+
     /// Ends the turn of `conversation`. Guidance it did not take goes with it: the window still
     /// has it, and must be the one to send it, not a later turn.
     pub(crate) fn finish(&self, conversation: &str) {

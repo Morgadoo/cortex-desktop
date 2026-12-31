@@ -5,7 +5,8 @@ use super::versions::{step, Step, Version};
 use super::whole;
 use super::{
     allowed, contents, device_name, item_name, item_path, modified_ms, now_ms, read_local,
-    remove_local_file, seal, write_item, Counts, Item, Place, Report, Snapshot, State, StoreError,
+    remove_local_file, seal, write_item, Answering, Counts, Item, Place, Report, Snapshot, State,
+    StoreError,
 };
 use crate::support::folder::is_link;
 use base64::Engine as _;
@@ -20,6 +21,7 @@ pub(super) fn apply(
     remote: &Path,
     key: &[u8; 32],
     remote_items: &BTreeMap<String, Item>,
+    answering: Answering<'_>,
     state: &mut State,
     report: &mut Report,
 ) {
@@ -80,7 +82,9 @@ pub(super) fn apply(
         let stays = deletes
             && (whole::skill_of(&path).is_some_and(|skill| skills.contains(skill))
                 || whole::is_named(config_dir, &path));
-        files.settle(path, stays, remote, state, report);
+        // Said nowhere: the next sync does it, with what the reply added.
+        let of = path.clone();
+        answering.unless(&of, || files.settle(path, stays, remote, state, report));
     }
     if blobs.is_empty() {
         return;

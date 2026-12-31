@@ -578,3 +578,36 @@ fn what_is_set_aside_from_an_artifact_is_encrypted_with_the_switch_off() {
     let memories = dir.path().join(keep(MEMORIES));
     assert_eq!(std::fs::read(memories).unwrap(), b"words");
 }
+
+/// A turn read the chat before the other device's messages arrive, and saves all of it after.
+#[test]
+fn a_chat_that_is_answering_waits_for_the_next_sync() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[(CHAT, &chat("Trip", &["hi"]))]), device(&[]));
+    shared.sync(&a);
+    shared.sync(&b);
+    let remote = shared.folder.path().join(DIR_NAME);
+    write(&b, CHAT, &chat("Trip", &["hi", "from b"]));
+    write(&b, MEMORIES, "[]");
+    shared.sync(&b);
+    let state = crate::chat::ChatState::default();
+    let _turn = state.begin("c1").unwrap();
+    let none = HashSet::new();
+    let other = HashSet::from(["c1".to_string()]);
+    for (here, elsewhere) in [(Some(&state), &none), (None, &other)] {
+        let answering = Answering { here, elsewhere };
+        sync_with(a.path(), &remote, &shared.key, answering);
+        assert_eq!(text(a.path(), CHAT).unwrap(), chat("Trip", &["hi"]));
+        assert!(text(a.path(), MEMORIES).is_some(), "the rest syncs");
+    }
+    write(&a, CHAT, &chat("Trip", &["hi", "from a"]));
+    state.finish("c1");
+    let answering = Answering {
+        here: Some(&state),
+        elsewhere: &none,
+    };
+    let report = sync_with(a.path(), &remote, &shared.key, answering);
+    assert_eq!(report.kept.len(), 1, "{report:?}");
+    let chats = all(&a, "chat/conversations").join("");
+    assert!(chats.contains("from a") && chats.contains("from b"));
+}

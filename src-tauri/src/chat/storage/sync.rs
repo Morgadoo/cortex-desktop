@@ -15,7 +15,7 @@
 
 use crate::support::error::StoreError;
 use crate::support::settings_file::{self, Storage};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -26,12 +26,14 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod answering;
 mod kept;
 mod place;
 mod reconcile;
 mod versions;
 mod whole;
 
+use answering::Answering;
 use place::{local_files, named, Place};
 use versions::{Counts, State};
 
@@ -404,8 +406,18 @@ fn hostname() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// Syncs the config folder with `<folder>/Cortex Sync` under `key`.
+/// [`sync_with`] with nothing answering.
+#[cfg(test)]
 pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32]) -> Report {
+    let answering = Answering {
+        here: None,
+        elsewhere: &HashSet::new(),
+    };
+    sync_with(config_dir, remote, key, answering)
+}
+
+/// Syncs the config folder with `<folder>/Cortex Sync` under `key`.
+fn sync_with(config_dir: &Path, remote: &Path, key: &[u8; 32], answering: Answering<'_>) -> Report {
     let mut report = Report::default();
     // Also protect the local chat tree before a profile has been initialized.
     if remote.starts_with(config_dir.join("chat")) {
@@ -461,6 +473,7 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
         remote,
         key,
         &remote_items,
+        answering,
         &mut state,
         &mut report,
     );
@@ -697,8 +710,17 @@ pub(in crate::chat) fn remote_dir(folder: &str) -> PathBuf {
 #[derive(Default)]
 pub struct Syncing(tokio::sync::Mutex<()>);
 
+/// The chats that another process on a data folder is answering (`live_runs::live_conversations`).
+pub(crate) type Elsewhere = fn(&Path) -> HashSet<String>;
+
 /// One sync with the saved settings and passphrase; the report is also saved.
-pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreError> {
+pub(crate) async fn run(
+    app: &tauri::AppHandle,
+    config_dir: &Path,
+    elsewhere: Elsewhere,
+) -> Result<Report, StoreError> {
+    use tauri::Manager as _;
+    let syncing = app.state::<crate::chat::ChatState>().part::<Syncing>();
     let _one_at_a_time = syncing.0.lock().await;
     let mut s = settings(config_dir);
     let folder = s
@@ -709,9 +731,15 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
         .await?
         .ok_or_else(|| StoreError::Invalid("Set the sync passphrase first.".into()))?;
     let dir = config_dir.to_path_buf();
+    let app = app.clone();
     let report = tokio::task::spawn_blocking(move || {
         let remote = remote_dir(&folder);
-        unlock(&remote, &phrase).map(|key| sync_once(&dir, &remote, &key))
+        let state = app.state::<crate::chat::ChatState>();
+        let answering = Answering {
+            here: Some(&*state),
+            elsewhere: &elsewhere(&dir),
+        };
+        unlock(&remote, &phrase).map(|key| sync_with(&dir, &remote, &key, answering))
     })
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))??;
@@ -732,22 +760,18 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
 }
 
 /// Syncs in the background every few minutes, as set; tells the window when something arrived.
-pub fn start(app: tauri::AppHandle) {
+pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
     use tauri::Emitter;
     tauri::async_runtime::spawn(async move {
         let Ok(config_dir) = crate::settings::get_config_dir(&app) else {
             return;
-        };
-        let syncing = {
-            use tauri::Manager as _;
-            app.state::<crate::chat::ChatState>().part::<Syncing>()
         };
         // A first sync shortly after start, then on the chosen interval.
         tokio::time::sleep(std::time::Duration::from_secs(20)).await;
         loop {
             let every = settings(&config_dir).every_minutes;
             if every > 0 && settings(&config_dir).folder.is_some() {
-                match run(&syncing, &config_dir).await {
+                match run(&app, &config_dir, elsewhere).await {
                     Ok(report) => {
                         if report.received + report.deleted + report.kept.len() > 0 {
                             let _ = app.emit("chat://synced", report.summary());

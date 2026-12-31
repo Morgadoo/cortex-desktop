@@ -312,12 +312,8 @@ pub async fn chat_save_sync_settings(
 /// Syncs now; returns what happened, in words.
 #[tauri::command]
 pub async fn chat_sync_now(app: AppHandle) -> Result<String, String> {
-    let report = crate::chat::sync::run(
-        &app.state::<ChatState>()
-            .part::<crate::chat::sync::Syncing>(),
-        &config_dir(&app)?,
-    )
-    .await?;
+    let elsewhere = crate::chat::live_runs::live_conversations;
+    let report = crate::chat::sync::run(&app, &config_dir(&app)?, elsewhere).await?;
     Ok(report.summary())
 }
 
