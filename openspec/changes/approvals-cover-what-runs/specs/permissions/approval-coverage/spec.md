@@ -5,11 +5,18 @@ What the facts behind an approval have to cover, so that a card, or its absence,
 ## ADDED Requirements
 
 ### Requirement: Uploading with curl is sending
-A command that uploads or posts with `curl` or `wget` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped, cut short or with the value glued on. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one. The program SHALL count where a command starts or where another program may run it, and not where it is only text that a command prints or searches for. What cannot be told SHALL count as sending.
+A command that uploads or posts with `curl` or `wget` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped, cut short or with the value glued on. What cannot be told SHALL count as sending.
 
 #### Scenario: Short options
 - **WHEN** Automatic runs `curl -F file=@notes.txt`, `curl -Tnotes.txt` or `curl -sXPOST` to an address elsewhere
 - **THEN** a card asks, saying that it sends something
+
+#### Scenario: Reading a page
+- **WHEN** it runs `curl -fsSL` on an address
+- **THEN** it counts as a command and not as sending
+
+### Requirement: Only a program that can start counts, with its options as it reads them
+`curl` and `wget` SHALL count where a command starts or where another program may run them, and not where they are only text that a command prints or searches for. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one.
 
 #### Scenario: The value of an option
 - **WHEN** it runs `curl --output wget -Ffile=@notes.txt` with an address elsewhere
@@ -18,10 +25,6 @@ A command that uploads or posts with `curl` or `wget` to another computer SHALL 
 #### Scenario: A command that is only named
 - **WHEN** it runs `echo curl -Ffile=@notes.txt`
 - **THEN** it does not count as sending
-
-#### Scenario: Reading a page
-- **WHEN** it runs `curl -fsSL` on an address
-- **THEN** it counts as a command and not as sending
 
 ### Requirement: A reading command stays in the folder
 Without isolation, a command that only reads SHALL run without a card only when every path it names, with links followed, is inside the chat's folders. A pattern in a folder with a link that leads out, and an option that follows every link, SHALL ask.
