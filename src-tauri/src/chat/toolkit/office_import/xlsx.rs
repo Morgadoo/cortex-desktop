@@ -146,11 +146,13 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
     for name in worksheets.into_iter().take(MAX_SHEETS) {
         let cells = workbook.worksheet_cells_reader(&name);
         let Ok(values) = cells.and_then(|mut c| held(|| c.next_cell())) else {
-            sheets.push((name.replace(['\r', '\n'], " "), String::new()));
+            let unread = name.replace(['\r', '\n'], " ") + " (could not be read)";
+            sheets.push((unread, String::new()));
             left.add(LeftKind::Sheets, 1);
             whole = false;
             continue;
         };
+        let all = values.as_ref().map_or(0, |v| v.to.0 - v.from.0 + 1);
         let (values, cut) = range(values);
         let rows = rows(&values);
         if rows.is_empty() {
@@ -168,8 +170,10 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
         formulas += found.as_ref().map_or(0, |found| found.used);
         let (written, cut) = range(found);
         whole &= !cut;
+        // The model gets the content alone, so the name says what was cut.
+        let cut = (all > MAX_ROWS as u32).then(|| format!(" (first {MAX_ROWS} of {all} rows)"));
         // A sheet name on one line, as the `## Sheet:` marker needs.
-        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ") + &cut.unwrap_or_default();
         sheets.push((name.clone(), to_csv(&rows)));
         read.push(Worksheet {
             name,
@@ -193,7 +197,7 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
     left.add(LeftKind::Formulas, as_values as u32);
     let content = match sheets.as_slice() {
         [] => String::new(),
-        [(_, csv)] => csv.clone(),
+        [(_, csv)] if whole => csv.clone(),
         many => many
             .iter()
             .map(|(name, csv)| format!("## Sheet: {name}\n{csv}"))
@@ -342,7 +346,8 @@ mod tests {
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
         let c = convert(&Readers::default(), &package, &bytes).unwrap();
-        assert!(c.content.starts_with("3,1\n"));
+        let begins = "## Sheet: Sheet1 (first 5000 of 5001 rows)\n3,1\n";
+        assert!(c.content.starts_with(begins), "{}", &c.content[..80]);
         assert!(c.left.list().iter().any(|l| l.what == LeftKind::Formulas));
     }
 
@@ -357,7 +362,10 @@ mod tests {
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
         let c = convert(&Readers::default(), &package, &bytes).unwrap();
-        assert_eq!(c.content, ",Total");
+        assert_eq!(
+            c.content,
+            "## Sheet: Sheet1 (first 5000 of 6001 rows)\n,Total"
+        );
         assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
     }
 
@@ -371,36 +379,54 @@ mod tests {
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
         let c = convert(&Readers::default(), &package, &bytes).unwrap();
-        assert_eq!(c.content.lines().count(), MAX_ROWS);
+        assert_eq!(c.content.lines().count(), 1 + MAX_ROWS);
+        // It leaves as a workbook whose sheet has a name that Excel takes.
+        let path = tempfile::tempdir().unwrap().keep().join("a.xlsx");
+        crate::chat::toolkit::sheets::export(&c.content, "Plan", &path).unwrap();
+        let back = std::fs::read(&path).unwrap();
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        let book = Xlsx::new(std::io::Cursor::new(back)).unwrap();
+        assert_eq!(book.sheet_names(), ["Sheet1 (first 5000 of 5010 rows"]);
         assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
     }
 
     #[test]
     fn a_sheet_that_could_not_be_read_is_reported_and_keeps_its_name() {
-        let bytes = workbook("=SUM(B2:B3)");
-        let mut archive = Archive::open(&bytes, LIMITS).unwrap();
-        let mut left = LIMITS.total;
-        let mut parts = Vec::new();
-        for name in archive.names() {
-            let mut data = archive.read(&name, &mut left).unwrap();
-            if name.ends_with("sheet3.xml") {
-                let cell = data.windows(3).position(|w| w == b"<v>").unwrap();
-                data.truncate(cell + 3);
+        // `bytes` with the sheet `last` ending in the middle of a cell.
+        let import = |bytes: &[u8], last: &str| {
+            let mut archive = Archive::open(bytes, LIMITS).unwrap();
+            let mut left = LIMITS.total;
+            let mut parts = Vec::new();
+            for name in archive.names() {
+                let mut data = archive.read(&name, &mut left).unwrap();
+                if name.ends_with(last) {
+                    let cell = data.windows(3).position(|w| w == b"<v>").unwrap();
+                    data.truncate(cell + 3);
+                }
+                parts.push((name, data));
             }
-            parts.push((name, data));
-        }
-        let parts: Vec<(&str, &[u8])> = parts.iter().map(|(n, d)| (n.as_str(), &d[..])).collect();
-        let bytes = crate::support::archive::zip_of(&parts);
-        let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+            let parts: Vec<(&str, &[u8])> =
+                parts.iter().map(|(n, d)| (n.as_str(), &d[..])).collect();
+            let bytes = crate::support::archive::zip_of(&parts);
+            let package = Package::open(&bytes, &LIMITS).unwrap();
+            let c = convert(&Readers::default(), &package, &bytes).unwrap();
+            let left = c.left.list();
+            assert!(left
+                .iter()
+                .any(|l| (l.what, l.count) == (LeftKind::Sheets, 1)));
+            c.content
+        };
         assert_eq!(
-            c.content,
-            "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes\n"
+            import(&workbook("=SUM(B2:B3)"), "sheet3.xml"),
+            "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes (could not be read)\n"
         );
-        let left = c.left.list();
-        assert!(left
-            .iter()
-            .any(|l| (l.what, l.count) == (LeftKind::Sheets, 1)));
+        let mut alone = Workbook::new();
+        let sheet = alone.add_worksheet().set_name("Sales").unwrap();
+        sheet.write_number(0, 0, 1).unwrap();
+        assert_eq!(
+            import(&alone.save_to_buffer().unwrap(), "sheet1.xml"),
+            "## Sheet: Sales (could not be read)\n"
+        );
     }
 
     #[test]
