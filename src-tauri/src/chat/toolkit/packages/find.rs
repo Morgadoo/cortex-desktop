@@ -14,7 +14,7 @@ const DEEPEST: usize = 12;
 /// Files and folders looked at in one repository.
 const MOST_ENTRIES: usize = 200_000;
 /// Files of packages read in one repository.
-const MOST_FILES: usize = 500;
+pub(super) const MOST_FILES: usize = 500;
 
 /// What a file is, by its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub(super) enum Is {
 
 impl Is {
     /// `folder` is the one the file is in.
-    fn of(folder: &Path, name: &str) -> Option<Self> {
+    pub(super) fn of(folder: &Path, name: &str) -> Option<Self> {
         // Many Python projects have `requirements/dev.txt` and others beside it.
         let in_requirements = folder.file_name().is_some_and(|f| f == "requirements");
         if in_requirements && name.ends_with(".txt") {
@@ -67,6 +67,11 @@ pub(super) struct Found {
     pub is_link: bool,
 }
 
+/// Whether a folder of this name is a tool's, or hidden.
+pub(super) fn is_passed_over(name: &str) -> bool {
+    name.starts_with('.') || matches!(name, "node_modules" | "target")
+}
+
 /// The files in `folder` and below it, by path, and whether all of it was looked at. What tools
 /// put there (`node_modules`, `target`, a Python environment) and hidden folders are passed over,
 /// and a link is never followed.
@@ -91,7 +96,7 @@ pub(super) fn find(folder: &Folder) -> (Vec<Found>, bool) {
         for entry in entries {
             let name = name(&entry);
             if entry.kind.is_dir() {
-                if name.starts_with('.') || matches!(name.as_str(), "node_modules" | "target") {
+                if is_passed_over(&name) {
                     continue;
                 }
                 if entry.depth > DEEPEST {

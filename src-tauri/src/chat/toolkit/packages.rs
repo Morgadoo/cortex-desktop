@@ -21,6 +21,7 @@ use crate::support::folder::Folder;
 
 #[cfg(target_os = "linux")]
 mod authority;
+mod committed;
 mod find;
 mod kept;
 #[cfg(target_os = "linux")]

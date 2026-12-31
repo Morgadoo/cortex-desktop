@@ -363,3 +363,62 @@ fn the_newest_list_that_can_be_read_is_used() {
     fs::write(&kept, "damaged").unwrap();
     assert_eq!(world.shop().standing, Standing::NothingReported);
 }
+
+/// What the assistant can write says nothing of what the project had: only the last commit of the
+/// main checkout does.
+#[test]
+fn only_the_last_commit_of_the_main_checkout_counts_as_what_a_project_had() {
+    use cortex_packages::checksum::Checksum;
+    let world = World::new();
+    let main = world.repository();
+    let git = |dir: &Path, args: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        git.args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-C"]);
+        let out = git.arg(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    };
+    let had = |dir: &Path, name: &str| {
+        let announced = Checksum::sha256(&"1".repeat(64)).unwrap();
+        committed::committed(dir).has(Ecosystem::Npm, name, "1.0.0", &announced)
+    };
+    assert!(!had(&main, "first"));
+    git(&main, &["init", "-q"]);
+    world.write("web/package-lock.json", &npm(&[("first", "1.0.0")]));
+    world.write(
+        "node_modules/a/package-lock.json",
+        &npm(&[("inside", "1.0.0")]),
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("web/package-lock.json", main.join("package-lock.json")).unwrap();
+    git(&main, &["add", "-Af"]);
+    git(&main, &["commit", "-qm", "first"]);
+    let task = world.root().join("task");
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "task",
+            task.to_str().unwrap(),
+        ],
+    );
+    assert!(had(&main, "first") && had(&task, "first") && !had(&main, "inside"));
+    // Written in the main checkout, staged there, written in the task, and committed there.
+    world.write("web/package-lock.json", &npm(&[("written", "1.0.0")]));
+    assert!(!had(&main, "written") && had(&main, "first"));
+    git(&main, &["add", "-A"]);
+    assert!(!had(&main, "written"));
+    fs::write(
+        task.join("web/package-lock.json"),
+        npm(&[("chosen", "1.0.0")]),
+    )
+    .unwrap();
+    assert!(!had(&task, "chosen"));
+    git(&task, &["commit", "-qam", "task"]);
+    assert!(!had(&task, "chosen") && had(&task, "first"));
+    // Once the person has it in the main checkout, it is what the project had.
+    git(&main, &["commit", "-qm", "second"]);
+    assert!(had(&task, "written") && !had(&task, "first"));
+}
