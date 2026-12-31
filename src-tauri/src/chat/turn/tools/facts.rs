@@ -690,19 +690,22 @@ pub(super) fn pin(call: &Call<'_>) -> Option<String> {
 }
 
 /// Who or what a yes to the call is for, which can be another by the time it is given: the tool of a
-/// connected server, or the agent of that name.
+/// connected server, or the agent of that name with all that its page says of it.
 pub(super) fn about(call: &Call<'_>) -> Option<String> {
     match call.tool.name == agents::MESSAGE_AGENT {
-        true => Some(handover_to(call)),
+        true => Some(handover_to(call).map_or_else(String::new, |agent| {
+            let page = serde_json::to_string(&agent).unwrap_or_default();
+            format!("{}\n{page}", agent.id)
+        })),
         false => pin(call),
     }
 }
 
-/// The id of the agent that the call sets to work; empty where there is none by that name.
-fn handover_to(call: &Call<'_>) -> String {
+/// The agent that the call sets to work.
+fn handover_to(call: &Call<'_>) -> Option<agents::Agent> {
     let team = agents::standalone_team(call.dir);
     let named = call.input["agent"].as_str().unwrap_or_default();
-    agents::by_name(&team, named).map_or(String::new(), |agent| agent.id.clone())
+    agents::by_name(&team, named).cloned()
 }
 
 /// Whether anything says what such a tool is: one that its server does not list has no yes.
@@ -718,7 +721,7 @@ pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String 
     if tool.name != agents::MESSAGE_AGENT {
         return task_commands::grant_key(&tool, &now.scope, place).into();
     }
-    grants::handover(&handover_to(call))
+    grants::handover(&handover_to(call).map_or_else(String::new, |agent| agent.id))
 }
 
 /// Whether the chat holds a yes to its agent's "ask first" for the call's tool where it runs.

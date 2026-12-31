@@ -273,3 +273,33 @@ async fn a_yes_is_for_the_agent_that_the_card_was_about() {
         assert!(kept.is_empty(), "{kept:?}");
     }
 }
+
+/// The card was about what that agent could do then. One edited while it waited asks again.
+#[tokio::test]
+async fn a_yes_is_for_what_the_agent_could_do_then() {
+    for answer in [ApprovalDecision::Once, ApprovalDecision::Always] {
+        let steps = [
+            write_to("Ana"),
+            write_to("Ana"),
+            says("Hello."),
+            says("Done."),
+        ];
+        let host = chat(steps.to_vec());
+        *host.answer.lock().unwrap() = answer;
+        *host.meanwhile.lock().unwrap() = Some(Box::new(|host: &TestHost| {
+            let dir = host.dir.path();
+            let mut ana = agents::find(dir, "ana").unwrap();
+            ana.code_network = !ana.code_network;
+            agents::save(dir, ana).unwrap();
+        }));
+        run(&host, &request("Ask Ana", ApprovalMode::Auto))
+            .await
+            .unwrap();
+        let ends = tool_ends(&host);
+        assert!(ends[0].1 && !ends[1].1, "{ends:?}");
+        assert_eq!(cards(&host).len(), 2, "{ends:?}");
+        assert_eq!(chats_of(&host, "ana"), 1);
+        let kept = crate::chat::grants::list(host.dir.path()).len();
+        assert_eq!(kept, usize::from(answer == ApprovalDecision::Always));
+    }
+}

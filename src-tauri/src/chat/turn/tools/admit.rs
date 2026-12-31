@@ -49,8 +49,8 @@ pub(in crate::chat::turn) struct Admitted {
 }
 
 /// Told of a call whose tool, or the agent it writes to, is not the one the person was asked about.
-const ANOTHER: &str = "This call was not made: the tool changed, or another agent has that name \
-    now, so an earlier yes does not cover it. Look at what is available now before you go on.";
+const ANOTHER: &str = "This call was not made: the tool changed, or the agent did, so an \
+    earlier yes does not cover it. Look at what is available now before you go on.";
 
 /// Makes a card that shows more than the call's arguments, or says why the call is not made.
 pub(in crate::chat::turn) type Card<'a> = BoxFuture<'a, Result<Value, Outcome>>;
@@ -435,6 +435,7 @@ fn remember(
     let grant = |key: &str| grants::grant_pinned(call.dir, chat, key, agent, pin);
     let tool = facts::as_connector(call.tool);
     let handover = about.filter(|_| call.tool.name == agents::MESSAGE_AGENT);
+    let handover = handover.and_then(|about| about.split('\n').next());
     let key = &handover.map_or_else(
         || facts::grant_key(call, now, facts.place),
         grants::handover,
