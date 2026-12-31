@@ -8,7 +8,7 @@ R13 follow-up. The app's own Git starts no program that only a repository's sett
 - An address reaches only `https`, `http`, `ssh`, `git` and a folder on this computer, unless the person's own settings allow another transport.
 - Where Git would take a repository's program for the other side of a remote, that remote is refused, on this computer and over `ssh`. Where it would take a repository's proxy, `git://` is refused, which happens where the person has a proxy for some hosts only and the repository names one.
 - What a repository's settings bring under a condition (`includeIf`) is read for the branch and the folders that Git then works with.
-- Reading the settings takes ten seconds at most, for every Git command of the app. After that the command is not run and the action says why. On Linux, `timeout` ends what reads them within that time also when the app ends first.
+- Reading the settings has a limit for every Git command of the app: ten seconds with `timeout`, eleven without. After that the command is not run and the action says why. On Linux, `timeout` ends what reads them within that time also when the app ends first.
 - For the Git folder of a submodule, the settings read are those of that repository.
 
 ## Capabilities

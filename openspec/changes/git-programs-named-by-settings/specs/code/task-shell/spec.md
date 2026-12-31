@@ -23,9 +23,17 @@ When the app runs Git itself, a program that only the repository's settings name
 - **WHEN** the repository's settings name a filter under an `includeIf` that holds for the branch or the Git folder of a new worktree
 - **THEN** the filter does not start, and the task is refused with nothing left behind
 
-#### Scenario: A condition on the Git folder in the isolated view
-- **WHEN** the repository's settings have an `includeIf` on the Git folder, and Git is to run in the isolated view
-- **THEN** it is refused, and the message says how the person can allow it
+#### Scenario: A condition or path that leads elsewhere in the isolated view
+- **WHEN** the repository's settings have an `include` or `includeIf` that brings other settings for the place of the Git folder in the isolated view
+- **THEN** Git there uses the settings that the app read outside
+
+#### Scenario: A condition that changes where Git LFS sends
+- **WHEN** the repository's settings give another server or a rewritten address under an `includeIf` that holds only for the empty folder `git-lfs` gets
+- **THEN** nothing is sent, and the message names that server
+
+#### Scenario: A person's identity for a folder
+- **WHEN** the person's own settings give a name and email under an `includeIf` for the folder
+- **THEN** a commit of the app there has them
 
 #### Scenario: The Git folder of a submodule
 - **WHEN** the app asks Git about the Git folder of a submodule
