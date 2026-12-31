@@ -172,6 +172,15 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         // Reading needs nothing that isolation leaves out, so a command that asks for this
         // computer is no such command.
         Some(Effect::Read) if asks_for_computer(call.input) => Effect::Code,
+        // A name inside the folder can be a link that leads out of it.
+        Some(Effect::Read) if place == Place::Host && connector == Some("bash") => {
+            let text = |key: &str| call.input[key].as_str().unwrap_or_default();
+            let scratch = scratch.as_deref();
+            match code_auto::reads_inside(&roots, scratch, text("command"), text("workdir")) {
+                true => Effect::Read,
+                false => Effect::Code,
+            }
+        }
         // The reader knows where a file call works; a tool named for deleting deletes there.
         // The file tool names each file it deletes.
         Some(Effect::Change { .. }) if deletes(name) => Effect::Delete {

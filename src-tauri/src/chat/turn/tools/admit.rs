@@ -239,7 +239,7 @@ fn stays_local(call: &Call<'_>, facts: &Facts, local: Option<Decision>) -> bool 
         || kept
         || sandboxed
         || (facts.task && edit && mode(call, facts) == ApprovalMode::Auto)
-        || task_commands::reads_only(call.tool, call.input, sandboxed)
+        || (facts.effect == Effect::Read && task_commands::reads_only(call.tool, call.input, false))
 }
 
 /// What the optional opinions said.

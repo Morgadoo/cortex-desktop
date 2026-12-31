@@ -1,0 +1,156 @@
+//! The paths that a reading command on this computer names, for the app to see where each one
+//! really leads: a link inside the folder can point out of it.
+
+use std::path::{Path, PathBuf};
+
+use super::{long_option, reads_only_here, short_option, words, Word};
+
+/// Folders a command may be in after its `cd`s; more than this is not followed.
+const MOST_FOLDERS: usize = 16;
+
+/// A path that a command may open.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Named {
+    /// The folder the command would be in.
+    pub from: PathBuf,
+    /// The path there, or a pattern that the shell replaces by the names it matches.
+    pub path: String,
+    pub pattern: bool,
+    /// The program opens what is in it too, where it is a folder, and follows links there.
+    pub opens_folder: bool,
+}
+
+/// Every path that `command` may open from `start`. `None` where it does more than read here
+/// ([`reads_only_here`]), where one of its options opens paths that it does not name, and where it
+/// goes to a folder it does not name.
+pub fn named_here(command: &str, start: &Path) -> Option<Vec<Named>> {
+    if !reads_only_here(command) {
+        return None;
+    }
+    let mut named = Vec::new();
+    // Whether a `cd` counts for what comes after depends on what joins the two: both are looked at.
+    let mut folders = vec![start.to_path_buf()];
+    for segment in words(command)? {
+        let (program, args) = segment.split_first()?;
+        let program = program.text.as_str();
+        if opens_unnamed(program, args) {
+            return None;
+        }
+        for (word, from) in args
+            .iter()
+            .flat_map(|w| folders.iter().map(move |f| (w, f)))
+        {
+            let mut add = |path: &str, pattern: bool| {
+                named.push(Named {
+                    from: from.clone(),
+                    path: path.into(),
+                    pattern,
+                    opens_folder: program == "diff",
+                });
+            };
+            add(&word.text, word.pattern);
+            if let Some((_, value)) = word.text.split_once('=') {
+                add(value, false);
+            }
+            // The value of a short option can be glued to it, after any of its letters.
+            if word.text.starts_with('-') && !word.text.starts_with("--") {
+                let letters = word.text.char_indices().skip(2);
+                letters.for_each(|(at, _)| add(&word.text[at..], false));
+            }
+        }
+        if program == "cd" {
+            let [to] = args else { return None };
+            if to.pattern || to.text.is_empty() || to.text.starts_with('-') {
+                return None;
+            }
+            let more: Vec<_> = folders.iter().map(|from| from.join(&to.text)).collect();
+            folders.extend(more);
+            if folders.len() > MOST_FOLDERS {
+                return None;
+            }
+        }
+    }
+    Some(named)
+}
+
+/// Whether a program with `args` follows the links it finds in a folder, or takes the names of
+/// files from another file.
+fn opens_unnamed(program: &str, args: &[Word]) -> bool {
+    let args: Vec<String> = args.iter().map(|word| word.text.clone()).collect();
+    let long = |names: &[&str]| long_option(&args, names);
+    let short = |letters: &[char]| short_option(&args, letters);
+    match program {
+        "grep" | "egrep" | "fgrep" => short(&['R']) || long(&["--dereference-recursive"]),
+        "rg" => short(&['L']) || long(&["--follow"]),
+        "find" => args
+            .iter()
+            .any(|arg| arg.starts_with("-L") || matches!(arg.as_str(), "-follow" | "-files0-from")),
+        "ls" => short(&['L']) || long(&["--dereference"]),
+        "du" => short(&['L']) || long(&["--dereference", "--files0-from"]),
+        "tree" => short(&['l']) || long(&["--fromfile", "--fromtabfile"]),
+        "diff" => short(&['r']) || long(&["--recursive"]),
+        "wc" | "sort" => long(&["--files0-from"]),
+        "file" => short(&['f']) || long(&["--files-from"]),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(command: &str) -> Option<Vec<String>> {
+        let named = named_here(command, Path::new("/w"))?;
+        let full = |n: Named| n.from.join(n.path).to_string_lossy().into_owned();
+        Some(named.into_iter().map(full).collect())
+    }
+
+    #[test]
+    fn every_path_a_command_may_open_is_named() {
+        for (command, path) in [
+            ("cat a", "/w/a"),
+            ("cat a b", "/w/b"),
+            ("grep --file=list x", "/w/list"),
+            ("grep -flist x", "/w/list"),
+            ("grep -inflist x", "/w/list"),
+            ("cd sub && cat a", "/w/sub/a"),
+            ("cd sub || cat a", "/w/a"),
+            ("cd sub | cat a", "/w/a"),
+            ("cd a && cd b && cat c", "/w/a/b/c"),
+            ("ls | head -5 a", "/w/a"),
+        ] {
+            let found = paths(command).unwrap();
+            assert!(found.iter().any(|p| p == path), "{command}: {found:?}");
+        }
+        assert!(named_here("cat a*", Path::new("/w")).unwrap()[0].pattern);
+        assert!(!named_here("grep 'a*' b", Path::new("/w")).unwrap()[0].pattern);
+    }
+
+    #[test]
+    fn what_opens_more_than_it_names_is_not_told() {
+        for command in [
+            "cat ../a",
+            "npm test",
+            "cd && ls",
+            "cd - && ls",
+            "cd s* && ls",
+            "grep -R x .",
+            "grep -nR x .",
+            "grep --deref x .",
+            "rg -L x",
+            "rg --follow x",
+            "find -L . -name a",
+            "find . -follow",
+            "ls -RL",
+            "du --deref",
+            "tree -l",
+            "diff -r a b",
+            "diff --rec a b",
+            "sort --files0-from=list",
+            "wc --files0=list",
+            "file -f list",
+        ] {
+            assert_eq!(paths(command), None, "{command}");
+        }
+    }
+}

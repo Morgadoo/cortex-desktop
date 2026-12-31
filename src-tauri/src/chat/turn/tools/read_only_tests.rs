@@ -7,6 +7,8 @@ use super::test_calls::execute_with;
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::models::decisor::Decisor;
+#[cfg(unix)]
+use crate::chat::sandbox;
 use crate::tools::registry::ApprovalDecision;
 
 fn run_tool() -> ChatTool {
@@ -98,4 +100,66 @@ fn on_this_computer_only_commands_kept_in_their_folder_read_only() {
     assert!(!reads_only(&run, &input("git diff")));
     assert!(!task_commands::reads_only(&run, &input("git diff"), false));
     assert!(task_commands::reads_only(&run, &input("git diff"), true));
+}
+
+/// A link in the folder leads where it points, however the command gets to it: by name, by a
+/// pattern, in an option, after `cd`, or by an option that follows every link.
+#[cfg(unix)]
+#[tokio::test]
+async fn on_this_computer_reading_through_a_link_out_of_the_folder_asks() {
+    let Some(s) = setup() else { return };
+    let (host, task) = (&s.host, &s.alpha);
+    let mut without = sandbox::unsandboxed_for_test().lock().unwrap();
+    without.push(host.dir.path().to_path_buf());
+    drop(without);
+    *host.answer.lock().unwrap() = ApprovalDecision::Deny;
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("private.txt"), "PRIVATE\n").unwrap();
+    std::fs::write(task.tree.join("own.txt"), "own\n").unwrap();
+    std::fs::create_dir(task.tree.join("sub")).unwrap();
+    let link = |to: &std::path::Path, name: &str| {
+        std::os::unix::fs::symlink(to, task.tree.join(name)).unwrap();
+    };
+    link(&outside.path().join("private.txt"), "link.txt");
+    link(&outside.path().join("private.txt"), "sub/inner.txt");
+    link(outside.path(), "folder");
+    link(std::path::Path::new("own.txt"), "same.txt");
+    for (n, command) in [
+        "cat link.txt",
+        "cat own.txt link.txt",
+        "head -n 5 ./link.txt",
+        "cat folder/private.txt",
+        "cd folder && cat private.txt",
+        "cd sub && cat inner.txt",
+        "cat l*.txt",
+        "cat sub/*",
+        "grep --file=link.txt own.txt",
+        "grep -flink.txt own.txt",
+        "grep -R PRIVATE .",
+        "rg --follow PRIVATE",
+        "find -L . -name private.txt",
+        "diff -r sub folder",
+        "wc --files0-from=own.txt",
+        "cd && ls",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let got = call(host, task, command).await;
+        assert!(!got.text.contains("PRIVATE"), "{command}: {}", got.text);
+        assert_eq!(asked(host), n + 1, "{command}: {}", got.text);
+    }
+    let before = asked(host);
+    for command in [
+        "cat own.txt",
+        "cat same.txt",
+        "cat o*.txt",
+        "cd sub && ls",
+        "grep -rn own .",
+        "find . -name '*.txt'",
+    ] {
+        let got = call(host, task, command).await;
+        assert!(!got.is_error, "{command}: {}", got.text);
+    }
+    assert_eq!(asked(host), before, "what stays in the folder never asks");
 }

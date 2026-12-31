@@ -13,14 +13,19 @@
 //! Where a command runs on this computer rather than in a task's sandbox, [`confined`] also
 //! checks that it names no path outside its folder: no absolute path, no `~`, no `..`. There
 //! `git` does not count as reading: what it reads, a repository's settings, can name programs.
+//! That is a check of the words alone: a name inside the folder can be a link that leads out of it.
+//! Before such a command runs without a card, the app looks at each path of [`named_here`].
+
+mod paths;
+pub use paths::{named_here, Named};
 
 /// Whether `command` only reads, as far as this parse can tell.
 pub fn reads_only(command: &str) -> bool {
     parse(command).is_some_and(|segments| segments.iter().all(|argv| allowed(argv)))
 }
 
-/// Whether `command` only reads on this computer: every word it names stays inside the folder it
-/// runs in, and none of its programs is `git`.
+/// Whether `command` only reads on this computer, by its words: none names a path outside the folder
+/// it runs in, and none of its programs is `git`. Where the paths lead is for [`named_here`].
 pub fn reads_only_here(command: &str) -> bool {
     parse(command).is_some_and(|segments| {
         segments.iter().all(|argv| {
