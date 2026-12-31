@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::chat::engine::{self, TurnRequest};
 use crate::chat::providers::{self, ModelView, ProviderView};
+use crate::chat::store::Shown;
 use crate::chat::store::{self, ConversationSummary, ConversationView, Instructions, Project};
 use crate::chat::ChatState;
 
@@ -156,7 +157,7 @@ pub struct UpdateConversation {
     pub tags: Option<Vec<String>>,
     /// `(turn, -1 | 0 | 1)`.
     #[serde(default)]
-    pub rating: Option<(store::Shown, i8)>,
+    pub rating: Option<(Shown, i8)>,
     /// Whether the project's other chats may see this one.
     #[serde(default)]
     pub share_with_project: Option<bool>,

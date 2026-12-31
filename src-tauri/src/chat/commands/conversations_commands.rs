@@ -1,7 +1,6 @@
 //! Conversations: listing, sending, steering, editing, rating, an answer widget's state, branching, deleting exchanges, the trash, and completing the message being typed.
 
 use super::*;
-use crate::chat::store::Shown;
 
 #[tauri::command]
 pub(crate) async fn chat_suggest_card(
