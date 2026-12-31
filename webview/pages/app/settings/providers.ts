@@ -32,7 +32,7 @@ import { blockedSentence } from '../core/privado';
 import { keyLeft, MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
 import { modelIds, toggleModel } from './model-choices';
 import { spentMonthRow } from './spent-month';
-import { remoteHost } from '../core/remote-services';
+import { onThisComputer as isHere } from '../core/remote-services';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -308,7 +308,8 @@ export function providerCard(provider: Provider): HTMLElement {
   showStatus();
   const compatible = provider.vendor === 'openai';
   // Ollama and the others count as here only while their address is this computer.
-  const here = provider.local && !remoteHost(provider.settings.baseUrl);
+  const address = provider.settings.baseUrl;
+  const here = provider.local && (!address || isHere(address));
   details.append(
     h(
       'summary',

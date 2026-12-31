@@ -175,10 +175,10 @@ if ADDRESS:
 
     @j.step("once Private is on it hears nothing more, and the app says why")
     def _():
-        private(True)
-        # Only the end of the session may still be told.
-        time.sleep(2)
+        # Not even the end of the session is told.
         count = len(Elsewhere.heard)
+        private(True)
+        time.sleep(2)
         said = tried("mcp-far")
         time.sleep(3)
         assert len(Elsewhere.heard) == count, Elsewhere.heard[count:]
