@@ -177,7 +177,7 @@ pub(in crate::chat::turn) async fn admit(
     {
         remember(call, &now, &facts, verdict, said);
     }
-    super::saved::allowed(turn, verdict);
+    super::saved::allowed(call, turn);
     // The card may have waited for hours: what the chat may use is read again. The person saw this
     // very call, so what a worker read meanwhile is for the next one.
     let (now, facts) = read(call, turn, heard.raised()).await;
@@ -276,7 +276,9 @@ impl Heard {
         .or(reason.why())
         .into_iter()
         .collect();
-        let lasting = reason.lasting() || own.contains(&Raised::Stated);
+        // Also where the mode would have asked anyway.
+        let lasts = |r: &Raised| *r == Raised::Stated || Reason::Raised(*r).lasting();
+        let lasting = reason.lasting() || own.iter().any(lasts);
         for raised in own {
             let why = match raised {
                 Raised::Stated => facts::stated(call.tool, call.input),

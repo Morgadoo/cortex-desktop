@@ -11,6 +11,11 @@ Before an isolated command that is not known to only read, the app SHALL look fo
 - **WHEN** the person allowed one command there and another follows
 - **THEN** the other asks too
 
+#### Scenario: A chat that asks about every command
+- **WHEN** the person allows a command there in a mode that asks about every command
+- **THEN** it runs, and no permission is kept for later commands
+- **AND** the card can be allowed in the app only
+
 #### Scenario: Reading
 - **WHEN** a command there only lists or reads files
 - **THEN** it runs without a card

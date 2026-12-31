@@ -68,9 +68,13 @@ pub(crate) fn holds_repository(folder: &Path) -> bool {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return true,
         };
-        // A bare one has no `.git`, and its hooks run all the same.
-        let has = |name: &str| dir.join(name).symlink_metadata().is_ok();
-        if has("HEAD") && has("objects") && has("refs") {
+        // A bare one has no `.git`, and its hooks run all the same. The folder of a linked worktree
+        // names the rest of its repository in `commondir`.
+        let has = |name: &str| match dir.join(name).symlink_metadata() {
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+            Ok(_) => true,
+        };
+        if has("HEAD") && (has("commondir") || (has("objects") && has("refs"))) {
             return true;
         }
         for entry in entries {
@@ -82,8 +86,10 @@ pub(crate) fn holds_repository(folder: &Path) -> bool {
             if name.eq_ignore_ascii_case(".git") {
                 return true;
             }
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                left.push(entry.path());
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => left.push(entry.path()),
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return true,
+                _ => {}
             }
         }
     }

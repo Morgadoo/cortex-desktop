@@ -40,6 +40,8 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub restore_point: bool,
     /// Why what the call changes in such a folder could not be saved.
     pub unsaved: Option<NoPoint>,
+    /// It is a command that could change a repository inside the folder ([`super::saved`]).
+    pub repository: bool,
     /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
     /// start isolated. Read from the launch, never guessed: without it the call runs here.
     pub isolated: bool,
@@ -636,6 +638,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
         (stated, Raised::Stated),
+        (call.repository, Raised::Repository),
         (more(), Raised::AskMore),
         (
             call.unsaved.is_some(),

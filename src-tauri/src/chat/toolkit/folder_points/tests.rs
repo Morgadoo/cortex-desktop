@@ -967,3 +967,46 @@ fn without_a_file_number_two_files_are_never_taken_for_one() {
     marks.number = 0;
     assert!(marks.is_same_file(&marks.clone()) && !marks.is_same_file_elsewhere(&marks.clone()));
 }
+
+#[test]
+fn a_repository_inside_is_found_in_each_of_its_layouts() {
+    let base = tempfile::tempdir().unwrap();
+    let make = |name: &str, places: &[&str]| {
+        for place in places {
+            std::fs::create_dir_all(base.path().join(name).join(place)).unwrap();
+        }
+        holds_repository(&base.path().join(name))
+    };
+    assert!(!make(
+        "own",
+        &[".git/objects", ".git/refs", ".git/HEAD", "src"]
+    ));
+    assert!(!make("part", &["a/HEAD", "a/objects", "b/refs"]));
+    assert!(make("deep", &[".git", "a/b/.git"]));
+    assert!(make("bare", &["a/HEAD", "a/objects", "a/refs"]));
+    assert!(make("linked", &["a/HEAD", "a/commondir"]));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // Nothing in it is a folder: only the look at the names themselves can tell.
+        make("names", &["a"]);
+        let names = base.path().join("names/a");
+        std::fs::write(names.join("HEAD"), "").unwrap();
+        std::fs::write(names.join("commondir"), "").unwrap();
+        std::fs::set_permissions(&names, std::fs::Permissions::from_mode(0o400)).unwrap();
+        assert!(holds_repository(&base.path().join("names")));
+        std::fs::set_permissions(&names, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        make("closed", &["a/b"]);
+        let closed = base.path().join("closed/a");
+        // Its names can be read, and nothing of what they are.
+        for mode in [0o400, 0o000] {
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode)).unwrap();
+            // Who may read everything has nothing closed.
+            if closed.join("b").symlink_metadata().is_err() {
+                assert!(holds_repository(&base.path().join("closed")), "{mode:o}");
+            }
+        }
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}

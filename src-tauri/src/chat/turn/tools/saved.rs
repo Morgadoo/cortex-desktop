@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Place, Raised, Reason, Verdict};
+use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Place, Verdict};
 
 use super::admit::read;
 use super::code_auto::resolved;
@@ -24,7 +24,7 @@ type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 /// is inside the folder.
 pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
     let call = saved(call, turn).await;
-    if call.unsaved.is_some() || !facts::runs_command(call.tool) {
+    if !facts::runs_command(call.tool) {
         return call;
     }
     let (now, facts) = read(&call, turn, None).await;
@@ -41,8 +41,10 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
     // to change a folder added to the chat was given for isolated commands only.
     let added = added_folder(&now.scope);
     let folder = changed_folder(&now.scope).filter(|_| facts.place != Place::Host);
-    let unsaved = (repository_in(added.or(folder)).await).then_some(NoPoint::Repository);
-    Call { unsaved, ..call }
+    Call {
+        repository: repository_in(added.or(folder)).await,
+        ..call
+    }
 }
 
 /// `call` with what could be saved for it. Only what would otherwise run is saved here: a card
@@ -130,12 +132,9 @@ fn in_worktree(call: &Call<'_>, turn: &SessionScope) -> bool {
 }
 
 /// Keeps the person's yes to a card about space for the rest of the request.
-pub(super) fn allowed(turn: &SessionScope, asked: Verdict) {
-    let no_room = Reason::Raised(Raised::NoRestorePoint(NoPoint::NoRoom));
-    if let (Verdict::Ask { reason, .. }, Some(saves)) = (asked, &turn.saves) {
-        if reason == no_room {
-            saves.0.go_on();
-        }
+pub(super) fn allowed(call: &Call<'_>, turn: &SessionScope) {
+    if let (Some(NoPoint::NoRoom), Some(saves)) = (call.unsaved, &turn.saves) {
+        saves.0.go_on();
     }
 }
 
