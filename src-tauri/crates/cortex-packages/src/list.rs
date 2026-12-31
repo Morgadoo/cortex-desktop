@@ -108,7 +108,8 @@ pub struct Compared {
     /// The most serious first.
     pub findings: Vec<Finding>,
     pub doubts: Vec<Doubt>,
-    /// The version that corrects every finding and has nothing reported itself.
+    /// The version that corrects every finding that a version can correct, and has none itself.
+    /// That nobody looks after a package, or a notice about it, is true of every version.
     pub corrected_by: Option<String>,
 }
 
@@ -354,12 +355,13 @@ fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Findin
     }
 }
 
-/// The version that corrects all of `findings`. It can have a report of its own, so it is
-/// compared too, until one has none.
+/// The version that corrects all of `findings` but those that no version corrects. It can have a
+/// report of its own, so it is compared too, until one has none.
 fn corrected(ecosystem: Ecosystem, line: &str, findings: &[Finding]) -> Option<String> {
+    let of_a_version = |f: &&Finding| !matches!(f.kind, ReportKind::Abandoned | ReportKind::Notice);
     let latest = |findings: &[Finding]| {
         let mut latest: Option<String> = None;
-        for finding in findings {
+        for finding in findings.iter().filter(of_a_version) {
             let this = finding.corrected_by.as_deref()?;
             latest = Some(match &latest {
                 Some(other) => Version::later(ecosystem, this, other).to_owned(),
@@ -371,7 +373,7 @@ fn corrected(ecosystem: Ecosystem, line: &str, findings: &[Finding]) -> Option<S
     let mut version = latest(findings)?;
     for _ in 0..MOST_STEPS {
         let (against, doubts) = judge(ecosystem, line, Some(&version));
-        if against.is_empty() {
+        if !against.iter().any(|f| of_a_version(&f)) {
             return doubts.is_empty().then_some(version);
         }
         version = latest(&against)?;

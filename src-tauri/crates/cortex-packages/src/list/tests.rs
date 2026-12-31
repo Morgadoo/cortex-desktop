@@ -203,3 +203,18 @@ fn a_list_that_is_not_whole_is_refused() {
     turned.swap(2, 5);
     assert_eq!(read(&(turned.join("\n") + "\n")), Some(NoList::Damaged));
 }
+
+/// An update still helps where nobody looks after the package any more.
+#[test]
+fn a_package_that_nobody_looks_after_can_have_a_correction() {
+    let both = list(&["na\tA|A-1|*\tN|A-2|*\tV|A-3|<2.0.0"]);
+    let old = compare(&both, Npm, "a", "1.0.0");
+    assert_eq!(old.findings.len(), 3);
+    assert_eq!(old.corrected_by.as_deref(), Some("2.0.0"));
+    // With nothing but the notices there is no version to go to.
+    let new = compare(&both, Npm, "a", "2.0.0");
+    assert_eq!((new.findings.len(), new.corrected_by), (2, None));
+    // What has no correction yet still counts.
+    let open = list(&["na\tA|A-1|*\tV|A-3|<2.0.0\tV|A-4|*"]);
+    assert_eq!(compare(&open, Npm, "a", "1.0.0").corrected_by, None);
+}
