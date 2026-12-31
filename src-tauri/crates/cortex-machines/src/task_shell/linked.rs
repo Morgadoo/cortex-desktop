@@ -84,7 +84,7 @@ fn unlimited(dir: &Path, places: Places) -> Command {
 }
 
 /// Git on the repository whose Git folder is `dir`, for the command `verb`.
-fn git_of(dir: &Path, verb: &str) -> Command {
+pub fn git_of(dir: &Path, verb: &str) -> Command {
     let make = || {
         let mut cmd = host_git();
         cmd.arg("--git-dir").arg(dir);
@@ -93,11 +93,6 @@ fn git_of(dir: &Path, verb: &str) -> Command {
     let mut cmd = make();
     programs::limit(&mut cmd, Some(verb), dir, None, make);
     cmd
-}
-
-/// Git on the repository whose Git folder is `dir`, for a command that only reads names.
-pub fn git_dir_at(dir: &Path) -> Command {
-    git_of(dir, "rev-parse")
 }
 
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.

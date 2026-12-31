@@ -80,14 +80,8 @@ const HOOKS: &[&str] = &[
     "reference-transaction",
     "update",
 ];
-/// The transports that any repository may use, as Git has them.
-const TRANSPORTS: &[(&str, &str)] = &[
-    ("file", "user"),
-    ("git", "always"),
-    ("http", "always"),
-    ("https", "always"),
-    ("ssh", "always"),
-];
+/// The transports that any repository may use.
+const TRANSPORTS: [&str; 5] = ["file", "git", "http", "https", "ssh"];
 /// Commands that only read names, commits and the index: nothing is fetched for them.
 const PLAIN: &[&str] = &[
     "check-ignore",
@@ -157,8 +151,9 @@ pub(super) fn limit(
     };
     let Some(settings) = settings.or(listed.as_deref()) else {
         if since.elapsed() >= LISTING {
-            // Git would not end either.
-            *git = failing(TOO_LONG);
+            // Git would not end either: for a folder that cannot be there it only says why.
+            *git = Command::new("git");
+            git.arg("-C").arg(format!("/dev/null/{TOO_LONG}"));
             return;
         }
         // Git then fails: for what is wrong in the settings, or else for this.
@@ -173,9 +168,7 @@ pub(super) fn limit(
     let mut refused = Vec::new();
     let pushes = matches!(verb, Some("push" | ANY_BY_OTHERS));
     let receives = pushes || verb.is_none();
-    told.extend(
-        other_sides(settings, receives).map(|name| (format!("{name}.vcs"), NO_SIDE.into())),
-    );
+    told.extend(other_sides(settings, receives).map(|vcs| (vcs, NO_SIDE.into())));
     if pushes && pushes_inside(folder, &make) {
         refused.push("file");
     }
@@ -186,8 +179,7 @@ pub(super) fn limit(
             git.env("GIT_PROXY_COMMAND", "");
         }
     }
-    let never = |name: &&str| (format!("protocol.{name}.allow"), "never".into());
-    told.extend(refused.iter().map(never));
+    told.extend(refused.iter().map(|name| (allow(name), "never".into())));
     // The person's list of transports, which Git takes in place of these settings.
     if let Ok(list) = std::env::var("GIT_ALLOW_PROTOCOL") {
         let kept = list.split(':').filter(|name| !refused.contains(name));
@@ -199,9 +191,9 @@ pub(super) fn limit(
 /// The transport of a remote that is refused. There is none of this name, and Git says it.
 const NO_SIDE: &str = "program-named-by-the-repository";
 
-/// The remotes (`remote.<name>`) for which Git would take the repository's program for the other
-/// side: for what they send, which any command may need, and with `receives` for what they get.
-fn other_sides(settings: &[Setting], receives: bool) -> impl Iterator<Item = &str> {
+/// `remote.<name>.vcs` of the remotes for which Git would take the repository's program for the
+/// other side: for what they send, which any command may need, and with `receives` what they get.
+fn other_sides(settings: &[Setting], receives: bool) -> impl Iterator<Item = String> + '_ {
     let mut seen = BTreeSet::new();
     let first = settings.iter().filter(move |s| seen.insert(&s.key));
     first.filter_map(move |s| {
@@ -211,7 +203,8 @@ fn other_sides(settings: &[Setting], receives: bool) -> impl Iterator<Item = &st
             "receivepack" if receives => "git-receive-pack",
             _ => return None,
         };
-        (name.starts_with("remote.") && !s.theirs && s.value != usual).then_some(name)
+        (name.starts_with("remote.") && !s.theirs && s.value != usual)
+            .then(|| format!("{name}.vcs"))
     })
 }
 
@@ -259,8 +252,7 @@ fn submodules(make: &impl Fn() -> Command) -> impl Iterator<Item = String> {
 /// How long Git may take to list settings. They can include a file on a disk that does not answer,
 /// or a pipe.
 const LISTING: Duration = Duration::from_secs(10);
-const TOO_LONG: &str = "the settings of this Git repository could not be read in time, so Git was \
-     not started";
+const TOO_LONG: &str = "the settings of this Git repository could not be read in time";
 
 /// The settings that count for `git`; `None` when it could not read them all in time.
 pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
@@ -293,11 +285,10 @@ fn start(git: &Command) -> std::io::Result<Child> {
         git.stdin(Stdio::null()).stdout(Stdio::piped());
         git.stderr(Stdio::null()).spawn()
     };
-    #[cfg(target_os = "linux")]
-    {
+    if cfg!(target_os = "linux") {
         let mut limited = Command::new("timeout");
-        let limit = LISTING.as_secs().to_string();
-        limited.args(["-s", "KILL", &limit]).arg(git.get_program());
+        limited.args(["-s", "KILL", &LISTING.as_secs().to_string()]);
+        limited.arg(git.get_program());
         if let Ok(child) = run(limited) {
             return Ok(child);
         }
@@ -315,14 +306,6 @@ pub(super) fn like(git: &Command, mut new: Command) -> Command {
         };
     }
     new
-}
-
-/// Git that reads no settings and fails, saying `why`, whatever else it is given.
-fn failing(why: &str) -> Command {
-    let mut git = Command::new("git");
-    // Nothing can be there.
-    git.arg("-C").arg(format!("/dev/null/{why}"));
-    git
 }
 
 /// Whether the repository that `git` finds names a filter that is left out. A file that needs it
@@ -393,6 +376,10 @@ fn parse(listed: &[u8]) -> Vec<Setting> {
     settings
 }
 
+fn allow(transport: &str) -> String {
+    format!("protocol.{transport}.allow")
+}
+
 /// What to say in place of the repository's settings that name a program.
 fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
     let theirs = |key: &str| {
@@ -412,14 +399,9 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
         let Some(nothing) = nothing_for(key) else {
             continue;
         };
-        let nothing = match key {
-            // An empty one would keep Git from the person's in the environment.
-            "core.askpass" => {
-                let own = std::env::var_os("SSH_ASKPASS").unwrap_or_default();
-                text(own.as_encoded_bytes())
-            }
-            _ => nothing.into(),
-        };
+        // An empty one would keep Git from the person's in the environment.
+        let ask = std::env::var_os("SSH_ASKPASS").filter(|_| key == "core.askpass");
+        let nothing = ask.map_or(nothing.into(), |ask| text(ask.as_encoded_bytes()));
         // Without a `process` of the person's, an empty one leaves out the whole filter.
         told.push((key.to_string(), theirs(key).unwrap_or(nothing)));
         let (name, last) = key.rsplit_once('.').unwrap_or_default();
@@ -446,17 +428,15 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
     let all = "protocol.allow";
     let general = theirs(all);
     // Only the person allows another transport by its name.
-    let named = settings.iter().map(|s| s.key.as_str());
-    for key in named.filter(|key| key.starts_with("protocol.") && key.ends_with(".allow")) {
-        let own = theirs(key).or_else(|| general.clone());
-        told.push((key.into(), own.unwrap_or("never".into())));
-    }
-    told.push((all.into(), general.clone().unwrap_or("never".into())));
-    for (name, usual) in TRANSPORTS {
-        let key = format!("protocol.{name}.allow");
+    let usual = TRANSPORTS.map(allow);
+    let named = settings.iter().map(|s| s.key.clone());
+    let named = named.filter(|key| key.starts_with("protocol.") && key.ends_with(".allow"));
+    for key in named.chain([all.into()]).chain(usual.clone()) {
+        let git_s = if key == usual[0] { "user" } else { "always" };
+        let given = || last(&key).or_else(|| last(all)).unwrap_or(git_s.into());
         let own = theirs(&key).or_else(|| general.clone());
-        let allow = own.or_else(|| last(&key)).or_else(|| last(all));
-        told.push((key, allow.unwrap_or(usual.to_string())));
+        let own = own.or_else(|| usual.contains(&key).then(given));
+        told.push((key, own.unwrap_or("never".into())));
     }
     let helper = |s: &&Setting| s.key.starts_with("credential.") && s.key.ends_with(".helper");
     let mine = |s: &&Setting| s.theirs || known(&s.key, &s.value);

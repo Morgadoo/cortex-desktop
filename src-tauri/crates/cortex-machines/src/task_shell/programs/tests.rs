@@ -932,8 +932,14 @@ fn a_git_folder_is_told_from_its_own_settings() {
         let mut values = git.get_envs().filter_map(|(_, value)| value);
         values.any(|value| value == "filter.late.clean")
     };
-    assert!(told(super::super::git_dir_at(&other.app.join(".git"))));
-    assert!(!told(super::super::git_dir_at(&f.app.join(".git"))));
+    assert!(told(super::super::git_of(
+        &other.app.join(".git"),
+        "rev-parse"
+    )));
+    assert!(!told(super::super::git_of(
+        &f.app.join(".git"),
+        "rev-parse"
+    )));
 }
 
 /// Runs this test again as a program of its own with these variables, which count for the whole

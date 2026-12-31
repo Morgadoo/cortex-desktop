@@ -443,7 +443,7 @@ impl Repository {
                     found.push((path, head.to_string()));
                     continue;
                 }
-                let out = task_shell::git_dir_at(&path)
+                let out = task_shell::git_of(&path, "rev-parse")
                     .args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
                     .output()
                     .map_err(ChatError::internal)?;
