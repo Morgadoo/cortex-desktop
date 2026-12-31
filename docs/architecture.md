@@ -99,7 +99,9 @@ reader, calamine, can crash or fill the memory on a file of a few kilobytes. It 
 no key, folder or open file, and it ends with the app. Two run at a time, each for at most 60
 seconds with an answer of at most 128 MiB, and on Linux with at most 2 GiB of memory; Windows and
 macOS have no such limit on memory, only the time and the crash outside the app.
-`scripts/check-layers.py` keeps calamine out of every other file.
+`scripts/check-layers.py` keeps calamine out of every other file. The cells of `.xlsx` and `.xlsb`
+are taken one by one, without the empty ones between. The first 5,000 rows are read, each with all
+the columns of the sheet; where that is more than two million cells, a line ends at its last value.
 
 ### The rest of the app crate: `src-tauri/src/`
 

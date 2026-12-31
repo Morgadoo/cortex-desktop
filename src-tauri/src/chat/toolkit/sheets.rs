@@ -3,7 +3,8 @@
 //! `.xls` and `.ods` files are read into CSV so the model can analyse them (with `run_code` for
 //! anything heavy).
 
-use calamine::{open_workbook_auto_from_rs, Data, Reader, Sheets, Xls};
+use calamine::{open_workbook_auto_from_rs, Cell, CellType, Data, Reader, Sheets};
+use calamine::{Xls, XlsOptions};
 
 use crate::chat::error::ChatError;
 use crate::support::archive::{Archive, Limits, Refusal, LIMITS, OLE};
@@ -26,7 +27,12 @@ pub use process::Readers;
 pub(in crate::chat) use report::{errors, values, with_values, SheetValues};
 
 /// Rows read from an uploaded workbook, per sheet.
-const MAX_ROWS: usize = 5_000;
+pub(in crate::chat::toolkit) const MAX_ROWS: usize = 5_000;
+/// Cells up to which every line of a sheet has all its columns. Past them a line ends at its last
+/// value, or one note far to the right would be millions of commas.
+const PADDED: usize = 2_000_000;
+/// Cells that calamine may build for an old `.xls`: a full sheet has 17 million.
+const XLS_CELLS: usize = 40_000_000;
 
 /// What a workbook may unpack to. One sheet may take all of it: a part is not kept in memory, and
 /// a sheet of a million rows is an ordinary file.
@@ -158,6 +164,61 @@ fn workbook_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     used
 }
 
+/// What a sheet holds, without the empty cells between: those of its first [`MAX_ROWS`] rows, the
+/// first and last place used in all of it, and how many are used.
+pub(in crate::chat::toolkit) struct Held<T: CellType> {
+    pub(in crate::chat::toolkit) cells: Vec<Cell<T>>,
+    pub(in crate::chat::toolkit) from: (u32, u32),
+    pub(in crate::chat::toolkit) to: (u32, u32),
+    pub(in crate::chat::toolkit) used: usize,
+}
+
+/// Takes the cells one by one; `None` when none is used.
+pub(in crate::chat::toolkit) fn held<T: CellType + Into<U>, U: CellType, E>(
+    mut next: impl FnMut() -> Result<Option<Cell<T>>, E>,
+) -> Result<Option<Held<U>>, E> {
+    let mut held = Held {
+        cells: Vec::new(),
+        from: (u32::MAX, u32::MAX),
+        to: (0, 0),
+        used: 0,
+    };
+    while let Some(cell) = next()? {
+        let (at, value) = (cell.get_position(), cell.get_value());
+        if *value == T::default() {
+            continue;
+        }
+        held.used += 1;
+        held.from = (at.0.min(held.from.0), at.1.min(held.from.1));
+        held.to = (at.0.max(held.to.0), at.1.max(held.to.1));
+        if at.0 - held.from.0 < MAX_ROWS as u32 {
+            held.cells.push(Cell::new(at, value.clone().into()));
+        }
+    }
+    let within = |c: &Cell<U>| c.get_position().0 - held.from.0 < MAX_ROWS as u32;
+    held.cells.retain(within);
+    Ok((held.used > 0).then_some(held))
+}
+
+/// The cells as rows of text.
+fn grid(held: &Held<Data>) -> Vec<Vec<String>> {
+    let height = ((held.to.0 - held.from.0) as usize + 1).min(MAX_ROWS);
+    let width = (held.to.1 - held.from.1) as usize + 1;
+    let least = if height * width <= PADDED { width } else { 0 };
+    let mut rows = vec![vec![String::new(); least]; height];
+    for cell in &held.cells {
+        let (row, column) = cell.get_position();
+        let row = &mut rows[(row - held.from.0) as usize];
+        let column = (column - held.from.1) as usize;
+        row.resize(row.len().max(column + 1), String::new());
+        row[column] = match cell.get_value() {
+            Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", *f as i64),
+            other => other.to_string(),
+        };
+    }
+    rows
+}
+
 /// Reads a workbook (`.xlsx`, `.xlsb`, `.xls`, `.ods`) into CSV text per sheet, for the model, in
 /// a process of its own. It waits for it, so call it from a blocking task.
 pub(in crate::chat) fn read_workbook(
@@ -184,7 +245,9 @@ fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
         if bytes.len() > WORKBOOK.file {
             return Err(Refusal::TooLarge);
         }
-        Xls::new(data).ok().map(Sheets::Xls)
+        let mut options = XlsOptions::default();
+        options.max_cells = XLS_CELLS;
+        Xls::new_with_options(data, options).ok().map(Sheets::Xls)
     } else {
         Archive::open(bytes, WORKBOOK)?.check()?;
         open_workbook_auto_from_rs(data).ok()
@@ -192,26 +255,28 @@ fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
     let mut workbook = opened.ok_or(Refusal::Unreadable)?;
     let mut out = Vec::new();
     for name in workbook.sheet_names().to_vec() {
-        let Ok(range) = workbook.worksheet_range(&name) else {
-            continue;
+        let sheet = match &mut workbook {
+            Sheets::Xlsx(book) => {
+                let cells = book.worksheet_cells_reader(&name);
+                cells.and_then(|mut c| held(|| c.next_cell())).ok()
+            }
+            Sheets::Xlsb(book) => {
+                let cells = book.worksheet_cells_reader(&name);
+                cells.and_then(|mut c| held(|| c.next_cell())).ok()
+            }
+            // These built all their cells when they were opened.
+            book => {
+                let range = book.worksheet_range(&name).unwrap_or_default();
+                let mut cells = range.used_cells();
+                let mut next = || {
+                    let (row, column, value) = cells.next()?;
+                    Some(Cell::new((row as u32, column as u32), value.clone()))
+                };
+                held(|| Ok::<_, Refusal>(next())).ok()
+            }
         };
-        let rows: Vec<Vec<String>> = range
-            .rows()
-            .take(MAX_ROWS)
-            .map(|row| {
-                row.iter()
-                    .map(|cell| match cell {
-                        Data::Empty => String::new(),
-                        Data::Float(f) if f.fract() == 0.0 && f.abs() < 1e15 => {
-                            format!("{}", *f as i64)
-                        }
-                        other => other.to_string(),
-                    })
-                    .collect()
-            })
-            .collect();
-        if !rows.is_empty() {
-            out.push((name, to_csv(&rows)));
+        if let Some(sheet) = sheet.flatten() {
+            out.push((name, to_csv(&grid(&sheet))));
         }
     }
     Ok(out)
@@ -326,6 +391,24 @@ mod tests {
             sheets[0].1,
             format!("\"Works, \"\"May\"\"\",,\n,,\n{day},12.5,\n,,25\ntrue,,")
         );
+    }
+
+    #[test]
+    fn a_note_far_from_the_table_does_not_stop_a_sheet_from_opening() {
+        let mut book = rust_xlsxwriter::Workbook::new();
+        let sheet = book.add_worksheet();
+        for row in 0..6_000 {
+            sheet.write_number(row, 0, row).unwrap();
+        }
+        // All the cells between would take 3 GB, and the process gets 2.
+        sheet.write_string(1, 16_383, "a note").unwrap();
+        let bytes = book.save_to_buffer().unwrap();
+        let sheets = read_workbook(&Readers::default(), &bytes).unwrap();
+        let lines: Vec<&str> = sheets[0].1.lines().collect();
+        assert_eq!(lines.len(), MAX_ROWS);
+        // Past two million cells a line ends at its last value.
+        assert_eq!((lines[0], lines[4_999]), ("0", "4999"));
+        assert_eq!(lines[1], format!("1{}a note", ",".repeat(16_383)));
     }
 
     #[test]

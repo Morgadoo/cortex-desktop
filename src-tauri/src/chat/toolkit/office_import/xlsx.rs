@@ -8,17 +8,16 @@
 //! the file holds (`formulas.rs`); the others are imported as their last values and counted for
 //! the import report, as are charts, pivot tables, comments and what lies past the grid's limits.
 
-use calamine::{Data, Reader, SheetType, Xlsx};
+use calamine::{Cell, CellType, Data, Range, Reader, SheetType, Xlsx};
 
 use super::formulas::{self, Worksheet};
 use super::package::Package;
 use super::{Converted, ImportRefusal, Left, LeftKind};
-use crate::chat::toolkit::sheets::{process, to_csv, Readers};
+use crate::chat::toolkit::sheets::{held, process, to_csv, Held, Readers, MAX_ROWS};
 use crate::support::archive::Refusal;
 
 /// What the grid shows comfortably; the rest is reported.
 const MAX_SHEETS: usize = 50;
-const MAX_ROWS: usize = 5_000;
 const MAX_COLUMNS: usize = 200;
 
 /// An Excel date serial (the 1900 system) as ISO text: the date, and the time when there is one.
@@ -52,10 +51,23 @@ pub(super) fn cell(value: &Data) -> String {
     }
 }
 
-/// A sheet's rows within the limits, without trailing empty rows and columns; the second value
-/// says whether anything was cut.
-fn rows(range: &calamine::Range<Data>) -> (Vec<Vec<String>>, bool) {
-    let mut cut = range.height() > MAX_ROWS || range.width() > MAX_COLUMNS;
+/// The cells within the limits, from the first place used; the second value says whether anything
+/// was cut.
+fn range<T: CellType>(held: Option<Held<T>>) -> (Range<T>, bool) {
+    let Some(mut held) = held else {
+        return Default::default();
+    };
+    let ((top, left), to) = (held.from, held.to);
+    let within = |c: &Cell<T>| c.get_position().1 - left < MAX_COLUMNS as u32;
+    held.cells.retain(within);
+    // Before the others, so that a value there stays.
+    held.cells.insert(0, Cell::new((top, left), T::default()));
+    let cut = to.0 - top >= MAX_ROWS as u32 || to.1 - left >= MAX_COLUMNS as u32;
+    (Range::from_sparse(held.cells).unwrap_or_default(), cut)
+}
+
+/// A sheet's rows, without trailing empty rows and columns.
+fn rows(range: &Range<Data>) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = range
         .rows()
         .take(MAX_ROWS)
@@ -72,8 +84,7 @@ fn rows(range: &calamine::Range<Data>) -> (Vec<Vec<String>>, bool) {
     for r in &mut out {
         r.truncate(width);
     }
-    cut &= !out.is_empty();
-    (out, cut)
+    out
 }
 
 /// What the workbook holds that a sheet of values leaves out.
@@ -129,11 +140,14 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
         left.add(LeftKind::Truncated, (worksheets.len() - MAX_SHEETS) as u32);
     }
     let (mut sheets, mut read, mut whole) = (Vec::new(), Vec::new(), true);
+    let mut formulas = 0;
     for name in worksheets.into_iter().take(MAX_SHEETS) {
-        let Ok(range) = workbook.worksheet_range(&name) else {
+        let cells = workbook.worksheet_cells_reader(&name);
+        let Ok(values) = cells.and_then(|mut c| held(|| c.next_cell())) else {
             continue;
         };
-        let (rows, cut) = rows(&range);
+        let (values, cut) = range(values);
+        let rows = rows(&values);
         if rows.is_empty() {
             continue;
         }
@@ -141,17 +155,23 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
             left.add(LeftKind::Truncated, 1);
             whole = false;
         }
-        let formulas = workbook.worksheet_formula(&name).unwrap_or_default();
+        let cells = workbook.worksheet_cells_reader(&name);
+        let found = cells
+            .and_then(|mut c| held(|| c.next_formula()))
+            .ok()
+            .flatten();
+        formulas += found.as_ref().map_or(0, |found| found.used);
+        let (written, cut) = range(found);
+        whole &= !cut;
         // A sheet name on one line, as the `## Sheet:` marker needs.
         let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
         sheets.push((name.clone(), to_csv(&rows)));
         read.push(Worksheet {
             name,
-            values: range,
-            formulas,
+            values,
+            formulas: written,
         });
     }
-    let formulas: usize = read.iter().map(formulas::count).sum();
     // A total over rows that were cut would be wrong.
     let kept = (whole && formulas > 0)
         .then(|| formulas::keep(&read, MAX_ROWS, MAX_COLUMNS))
@@ -320,6 +340,21 @@ mod tests {
         let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert!(c.content.starts_with("3,1\n"));
         assert!(c.left.list().iter().any(|l| l.what == LeftKind::Formulas));
+    }
+
+    #[test]
+    fn a_note_far_from_the_table_is_reported_and_the_table_imported() {
+        let mut wb = Workbook::new();
+        let s = wb.add_worksheet();
+        s.write_string(0, 1, "Total").unwrap();
+        // Left of the rest and past the rows that are read: the table keeps its place.
+        s.write_string(6_000, 0, "below").unwrap();
+        s.write_string(6_000, 16_383, "a note").unwrap();
+        let bytes = wb.save_to_buffer().unwrap();
+        let package = Package::open(&bytes, &LIMITS).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+        assert_eq!(c.content, ",Total");
+        assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
     }
 
     #[test]
