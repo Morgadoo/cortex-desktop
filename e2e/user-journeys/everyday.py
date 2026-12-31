@@ -69,8 +69,12 @@ def turn_on_private():
 @j.step("attachment receipts stay local and a late read stays in its own draft")
 def _():
     new_chat()
+    first = len(model_calls())
     send('Start a synthetic chat')
     reply(d, 'Hello from the test model')
+    # What the chat itself asks after an answer, its title and the next questions, comes before the count.
+    asked = lambda what: any(c["user"].startswith(what) for c in model_calls()[first:])
+    until(lambda: asked("Write a title") and asked("Suggest three"), "the title and the next questions")
     before = len(model_calls())
     js('''
         const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
