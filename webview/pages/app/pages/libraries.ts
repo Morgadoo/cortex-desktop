@@ -43,6 +43,10 @@ interface SyncReport {
   updated: number;
   removed: number;
   errors: string[];
+  /** Links in a mirrored folder that lead outside of it: not followed. */
+  links: string[];
+  /** Mirrored folders with a link in their place: not read. */
+  replaced: string[];
 }
 
 interface Passage {
@@ -247,7 +251,11 @@ export class LibrariesPage {
       if (!r) return;
       const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.removed && `${r.removed} removed`].filter(Boolean);
       toast(parts.length ? `Synced: ${parts.join(', ')}.` : 'Already up to date.');
-      if (r.errors.length) toast(r.errors.slice(0, 3).join(' '), 'error');
+      // One at a time on screen: what the person has to do comes before what was left out.
+      if (r.replaced.length) toast(`A link is in the place of the mirrored folder ${r.replaced[0]!}, so it was not read. Its documents stay. To go on, choose the folder again.`, 'error');
+      else if (r.errors.length) toast(r.errors.slice(0, 3).join(' '), 'error');
+      else if (r.links.length)
+        toast(plural(r.links.length, { one: '{0} link leads outside the mirrored folder, so it was left out: {1}', other: '{0} links lead outside the mirrored folder, so they were left out: {1}' }, r.links.slice(0, 3).join(', ')), 'info');
     };
     const addPage = h('button', { class: 'btn btn-secondary' }, icon('globe', 15), 'Add a web page');
     addPage.addEventListener('click', async () => {

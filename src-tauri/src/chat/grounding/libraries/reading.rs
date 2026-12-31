@@ -257,6 +257,14 @@ pub(in crate::chat) fn move_document(
 
 /// The text of a file with its line breaks, by its kind: PDF, Office, HTML or plain text.
 pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
+    text_of(
+        path,
+        crate::chat::at_rest::read(path).map_err(ChatError::internal)?,
+    )
+}
+
+/// The text of `bytes`, which were read from the file that `path` names.
+fn text_of(path: &Path, bytes: Vec<u8>) -> Result<String, ChatError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -264,9 +272,7 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
         .to_ascii_lowercase();
     let text = match ext.as_str() {
         "pdf" => {
-            let pattern = glob::Pattern::escape(&path.to_string_lossy());
-            let first = rig_core::loaders::PdfFileLoader::with_glob(&pattern)
-                .map_err(ChatError::internal)?
+            let first = rig_core::loaders::PdfFileLoader::from_bytes(bytes)
                 .read()
                 .into_iter()
                 .next();
@@ -274,12 +280,9 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
                 .ok_or_else(|| ChatError::Invalid("The PDF could not be read.".into()))?
                 .map_err(|e| ChatError::Invalid(format!("The PDF could not be read: {e}")))?
         }
-        e if OFFICE_EXTENSIONS.contains(&e) => office_text(
-            &crate::chat::at_rest::read(path).map_err(ChatError::internal)?,
-            e,
-        )?,
+        e if OFFICE_EXTENSIONS.contains(&e) => office_text(&bytes, e)?,
         "html" | "htm" => {
-            let raw = crate::chat::at_rest::read_to_string(path).map_err(ChatError::internal)?;
+            let raw = String::from_utf8(bytes).map_err(ChatError::internal)?;
             let doc = scraper::Html::parse_document(&raw);
             let body = scraper::Selector::parse("body").expect("selector");
             doc.select(&body)
@@ -288,7 +291,6 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
                 .unwrap_or_default()
         }
         _ => {
-            let bytes = crate::chat::at_rest::read(path).map_err(ChatError::internal)?;
             if bytes.iter().take(8000).any(|b| *b == 0) {
                 return Err(ChatError::Invalid(format!("{} is not a text document (PDF, Word, PowerPoint, OpenDocument, HTML, Markdown, text, code and data files are supported).", path.display())));
             }
@@ -298,14 +300,18 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
     Ok(text)
 }
 
-/// The text of a file, by its kind, tidied for indexing ([`tidy`]).
-pub(in crate::chat::grounding) fn extract(path: &Path) -> Result<String, ChatError> {
+/// The text of `bytes`, read from the file that `path` names, by its kind and tidied for indexing
+/// ([`tidy`]).
+pub(in crate::chat::grounding) fn extract(
+    path: &Path,
+    bytes: Vec<u8>,
+) -> Result<String, ChatError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let text = read_text(path)?;
+    let text = text_of(path, bytes)?;
     let text = tidy(&text);
     if text.trim().is_empty() {
         return Err(if ext == "pdf" {

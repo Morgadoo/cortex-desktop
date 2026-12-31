@@ -1,26 +1,33 @@
 //! Reconcile each local snapshot with the remote item and the last synced hash.
 
 use super::{
-    allowed, check_local, device_name, item_name, modified_ms, now_ms, read_local,
-    remove_local_file, seal, stage, write_item, Item, Report, Snapshot, State, StoreError,
+    allowed, device_name, item_name, item_path, modified_ms, now_ms, read_local, remove_local_file,
+    seal, write_item, Item, Place, Report, Snapshot, State, StoreError,
 };
+use crate::support::folder::is_link;
 use base64::Engine as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(super) fn apply(
     config_dir: &Path,
-    items_dir: &Path,
+    remote: &Path,
     key: &[u8; 32],
     remote_items: &BTreeMap<String, Item>,
     state: &mut State,
     report: &mut Report,
 ) {
-    let (local, snapshots) = read_local(config_dir, report);
+    let places = Place::open(config_dir).and_then(|here| Ok((here, Place::open(remote)?)));
+    let (here, shared) = match places {
+        Ok(places) => places,
+        Err(e) => return report.errors.push(format!("the sync folder: {e}")),
+    };
+    let (local, snapshots) = read_local(config_dir, &here, report);
     let files = Files {
         config_dir,
-        items_dir,
+        here,
+        shared,
         key,
         device: device_name(),
         local,
@@ -37,13 +44,18 @@ pub(super) fn apply(
         // A locked file is still present. A failed read must not turn into a
         // remote tombstone or a download over the unreadable local version.
         if !files.snapshots.contains_key(&path) {
-            if files.local.contains_key(&path) || !allowed(&path) {
+            if files.local.contains(&path) || !allowed(&path) {
                 continue;
             }
             // Enumeration also skips oversized, temporary or inaccessible files.
-            match std::fs::symlink_metadata(config_dir.join(&path)) {
+            match files.here.folder().hold(Path::new(&path)) {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Ok(_) => continue,
+                // What a link leads to is not this folder's: neither gone nor to be replaced.
+                Err(e) if is_link(&e) => {
+                    report.leave_link(&path);
+                    continue;
+                }
                 Err(e) => {
                     report.errors.push(format!("{path}: {e}"));
                     continue;
@@ -65,16 +77,18 @@ pub(super) fn apply(
 
 struct Files<'a> {
     config_dir: &'a Path,
-    items_dir: &'a Path,
+    here: Place,
+    shared: Place,
     key: &'a [u8; 32],
     device: String,
-    local: BTreeMap<String, PathBuf>,
+    local: BTreeSet<String>,
     snapshots: BTreeMap<String, Snapshot>,
 }
 
 impl Files<'_> {
     fn put(&self, item: &Item) -> Result<(), StoreError> {
-        let path = self.items_dir.join(item_name(self.key, &item.path));
+        let name = item_path(&item_name(self.key, &item.path));
+        let path = self.shared.folder().path_of(Path::new(&name));
         let plain = serde_json::to_vec(item).map_err(|source| StoreError::Encode {
             path: path.clone(),
             source,
@@ -86,9 +100,9 @@ impl Files<'_> {
         let source = self.config_dir.join(&item.path);
         crate::chat::at_rest::with_stored_bytes(&source, &[], |_| {
             let snapshot = self.snapshots.get(&item.path);
-            check_local(&source, snapshot.map(|s| s.stored_hash.as_str()))?;
-            stage(&path, &sealed)?.persist(&path).map_err(|e| e.error)?;
-            Ok(())
+            self.here
+                .check(&item.path, snapshot.map(|s| s.stored_hash.as_str()))?;
+            self.shared.replace(&name, &sealed)
         })
         .map_err(|e| StoreError::write(&path, e))
     }
@@ -106,7 +120,7 @@ impl Files<'_> {
             self.put(&Item {
                 path: path.into(),
                 hash: local.hash.clone(),
-                modified: modified_ms(&self.local[path]),
+                modified: modified_ms(&self.config_dir.join(path)),
                 device: self.device.clone(),
                 deleted: false,
                 content: base64::engine::general_purpose::STANDARD.encode(&local.bytes),
@@ -159,7 +173,7 @@ impl Files<'_> {
                     upload(local, report)
                 } else {
                     report.conflicts.push(path.into());
-                    if item.modified > modified_ms(&self.local[path]) {
+                    if item.modified > modified_ms(&self.config_dir.join(path)) {
                         download(item, report)
                     } else {
                         upload(local, report)

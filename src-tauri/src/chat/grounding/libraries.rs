@@ -183,7 +183,8 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<(), ChatError> {
 
 /// Adds a file's text to a library.
 pub fn add(config_dir: &Path, library_id: &str, path: &Path) -> Result<Library, ChatError> {
-    let text = extract(path)?;
+    let bytes = crate::chat::at_rest::read(path).map_err(ChatError::internal)?;
+    let text = extract(path, bytes)?;
     let name = path
         .file_name()
         .map_or_else(|| "document".into(), |n| n.to_string_lossy().into_owned());
@@ -533,9 +534,14 @@ pub(in crate::chat) fn add_folder(
         return Err(ChatError::Invalid("Choose a folder that exists.".into()));
     }
     let mut library = load(config_dir, library_id)?;
-    let folder = folder.to_string_lossy().into_owned();
-    if !library.folders.contains(&folder) {
-        library.folders.push(folder);
+    // Where a link leads now, unless it is one of the system's own: later it may lead elsewhere.
+    let way = crate::tools::allowed_folder::follow(folder).map_err(ChatError::internal)?;
+    let real = if way.changeable { &way.real } else { folder };
+    let (chosen, folder) = (folder.to_string_lossy(), real.to_string_lossy());
+    if !library.folders.contains(&folder.to_string()) {
+        // Chosen again after a link took its place: the place before is no longer mirrored.
+        library.folders.retain(|f| *f != chosen);
+        library.folders.push(folder.into_owned());
         save(config_dir, &library)?;
     }
     sync(config_dir, library_id)
@@ -583,6 +589,9 @@ pub use connectors::*;
 pub use folders::*;
 pub use reading::*;
 pub use search::*;
+
+#[cfg(test)]
+mod folder_tests;
 
 #[cfg(test)]
 mod connector_tests {
@@ -898,7 +907,7 @@ mod tests {
         let path = dir.path().join("report.docx");
         crate::chat::at_rest::write(&path, &docx).unwrap();
         assert_eq!(
-            extract(&path).unwrap(),
+            extract(&path, docx).unwrap(),
             "Quarterly report & plan\nRevenue 12 €"
         );
         assert_eq!(

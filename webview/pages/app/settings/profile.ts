@@ -332,8 +332,8 @@ function programmerRow(): HTMLElement {
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', hasPassphrase: false };
+  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -407,6 +407,13 @@ function syncCard(): HTMLElement {
       h('label', { class: 'field-label' }, 'Sync automatically'),
       every,
       status,
+      view.lastLinks.length
+        ? h(
+            'p',
+            { class: 'hint' },
+            plural(view.lastLinks.length, { one: '{0} link was left out, because sync does not follow links: {1}', other: '{0} links were left out, because sync does not follow links: {1}' }, view.lastLinks.slice(0, 5).join(', '))
+          )
+        : null,
       h(
         'div',
         { class: 'card-actions' },

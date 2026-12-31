@@ -5740,5 +5740,10 @@
  "Tool approved.": "Herramienta aprobada.",
  "Waiting for approval": "Esperando aprobación",
  "What it may reach": "A qué puede acceder",
- "Without the keychain, your approval lasts until Cortex closes.": "Sin el llavero, tu aprobación dura hasta que Cortex se cierre."
+ "Without the keychain, your approval lasts until Cortex closes.": "Sin el llavero, tu aprobación dura hasta que Cortex se cierre.",
+ "{0} link leads outside the mirrored folder, so it was left out: {1}": "{0, plural, one {# enlace lleva fuera de la carpeta reflejada, así que se dejó fuera: {1}} many {# enlaces llevan fuera de la carpeta reflejada, así que se dejaron fuera: {1}} other {# enlaces llevan fuera de la carpeta reflejada, así que se dejaron fuera: {1}}}",
+ "A link is in the place of the mirrored folder {0}, so it was not read. Its documents stay. To go on, choose the folder again.": "Hay un enlace en el lugar de la carpeta reflejada {0}, así que no se leyó. Sus documentos se quedan. Para continuar, elige la carpeta de nuevo.",
+ "{0} links lead outside the mirrored folder, so they were left out: {1}": "{0, plural, one {# enlace lleva fuera de la carpeta reflejada, así que se dejó fuera: {1}} many {# enlaces llevan fuera de la carpeta reflejada, así que se dejaron fuera: {1}} other {# enlaces llevan fuera de la carpeta reflejada, así que se dejaron fuera: {1}}}",
+ "{0} link was left out, because sync does not follow links: {1}": "{0, plural, one {# enlace se dejó fuera, porque la sincronización no sigue enlaces: {1}} many {# enlaces se dejaron fuera, porque la sincronización no sigue enlaces: {1}} other {# enlaces se dejaron fuera, porque la sincronización no sigue enlaces: {1}}}",
+ "{0} links were left out, because sync does not follow links: {1}": "{0, plural, one {# enlace se dejó fuera, porque la sincronización no sigue enlaces: {1}} many {# enlaces se dejaron fuera, porque la sincronización no sigue enlaces: {1}} other {# enlaces se dejaron fuera, porque la sincronización no sigue enlaces: {1}}}"
 }

@@ -5740,5 +5740,10 @@
  "Tool approved.": "Tool genehmigt.",
  "Waiting for approval": "Wartet auf Genehmigung",
  "What it may reach": "Worauf es zugreifen darf",
- "Without the keychain, your approval lasts until Cortex closes.": "Ohne den Schlüsselbund gilt deine Genehmigung, bis Cortex geschlossen wird."
+ "Without the keychain, your approval lasts until Cortex closes.": "Ohne den Schlüsselbund gilt deine Genehmigung, bis Cortex geschlossen wird.",
+ "{0} link leads outside the mirrored folder, so it was left out: {1}": "{0, plural, one {# Link führt aus dem gespiegelten Ordner hinaus, deshalb wurde er ausgelassen: {1}} other {# Links führen aus dem gespiegelten Ordner hinaus, deshalb wurden sie ausgelassen: {1}}}",
+ "A link is in the place of the mirrored folder {0}, so it was not read. Its documents stay. To go on, choose the folder again.": "An der Stelle des gespiegelten Ordners {0} ist ein Link, deshalb wurde er nicht gelesen. Seine Dokumente bleiben. Wähle den Ordner erneut, um fortzufahren.",
+ "{0} links lead outside the mirrored folder, so they were left out: {1}": "{0, plural, one {# Link führt aus dem gespiegelten Ordner hinaus, deshalb wurde er ausgelassen: {1}} other {# Links führen aus dem gespiegelten Ordner hinaus, deshalb wurden sie ausgelassen: {1}}}",
+ "{0} link was left out, because sync does not follow links: {1}": "{0, plural, one {# Link wurde ausgelassen, weil die Synchronisierung Links nicht folgt: {1}} other {# Links wurden ausgelassen, weil die Synchronisierung Links nicht folgt: {1}}}",
+ "{0} links were left out, because sync does not follow links: {1}": "{0, plural, one {# Link wurde ausgelassen, weil die Synchronisierung Links nicht folgt: {1}} other {# Links wurden ausgelassen, weil die Synchronisierung Links nicht folgt: {1}}}"
 }

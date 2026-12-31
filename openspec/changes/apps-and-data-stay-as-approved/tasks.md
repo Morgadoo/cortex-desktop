@@ -10,8 +10,8 @@
 
 ## 3. Mirrored folders
 
-- [ ] 3.1 A library reads through the held folder and leaves outside links; tests
-- [ ] 3.2 The same for the folders of sync; tests
+- [x] 3.1 A library reads through the held folder and leaves outside links; tests
+- [x] 3.2 The same for the folders of sync; tests
 
 ## 4. Sync
 
