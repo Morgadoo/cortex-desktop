@@ -8,7 +8,7 @@
 //!   headings and tables.
 //!
 //! Used for documents added to libraries and files attached in chat; when the server fails, the
-//! built-in reader takes over.
+//! built-in reader takes over. A server elsewhere gets no document of a confidential library.
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -27,6 +27,12 @@ pub struct Extraction {
 impl Extraction {
     pub(crate) fn external(&self) -> bool {
         matches!(self.engine.as_str(), "tika" | "docling") && !self.url.trim().is_empty()
+    }
+
+    /// Whether the server set reads a document of a library of `class`: a confidential one's go
+    /// to a server on this computer only (R5.10).
+    pub(crate) fn may_read(&self, class: cortex_artifacts::Classification) -> bool {
+        self.external() && (!class.stays_here() || crate::chat::egress::on_this_computer(&self.url))
     }
 }
 

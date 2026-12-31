@@ -10,7 +10,8 @@
 //!
 //! The content these errands read has no classification of its own (a file the person picks,
 //! their own screen), so it gets the one new artifacts get: `internal` unless the person chose
-//! otherwise under "Classification of new artifacts".
+//! otherwise under "Classification of new artifacts". A photo for a confidential library stays
+//! here as the library does.
 
 use async_trait::async_trait;
 use cortex_artifacts::Classification;
@@ -72,13 +73,16 @@ pub(crate) async fn choose(eyes: &dyn Eyes, class: Classification) -> Result<Str
 
 /// The model and its gate for reading an image the person brought in, `asked` for (or the
 /// default model): the gate has passed the image, so a backup model may take over only where
-/// the image may go.
+/// the image may go. `library` is the classification of the library it is for.
 pub(crate) async fn for_image(
     config_dir: &Path,
     asked: Option<String>,
     title: &str,
+    library: Option<Classification>,
 ) -> Result<(String, Gate), ChatError> {
-    let class = crate::chat::privacy::new_artifacts(config_dir);
+    let class = library
+        .filter(|c| c.stays_here())
+        .unwrap_or_else(|| crate::chat::privacy::new_artifacts(config_dir));
     let eyes = AppEyes {
         dir: config_dir.to_path_buf(),
         asked,
@@ -96,12 +100,13 @@ pub(crate) fn refused(error: &str) -> bool {
     error == PRIVATE_NO_EYES || error == CONFIDENTIAL_NO_EYES
 }
 
-/// The text in the image at `path` (`media_type`, as `libraries::is_image` names it): OCR with
-/// the model [`for_image`] chooses from the default model.
+/// The text in the image at `path` (`media_type`, as `libraries::is_image` names it) for a library
+/// of `class`: OCR with the model [`for_image`] chooses from the default model.
 pub(crate) async fn read_text(
     config_dir: &Path,
     path: &Path,
     media_type: &str,
+    class: Classification,
 ) -> Result<String, ChatError> {
     use base64::Engine as _;
     use rig_core::completion::message::{ImageMediaType, Message, MimeType, UserContent};
@@ -110,7 +115,7 @@ pub(crate) async fn read_text(
         .map_or_else(|| "image".into(), |n| n.to_string_lossy().into_owned());
     let media = ImageMediaType::from_mime_type(media_type)
         .ok_or_else(|| ChatError::Invalid(format!("{media_type} images are not supported.")))?;
-    let (model, gate) = for_image(config_dir, None, &name).await?;
+    let (model, gate) = for_image(config_dir, None, &name, Some(class)).await?;
     let bytes = crate::chat::at_rest::read(path).map_err(|e| ChatError::Invalid(e.to_string()))?;
     let message = Message::User {
         content: vec![

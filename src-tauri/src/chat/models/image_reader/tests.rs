@@ -199,7 +199,7 @@ async fn both_paths(dir: &Path) -> [Result<String, String>; 2] {
         .unwrap(),
     )
     .unwrap();
-    let ocr = read_text(dir, &png, "image/png")
+    let ocr = read_text(dir, &png, "image/png", Classification::Internal)
         .await
         .map_err(String::from);
     let frames = [crate::chat::recorder::Frame {
