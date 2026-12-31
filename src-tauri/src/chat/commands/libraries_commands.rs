@@ -103,13 +103,15 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
     }))
 }
 
-/// Reads each file into library `id`: what could not be read, and why.
+/// Reads each file into library `id`: what could not be read, and why. A reason that holds for all
+/// the photos comes first, on its own so that the window translates it, and then their names.
 async fn add_files(
     dir: &std::path::Path,
     id: &str,
     paths: Vec<std::path::PathBuf>,
 ) -> Result<Vec<String>, String> {
     let mut errors: Vec<String> = Vec::new();
+    let mut unseen: Vec<String> = Vec::new();
     for path in paths {
         // For each file: a long list may outlast a change of the classification.
         let class = crate::chat::libraries::load(dir, id)?.classification;
@@ -125,11 +127,11 @@ async fn add_files(
                         errors.push(e.to_string());
                     }
                 }
-                // Said once, on its own, so the window translates it.
                 Err(e) if crate::chat::image_reader::refused(&e.to_string()) => {
                     if !errors.contains(&e.to_string()) {
                         errors.insert(0, e.to_string());
                     }
+                    unseen.push(name);
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),
             }
@@ -164,6 +166,10 @@ async fn add_files(
         {
             errors.push(e.to_string());
         }
+    }
+    if !unseen.is_empty() {
+        let reasons = (errors.iter()).take_while(|e| crate::chat::image_reader::refused(e));
+        errors.insert(reasons.count(), format!("({})", unseen.join(", ")));
     }
     Ok(errors)
 }
@@ -683,7 +689,8 @@ mod tests {
             asked.iter().filter(|p| p.ends_with("completions")).count()
         };
         let (errors, _) = added(dir.path(), Confidential, "scan.png").await;
-        assert_eq!(errors, [crate::chat::image_reader::CONFIDENTIAL_NO_EYES]);
+        let why = crate::chat::image_reader::CONFIDENTIAL_NO_EYES;
+        assert_eq!(errors, [why, "(scan.png)"]);
         assert_eq!(sent(), 0);
         let (errors, _) = added(dir.path(), Internal, "scan.png").await;
         assert_eq!((errors, sent()), (Vec::new(), 1));
