@@ -18,6 +18,7 @@ use crate::chat::code::{list_repos, repo_project};
 use crate::chat::store;
 use crate::support::folder::Folder;
 
+mod authority;
 mod find;
 mod kept;
 #[cfg(test)]

@@ -50,6 +50,8 @@ The helper is given to the tools as `HTTPS_PROXY`. The store answers `CONNECT` f
 - The authority's key stays in the app's memory. Its public certificate is mounted in the isolation and named in `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `PIP_CERT` and `CARGO_HTTP_CAINFO`. It is never added to the system or to a person's settings.
 - Lockfiles then hold the official addresses, so the project works for people without Cortex **[tried]** for npm, uv and cargo.
 
+The authority may sign only for the five hosts (a name constraint) and signs one certificate. Its key is then dropped, so nothing in the app can sign another. `rcgen` makes both, with the cryptography the app already has.
+
 The alternative is to give each tool the store as its registry. It needs no certificate, but npm wrote the local address into `package-lock.json` **[tried]**. It remains the fallback for a tool that ignores the proxy. A tool that ignores both has no network and fails; nothing leaks.
 
 ### D4. The store asks its own questions
@@ -58,10 +60,14 @@ The command's request is never forwarded. The store reads an ecosystem, a name a
 
 Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits of size and time.
 
+`request::asked` reads a request and `request::Fetch` is what the store then asks for, made only from what was understood. npm's short metadata has no times, so the store always asks for the whole one. Old kinds of Python files (`.exe`, `.egg`) and versions that PEP 440 does not know are not served.
+
 ### D5. What is kept, and what is shared
 
 ```
-<app cache>/packages/files/sha256/<hash>      the package as published, mode 0444
+<app cache>/packages/files/sha256/<hash>      the package as published, mode 0444; its time is its last use
+<app cache>/packages/first/<key>.json         the SHA-256 that a published file had the first time
+<app cache>/packages/incoming/                files on their way in; what a crash left goes after a day
 <app cache>/packages/meta/…                   registry answers, for offline use
 <app cache>/task-shell/projects/<key>/…       a project's own tool caches and build output
 <app data>/packages/…                         choices, inventory, alerts (format `packages`, v1)
@@ -86,6 +92,8 @@ A download is kept once, but each project has its own unpacked copy. To save tha
 
 The store records its own sha256 at the first download. If a registry later announces other bytes for the same version, the store refuses them and shows an alert. A package that has only sha1 is accepted and marked in advanced options.
 
+A registry's entry with no checksum that is understood, or with an address the store does not serve, is left out of what the tools see. npm's `latest`, when its version is left out, goes back to the newest version before it that is no pre-release and that its author did not give up.
+
 A checksum shows that the file is what the registry announced. It says nothing about who published it. Signatures and provenance are later work.
 
 ### D7. The rules
@@ -98,6 +106,8 @@ In this order, for a project and a version:
 4. **The package itself is new** (first version under 30 days ago) or its name is one edit away from a widely used one: a person is asked.
 5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
 6. **Otherwise:** allowed.
+
+A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1. On 31 December 2026 the list had none.
 
 A known vulnerability does not block. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
 
@@ -215,7 +225,7 @@ Each state has a word and an icon as well as a colour. Text from a registry is s
 
 | Where | Layer | What |
 |---|---|---|
-| `src-tauri/crates/cortex-packages/` | crate | Names, versions, lockfiles, metadata filters, the list, the rules, the files |
+| `src-tauri/crates/cortex-packages/` | crate | Names, versions, lockfiles, what a request asks for, metadata filters, the list, the rules, the files (in the folder it is given) |
 | `src-tauri/crates/cortex-packages/src/bin/` | helper | The relay inside the isolation; static, no other dependency |
 | `src-tauri/crates/cortex-machines/src/task_shell.rs` | crate | Mounts, variables, a project's cache |
 | `src-tauri/src/chat/toolkit/packages/` | 1 | Sockets, certificate, fetching through the gate, updating the list |
