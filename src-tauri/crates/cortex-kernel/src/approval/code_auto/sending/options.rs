@@ -29,6 +29,30 @@ impl Program {
         Self::ALL.iter().find(|program| program.name == name)
     }
 
+    pub(super) fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Whether a word is an option that sends, whatever stands before it. A `$` in it is an
+    /// expansion, which can be the rest of its name.
+    pub(super) fn has_one_that_sends(&self, words: &[&str]) -> bool {
+        let next = |at: usize| words.get(at + 1).copied();
+        let mut read = words
+            .iter()
+            .enumerate()
+            .map(|(at, w)| self.read(w, next(at)));
+        read.any(|read| matches!(read, Read::Sends))
+    }
+
+    fn read(&self, word: &str, next: Option<&str>) -> Read {
+        match (word.strip_prefix("--"), word.strip_prefix('-')) {
+            (Some(""), _) => Read::Last,
+            (Some(name), _) => self.long(name, next),
+            (None, Some(letters)) => self.short(letters, next),
+            (None, None) => Read::Alone,
+        }
+    }
+
     /// Whether the program sends something when it gets `args`.
     pub(super) fn sends(&self, args: &[&str]) -> bool {
         // Whether each word may stand where an option can.
@@ -38,13 +62,8 @@ impl Program {
             if !option[at] {
                 continue;
             }
-            let next = args.get(at + 1).copied();
-            let read = match (word.strip_prefix("--"), word.strip_prefix('-')) {
-                (Some(name), _) => self.long(name, next),
-                (None, Some(letters)) => self.short(letters, next),
-                (None, None) => Read::Alone,
-            };
-            match read {
+            match self.read(word, args.get(at + 1).copied()) {
+                Read::Last => {}
                 Read::Sends => return true,
                 Read::Alone => option[at + 1] = true,
                 Read::WithNext => option[at + 2] = true,
@@ -73,6 +92,7 @@ impl Program {
         if self.sending.iter().any(|full| means(full))
             // `--data-…` and `--form-…`, also those that this list does not have yet.
             || !exact && ["data", "form-"].iter().any(|start| name.starts_with(start))
+            || name.contains('$')
             || means(self.method.1) && changes(value)
             || self.by_value.iter().any(by_value)
         {
@@ -94,7 +114,7 @@ impl Program {
             _ => {}
         }
         for (at, letter) in letters.char_indices() {
-            if self.sending_letters.contains(letter) {
+            if letter == '$' || self.sending_letters.contains(letter) {
                 return Read::Sends;
             }
             if self.letters.contains(letter) {
@@ -118,6 +138,8 @@ impl Program {
 enum Read {
     Sends,
     Alone,
+    /// The options end here.
+    Last,
     /// The next word is its value.
     WithNext,
     /// The next word may be its value.
@@ -141,10 +163,11 @@ fn starts_with_a_file(value: &str) -> bool {
 
 /// A line of `wget`'s settings that sends.
 fn sends_by_setting(line: &str) -> bool {
-    let line = line.to_ascii_lowercase();
-    ["post", "body", "method"]
-        .iter()
-        .any(|s| line.trim_start().starts_with(s))
+    let line = line.trim_start().to_ascii_lowercase();
+    match line.strip_prefix("method") {
+        Some(rest) => changes(rest.split_once('=').map(|(_, method)| method.trim())),
+        None => line.starts_with("post") || line.starts_with("body"),
+    }
 }
 
 /// What a file of settings (`-K`, `--config`) asks for is not known here, so it counts as sending.

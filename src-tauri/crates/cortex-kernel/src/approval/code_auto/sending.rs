@@ -1,7 +1,11 @@
-//! Whether `curl` or `wget` sends something. A program counts where a command starts, or where
-//! another program may run it; its options count as the program itself reads them. What cannot be
-//! told from the text counts as sending.
+//! Whether `curl` or `wget` sends something. A line whose text is what the shell runs is read word
+//! by word: a program counts where a command starts, or where another program may run it, and its
+//! options count as the program itself reads them. Any other line is not interpreted ([`made`]).
+//!
+//! This helps with the ordinary case and is no barrier: a script, another program or a name that
+//! is built at run time sends without it. The permission for the network and isolation hold then.
 
+mod made;
 mod options;
 mod shell;
 
@@ -13,163 +17,95 @@ const INERT: &[&str] = &[
     "printf", "mkdir", "touch", "cp", "mv", "rm", "chmod", "test", "[", "for", "case", "select",
 ];
 
-/// Shells, whose `-c` takes commands.
-const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "ksh", "ash"];
-
-/// Shells inside one another that are followed.
-const SHELL_DEPTH: usize = 8;
-
 /// Words after which a command starts.
 const KEYWORDS: &[&str] = &[
     "if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time", "done", "fi",
     "esac",
 ];
 
+/// What runs a text, or gives a command words or a name that stand elsewhere.
+const MAKERS: &[&str] = &[
+    "sh", "bash", "dash", "zsh", "ksh", "ash", "eval", "source", "alias", "function", "xargs",
+];
+
 /// Whether a `curl` or `wget` in `text` sends more than the address it asks for.
 pub(super) fn sends(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    if !lower.contains("curl") && !lower.contains("wget") {
-        // A name in pieces (`c"ur"l`) is one word once the quotes are gone.
-        if !text.contains(['\'', '"', '\\']) {
-            return false;
-        }
-    }
-    let Some(commands) = commands(text, 0) else {
-        return true;
+    let Some(lines) = shell::commands(text) else {
+        return made::sends(text);
     };
-    let commands: Vec<Command> = commands.iter().map(|words| Command::of(words)).collect();
-    commands.iter().any(Command::sends)
-        || commands.iter().any(Command::may_run) && anywhere(text)
-        || commands.iter().any(Command::is_given_options) && {
-            let given: Vec<&str> = commands.iter().flat_map(Command::gives).collect();
-            Program::ALL.iter().any(|program| program.sends(&given))
-        }
-}
-
-/// The commands in `text`, with those of a `sh -c` in its place. `None` where they are too deep.
-fn commands(text: &str, depth: usize) -> Option<Vec<Vec<String>>> {
-    if depth > SHELL_DEPTH {
-        return None;
+    let commands: Vec<Command> = lines.iter().map(|words| Command::of(words)).collect();
+    if commands.iter().any(Command::makes) {
+        return made::sends(text);
     }
-    let mut all = Vec::new();
-    for words in shell::commands(text)? {
-        match Command::of(&words).shell_text() {
-            Some(inner) => all.extend(commands(inner, depth + 1)?),
-            None => all.push(words),
-        }
-    }
-    Some(all)
+    commands.iter().any(Command::sends) || commands.iter().any(Command::may_run) && anywhere(text)
 }
 
 struct Command<'a> {
-    /// The values of the assignments before it.
-    assigned: Vec<&'a str>,
-    /// Its own name, without the folder; empty for assignments alone.
-    name: String,
-    program: &'a str,
-    args: Vec<&'a str>,
-    /// The program and its arguments.
+    /// Whether a variable is set for it.
+    assigned: bool,
+    /// The program and its arguments; empty for assignments alone.
     argv: &'a [String],
 }
 
 impl<'a> Command<'a> {
     fn of(words: &'a [String]) -> Self {
-        let mut assigned = Vec::new();
+        let mut assigned = false;
         let mut argv = words;
         while let Some((word, rest)) = argv.split_first() {
-            if let Some(value) = assignment(word) {
-                assigned.push(value);
-            } else if !KEYWORDS.contains(&word.as_str()) {
+            let assigns = is_assignment(word);
+            if !assigns && !KEYWORDS.contains(&word.as_str()) {
                 break;
             }
+            assigned |= assigns;
             argv = rest;
         }
-        let mut words = argv.iter().map(String::as_str);
-        let program = words.next().unwrap_or_default();
-        Self {
-            assigned,
-            name: name(program),
-            program,
-            args: words.collect(),
-            argv,
-        }
+        Self { assigned, argv }
+    }
+
+    /// Whether what runs is not the text that stands here.
+    fn makes(&self) -> bool {
+        let makes = |word: &String| MAKERS.contains(&name(word).as_str());
+        self.argv.first().is_some_and(|program| program == ".") || self.argv.iter().any(makes)
+    }
+
+    fn program(&self) -> Option<&'static Program> {
+        Program::named(&name(self.argv.first()?))
     }
 
     /// Whether it can run no other program. A variable set for it alone can name one.
     fn inert(&self) -> bool {
-        self.program.is_empty()
-            || self.assigned.is_empty()
-                && (INERT.contains(&self.program) || crate::read_only::allowed(self.argv))
+        self.argv.first().is_none_or(|program| {
+            !self.assigned
+                && (INERT.contains(&program.as_str()) || crate::read_only::allowed(self.argv))
+        })
     }
 
     /// Whether it may run another program, `curl` or `wget` among them: then the text of one counts
     /// wherever it stands, as a file or a variable can carry it here.
     fn may_run(&self) -> bool {
-        Program::named(&self.name).is_none() && !self.inert()
-    }
-
-    /// The commands that a shell is given, where that is all it is given.
-    fn shell_text(&self) -> Option<&'a str> {
-        let (text, options) = self.args.split_last()?;
-        let short = |word: &&&str| word.starts_with('-') && !word.starts_with("--");
-        let plain = SHELLS.contains(&self.program)
-            && self.assigned.is_empty()
-            && options.iter().all(|word| word.starts_with('-'))
-            && options.iter().filter(short).any(|word| word.contains('c'));
-        plain.then_some(*text)
+        self.program().is_none() && !self.inert()
     }
 
     fn sends(&self) -> bool {
-        if let Some(program) = Program::named(&self.name) {
-            return program.sends(&self.args);
-        }
-        if self.inert() {
-            return false;
+        let words: Vec<&str> = self.argv.iter().map(String::as_str).collect();
+        if let Some(program) = self.program() {
+            return program.sends(&words[1..]);
         }
         // It may run one of its arguments with those after it, or an argument that is a command.
-        let mut after = 0..self.args.len();
-        after.any(|at| {
-            let (word, rest) = (self.args[at], &self.args[at + 1..]);
-            Program::named(&name(word)).is_some_and(|program| program.sends(rest))
-                || word.contains(char::is_whitespace) && anywhere(word)
-        })
-    }
-
-    /// Whether `curl` or `wget` may get options here that stand elsewhere: from a variable, from
-    /// the arguments of a function or from what `xargs` reads.
-    fn is_given_options(&self) -> bool {
-        let named = |word: &&str| Program::named(&name(word)).is_some();
-        match Program::named(&self.name) {
-            Some(_) => self.args.iter().any(|word| word.starts_with('$')),
-            None => {
-                self.program.starts_with('$') || self.name == "xargs" && self.args.iter().any(named)
-            }
-        }
-    }
-
-    /// The words that another command here may get as its options.
-    fn gives(&self) -> impl Iterator<Item = &str> {
-        let printed = matches!(self.name.as_str(), "echo" | "printf");
-        // `A=(-F x)` leaves a command that starts with its first option.
-        let listed = self.program.starts_with('-').then_some(self.program);
-        let args = self.args.iter().filter(move |_| printed || self.may_run());
-        // `export A='-F x'` gives a value too.
-        let args = args.map(|word| assignment(word).unwrap_or(word));
-        let all = self.assigned.iter().copied().chain(args).chain(listed);
-        let mut all: Vec<&str> = all.flat_map(str::split_whitespace).collect();
-        if listed.is_some() {
-            all.rotate_right(1);
-        }
-        all.into_iter()
+        self.may_run()
+            && words.iter().enumerate().skip(1).any(|(at, word)| {
+                Program::named(&name(word)).is_some_and(|program| program.sends(&words[at + 1..]))
+                    || word.contains(char::is_whitespace) && anywhere(word)
+            })
     }
 }
 
-/// The value, where `word` gives one to a variable.
-fn assignment(word: &str) -> Option<&str> {
-    let (name, value) = word.split_once('=')?;
-    let name = name.strip_suffix('+').unwrap_or(name);
-    let plain = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    (!name.is_empty() && name.chars().all(plain)).then_some(value)
+/// Whether `word` gives a value to a variable.
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        let name = name.strip_suffix('+').unwrap_or(name);
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
 }
 
 /// A program's name without its folder, its case and `.exe`.

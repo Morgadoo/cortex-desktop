@@ -1,26 +1,68 @@
-//! The commands in a shell's text, each with its words: also those in a substitution, a subshell or
-//! the lines of a here-document. Redirections and comments are left out.
+//! The commands in a shell's text, each with its words, where the text is what the shell runs.
+//! Redirections and comments are left out.
 
 use std::iter::Peekable;
 use std::str::Chars;
 
-/// Substitutions inside one another that are followed; no command that a person reads has more.
-const DEPTH: usize = 40;
-
-/// `None` where they are too deep to follow.
+/// `None` where the shell puts something else in the place of a part of the text, or gives a part
+/// of it to a program or a name: an expansion, a here-document, a function.
 pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
-    let mut reader = Reader::default();
+    let mut commands = Vec::new();
+    let mut open = Open::default();
     let mut chars = text.chars().peekable();
-    while chars.peek().is_some() {
-        reader.read(&mut chars, None, 0);
+    while let Some(c) = chars.next() {
+        match c {
+            '$' | '`' => return None,
+            // `{a,b}` is two words; `{}` and the `{` of a group are what they are.
+            '{' if chars
+                .peek()
+                .is_some_and(|c| !c.is_whitespace() && *c != '}') =>
+            {
+                return None
+            }
+            ' ' | '\t' | '\r' => open.end_word(),
+            '&' if chars.peek() == Some(&'>') => open.end_word(),
+            ';' | '|' | '&' | '\n' | ')' => open.end(&mut commands),
+            '(' => {
+                open.end(&mut commands);
+                while chars.next_if(|c| matches!(c, ' ' | '\t')).is_some() {}
+                if chars.peek() == Some(&')') {
+                    return None;
+                }
+            }
+            '<' | '>' => {
+                let number = |w: &String| w.chars().all(|c| c.is_ascii_digit());
+                if open.word.as_ref().is_some_and(number) {
+                    open.word = None;
+                }
+                open.end_word();
+                if c == '<' && chars.peek() == Some(&'<') {
+                    return None;
+                }
+                while chars
+                    .next_if(|c| matches!(c, '<' | '>' | '&' | '|'))
+                    .is_some()
+                {}
+                if chars.peek() == Some(&'(') {
+                    return None;
+                }
+                open.target = true;
+            }
+            // One without its pair is a letter.
+            '\'' if chars.clone().any(|c| c == '\'') => {
+                let quoted = chars.by_ref().take_while(|c| *c != '\'');
+                open.word.get_or_insert_default().extend(quoted);
+            }
+            '"' if chars.clone().any(|c| c == '"') => open.quoted(&mut chars)?,
+            '\\' => open.escaped(&mut chars),
+            '#' if open.word.is_none() && !cfg!(windows) => {
+                while chars.next_if(|c| *c != '\n').is_some() {}
+            }
+            c => open.push(c),
+        }
     }
-    (!reader.too_deep).then_some(reader.commands)
-}
-
-#[derive(Default)]
-struct Reader {
-    commands: Vec<Vec<String>>,
-    too_deep: bool,
+    open.end(&mut commands);
+    Some(commands)
 }
 
 /// The command being read.
@@ -44,122 +86,41 @@ impl Open {
             }
         }
     }
-}
 
-impl Reader {
-    fn end(&mut self, open: &mut Open) {
-        open.end_word();
-        let words = std::mem::take(open).words;
+    fn end(&mut self, commands: &mut Vec<Vec<String>>) {
+        self.end_word();
+        let words = std::mem::take(self).words;
         if !words.is_empty() {
-            self.commands.push(words);
+            commands.push(words);
         }
     }
 
-    /// Reads up to `close`, or to the end of the text.
-    fn read(&mut self, chars: &mut Peekable<Chars>, close: Option<char>, depth: usize) {
-        let mut open = Open::default();
-        let (mut parens, mut cases) = (0, 0);
+    fn quoted(&mut self, chars: &mut Peekable<Chars>) -> Option<()> {
+        self.word.get_or_insert_default();
         while let Some(c) = chars.next() {
             match c {
-                ' ' | '\t' | '\r' => open.end_word(),
-                '&' if chars.peek() == Some(&'>') => open.end_word(),
-                ';' | '|' | '&' | '\n' => {
-                    self.end(&mut open);
-                    continue;
-                }
-                '(' => {
-                    self.end(&mut open);
-                    parens += 1;
-                }
-                ')' => {
-                    open.end_word();
-                    // The pattern of a `case` ends with one that nothing opened.
-                    let starts = |words: &[String], word: &str| words.iter().any(|w| w == word);
-                    cases += usize::from(starts(&open.words, "case"));
-                    let last = starts(&open.words, "esac");
-                    self.end(&mut open);
-                    if parens > 0 {
-                        parens -= 1;
-                    } else if close == Some(')') && (cases == 0 || last) {
-                        return;
-                    }
-                }
-                '`' if close == Some('`') => break,
-                '`' => self.inner(&mut open, chars, '`', depth),
-                '$' if chars.peek() == Some(&'(') => {
-                    chars.next();
-                    self.inner(&mut open, chars, ')', depth);
-                }
-                '<' | '>' => {
-                    let number = |w: &String| w.chars().all(|c| c.is_ascii_digit());
-                    if open.word.as_ref().is_some_and(number) {
-                        open.word = None;
-                    }
-                    open.end_word();
-                    while chars
-                        .next_if(|c| matches!(c, '<' | '>' | '&' | '|'))
-                        .is_some()
-                    {}
-                    if chars.next_if_eq(&'(').is_some() {
-                        self.inner(&mut open, chars, ')', depth);
-                    } else {
-                        open.target = true;
-                    }
-                }
-                // One without its pair is a letter, as in the text of a here-document.
-                '\'' if chars.clone().any(|c| c == '\'') => {
-                    open.word.get_or_insert_default();
-                    for c in chars.by_ref().take_while(|c| *c != '\'') {
-                        open.push(c);
-                    }
-                }
-                '"' if chars.clone().any(|c| c == '"') => self.quoted(&mut open, chars, depth),
-                '\\' => escaped(&mut open, chars),
-                '#' if open.word.is_none() && !cfg!(windows) => {
-                    while chars.next_if(|c| *c != '\n').is_some() {}
-                }
-                c => open.push(c),
-            }
-        }
-        self.end(&mut open);
-    }
-
-    /// A substitution, which is a word, or a part of one, of the command it stands in.
-    fn inner(&mut self, open: &mut Open, chars: &mut Peekable<Chars>, close: char, depth: usize) {
-        open.push('$');
-        if depth < DEPTH {
-            self.read(chars, Some(close), depth + 1);
-        } else {
-            self.too_deep = true;
-        }
-    }
-
-    fn quoted(&mut self, open: &mut Open, chars: &mut Peekable<Chars>, depth: usize) {
-        open.word.get_or_insert_default();
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => return,
-                '`' => self.inner(open, chars, '`', depth),
-                '$' if chars.next_if_eq(&'(').is_some() => self.inner(open, chars, ')', depth),
+                '"' => break,
+                '$' | '`' => return None,
                 '\\' if chars.peek().is_some_and(|c| "\"\\$`\n".contains(*c)) => {
-                    escaped(open, chars);
+                    self.escaped(chars);
                 }
-                c => open.push(c),
+                c => self.push(c),
             }
         }
+        Some(())
     }
-}
 
-/// What follows a backslash: a line that goes on, or a letter without its meaning.
-fn escaped(open: &mut Open, chars: &mut Peekable<Chars>) {
-    if cfg!(windows) && !matches!(chars.peek(), Some('\n' | '\r' | '"')) {
-        return open.push('/');
-    }
-    match chars.next() {
-        Some('\r') => {
-            chars.next_if_eq(&'\n');
+    /// What follows a backslash: a line that goes on, or a letter without its meaning.
+    fn escaped(&mut self, chars: &mut Peekable<Chars>) {
+        if cfg!(windows) && !matches!(chars.peek(), Some('\n' | '\r' | '"')) {
+            return self.push('/');
         }
-        Some('\n') | None => {}
-        Some(c) => open.push(c),
+        match chars.next() {
+            Some('\r') => {
+                chars.next_if_eq(&'\n');
+            }
+            Some('\n') | None => {}
+            Some(c) => self.push(c),
+        }
     }
 }
