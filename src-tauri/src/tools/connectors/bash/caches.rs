@@ -82,8 +82,11 @@ fn make_shell_dir(cache_dir: &Path) -> io::Result<PathBuf> {
     let shell = shell_dir(cache_dir);
     let done = shell.join("shared-cache-removed");
     if !shell.exists() {
-        fs::create_dir_all(&shell)?;
-        fs::write(&done, "")?;
+        // Both at once: without the mark, a new profile is taken for one from before.
+        fs::create_dir_all(cache_dir)?;
+        let new = tempfile::tempdir_in(cache_dir)?;
+        fs::write(new.path().join("shared-cache-removed"), "")?;
+        fs::rename(new.path(), &shell).or_else(|e| shell.exists().then_some(()).ok_or(e))?;
     }
     Ok(done)
 }

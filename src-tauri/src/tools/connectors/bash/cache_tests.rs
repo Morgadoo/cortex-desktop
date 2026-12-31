@@ -386,6 +386,34 @@ fn a_volume_that_cannot_be_removed_is_tried_again_at_the_next_start() {
     assert!(done.exists());
 }
 
+/// Whoever looks at a new profile while it is made sees no folder without its mark.
+#[test]
+fn the_folder_of_a_new_profile_never_is_without_its_mark() {
+    let (_dir, base) = world();
+    for n in 0..200 {
+        let app = base.join(n.to_string());
+        let (shell, seen) = (shell_dir(&app), std::sync::Barrier::new(2));
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                seen.wait();
+                while !shell.exists() {}
+                assert!(shell.join("shared-cache-removed").exists());
+            });
+            seen.wait();
+            assert!(make_shell_dir(&app).unwrap().exists());
+        });
+        // Nothing else is left beside it.
+        assert_eq!(fs::read_dir(&app).unwrap().count(), 1);
+    }
+    // It could not be made whole: there is none, and the next try is as the first.
+    let app = base.join("closed");
+    fs::create_dir(&app).unwrap();
+    fs::set_permissions(&app, fs::Permissions::from_mode(0o555)).unwrap();
+    assert!(make_shell_dir(&app).is_err() && !shell_dir(&app).exists());
+    fs::set_permissions(&app, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(make_shell_dir(&app).unwrap().exists());
+}
+
 #[test]
 fn the_shared_folder_stays_while_a_command_has_it() {
     let Some(bwrap) = crate::chat::sandbox::bubblewrap() else {
