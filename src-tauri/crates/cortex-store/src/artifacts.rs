@@ -27,6 +27,7 @@
 mod app_data;
 mod blobs;
 mod items;
+mod needed;
 mod routine;
 
 pub use app_data::{AppData, APP_DATA};

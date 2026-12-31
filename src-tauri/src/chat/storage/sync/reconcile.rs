@@ -2,6 +2,7 @@
 
 use super::kept::{joined, keep};
 use super::versions::{step, Step, Version};
+use super::whole;
 use super::{
     allowed, contents, device_name, item_name, item_path, modified_ms, now_ms, read_local,
     remove_local_file, seal, sha256, write_item, Counts, Item, Place, Report, Snapshot, State,
@@ -9,6 +10,7 @@ use super::{
 };
 use crate::support::folder::is_link;
 use base64::Engine as _;
+use cortex_store::artifacts::ArtifactStore;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
@@ -44,6 +46,8 @@ pub(super) fn apply(
         .chain(state.files.keys())
         .cloned()
         .collect();
+    let skills = whole::skills_that_stay(&files.local, &files.snapshots, remote_items, state);
+    let mut blobs = Vec::new();
     for path in paths {
         // A locked file is still present. A failed read must not turn into a
         // remote tombstone or a download over the unreadable local version.
@@ -66,15 +70,40 @@ pub(super) fn apply(
                 }
             }
         }
-        let known = state.files.get(&path).cloned().unwrap_or_default();
-        match files.reconcile(&path, remote_items.get(&path), &known, report) {
-            Ok(Some(version)) => {
-                state.files.insert(path, version);
-            }
-            Ok(None) => {}
-            Err(e) => report.errors.push(format!("{path}: {e}")),
+        let remote = remote_items.get(&path);
+        let deletes = files.deletes(&path, remote, state);
+        // Once every manifest is settled.
+        if deletes && whole::is_blob(&path) {
+            blobs.push(path);
+            continue;
         }
+        let stays = deletes
+            && (whole::skill_of(&path).is_some_and(|skill| skills.contains(skill))
+                || whole::is_named(config_dir, &path));
+        files.settle(path, stays, remote, state, report);
     }
+    if blobs.is_empty() {
+        return;
+    }
+    let store = ArtifactStore::local(config_dir);
+    store.with_blobs(|| {
+        // The trees come first: they name the others.
+        let Ok(first) = store.first_needed().map(whole::blob_paths) else {
+            return log::warn!("sync: an artifact cannot be read, so no file of one was deleted");
+        };
+        let (trees, rest): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| first.contains(b));
+        for path in trees {
+            let remote = remote_items.get(&path);
+            files.settle(path, true, remote, state, report);
+        }
+        let Ok(needed) = store.needed().map(whole::blob_paths) else {
+            return log::warn!("sync: an artifact is not complete, so no file of one was deleted");
+        };
+        for path in rest {
+            let remote = remote_items.get(&path);
+            files.settle(path.clone(), needed.contains(&path), remote, state, report);
+        }
+    });
 }
 
 struct Files<'a> {
@@ -90,6 +119,50 @@ struct Files<'a> {
 }
 
 impl Files<'_> {
+    /// Whether reconciling `path` could delete it, here or in the shared folder.
+    fn deletes(&self, path: &str, remote: Option<&Item>, state: &State) -> bool {
+        let deleted = remote.is_some_and(|item| item.deleted);
+        match self.snapshots.contains_key(path) {
+            true => deleted,
+            false => !deleted && state.files.get(path).is_some_and(|v| v.hash.is_some()),
+        }
+    }
+
+    /// Reconciles `path` and notes the version that is then the last synced one. What something
+    /// here still needs `stays`: no deletion of it is taken or sent.
+    fn settle(
+        &self,
+        path: String,
+        stays: bool,
+        remote: Option<&Item>,
+        state: &mut State,
+        report: &mut Report,
+    ) {
+        let known = state.files.get(&path).cloned().unwrap_or_default();
+        let done = match (stays, self.snapshots.contains_key(&path), remote) {
+            (true, true, Some(item)) if item.deleted => {
+                let all = known.counts.with(&item.counts);
+                self.send(&path, all.next(&self.id), report).map(Some)
+            }
+            (true, false, Some(item)) if !item.deleted => self.take(item, report).map(|()| {
+                Some(Version {
+                    hash: Some(item.hash.clone()),
+                    counts: known.counts.with(&item.counts),
+                })
+            }),
+            // It is nowhere: that is not for the other devices to repeat.
+            (true, false, _) => Ok(None),
+            _ => self.reconcile(&path, remote, &known, report),
+        };
+        match done {
+            Ok(Some(version)) => {
+                state.files.insert(path, version);
+            }
+            Ok(None) => {}
+            Err(e) => report.errors.push(format!("{path}: {e}")),
+        }
+    }
+
     fn put(&self, item: &Item) -> Result<(), StoreError> {
         let name = item_path(&item_name(self.key, &item.path));
         let path = self.shared.folder().path_of(Path::new(&name));
@@ -159,10 +232,7 @@ impl Files<'_> {
         report: &mut Report,
     ) -> Result<Option<Version>, StoreError> {
         let local = self.snapshots.get(path);
-        let there = remote.map(|item| Version {
-            hash: (!item.deleted).then(|| item.hash.clone()),
-            counts: item.counts.clone(),
-        });
+        let there = remote.map(Version::of);
         let step = step(known, local.map(|l| &*l.hash), there.as_ref());
         let Some((item, there)) = remote.zip(there) else {
             let changed = local.map(|l| &l.hash) != known.hash.as_ref();

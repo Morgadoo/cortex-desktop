@@ -30,6 +30,7 @@ mod kept;
 mod place;
 mod reconcile;
 mod versions;
+mod whole;
 
 use place::{local_files, named, Place};
 use versions::{Counts, State};
@@ -733,6 +734,8 @@ pub fn start(app: tauri::AppHandle) {
 
 #[cfg(test)]
 mod order_tests;
+#[cfg(test)]
+mod whole_tests;
 
 #[cfg(test)]
 mod tests {

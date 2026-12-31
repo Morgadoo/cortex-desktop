@@ -6,19 +6,19 @@ use super::*;
 const MEMORIES: &str = "chat/memories.json";
 const CHAT: &str = "chat/conversations/c1.json";
 
-struct Shared {
+pub(super) struct Shared {
     folder: tempfile::TempDir,
     key: [u8; 32],
 }
 
 impl Shared {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let key = unlock(&folder.path().join(DIR_NAME), "synthetic sync fixture").unwrap();
         Self { folder, key }
     }
 
-    fn sync(&self, dir: &tempfile::TempDir) -> Report {
+    pub(super) fn sync(&self, dir: &tempfile::TempDir) -> Report {
         let report = sync_once(dir.path(), &self.folder.path().join(DIR_NAME), &self.key);
         assert!(report.errors.is_empty(), "{report:?}");
         report
@@ -48,13 +48,13 @@ impl Shared {
     }
 }
 
-fn write(dir: &tempfile::TempDir, rel: &str, text: &str) {
+pub(super) fn write(dir: &tempfile::TempDir, rel: &str, text: &str) {
     let path = dir.path().join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     crate::chat::at_rest::write(path, text).unwrap();
 }
 
-fn delete(dir: &tempfile::TempDir, rel: &str) {
+pub(super) fn delete(dir: &tempfile::TempDir, rel: &str) {
     std::fs::remove_file(dir.path().join(rel)).unwrap();
 }
 
@@ -71,12 +71,12 @@ fn dated(dir: &tempfile::TempDir, rel: &str, seconds: i64) {
 }
 
 /// The files under `rel`, and what they hold.
-fn all(dir: &tempfile::TempDir, rel: &str) -> Vec<String> {
+pub(super) fn all(dir: &tempfile::TempDir, rel: &str) -> Vec<String> {
     let mut found: Vec<String> = walkdir::WalkDir::new(dir.path().join(rel))
         .into_iter()
         .flatten()
         .filter(|e| e.file_type().is_file())
-        .map(|e| std::fs::read_to_string(e.path()).unwrap())
+        .map(|e| String::from_utf8_lossy(&std::fs::read(e.path()).unwrap()).into_owned())
         .collect();
     found.sort();
     found

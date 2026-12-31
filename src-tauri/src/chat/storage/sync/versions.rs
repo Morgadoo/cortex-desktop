@@ -46,6 +46,15 @@ pub(super) struct Version {
     pub counts: Counts,
 }
 
+impl Version {
+    pub(super) fn of(item: &super::Item) -> Self {
+        Self {
+            hash: (!item.deleted).then(|| item.hash.clone()),
+            counts: item.counts.clone(),
+        }
+    }
+}
+
 /// What this device last synced (`chat/sync-state.json`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct State {
