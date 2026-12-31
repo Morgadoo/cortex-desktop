@@ -493,8 +493,8 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
                 true => {
                     remote_items.insert(item.path.clone(), item);
                 }
-                // A kind of file that this version does not sync.
-                false => report.extra.push(name),
+                // Of a newer Cortex: not one to delete.
+                false => info!("sync: {name} is of a kind that this version does not sync"),
             },
             // It is in the place of another item, which must not be taken for a missing one.
             Ok(item) => report

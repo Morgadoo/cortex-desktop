@@ -261,7 +261,8 @@ interface PrivacySettings {
   unreadable?: boolean;
 }
 
-const PRIVACY_UNREADABLE = 'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.';
+const PRIVACY_UNREADABLE =
+  'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. If files wait under “Encrypt data on this computer”, decide there first. Otherwise, changing one saves new settings in their place.';
 
 /**
  * Saves one privacy setting. The command takes the whole object and fills what is missing with

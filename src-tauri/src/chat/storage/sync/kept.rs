@@ -24,6 +24,7 @@ const OF_THE_PERSON: &[&str] = &[
     "versions",
     "ratings",
     "ratingReasons",
+    "cutThoughts",
     "bookmarks",
     "widgets",
     "tags",

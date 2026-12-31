@@ -333,6 +333,13 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     assert_eq!(text(b.path(), MEMORIES).unwrap(), "[\"a\"]");
     assert_eq!(text(b.path(), CHAT).unwrap(), "[1]");
     assert!(names.iter().all(|name| item.with_file_name(name).exists()));
+    // Nor is an item of a kind that only a newer Cortex syncs one to delete.
+    let newer = "chat/of-a-newer-cortex.json";
+    shared.put_back(newer, &shared.copy(MEMORIES));
+    shared.edit(newer, |item| item["path"] = newer.into());
+    let report = shared.sync(&a);
+    assert_eq!(report.extra.len(), 2, "{report:?}");
+    assert!(shared.item(newer).exists() && text(a.path(), newer).is_none());
     // One in the place of another item still stops it: that item is not missing.
     std::fs::copy(&item, shared.item(CHAT)).unwrap();
     let remote = shared.folder.path().join(DIR_NAME);
@@ -472,6 +479,7 @@ fn a_chat_that_only_went_on_is_one_chat() {
             Some(std::cmp::Ordering::Equal),
         ),
         (one.replace("}", r#","tags":["home"]}"#), None),
+        (one.replace("}", r#","cutThoughts":[[1,{}]]}"#), None),
     ] {
         let found = kept::went_on(CHAT, one.as_bytes(), other.as_bytes());
         assert_eq!(found, order, "{other}");
