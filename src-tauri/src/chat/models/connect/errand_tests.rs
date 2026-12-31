@@ -409,3 +409,39 @@ async fn no_client_is_made_for_a_model_elsewhere_with_privado_on() {
         assert!(other.is_none_or(|e| e.to_string() != PRIVATE_CHAT));
     }
 }
+
+/// The rule is asked again before every request, so that a client from before sends nothing more.
+#[tokio::test]
+async fn a_client_made_before_sends_nothing_once_privado_is_on() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let asked = Arc::new(AtomicUsize::new(0));
+    let seen = asked.clone();
+    let app = Router::new().fallback(move || async move {
+        seen.fetch_add(1, Ordering::SeqCst);
+        axum::http::StatusCode::BAD_REQUEST
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    // One address counts as another machine, the other is this one.
+    let elsewhere = setup("", Some(&format!("http://0.0.0.0:{port}/v1")));
+    let here = setup("", Some(&format!("http://127.0.0.1:{port}/v1")));
+    for (dir, sent) in [(&elsewhere, 0), (&here, 2)] {
+        crate::chat::egress::set_private(dir.path(), false);
+        let model = connect_model(dir.path(), "llamacpp/small").await.unwrap();
+        asked.store(0, Ordering::SeqCst);
+        assert!(model.call(request()).await.is_err());
+        assert_eq!(asked.swap(0, Ordering::SeqCst), 1);
+        crate::chat::egress::set_private(dir.path(), true);
+        let called = model.call(request()).await.unwrap_err();
+        let mut stream = model.stream(request()).unwrap();
+        while futures::StreamExt::next(&mut stream).await.is_some() {}
+        let streamed = stream.finish().await.unwrap_err();
+        assert_eq!(asked.load(Ordering::SeqCst), sent);
+        for error in [called, streamed] {
+            let why = crate::chat::egress::refusal(&error);
+            assert_eq!(why.as_deref(), (sent == 0).then_some(PRIVATE_CHAT));
+            assert!(sent > 0 || !error.is_retryable());
+        }
+    }
+}

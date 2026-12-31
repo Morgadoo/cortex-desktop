@@ -56,8 +56,9 @@ async fn call(
     path: &str,
     body: Option<Value>,
 ) -> Result<(u16, Value), ChatError> {
-    let client = crate::support::http::client(std::time::Duration::from_secs(60))
-        .map_err(ChatError::Invalid)?;
+    let client =
+        crate::support::http::client(&settings.qdrant_url, std::time::Duration::from_secs(60))
+            .map_err(ChatError::Invalid)?;
     let mut request = client.request(method, format!("{}{path}", settings.qdrant_url));
     if settings.has_qdrant_key {
         let key = key().await;

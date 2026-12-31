@@ -250,12 +250,7 @@ pub(in crate::chat) async fn notify_webhook(dir: &Path, run: WebhookRun<'_>) {
     // No redirect (including 307/308) may replay this body. Even a local target must
     // stay on this computer when a system proxy is set.
     let timeout = Duration::from_secs(15);
-    let client = if egress::on_this_computer(url.as_str()) {
-        crate::support::http::loopback_client(timeout)
-    } else {
-        crate::support::http::direct_client(timeout)
-    };
-    let Ok(client) = client else {
+    let Ok(client) = crate::support::http::direct_client(url.as_str(), timeout) else {
         return;
     };
     // reqwest errors may contain the full URL, including a secret path or query.

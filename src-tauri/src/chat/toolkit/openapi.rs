@@ -259,6 +259,7 @@ pub fn tools(config_dir: &Path) -> Vec<ChatTool> {
 async fn fetch_spec(spec_url: &str) -> Result<Value, ChatError> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, spec_url)?;
     let client = crate::support::http::following(
+        spec_url,
         std::time::Duration::from_secs(30),
         crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
     )
@@ -521,11 +522,12 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
     let bare = input.as_object().is_none_or(Map::is_empty);
     let client = if method == "GET" && !server.has_key && bare {
         crate::support::http::following(
+            &url,
             wait,
-            crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
+            crate::chat::egress::redirects_in(config_dir, crate::chat::egress::Purpose::Connector),
         )
     } else {
-        crate::support::http::client(wait)
+        crate::support::http::client(&url, wait)
     }
     .map_err(ChatError::Invalid)?;
     let mut request = client.request(

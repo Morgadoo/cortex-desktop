@@ -17,7 +17,10 @@ fn model(base_url: String) -> DynModel<Completion> {
         base_url: Some(base_url),
         ..Default::default()
     };
-    connect("openai/gpt-5.5", &settings, Some("test-key".into())).unwrap()
+    connect("openai/gpt-5.5", &settings, Some("test-key".into()), |_| {
+        Ok(())
+    })
+    .unwrap()
 }
 
 fn request() -> CompletionRequest {

@@ -166,7 +166,7 @@ impl Asking {
             }
             Err(e) => {
                 self.record.close(None, "error");
-                Err(e.to_string())
+                Err(crate::chat::egress::rig_reason(&e))
             }
         }
     }
@@ -180,7 +180,7 @@ impl Asking {
             }),
             Err(e) => {
                 self.record.close(None, "error");
-                Err(e.to_string())
+                Err(crate::chat::egress::rig_reason(&e))
             }
         }
     }

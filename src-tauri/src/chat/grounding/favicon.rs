@@ -115,6 +115,7 @@ async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
 
 async fn fetch(host: &str) -> Option<String> {
     let client = crate::support::http::browser_client(
+        &format!("https://{host}/"),
         Duration::from_secs(6),
         crate::chat::egress::redirects(crate::chat::egress::Purpose::SiteIcon),
     )

@@ -197,7 +197,7 @@ pub(in crate::chat::multimedia) async fn sdwebui_image(
         "txt2img"
     };
     let checkpoint = model.strip_prefix(SDWEBUI_PREFIX);
-    let client = crate::support::http::client(std::time::Duration::from_secs(600))
+    let client = crate::support::http::client(base, std::time::Duration::from_secs(600))
         .map_err(ChatError::Invalid)?;
     let response = client
         .post(format!("{base}/sdapi/v1/{endpoint}"))
@@ -331,9 +331,11 @@ pub(in crate::chat) fn models(config_dir: &Path) -> MediaModels {
 
 /// An OpenAI-shaped client for `vendor`, with the user's key and base URL.
 fn client(
+    config_dir: &Path,
     vendor: &str,
     settings: &ProviderSettings,
     key: Option<String>,
+    op: Operation,
 ) -> Result<OpenAI, ChatError> {
     let dialect = dialect(vendor)
         .ok_or_else(|| format!("{vendor} has no image or speech endpoint here."))
@@ -346,10 +348,16 @@ fn client(
         .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)?;
     let mut config = OpenAIConfig::with_key(dialect, key);
+    let mut base = String::new();
     if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        config = config.with_base_url(providers::normalize_base_url(vendor, base_url));
+        base = providers::normalize_base_url(vendor, base_url);
+        config = config.with_base_url(base.clone());
     }
-    Ok(config.connect(crate::support::http::rig_client()))
+    let dir = config_dir.to_path_buf();
+    let http = crate::chat::egress::rig_client(&base, move |url| {
+        Ok(crate::chat::egress::check_in(&dir, op.identity().0, url)?)
+    })?;
+    Ok(config.connect(http))
 }
 
 /// A client for `reference`'s provider, after the egress gate allowed `purpose` there: with
@@ -374,7 +382,10 @@ async fn connect_from(
     // The gate first: a key is not even read for a service that may not be reached.
     op.check(config_dir, &destination(file, vendor))?;
     let (settings, key) = provider(file, vendor).await?;
-    Ok((client(vendor, &settings, key)?, model.to_string()))
+    Ok((
+        client(config_dir, vendor, &settings, key, op)?,
+        model.to_string(),
+    ))
 }
 
 /// Resolve the same endpoint for attachment consent and the required receipt.
@@ -1119,7 +1130,15 @@ mod tests {
             base_url: Some(url),
             custom_models: vec![],
         };
-        let client = client("openai", &settings, Some("test-key".into())).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let client = client(
+            dir.path(),
+            "openai",
+            &settings,
+            Some("test-key".into()),
+            Operation::Image,
+        )
+        .unwrap();
         let request = ImageGenerationRequestBuilder::new("a red circle")
             .width(1024)
             .height(1024)
@@ -1193,7 +1212,15 @@ mod tests {
                 base_url: Some(url.replace("/v1", "/team/v1")),
                 ..Default::default()
             };
-            let client = client("openai", &settings, Some("test-key".into())).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let client = client(
+                dir.path(),
+                "openai",
+                &settings,
+                Some("test-key".into()),
+                Operation::Image,
+            )
+            .unwrap();
             let error = cloud_image(
                 &client,
                 "gpt-image-1",
@@ -1335,7 +1362,15 @@ mod tests {
             base_url: Some(url),
             custom_models: vec![],
         };
-        let client = client("openai", &settings, Some("test-key".into())).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let client = client(
+            dir.path(),
+            "openai",
+            &settings,
+            Some("test-key".into()),
+            Operation::Image,
+        )
+        .unwrap();
         let request = TranscriptionRequestBuilder::new(b"RIFFfake".to_vec())
             .filename(Some("speech.webm".into()))
             .build();

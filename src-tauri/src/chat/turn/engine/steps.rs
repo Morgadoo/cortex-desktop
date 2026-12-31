@@ -300,6 +300,10 @@ impl Steps for TurnSteps<'_> {
         if self.spend_checked(last)? {
             return Ok(Reply::Answered);
         }
+        // Privado may have been turned on since the last step.
+        if !crate::chat::connect::may_take_over(&self.config_dir, &self.model_ref) {
+            return Err(crate::chat::connect::PRIVATE_CHAT.into());
+        }
         let call = self.prepare_request(last).await?;
         let retries = self.retries();
         let TurnSteps {
@@ -330,6 +334,12 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
         let response = loop {
+            // Or during the wait before another try; what the failed one had said is taken back.
+            if !crate::chat::connect::may_take_over(config_dir, model_ref) {
+                notice.end();
+                keep_streamed(config_dir, id, conversation, StreamRead::default())?;
+                return Err(crate::chat::connect::PRIVATE_CHAT.into());
+            }
             sent_out(config_dir, id, run, model_ref, &call, gate);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
@@ -342,6 +352,11 @@ impl Steps for TurnSteps<'_> {
             }
             thought_ms = thought_millis(read.thinking);
             let mut finished = stream.finish().await;
+            if let Some(why) = (finished.as_ref().err()).and_then(crate::chat::egress::refusal) {
+                notice.end();
+                keep_streamed(config_dir, id, conversation, read)?;
+                return Err(why);
+            }
             record_end(host, model_ref, finished.as_ref().err());
             let took = call_started.elapsed().as_millis() as u64;
             estimate = price_and_trace(config_dir, run, step, model_ref, took, &mut finished);
@@ -375,8 +390,10 @@ impl Steps for TurnSteps<'_> {
                     let backup = fallback.take().unwrap_or_default();
                     let e = gave_up(host, id, model_ref, &failed, &e);
                     warn!("model call failed ({e}); switching to {backup}");
+                    // The filter was settled for where the backup model was then.
+                    let filtered = filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {
-                        Ok(next) => {
+                        Ok(next) if filtered => {
                             gate.switch_reader(config_dir, &backup);
                             scheduled::watch_gate(host, gate);
                             *model = next;
@@ -386,8 +403,8 @@ impl Steps for TurnSteps<'_> {
                             model_ref.clone_from(&backup);
                         }
                         // Once more with the model there is, and then the long wait.
-                        Err(_) if retries.work_done => notice.withdraw(),
-                        Err(_) => {
+                        _ if retries.work_done => notice.withdraw(),
+                        _ => {
                             keep_streamed(config_dir, id, conversation, read)?;
                             return Err(e);
                         }

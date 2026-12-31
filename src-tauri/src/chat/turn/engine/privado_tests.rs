@@ -147,3 +147,40 @@ async fn a_server_on_another_machine_gets_no_personal_data_and_is_logged() {
         assert_eq!(left(&host) > 0, elsewhere);
     }
 }
+
+/// Privado turned on while a turn runs: its next step, and another try of the same one, send
+/// nothing and are not recorded as sent, though the client was made before.
+#[tokio::test]
+async fn privado_turned_on_during_a_turn_stops_its_next_call() {
+    use super::turn_tests::{calls, refused, saved};
+    let turn_it_on = |host: &TestHost, event: &ChatEvent| {
+        if matches!(
+            event,
+            ChatEvent::ToolEnd { .. } | ChatEvent::Retrying { .. }
+        ) {
+            crate::chat::egress::set_private(host.dir.path(), true);
+        }
+    };
+    for first in [
+        calls("update_plan", serde_json::json!({ "steps": [] })),
+        refused(503),
+    ] {
+        let mut host = Arc::new(TestHost::new());
+        privado(&host, false);
+        Arc::get_mut(&mut host).unwrap().on_emit = Some(turn_it_on);
+        let mock = MockCompletionModel::from_stream_turns(vec![first, says("Leaked.")]);
+        host.model("mock/main", mock.clone().erase());
+        let mut turn = request("Hi", ApprovalMode::Ask);
+        turn.model = "mock/main".into();
+        let outcome = run(&host, &turn).await;
+        assert_eq!(outcome.unwrap_err(), crate::chat::connect::PRIVATE_CHAT);
+        assert_eq!(mock.requests().len(), 1);
+        assert!(!host.streamed_text().contains("Leaked"));
+        assert!(!saved(&host).messages.is_empty());
+        let log = crate::chat::audit::entries(host.dir.path(), None);
+        let left = log
+            .iter()
+            .filter(|e| e.kind == crate::chat::audit::Kind::Egress);
+        assert_eq!(left.count(), 1);
+    }
+}

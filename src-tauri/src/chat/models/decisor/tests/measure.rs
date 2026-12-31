@@ -346,7 +346,7 @@ async fn run(name: &'static str, endpoint: LocalEndpoint, set: &Set) -> Run {
 /// harrier's vector of each state, plainly (no instruction), with the time each took: one
 /// request per state, as a tier would send it.
 async fn embed_all(base_url: &str, set: &Set) -> Vec<(Vec<f64>, f64)> {
-    let client = crate::support::http::client(std::time::Duration::from_secs(120)).unwrap();
+    let client = crate::support::http::client("", std::time::Duration::from_secs(120)).unwrap();
     let url = format!("{}/v1/embeddings", base_url.trim_end_matches('/'));
     let mut out = Vec::new();
     // The first request loads caches; it is not counted.

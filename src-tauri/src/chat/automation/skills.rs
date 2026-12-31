@@ -667,9 +667,10 @@ pub(in crate::chat::automation) fn skill_sources(link: &str) -> Result<Vec<Strin
 }
 
 /// The client a skill is downloaded with: the gate is asked for each address it is sent on to.
-fn client() -> Result<reqwest::Client, ChatError> {
-    let policy = crate::chat::egress::redirects(crate::chat::egress::Purpose::SkillDownload);
-    crate::support::http::following(std::time::Duration::from_secs(20), policy)
+fn client(config_dir: &Path, link: &str) -> Result<reqwest::Client, ChatError> {
+    let purpose = crate::chat::egress::Purpose::SkillDownload;
+    let policy = crate::chat::egress::redirects_in(config_dir, purpose);
+    crate::support::http::following(link, std::time::Duration::from_secs(20), policy)
         .map_err(ChatError::Invalid)
 }
 
@@ -684,7 +685,7 @@ pub(in crate::chat) async fn import_from_link(
         crate::chat::egress::Purpose::SkillDownload,
         link,
     )?;
-    let client = client()?;
+    let client = client(config_dir, link)?;
     let mut last = String::from("No SKILL.md was found there.");
     for source in skill_sources(link)? {
         crate::chat::egress::check_in(
@@ -929,7 +930,7 @@ mod link_tests {
         let link = format!("http://127.0.0.1:{start}/SKILL.md");
         let dir = tempfile::tempdir().unwrap();
         let _here = egress::in_folder(dir.path());
-        let get = || async { client().unwrap().get(&link).send().await };
+        let get = || async { client(dir.path(), &link).unwrap().get(&link).send().await };
         assert!(get().await.is_ok());
         egress::set_private(dir.path(), true);
         let blocked = "[privado-blocked:skill-download]";

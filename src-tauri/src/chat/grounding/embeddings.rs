@@ -177,7 +177,14 @@ pub(in crate::chat) async fn embed_via(
                     .map_or(settings.model.as_str(), |e| e.name)
             )));
         };
-        openai_embed(&served.base_url, served.key, &settings.model, texts).await?
+        openai_embed(
+            config_dir,
+            &served.base_url,
+            served.key,
+            &settings.model,
+            texts,
+        )
+        .await?
     } else if settings.base_url == BUILTIN {
         candle_embed(&settings.model, texts).await?
     } else {
@@ -191,7 +198,7 @@ pub(in crate::chat) async fn embed_via(
         } else {
             String::new()
         };
-        openai_embed(&settings.base_url, key, &settings.model, texts).await?
+        openai_embed(config_dir, &settings.base_url, key, &settings.model, texts).await?
     };
     if vectors.len() != n {
         return Err(ChatError::Invalid(format!(
@@ -246,15 +253,32 @@ pub(in crate::chat) async fn embed_query_via(
 
 /// Vectors from an OpenAI-compatible `/embeddings` endpoint at `base_url`.
 async fn openai_embed(
+    config_dir: Option<&Path>,
     base_url: &str,
     key: String,
     model: &str,
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
     let config = OpenAIConfig::with_key(&dialects::OPENAI, key).with_base_url(base_url.to_string());
-    let model = config
-        .connect(crate::support::http::rig_client())
-        .embedding(model.to_string(), None);
+    let dir = config_dir.map(Path::to_path_buf);
+    let http = crate::chat::egress::rig_client(base_url, move |url| {
+        // As the receipt: with no folder only this computer is asked.
+        let Some(dir) = &dir else {
+            crate::chat::egress::decide(
+                true,
+                false,
+                crate::chat::egress::Purpose::Embeddings,
+                url,
+            )?;
+            return Ok(());
+        };
+        Ok(crate::chat::egress::check_in(
+            dir,
+            crate::chat::egress::Purpose::Embeddings,
+            url,
+        )?)
+    })?;
+    let model = config.connect(http).embedding(model.to_string(), None);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
         let response = tokio::time::timeout(
@@ -264,7 +288,7 @@ async fn openai_embed(
         .await
         .map_err(|_| "The embedding server did not answer in time.".to_string())
         .map_err(ChatError::Invalid)?
-        .map_err(|e| cortex_kernel::context::short_error(&e.to_string()))
+        .map_err(|e| cortex_kernel::context::short_error(&crate::chat::egress::rig_reason(&e)))
         .map_err(ChatError::Invalid)?;
         if response.embeddings.len() != chunk.len() {
             return Err(ChatError::Invalid(format!(

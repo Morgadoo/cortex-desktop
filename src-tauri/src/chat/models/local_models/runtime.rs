@@ -131,6 +131,7 @@ pub(crate) async fn obtain(models_root: &Path) -> Result<PathBuf, ChatError> {
     // Allowed in Privado (it sends nothing of the person's); asked so the rule stays in one place.
     crate::chat::egress::check(crate::chat::egress::Purpose::ModelDownload, RELEASES)?;
     let client = crate::support::http::following(
+        RELEASES,
         std::time::Duration::from_secs(600),
         crate::chat::egress::redirects(crate::chat::egress::Purpose::ModelDownload),
     )

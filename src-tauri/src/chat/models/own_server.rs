@@ -61,13 +61,8 @@ impl OwnServer {
     /// reached in time, has not loaded the model yet, or Privado keeps it from being asked.
     pub(crate) async fn loaded_context(&self, config_dir: &Path) -> Option<u64> {
         egress::check_in(config_dir, Purpose::Model, &self.address).ok()?;
-        // Neither client follows a redirect, and what is on this computer never goes through a
-        // proxy. Made before the time counts: making one can take longer than the answer.
-        let client = match self.is_here() {
-            true => crate::support::http::loopback_client(LIMIT),
-            false => crate::support::http::direct_client(LIMIT),
-        }
-        .ok()?;
+        // Made before the time counts: making one can take longer than the answer.
+        let client = crate::support::http::direct_client(&self.address, LIMIT).ok()?;
         let size = tokio::time::timeout(LIMIT, self.ask(&client));
         let size = size.await.ok().flatten();
         log::info!("{} loaded its model with {size:?} tokens", self.vendor);

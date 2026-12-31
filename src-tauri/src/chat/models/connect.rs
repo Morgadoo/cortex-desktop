@@ -12,7 +12,8 @@ use rig_core::DynModel;
 use crate::chat::providers;
 
 /// The client for the model `reference` stands for. Every caller gets it from here, so with Privado
-/// on none gets one for a model elsewhere ([`PRIVATE_CHAT`]). Most ask first, for a model here
+/// on none gets one for a model elsewhere ([`PRIVATE_CHAT`]), and one that has it from before sends
+/// nothing more with it: Privado is read again before every request. Most ask first, for a model here
 /// that takes its place ([`errand`], [`for_run`]) or to say no before a turn starts.
 pub async fn connect_model(
     config_dir: &std::path::Path,
@@ -36,7 +37,15 @@ pub async fn connect_model(
     } else {
         None
     };
-    providers::connect(reference, &settings, key)
+    let here = crate::chat::profiles::runs_here(&file, reference);
+    let dir = config_dir.to_path_buf();
+    providers::connect(reference, &settings, key, move |url| {
+        let stays = here && crate::chat::egress::on_this_computer(url);
+        if !stays && crate::chat::egress::private_in(&dir) {
+            return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+        }
+        Ok(())
+    })
 }
 
 /// Records in the activity log that `request` is about to leave for `reference` for `purpose`,
@@ -266,7 +275,7 @@ pub(crate) async fn ask_text_gated(
                     .retry_after(SystemTime::now())
                     .unwrap_or_default();
                 asked.store(wait.as_millis() as u64, Relaxed);
-                cortex_kernel::context::short_error(&e.to_string())
+                cortex_kernel::context::short_error(&crate::chat::egress::rig_reason(&e))
             })
             .map_err(ChatError::Invalid)?;
         let text = response.text();

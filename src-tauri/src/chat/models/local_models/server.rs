@@ -54,7 +54,7 @@ pub(super) async fn connect_quietly(
         base_url: Some(format!("http://127.0.0.1:{port}/v1")),
         ..Default::default()
     };
-    crate::chat::providers::connect(&format!("llamacpp/{id}"), &settings, key)
+    crate::chat::providers::connect(&format!("llamacpp/{id}"), &settings, key, |_| Ok(()))
 }
 
 /// The port of candle's endpoint for model `id` when no `llama-server` can be had (`reason`):

@@ -80,7 +80,7 @@ pub(in crate::chat) async fn convert(
 ) -> Result<String, ChatError> {
     let base = e.url.trim().trim_end_matches('/');
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, base)?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(300))
+    let client = crate::support::http::client(base, std::time::Duration::from_secs(300))
         .map_err(ChatError::Invalid)?;
     match e.engine.as_str() {
         "tika" => {

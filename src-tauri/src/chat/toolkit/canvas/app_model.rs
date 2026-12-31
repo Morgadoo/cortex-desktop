@@ -109,7 +109,11 @@ impl AppModels for Installed<'_> {
         let response = tokio::time::timeout(Duration::from_secs(120), connected.call(request))
             .await
             .map_err(|_| ChatError::Invalid("The model did not answer in time.".into()))?
-            .map_err(|e| ChatError::Invalid(cortex_kernel::context::short_error(&e.to_string())))?;
+            .map_err(|e| {
+                ChatError::Invalid(cortex_kernel::context::short_error(
+                    &crate::chat::egress::rig_reason(&e),
+                ))
+            })?;
         Ok(response.text())
     }
 }

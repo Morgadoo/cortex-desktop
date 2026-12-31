@@ -173,7 +173,8 @@ impl Embedder {
             ));
         }
         let text: String = text.chars().take(MAX_STATE_CHARS).collect();
-        let client = crate::support::http::client(TIMEOUT).map_err(ChatError::internal)?;
+        let client =
+            crate::support::http::client(&self.base_url, TIMEOUT).map_err(ChatError::internal)?;
         let root = self.base_url.trim().trim_end_matches('/');
         let root = root.strip_suffix("/v1").unwrap_or(root);
         let mut request = client

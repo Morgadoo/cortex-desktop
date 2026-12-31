@@ -101,7 +101,7 @@ pub(in crate::chat::grounding) async fn order(
         crate::chat::egress::receipt::Operation::Rerank,
         &reranker.url,
     )?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(wait))
+    let client = crate::support::http::client(&reranker.url, std::time::Duration::from_secs(wait))
         .map_err(ChatError::Invalid)?;
     let url = format!("{}/rerank", reranker.url.trim_end_matches('/'));
     let body = if reranker.built_in {

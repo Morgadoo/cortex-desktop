@@ -15,10 +15,9 @@ impl McpConnector {
         &self,
         oauth_base: &str,
     ) -> Result<AuthorizationManager, String> {
-        let http_client = GatedOAuthClient::new().map_err(|e| format!("OAuth init failed: {e}"))?;
         let mut manager = AuthorizationManager::new_with_oauth_http_client(
             oauth_base.to_string(),
-            std::sync::Arc::new(http_client),
+            std::sync::Arc::new(GatedOAuthClient),
         )
         .await
         .map_err(|e| format!("OAuth init failed: {e}"))?;

@@ -64,7 +64,7 @@ fn served(ranges: bool) -> Served {
 }
 
 fn client() -> reqwest::Client {
-    crate::support::http::client(std::time::Duration::from_secs(10)).unwrap()
+    crate::support::http::client("", std::time::Duration::from_secs(10)).unwrap()
 }
 
 fn sha(bytes: &[u8]) -> String {

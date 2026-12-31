@@ -326,8 +326,24 @@ pub(in crate::chat) fn unasked_voice(config_dir: &Path, settings: &TtsSettings) 
         .then_some(reference)
 }
 
-fn http() -> reqwest::Client {
-    crate::support::http::client(std::time::Duration::from_secs(120)).unwrap_or_default()
+fn http(base: &str) -> Result<reqwest::Client, ChatError> {
+    crate::support::http::client(base, std::time::Duration::from_secs(120))
+        .map_err(ChatError::Internal)
+}
+
+/// The client of rig's requests to the speech service at `base`, which asks the gate before each.
+fn speech_client(
+    config_dir: &Path,
+    base: &str,
+) -> Result<rig_core::http_client::DynHttpClient, ChatError> {
+    let dir = config_dir.to_path_buf();
+    crate::chat::egress::rig_client(base, move |url| {
+        Ok(crate::chat::egress::check_in(
+            &dir,
+            crate::chat::egress::Purpose::Speech,
+            url,
+        )?)
+    })
 }
 
 /// Reads `text` (already prose) aloud with the chosen engine. `Ok(None)` means the page speaks it
@@ -424,7 +440,7 @@ pub(in crate::chat) async fn speak(
                 request = request.speed(settings.speed);
             }
             config
-                .connect(crate::support::http::rig_client())
+                .connect(speech_client(config_dir, &settings.base_url)?)
                 .audio_generation(model)
                 .call(request.build())
                 .await
@@ -485,7 +501,7 @@ async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>
     if (settings.speed - 1.0).abs() > f32::EPSILON {
         body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
     }
-    let response = http()
+    let response = http(base)?
         .post(format!(
             "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
             settings.voice
@@ -594,7 +610,7 @@ pub(in crate::chat) async fn transcribe(
                 request = request.language(settings.language.clone());
             }
             let response = config
-                .connect(crate::support::http::rig_client())
+                .connect(speech_client(config_dir, &settings.base_url)?)
                 .transcription(model)
                 .call(request.build())
                 .await
@@ -624,7 +640,7 @@ pub(in crate::chat) async fn transcribe(
             if !settings.language.is_empty() {
                 form = form.text("language_code", settings.language.clone());
             }
-            let response = http()
+            let response = http(base)?
                 .post(format!("{base}/v1/speech-to-text"))
                 .header("xi-api-key", key)
                 .multipart(form)
@@ -746,7 +762,7 @@ pub(in crate::chat) async fn elevenlabs_voices(
     let key = secret(TTS_SECRET)
         .await?
         .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
-    let body: Value = http()
+    let body: Value = http(base)?
         .get(format!("{base}/v1/voices"))
         .header("xi-api-key", key)
         .send()

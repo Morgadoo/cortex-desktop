@@ -39,14 +39,14 @@ pub(super) fn allowed(url: &str) -> Result<(), String> {
 pub(super) struct GatedClient(reqwest::Client);
 
 impl GatedClient {
-    pub(super) fn new() -> Result<Self, ToolError> {
-        reqwest::Client::builder()
+    pub(super) fn new(url: &str) -> Result<Self, ToolError> {
+        let builder = reqwest::Client::builder()
             // As rmcp's own: a kept connection stalls its next request on Linux.
             .pool_max_idle_per_host(0)
-            .redirect(crate::support::http::same_origin())
-            .build()
+            .redirect(crate::support::http::same_origin());
+        crate::support::http::build(url, builder)
             .map(Self)
-            .map_err(|e| ToolError::ExecutionFailed(format!("could not start an HTTP client: {e}")))
+            .map_err(ToolError::ExecutionFailed)
     }
 
     fn ask(&self, uri: &str) -> Result<&reqwest::Client, Failed> {
@@ -146,32 +146,14 @@ impl StreamableHttpClient for GatedClient {
 
 /// The client of signing in and of refreshing a token: discovery, registration and the token
 /// server, each of which may be another machine than the server itself.
-pub(super) struct GatedOAuthClient {
-    follow: reqwest::Client,
-    stop: reqwest::Client,
-}
-
-impl GatedOAuthClient {
-    pub(super) fn new() -> Result<Self, reqwest::Error> {
-        let client = |redirects| {
-            reqwest::Client::builder()
-                .timeout(OAUTH_TIMEOUT)
-                .redirect(redirects)
-                .build()
-        };
-        Ok(Self {
-            follow: client(crate::support::http::same_origin())?,
-            stop: client(reqwest::redirect::Policy::none())?,
-        })
-    }
-}
+pub(super) struct GatedOAuthClient;
 
 impl OAuthHttpClient for GatedOAuthClient {
     fn execute(&self, request: OAuthHttpRequest) -> OAuthHttpClientFuture<'_> {
         Box::pin(async move {
-            let client = match request.redirect_policy {
-                OAuthHttpRedirectPolicy::Follow => &self.follow,
-                _ => &self.stop,
+            let redirects = match request.redirect_policy {
+                OAuthHttpRedirectPolicy::Follow => crate::support::http::same_origin(),
+                _ => reqwest::redirect::Policy::none(),
             };
             let mut request = reqwest::Request::try_from(request.request)?;
             request
@@ -179,6 +161,10 @@ impl OAuthHttpClient for GatedOAuthClient {
                 .entry(USER_AGENT)
                 .or_insert(HeaderValue::from_static(OAUTH_USER_AGENT));
             allowed(request.url().as_str())?;
+            let builder = reqwest::Client::builder()
+                .timeout(OAUTH_TIMEOUT)
+                .redirect(redirects);
+            let client = crate::support::http::build(request.url().as_str(), builder)?;
             let mut response = client.execute(request).await?;
             let mut answer = axum::http::Response::builder()
                 .status(response.status())

@@ -109,10 +109,6 @@ pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
     }
 }
 
-fn client() -> reqwest::Client {
-    crate::support::http::client(Duration::from_secs(60)).unwrap_or_default()
-}
-
 async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
     call_at(&api_base(), token, method, body).await
 }
@@ -121,7 +117,7 @@ async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
 /// token.
 async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, base)?;
-    let r = client()
+    let r = crate::support::http::client(base, Duration::from_secs(60))?
         .post(format!("{base}/bot{token}/{method}"))
         .json(&body)
         .send()

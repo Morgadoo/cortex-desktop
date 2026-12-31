@@ -43,7 +43,10 @@ async fn two() -> (String, Got) {
 #[tokio::test]
 async fn what_is_sent_with_a_key_stays_on_its_own_origin() {
     let (start, got) = two().await;
-    for client in [super::client(WAIT).unwrap(), super::model_client().unwrap()] {
+    for client in [
+        super::client(&start, WAIT).unwrap(),
+        super::model_client(&start).unwrap(),
+    ] {
         got.lock().unwrap().clear();
         let send = |path: &str| {
             let request = client.post(format!("{start}{path}")).header("api-key", "k");
@@ -64,7 +67,7 @@ async fn the_gate_is_asked_for_each_address_a_redirect_leads_to() {
     let _here = egress::in_folder(dir.path());
     let read = || async {
         let policy = egress::redirects(Purpose::WebPage);
-        let client = super::browser_client(WAIT, policy).unwrap();
+        let client = super::browser_client(&start, WAIT, policy).unwrap();
         client.get(format!("{start}/away")).send().await
     };
     assert!(read().await.is_ok());

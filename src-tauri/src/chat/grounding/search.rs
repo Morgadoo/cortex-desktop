@@ -135,8 +135,8 @@ const TAVILY: &str = "https://api.tavily.com/search";
 const WAIT: Duration = Duration::from_secs(15);
 
 /// The words searched for, and a key, go to no other server than the engine's.
-fn client() -> Result<reqwest::Client, ChatError> {
-    crate::support::http::client(WAIT).map_err(ChatError::Internal)
+fn client(url: &str) -> Result<reqwest::Client, ChatError> {
+    crate::support::http::client(url, WAIT).map_err(ChatError::Internal)
 }
 
 pub const SECRET: &str = "web-search";
@@ -480,7 +480,7 @@ async fn engine_search(
     max: usize,
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
-    let client = client()?;
+    let client = client(&settings.base_url)?;
     let json = |r: reqwest::Response| async move {
         let status = r.status();
         if !status.is_success() {
@@ -569,7 +569,7 @@ async fn tavily(
 }
 
 async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
-    client()?
+    client(TAVILY)?
         .post(TAVILY)
         .bearer_auth(key)
         .json(body)
@@ -717,7 +717,7 @@ pub(in crate::chat::grounding) async fn search(
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
     egress::check_in(config_dir, Purpose::WebSearch, BING)?;
-    let client = client()?;
+    let client = client(BING)?;
     let mut errors = Vec::new();
 
     crate::chat::audit::searching(config_dir, "Bing");
@@ -880,7 +880,10 @@ mod tests {
             };
             let found = engine_search(dir.path(), &settings, "mine", 5, None).await;
             assert!(found.is_err(), "{found:?}");
-            let form = client().unwrap().post(base_url).form(&[("q", "mine")]);
+            let form = client(&base_url)
+                .unwrap()
+                .post(&base_url)
+                .form(&[("q", "mine")]);
             let _ = form.send().await;
         }
         assert_eq!(asked.load(Ordering::SeqCst), 0);
@@ -893,7 +896,9 @@ mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}/?q=secret", closed.local_addr().unwrap());
         drop(closed);
-        let error = page(client().unwrap().get(address)).await.unwrap_err();
+        let error = page(client(&address).unwrap().get(&address))
+            .await
+            .unwrap_err();
         let bing = no_answer("Bing", error);
         assert_eq!(bing, "Bing could not be reached");
 

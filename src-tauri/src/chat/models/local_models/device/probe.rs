@@ -55,7 +55,8 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
             "The startup test only talks to a server on this computer.".into(),
         ));
     }
-    let client = crate::support::http::client(REQUEST_LIMIT).map_err(ChatError::Invalid)?;
+    let client = crate::support::http::client(&endpoint.base_url, REQUEST_LIMIT)
+        .map_err(ChatError::Invalid)?;
     let mut request = client
         .post(format!(
             "{}/chat/completions",

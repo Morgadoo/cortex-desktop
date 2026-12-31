@@ -350,7 +350,7 @@ impl McpConnector {
             } => {
                 let headers = self.token_headers(request_headers, scheme).await?;
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new()?,
+                    GatedClient::new(url)?,
                     StreamableHttpClientTransportConfig::with_uri(url.clone())
                         .custom_headers(headers),
                 ))
@@ -363,7 +363,7 @@ impl McpConnector {
             } => {
                 let headers = self.secret_headers(request_headers, headers).await?;
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new()?,
+                    GatedClient::new(url)?,
                     StreamableHttpClientTransportConfig::with_uri(url.clone())
                         .custom_headers(headers),
                 ))
@@ -375,7 +375,7 @@ impl McpConnector {
                 auth: HttpAuth::None,
             } => {
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new()?,
+                    GatedClient::new(url)?,
                     Self::http_transport_config(url, request_headers)?,
                 ))
                 .await?
@@ -495,7 +495,7 @@ impl McpConnector {
             .map_err(ToolError::ExecutionFailed)?;
         }
 
-        let auth_client = AuthClient::new(GatedClient::new()?, manager);
+        let auth_client = AuthClient::new(GatedClient::new(url)?, manager);
         self.serve(StreamableHttpClientTransport::with_client(
             auth_client,
             Self::http_transport_config(url, request_headers)?,

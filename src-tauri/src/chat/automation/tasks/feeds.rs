@@ -258,6 +258,7 @@ async fn fetch(url: &str) -> Result<String, ChatError> {
     };
     crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)?;
     let client = crate::support::http::following(
+        url,
         Duration::from_secs(20),
         crate::chat::egress::redirects(crate::chat::egress::Purpose::WebPage),
     )

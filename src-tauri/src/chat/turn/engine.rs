@@ -421,7 +421,12 @@ async fn traced_turn(
         return Ok(evidence.answer_only().finish(&saved));
     }
 
+    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
+    let filter = || privacy::applies(&config_dir, &request.model, fallback.as_deref());
+    // Asked on both sides of making the client, which may read other settings than either.
+    let filter_before = filter();
     let model = host.connect_model(&request.model).await?;
+    let filter = filter_before || filter();
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
         record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
@@ -433,7 +438,6 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
@@ -471,7 +475,6 @@ async fn traced_turn(
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let usage_at_start = conversation.usage.clone();
-    let filter = privacy::applies(&config_dir, &request.model, fallback.as_deref());
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         images: Default::default(),

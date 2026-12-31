@@ -17,6 +17,11 @@
 
 use std::path::Path;
 
+use rig_core::http_client::middleware::{Exchange, HttpMiddleware};
+use rig_core::http_client::{self, DynHttpClient, HeaderMap};
+use rig_core::wasm_compat::WasmBoxedFuture;
+use rig_core::ProviderError;
+
 use crate::chat::error::ChatError;
 
 pub(crate) mod receipt;
@@ -245,15 +250,70 @@ fn folder() -> Option<std::path::PathBuf> {
 /// something public: a request that carries a key or the person's words keeps to its own origin
 /// (`support::http::client`).
 pub(crate) fn redirects(purpose: Purpose) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(
-        move |attempt| match check(purpose, attempt.url().as_str()) {
-            Err(blocked) => attempt.error(blocked),
-            Ok(()) if attempt.previous().len() > crate::support::http::MAX_REDIRECTS => {
-                attempt.error("too many redirects")
-            }
-            Ok(()) => attempt.follow(),
-        },
-    )
+    redirects_by(move |url| check(purpose, url))
+}
+
+/// [`redirects`] by the settings in `config_dir`.
+pub(crate) fn redirects_in(config_dir: &Path, purpose: Purpose) -> reqwest::redirect::Policy {
+    let dir = config_dir.to_path_buf();
+    redirects_by(move |url| check_in(&dir, purpose, url))
+}
+
+fn redirects_by(
+    gate: impl Fn(&str) -> Result<(), Blocked> + Send + Sync + 'static,
+) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| match gate(attempt.url().as_str()) {
+        Err(blocked) => attempt.error(blocked),
+        Ok(()) if attempt.previous().len() > crate::support::http::MAX_REDIRECTS => {
+            attempt.error("too many redirects")
+        }
+        Ok(()) => attempt.follow(),
+    })
+}
+
+/// Asks before every request of a client, whoever sends it and however long ago it was made.
+struct Each<F>(F);
+
+impl<F> HttpMiddleware for Each<F>
+where
+    F: Fn(&str) -> Result<(), ChatError> + Send + Sync,
+{
+    fn before_request_headers<'a>(
+        &'a self,
+        exchange: Exchange<'a>,
+        _: &'a mut HeaderMap,
+    ) -> WasmBoxedFuture<'a, http_client::Result<()>> {
+        // The kind of failure that rig does not call transient.
+        let asked = (self.0)(&exchange.uri.to_string())
+            .map_err(|why| http_client::Error::Unbuilt(Box::new(why)));
+        Box::pin(async move { asked })
+    }
+}
+
+/// The client of rig's requests to the service at `address`; `gate` is asked before each one.
+pub(crate) fn rig_client(
+    address: &str,
+    gate: impl Fn(&str) -> Result<(), ChatError> + Send + Sync + 'static,
+) -> Result<DynHttpClient, ChatError> {
+    let client = crate::support::http::model_client(address).map_err(ChatError::Internal)?;
+    let client = DynHttpClient::new(rig_reqwest::ReqwestClient::from(client));
+    Ok(client.with_middleware(Each(gate)))
+}
+
+/// Why [`rig_client`]'s gate refused the request that failed with `error`, when it did.
+pub(crate) fn refusal(error: &ProviderError) -> Option<String> {
+    let ProviderError::Http(error) = error else {
+        return None;
+    };
+    match &**error {
+        http_client::Error::Unbuilt(why) => why.downcast_ref::<ChatError>().map(|e| e.to_string()),
+        _ => None,
+    }
+}
+
+/// What a failed request of rig's says: the refusal alone, when it was the gate's.
+pub(crate) fn rig_reason(error: &ProviderError) -> String {
+    refusal(error).unwrap_or_else(|| error.to_string())
 }
 
 /// What a failed request says: the refusal, when it was the gate that refused a redirect.

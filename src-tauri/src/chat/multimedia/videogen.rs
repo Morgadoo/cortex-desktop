@@ -167,7 +167,7 @@ pub(in crate::chat::multimedia) async fn make_at(
     poll_every: Duration,
 ) -> Result<Vec<u8>, ChatError> {
     let client =
-        crate::support::http::client(Duration::from_secs(120)).map_err(ChatError::Invalid)?;
+        crate::support::http::client(base, Duration::from_secs(120)).map_err(ChatError::Invalid)?;
     let started = client
         .post(format!("{base}/videos/generations"))
         .bearer_auth(key)
@@ -208,6 +208,11 @@ pub(in crate::chat::multimedia) async fn make_at(
                         "The video took too long; try a shorter clip.".into(),
                     ));
                 }
+                crate::chat::egress::check_in(
+                    config_dir,
+                    crate::chat::egress::Purpose::Media,
+                    base,
+                )?;
                 let r = client
                     .get(format!("{base}/videos/{id}"))
                     .bearer_auth(key)
@@ -237,8 +242,9 @@ pub(in crate::chat::multimedia) async fn make_at(
             crate::chat::egress::receipt::Operation::VideoDownload.check(config_dir, &url)?;
         }
         crate::support::http::following(
+            &url,
             Duration::from_secs(120),
-            crate::chat::egress::redirects(crate::chat::egress::Purpose::Media),
+            crate::chat::egress::redirects_in(config_dir, crate::chat::egress::Purpose::Media),
         )
         .map_err(ChatError::Invalid)?
         .get(&url)

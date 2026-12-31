@@ -99,7 +99,7 @@ async fn call(
     body: Option<Value>,
 ) -> Result<Value, String> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let client = crate::support::http::client(Duration::from_secs(30))?;
+    let client = crate::support::http::client(&api_base(), Duration::from_secs(30))?;
     let mut request = client
         .request(method, format!("{}{path}", api_base()))
         .header("Authorization", format!("Bot {token}"))

@@ -100,7 +100,7 @@ pub(in crate::chat) async fn set_tokens(app_token: &str, bot_token: &str) -> Res
 
 async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
     crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let r = crate::support::http::client(Duration::from_secs(30))?
+    let r = crate::support::http::client(&api_base(), Duration::from_secs(30))?
         .post(format!("{}/{method}", api_base()))
         .bearer_auth(token)
         .json(&body)

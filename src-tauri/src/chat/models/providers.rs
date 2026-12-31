@@ -485,7 +485,7 @@ async fn ollama_models(base_url: &str) -> Vec<String> {
     if crate::chat::egress::check(crate::chat::egress::Purpose::Model, root).is_err() {
         return Vec::new();
     }
-    let client = crate::support::http::client(Duration::from_secs(2));
+    let client = crate::support::http::client(root, Duration::from_secs(2));
     let Ok(client) = client else {
         return Vec::new();
     };
@@ -548,7 +548,7 @@ async fn discover_at(
 ) -> Result<Vec<String>, ChatError> {
     let url = models_url(base);
     egress::check(Purpose::Model, &url)?;
-    let client = crate::support::http::direct_client(timeout).map_err(ChatError::Invalid)?;
+    let client = crate::support::http::direct_client(&url, timeout).map_err(ChatError::Invalid)?;
     request_models(client.get(url), key)
         .await
         .map(|entries| entries.into_iter().map(|e| e.id).collect())
@@ -585,7 +585,7 @@ pub(in crate::chat) async fn check_compatible_server(
     let url = models_url(base);
     egress::check_in(config_dir, Purpose::Model, &url)
         .map_err(|blocked| ChatError::Invalid(blocked.code()))?;
-    let client = crate::support::http::direct_client(DISCOVERY_TIMEOUT)
+    let client = crate::support::http::direct_client(&url, DISCOVERY_TIMEOUT)
         .map_err(|_| ChatError::Invalid("failed".into()))?;
     let mut entries = request_models(client.get(url), Some(key))
         .await
@@ -735,11 +735,13 @@ pub(in crate::chat) fn split_reference(reference: &str) -> Option<(&str, &str)> 
         .filter(|(vendor, model)| !vendor.is_empty() && !model.is_empty())
 }
 
-/// The model `reference` names, connected with the user's key and base URL.
+/// The model `reference` names, connected with the user's key and base URL. `gate` is asked before
+/// each request of its client.
 pub(in crate::chat::models) fn connect(
     reference: &str,
     settings: &ProviderSettings,
     api_key: Option<String>,
+    gate: impl Fn(&str) -> Result<(), ChatError> + Send + Sync + 'static,
 ) -> Result<DynModel<Completion>, ChatError> {
     let (vendor, _) = split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
@@ -759,16 +761,15 @@ pub(in crate::chat::models) fn connect(
         // and an empty one keeps it from picking up an unrelated variable.
         None => options = options.api_key(String::new()),
     }
-    if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        options = options.base_url(normalize_base_url(vendor, base_url));
-    } else if info(vendor).is_some_and(|p| p.local) {
+    let base = match settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
+        Some(url) => Some(normalize_base_url(vendor, url)),
         // Said, so that no variable of the environment gives an address the settings do not show.
-        if let Some(own) = default_base_url(vendor) {
-            options = options.base_url(own);
-        }
-    }
-    if let Some(client) = crate::support::http::model_client() {
-        options = options.http(rig_reqwest::ReqwestClient::from(client));
+        None if info(vendor).is_some_and(|p| p.local) => default_base_url(vendor),
+        None => None,
+    };
+    options = options.http(egress::rig_client(base.as_deref().unwrap_or(""), gate)?);
+    if let Some(base) = base {
+        options = options.base_url(base);
     }
     catalog()
         .connect_with(reference, options)
@@ -957,7 +958,10 @@ mod tests {
         if env_key("openai").is_some() {
             return; // a developer's own key would satisfy it
         }
-        let error = connect("openai/gpt-5.5", &ProviderSettings::default(), None).unwrap_err();
+        let error = connect("openai/gpt-5.5", &ProviderSettings::default(), None, |_| {
+            Ok(())
+        })
+        .unwrap_err();
         assert!(error.to_string().contains("OpenAI"), "{error}");
     }
 
@@ -967,6 +971,7 @@ mod tests {
             "openai/gpt-5.5",
             &ProviderSettings::default(),
             Some("sk-test".into()),
+            |_| Ok(()),
         );
         assert!(model.is_ok(), "{:?}", model.err());
     }
@@ -1006,7 +1011,7 @@ mod tests {
         for other in ["https://gateway.example/v1", "http://api.openai.com/v1"] {
             assert_eq!(env_key_for("openai", &at(Some(other))), None, "{other}");
             assert!(!is_ready("openai", &at(Some(other))));
-            let error = connect("openai/gpt-5.5", &at(Some(other)), None).unwrap_err();
+            let error = connect("openai/gpt-5.5", &at(Some(other)), None, |_| Ok(())).unwrap_err();
             assert!(error.to_string().contains("OpenAI"), "{error}");
         }
     }

@@ -210,7 +210,7 @@ pub async fn chat_test_model<R: tauri::Runtime>(
     let response = tokio::time::timeout(std::time::Duration::from_secs(30), model.call(request))
         .await
         .map_err(|_| "The provider did not answer within 30 seconds.".to_string())
-        .and_then(|answered| answered.map_err(|e| e.to_string()));
+        .and_then(|answered| answered.map_err(|e| crate::chat::egress::rig_reason(&e)));
     app.state::<ChatState>()
         .part::<LastCalls>()
         .ended(&reference, response.as_ref().err());

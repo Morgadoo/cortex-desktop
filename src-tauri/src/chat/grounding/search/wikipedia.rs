@@ -238,7 +238,7 @@ fn read(reply: &Reply) -> Result<Vec<Hit>, Stop> {
 }
 
 async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply, ChatError> {
-    let response = crate::support::http::direct_client(TIMEOUT)
+    let response = crate::support::http::direct_client(&url, TIMEOUT)
         .map_err(ChatError::internal)?
         .get(url)
         .query(&params)

@@ -62,7 +62,7 @@ pub async fn chat_set_image_server(
         }
         crate::chat::egress::receipt::Operation::ImageProbe.check(&dir, u)?;
         // A quick check that something answers there.
-        let ok = crate::support::http::client(std::time::Duration::from_secs(8))?
+        let ok = crate::support::http::client(u, std::time::Duration::from_secs(8))?
             .get(format!("{u}/sdapi/v1/sd-models"))
             .send()
             .await;

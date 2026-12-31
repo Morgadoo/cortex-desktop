@@ -183,8 +183,9 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     }
     crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::LinkPreview, url)?;
     let client = crate::support::http::browser_client(
+        url,
         Duration::from_secs(8),
-        crate::chat::egress::redirects(crate::chat::egress::Purpose::LinkPreview),
+        crate::chat::egress::redirects_in(config_dir, crate::chat::egress::Purpose::LinkPreview),
     )
     .map_err(ChatError::Invalid)?;
     let response = client

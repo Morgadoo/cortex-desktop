@@ -77,7 +77,15 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
         return KeyCheck::Unsupported;
     }
     let key = key.trim().to_string();
-    let http = crate::support::http::rig_client();
+    let gate = |url: &str| {
+        Ok(crate::chat::egress::check(
+            crate::chat::egress::Purpose::Model,
+            url,
+        )?)
+    };
+    let Ok(http) = crate::chat::egress::rig_client(address, gate) else {
+        return KeyCheck::Failed;
+    };
     let verify = async move {
         match verifier {
             Verifier::OpenAiShaped(dialect) => {

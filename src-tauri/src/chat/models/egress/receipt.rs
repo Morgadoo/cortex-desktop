@@ -42,7 +42,7 @@ pub(in crate::chat) fn host(address: &str) -> Option<String> {
 }
 
 impl Operation {
-    fn identity(self) -> (Purpose, &'static str) {
+    pub(crate) fn identity(self) -> (Purpose, &'static str) {
         match self {
             Self::Speak => (Purpose::Speech, "speech_synthesis"),
             Self::Transcribe => (Purpose::Speech, "transcription"),

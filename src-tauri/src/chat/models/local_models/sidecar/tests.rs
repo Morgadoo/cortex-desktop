@@ -56,7 +56,7 @@ fn alive(pid: u32) -> bool {
 }
 
 fn client() -> reqwest::Client {
-    crate::support::http::client(Duration::from_secs(10)).unwrap()
+    crate::support::http::loopback_client(Duration::from_secs(10)).unwrap()
 }
 
 async fn status_with(endpoint: &Endpoint, key: Option<&str>, path: &str) -> u16 {

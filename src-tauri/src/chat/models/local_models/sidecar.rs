@@ -649,7 +649,7 @@ async fn healthy(
     timeout: Duration,
     stop: &mut watch::Receiver<bool>,
 ) -> Health {
-    let Ok(client) = crate::support::http::client(Duration::from_secs(2)) else {
+    let Ok(client) = crate::support::http::loopback_client(Duration::from_secs(2)) else {
         return Health::Exited;
     };
     let url = format!("http://127.0.0.1:{port}/health");

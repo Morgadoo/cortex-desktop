@@ -18,20 +18,20 @@ const USER_AGENT_VALUE: &str = "Cortex-Desktop/1.0";
 /// How many other servers one request may be sent on to.
 const MAX_MOVES: usize = 10;
 
-pub struct BrowserConnector {
-    /// Follows a redirect on the same origin only; `http_fetch` takes the others.
-    http: Client,
-}
+pub struct BrowserConnector;
 
 impl BrowserConnector {
     pub fn new() -> Self {
-        Self {
-            http: Client::builder()
-                .timeout(Duration::from_secs(30))
-                .redirect(crate::support::http::same_origin())
-                .build()
-                .expect("failed to build HTTP client"),
-        }
+        Self
+    }
+
+    /// The client for `url`. Follows a redirect on the same origin only; `http_fetch` takes the
+    /// others.
+    fn client(url: &str) -> Result<Client, ToolError> {
+        let builder = Client::builder()
+            .timeout(Duration::from_secs(30))
+            .redirect(crate::support::http::same_origin());
+        crate::support::http::build(url, builder).map_err(ToolError::ExecutionFailed)
     }
 
     /// The gate's answer for `url`, asked again for each address a redirect leads to.
@@ -86,7 +86,7 @@ impl BrowserConnector {
 
         let failed = |e: reqwest::Error| ToolError::ExecutionFailed(e.to_string());
         let sends = method != Method::GET || body.is_some();
-        let mut request = self.http.request(method, url).headers(headers);
+        let mut request = Self::client(url)?.request(method, url).headers(headers);
         if let Some(body) = body {
             request = request.json(&body);
         }
@@ -98,7 +98,9 @@ impl BrowserConnector {
             };
             Self::allowed(next.as_str())?;
             // A plain read: the headers of the call were for the server it named.
-            let request = self.http.get(next).header(USER_AGENT, USER_AGENT_VALUE);
+            let request = Self::client(next.as_str())?
+                .get(next)
+                .header(USER_AGENT, USER_AGENT_VALUE);
             response = request.send().await.map_err(failed)?;
         }
 

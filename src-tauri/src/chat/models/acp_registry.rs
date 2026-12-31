@@ -62,7 +62,7 @@ fn allowed(url: &str) -> bool {
 
 async fn download(dir: &Path, url: &str, limit: usize) -> Result<Vec<u8>, ChatError> {
     let mut url = url.to_owned();
-    let client = crate::support::http::direct_client(Duration::from_secs(120))
+    let client = crate::support::http::direct_client(&url, Duration::from_secs(120))
         .map_err(ChatError::Invalid)?;
     for _ in 0..4 {
         if !allowed(&url) {

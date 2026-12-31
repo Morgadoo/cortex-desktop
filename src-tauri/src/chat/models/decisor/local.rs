@@ -197,20 +197,8 @@ pub(crate) fn pick(
     }
 }
 
-/// Whether `base_url` is on this computer: a loopback address or `localhost`. The local tier
-/// asks nothing else, so no state leaves through it, with Privado on or off (#135).
-pub(crate) fn on_this_computer(base_url: &str) -> bool {
-    use std::net::IpAddr;
-    let Ok(url) = url::Url::parse(base_url.trim()) else {
-        return false;
-    };
-    match url.host() {
-        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-        Some(url::Host::Ipv4(ip)) => IpAddr::V4(ip).is_loopback(),
-        Some(url::Host::Ipv6(ip)) => IpAddr::V6(ip).is_loopback(),
-        None => false,
-    }
-}
+/// The local tier asks nothing else, so no state leaves through it, with Privado on or off (#135).
+pub(crate) use crate::support::http::on_this_computer;
 
 /// Token ids per server root, model and option count, with when they were probed.
 type IdCache = HashMap<(String, String, usize), (Instant, Vec<u32>)>;
@@ -279,7 +267,8 @@ impl LocalTier {
         question: &Question,
     ) -> Result<Guess, ChatError> {
         crate::chat::egress::check(crate::chat::egress::Purpose::Model, &endpoint.base_url)?;
-        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
+        let client = crate::support::http::client(&endpoint.base_url, self.timeout)
+            .map_err(ChatError::internal)?;
         let root = root_url(&endpoint.base_url);
         let ids = self
             .option_ids(&client, endpoint, &root, question.options.len())
@@ -312,7 +301,8 @@ impl LocalTier {
         question: &Question,
     ) -> Result<Guess, ChatError> {
         crate::chat::egress::check(crate::chat::egress::Purpose::Model, &endpoint.base_url)?;
-        let client = crate::support::http::client(self.timeout).map_err(ChatError::internal)?;
+        let client = crate::support::http::client(&endpoint.base_url, self.timeout)
+            .map_err(ChatError::internal)?;
         let url = format!("{}/v1/systemone", root_url(&endpoint.base_url));
         let reply = send(
             &client,
