@@ -8,7 +8,7 @@ use handle::ConnectorOperation;
 pub mod testing;
 
 pub use connector::{
-    ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
+    Admitted, ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
     ConnectorManifest, Credentialed, RegistryHost, Session, ToolDefinition, ToolUi,
 };
 

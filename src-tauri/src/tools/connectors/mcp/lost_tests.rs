@@ -9,9 +9,18 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Answers as a server does, counting the calls; `cuts` drops the connection instead of the answer
-/// to a call.
-fn answer(called: &AtomicUsize, cuts: bool, reads: bool, method: Method, body: &str) -> Response {
+/// What happens instead of the answer to a call.
+#[derive(Clone, Copy, PartialEq)]
+enum Fails {
+    No,
+    /// The connection is dropped.
+    Cut,
+    /// Nothing comes for longer than a call waits.
+    Late,
+}
+
+/// Answers as a server does, counting the calls.
+fn answer(called: &AtomicUsize, fails: Fails, reads: bool, method: Method, body: &str) -> Response {
     let message: Value = serde_json::from_str(body).unwrap_or_default();
     let result = match message["method"].as_str().unwrap_or_default() {
         "initialize" => json!({
@@ -25,7 +34,7 @@ fn answer(called: &AtomicUsize, cuts: bool, reads: bool, method: Method, body: &
         }] }),
         "tools/call" => {
             called.fetch_add(1, Ordering::SeqCst);
-            if cuts {
+            if fails == Fails::Cut {
                 let gone = std::io::Error::other("gone");
                 let body = futures::stream::iter([Err::<Vec<u8>, _>(gone)]);
                 let body = axum::body::Body::from_stream(body);
@@ -48,12 +57,18 @@ fn listener() -> std::net::TcpListener {
 
 /// A server on `listener` in a runtime of its own, which takes its connections with it. The caller
 /// can keep the port with a clone, so that no other test gets it in between.
-fn server(listener: std::net::TcpListener, cuts: bool, reads: bool) -> Running {
+fn server(listener: std::net::TcpListener, fails: Fails, reads: bool) -> Running {
     let called = Arc::new(AtomicUsize::new(0));
     let seen = called.clone();
     let app = axum::Router::new().fallback(move |method: Method, body: String| {
         let seen = seen.clone();
-        async move { answer(&seen, cuts, reads, method, &body) }
+        async move {
+            let answer = answer(&seen, fails, reads, method, &body);
+            if fails == Fails::Late && body.contains("tools/call") {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
+            answer
+        }
     });
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -69,7 +84,7 @@ fn server(listener: std::net::TcpListener, cuts: bool, reads: bool) -> Running {
     (port, called, runtime)
 }
 
-fn registry(port: u16) -> ToolRegistry {
+fn connector(port: u16, waits: Duration) -> McpConnector {
     let config = McpServerConfig {
         id: "notes".into(),
         display_name: "Notes".into(),
@@ -81,9 +96,12 @@ fn registry(port: u16) -> ToolRegistry {
         },
     };
     let secrets = InMemorySecrets::empty();
-    let connector = McpConnector::with_call_timeout(config, secrets, Duration::from_secs(20));
+    McpConnector::with_call_timeout(config, secrets, waits)
+}
+
+fn registry(port: u16, waits: Duration) -> ToolRegistry {
     let registry = ToolRegistry::new();
-    registry.register(connector);
+    registry.register(connector(port, waits));
     registry
 }
 
@@ -109,13 +127,36 @@ async fn again(registry: &ToolRegistry) -> Result<Value, ToolError> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_whose_answer_was_lost_is_sent_once() {
-    for (reads, calls) in [(false, 1), (true, 2)] {
-        let (port, called, running) = server(listener(), true, reads);
-        let result = post(&registry(port)).await;
-        assert_eq!(called.load(Ordering::SeqCst), calls, "{result:?}");
-        assert!(matches!(result, Err(ToolError::Lost(_))), "{result:?}");
-        running.shutdown_background();
+    let waits = Duration::from_secs(20);
+    for (fails, waits) in [
+        (Fails::Cut, waits),
+        (Fails::Late, Duration::from_millis(500)),
+    ] {
+        for (reads, calls) in [(false, 1), (true, 2)] {
+            let (port, called, running) = server(listener(), fails, reads);
+            let result = post(&registry(port, waits)).await;
+            assert_eq!(called.load(Ordering::SeqCst), calls, "{result:?}");
+            assert!(matches!(result, Err(ToolError::Lost(_))), "{result:?}");
+            running.shutdown_background();
+        }
     }
+}
+
+/// Part of the call can be with the program already when its pipe breaks.
+#[test]
+fn a_broken_pipe_does_not_say_that_nothing_arrived() {
+    use rmcp::transport::DynamicTransportError;
+    use std::io::{Error, ErrorKind};
+    let connector = connector(1, Duration::from_secs(1));
+    let failure = |kind: ErrorKind| {
+        let error = Box::new(Error::from(kind));
+        let error = DynamicTransportError::from_parts("fake", std::any::TypeId::of::<()>(), error);
+        connector.describe_call_failure(ServiceError::TransportSend(error))
+    };
+    let broken = failure(ErrorKind::BrokenPipe);
+    assert!(matches!(broken, ToolError::Lost(_)), "{broken:?}");
+    let refused = failure(ErrorKind::ConnectionRefused);
+    assert!(matches!(refused, ToolError::Unreachable(_)), "{refused:?}");
 }
 
 /// Stops the server and waits until its connections are gone.
@@ -140,11 +181,11 @@ async fn closed(port: u16) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_was_started_again_gets_the_call_once() {
     let kept = listener();
-    let (port, first, running) = server(kept.try_clone().unwrap(), false, false);
-    let registry = registry(port);
+    let (port, first, running) = server(kept.try_clone().unwrap(), Fails::No, false);
+    let registry = registry(port, Duration::from_secs(20));
     assert!(post(&registry).await.is_ok());
     stop(running).await;
-    let (_, second, running) = server(kept, false, false);
+    let (_, second, running) = server(kept, Fails::No, false);
     let result = again(&registry).await;
     assert!(result.is_ok(), "{result:?}");
     let calls = [first, second].map(|called| called.load(Ordering::SeqCst));
@@ -154,4 +195,23 @@ async fn a_server_that_was_started_again_gets_the_call_once() {
     closed(port).await;
     let down = again(&registry).await;
     assert!(matches!(down, Err(ToolError::Unreachable(_))), "{down:?}");
+}
+
+/// Nobody can open another session between the look at the tools and the call.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_session_that_was_looked_at_is_the_one_that_is_called() {
+    let (port, called, running) = server(listener(), Fails::No, false);
+    let connector = connector(port, Duration::from_secs(20));
+    let looks = || {
+        assert_eq!(connector.tools().len(), 1);
+        assert!(connector.client.try_lock().is_err());
+        Ok(())
+    };
+    let done = connector.invoke_admitted("post", json!({}), &looks).await;
+    assert!(done.is_ok(), "{done:?}");
+    let refuses = || Err(ToolError::AccessDenied("changed".into()));
+    let refused = connector.invoke_admitted("post", json!({}), &refuses).await;
+    assert!(refused.is_err());
+    assert_eq!(called.load(Ordering::SeqCst), 1);
+    running.shutdown_background();
 }

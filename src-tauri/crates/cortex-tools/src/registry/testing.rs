@@ -285,6 +285,17 @@ impl Session for FakeConnector {
         next(&self.ensure_result, Ok(()))
     }
 
+    async fn invoke_admitted(
+        &self,
+        tool_name: &str,
+        input: Value,
+        admitted: Admitted<'_>,
+    ) -> Result<Value, ToolError> {
+        self.ensure().await?;
+        admitted()?;
+        self.invoke(tool_name, input).await
+    }
+
     async fn drop_session(&self) {
         self.state.dropped_sessions.fetch_add(1, Ordering::SeqCst);
     }

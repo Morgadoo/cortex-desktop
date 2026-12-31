@@ -140,6 +140,7 @@ impl ToolRegistry {
             &input,
             auto_approve,
             &context,
+            pin.as_deref(),
         )
         .await?;
 
@@ -219,12 +220,22 @@ impl ToolRegistry {
         sending: Sending<'_>,
         scope: Option<&SessionScope>,
     ) -> Result<Value, ToolError> {
+        let admitted = || {
+            if connector.is_retired() {
+                return Err(ToolError::Retired);
+            }
+            if self.pin_on(connector, tool_name).as_deref() != sending.pin {
+                return Err(ToolError::AccessDenied(CHANGED.into()));
+            }
+            match sending.read_only {
+                true => connector.check_read_only(tool_name),
+                false => Ok(()),
+            }
+        };
+        let admitted = &admitted;
         let invoke = |input| async move {
             if let Some(session) = connector.as_session() {
-                session.ensure().await?;
-                if self.pin_on(connector, tool_name).as_deref() != sending.pin {
-                    return Err(ToolError::AccessDenied(CHANGED.into()));
-                }
+                return session.invoke_admitted(tool_name, input, admitted).await;
             }
             match (scope, sending.read_only) {
                 (Some(scope), true) => connector.invoke_read_only_in(tool_name, input, scope).await,
@@ -254,6 +265,7 @@ impl ToolRegistry {
     /// The checks every call passes before it runs: the per-tool policy, the untrusted-content
     /// gate, and the user's approval when either asks for it. `auto_approve` says the caller
     /// already has the user's go-ahead for the call, which settles the policy but not the gate.
+    /// `pin` is of the tool that a card is about, for "Always".
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn admit(
         &self,
@@ -265,6 +277,7 @@ impl ToolRegistry {
         input: &Value,
         auto_approve: bool,
         context: &CallContext<'_>,
+        pin: Option<&str>,
     ) -> Result<(), ToolError> {
         if policy == ToolPolicy::Disable {
             return Err(ToolError::ToolDisabled);
@@ -295,7 +308,7 @@ impl ToolRegistry {
                 ApprovalDecision::Deny => return Err(ToolError::ApprovalDenied),
                 ApprovalDecision::Once => {}
                 ApprovalDecision::Always => {
-                    self.remember_always(connector_id, tool_name, reason.as_ref())
+                    self.remember_always(connector_id, tool_name, pin, reason.as_ref())
                 }
             }
         }
@@ -521,6 +534,7 @@ impl ToolRegistry {
             &input,
             auto_approve,
             &context,
+            None,
         )
         .await?;
         let mut result = run(input).await;
@@ -645,12 +659,18 @@ impl ToolRegistry {
         &self,
         connector_id: &str,
         tool_name: &str,
+        pin: Option<&str>,
         reason: Option<&ApprovalReason>,
     ) {
         if reason.is_some_and(|reason| reason.kind == "hidden_text") {
             return;
         }
-        self.set_tool_policy(connector_id, tool_name, ToolPolicy::AutoApprove);
+        // The server may have changed the tool while the card waited: nobody said yes to that.
+        if self.pin(connector_id, tool_name).as_deref() != pin {
+            return;
+        }
+        let pin = pin.map(str::to_string);
+        self.keep_policy(connector_id, tool_name, ToolPolicy::AutoApprove, pin);
         let state = self.state_snapshot();
         self.persist(&state);
         if let Some(host) = self.host() {

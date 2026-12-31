@@ -48,8 +48,8 @@ pub enum ToolError {
     /// says nothing about the connection and must not mark the connector as failing.
     #[error("could not reach {0}")]
     Unreachable(String),
-    /// The connection went away after the call was sent, so nobody knows whether it was made.
-    #[error("the connection was lost after the call was sent, so it may have taken effect; check before trying again ({0})")]
+    /// No answer came after the call was sent, so nobody knows whether it was made.
+    #[error("no answer came after the call was sent, so it may have taken effect; check before trying again ({0})")]
     Lost(String),
     #[error("execution failed: {0}")]
     ExecutionFailed(String),

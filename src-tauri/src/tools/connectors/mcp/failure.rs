@@ -15,6 +15,7 @@ impl McpConnector {
             }
             ServiceError::TransportSend(_)
             | ServiceError::TransportClosed
+            | ServiceError::Timeout { .. }
             | ServiceError::Cancelled { .. } => ToolError::Lost(text),
             other => ToolError::ExecutionFailed(format!("MCP tool call failed: {other}")),
         }
@@ -22,14 +23,12 @@ impl McpConnector {
 }
 
 /// Whether the server cannot have acted on what failed to be sent: no connection was made, Privado
-/// kept it here, the server refused it before reading it, or its program had ended.
+/// kept it here, or the server refused it before reading it. A pipe can break with part of the call
+/// on the other side.
 fn never_arrived(error: &(dyn std::error::Error + 'static)) -> bool {
     let kept = |error: &std::io::Error| {
-        use ErrorKind::{BrokenPipe, ConnectionRefused, PermissionDenied};
-        matches!(
-            error.kind(),
-            BrokenPipe | ConnectionRefused | PermissionDenied
-        )
+        use ErrorKind::{ConnectionRefused, PermissionDenied};
+        matches!(error.kind(), ConnectionRefused | PermissionDenied)
     };
     if let Some(error) = error.downcast_ref::<std::io::Error>() {
         return kept(error);

@@ -30,9 +30,23 @@ impl ToolRegistry {
     /// Stores every choice explicitly, AutoApprove included: an absent entry means the tool's
     /// declared default, which may be Ask.
     pub fn set_tool_policy(&self, connector_id: &str, tool_name: &str, policy: ToolPolicy) {
-        let pin = (policy == ToolPolicy::AutoApprove)
-            .then(|| self.pin(connector_id, tool_name))
-            .flatten();
+        self.keep_policy(
+            connector_id,
+            tool_name,
+            policy,
+            self.pin(connector_id, tool_name),
+        );
+    }
+
+    /// [`set_tool_policy`](Self::set_tool_policy) for the tool that `pin` is of.
+    pub(super) fn keep_policy(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        policy: ToolPolicy,
+        pin: Option<String>,
+    ) {
+        let pin = pin.filter(|_| policy == ToolPolicy::AutoApprove);
         let unlisted = is_mcp(connector_id) && pin.is_none();
         let policy = match policy {
             ToolPolicy::AutoApprove if unlisted => ToolPolicy::Ask,
@@ -124,9 +138,7 @@ impl ToolRegistry {
     }
 
     /// An auto-approval of an MCP tool counts only while its [`pin`](Self::pin) is the one it was
-    /// given for. Approvals saved before pinning are pinned to the tool as first seen, and the
-    /// pin is saved at once: re-pinning on every launch would carry the approval over to
-    /// whatever the server says next.
+    /// given for. One saved before pinning does not say what it was for, so it asks once more.
     pub(super) fn saved_tool_policy(
         &self,
         connector_id: &str,
@@ -144,19 +156,7 @@ impl ToolRegistry {
         }
         // A tool that is not listed has no approval.
         let current = self.pin(connector_id, tool_name)?;
-        match pinned {
-            Some(pinned) => (pinned == current).then_some(saved),
-            None => {
-                let state = {
-                    let mut state = self.state.write().expect("state lock poisoned");
-                    let pins = state.approved_tools.entry(connector_id.to_string());
-                    pins.or_default().insert(tool_name.to_string(), current);
-                    state.clone()
-                };
-                self.persist(&state);
-                Some(saved)
-            }
-        }
+        (pinned == Some(current)).then_some(saved)
     }
 
     pub fn clear_tool_policies(&self, connector_id: &str) {
