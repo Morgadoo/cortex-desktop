@@ -430,7 +430,12 @@ fn copy_dir(
             std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
         } else if entry.file_type().is_file() {
             // Exports leave the app's folder in the clear, even when it is encrypted.
-            let data = crate::chat::at_rest::read(entry.path()).map_err(|e| e.to_string())?;
+            // One that waits for the person is theirs too: it goes along as it is.
+            let data = match crate::chat::at_rest::waits(entry.path()) {
+                Ok(true) => std::fs::read(entry.path()),
+                _ => crate::chat::at_rest::read(entry.path()),
+            }
+            .map_err(|e| e.to_string())?;
             std::fs::write(&dest, data).map_err(|e| e.to_string())?;
         }
     }

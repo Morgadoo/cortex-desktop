@@ -516,6 +516,7 @@ impl Snapshot {
             .strip_prefix(root)
             .map_err(|_| io::ErrorKind::InvalidInput)?;
         let stored = Place::open(root)?.read(&named(rel))?;
+        at_rest::check(path)?;
         // Derive both hashes from one read. open_bytes alone doesn't check
         // which profile owns the cached key.
         let sealed = stored.starts_with(at_rest::MAGIC);

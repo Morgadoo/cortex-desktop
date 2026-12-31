@@ -441,6 +441,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_uploads,
         crate::chat::commands::chat_usage_breakdown,
         crate::chat::commands::chat_usage_month,
+        crate::chat::commands::chat_use_plain_files,
         crate::chat::commands::chat_vault_citation,
         crate::chat::commands::chat_vault_daily,
         crate::chat::commands::chat_vault_delete,

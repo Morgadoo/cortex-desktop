@@ -444,6 +444,7 @@ export type Command =
   | 'chat_uploads'
   | 'chat_usage_breakdown'
   | 'chat_usage_month'
+  | 'chat_use_plain_files'
   | 'chat_vault_citation'
   | 'chat_vault_daily'
   | 'chat_vault_delete'

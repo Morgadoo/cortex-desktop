@@ -81,7 +81,7 @@ version inside the files themselves, which must equal the manifest's.
 | `activity` | `chat/audit/`, `page-reads/`, `recent-files.json`, `traces.db` | `storage/`, `cortex-traces` | 1 | page reads: `v` per line (1); `traces.db`: SQLite `user_version` (1) |
 | `artifactStore` | `chat/artifact-store/` | `cortex-store::artifacts` | 1 | `artifact.json`: `schemaVersion` (1); `items.json`: `formatVersion` (1); `app-data.json` (what a mini app stored with `localStorage`, beside its manifest, not synced): `formatVersion` (1) |
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
-| `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | — |
+| `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | `enabled`, and `finished` once every file is encrypted; without it the next start goes on encrypting |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
 
 Also in the data folder, and not formats of their own:

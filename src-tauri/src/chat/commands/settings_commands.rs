@@ -235,6 +235,17 @@ pub(crate) async fn chat_unlock_data(
     chat_data_lock(app).await
 }
 
+/// "Encrypt and use them": the files the card listed, that were not encrypted and waited. Cortex
+/// starts again, because some of it is read, or brought up to date, only at start.
+#[tauri::command]
+pub(crate) async fn chat_use_plain_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::at_rest::accept(&dir, &paths))
+        .await
+        .map_err(|e| e.to_string())??;
+    chat_unlock_data(app).await.map(drop)
+}
+
 /// Turns encryption at rest on or off; returns how many files were converted.
 #[tauri::command]
 pub async fn chat_set_encryption(app: AppHandle, on: bool) -> Result<usize, String> {

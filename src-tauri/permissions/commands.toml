@@ -512,6 +512,7 @@ commands.allow = [
   "chat_trash",
   "chat_ui_languages",
   "chat_unlock_data",
+  "chat_use_plain_files",
   "chat_vector_store_preview",
 ]
 

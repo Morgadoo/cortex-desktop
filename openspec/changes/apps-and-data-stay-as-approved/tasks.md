@@ -20,9 +20,9 @@
 
 ## 5. Encrypted profiles
 
-- [ ] 5.1 A finished conversion is recorded; plain files after it are refused; tests
-- [ ] 5.2 The window says what a start encrypted, could not encrypt or refused; five translations
-- [ ] 5.3 The copy before a migration is encrypted; test
+- [x] 5.1 A finished conversion is recorded; plain files after it are refused; tests
+- [x] 5.2 The window says what a start encrypted, could not encrypt or refused; five translations
+- [x] 5.3 The copy before a migration is encrypted; test
 
 ## 6. Checks
 

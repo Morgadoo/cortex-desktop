@@ -6,8 +6,8 @@
 //!
 //! All of the app's code reads and writes through [`read`], [`read_to_string`] and [`write`]:
 //! a sealed file (it starts with [`MAGIC`]) is opened with the key, a plain one is returned as it
-//! is, so a half-converted folder still works. Folders that other programs read are left plain:
-//! code sandboxes and agent-run folders (Python, Node and agent CLIs open those files), and
+//! is while the folder is being converted, and after that waits for the person ([`unsealed`]).
+//! Folders that other programs read are left plain: code sandboxes and agent-run folders (Python, Node and agent CLIs open those files), and
 //! skills (their scripts run from disk). Files outside the settings folder are never sealed.
 //!
 //! The copies in restore points can take gigabytes, so [`apart`] checks and converts them its own way.
@@ -54,10 +54,15 @@ const NOT_CONVERTED: &[&str] = &["chat/live-runs"];
 
 mod apart;
 mod evidence;
+mod key;
+mod unsealed;
 use apart::is_apart;
 pub use apart::{convert_apart, left_to_convert};
 use evidence::{has_sealed_data, live_file_needs_key, Evidence};
 pub use evidence::{needs_key, opens};
+pub use key::{key_hex, new_key, parse_key};
+use unsealed::seal_plain_files;
+pub use unsealed::{accept, check, copy, waits, Failed, Sealed};
 
 const MODE_LOCK: &str = ".at-rest-mode.lock";
 
@@ -82,6 +87,8 @@ struct Keys {
     locked: Vec<(PathBuf, bool)>,
     /// Only a failed unlock can be retried, never a released or displaced key.
     retry: Option<(PathBuf, LockReason)>,
+    /// What the last conversion of the open profile did.
+    done: Sealed,
 }
 
 // Process-wide: every read and write of the settings folder, from any part of the app or the CLI,
@@ -91,6 +98,11 @@ static KEYS: RwLock<Keys> = RwLock::new(Keys {
     open: None,
     locked: Vec::new(),
     retry: None,
+    done: Sealed {
+        encrypted: 0,
+        failed: Vec::new(),
+        waiting: Vec::new(),
+    },
 });
 
 impl Keys {
@@ -110,6 +122,7 @@ impl Keys {
         }
         self.open = Some((root.to_path_buf(), key));
         self.retry = None;
+        self.done = Sealed::default();
         self.locked.retain(|(dir, _)| dir != root);
     }
 
@@ -128,6 +141,10 @@ impl Keys {
 #[serde(rename_all = "camelCase")]
 pub struct Marker {
     pub enabled: bool,
+    /// Every file that was there when encryption was turned on is encrypted. Absent in a mark
+    /// from before this was recorded: the next start looks at them all.
+    #[serde(default)]
+    pub finished: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -141,6 +158,13 @@ pub struct Status {
     /// Copies in restore points that are still to be converted since the switch changed; not among
     /// the others.
     pub converting: usize,
+    /// Files that are not encrypted and came after the others were: not used until the person
+    /// says so ([`accept`]). Not among `plain`.
+    pub waiting: Vec<String>,
+    /// Files that could not be encrypted; tried again at the next start.
+    pub failed: Vec<Failed>,
+    /// Files left from an earlier conversion that this start encrypted.
+    pub encrypted_at_start: usize,
 }
 
 fn marker_path(config_dir: &Path) -> PathBuf {
@@ -152,8 +176,12 @@ pub fn marker(config_dir: &Path) -> Marker {
         Ok(Some(marker)) => marker,
         Ok(None) => Marker {
             enabled: has_sealed_data(config_dir, Evidence::Mode).unwrap_or(true),
+            finished: false,
         },
-        Err(_) => Marker { enabled: true },
+        Err(_) => Marker {
+            enabled: true,
+            finished: false,
+        },
     }
 }
 
@@ -247,13 +275,13 @@ fn open(key: &[u8; 32], data: &[u8]) -> io::Result<Vec<u8>> {
         })
 }
 
-/// Reads a file, opening it when it is sealed.
+/// Reads a file, opening it when it is sealed. One that waits for the person is refused.
 pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
     let path = path.as_ref();
     crate::io_stats::add_read(path);
     let data = std::fs::read(path)?;
     if !data.starts_with(MAGIC) {
-        return Ok(data);
+        return check(path).map(|()| data);
     }
     match &KEYS.read().unwrap().open {
         Some((root, key)) if path.starts_with(root) => open(key, &data),
@@ -284,9 +312,29 @@ pub fn open_bytes(data: Vec<u8>) -> io::Result<Vec<u8>> {
 
 /// Keep the profile mode stable through publication, including a temporary file's
 /// final rename. `commit` must do only the file I/O, never re-enter this module.
+///
+/// A plain file that waits for the person is not replaced.
 pub fn with_stored_bytes<T>(
     path: &Path,
     contents: &[u8],
+    commit: impl FnOnce(&[u8]) -> io::Result<T>,
+) -> io::Result<T> {
+    with_bytes(path, contents, false, commit)
+}
+
+/// The same where the person chose what becomes of the file at `path`, whatever it is.
+pub(crate) fn as_decided<T>(
+    path: &Path,
+    contents: &[u8],
+    commit: impl FnOnce(&[u8]) -> io::Result<T>,
+) -> io::Result<T> {
+    with_bytes(path, contents, true, commit)
+}
+
+fn with_bytes<T>(
+    path: &Path,
+    contents: &[u8],
+    decided: bool,
     commit: impl FnOnce(&[u8]) -> io::Result<T>,
 ) -> io::Result<T> {
     let Some(root) = write_root(path)? else {
@@ -306,6 +354,9 @@ pub fn with_stored_bytes<T>(
     if key.is_none() && (mode.enabled || (not_converted(&root, path) && live_file_needs_key(path)?))
     {
         return Err(locked());
+    }
+    if !decided && unsealed::waits_in(&root, path)? {
+        return Err(unsealed::refused());
     }
     if sealed_path(&root, path, mode.enabled) {
         commit(&seal(&key.ok_or_else(locked)?, contents)?)
@@ -375,6 +426,12 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
 /// The files under the settings folder that encryption covers: with the switch on (`all`), or
 /// with it off.
 fn covered(config_dir: &Path, all: bool) -> io::Result<Vec<PathBuf>> {
+    let files = covered_or_why_not(config_dir, all).into_iter();
+    files.map(|file| file.map_err(|(_, e)| e)).collect()
+}
+
+/// The same, with what could not be looked at among them.
+fn covered_or_why_not(config_dir: &Path, all: bool) -> Vec<Result<PathBuf, (PathBuf, io::Error)>> {
     let mut files = Vec::new();
     let audit = config_dir.join("chat/audit");
     for entry in walkdir::WalkDir::new(config_dir.join("chat"))
@@ -387,9 +444,17 @@ fn covered(config_dir: &Path, all: bool) -> io::Result<Vec<PathBuf>> {
                     && sealed_path(config_dir, e.path(), all)
         })
     {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                let path = e.path().unwrap_or(config_dir).to_path_buf();
+                files.push(Err((path, e.into())));
+                continue;
+            }
+        };
         if entry.depth() == 0 && !entry.file_type().is_dir() {
-            return Err(io::ErrorKind::InvalidInput.into());
+            files.push(Err((entry.into_path(), io::ErrorKind::InvalidInput.into())));
+            continue;
         }
         // The audit writer owns the temporary file until it persists the sealed
         // bytes. Replacing the empty file here would detach its open handle.
@@ -397,10 +462,10 @@ fn covered(config_dir: &Path, all: bool) -> io::Result<Vec<PathBuf>> {
             && !(entry.path().starts_with(&audit)
                 && entry.file_name().to_string_lossy().starts_with(".tmp"))
         {
-            files.push(entry.into_path());
+            files.push(Ok(entry.into_path()));
         }
     }
-    Ok(files)
+    files
 }
 
 fn sealed_header(path: &Path) -> io::Result<bool> {
@@ -451,7 +516,7 @@ fn writes_blocked(root: &Path) -> bool {
 
 /// Whether the switch is on, by its mark alone.
 fn status_mode(config_dir: &Path) -> bool {
-    !matches!(read_marker(config_dir), Ok(Some(Marker { enabled: false })))
+    !matches!(read_marker(config_dir), Ok(Some(m)) if !m.enabled)
 }
 
 /// Whether nothing can be read or written, not only what is always sealed.
@@ -464,12 +529,20 @@ pub fn status(config_dir: &Path) -> Status {
     let locked = is_locked(config_dir);
     let files = covered(config_dir, enabled).unwrap_or_default();
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
+    let waiting = unsealed::waiting(config_dir, &files);
+    let done = match held_key_for(config_dir) {
+        Some(_) => KEYS.read().unwrap().done.clone(),
+        None => Sealed::default(),
+    };
     Status {
         enabled,
         locked,
         sealed,
-        plain: files.len() - sealed,
+        plain: files.len() - sealed - waiting.len(),
         converting: left_to_convert(config_dir),
+        waiting,
+        failed: done.failed,
+        encrypted_at_start: done.encrypted,
     }
 }
 
@@ -493,50 +566,35 @@ fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
         })
 }
 
-/// With the mode lock held, seal just the files left in the clear. In
-/// particular, never rewrite a snapshot of an already sealed audit segment.
-fn seal_plain_files(config_dir: &Path, key: &[u8; 32], all: bool) -> Result<usize, String> {
-    let mut n = 0;
-    for path in covered(config_dir, all).map_err(|e| e.to_string())? {
-        match sealed_header(&path) {
-            Ok(true) => continue,
-            // An audit pending head can be promoted after enumeration.
-            Err(e)
-                if e.kind() == io::ErrorKind::NotFound && sealed_path(config_dir, &path, false) =>
-            {
-                continue
-            }
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-            Ok(false) => {}
-        }
-        let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if data.starts_with(MAGIC) {
-            continue;
-        }
-        seal(key, &data)
-            .and_then(|bytes| replace(&path, &bytes))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        n += 1;
-    }
-    Ok(n)
+/// The switch, with the files still to be converted.
+fn save_marker(config_dir: &Path, enabled: bool) -> io::Result<()> {
+    let finished = false;
+    save_mark(config_dir, &Marker { enabled, finished })
 }
 
-fn save_marker(config_dir: &Path, enabled: bool) -> io::Result<()> {
+fn save_mark(config_dir: &Path, marker: &Marker) -> io::Result<()> {
     let p = marker_path(config_dir);
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    replace(&p, &serde_json::to_vec(&Marker { enabled })?)
+    replace(&p, &serde_json::to_vec(marker)?)
 }
 
-/// Turns encryption on with the profile's key and seals what is there.
+/// Turns encryption on with the profile's key and seals what is there. Fails when a file could
+/// not be sealed, after the others were; encryption is on then, and the next start goes on.
 pub fn enable_with(config_dir: &Path, key: [u8; 32]) -> Result<usize, String> {
     let _mode = mode_lock(config_dir).map_err(|e| e.to_string())?;
     verify_candidate(config_dir, &key)?;
     apart::begin(config_dir).map_err(|e| e.to_string())?;
-    save_marker(config_dir, true).map_err(|e| e.to_string())?;
+    // Turning on what is on does not make plain files part of a conversion again.
+    let on = read_marker(config_dir).map_err(|e| e.to_string())?;
+    if !on.is_some_and(|m| m.enabled) {
+        save_marker(config_dir, true).map_err(|e| e.to_string())?;
+    }
     KEYS.write().unwrap().install(config_dir, key);
-    seal_plain_files(config_dir, &key, true)
+    let done = seal_plain_files(config_dir, &key, true).map_err(|e| e.to_string())?;
+    KEYS.write().unwrap().done.failed = done.failed.clone();
+    done.all()
 }
 
 /// Turn encryption off for ordinary files and release the key.
@@ -555,8 +613,14 @@ fn disable_mode(config_dir: &Path, keep_key: bool) -> Result<usize, String> {
     let key = held_key_for(config_dir)
         .ok_or("The key is not available, so the files cannot be decrypted.")?;
     verify_candidate(config_dir, &key)?;
+    // From here on plain files are Cortex's own.
+    if marker(config_dir).enabled {
+        save_marker(config_dir, true).map_err(|e| e.to_string())?;
+    }
     if keep_key {
-        seal_plain_files(config_dir, &key, false)?;
+        seal_plain_files(config_dir, &key, false)
+            .map_err(|e| e.to_string())?
+            .all()?;
     }
     let mut n = 0;
     for path in covered(config_dir, true).map_err(|e| e.to_string())? {
@@ -598,7 +662,7 @@ pub fn is_unlocked() -> bool {
 /// Whether full encryption is active for this specific profile.
 pub fn is_unlocked_for(config_dir: &Path) -> bool {
     held_key_for(config_dir).is_some()
-        && matches!(read_marker(config_dir), Ok(Some(Marker { enabled: true })))
+        && matches!(read_marker(config_dir), Ok(Some(m)) if m.enabled)
 }
 
 /// The key in hand, with the switch on or off: the one to turn encryption on with.
@@ -636,29 +700,6 @@ pub fn set_lock_reason(config_dir: &Path, reason: LockReason) {
 /// Hold the key even with the switch off. Another client may already have turned it on.
 pub fn hold(config_dir: &Path, key: [u8; 32]) {
     unlock(config_dir.to_path_buf(), Some(key));
-}
-
-/// A new random key.
-pub fn new_key() -> [u8; 32] {
-    let mut key = [0u8; 32];
-    rand::fill(&mut key);
-    key
-}
-
-/// The key as the keychain keeps it: 64 hex digits.
-pub fn key_hex(key: &[u8; 32]) -> String {
-    key.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// A key read back from the keychain; `None` when it is not 64 hex digits.
-pub fn parse_key(hex: &str) -> Option<[u8; 32]> {
-    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let bytes = (0..32)
-        .map(|i| u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok())
-        .collect::<Option<Vec<u8>>>()?;
-    <[u8; 32]>::try_from(bytes).ok()
 }
 
 /// At start, with the key the app read from the keychain: unlocks the folder, sealing anything
@@ -703,8 +744,23 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     };
     if let Some(key) = key {
         KEYS.write().unwrap().install(&config_dir, key);
-        if let Err(e) = seal_plain_files(&config_dir, &key, enabled) {
-            eprintln!("cortex: could not finish encrypting: {e}");
+        match seal_plain_files(&config_dir, &key, enabled) {
+            Ok(mut done) => {
+                for file in &done.failed {
+                    eprintln!("cortex: could not encrypt {}: {}", file.path, file.reason);
+                }
+                if !done.waiting.is_empty() {
+                    eprintln!(
+                        "cortex: files that are not encrypted were left as they are: {}. Settings → Privacy says what to do",
+                        done.waiting.len()
+                    );
+                }
+                if !enabled {
+                    done.encrypted = 0;
+                }
+                KEYS.write().unwrap().done = done;
+            }
+            Err(e) => eprintln!("cortex: could not finish encrypting: {e}"),
         }
     } else {
         let plain = !enabled && matches!(has_sealed_data(&config_dir, Evidence::Mode), Ok(false));

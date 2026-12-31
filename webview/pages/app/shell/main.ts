@@ -58,7 +58,7 @@ import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
 import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
-import { noticeKeptVersions, noticeWaitingTools } from './start-notices';
+import { noticeEncryption, noticeKeptVersions, noticeWaitingTools } from './start-notices';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -708,9 +708,10 @@ async function start() {
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
   else {
     await askAboutFolders();
+    const said = await noticeEncryption();
     await modelsReady;
     if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
-    else await noticeWaitingTools();
+    else if (!said) await noticeWaitingTools();
   }
 }
 

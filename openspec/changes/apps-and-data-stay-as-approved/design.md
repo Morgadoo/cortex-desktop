@@ -39,11 +39,11 @@ Of two versions the later one by its date stays in place. The other one becomes 
 
 ### D5. Plain files in an encrypted profile
 
-`encryption.json` gains `finished`. Turning encryption on writes it as false, encrypts, then writes true. While it is false plain files are read and the next start goes on encrypting them. Once it is true, a plain file where Cortex writes encrypted ones is refused, for reading and for replacing, until the person decides. Turning encryption off writes false first.
+`encryption.json` gains `finished`. Turning encryption on writes it as false, encrypts, then writes true. While it is false plain files are read and the next start goes on encrypting them. Once it is true, a plain file where Cortex writes encrypted ones is refused, for reading and for replacing, until the person decides. Turning encryption off writes false first. A mark from an earlier Cortex has no `finished`, so its first start encrypts what is plain, as before, and says so.
 
-A start says what it did: files it finished encrypting, files it could not encrypt and why, and files it refused, with "Encrypt and use them". Restoring an old plain backup is the ordinary cause of the last. A migration that needs a refused file waits.
+A start says what it did: files it finished encrypting, files it could not encrypt and why, and files it refused, with "Encrypt and use them". Restoring an old plain backup is the ordinary cause of the last. After "Encrypt and use them" Cortex starts again, because some files are read only at start. A migration that needs a refused file waits. A refused chat can be deleted, and stays plain in the trash; "Export all data" takes refused files along as they are.
 
-Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database) are treated as before.
+Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database), empty files and leftovers of a save that was cut short are treated as before.
 
 ## Layers
 

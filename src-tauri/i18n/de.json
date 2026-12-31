@@ -5749,5 +5749,16 @@
  "Files are in Cortex’s folder, and “Export all data” takes them along.": "Dateien liegen im Ordner von Cortex, und „Alle Daten exportieren“ nimmt sie mit.",
  "See which": "Anzeigen",
  "Something changed on two of your devices. Both versions were kept.": "Auf zwei deiner Geräte wurde etwas geändert. Beide Versionen wurden behalten.",
- "The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:": "Als zuletzt etwas auf zwei Geräten geändert wurde, bevor sie synchronisiert waren, wurden beide Versionen behalten. Die spätere wird verwendet; das ist die andere:"
+ "The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:": "Als zuletzt etwas auf zwei Geräten geändert wurde, bevor sie synchronisiert waren, wurden beide Versionen behalten. Die spätere wird verwendet; das ist die andere:",
+ "{0} file could not be encrypted and is still in the clear. Cortex tries again when it next starts.": "{0, plural, one {# Datei konnte nicht verschlüsselt werden und ist noch im Klartext. Cortex versucht es beim nächsten Start erneut.} other {# Dateien konnten nicht verschlüsselt werden und sind noch im Klartext. Cortex versucht es beim nächsten Start erneut.}}",
+ "{0} files could not be encrypted and are still in the clear. Cortex tries again when it next starts.": "{0, plural, one {# Datei konnte nicht verschlüsselt werden und ist noch im Klartext. Cortex versucht es beim nächsten Start erneut.} other {# Dateien konnten nicht verschlüsselt werden und sind noch im Klartext. Cortex versucht es beim nächsten Start erneut.}}",
+ "{0} file is not encrypted, and the others are. Cortex left it as it is and does not use it.": "{0, plural, one {# Datei ist nicht verschlüsselt, die anderen schon. Cortex hat sie so gelassen, wie sie ist, und verwendet sie nicht.} other {# Dateien sind nicht verschlüsselt, die anderen schon. Cortex hat sie so gelassen, wie sie sind, und verwendet sie nicht.}}",
+ "{0} files are not encrypted, and the others are. Cortex left them as they are and does not use them.": "{0, plural, one {# Datei ist nicht verschlüsselt, die anderen schon. Cortex hat sie so gelassen, wie sie ist, und verwendet sie nicht.} other {# Dateien sind nicht verschlüsselt, die anderen schon. Cortex hat sie so gelassen, wie sie sind, und verwendet sie nicht.}}",
+ "Cortex encrypted {0} file that was still in the clear.": "{0, plural, one {Cortex hat # Datei verschlüsselt, die noch im Klartext war.} other {Cortex hat # Dateien verschlüsselt, die noch im Klartext waren.}}",
+ "Cortex encrypted {0} files that were still in the clear.": "{0, plural, one {Cortex hat # Datei verschlüsselt, die noch im Klartext war.} other {Cortex hat # Dateien verschlüsselt, die noch im Klartext waren.}}",
+ "Encrypt and use them": "Verschlüsseln und verwenden",
+ "Use these files?": "Diese Dateien verwenden?",
+ "Do it only if you know where they came from, for example a backup you put back. Cortex encrypts them and starts again.": "Tu das nur, wenn du weißt, woher sie kommen, zum Beispiel aus einem Backup, das du zurückgelegt hast. Cortex verschlüsselt sie und startet neu.",
+ "Some files are not encrypted, so Cortex does not use them until you decide.": "Einige Dateien sind nicht verschlüsselt, deshalb verwendet Cortex sie erst, wenn du entschieden hast.",
+ "Some files could not be encrypted.": "Einige Dateien konnten nicht verschlüsselt werden."
 }

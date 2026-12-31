@@ -22,9 +22,39 @@ import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
 import { dateTime, formatWhen } from '../core/locale';
 
+const fileNames = (names: string[]): HTMLElement[] => [...names.slice(0, 5), ...(names.length > 5 ? [`+${names.length - 5}`] : [])].map((name) => h('p', { class: 'mono small no-translate', dir: 'ltr' }, name));
+
+/** Files that are not encrypted where all the others are: not used until the person says so. */
+function waitingFiles(paths: string[]): HTMLElement[] {
+  const use = button({
+    variant: 'secondary',
+    size: 'sm',
+    label: 'Encrypt and use them',
+    onClick: async () => {
+      if (!(await confirmDialog('Use these files?', 'Do it only if you know where they came from, for example a backup you put back. Cortex encrypts them and starts again.', 'Encrypt and use them', false))) return;
+      use.disabled = true;
+      await call('chat_use_plain_files', { paths }).catch(() => undefined);
+      // Starting again was not possible, or nothing was changed.
+      use.disabled = false;
+    },
+  });
+  return [
+    h(
+      'p',
+      { class: 'hint' },
+      plural(paths.length, {
+        one: '{0} file is not encrypted, and the others are. Cortex left it as it is and does not use it.',
+        other: '{0} files are not encrypted, and the others are. Cortex left them as they are and does not use them.',
+      })
+    ),
+    ...fileNames(paths),
+    h('div', {}, use),
+  ];
+}
+
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
-  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number; converting: number };
+  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number; converting: number; waiting: string[]; failed: { path: string; reason: string }[] };
   const box = card();
   const render = (s: Status | null) => {
     const busy = h('p', { class: 'muted small' });
@@ -72,6 +102,20 @@ export function encryptionCard(): HTMLElement {
               ? plural(s.converting, { one: 'Still encrypting restore points: {0} copy left.', other: 'Still encrypting restore points: {0} copies left.' })
               : plural(s.converting, { one: 'Still decrypting restore points: {0} copy left.', other: 'Still decrypting restore points: {0} copies left.' })
           )
+        : null,
+      s?.waiting.length ? waitingFiles(s.waiting) : null,
+      s?.failed.length
+        ? [
+            h(
+              'p',
+              { class: 'hint' },
+              plural(s.failed.length, {
+                one: '{0} file could not be encrypted and is still in the clear. Cortex tries again when it next starts.',
+                other: '{0} files could not be encrypted and are still in the clear. Cortex tries again when it next starts.',
+              })
+            ),
+            ...fileNames(s.failed.map((file) => `${file.path}: ${file.reason}`)),
+          ]
         : null,
       busy
     );
