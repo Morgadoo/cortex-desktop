@@ -216,6 +216,10 @@ Before a turn that made an app ends with an answer, a reader that sees only the 
 - **WHEN** the request asks for three rooms and the answer says that two are not made
 - **THEN** the chat names them, and the assistant builds them before the turn ends
 
+#### Scenario: Only the person has the details
+- **WHEN** a page that was asked for has its prices and contacts as examples, and the answer says so
+- **THEN** they are not counted as missing, and the turn does not go on because of them
+
 #### Scenario: A condition nobody has shown
 - **WHEN** the request says that the work is ready only when all rooms can be finished, and no trial finished them
 - **THEN** the assistant is asked once to show it the way a person gets there
@@ -265,7 +269,7 @@ Before an ordinary chat's turn ends with an answer that has at least eight figur
 - **THEN** the answer stays as it was
 
 ### Requirement: One answer stands at the end of a turn
-When Cortex has the turn go on after a reply and the turn then ends with an answer of its own, the chat SHALL show the earlier reply folded among the steps, as an earlier version of the answer. Copying, exporting and reading the answer aloud SHALL leave it out. An earlier reply SHALL stay as text where no answer followed it, or where what followed is less than half as long.
+When Cortex has the turn go on after a reply and the turn then ends with an answer of its own, the chat SHALL show the earlier reply folded among the steps, as an earlier version of the answer. Copying, exporting and reading the answer aloud SHALL leave it out. An earlier reply SHALL stay as text where no answer followed it, where what followed is less than half as long, or where it is itself only a few words.
 
 #### Scenario: The app was mended after the first answer
 - **WHEN** the reply says that the app was not tested, Cortex has it tried and mended, and the model answers again

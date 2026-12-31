@@ -111,9 +111,13 @@ fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usi
     }
 }
 
+/// Bytes of a reply that stays in the chat whatever followed it.
+const SHORT: usize = 200;
+
 /// Whether the reply at `index` is an earlier version of the answer: the engine went on after it,
 /// and the same turn then ended with an answer of its own. One that is much shorter ("It works
 /// now.") does not take its place, and a turn that stopped before it answered again has only this.
+/// Neither is a few words one: they take no room, and nothing tells a last word from an answer.
 fn is_draft(conversation: &Conversation, index: usize) -> bool {
     let marked = |at: usize| conversation.drafts.iter().any(|(i, _)| *i == at);
     let said = |reply: &AssistantMessage| -> usize {
@@ -128,6 +132,9 @@ fn is_draft(conversation: &Conversation, index: usize) -> bool {
     else {
         return false;
     };
+    if said(draft) < SHORT {
+        return false;
+    }
     let later = conversation.messages.iter().enumerate().skip(index + 1);
     later
         .take_while(|(_, message)| !super::editing::is_prompt(message))

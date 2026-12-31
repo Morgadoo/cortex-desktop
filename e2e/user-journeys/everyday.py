@@ -21,7 +21,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
+from mock_model import CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -501,6 +501,10 @@ def _():
     return "drawn with both labels"
 
 
+# Set by the step below.
+sandboxed_here = False
+
+
 @j.step("code in an answer runs, and its output, file and picture show in the chat")
 def _():
     new_chat()
@@ -522,12 +526,28 @@ def _():
     assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
     js("document.querySelector(arguments[0] + ' > summary').click()", code)
     assert "import" in text_of(d, code + " pre"), text_of(d, run)
-    sandboxed = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
+    global sandboxed_here
+    sandboxed = sandboxed_here = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
     if sandboxed:
         lines = shown.splitlines()
         folders = next(line for line in lines if line.startswith("folders ")).split()
         assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
     return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
+
+
+@j.step("a wrong total in an answer is corrected before the end, and the chat says so")
+def _():
+    new_chat()
+    send("What did the week cost? [mock:figures]")
+    until(lambda: FIGURES_WRONG in text_of(d, ".transcript") or FIGURES_RIGHT in text_of(d, ".transcript"), "the answer", 30)
+    until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the turn to end", 60)
+    if not sandboxed_here:
+        return "nothing is checked, as there is no sandbox here"
+    until(lambda: "Cortex checked this answer before the end and corrected" in text_of(d, ".transcript"), "the line about the correction", 10)
+    answer = js("return [...document.querySelectorAll('.turn-assistant .markdown')].at(-1).innerText")
+    assert FIGURES_RIGHT in answer and FIGURES_WRONG not in answer, answer
+    assert not js("return !!document.querySelector('.approval-card')"), "the check asked for something"
+    screenshot(d, j.out / "answer-corrected.png")
 
 
 def kept_app(prompt, shot):

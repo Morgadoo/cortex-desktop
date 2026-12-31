@@ -4,8 +4,11 @@ use rig_core::completion::message::{AssistantMessage, ToolCall, ToolFunction, To
 
 use super::*;
 
-const FIRST: &str = "The page has a menu and a form to book.";
-const LAST: &str = "The page has a menu, prices and a form to book.";
+const FIRST: &str = "The page has a menu, a list of what the workshop does and a form to book a repair. I did not \
+    try it on a telephone, so the menu may not fit there. The prices and the hours are examples: change them before \
+    you show the page to anybody.";
+const LAST: &str = "The page has a menu, a list of what the workshop does with its prices, and a form to book a \
+    repair. The menu fits on a telephone. The prices and the hours are examples: change them first.";
 
 /// A request, the reply the engine went on after, a trial, and `end`.
 fn chat(end: &[Message]) -> Conversation {
@@ -42,6 +45,9 @@ fn the_answer_takes_the_place_of_what_was_said_before_it() {
     assert_eq!(said(&chat(&[])), kept, "it is the only answer there is");
     let short = said(&chat(&[Message::assistant("It works.")]));
     assert_eq!(short[0], kept[0], "a last word explains nothing");
+    let mut brief = whole.clone();
+    brief.messages[1] = Message::assistant("Write what each day cost.");
+    assert!(!said(&brief)[0].0, "a few words stay");
 
     let mut other = whole.clone();
     other.drafts.clear();

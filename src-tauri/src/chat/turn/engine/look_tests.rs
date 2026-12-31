@@ -70,13 +70,20 @@ fn made(host: &TestHost) -> String {
     crate::chat::outputs::all(host.dir.path())[0].id.clone()
 }
 
+const FIRST: &str = "The clock shows the hour in large figures and the date below it, and it changes by itself every \
+    second. I have not opened it, so look at it once before you put it on the wall of the kitchen. It keeps the \
+    choice of 12 or 24 hours.";
+const LAST: &str =
+    "The clock shows the hour in large figures and the date below it. It changes by itself every \
+    second and keeps the choice of 12 or 24 hours.";
+
 #[tokio::test]
 async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends() {
     let look = Look {
         pictures: vec![vec![1, 2, 3]],
         ..broken("tick is not defined")
     };
-    let turns = vec![clock(), says("Here is it."), says("The clock is ready.")];
+    let turns = vec![clock(), says(FIRST), says(LAST)];
     let (host, model) = host(vec![look], turns);
     let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
@@ -97,12 +104,8 @@ async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends()
     let c = store::load_conversation(host.dir.path(), &ask.conversation_id).unwrap();
     let said: Vec<_> = store::turns(&c).pop().unwrap().parts;
     let has = |part: store::Part| said.contains(&part);
-    assert!(has(store::Part::Draft {
-        text: "Here is it.".into()
-    }));
-    assert!(has(store::Part::Text {
-        text: "The clock is ready.".into()
-    }));
+    assert!(has(store::Part::Draft { text: FIRST.into() }));
+    assert!(has(store::Part::Text { text: LAST.into() }));
 }
 
 /// A turn that changes the chat's app once for every one of `looks`, which say how it opens after
