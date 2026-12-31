@@ -92,6 +92,12 @@ export function attackSource(p: UsedPackage): string | null {
   return null;
 }
 
+/** What corrects a package, or that nothing does yet where its badge does not say so. */
+export function correctionText(p: UsedPackage): string | null {
+  if (p.correctedBy) return `Version ${p.correctedBy} corrects it.`;
+  return badgeOf(p).label === 'Used in attacks' ? 'No correction yet' : null;
+}
+
 /** The word on a package's badge, with its tone. */
 export function badgeOf(p: UsedPackage): { label: string; tone: 'danger' | 'warning' | 'neutral' } {
   const kinds = new Set(p.findings.map((f) => f.kind));
