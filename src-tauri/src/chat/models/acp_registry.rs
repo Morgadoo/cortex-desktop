@@ -299,7 +299,7 @@ impl Catalog {
             .iter()
             .find(|e| confirmed && e.offer.selection == selection)
             .ok_or_else(invalid)?;
-        egress::check_in(dir, egress::Purpose::Connector, INDEX)?;
+        egress::Pass::new(dir, egress::Purpose::Connector).check(INDEX)?;
         let mut agent = entry.agent.clone();
         let path = if let Some(b) = &entry.binary {
             let bytes = download(dir, &b.url, LIMIT).await?;

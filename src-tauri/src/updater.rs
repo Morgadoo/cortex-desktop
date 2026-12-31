@@ -263,12 +263,9 @@ pub fn startup(app: &AppHandle) {
 /// off.
 /// Whether the egress gate lets the automatic check reach GitHub: not in Privado.
 fn automatic_check(config_dir: &std::path::Path) -> bool {
-    crate::chat::egress::check_in(
-        config_dir,
-        crate::chat::egress::Purpose::AutomaticUpdate,
-        "https://github.com",
-    )
-    .is_ok()
+    use crate::chat::egress::{Pass, Purpose};
+    let pass = Pass::new(config_dir, Purpose::AutomaticUpdate);
+    pass.check("https://github.com").is_ok()
 }
 
 async fn run_check(app: &AppHandle, startup: bool) {

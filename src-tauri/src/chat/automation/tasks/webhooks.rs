@@ -217,17 +217,11 @@ fn destination(dir: &Path, address: &str) -> Option<url::Url> {
         return None;
     }
     // With settings that cannot be read nothing is posted, not even to this computer.
-    let profiles = SettingsFile::<providers::ProvidersFile>::sealed("chat/providers.json")
-        .try_load(dir)
-        .ok()?
-        .profiles;
-    if let Err(blocked) = egress::decide(
-        profiles.private,
-        profiles.private_web_search,
-        egress::Purpose::Webhook,
-        url.as_str(),
-    ) {
-        log::info!("{blocked}");
+    if providers::unreadable(dir) {
+        return None;
+    }
+    if let Err(why) = egress::Pass::new(dir, egress::Purpose::Webhook).check(url.as_str()) {
+        log::info!("{why}");
         return None;
     }
     Some(url)

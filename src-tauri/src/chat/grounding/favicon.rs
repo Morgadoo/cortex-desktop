@@ -91,7 +91,9 @@ pub(in crate::chat::grounding) fn icon_link(html: &str) -> Option<String> {
 }
 
 async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::SiteIcon, url).ok()?;
+    crate::chat::egress::Pass::app(crate::chat::egress::Purpose::SiteIcon)
+        .check(url)
+        .ok()?;
     let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;

@@ -211,15 +211,35 @@ const PROVIDERS_FILE: SettingsFile<ProvidersFile> = SettingsFile::sealed("chat/p
 /// The saved settings, or a new profile's with no file. A file that cannot be read (damaged, or
 /// sealed with a key that is not here) counts as Privado on: what the person chose is not known.
 pub(crate) fn load(config_dir: &Path) -> ProvidersFile {
-    PROVIDERS_FILE.try_load(config_dir).unwrap_or_else(|_| {
+    let mut file = PROVIDERS_FILE.try_load(config_dir).unwrap_or_else(|_| {
         let mut file = ProvidersFile::default();
         file.profiles.private = true;
         file
-    })
+    });
+    let live = live_folder(config_dir);
+    if live != config_dir {
+        let live = load(live).profiles;
+        file.profiles.private = live.private;
+        file.profiles.private_web_search = live.private_web_search;
+    }
+    file
+}
+
+/// Where the copies that evals run on are ([`live_folder`]).
+pub(in crate::chat) fn trials(config_dir: &Path) -> PathBuf {
+    config_dir.join("cache").join("trials")
+}
+
+/// The folder whose Privado switch holds in `config_dir`: of an eval's copy, the one it was copied
+/// from, since the person may turn it on while the eval runs.
+pub(in crate::chat::models) fn live_folder(config_dir: &Path) -> &Path {
+    let live = config_dir.ancestors().nth(3);
+    let copied = |live: &&Path| config_dir.parent() == Some(trials(live).as_path());
+    live.filter(copied).unwrap_or(config_dir)
 }
 
 /// Whether there is a file and [`load`] cannot read it.
-pub(in crate::chat::models) fn unreadable(config_dir: &Path) -> bool {
+pub(in crate::chat) fn unreadable(config_dir: &Path) -> bool {
     PROVIDERS_FILE.try_load(config_dir).is_err()
 }
 

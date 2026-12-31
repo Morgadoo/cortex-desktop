@@ -126,7 +126,9 @@ pub(in crate::chat::grounding) fn parse(
 }
 
 async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::LinkPreview, url).ok()?;
+    crate::chat::egress::Pass::app(crate::chat::egress::Purpose::LinkPreview)
+        .check(url)
+        .ok()?;
     let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;

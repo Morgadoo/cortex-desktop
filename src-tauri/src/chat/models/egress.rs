@@ -169,7 +169,7 @@ impl From<Blocked> for String {
 }
 
 /// The decision, from Privado's state, the web search setting, the purpose and the address.
-pub fn decide(private: bool, web_search: bool, purpose: Purpose, url: &str) -> Result<(), Blocked> {
+fn decide(private: bool, web_search: bool, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     if !private
         || purpose == Purpose::ModelDownload
         || (purpose == Purpose::WebSearch && web_search)
@@ -191,8 +191,9 @@ pub fn on_this_computer(url: &str) -> bool {
 }
 
 /// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`. Ones
-/// that cannot be read count as Privado on (`providers::load`).
-pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
+/// that cannot be read count as Privado on (`providers::load`). Only for a [`Pass`], which everyone
+/// else asks: this does not know whether what would be sent is confidential.
+pub(super) fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     let profiles = crate::chat::providers::load(config_dir).profiles;
     decide_and_log(
         (profiles.private, profiles.private_web_search),
@@ -222,7 +223,7 @@ fn watching(
     config_dir: &Path,
     purpose: Purpose,
 ) -> impl Fn(&str) -> Result<(), Blocked> + Send + Sync + 'static {
-    let dir = config_dir.to_path_buf();
+    let dir = crate::chat::providers::live_folder(config_dir).to_path_buf();
     let read = std::sync::Mutex::new(None);
     move |url| {
         let now = cortex_store::file_cache::stamp(&crate::chat::providers::file_path(&dir));
@@ -249,7 +250,7 @@ pub(crate) fn private_in(config_dir: &Path) -> bool {
 /// [`check_in`] for code that has no config folder at hand: the app's own, found as Tauri finds
 /// it. Without one (no home folder) nothing is set up, so Privado is off. Tests never read the
 /// real one: they ask with a folder of their own ([`private_folder`], [`in_folder`]).
-pub fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
+fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
     match folder() {
         Some(dir) => check_in(&dir, purpose, url),
         None => Ok(()),

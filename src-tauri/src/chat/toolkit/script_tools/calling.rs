@@ -1,6 +1,7 @@
 //! Running a tool: its rate limit, retiring it, and the call itself within a run.
 
 use super::*;
+use crate::chat::egress::{Pass, Purpose};
 use crate::chat::error::ChatError;
 
 /// Calls per tool per minute; past it, calls are refused until the minute passes.
@@ -84,11 +85,8 @@ pub async fn call(
 
 /// Whether a running tool may ask a host now, by the settings in `config_dir`.
 fn gate(config_dir: &Path) -> sandbox::HostGate {
-    let dir = config_dir.to_path_buf();
-    std::sync::Arc::new(move |url: &str| {
-        let purpose = crate::chat::egress::Purpose::Connector;
-        Ok(crate::chat::egress::check_in(&dir, purpose, url)?)
-    })
+    let pass = Pass::new(config_dir, Purpose::Connector);
+    std::sync::Arc::new(move |url: &str| Ok(pass.check(url)?))
 }
 
 pub(super) fn call_at(
@@ -127,14 +125,8 @@ pub(super) fn call_at(
         let mut granted = active_grants(&tool, Utc::now());
         // Privado: the tool still runs, but reaches only this computer; a host it may not
         // reach now is refused by the sandbox like any host it was never granted.
-        granted.http_hosts.retain(|host| {
-            crate::chat::egress::check_in(
-                &config_dir,
-                crate::chat::egress::Purpose::Connector,
-                host,
-            )
-            .is_ok()
-        });
+        let pass = Pass::new(&config_dir, Purpose::Connector);
+        granted.http_hosts.retain(|host| pass.check(host).is_ok());
         let caller: sandbox::ToolCaller = {
             let (config_dir, workspace) = (config_dir.clone(), workspace.clone());
             std::sync::Arc::new(move |callee: String, input: String| {

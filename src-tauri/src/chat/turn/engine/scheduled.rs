@@ -96,7 +96,7 @@ impl WebhookTurn {
 
     /// Posts the finished run, with as much as this turn may share.
     async fn tell(&self, config_dir: &std::path::Path, run: tasks::WebhookRun<'_>) {
-        match self.share(run.chat) {
+        match self.share(config_dir, run.chat) {
             Share::Nothing => info!("a routine's webhook was not told: its run is private"),
             share => {
                 let exact = share == Share::Answer;
@@ -105,9 +105,10 @@ impl WebhookTurn {
         }
     }
 
-    fn share(&self, saved: &Conversation) -> Share {
+    fn share(&self, config_dir: &std::path::Path, saved: &Conversation) -> Share {
         let gates = self.gates.lock().unwrap_or_else(PoisonError::into_inner);
-        if !self.continues(saved) || gates.iter().any(|g| g.read_confidential()) {
+        let stays = |g: &Arc<Gate>| g.read_confidential() || !g.given().may_leave(config_dir);
+        if !self.continues(saved) || gates.iter().any(stays) {
             return Share::Nothing;
         }
         // Guidance sent meanwhile adds a prompt of its own. A gate names what it withheld, and
@@ -690,27 +691,27 @@ mod tests {
         let (turn, finish) = watched_turn(&host, "USER-MARKER", vec![says("NEW-ANSWER")]).await;
         assert_eq!(finish, Finish::Verified);
         let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
-        assert_eq!(turn.share(&saved), Share::Answer);
+        assert_eq!(turn.share("/nowhere".as_ref(), &saved), Share::Answer);
 
         // Another answer, or a later turn, in the same chat.
         let mut other = saved.clone();
         other.messages[3] = Message::assistant("REPLACEMENT-MARKER");
-        assert_eq!(turn.share(&other), Share::State);
+        assert_eq!(turn.share("/nowhere".as_ref(), &other), Share::State);
         let mut later = saved.clone();
         later
             .messages
             .extend([Message::user("next"), Message::assistant("OTHER-ANSWER")]);
-        assert_eq!(turn.share(&later), Share::State);
+        assert_eq!(turn.share("/nowhere".as_ref(), &later), Share::State);
 
         // Another chat, or a private one.
         let mut history = saved.clone();
         history.messages[0] = Message::user("edited");
-        assert_eq!(turn.share(&history), Share::Nothing);
+        assert_eq!(turn.share("/nowhere".as_ref(), &history), Share::Nothing);
         for private in [true, false] {
             let mut chat = saved.clone();
             chat.confidential = private;
             chat.temporary = !private;
-            assert_eq!(turn.share(&chat), Share::Nothing);
+            assert_eq!(turn.share("/nowhere".as_ref(), &chat), Share::Nothing);
         }
     }
 
@@ -725,7 +726,7 @@ mod tests {
         let (turn, _) = watched_turn(&host, "USER-MARKER", steps).await;
         let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
         assert_eq!(saved.messages.len(), 6);
-        assert_eq!(turn.share(&saved), Share::Answer);
+        assert_eq!(turn.share("/nowhere".as_ref(), &saved), Share::Answer);
     }
 
     #[tokio::test]
@@ -761,10 +762,26 @@ mod tests {
         let (turn, _) = watched_turn(&host, &prompt, vec![says("NEW-ANSWER")]).await;
         let mut saved = store::load_conversation(dir, "chat-1").unwrap();
         assert!(saved.confidential);
-        assert_eq!(turn.share(&saved), Share::Nothing);
+        assert_eq!(turn.share("/nowhere".as_ref(), &saved), Share::Nothing);
         // The gate remembers even when the chat's flag was lost.
         saved.confidential = false;
-        assert_eq!(turn.share(&saved), Share::Nothing);
+        assert_eq!(turn.share("/nowhere".as_ref(), &saved), Share::Nothing);
+    }
+
+    /// Read while it was open to any model, and confidential by the time the answer is posted.
+    #[tokio::test]
+    async fn a_webhook_hears_nothing_of_what_became_confidential_since() {
+        use super::super::{classification_tests::classify, turn_tests::says};
+        let host = Arc::new(crate::chat::host::testing::TestHost::new());
+        let dir = host.dir.path();
+        let canvas = canvas::write(dir, "other", None, Some("Plan"), "MARKER", "user").unwrap();
+        let prompt = format!("Read <artifact id=\"{}\" title=\"Plan\"/>", canvas.id);
+        let (turn, _) = watched_turn(&host, &prompt, vec![says("NEW-ANSWER")]).await;
+        let saved = store::load_conversation(dir, "chat-1").unwrap();
+        assert_ne!(turn.share(dir, &saved), Share::Nothing);
+        let class = cortex_artifacts::Classification::Confidential;
+        classify(&host, &canvas.id, class);
+        assert_eq!(turn.share(dir, &saved), Share::Nothing);
     }
 
     #[tokio::test]
@@ -774,7 +791,7 @@ mod tests {
         let (turn, finish) = watched_turn(&host, "USER-MARKER", vec![vec![failure]]).await;
         assert_eq!(finish, Finish::Stopped);
         let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
-        assert_eq!(turn.share(&saved), Share::State);
+        assert_eq!(turn.share("/nowhere".as_ref(), &saved), Share::State);
     }
 
     #[tokio::test]
@@ -800,7 +817,7 @@ mod tests {
             let (turn, _) = watched_turn(&host, "USER-MARKER", vec![says("NEW-ANSWER")]).await;
             let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
             assert_ne!(saved.messages[3], Message::assistant("NEW-ANSWER"));
-            assert_eq!(turn.share(&saved), share);
+            assert_eq!(turn.share("/nowhere".as_ref(), &saved), share);
         }
     }
 
@@ -818,7 +835,7 @@ mod tests {
         captured.watch(&gate);
         captured.capture_start(&asked, None);
         captured.capture_end(&chat);
-        assert_eq!(captured.share(&chat), Share::Answer);
+        assert_eq!(captured.share("/nowhere".as_ref(), &chat), Share::Answer);
         assert!(!gate.chat("TITLE-MARKER", true));
         gate.switch_reader(
             tempfile::tempdir().unwrap().path(),
@@ -826,9 +843,9 @@ mod tests {
         );
         captured.watch(&gate);
         assert!(gate.withheld().is_empty());
-        assert_eq!(captured.share(&chat), Share::State);
+        assert_eq!(captured.share("/nowhere".as_ref(), &chat), Share::State);
         assert!(gate.chat("TITLE-MARKER", true));
-        assert_eq!(captured.share(&chat), Share::Nothing);
+        assert_eq!(captured.share("/nowhere".as_ref(), &chat), Share::Nothing);
     }
 
     #[test]
