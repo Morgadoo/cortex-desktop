@@ -5725,5 +5725,20 @@
  "This sheet could not be calculated. One of its formulas may use an extreme value.": "Cette feuille n’a pas pu être calculée. Une de ses formules utilise peut-être une valeur extrême.",
  "This sheet is too large to calculate: at most 200,000 cells and 20,000 formulas.": "Cette feuille est trop grande pour être calculée : 200 000 cellules et 20 000 formules au maximum.",
  "This sheet took too long to calculate.": "Le calcul de cette feuille a pris trop de temps.",
- "What it looks for was not found.": "Ce qu’elle cherche est introuvable."
+ "What it looks for was not found.": "Ce qu’elle cherche est introuvable.",
+ "Approve this tool again?": "Approuver à nouveau cet outil ?",
+ "Cortex cannot check that this tool is as you approved it: your system’s keychain does not give the key. Unlock the keychain and restart Cortex, or approve the tool again.": "Cortex ne peut pas vérifier que cet outil est tel que vous l’avez approuvé : le trousseau de votre système ne donne pas la clé. Déverrouillez le trousseau et redémarrez Cortex, ou approuvez l’outil à nouveau.",
+ "Cortex cannot confirm that this tool is as you approved it, so it is off. Look at it, and approve it again if it is what you want.": "Cortex ne peut pas confirmer que cet outil est tel que vous l’avez approuvé, il est donc désactivé. Regardez-le et approuvez-le à nouveau si c’est ce que vous voulez.",
+ "Folders it changes": "Dossiers qu’il modifie",
+ "Folders it reads": "Dossiers qu’il lit",
+ "Network hosts": "Hôtes réseau",
+ "Nothing: it only calculates.": "Rien : il ne fait que des calculs.",
+ "Other tools it calls": "Autres outils qu’il appelle",
+ "Saved secrets it uses": "Secrets enregistrés qu’il utilise",
+ "Script": "Script",
+ "Some tools you approved are off until you approve them again.": "Certains outils que vous avez approuvés sont désactivés jusqu’à ce que vous les approuviez à nouveau.",
+ "Tool approved.": "Outil approuvé.",
+ "Waiting for approval": "En attente d’approbation",
+ "What it may reach": "Ce à quoi il peut accéder",
+ "Without the keychain, your approval lasts until Cortex closes.": "Sans le trousseau, votre approbation dure jusqu’à la fermeture de Cortex."
 }

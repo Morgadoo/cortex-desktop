@@ -5725,5 +5725,20 @@
  "This sheet could not be calculated. One of its formulas may use an extreme value.": "Diese Tabelle konnte nicht berechnet werden. Eine ihrer Formeln verwendet möglicherweise einen extremen Wert.",
  "This sheet is too large to calculate: at most 200,000 cells and 20,000 formulas.": "Diese Tabelle ist zu groß zum Berechnen: höchstens 200.000 Zellen und 20.000 Formeln.",
  "This sheet took too long to calculate.": "Die Berechnung dieser Tabelle hat zu lange gedauert.",
- "What it looks for was not found.": "Der gesuchte Wert wurde nicht gefunden."
+ "What it looks for was not found.": "Der gesuchte Wert wurde nicht gefunden.",
+ "Approve this tool again?": "Dieses Tool erneut genehmigen?",
+ "Cortex cannot check that this tool is as you approved it: your system’s keychain does not give the key. Unlock the keychain and restart Cortex, or approve the tool again.": "Cortex kann nicht prüfen, ob dieses Tool noch so ist, wie du es genehmigt hast: Der Schlüsselbund deines Systems gibt den Schlüssel nicht heraus. Entsperre den Schlüsselbund und starte Cortex neu, oder genehmige das Tool erneut.",
+ "Cortex cannot confirm that this tool is as you approved it, so it is off. Look at it, and approve it again if it is what you want.": "Cortex kann nicht bestätigen, dass dieses Tool noch so ist, wie du es genehmigt hast, deshalb ist es aus. Sieh es dir an und genehmige es erneut, wenn es das ist, was du willst.",
+ "Folders it changes": "Ordner, die es ändert",
+ "Folders it reads": "Ordner, die es liest",
+ "Network hosts": "Netzwerk-Hosts",
+ "Nothing: it only calculates.": "Nichts: Es rechnet nur.",
+ "Other tools it calls": "Andere Tools, die es aufruft",
+ "Saved secrets it uses": "Gespeicherte Geheimnisse, die es verwendet",
+ "Script": "Skript",
+ "Some tools you approved are off until you approve them again.": "Einige Tools, die du genehmigt hast, sind aus, bis du sie erneut genehmigst.",
+ "Tool approved.": "Tool genehmigt.",
+ "Waiting for approval": "Wartet auf Genehmigung",
+ "What it may reach": "Worauf es zugreifen darf",
+ "Without the keychain, your approval lasts until Cortex closes.": "Ohne den Schlüsselbund gilt deine Genehmigung, bis Cortex geschlossen wird."
 }

@@ -58,6 +58,7 @@ import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
 import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
+import { noticeWaitingTools } from './start-notices';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -708,6 +709,7 @@ async function start() {
     await askAboutFolders();
     await modelsReady;
     if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
+    else await noticeWaitingTools();
   }
 }
 

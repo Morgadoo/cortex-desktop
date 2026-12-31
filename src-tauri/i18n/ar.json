@@ -5725,5 +5725,20 @@
  "This sheet could not be calculated. One of its formulas may use an extreme value.": "تعذّر حساب هذه الورقة. ربما تستخدم إحدى صيغها قيمة متطرفة.",
  "This sheet is too large to calculate: at most 200,000 cells and 20,000 formulas.": "هذه الورقة أكبر من أن تُحسب: 200,000 خلية و20,000 صيغة على الأكثر.",
  "This sheet took too long to calculate.": "استغرق حساب هذه الورقة وقتًا طويلًا جدًا.",
- "What it looks for was not found.": "لم يُعثر على ما تبحث عنه الصيغة."
+ "What it looks for was not found.": "لم يُعثر على ما تبحث عنه الصيغة.",
+ "Approve this tool again?": "هل توافق على هذه الأداة من جديد؟",
+ "Cortex cannot check that this tool is as you approved it: your system’s keychain does not give the key. Unlock the keychain and restart Cortex, or approve the tool again.": "لا يستطيع Cortex التحقق من أن هذه الأداة كما وافقت عليها: سلسلة مفاتيح نظامك لا تعطي المفتاح. افتح قفل سلسلة المفاتيح وأعد تشغيل Cortex، أو وافق على الأداة من جديد.",
+ "Cortex cannot confirm that this tool is as you approved it, so it is off. Look at it, and approve it again if it is what you want.": "لا يستطيع Cortex تأكيد أن هذه الأداة كما وافقت عليها، لذلك هي متوقفة. اطّلع عليها ووافق عليها من جديد إن كانت ما تريده.",
+ "Folders it changes": "المجلدات التي تغيّرها",
+ "Folders it reads": "المجلدات التي تقرؤها",
+ "Network hosts": "مضيفو الشبكة",
+ "Nothing: it only calculates.": "لا شيء: هي تحسب فقط.",
+ "Other tools it calls": "أدوات أخرى تستدعيها",
+ "Saved secrets it uses": "الأسرار المحفوظة التي تستخدمها",
+ "Script": "النص البرمجي",
+ "Some tools you approved are off until you approve them again.": "بعض الأدوات التي وافقت عليها متوقفة إلى أن توافق عليها من جديد.",
+ "Tool approved.": "تمت الموافقة على الأداة.",
+ "Waiting for approval": "في انتظار الموافقة",
+ "What it may reach": "ما يمكنها الوصول إليه",
+ "Without the keychain, your approval lasts until Cortex closes.": "بدون سلسلة المفاتيح، تدوم موافقتك إلى أن يُغلق Cortex."
 }

@@ -64,6 +64,7 @@ export type Command =
   | 'chat_app_window_saved'
   | 'chat_app_window_settled'
   | 'chat_approve_code_folder'
+  | 'chat_approve_script_tool'
   | 'chat_artifact_opened'
   | 'chat_artifacts'
   | 'chat_assign_project'

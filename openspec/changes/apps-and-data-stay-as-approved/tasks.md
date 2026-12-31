@@ -5,8 +5,8 @@
 
 ## 2. Written tools
 
-- [ ] 2.1 Without a key that can check it, a tool waits for approval; tests
-- [ ] 2.2 "Your tools" says why and approves again; five translations
+- [x] 2.1 Without a key that can check it, a tool waits for approval; tests
+- [x] 2.2 "Your tools" says why and approves again; five translations
 
 ## 3. Mirrored folders
 
