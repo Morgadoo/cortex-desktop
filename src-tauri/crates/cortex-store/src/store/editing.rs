@@ -158,10 +158,7 @@ pub fn tick(
     migrate(conversation);
     let end = conversation.messages.len().min(index.saturating_add(1));
     // This answer's messages only: an earlier one may say the same.
-    let start = conversation.messages[..end]
-        .iter()
-        .rposition(is_prompt)
-        .map_or(0, |i| i + 1);
+    let start = exchange_range(conversation, end.saturating_sub(1)).map_or(0, |r| r.start);
     let text = conversation.messages[start..end]
         .iter_mut()
         .rev()
@@ -308,6 +305,12 @@ pub(super) fn strip_attachments(text: &str) -> String {
     out.trim_end().to_string()
 }
 
+/// Whether an exchange starts at message `index`. A nudge goes on with the reply before it, if any.
+fn starts_exchange(conversation: &Conversation, index: usize) -> bool {
+    let goes_on = || index > 0 && !starts_exchange(conversation, index - 1);
+    is_prompt(&conversation.messages[index]) && !(is_nudge(conversation, index) && goes_on())
+}
+
 /// The messages of the exchange holding message `index`: from the prompt the user typed up to the
 /// next one. Tool results and follow-up answers stay with it.
 pub(super) fn exchange_range(
@@ -317,17 +320,10 @@ pub(super) fn exchange_range(
     if index >= conversation.messages.len() {
         return None;
     }
-    let start = conversation.messages[..=index]
-        .iter()
-        .rposition(is_prompt)
-        .unwrap_or(0);
-    let end = conversation
-        .messages
-        .iter()
-        .skip(start + 1)
-        .position(is_prompt)
-        .map_or(conversation.messages.len(), |p| start + 1 + p);
-    Some(start..end)
+    let len = conversation.messages.len();
+    let starts = |i: &usize| starts_exchange(conversation, *i);
+    let start = (0..=index).rev().find(starts).unwrap_or(0);
+    Some(start..(start + 1..len).find(starts).unwrap_or(len))
 }
 
 /// Moves a branch point and those inside its stored branches back by `by` messages.

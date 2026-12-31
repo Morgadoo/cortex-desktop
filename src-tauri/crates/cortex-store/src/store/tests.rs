@@ -827,3 +827,94 @@ fn the_apps_own_check_is_never_shown_or_taken_as_words_of_the_persons() {
     c.times = vec![(1, Utc::now())];
     assert_eq!(turns(&c)[1].role, "user");
 }
+
+/// Two exchanges, the first with a reply that went on after a failure (messages 0 to 3).
+fn continued() -> Conversation {
+    let mut c = Conversation::new("m".into(), None, None);
+    c.messages = vec![
+        Message::user("Write it"),
+        Message::assistant("- [ ] first half"),
+        Message::user(NUDGE),
+        Message::assistant("Second half"),
+        Message::user("Thanks"),
+        Message::assistant("Any time"),
+    ];
+    c.times = [0, 3, 4, 5].map(|i| (i, Utc::now())).into();
+    c
+}
+
+/// Deletes the exchange that went on by the messages `ticked`: only the other one stays, with its notes.
+fn deleted_whole(ticked: &[usize]) {
+    let mut c = continued();
+    c.ratings = vec![(3, 1), (5, -1)];
+    c.bookmarks = vec![(3, "Second half".into()), (5, "Any time".into())];
+    // Another version of the second half, and one of the last answer.
+    keep_branch(&mut c, 3, "answer");
+    keep_branch(&mut c, 5, "answer");
+    c.messages.push(Message::assistant("Any time, again"));
+    c.messages.remove(5);
+    assert_eq!(delete_exchanges(&mut c, ticked).unwrap(), 1, "{ticked:?}");
+    let left = [
+        Message::user("Thanks"),
+        Message::assistant("Any time, again"),
+    ];
+    assert_eq!(c.messages, left, "{ticked:?}");
+    assert_eq!(c.times.iter().map(|(i, _)| *i).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(c.ratings, [(1, -1)]);
+    assert_eq!(c.bookmarks, [(1, "Any time".to_string())]);
+    assert_eq!(
+        c.branches.iter().map(Versions::start).collect::<Vec<_>>(),
+        [1]
+    );
+    select_version(&mut c, 1, 0).unwrap();
+    assert_eq!(c.messages[1], Message::assistant("Any time"));
+}
+
+#[test]
+fn deleting_the_question_takes_both_halves_of_a_reply_that_went_on() {
+    deleted_whole(&[0]);
+}
+
+#[test]
+fn deleting_by_a_reply_that_went_on_takes_its_question_too() {
+    deleted_whole(&[3]);
+    deleted_whole(&[0, 3]);
+}
+
+#[test]
+fn what_is_around_a_reply_that_went_on_stays() {
+    // The exchange after it goes alone, and a branch that ends with the reply keeps both halves.
+    let mut c = continued();
+    delete_exchange(&mut c, 4).unwrap();
+    assert_eq!(c.messages, continued().messages[..4]);
+    let mut c = continued();
+    branch_copy(&mut c, Some(3), false).unwrap();
+    assert_eq!(c.messages, continued().messages[..4]);
+    delete_exchanges(&mut c, &[3]).unwrap();
+    assert!(c.messages.is_empty());
+}
+
+#[test]
+fn a_continue_that_the_person_sent_is_a_message_of_its_own() {
+    let mut c = continued();
+    c.times.push((2, Utc::now()));
+    delete_exchange(&mut c, 0).unwrap();
+    assert_eq!(c.messages, continued().messages[2..]);
+    // Without a time it is one too when there is no reply before it, as the window shows it.
+    let mut c = continued();
+    c.messages.remove(1);
+    c.times.clear();
+    assert_eq!(turns(&c)[1].role, "user");
+    delete_exchange(&mut c, 1).unwrap();
+    assert_eq!(c.messages[0], Message::user("Write it"));
+    assert_eq!(c.messages.len(), 3);
+}
+
+#[test]
+fn a_box_above_the_place_where_a_reply_went_on_is_ticked() {
+    let mut c = continued();
+    tick(&mut c, 3, "- [ ] first half", "- [x] first half").unwrap();
+    assert_eq!(c.messages[1], Message::assistant("- [x] first half"));
+    // Not one of the exchange before.
+    assert!(tick(&mut c, 5, "- [x] first half", "- [ ] first half").is_err());
+}

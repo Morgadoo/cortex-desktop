@@ -36,11 +36,19 @@ pub(super) fn is_app_check(message: &Message) -> bool {
         if matches!(content.iter().next(), Some(UserContent::Text(t)) if t.text.starts_with(APP_CHECK)))
 }
 
+/// Whether message `index` is a [`NUDGE`] of the engine's, and not the same word sent by the person.
+pub(super) fn is_nudge(conversation: &Conversation, index: usize) -> bool {
+    matches!(conversation.messages.get(index), Some(Message::User { content })
+        if matches!(&content[..], [UserContent::Text(t)] if t.text == NUDGE))
+        && !conversation.times.iter().any(|(i, _)| *i == index)
+}
+
 /// Whether `parts` are a message of the engine's own, a [`NUDGE`] or an [`APP_CHECK`]: it then
 /// shows as a note in the reply it was written after, and never as words of the person's.
-fn from_engine(out: &mut [Turn], parts: &[Part], index: usize, dated: bool) -> bool {
+fn from_engine(out: &mut [Turn], parts: &[Part], index: usize, c: &Conversation) -> bool {
+    let dated = c.times.iter().any(|(i, _)| *i == index);
     let note = match parts {
-        [Part::Text { text }] if !dated && text == NUDGE => CONTINUED,
+        _ if is_nudge(c, index) => CONTINUED,
         [Part::Text { text }] if !dated && text.starts_with(APP_CHECK) => CHECKED,
         _ => return false,
     };
@@ -161,9 +169,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                         _ => {}
                     }
                 }
-                if !texts.is_empty()
-                    && !from_engine(&mut out, &texts, index, time_of(index).is_some())
-                {
+                if !texts.is_empty() && !from_engine(&mut out, &texts, index, conversation) {
                     out.push(Turn {
                         role: "user",
                         at: vec![index; texts.len()],
