@@ -5710,5 +5710,6 @@
  "{0}: what it may use": "{0}: was er verwenden darf",
  "Already here": "Schon hier",
  "The agent asks for these, and has none of them yet. Turn on only what you want it to use.": "Der Agent fragt danach und hat noch nichts davon. Schalte nur ein, was er verwenden soll.",
- "You can change this later in Connections and in the agent’s settings.": "Du kannst das später unter Verbindungen und in den Einstellungen des Agenten ändern."
+ "You can change this later in Connections and in the agent’s settings.": "Du kannst das später unter Verbindungen und in den Einstellungen des Agenten ändern.",
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "Cortex konnte diese Einstellungen nicht lesen. Deshalb ist der Datenschutzfilter eingeschaltet und neue Artefakte sind Vertraulich. Wenn du eine änderst, werden stattdessen neue Einstellungen gespeichert."
 }

@@ -5710,5 +5710,6 @@
  "{0}: what it may use": "{0}: ما يمكنه استخدامه",
  "Already here": "موجود هنا بالفعل",
  "The agent asks for these, and has none of them yet. Turn on only what you want it to use.": "يطلب الوكيل هذه الأدوات وليس لديه أي منها بعد. شغّل فقط ما تريد أن يستخدمه.",
- "You can change this later in Connections and in the agent’s settings.": "يمكنك تغيير هذا لاحقًا في الاتصالات وفي إعدادات الوكيل."
+ "You can change this later in Connections and in the agent’s settings.": "يمكنك تغيير هذا لاحقًا في الاتصالات وفي إعدادات الوكيل.",
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "تعذّر على Cortex قراءة هذه الإعدادات، لذلك مرشّح الخصوصية مفعّل والعناصر الجديدة سرّية. تغيير أي إعداد يحفظ إعدادات جديدة مكانها."
 }
