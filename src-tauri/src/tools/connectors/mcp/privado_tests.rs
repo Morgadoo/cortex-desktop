@@ -90,7 +90,7 @@ async fn signing_in_to_a_server_elsewhere_sends_nothing() {
     assert!(why.contains("[privado-blocked:connector]"), "{why}");
     // Nor does anything that signs in later, such as a refresh.
     assert!(connector
-        .new_oauth_manager(&format!("http://0.0.0.0:{port}/mcp"))
+        .new_oauth_manager(&format!("http://0.0.0.0:{port}/mcp"), None)
         .await
         .is_err());
     assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
@@ -122,6 +122,59 @@ async fn an_open_session_sends_nothing_once_privado_is_on() {
     egress::set_private(dir.path(), false);
     connector.invoke("echo", json!({})).await.unwrap();
     assert_eq!(count(&asked, "POST initialize"), 2);
+}
+
+/// Turned off while its session opens: the server that is being asked says so itself.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_turned_off_while_it_starts_gets_no_call() {
+    let registry = Arc::new(ToolRegistry::new());
+    let asked = Asked::default();
+    let (seen, switch) = (asked.clone(), registry.clone());
+    let app = axum::Router::new().fallback(move |method: Method, body: String| {
+        if body.contains("tools/list") {
+            switch.set_connector_enabled("mcp-here", false);
+        }
+        answer(seen.clone(), method, body)
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    registry.register(at("here", "127.0.0.1", port, HttpAuth::None));
+    let connector = registry.connectors().remove(0);
+    let refused = connector.invoke("echo", json!({})).await;
+    assert!(
+        matches!(&refused, Err(ToolError::ConnectorDisabled)),
+        "{refused:?}"
+    );
+    assert_eq!(count(&asked, "POST tools/list"), 1);
+    assert_eq!(count(&asked, "POST tools/call"), 0);
+    // Off, a new session is not opened either, whoever asks.
+    connector.as_session().unwrap().drop_session().await;
+    let before = count(&asked, "POST initialize");
+    assert!(connector.as_session().unwrap().ensure().await.is_err());
+    assert_eq!(count(&asked, "POST initialize"), before);
+}
+
+/// A token, the server's own headers and what signing in exchanges are keys.
+#[tokio::test]
+async fn a_key_is_not_sent_to_a_server_elsewhere_without_encryption() {
+    let dir = tempfile::tempdir().unwrap();
+    let _here = egress::in_folder(dir.path());
+    let (port, asked) = server().await;
+    let token = || HttpAuth::Token {
+        scheme: "Bearer".into(),
+    };
+    for (host, goes) in [("0.0.0.0", false), ("127.0.0.1", true)] {
+        let connector = at("one", host, port, token());
+        let given = json!({ "token": "sk-1" });
+        let _ = connector.authenticate(Some(given), Interactive::Yes).await;
+        let called = connector.invoke("echo", json!({})).await;
+        assert_eq!(called.is_ok(), goes, "{host}: {called:?}");
+        assert_eq!(count(&asked, "POST tools/call"), usize::from(goes));
+    }
+    // One that takes no key is asked as before.
+    let open = at("two", "0.0.0.0", port, HttpAuth::None);
+    open.invoke("echo", json!({})).await.unwrap();
 }
 
 #[tokio::test]

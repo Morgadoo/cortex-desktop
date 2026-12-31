@@ -666,12 +666,12 @@ pub(in crate::chat::automation) fn skill_sources(link: &str) -> Result<Vec<Strin
     }
 }
 
-/// The client a skill is downloaded with: the gate is asked for each address it is sent on to.
-fn client(config_dir: &Path, link: &str) -> Result<reqwest::Client, ChatError> {
+/// The client a skill is downloaded with, when the gate lets `link` be asked.
+fn client(config_dir: &Path, link: &str) -> Result<crate::chat::egress::Client, ChatError> {
     let purpose = crate::chat::egress::Purpose::SkillDownload;
-    let policy = crate::chat::egress::redirects_in(config_dir, purpose);
-    crate::support::http::following(link, std::time::Duration::from_secs(20), policy)
-        .map_err(ChatError::Invalid)
+    let pass = crate::chat::egress::Pass::new(config_dir, purpose);
+    pass.check(link)?;
+    pass.client(link, std::time::Duration::from_secs(20))
 }
 
 /// Downloads a skill from a link and saves it; returns its name. Only the instructions come
@@ -680,23 +680,14 @@ pub(in crate::chat) async fn import_from_link(
     config_dir: &Path,
     link: &str,
 ) -> Result<String, ChatError> {
-    crate::chat::egress::check_in(
-        config_dir,
-        crate::chat::egress::Purpose::SkillDownload,
-        link,
-    )?;
     let client = client(config_dir, link)?;
     let mut last = String::from("No SKILL.md was found there.");
     for source in skill_sources(link)? {
-        crate::chat::egress::check_in(
-            config_dir,
-            crate::chat::egress::Purpose::SkillDownload,
-            &source,
-        )?;
         let response = match client.get(&source).send().await {
             Ok(r) => r,
+            Err(crate::chat::egress::Failed::Refused(why)) => return Err(why),
             Err(e) => {
-                last = crate::chat::egress::reason(&e);
+                last = e.to_string();
                 continue;
             }
         };
@@ -930,11 +921,12 @@ mod link_tests {
         let link = format!("http://127.0.0.1:{start}/SKILL.md");
         let dir = tempfile::tempdir().unwrap();
         let _here = egress::in_folder(dir.path());
-        let get = || async { client(dir.path(), &link).unwrap().get(&link).send().await };
-        assert!(get().await.is_ok());
+        let client = client(dir.path(), &link).unwrap();
+        assert!(client.get(&link).send().await.is_ok());
         egress::set_private(dir.path(), true);
         let blocked = "[privado-blocked:skill-download]";
-        assert!(egress::reason(&get().await.unwrap_err()).starts_with(blocked));
+        let why = client.get(&link).send().await.unwrap_err();
+        assert!(why.to_string().starts_with(blocked), "{why}");
         assert_eq!(got.load(std::sync::atomic::Ordering::SeqCst), 1);
         let link = "https://github.com/anthropics/skills/tree/main/pdf";
         let why = import_from_link(dir.path(), link).await.unwrap_err();

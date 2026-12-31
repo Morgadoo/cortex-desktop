@@ -173,17 +173,17 @@ impl Embedder {
             ));
         }
         let text: String = text.chars().take(MAX_STATE_CHARS).collect();
-        let client =
-            crate::support::http::client(&self.base_url, TIMEOUT).map_err(ChatError::internal)?;
+        let client = crate::chat::egress::only_here().client(&self.base_url, TIMEOUT)?;
         let root = self.base_url.trim().trim_end_matches('/');
         let root = root.strip_suffix("/v1").unwrap_or(root);
         let mut request = client
             .post(format!("{root}/v1/embeddings"))
             .json(&json!({ "input": [text] }));
-        if let Some(key) = self.key.as_deref().filter(|k| !k.is_empty()) {
-            request = request.bearer_auth(key);
+        let key = self.key.as_deref().unwrap_or_default();
+        if let Some(key) = &crate::chat::egress::Key::new(key, &self.base_url) {
+            request = request.bearer(key);
         }
-        let response = request.send().await.map_err(ChatError::internal)?;
+        let response = request.send().await?;
         if !response.status().is_success() {
             return Err(ChatError::Invalid(format!(
                 "the embedding server answered {}",

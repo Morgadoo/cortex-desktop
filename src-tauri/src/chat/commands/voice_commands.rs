@@ -80,36 +80,45 @@ pub async fn chat_save_audio_settings(
     let mut settings = crate::chat::audio::normalize(settings);
     settings.stt.has_key = previous.stt.has_key;
     settings.stt.has_hex_key = previous.stt.has_hex_key;
-    let (stt_secret, has_stt_key) = if settings.stt.engine == "hex-http" {
-        (
-            crate::chat::audio::HEX_SECRET,
-            &mut settings.stt.has_hex_key,
-        )
-    } else {
-        (crate::chat::audio::STT_SECRET, &mut settings.stt.has_key)
-    };
     settings.tts.has_key = previous.tts.has_key;
-    for (key, clear, name, has) in [
-        (stt_key, clear_stt_key, stt_secret, has_stt_key),
-        (
-            tts_key,
-            clear_tts_key,
-            crate::chat::audio::TTS_SECRET,
-            &mut settings.tts.has_key,
-        ),
-    ] {
-        if clear {
-            secrets()?.delete(name).await.map_err(provider_key_error)?;
-            *has = false;
-        }
-        if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-            secrets()?
-                .store(name, &key)
-                .await
-                .map_err(provider_key_error)?;
-            *has = true;
-        }
+    let secrets = secrets()?;
+    use crate::chat::audio::{stt_address, tts_address};
+    let hex = settings.stt.engine == "hex-http";
+    let (name, had) = match hex {
+        true => (crate::chat::audio::HEX_SECRET, previous.stt.has_hex_key),
+        false => (crate::chat::audio::STT_SECRET, previous.stt.has_key),
+    };
+    // The local service keeps a key of its own, whatever was chosen before it.
+    let was = crate::chat::audio::SttSettings {
+        engine: match hex {
+            true => "hex-http".into(),
+            false => previous.stt.engine.clone(),
+        },
+        ..previous.stt.clone()
+    };
+    let was = stt_address(&was).filter(|_| hex || previous.stt.engine != "hex-http");
+    let goes = stt_address(&settings.stt);
+    let stt = crate::chat::egress::Key::settle(
+        &secrets,
+        name,
+        (was.as_deref(), had),
+        goes.as_deref(),
+        (stt_key.as_deref(), clear_stt_key),
+    );
+    let stt = stt.await.map_err(|e| provider_key_error(e.into()))?;
+    match hex {
+        true => settings.stt.has_hex_key = stt,
+        false => settings.stt.has_key = stt,
     }
+    let (was, goes) = (tts_address(&previous.tts), tts_address(&settings.tts));
+    let tts = crate::chat::egress::Key::settle(
+        &secrets,
+        crate::chat::audio::TTS_SECRET,
+        (was.as_deref(), previous.tts.has_key),
+        goes.as_deref(),
+        (tts_key.as_deref(), clear_tts_key),
+    );
+    settings.tts.has_key = tts.await.map_err(|e| provider_key_error(e.into()))?;
     crate::chat::audio::save(&dir, &settings)?;
     if previous.stt != settings.stt {
         crate::speech_service::configure(&app, &previous.stt, &settings.stt)?;

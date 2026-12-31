@@ -5,6 +5,7 @@
 //! one chosen in settings, or a sensible default for the first provider that offers one.
 
 use crate::chat::egress::receipt::Operation;
+use crate::chat::egress::{Key, Pass};
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -181,8 +182,8 @@ pub(in crate::chat::multimedia) fn sdwebui_body(
 
 /// Makes one image on the local server; returns its bytes.
 pub(in crate::chat::multimedia) async fn sdwebui_image(
-    server: &str,
-    model: &str,
+    pass: &Pass,
+    (server, model): (&str, &str),
     prompt: &str,
     width: u32,
     height: u32,
@@ -197,8 +198,7 @@ pub(in crate::chat::multimedia) async fn sdwebui_image(
         "txt2img"
     };
     let checkpoint = model.strip_prefix(SDWEBUI_PREFIX);
-    let client = crate::support::http::client(base, std::time::Duration::from_secs(600))
-        .map_err(ChatError::Invalid)?;
+    let client = pass.client(base, std::time::Duration::from_secs(600))?;
     let response = client
         .post(format!("{base}/sdapi/v1/{endpoint}"))
         .json(&sdwebui_body(
@@ -206,7 +206,7 @@ pub(in crate::chat::multimedia) async fn sdwebui_image(
         ))
         .send()
         .await
-        .map_err(|_| ChatError::Invalid(IMAGE_FAILED.into()))?;
+        .map_err(|e| e.said(|_| IMAGE_FAILED.into()))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(
             image_failure(Some(response.status().as_u16())).into(),
@@ -334,30 +334,19 @@ fn client(
     config_dir: &Path,
     vendor: &str,
     settings: &ProviderSettings,
-    key: Option<String>,
+    key: Option<Key>,
     op: Operation,
 ) -> Result<OpenAI, ChatError> {
     let dialect = dialect(vendor)
         .ok_or_else(|| format!("{vendor} has no image or speech endpoint here."))
         .map_err(ChatError::Invalid)?;
     let key = key
-        .filter(|k| !k.is_empty())
-        .or_else(|| {
-            providers::env_key_for(vendor, settings).and_then(|name| std::env::var(name).ok())
-        })
         .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
         .map_err(ChatError::Invalid)?;
-    let mut config = OpenAIConfig::with_key(dialect, key);
-    let mut base = String::new();
-    if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        base = providers::normalize_base_url(vendor, base_url);
-        config = config.with_base_url(base.clone());
-    }
-    let dir = config_dir.to_path_buf();
-    let http = crate::chat::egress::rig_client(&base, move |url| {
-        Ok(crate::chat::egress::check_in(&dir, op.identity().0, url)?)
-    })?;
-    Ok(config.connect(http))
+    let base = providers::normalize_base_url(vendor, &providers::address_of(vendor, settings));
+    let config = OpenAIConfig::with_key(dialect, key.open(&base)?.to_string());
+    let http = op.pass(config_dir).carrying(&key).rig(&base)?;
+    Ok(config.with_base_url(base).connect(http))
 }
 
 /// A client for `reference`'s provider, after the egress gate allowed `purpose` there: with
@@ -390,26 +379,17 @@ async fn connect_from(
 
 /// Resolve the same endpoint for attachment consent and the required receipt.
 pub(super) fn destination(file: &ProvidersFile, vendor: &str) -> String {
-    file.providers
-        .get(vendor)
-        .and_then(|settings| settings.base_url.as_ref())
-        .filter(|s| !s.trim().is_empty())
-        .cloned()
-        .or_else(|| providers::default_base_url(vendor))
-        .unwrap_or_default()
+    let settings = file.providers.get(vendor).cloned();
+    providers::address_of(vendor, &settings.unwrap_or_default())
 }
 
-/// A provider's settings and saved key.
+/// A provider's settings and its key.
 async fn provider(
     file: &ProvidersFile,
     vendor: &str,
-) -> Result<(ProviderSettings, Option<String>), ChatError> {
+) -> Result<(ProviderSettings, Option<Key>), ChatError> {
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
-    let key = if settings.has_key {
-        crate::chat::providers::api_key(vendor).await?
-    } else {
-        None
-    };
+    let key = providers::key_of(vendor, &settings).await?;
     Ok((settings, key))
 }
 
@@ -423,14 +403,9 @@ async fn speak_realtime(
     instructions: &str,
 ) -> Result<Vec<u8>, ChatError> {
     let (settings, key) = provider(&providers::load(config_dir), "openai").await?;
-    let key = key
-        .filter(|k| !k.is_empty())
-        .or_else(|| {
-            providers::env_key_for("openai", &settings).and_then(|name| std::env::var(name).ok())
-        })
-        .ok_or_else(|| {
-            ChatError::Invalid("Add an API key for openai in Settings → Model.".into())
-        })?;
+    let key = key.ok_or_else(|| {
+        ChatError::Invalid("Add an API key for openai in Settings → Model.".into())
+    })?;
     let base_url = settings
         .base_url
         .as_ref()
@@ -439,9 +414,10 @@ async fn speak_realtime(
         .unwrap_or_else(|| crate::chat::realtime_speech::OPENAI_BASE.to_string());
     Operation::Speak.check(config_dir, &base_url)?;
     crate::chat::realtime_speech::speak(
+        &Operation::Speak.pass(config_dir),
         &crate::chat::realtime_speech::Reading {
             base_url: &base_url,
-            key: &key,
+            key: Some(&key),
             model,
             voice,
             speed,
@@ -1135,7 +1111,7 @@ mod tests {
             dir.path(),
             "openai",
             &settings,
-            Some("test-key".into()),
+            Key::new("test-key", &providers::address_of("openai", &settings)),
             Operation::Image,
         )
         .unwrap();
@@ -1217,7 +1193,7 @@ mod tests {
                 dir.path(),
                 "openai",
                 &settings,
-                Some("test-key".into()),
+                Key::new("test-key", &providers::address_of("openai", &settings)),
                 Operation::Image,
             )
             .unwrap();
@@ -1367,7 +1343,7 @@ mod tests {
             dir.path(),
             "openai",
             &settings,
-            Some("test-key".into()),
+            Key::new("test-key", &providers::address_of("openai", &settings)),
             Operation::Image,
         )
         .unwrap();
@@ -1550,8 +1526,8 @@ async fn make_images(
             cloud_image(client, model, builder).await
         } else {
             sdwebui_image(
-                local.unwrap_or_default(),
-                reference,
+                &Operation::Image.pass(config_dir),
+                (local.unwrap_or_default(), reference),
                 prompt,
                 width * 2 / 3,
                 height * 2 / 3,

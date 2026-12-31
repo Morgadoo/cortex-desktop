@@ -8,7 +8,9 @@ use super::super::auth::{
 use super::super::connector_state::ToolPolicy;
 use super::super::error::{AuthError, ToolError};
 use super::super::icons::bundled_icon_data_uri;
-use super::super::registry::{Connector, ConnectorDescriptor, Credentialed, ToolDefinition};
+use super::super::registry::{
+    Connector, ConnectorDescriptor, Credentialed, Switch, ToolDefinition,
+};
 use crate::account::AccountId;
 use async_imap::types::Fetch;
 use async_trait::async_trait;
@@ -62,6 +64,7 @@ pub struct EmailConnector {
     storage: Box<dyn ConfigFile>,
     config: RwLock<Option<EmailConfig>>,
     credentials: RwLock<CredentialState>,
+    switch: Switch,
 }
 
 impl EmailConnector {
@@ -80,6 +83,7 @@ impl EmailConnector {
             storage,
             config: RwLock::new(config),
             credentials: RwLock::new(credentials),
+            switch: Switch::default(),
         }
     }
 
@@ -122,8 +126,12 @@ impl EmailConnector {
     async fn password_for(&self, config: &EmailConfig) -> Result<String, ToolError> {
         self.saved_password(config)
             .await
-            .map_err(ToolError::ExecutionFailed)?
-            .ok_or(ToolError::NotAuthenticated)
+            .map_err(ToolError::ExecutionFailed)
+            .and_then(|password| {
+                // Turned off while the keychain was asked, no server is.
+                self.switch.check()?;
+                password.ok_or(ToolError::NotAuthenticated)
+            })
     }
 
     /// The saved password, when it was given for what `config` signs in to: the settings are in a
@@ -352,6 +360,10 @@ impl EmailConnector {
 impl Connector for EmailConnector {
     fn id(&self) -> &str {
         CONNECTOR_ID
+    }
+
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {

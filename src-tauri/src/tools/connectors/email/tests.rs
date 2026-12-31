@@ -377,6 +377,21 @@ async fn a_password_is_only_used_where_it_was_given_for() {
     assert_eq!(earlier.saved_password(&moved).await, Err(NEW_PLACE.into()));
 }
 
+/// A call that was let through before: it is refused after the keychain answered, with no server
+/// asked.
+#[tokio::test]
+async fn an_account_turned_off_asks_no_server() {
+    let registry = crate::tools::registry::ToolRegistry::new();
+    registry.register(connector(Some(bridge_config()), Some("bridge-password")));
+    let email = registry.connectors().remove(0);
+    registry.set_connector_enabled(CONNECTOR_ID, false);
+    let refused = email.invoke("list_messages", json!({})).await;
+    assert!(
+        matches!(&refused, Err(ToolError::ConnectorDisabled)),
+        "{refused:?}"
+    );
+}
+
 #[test]
 fn a_password_is_for_one_account_on_one_pair_of_servers() {
     let saved = bridge_config();

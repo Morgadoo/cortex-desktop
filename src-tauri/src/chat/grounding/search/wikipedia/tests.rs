@@ -205,7 +205,9 @@ async fn the_request_names_only_the_app_and_its_version() {
             .unwrap();
         String::from_utf8_lossy(&request[..read]).into_owned()
     });
-    send(url, vec![]).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pass = egress::Pass::new(dir.path(), egress::Purpose::WebSearch);
+    send(pass, url, vec![]).await.unwrap();
     let request = server.await.unwrap();
     let agent = request
         .lines()

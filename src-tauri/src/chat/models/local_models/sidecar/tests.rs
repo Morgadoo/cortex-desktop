@@ -55,14 +55,16 @@ fn alive(pid: u32) -> bool {
     unsafe { libc::kill(pid as i32, 0) == 0 }
 }
 
-fn client() -> reqwest::Client {
-    crate::support::http::loopback_client(Duration::from_secs(10)).unwrap()
+fn client() -> crate::chat::egress::Client {
+    let pass = crate::chat::egress::only_here();
+    pass.client("http://127.0.0.1", Duration::from_secs(10))
+        .unwrap()
 }
 
 async fn status_with(endpoint: &Endpoint, key: Option<&str>, path: &str) -> u16 {
     let mut request = client().get(format!("http://127.0.0.1:{}{path}", endpoint.port));
     if let Some(key) = key {
-        request = request.bearer_auth(key);
+        request = request.header("authorization", format!("Bearer {key}"));
     }
     request.send().await.unwrap().status().as_u16()
 }

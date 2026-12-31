@@ -8,6 +8,7 @@
 //! and give Cortex both tokens. Direct messages to the app, and mentions of it in a channel, are
 //! answered in a thread. Only Slack members paired with a one-time code are answered.
 
+use crate::chat::egress::{Key, Pass, Purpose};
 use crate::chat::platform;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -69,16 +70,8 @@ fn api_base() -> String {
 }
 
 pub(crate) async fn tokens() -> Option<(String, String)> {
-    let app = crate::chat::providers::api_key(APP_TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())?;
-    let bot = crate::chat::providers::api_key(BOT_TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())?;
+    let app = crate::chat::providers::token(APP_TOKEN).await?;
+    let bot = crate::chat::providers::token(BOT_TOKEN).await?;
     Some((app, bot))
 }
 
@@ -99,10 +92,13 @@ pub(in crate::chat) async fn set_tokens(app_token: &str, bot_token: &str) -> Res
 }
 
 async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let r = crate::support::http::client(&api_base(), Duration::from_secs(30))?
-        .post(format!("{}/{method}", api_base()))
-        .bearer_auth(token)
+    let base = api_base();
+    let pass = Pass::app(Purpose::Messaging);
+    pass.check(&base)?;
+    let key = Key::new(token, &base).ok_or("There is no Slack token.")?;
+    let r = (pass.client(&base, Duration::from_secs(30))?)
+        .post(format!("{base}/{method}"))
+        .bearer(&key)
         .json(&body)
         .send()
         .await
@@ -233,16 +229,16 @@ async fn session(
     app_token: &str,
     bot_token: &str,
 ) -> Result<(), String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
     let open = call(app_token, "apps.connections.open", json!({})).await?;
     let url = open
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Slack gave no connection address.")?;
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
-    let (ws, _) = tokio_tungstenite::connect_async(url)
-        .await
-        .map_err(|e| format!("could not connect: {e}"))?;
+    let pass = Pass::new(config_dir, Purpose::Messaging).when(crate::chat::egress::check_key);
+    let ws = pass.socket(url.into_client_request().map_err(|e| e.to_string())?);
+    let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     while let Some(frame) = rx.next().await {
         let text = match frame.map_err(|e| e.to_string())? {

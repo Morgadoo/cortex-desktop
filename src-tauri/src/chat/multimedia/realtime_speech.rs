@@ -8,6 +8,7 @@
 //! The model is conversational, so the instructions insist on word-for-word reading, and the
 //! session must be accepted before the text is sent: a refused session makes it chat back.
 
+use crate::chat::egress::{Key, Pass};
 use crate::chat::error::ChatError;
 use futures::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -114,7 +115,7 @@ pub fn wav(pcm: &[u8]) -> Vec<u8> {
 /// One reading: where, with what, and how.
 pub struct Reading<'a> {
     pub base_url: &'a str,
-    pub key: &'a str,
+    pub key: Option<&'a Key>,
     pub model: &'a str,
     pub voice: &'a str,
     pub speed: f32,
@@ -122,8 +123,8 @@ pub struct Reading<'a> {
 }
 
 /// Reads `text` aloud; returns WAV audio.
-pub async fn speak(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
-    tokio::time::timeout(TIMEOUT, session(reading, text))
+pub async fn speak(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
+    tokio::time::timeout(TIMEOUT, session(pass, reading, text))
         .await
         .map_err(|_| ChatError::Invalid("Reading aloud took too long.".into()))?
 }
@@ -140,19 +141,20 @@ fn error_message(event: &Value) -> String {
     crate::support::text::clip(message, 300)
 }
 
-async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, reading.base_url)?;
+async fn session(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
     let mut request = socket_url(reading.base_url, reading.model)
         .into_client_request()
         .map_err(|e| failed(&format!("bad address ({e})")))?;
-    let bearer = format!("Bearer {}", reading.key)
-        .parse()
-        .map_err(|_| failed("the API key has characters a header cannot carry"))?;
-    request.headers_mut().insert("Authorization", bearer);
+    let mut pass = pass.clone();
+    if let Some(key) = reading.key {
+        let bearer = format!("Bearer {}", key.open(reading.base_url)?)
+            .parse()
+            .map_err(|_| failed("the API key has characters a header cannot carry"))?;
+        request.headers_mut().insert("Authorization", bearer);
+        pass = pass.carrying(key);
+    }
     // Errors from here on name the server's answer, never the request (which holds the key).
-    let (socket, _) = tokio_tungstenite::connect_async(request)
-        .await
-        .map_err(|e| failed(&format!("could not connect ({e})")))?;
+    let socket = pass.socket(request).await?;
     let (mut tx, mut rx) = socket.split();
     let send = |event: Value| Ws::Text(event.to_string().into());
     let speed = reading.speed.clamp(0.25, 1.5);
@@ -384,10 +386,14 @@ mod tests {
         (format!("http://{addr}/v1"), seen)
     }
 
-    fn reading<'a>(base_url: &'a str, instructions: &'a str) -> Reading<'a> {
+    fn here() -> Pass {
+        crate::chat::egress::only_here()
+    }
+
+    fn reading<'a>(base_url: &'a str, key: &'a Key, instructions: &'a str) -> Reading<'a> {
         Reading {
             base_url,
-            key: "sk-test",
+            key: Some(key),
             model: DEFAULT_MODEL,
             voice: "nova",
             speed: 3.0,
@@ -398,10 +404,15 @@ mod tests {
     #[tokio::test]
     async fn a_reading_gathers_the_deltas_into_a_wav() {
         let (base, seen) = fake_server(false).await;
+        let key = Key::new("sk-test", &base).unwrap();
         let said = instructions(Some("pt"), "");
-        let audio = speak(&reading(&base, &said), "Olá, isto é um teste.")
-            .await
-            .unwrap();
+        let audio = speak(
+            &here(),
+            &reading(&base, &key, &said),
+            "Olá, isto é um teste.",
+        )
+        .await
+        .unwrap();
         assert_eq!(&audio[..4], b"RIFF");
         assert_eq!(&audio[44..], &[1, 0, 2, 0, 3, 0, 4, 0]);
         let seen = seen.lock().unwrap();
@@ -448,7 +459,8 @@ mod tests {
     #[tokio::test]
     async fn a_refused_session_fails_before_the_text_is_sent() {
         let (base, seen) = fake_server(true).await;
-        let err = speak(&reading(&base, "x"), "Olá")
+        let key = Key::new("sk-test", &base).unwrap();
+        let err = speak(&here(), &reading(&base, &key, "x"), "Olá")
             .await
             .unwrap_err()
             .to_string();

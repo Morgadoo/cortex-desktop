@@ -175,7 +175,7 @@ pub async fn chat_set_openapi_key(
     let dir = config_dir(&app)?;
     let server = crate::chat::openapi::for_key(&dir, &id, &base_url)?;
     let name = crate::chat::openapi::secret_name(&server.id);
-    secrets()?.store(&name, key.trim()).await?;
+    crate::chat::egress::Key::store(&secrets()?, &name, &key, &base_url).await?;
     match crate::chat::openapi::key_kept(&dir, &server.id, &base_url) {
         Ok(servers) => Ok(servers),
         Err(e) => {
@@ -201,7 +201,9 @@ pub fn chat_toggle_openapi_server(
     id: String,
     enabled: bool,
 ) -> Result<Vec<crate::chat::openapi::Server>, String> {
-    crate::chat::openapi::update(&config_dir(&app)?, &id, Some(enabled), None).map_err(String::from)
+    let off = app.state::<ChatState>().part::<crate::chat::openapi::Off>();
+    off.turn(&config_dir(&app)?, &id, enabled)
+        .map_err(String::from)
 }
 
 #[tauri::command]

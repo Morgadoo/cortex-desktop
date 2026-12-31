@@ -20,6 +20,7 @@ use credentials::secret_keys;
 pub use credentials::{destination_fingerprint, secret_keys_for_id};
 use migrations::migrate_legacy_endpoints;
 pub use tool_cache::{mcp_tools_path, NoToolCache, ToolCache};
+pub use ui::resource_text;
 
 use super::super::auth::{
     keychain_secrets, AuthMechanism, CredentialState, Interactive, McpTransportInfo, Readiness,
@@ -33,7 +34,7 @@ use super::super::hidden_text;
 use super::super::icons::bundled_icon_data_uri;
 use super::super::oauth::{bind_oauth_callback, browser_url, wait_for_oauth_callback};
 use super::super::registry::{
-    Connector, ConnectorDescriptor, Credentialed, Session, ToolDefinition,
+    Connector, ConnectorDescriptor, Credentialed, Session, Switch, ToolDefinition,
 };
 use crate::account::AccountId;
 use crate::reporting::mcp_result_serialization_failure;
@@ -78,6 +79,7 @@ pub struct McpConnector {
     credentials: RwLock<CredentialState>,
     call_timeout: Duration,
     catalog: bool,
+    switch: Switch,
 }
 
 impl McpConnector {
@@ -98,6 +100,7 @@ impl McpConnector {
             credentials: RwLock::new(credentials),
             call_timeout: DEFAULT_CALL_TIMEOUT,
             catalog,
+            switch: Switch::default(),
         }
     }
 
@@ -312,6 +315,7 @@ impl McpConnector {
 
     async fn ensure_connected(&self) -> Result<(), ToolError> {
         let mut guard = self.client.lock().await;
+        self.switch.check()?;
         // A server on this computer is reachable in Privado; one elsewhere is not, even over a
         // session opened before. A local (stdio) server is a program here, started by the person.
         if let McpTransport::Http { url, .. } = &self.config.transport {
@@ -350,7 +354,7 @@ impl McpConnector {
             } => {
                 let headers = self.token_headers(request_headers, scheme).await?;
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new(url)?,
+                    GatedClient::new(url, true, &self.switch)?,
                     StreamableHttpClientTransportConfig::with_uri(url.clone())
                         .custom_headers(headers),
                 ))
@@ -363,7 +367,7 @@ impl McpConnector {
             } => {
                 let headers = self.secret_headers(request_headers, headers).await?;
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new(url)?,
+                    GatedClient::new(url, true, &self.switch)?,
                     StreamableHttpClientTransportConfig::with_uri(url.clone())
                         .custom_headers(headers),
                 ))
@@ -375,7 +379,7 @@ impl McpConnector {
                 auth: HttpAuth::None,
             } => {
                 self.serve(StreamableHttpClientTransport::with_client(
-                    GatedClient::new(url)?,
+                    GatedClient::new(url, false, &self.switch)?,
                     Self::http_transport_config(url, request_headers)?,
                 ))
                 .await?
@@ -441,6 +445,8 @@ impl McpConnector {
             cmd.envs(child_env(&env, &resolved.search_path));
         }));
 
+        // The keychain and the shell were waited for: turned off meanwhile, it is not started.
+        self.switch.check()?;
         let (transport, stderr) = TokioChildProcess::builder(command)
             .stderr(std::process::Stdio::piped())
             .spawn()
@@ -470,7 +476,7 @@ impl McpConnector {
         client_id: Option<&str>,
     ) -> Result<RunningService<RoleClient, ClientConfig>, ToolError> {
         let mut manager = self
-            .new_oauth_manager(url)
+            .new_oauth_manager(url, Some(self.switch.clone()))
             .await
             .map_err(ToolError::ExecutionFailed)?;
 
@@ -495,7 +501,7 @@ impl McpConnector {
             .map_err(ToolError::ExecutionFailed)?;
         }
 
-        let auth_client = AuthClient::new(GatedClient::new(url)?, manager);
+        let auth_client = AuthClient::new(GatedClient::new(url, true, &self.switch)?, manager);
         self.serve(StreamableHttpClientTransport::with_client(
             auth_client,
             Self::http_transport_config(url, request_headers)?,
@@ -587,6 +593,7 @@ impl McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+        self.switch.check()?;
 
         let mut params = CallToolRequestParams::new(tool_name.to_string());
         if let Some(arguments) = input.as_object() {
@@ -617,6 +624,10 @@ impl Connector for McpConnector {
 
     fn vetted(&self) -> bool {
         self.catalog
+    }
+
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
@@ -701,6 +712,7 @@ impl Connector for McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+        self.switch.check()?;
         // A server without resources answers "method not found": it simply has none.
         if service
             .peer_info()
@@ -725,6 +737,7 @@ impl Connector for McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+        self.switch.check()?;
         let result = tokio::time::timeout(
             self.call_timeout,
             service.read_resource(rmcp::model::ReadResourceRequestParams::new(uri)),
@@ -740,21 +753,6 @@ impl Connector for McpConnector {
     async fn ui_resource(&self, uri: &str) -> Result<String, ToolError> {
         self.interface(uri).await
     }
-}
-
-/// The text parts of a `resources/read` answer, joined; binary parts are skipped.
-pub fn resource_text(result: &Value) -> String {
-    result
-        .get("contents")
-        .and_then(Value::as_array)
-        .map(|parts| {
-            parts
-                .iter()
-                .filter_map(|p| p.get("text").and_then(Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        })
-        .unwrap_or_default()
 }
 
 #[async_trait]

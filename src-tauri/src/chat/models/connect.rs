@@ -32,20 +32,18 @@ pub async fn connect_model(
         .ok_or_else(|| format!("`{reference}` is not a model reference"))
         .map_err(ChatError::Invalid)?;
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
-    let key = if settings.has_key {
-        crate::chat::providers::api_key(vendor).await?
-    } else {
-        None
-    };
+    let key = providers::key_of(vendor, &settings).await?;
     let here = crate::chat::profiles::runs_here(&file, reference);
     let dir = config_dir.to_path_buf();
-    providers::connect(reference, &settings, key, move |url| {
+    let pass = crate::chat::egress::Pass::by(move |url| {
         let stays = here && crate::chat::egress::on_this_computer(url);
         if !stays && crate::chat::egress::private_in(&dir) {
             return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
         }
         Ok(())
-    })
+    });
+    let pass = if here { pass } else { pass.elsewhere() };
+    providers::connect(reference, &settings, key, pass)
 }
 
 /// Records in the activity log that `request` is about to leave for `reference` for `purpose`,

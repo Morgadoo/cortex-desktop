@@ -8,7 +8,7 @@
 //! A key, when given, is kept in the keychain and sent as a bearer token, only to the address the
 //! person gave it for: the spec names that address, and whoever writes the spec can change it.
 
-use crate::chat::egress::check_key;
+use crate::chat::egress::{check_key, key::same_server, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 
@@ -17,6 +17,7 @@ use serde_json::{json, Map, Value};
 
 use crate::chat::store::{chat_dir, write_json};
 use cortex_kernel::tool::ChatTool;
+use cortex_store::file_lock::one_at_a_time;
 
 /// Operations offered per server.
 const MAX_OPERATIONS: usize = 60;
@@ -60,6 +61,63 @@ fn store(config_dir: &Path, servers: &[Server]) -> Result<(), ChatError> {
     write_json(&dir(config_dir).join("servers.json"), &servers)
         .map_err(String::from)
         .map_err(ChatError::Invalid)
+}
+
+/// Changes server `id` as it is saved now, one change at a time, and gives the list.
+fn edit(
+    config_dir: &Path,
+    id: &str,
+    change: impl FnOnce(&mut Server) -> Result<(), ChatError>,
+) -> Result<Vec<Server>, ChatError> {
+    let edited = one_at_a_time(&dir(config_dir).join("servers.json"), || {
+        let mut servers = list(config_dir);
+        let server = servers.iter_mut().find(|s| s.id == id);
+        change(server.ok_or_else(|| ChatError::Invalid("No such server.".into()))?)?;
+        store(config_dir, &servers)?;
+        Ok(servers)
+    });
+    edited.map_err(ChatError::internal)?
+}
+
+/// The servers turned off since the app started, also when that could not be saved.
+#[derive(Default)]
+pub(crate) struct Off(std::sync::Mutex<std::collections::HashSet<String>>);
+
+impl Off {
+    fn ids(&self) -> std::sync::MutexGuard<'_, std::collections::HashSet<String>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Turns server `id` on or off: off at once, whatever saving it says.
+    pub(crate) fn turn(
+        &self,
+        config_dir: &Path,
+        id: &str,
+        enabled: bool,
+    ) -> Result<Vec<Server>, ChatError> {
+        if !enabled {
+            self.ids().insert(id.to_string());
+        }
+        let saved = edit(config_dir, id, |server| {
+            server.enabled = enabled;
+            Ok(())
+        })?;
+        if enabled {
+            self.ids().remove(id);
+        }
+        Ok(saved)
+    }
+
+    /// Whether server `id` may be asked now: on, and still at `base_url`.
+    fn check(&self, config_dir: &Path, id: &str, base_url: &str) -> Result<(), ChatError> {
+        let kept = list(config_dir);
+        let same = |s: &&Server| s.id == id && s.base_url == base_url;
+        if self.ids().contains(id) || !kept.iter().find(same).is_some_and(|s| s.enabled) {
+            let off = crate::tools::error::ToolError::ConnectorDisabled;
+            return Err(ChatError::Invalid(off.to_string()));
+        }
+        Ok(())
+    }
 }
 
 fn spec_path(config_dir: &Path, id: &str) -> Result<PathBuf, ChatError> {
@@ -257,19 +315,12 @@ pub fn tools(config_dir: &Path) -> Vec<ChatTool> {
 }
 
 async fn fetch_spec(spec_url: &str) -> Result<Value, ChatError> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, spec_url)?;
-    let client = crate::support::http::following(
-        spec_url,
-        std::time::Duration::from_secs(30),
-        crate::chat::egress::redirects(crate::chat::egress::Purpose::Connector),
-    )
-    .map_err(ChatError::Invalid)?;
-    let response = client
-        .get(spec_url)
-        .send()
-        .await
-        .map_err(|e| crate::chat::egress::reason(&e))
-        .map_err(|e| ChatError::Invalid(format!("Could not fetch the spec: {e}")))?;
+    let pass = Pass::app(Purpose::Connector);
+    pass.check(spec_url)?;
+    let client = pass.client(spec_url, std::time::Duration::from_secs(30))?;
+    let sent = client.get(spec_url).send().await;
+    let response =
+        sent.map_err(|e| ChatError::Invalid(format!("Could not fetch the spec: {e}")))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(
             "The spec address answered {}.",
@@ -330,13 +381,6 @@ pub async fn add(config_dir: &Path, name: &str, spec_url: &str) -> Result<Vec<Se
     Ok(servers)
 }
 
-fn same_origin(a: &str, b: &str) -> bool {
-    match (reqwest::Url::parse(a), reqwest::Url::parse(b)) {
-        (Ok(a), Ok(b)) => a.origin() == b.origin(),
-        _ => false,
-    }
-}
-
 /// The server `id` when it still answers at `base_url`, the address the person was shown before
 /// giving its key, and the key can go there.
 pub(crate) fn for_key(config_dir: &Path, id: &str, base_url: &str) -> Result<Server, ChatError> {
@@ -355,12 +399,13 @@ pub(crate) fn key_kept(
     id: &str,
     base_url: &str,
 ) -> Result<Vec<Server>, ChatError> {
-    let servers = list(config_dir);
-    let still = |s: &Server| s.id == id && same_origin(&s.base_url, base_url);
-    if !servers.iter().any(still) {
-        return Err(ChatError::Invalid("No such server.".into()));
-    }
-    update(config_dir, id, None, Some(true))
+    edit(config_dir, id, |server| {
+        if !same_server(&server.base_url, base_url) {
+            return Err(ChatError::Invalid("No such server.".into()));
+        }
+        server.has_key = true;
+        Ok(())
+    })
 }
 
 pub(crate) async fn refresh(config_dir: &Path, id: &str) -> Result<Vec<Server>, ChatError> {
@@ -369,45 +414,23 @@ pub(crate) async fn refresh(config_dir: &Path, id: &str) -> Result<Vec<Server>, 
     let spec_url = before.ok_or_else(gone)?.spec_url;
     let spec = fetch_spec(&spec_url).await?;
     let now = base_url(&spec, &spec_url)?;
-    // Read again: the person may have given it a key while the spec was fetched.
-    let mut servers = list(config_dir);
-    let server = servers.iter_mut().find(|s| s.id == id).ok_or_else(gone)?;
-    if server.has_key && !same_origin(&server.base_url, &now) {
-        return Err(ChatError::Invalid(format!(
-            "This API now answers at {now}, and its key was given for {}. Nothing was changed. \
-             Remove it and add it again if you trust the new address.",
-            server.base_url
-        )));
-    }
-    if server.has_key {
-        check_key(&now)?;
-    }
-    server.base_url = now;
-    server.operations = operations(&spec).len();
-    write_json(&spec_path(config_dir, id)?, &spec)?;
-    store(config_dir, &servers)?;
-    Ok(servers)
-}
-
-pub(crate) fn update(
-    config_dir: &Path,
-    id: &str,
-    enabled: Option<bool>,
-    has_key: Option<bool>,
-) -> Result<Vec<Server>, ChatError> {
-    let mut servers = list(config_dir);
-    let server = servers
-        .iter_mut()
-        .find(|s| s.id == id)
-        .ok_or_else(|| ChatError::Invalid("No such server.".into()))?;
-    if let Some(e) = enabled {
-        server.enabled = e;
-    }
-    if let Some(k) = has_key {
-        server.has_key = k;
-    }
-    store(config_dir, &servers)?;
-    Ok(servers)
+    // As saved now: the person may have given it a key while the spec was fetched.
+    edit(config_dir, id, |server| {
+        if server.has_key && !same_server(&server.base_url, &now) {
+            return Err(ChatError::Invalid(format!(
+                "This API now answers at {now}, and its key was given for {}. Nothing was changed. \
+                 Remove it and add it again if you trust the new address.",
+                server.base_url
+            )));
+        }
+        if server.has_key {
+            check_key(&now)?;
+        }
+        server.base_url = now;
+        server.operations = operations(&spec).len();
+        write_json(&spec_path(config_dir, id)?, &spec)?;
+        Ok(())
+    })
 }
 
 pub(crate) fn remove(config_dir: &Path, id: &str) -> Result<Vec<Server>, ChatError> {
@@ -457,7 +480,7 @@ pub(in crate::chat::toolkit) fn request_for(
     let mut url = reqwest::Url::parse(&format!("{base_url}{path}")).map_err(ChatError::internal)?;
     // The spec's author writes the path: `@other.example/x` after the address is another server.
     let userinfo = !url.username().is_empty() || url.password().is_some();
-    if userinfo || !same_origin(base_url, url.as_str()) {
+    if userinfo || !same_server(base_url, url.as_str()) {
         return Err(ChatError::Invalid(format!(
             "{} does not stay at {base_url}. Nothing was sent.",
             op.path
@@ -486,7 +509,12 @@ fn url_escape(s: &str) -> String {
 }
 
 /// Calls an operation of a server.
-pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<String, ChatError> {
+pub(crate) async fn call(
+    config_dir: &Path,
+    off: &std::sync::Arc<Off>,
+    tool: &ChatTool,
+    input: &Value,
+) -> Result<String, ChatError> {
     let id = tool
         .connector_id
         .as_deref()
@@ -496,10 +524,7 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
         .into_iter()
         .find(|s| s.id == id)
         .ok_or_else(|| ChatError::Invalid("That API server was removed.".into()))?;
-    if !server.enabled {
-        let off = crate::tools::error::ToolError::ConnectorDisabled;
-        return Err(ChatError::Invalid(off.to_string()));
-    }
+    off.check(config_dir, id, &server.base_url)?;
     let spec: Value = crate::chat::at_rest::read_to_string(spec_path(config_dir, id)?)
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -513,45 +538,30 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
         .find(|o| o.id == tool.tool_name)
         .ok_or_else(|| ChatError::Invalid("That operation is no longer in the spec.".into()))?;
     let (method, url, body) = request_for(&server.base_url, &op, input)?;
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Connector, &url)?;
-    if server.has_key {
-        check_key(&url)?;
-    }
-    let wait = std::time::Duration::from_secs(60);
-    // Only a read that carries nothing may be sent on to another server.
-    let bare = input.as_object().is_none_or(Map::is_empty);
-    let client = if method == "GET" && !server.has_key && bare {
-        crate::support::http::following(
-            &url,
-            wait,
-            crate::chat::egress::redirects_in(config_dir, crate::chat::egress::Purpose::Connector),
-        )
-    } else {
-        crate::support::http::client(&url, wait)
-    }
-    .map_err(ChatError::Invalid)?;
+    // Asked again right before it is sent, after the keychain: the switch and the address too.
+    let (dir, now, at) = (config_dir.to_path_buf(), off.clone(), server.clone());
+    let pass = Pass::new(config_dir, Purpose::Connector)
+        .when(move |_| now.check(&dir, &at.id, &at.base_url));
+    pass.check(&url)?;
+    let client = pass.client(&url, std::time::Duration::from_secs(60))?;
     let mut request = client.request(
         reqwest::Method::from_bytes(method.as_bytes()).map_err(ChatError::internal)?,
         &url,
     );
+    // Only a read that carries nothing may be sent on to another server.
+    if input.as_object().is_some_and(|given| !given.is_empty()) {
+        request = request.keeps_to_its_server();
+    }
     if server.has_key {
-        let account = crate::account::AccountId::parse(crate::chat::LOCAL_ACCOUNT)
-            .map_err(ChatError::Invalid)?;
-        if let Some(key) = crate::tools::auth::keychain_secrets(account)
-            .load(&secret_name(id))
-            .await
-            .map_err(ChatError::Invalid)?
-        {
-            request = request.bearer_auth(key);
-        }
+        check_key(&url)?;
+        let key = Key::saved(&secret_name(id), &url).await?;
+        let missing = || ChatError::Invalid(crate::chat::egress::key::ANOTHER_SERVER.into());
+        request = request.bearer(&key.ok_or_else(missing)?);
     }
     if let Some(body) = body {
         request = request.json(&body);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| ChatError::internal(crate::chat::egress::reason(&e)))?;
+    let response = request.send().await?;
     let status = response.status();
     let text = response.text().await.unwrap_or_default();
     let text: String = crate::support::text::clip(&text, MAX_RESPONSE);
@@ -571,6 +581,18 @@ pub async fn call(config_dir: &Path, tool: &ChatTool, input: &Value) -> Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn call(dir: &Path, tool: &ChatTool, input: &Value) -> Result<String, ChatError> {
+        super::call(dir, &Default::default(), tool, input).await
+    }
+
+    fn keyed(dir: &Path, id: &str, has_key: bool) {
+        let set = |server: &mut Server| {
+            server.has_key = has_key;
+            Ok(())
+        };
+        edit(dir, id, set).unwrap();
+    }
 
     fn spec() -> Value {
         json!({
@@ -714,7 +736,7 @@ mod tests {
             .clone();
         assert!(for_key(dir.path(), &id, "https://elsewhere.example/api").is_err());
         assert!(for_key(dir.path(), &id, "https://api.example/v1").is_ok());
-        update(dir.path(), &id, None, Some(true)).unwrap();
+        keyed(dir.path(), &id, true);
 
         let same_place = refresh(dir.path(), &id).await.unwrap();
         assert_eq!(same_place[0].base_url, "https://api.example/v2");
@@ -726,7 +748,7 @@ mod tests {
         assert_eq!(list(dir.path())[0].base_url, "https://api.example/v2");
 
         // Without a key there is nothing to send to the wrong place.
-        update(dir.path(), &id, None, Some(false)).unwrap();
+        keyed(dir.path(), &id, false);
         let moved = refresh(dir.path(), &id).await.unwrap();
         assert_eq!(moved[0].base_url, "https://elsewhere.example/api");
     }
@@ -834,7 +856,8 @@ mod tests {
         // The same server, at an address that counts as another machine.
         let away = format!("http://0.0.0.0:{port}");
         let tool = kept(dir.path(), &away, true, &spec, "x");
-        let refused = |e: ChatError| assert_eq!(e.to_string(), crate::chat::egress::NO_ENCRYPTION);
+        let refused =
+            |e: ChatError| assert_eq!(e.to_string(), crate::chat::egress::key::NO_ENCRYPTION);
         refused(call(dir.path(), &tool, &json!({})).await.unwrap_err());
         refused(for_key(dir.path(), "one", &away).unwrap_err());
         assert_eq!(times(&asked), 0);
@@ -855,7 +878,7 @@ mod tests {
         let plain = at("http://api.example/v1");
         let url = serving(vec![plain.clone(), plain]).await;
         add(dir.path(), "Notes", &url).await.unwrap();
-        update(dir.path(), "notes", None, Some(true)).unwrap();
+        keyed(dir.path(), "notes", true);
         refused(refresh(dir.path(), "notes").await.unwrap_err());
     }
 
@@ -875,7 +898,7 @@ mod tests {
         assert!(call(dir.path(), &tool, &json!({})).await.is_ok());
         assert_eq!((times(&asked), times(&elsewhere)), (2, 1));
 
-        update(dir.path(), "one", Some(false), None).unwrap();
+        Off::default().turn(dir.path(), "one", false).unwrap();
         assert!(call(dir.path(), &tool, &json!({})).await.is_err());
         assert_eq!(times(&asked), 2);
     }
@@ -896,5 +919,57 @@ mod tests {
         assert!(key_kept(dir.path(), "one", "https://api.example/v1").is_err());
         assert!(!list(dir.path())[0].has_key);
         assert!(key_kept(dir.path(), "one", "https://elsewhere.example/v1").unwrap()[0].has_key);
+    }
+
+    #[tokio::test]
+    async fn one_turned_off_or_moved_is_not_asked_also_when_that_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let (port, asked) = counting(None).await;
+        let base = format!("http://127.0.0.1:{port}");
+        let spec = json!({ "openapi": "3", "paths": { "/x": { "get": { "operationId": "x" } } } });
+        let tool = kept(dir.path(), &base, false, &spec, "x");
+        let off = std::sync::Arc::new(Off::default());
+        // Another copy of the app is changing the file, and never ends.
+        let lock = dir.path().join("chat/openapi/servers.lock");
+        std::fs::create_dir(&lock).unwrap();
+        assert!(off.turn(dir.path(), "one", false).is_err());
+        assert!(list(dir.path())[0].enabled);
+        assert!(super::call(dir.path(), &off, &tool, &json!({}))
+            .await
+            .is_err());
+        assert_eq!(times(&asked), 0);
+        std::fs::remove_dir(&lock).unwrap();
+        off.turn(dir.path(), "one", true).unwrap();
+        assert!(super::call(dir.path(), &off, &tool, &json!({}))
+            .await
+            .is_ok());
+        // What a call that was waiting asks right before it is sent.
+        assert!(off.check(dir.path(), "one", &base).is_ok());
+        assert!(off
+            .check(dir.path(), "one", "https://moved.example")
+            .is_err());
+        assert_eq!(times(&asked), 1);
+    }
+
+    /// Two changes at once: the one that comes second starts from what the first one saved.
+    #[test]
+    fn a_change_made_at_the_same_time_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        kept(dir, "https://api.example/v1", false, &spec(), "x");
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let slow = |server: &mut Server| {
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                    server.base_url = "https://moved.example/v1".into();
+                    Ok(())
+                };
+                edit(dir, "one", slow).unwrap();
+            });
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            assert!(key_kept(dir, "one", "https://api.example/v1").is_err());
+        });
+        let server = list(dir).remove(0);
+        assert!(!server.has_key && server.base_url == "https://moved.example/v1");
     }
 }

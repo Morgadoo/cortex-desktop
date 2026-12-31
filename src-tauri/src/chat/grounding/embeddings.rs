@@ -26,6 +26,7 @@
 //! An embedding model or a reranker elsewhere gets no passage of a confidential library either:
 //! such a library is found by its words (and by vectors made here before), and keeps that order.
 
+use crate::chat::egress::{only_while, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
 use std::collections::HashMap;
@@ -140,14 +141,6 @@ pub fn ready(settings: &EmbeddingSettings) -> bool {
     settings.enabled && !settings.base_url.is_empty() && !settings.model.is_empty()
 }
 
-async fn key() -> Result<String, ChatError> {
-    Ok(crate::chat::secrets::local()?
-        .load(SECRET)
-        .await
-        .map_err(ChatError::Invalid)?
-        .unwrap_or_default())
-}
-
 /// Vectors for `texts`, in order, from the configured model.
 pub(in crate::chat) async fn embed(
     config_dir: &Path,
@@ -180,7 +173,7 @@ pub(in crate::chat) async fn embed_via(
         openai_embed(
             config_dir,
             &served.base_url,
-            served.key,
+            Key::new(&served.key, &served.base_url),
             &settings.model,
             texts,
         )
@@ -194,9 +187,9 @@ pub(in crate::chat) async fn embed_via(
             &settings.base_url,
         )?;
         let key = if settings.has_key {
-            key().await?
+            Key::saved(SECRET, &settings.base_url).await?
         } else {
-            String::new()
+            None
         };
         openai_embed(config_dir, &settings.base_url, key, &settings.model, texts).await?
     };
@@ -255,29 +248,21 @@ pub(in crate::chat) async fn embed_query_via(
 async fn openai_embed(
     config_dir: Option<&Path>,
     base_url: &str,
-    key: String,
+    key: Option<Key>,
     model: &str,
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
-    let config = OpenAIConfig::with_key(&dialects::OPENAI, key).with_base_url(base_url.to_string());
-    let dir = config_dir.map(Path::to_path_buf);
-    let http = crate::chat::egress::rig_client(base_url, move |url| {
-        // As the receipt: with no folder only this computer is asked.
-        let Some(dir) = &dir else {
-            crate::chat::egress::decide(
-                true,
-                false,
-                crate::chat::egress::Purpose::Embeddings,
-                url,
-            )?;
-            return Ok(());
-        };
-        Ok(crate::chat::egress::check_in(
-            dir,
-            crate::chat::egress::Purpose::Embeddings,
-            url,
-        )?)
-    })?;
+    let mut pass = Pass::here_or(config_dir, Purpose::Embeddings);
+    let text = match &key {
+        Some(key) => key.open(base_url)?.to_string(),
+        None => String::new(),
+    };
+    if let Some(key) = &key {
+        pass = pass.carrying(key);
+    }
+    let config =
+        OpenAIConfig::with_key(&dialects::OPENAI, text).with_base_url(base_url.to_string());
+    let http = pass.rig(base_url)?;
     let model = config.connect(http).embedding(model.to_string(), None);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
@@ -507,8 +492,16 @@ async fn index_at(
                     if !here && libraries::stays(config_dir, &library.id) {
                         break 'documents;
                     }
-                    let batch = batch.to_vec();
-                    vectors.extend(embed_via(Some(config_dir), local, settings, batch).await?);
+                    let batch = embed_via(Some(config_dir), local, settings, batch.to_vec());
+                    let open = libraries::open_now(config_dir, vec![library.id.clone()]);
+                    match only_while(open, batch).await {
+                        Ok(made) => vectors.extend(made),
+                        // While the key or the server was waited for.
+                        Err(_) if !here && libraries::stays(config_dir, &library.id) => {
+                            break 'documents
+                        }
+                        Err(e) => return Err(e),
+                    }
                 }
                 if !here && libraries::stays(config_dir, &library.id) {
                     break 'documents;
@@ -553,7 +546,12 @@ async fn semantic(
     (query, stays): (&str, bool),
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
-    let question = embed_query_via(config_dir, local, settings, query).await?;
+    let (dir, asked) = (config_dir.to_path_buf(), only.to_vec());
+    let question = only_while(
+        move || !libraries::all_stay(&dir, &asked),
+        embed_query_via(config_dir, local, settings, query),
+    );
+    let question = question.await?;
     let dimension = question.len();
     space::settle(config_dir, &settings.model, dimension)?;
     index_at(local, config_dir, settings, only, dimension).await?;
@@ -709,11 +707,7 @@ async fn search_kept(
 ) -> (Vec<Passage>, Option<String>) {
     let settings = load(config_dir);
     let mut note = None;
-    let stays = stays
-        || libraries::list(config_dir)
-            .iter()
-            .filter(|l| only.is_empty() || only.contains(&l.id))
-            .all(|l| l.classification.stays_here());
+    let stays = stays || libraries::all_stay(config_dir, only);
     let reranker = rerank::resolve(local, &settings).await.unwrap_or_else(|e| {
         log::warn!("the reranker could not start: {e}");
         note = Some(format!(
@@ -774,7 +768,14 @@ async fn search_kept(
         return (candidates.into_iter().take(k).collect(), note);
     }
     let texts: Vec<&str> = open.iter().map(|&i| candidates[i].text.as_str()).collect();
-    match rerank::order(Some(config_dir), &reranker, query, &texts, k).await {
+    let dir = config_dir.to_path_buf();
+    let sent: Vec<Passage> = open.iter().map(|&i| candidates[i].clone()).collect();
+    let still_open = move || {
+        let libraries = libraries::list(&dir);
+        !sent.iter().any(|p| libraries::stays_here(&libraries, p))
+    };
+    let ordered = rerank::order(Some(config_dir), &reranker, query, &texts, k);
+    match only_while(still_open, ordered).await {
         Ok(order) if open.len() == candidates.len() => (rerank::apply(&candidates, order), note),
         Ok(order) => (rerank::apply_around(candidates, &open, order, k), note),
         Err(e) => {

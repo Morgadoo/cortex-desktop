@@ -3,7 +3,9 @@
 //! would send.
 
 use super::{HeaderName, HeaderValue, ToolError};
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress::{self, Pass, Purpose};
+use crate::chat::error::ChatError;
+use crate::tools::registry::Switch;
 use reqwest::header::USER_AGENT;
 use rmcp::model::ClientJsonRpcMessage;
 use rmcp::transport::auth::{
@@ -36,27 +38,51 @@ pub(super) fn allowed(url: &str) -> Result<(), String> {
 /// The client of a session. A redirect is followed on the same origin only: the session's id and
 /// the server's own headers go with every request.
 #[derive(Clone)]
-pub(super) struct GatedClient(reqwest::Client);
+pub(super) struct GatedClient(reqwest::Client, Pass);
 
 impl GatedClient {
-    pub(super) fn new(url: &str) -> Result<Self, ToolError> {
-        let builder = reqwest::Client::builder()
-            // As rmcp's own: a kept connection stalls its next request on Linux.
-            .pool_max_idle_per_host(0)
-            .redirect(crate::support::http::same_origin());
-        crate::support::http::build(url, builder)
-            .map(Self)
+    /// For the server at `url`. `keyed`: a key goes with its requests, which then need HTTPS or a
+    /// server on this computer. Nothing is sent for a connector whose `switch` is off.
+    pub(super) fn new(url: &str, keyed: bool, switch: &Switch) -> Result<Self, ToolError> {
+        // As rmcp's own: a kept connection stalls its next request on Linux.
+        let builder = reqwest::Client::builder().pool_max_idle_per_host(0);
+        let client = crate::support::http::build(url, builder);
+        let pass = pass(keyed, Some(switch.clone()));
+        // Said before anything starts.
+        pass.check(url)
+            .map_err(|why| ToolError::AccessDenied(why.to_string()))?;
+        client
+            .map(|client| Self(client, pass))
             .map_err(ToolError::ExecutionFailed)
     }
 
-    fn ask(&self, uri: &str) -> Result<&reqwest::Client, Failed> {
-        allowed(uri).map_err(|message| {
+    async fn ask<T>(
+        &self,
+        uri: &str,
+        sending: impl std::future::Future<Output = Result<T, Failed>>,
+    ) -> Result<T, Failed> {
+        let sent = self.1.through(uri, false, sending).await;
+        sent.map_err(|why| {
             StreamableHttpError::Io(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
-                message,
+                why.to_string(),
             ))
-        })?;
-        Ok(&self.0)
+        })?
+    }
+}
+
+/// The pass of a connector's requests.
+fn pass(keyed: bool, switch: Option<Switch>) -> Pass {
+    let mut pass = Pass::app(Purpose::Connector);
+    if keyed {
+        pass = pass.when(egress::check_key);
+    }
+    match switch {
+        Some(switch) => pass.when(move |_| {
+            let on = switch.check();
+            on.map_err(|off| ChatError::Invalid(off.to_string()))
+        }),
+        None => pass,
     }
 }
 
@@ -71,9 +97,11 @@ impl StreamableHttpClient for GatedClient {
         auth_header: Option<String>,
         custom_headers: Headers,
     ) -> Result<StreamableHttpPostResponse, Failed> {
-        self.ask(&uri)?
-            .post_message(uri, message, session_id, auth_header, custom_headers)
-            .await
+        let to = uri.clone();
+        let sending = self
+            .0
+            .post_message(uri, message, session_id, auth_header, custom_headers);
+        self.ask(&to, sending).await
     }
 
     async fn post_message_with_response_limits(
@@ -85,16 +113,16 @@ impl StreamableHttpClient for GatedClient {
         custom_headers: Headers,
         limits: StreamableHttpResponseLimits,
     ) -> Result<StreamableHttpPostResponse, Failed> {
-        self.ask(&uri)?
-            .post_message_with_response_limits(
-                uri,
-                message,
-                session_id,
-                auth_header,
-                custom_headers,
-                limits,
-            )
-            .await
+        let to = uri.clone();
+        let sending = self.0.post_message_with_response_limits(
+            uri,
+            message,
+            session_id,
+            auth_header,
+            custom_headers,
+            limits,
+        );
+        self.ask(&to, sending).await
     }
 
     async fn delete_session(
@@ -104,9 +132,11 @@ impl StreamableHttpClient for GatedClient {
         auth_header: Option<String>,
         custom_headers: Headers,
     ) -> Result<(), Failed> {
-        self.ask(&uri)?
-            .delete_session(uri, session_id, auth_header, custom_headers)
-            .await
+        let to = uri.clone();
+        let sending = self
+            .0
+            .delete_session(uri, session_id, auth_header, custom_headers);
+        self.ask(&to, sending).await
     }
 
     async fn get_stream(
@@ -117,9 +147,11 @@ impl StreamableHttpClient for GatedClient {
         auth_header: Option<String>,
         custom_headers: Headers,
     ) -> Result<BoxedSseResponse, Failed> {
-        self.ask(&uri)?
-            .get_stream(uri, session_id, last_event_id, auth_header, custom_headers)
-            .await
+        let to = uri.clone();
+        let sending =
+            self.0
+                .get_stream(uri, session_id, last_event_id, auth_header, custom_headers);
+        self.ask(&to, sending).await
     }
 
     async fn get_stream_with_max_sse_event_size(
@@ -131,41 +163,45 @@ impl StreamableHttpClient for GatedClient {
         custom_headers: Headers,
         max_sse_event_size: usize,
     ) -> Result<BoxedSseResponse, Failed> {
-        self.ask(&uri)?
-            .get_stream_with_max_sse_event_size(
-                uri,
-                session_id,
-                last_event_id,
-                auth_header,
-                custom_headers,
-                max_sse_event_size,
-            )
-            .await
+        let to = uri.clone();
+        let sending = self.0.get_stream_with_max_sse_event_size(
+            uri,
+            session_id,
+            last_event_id,
+            auth_header,
+            custom_headers,
+            max_sse_event_size,
+        );
+        self.ask(&to, sending).await
     }
 }
 
 /// The client of signing in and of refreshing a token: discovery, registration and the token
-/// server, each of which may be another machine than the server itself.
-pub(super) struct GatedOAuthClient;
+/// server, each of which may be another machine than the server itself. A session's asks its
+/// connector's switch too; the person may sign in to one that is off.
+pub(super) struct GatedOAuthClient(pub(super) Option<Switch>);
 
 impl OAuthHttpClient for GatedOAuthClient {
     fn execute(&self, request: OAuthHttpRequest) -> OAuthHttpClientFuture<'_> {
         Box::pin(async move {
-            let redirects = match request.redirect_policy {
-                OAuthHttpRedirectPolicy::Follow => crate::support::http::same_origin(),
-                _ => reqwest::redirect::Policy::none(),
-            };
+            let follows = matches!(request.redirect_policy, OAuthHttpRedirectPolicy::Follow);
             let mut request = reqwest::Request::try_from(request.request)?;
             request
                 .headers_mut()
                 .entry(USER_AGENT)
                 .or_insert(HeaderValue::from_static(OAUTH_USER_AGENT));
-            allowed(request.url().as_str())?;
-            let builder = reqwest::Client::builder()
-                .timeout(OAUTH_TIMEOUT)
-                .redirect(redirects);
-            let client = crate::support::http::build(request.url().as_str(), builder)?;
-            let mut response = client.execute(request).await?;
+            let url = request.url().to_string();
+            // What is asked and answered here are keys.
+            let pass = pass(true, self.0.clone());
+            pass.check(&url).map_err(|why| why.to_string())?;
+            let builder = reqwest::Client::builder().timeout(OAUTH_TIMEOUT);
+            let client = crate::support::http::build(&url, builder)?;
+            // With no pass around it no redirect is followed.
+            let mut response = match follows {
+                true => (pass.through(&url, false, client.execute(request)).await)
+                    .map_err(|why| why.to_string())??,
+                false => client.execute(request).await?,
+            };
             let mut answer = axum::http::Response::builder()
                 .status(response.status())
                 .version(response.version());

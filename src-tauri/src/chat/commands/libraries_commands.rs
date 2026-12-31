@@ -398,36 +398,42 @@ pub async fn chat_save_embedding_settings(
     let dir = config_dir(&app)?;
     let mut settings = settings;
     let saved = crate::chat::embeddings::load(&dir);
-    settings.has_key = saved.has_key;
-    settings.has_rerank_key = saved.has_rerank_key;
-    settings.has_qdrant_key = saved.has_qdrant_key;
-    if let Some(key) = qdrant_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::QDRANT_SECRET, &key)
-            .await?;
-        settings.has_qdrant_key = true;
-    }
-    if let Some(key) = rerank_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::RERANK_SECRET, &key)
-            .await?;
-        settings.has_rerank_key = true;
-    }
-    if clear_key {
-        secrets()?.delete(crate::chat::embeddings::SECRET).await?;
-        settings.has_key = false;
-    }
-    if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-        secrets()?
-            .store(crate::chat::embeddings::SECRET, &key)
-            .await?;
-        settings.has_key = true;
+    let secrets = secrets()?;
+    // The built-in models take no key.
+    let address = |url: &str| {
+        let url = url.trim().to_string();
+        (!url.is_empty() && url != crate::chat::embeddings::BUILTIN).then_some(url)
+    };
+    for (name, was, now, (new, clear)) in [
+        (
+            crate::chat::embeddings::SECRET,
+            (&saved.base_url, saved.has_key),
+            (&settings.base_url, &mut settings.has_key),
+            (key, clear_key),
+        ),
+        (
+            crate::chat::embeddings::RERANK_SECRET,
+            (&saved.rerank_url, saved.has_rerank_key),
+            (&settings.rerank_url, &mut settings.has_rerank_key),
+            (rerank_key, false),
+        ),
+        (
+            crate::chat::embeddings::QDRANT_SECRET,
+            (&saved.qdrant_url, saved.has_qdrant_key),
+            (&settings.qdrant_url, &mut settings.has_qdrant_key),
+            (qdrant_key, false),
+        ),
+    ] {
+        let (was, had) = (address(was.0), was.1);
+        let (to, has) = now;
+        *has = crate::chat::egress::Key::settle(
+            &secrets,
+            name,
+            (was.as_deref(), had),
+            address(to).as_deref(),
+            (new.as_deref(), clear),
+        )
+        .await?;
     }
     crate::chat::embeddings::save(&dir, &settings)?;
     Ok(crate::chat::embeddings::load(&dir))

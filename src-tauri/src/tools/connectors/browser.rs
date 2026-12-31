@@ -1,10 +1,12 @@
+use crate::chat::egress::{Failed, Pass, Purpose};
+use crate::chat::error::ChatError;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
-use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::registry::{Connector, ConnectorDescriptor, Switch, ToolDefinition};
 use async_trait::async_trait;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, USER_AGENT};
-use reqwest::{Client, Method, StatusCode};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::Method;
 use scraper::{ElementRef, Html, Node, Selector};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -15,29 +17,14 @@ const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 100_000;
 const USER_AGENT_VALUE: &str = "Cortex-Desktop/1.0";
 
-/// How many other servers one request may be sent on to.
-const MAX_MOVES: usize = 10;
-
-pub struct BrowserConnector;
+#[derive(Default)]
+pub struct BrowserConnector {
+    switch: Switch,
+}
 
 impl BrowserConnector {
     pub fn new() -> Self {
-        Self
-    }
-
-    /// The client for `url`. Follows a redirect on the same origin only; `http_fetch` takes the
-    /// others.
-    fn client(url: &str) -> Result<Client, ToolError> {
-        let builder = Client::builder()
-            .timeout(Duration::from_secs(30))
-            .redirect(crate::support::http::same_origin());
-        crate::support::http::build(url, builder).map_err(ToolError::ExecutionFailed)
-    }
-
-    /// The gate's answer for `url`, asked again for each address a redirect leads to.
-    fn allowed(url: &str) -> Result<(), ToolError> {
-        crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
-            .map_err(|b| ToolError::AccessDenied(b.message()))
+        Self::default()
     }
 
     fn validate_url(url: &str) -> Result<(), ToolError> {
@@ -53,7 +40,6 @@ impl BrowserConnector {
 
     fn parse_headers(input: Option<&Value>) -> Result<HeaderMap, ToolError> {
         let mut headers = HeaderMap::new();
-        headers.insert(USER_AGENT, HeaderValue::from_static(USER_AGENT_VALUE));
 
         let Some(Value::Object(map)) = input else {
             return Ok(headers);
@@ -82,27 +68,28 @@ impl BrowserConnector {
         body: Option<Value>,
     ) -> Result<Fetched, ToolError> {
         Self::validate_url(url)?;
-        Self::allowed(url)?;
 
-        let failed = |e: reqwest::Error| ToolError::ExecutionFailed(e.to_string());
-        let sends = method != Method::GET || body.is_some();
-        let mut request = Self::client(url)?.request(method, url).headers(headers);
+        let failed = |e: Failed| match e {
+            Failed::Refused(why) => ToolError::AccessDenied(why.to_string()),
+            e => ToolError::ExecutionFailed(e.to_string()),
+        };
+        let refused = |e: ChatError| ToolError::ExecutionFailed(e.to_string());
+        let switch = self.switch.clone();
+        let pass = Pass::app(Purpose::WebPage).when(move |_| {
+            switch
+                .check()
+                .map_err(|e| ChatError::Invalid(e.to_string()))
+        });
+        let client = pass.named(USER_AGENT_VALUE, url, Some(Duration::from_secs(30)));
+        let mut request = client.map_err(refused)?.request(method, url);
+        // One that carries headers goes to the server it names and to no other.
+        if !headers.is_empty() {
+            request = request.headers(headers);
+        }
         if let Some(body) = body {
             request = request.json(&body);
         }
-
-        let mut response = request.send().await.map_err(failed)?;
-        for _ in 0..MAX_MOVES {
-            let Some(next) = moved_to(&response, sends) else {
-                break;
-            };
-            Self::allowed(next.as_str())?;
-            // A plain read: the headers of the call were for the server it named.
-            let request = Self::client(next.as_str())?
-                .get(next)
-                .header(USER_AGENT, USER_AGENT_VALUE);
-            response = request.send().await.map_err(failed)?;
-        }
+        let response = request.send().await.map_err(failed)?;
 
         let status = response.status().as_u16();
         let final_url = response.url().to_string();
@@ -144,26 +131,6 @@ impl BrowserConnector {
     }
 }
 
-/// The address on another server that a plain read may go on to. A request that sent something
-/// (`sends`) goes nowhere else: the person was not asked about that server.
-fn moved_to(response: &reqwest::Response, sends: bool) -> Option<url::Url> {
-    let status = response.status();
-    let moves = matches!(
-        status,
-        StatusCode::MOVED_PERMANENTLY
-            | StatusCode::FOUND
-            | StatusCode::SEE_OTHER
-            | StatusCode::TEMPORARY_REDIRECT
-            | StatusCode::PERMANENT_REDIRECT
-    );
-    if sends || !moves {
-        return None;
-    }
-    let to = response.headers().get(reqwest::header::LOCATION)?;
-    let next = response.url().join(to.to_str().ok()?).ok()?;
-    matches!(next.scheme(), "http" | "https").then_some(next)
-}
-
 /// A response, read whole. The address after redirects and the size go back to the model with
 /// the content, and the chat records them in its page-read log.
 struct Fetched {
@@ -180,6 +147,10 @@ struct Fetched {
 impl Connector for BrowserConnector {
     fn id(&self) -> &str {
         "browser"
+    }
+
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
@@ -545,12 +516,12 @@ mod tests {
         assert_eq!(got.load(Ordering::SeqCst), 1);
     }
 
-    /// A plain read goes on to another server without the headers meant for the first, and with
-    /// Privado on it does not go there at all.
+    /// A plain read goes on to another server, one with headers for the first does not, and with
+    /// Privado on none goes there.
     #[tokio::test]
-    async fn a_read_goes_on_without_its_headers_and_only_where_privado_lets_it() {
+    async fn only_a_plain_read_goes_on_and_only_where_privado_lets_it() {
         use crate::chat::egress;
-        use axum::http::{header::LOCATION, HeaderMap};
+        use axum::http::{header::LOCATION, HeaderMap, StatusCode};
         type Seen = std::sync::Arc<std::sync::Mutex<Vec<bool>>>;
 
         async fn serve(app: axum::Router) -> u16 {
@@ -577,12 +548,16 @@ mod tests {
             (StatusCode::FOUND, to)
         };
         let start = serve(axum::Router::new().fallback(moved)).await;
-        let read =
-            json!({ "url": format!("http://127.0.0.1:{start}/"), "headers": { "X-Api-Key": "k" } });
+        let url = format!("http://127.0.0.1:{start}/");
+        let keyed = json!({ "url": url, "headers": { "X-Api-Key": "k" } });
+        let read = json!({ "url": url });
         let browser = BrowserConnector::new();
 
         let dir = tempfile::tempdir().unwrap();
         let _here = egress::in_folder(dir.path());
+        let out = browser.invoke("fetch", keyed).await.unwrap();
+        assert_eq!(out["status"], 302, "{out}");
+        assert_eq!(*seen.lock().unwrap(), Vec::<bool>::new());
         let out = browser.invoke("fetch", read.clone()).await.unwrap();
         assert_eq!(out["content"], "the page", "{out}");
         assert_eq!(*seen.lock().unwrap(), [false]);

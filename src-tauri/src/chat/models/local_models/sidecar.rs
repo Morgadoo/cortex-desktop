@@ -649,10 +649,11 @@ async fn healthy(
     timeout: Duration,
     stop: &mut watch::Receiver<bool>,
 ) -> Health {
-    let Ok(client) = crate::support::http::loopback_client(Duration::from_secs(2)) else {
+    let url = format!("http://127.0.0.1:{port}/health");
+    let Ok(client) = crate::chat::egress::only_here().client(&url, Duration::from_secs(2)) else {
         return Health::Exited;
     };
-    let url = format!("http://127.0.0.1:{port}/health");
+    let client = client.direct();
     let deadline = Instant::now() + timeout;
     loop {
         if *stop.borrow() {
@@ -693,13 +694,13 @@ async fn healthy(
 
 /// Whether the server on `port` is the one given `key`: one started with another key refuses it.
 /// A server that does not check keys on `/v1/models` passes, as before.
-async fn holds_key(client: &reqwest::Client, port: u16, key: &str) -> bool {
-    match client
-        .get(format!("http://127.0.0.1:{port}/v1/models"))
-        .bearer_auth(key)
-        .send()
-        .await
-    {
+async fn holds_key(client: &crate::chat::egress::Client, port: u16, key: &str) -> bool {
+    let url = format!("http://127.0.0.1:{port}/v1/models");
+    let mut request = client.get(&url);
+    if let Some(key) = &crate::chat::egress::Key::new(key, &url) {
+        request = request.bearer(key);
+    }
+    match request.send().await {
         Ok(r) => !matches!(r.status().as_u16(), 401 | 403),
         Err(_) => false,
     }

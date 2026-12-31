@@ -1,8 +1,9 @@
 //! The egress gate: the one place that decides whether a connection may leave this computer.
 //!
-//! Privado promises that nothing leaves the computer. Every file that opens connections asks
-//! this gate first, for the destination it is about to reach and what the connection is for
-//! ([`Purpose`]); `scripts/check-network.py` fails when a listed client file never does. With
+//! Privado promises that nothing leaves the computer. What leaves over HTTP goes with a [`Pass`]
+//! ([`send`]), which asks this gate before each request and each redirect, for the destination it
+//! is about to reach and what the connection is for ([`Purpose`]); `scripts/check-network.py` fails
+//! when a file makes an HTTP client of its own, or opens another connection and never asks. With
 //! Privado off everything the person set up goes through. With Privado on, only this computer
 //! (loopback) is reachable, with two exceptions the person can see:
 //!
@@ -17,14 +18,14 @@
 
 use std::path::Path;
 
-use rig_core::http_client::middleware::{Exchange, HttpMiddleware};
-use rig_core::http_client::{self, DynHttpClient, HeaderMap};
-use rig_core::wasm_compat::WasmBoxedFuture;
-use rig_core::ProviderError;
-
 use crate::chat::error::ChatError;
 
+pub(crate) mod key;
 pub(crate) mod receipt;
+mod send;
+
+pub(crate) use key::{check_key, Key};
+pub(crate) use send::{only_here, only_while, refusal, rig_reason, Client, Failed, Pass, Request};
 
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,20 +188,6 @@ pub fn on_this_computer(url: &str) -> bool {
     crate::chat::models::decisor::local::on_this_computer(&format!("http://{url}"))
 }
 
-/// Said when a saved key would go to another machine without encryption.
-pub(crate) const NO_ENCRYPTION: &str = "Enter an HTTPS address, or use HTTP on this computer.";
-
-/// Refuses to send a saved key to `url` unless the connection is encrypted or stays on this
-/// computer.
-pub(crate) fn check_key(url: &str) -> Result<(), ChatError> {
-    let encrypted =
-        url::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "https" | "wss"));
-    if encrypted || on_this_computer(url) {
-        return Ok(());
-    }
-    Err(ChatError::Invalid(NO_ENCRYPTION.into()))
-}
-
 /// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`. Ones
 /// that cannot be read count as Privado on (`providers::load`).
 pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
@@ -244,88 +231,6 @@ fn folder() -> Option<std::path::PathBuf> {
     return FOLDER.with_borrow(Clone::clone);
     #[cfg(not(test))]
     crate::reporting::early_config_dir()
-}
-
-/// Follows a request's redirects, asking the gate for each address they lead to. Only for reading
-/// something public: a request that carries a key or the person's words keeps to its own origin
-/// (`support::http::client`).
-pub(crate) fn redirects(purpose: Purpose) -> reqwest::redirect::Policy {
-    redirects_by(move |url| check(purpose, url))
-}
-
-/// [`redirects`] by the settings in `config_dir`.
-pub(crate) fn redirects_in(config_dir: &Path, purpose: Purpose) -> reqwest::redirect::Policy {
-    let dir = config_dir.to_path_buf();
-    redirects_by(move |url| check_in(&dir, purpose, url))
-}
-
-fn redirects_by(
-    gate: impl Fn(&str) -> Result<(), Blocked> + Send + Sync + 'static,
-) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| match gate(attempt.url().as_str()) {
-        Err(blocked) => attempt.error(blocked),
-        Ok(()) if attempt.previous().len() > crate::support::http::MAX_REDIRECTS => {
-            attempt.error("too many redirects")
-        }
-        Ok(()) => attempt.follow(),
-    })
-}
-
-/// Asks before every request of a client, whoever sends it and however long ago it was made.
-struct Each<F>(F);
-
-impl<F> HttpMiddleware for Each<F>
-where
-    F: Fn(&str) -> Result<(), ChatError> + Send + Sync,
-{
-    fn before_request_headers<'a>(
-        &'a self,
-        exchange: Exchange<'a>,
-        _: &'a mut HeaderMap,
-    ) -> WasmBoxedFuture<'a, http_client::Result<()>> {
-        // The kind of failure that rig does not call transient.
-        let asked = (self.0)(&exchange.uri.to_string())
-            .map_err(|why| http_client::Error::Unbuilt(Box::new(why)));
-        Box::pin(async move { asked })
-    }
-}
-
-/// The client of rig's requests to the service at `address`; `gate` is asked before each one.
-pub(crate) fn rig_client(
-    address: &str,
-    gate: impl Fn(&str) -> Result<(), ChatError> + Send + Sync + 'static,
-) -> Result<DynHttpClient, ChatError> {
-    let client = crate::support::http::model_client(address).map_err(ChatError::Internal)?;
-    let client = DynHttpClient::new(rig_reqwest::ReqwestClient::from(client));
-    Ok(client.with_middleware(Each(gate)))
-}
-
-/// Why [`rig_client`]'s gate refused the request that failed with `error`, when it did.
-pub(crate) fn refusal(error: &ProviderError) -> Option<String> {
-    let ProviderError::Http(error) = error else {
-        return None;
-    };
-    match &**error {
-        http_client::Error::Unbuilt(why) => why.downcast_ref::<ChatError>().map(|e| e.to_string()),
-        _ => None,
-    }
-}
-
-/// What a failed request of rig's says: the refusal alone, when it was the gate's.
-pub(crate) fn rig_reason(error: &ProviderError) -> String {
-    refusal(error).unwrap_or_else(|| error.to_string())
-}
-
-/// What a failed request says: the refusal, when it was the gate that refused a redirect.
-pub(crate) fn reason(error: &reqwest::Error) -> String {
-    let mut cause = std::error::Error::source(error);
-    while let Some(inner) = cause {
-        if let Some(blocked) = inner.downcast_ref::<Blocked>() {
-            return blocked.message();
-        }
-        cause = inner.source();
-    }
-    error.to_string()
 }
 
 #[cfg(test)]

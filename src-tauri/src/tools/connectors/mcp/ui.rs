@@ -140,6 +140,21 @@ impl McpConnector {
     }
 }
 
+/// The text parts of a `resources/read` answer, joined; binary parts are skipped.
+pub fn resource_text(result: &Value) -> String {
+    result
+        .get("contents")
+        .and_then(Value::as_array)
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

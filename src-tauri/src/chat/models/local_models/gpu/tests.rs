@@ -406,8 +406,8 @@ fn a_turn_finds_the_built_in_model_by_the_id_it_was_connected_with() {
     let model = crate::chat::providers::connect(
         "llamacpp/qwen2.5-0.5b",
         &settings,
-        Some("k".into()),
-        |_| Ok(()),
+        crate::chat::egress::Key::new("k", "http://127.0.0.1:9/v1"),
+        crate::chat::egress::only_here(),
     )
     .unwrap();
     assert_eq!(model.id(), Some("qwen2.5-0.5b"));

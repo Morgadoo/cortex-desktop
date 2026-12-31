@@ -73,6 +73,9 @@ fn secrets() -> Result<crate::tools::auth::Secrets, String> {
 
 /// Only for provider key operations: never forward the platform diagnostic to the window.
 fn provider_key_error(error: String) -> &'static str {
+    if error == crate::chat::egress::key::NO_ENCRYPTION {
+        return "key-needs-https";
+    }
     keychain_code(crate::chat::at_rest::keychain_reason(&error))
 }
 

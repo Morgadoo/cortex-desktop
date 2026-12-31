@@ -13,14 +13,12 @@ use super::*;
 use crate::support::http::CONNECT_LIMIT;
 
 fn model(base_url: String) -> DynModel<Completion> {
+    let key = Key::new("test-key", &base_url);
     let settings = ProviderSettings {
         base_url: Some(base_url),
         ..Default::default()
     };
-    connect("openai/gpt-5.5", &settings, Some("test-key".into()), |_| {
-        Ok(())
-    })
-    .unwrap()
+    connect("openai/gpt-5.5", &settings, key, egress::only_here()).unwrap()
 }
 
 fn request() -> CompletionRequest {

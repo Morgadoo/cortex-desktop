@@ -14,10 +14,11 @@ impl McpConnector {
     pub(super) async fn new_oauth_manager(
         &self,
         oauth_base: &str,
+        switch: Option<Switch>,
     ) -> Result<AuthorizationManager, String> {
         let mut manager = AuthorizationManager::new_with_oauth_http_client(
             oauth_base.to_string(),
-            std::sync::Arc::new(GatedOAuthClient),
+            std::sync::Arc::new(GatedOAuthClient(switch)),
         )
         .await
         .map_err(|e| format!("OAuth init failed: {e}"))?;
@@ -98,7 +99,7 @@ impl McpConnector {
         );
 
         let mut manager = self
-            .new_oauth_manager(oauth_base)
+            .new_oauth_manager(oauth_base, None)
             .await
             .map_err(AuthError::Failed)?;
 

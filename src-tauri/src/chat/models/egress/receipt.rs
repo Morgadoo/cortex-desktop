@@ -62,6 +62,11 @@ impl Operation {
         }
     }
 
+    /// The pass of its requests, once it was recorded.
+    pub(crate) fn pass(self, dir: &Path) -> super::Pass {
+        super::Pass::new(dir, self.identity().0)
+    }
+
     pub(crate) fn check(self, dir: &Path, address: &str) -> Result<(), ChatError> {
         let (purpose, tool) = self.identity();
         let decision = check_in(dir, purpose, address);

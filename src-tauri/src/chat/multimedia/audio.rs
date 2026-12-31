@@ -14,9 +14,12 @@
 //!
 //! Keys live in the OS keychain (`audio-stt`, `audio-tts`); the rest in `chat/audio.json`.
 
+use crate::chat::egress::{self, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::chat::successors::{self, on_this_computer};
 use crate::support::settings_file::SettingsFile;
+use address::speech_address;
+pub(in crate::chat) use address::{stt_address, tts_address};
 use std::path::Path;
 
 use rig_core::audio_generation::AudioGenerationRequestBuilder;
@@ -29,6 +32,7 @@ use serde_json::{json, Value};
 
 pub const STT_SECRET: &str = "audio-stt";
 pub const HEX_SECRET: &str = "audio-hex-http";
+mod address;
 mod hex_http;
 pub const TTS_SECRET: &str = "audio-tts";
 const ELEVENLABS: &str = "https://api.elevenlabs.io";
@@ -272,32 +276,12 @@ pub(in crate::chat) fn known_voices(engine: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-async fn secret(name: &str) -> Result<Option<String>, ChatError> {
-    crate::chat::secrets::local()?
-        .load(name)
-        .await
-        .map_err(ChatError::Invalid)
-}
-
 fn mime_of(audio: &[u8]) -> &'static str {
     match audio {
         [b'R', b'I', b'F', b'F', ..] => "audio/wav",
         [b'O', b'g', b'g', b'S', ..] => "audio/ogg",
         [b'f', b'L', b'a', b'C', ..] => "audio/flac",
         _ => "audio/mpeg",
-    }
-}
-
-/// Where a speech engine sends the audio or text, for the egress gate: `None` for the engines that
-/// stay here (the page's own voice, the built-in Whisper) or go through a provider (`media.rs`
-/// asks the gate for those). Empty means the service's own cloud address.
-fn speech_address<'a>(engine: &str, base_url: &'a str) -> Option<&'a str> {
-    match engine {
-        "xai" if base_url.is_empty() => Some("https://api.x.ai/v1"),
-        "openai" | "xai" => Some(base_url),
-        "elevenlabs" if base_url.is_empty() => Some(ELEVENLABS),
-        "elevenlabs" => Some(base_url),
-        _ => None,
     }
 }
 
@@ -326,24 +310,23 @@ pub(in crate::chat) fn unasked_voice(config_dir: &Path, settings: &TtsSettings) 
         .then_some(reference)
 }
 
-fn http(base: &str) -> Result<reqwest::Client, ChatError> {
-    crate::support::http::client(base, std::time::Duration::from_secs(120))
-        .map_err(ChatError::Internal)
+/// A client of the speech service at `base`, which asks the gate before each request.
+fn http(config_dir: &Path, base: &str) -> Result<egress::Client, ChatError> {
+    let pass = Pass::new(config_dir, Purpose::Speech);
+    pass.client(base, std::time::Duration::from_secs(120))
 }
 
-/// The client of rig's requests to the speech service at `base`, which asks the gate before each.
+/// The client of rig's requests to the speech service at `base`, and the text of its `key`.
 fn speech_client(
     config_dir: &Path,
     base: &str,
-) -> Result<rig_core::http_client::DynHttpClient, ChatError> {
-    let dir = config_dir.to_path_buf();
-    crate::chat::egress::rig_client(base, move |url| {
-        Ok(crate::chat::egress::check_in(
-            &dir,
-            crate::chat::egress::Purpose::Speech,
-            url,
-        )?)
-    })
+    key: Option<&Key>,
+) -> Result<(rig_core::http_client::DynHttpClient, String), ChatError> {
+    let pass = Pass::new(config_dir, Purpose::Speech);
+    match key {
+        Some(key) => Ok((pass.carrying(key).rig(base)?, key.open(base)?.to_string())),
+        None => Ok((pass.rig(base)?, String::new())),
+    }
 }
 
 /// Reads `text` (already prose) aloud with the chosen engine. `Ok(None)` means the page speaks it
@@ -387,15 +370,18 @@ pub(in crate::chat) async fn speak(
             .map(Some);
         }
         "openai" | "xai" => {
-            let key = secret(TTS_SECRET).await?.unwrap_or_default();
             let xai = settings.engine == "xai";
+            let address = speech_address(&settings.engine, &settings.base_url);
+            let address = address.unwrap_or_default();
+            let key = Key::saved(TTS_SECRET, address).await?;
+            let (http, text_of_key) = speech_client(config_dir, address, key.as_ref())?;
             let mut config = OpenAIConfig::with_key(
                 if xai {
                     &xai::DIALECT
                 } else {
                     &dialects::OPENAI
                 },
-                key.clone(),
+                text_of_key,
             );
             if !settings.base_url.is_empty() {
                 config = config.with_base_url(if xai {
@@ -413,9 +399,10 @@ pub(in crate::chat) async fn speak(
             })?;
             if !xai && crate::chat::realtime_speech::is_realtime(&model) {
                 return crate::chat::realtime_speech::speak(
+                    &Pass::new(config_dir, Purpose::Speech),
                     &crate::chat::realtime_speech::Reading {
                         base_url: &settings.base_url,
-                        key: &key,
+                        key: key.as_ref(),
                         model: &model,
                         voice: &settings.voice,
                         speed: settings.speed,
@@ -440,14 +427,14 @@ pub(in crate::chat) async fn speak(
                 request = request.speed(settings.speed);
             }
             config
-                .connect(speech_client(config_dir, &settings.base_url)?)
+                .connect(http)
                 .audio_generation(model)
                 .call(request.build())
                 .await
                 .map_err(ChatError::internal)?
                 .audio
         }
-        "elevenlabs" => elevenlabs_speech(text, settings).await?,
+        "elevenlabs" => elevenlabs_speech(config_dir, text, settings).await?,
         other => {
             return Err(ChatError::Invalid(format!(
                 "Unknown text-to-speech engine `{other}`."
@@ -478,8 +465,17 @@ fn model_for(settings: &TtsSettings) -> Option<String> {
 }
 
 /// ElevenLabs, called directly (rig has no ElevenLabs model); returns MP3.
-async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>, ChatError> {
-    let key = secret(TTS_SECRET).await?.ok_or_else(|| {
+async fn elevenlabs_speech(
+    config_dir: &Path,
+    text: &str,
+    settings: &TtsSettings,
+) -> Result<Vec<u8>, ChatError> {
+    let base = if settings.base_url.is_empty() {
+        ELEVENLABS
+    } else {
+        settings.base_url.as_str()
+    };
+    let key = Key::saved(TTS_SECRET, base).await?.ok_or_else(|| {
         ChatError::Invalid("Add your ElevenLabs API key in Settings → Voice.".into())
     })?;
     if settings.voice.is_empty() {
@@ -487,11 +483,6 @@ async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>
             "Choose an ElevenLabs voice in Settings → Voice.".into(),
         ));
     }
-    let base = if settings.base_url.is_empty() {
-        ELEVENLABS
-    } else {
-        settings.base_url.as_str()
-    };
     let model = if settings.model.is_empty() {
         "eleven_multilingual_v2"
     } else {
@@ -501,16 +492,15 @@ async fn elevenlabs_speech(text: &str, settings: &TtsSettings) -> Result<Vec<u8>
     if (settings.speed - 1.0).abs() > f32::EPSILON {
         body["voice_settings"] = json!({ "speed": settings.speed.clamp(0.7, 1.2) });
     }
-    let response = http(base)?
+    let response = http(config_dir, base)?
         .post(format!(
             "{base}/v1/text-to-speech/{}?output_format=mp3_44100_128",
             settings.voice
         ))
-        .header("xi-api-key", key)
+        .key("xi-api-key", "", &key)
         .json(&body)
         .send()
-        .await
-        .map_err(ChatError::internal)?;
+        .await?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(
             "ElevenLabs: {}",
@@ -598,7 +588,8 @@ pub(in crate::chat) async fn transcribe(
                     "Set the speech-to-text server's base URL in Settings → Voice.".into(),
                 ));
             }
-            let key = secret(STT_SECRET).await?.unwrap_or_default();
+            let key = Key::saved(STT_SECRET, &settings.base_url).await?;
+            let (http, key) = speech_client(config_dir, &settings.base_url, key.as_ref())?;
             let config = OpenAIConfig::with_key(&dialects::OPENAI, key)
                 .with_base_url(settings.base_url.clone());
             let model = stt_model_for(settings).ok_or_else(|| {
@@ -610,7 +601,7 @@ pub(in crate::chat) async fn transcribe(
                 request = request.language(settings.language.clone());
             }
             let response = config
-                .connect(speech_client(config_dir, &settings.base_url)?)
+                .connect(http)
                 .transcription(model)
                 .call(request.build())
                 .await
@@ -618,14 +609,14 @@ pub(in crate::chat) async fn transcribe(
             Ok(response.text.trim().to_string())
         }
         "elevenlabs" => {
-            let key = secret(STT_SECRET).await?.ok_or_else(|| {
-                ChatError::Invalid("Add your ElevenLabs API key in Settings → Voice.".into())
-            })?;
             let base = if settings.base_url.is_empty() {
                 ELEVENLABS
             } else {
                 settings.base_url.as_str()
             };
+            let key = Key::saved(STT_SECRET, base).await?.ok_or_else(|| {
+                ChatError::Invalid("Add your ElevenLabs API key in Settings → Voice.".into())
+            })?;
             let model = if settings.model.is_empty() {
                 "scribe_v1"
             } else {
@@ -640,13 +631,12 @@ pub(in crate::chat) async fn transcribe(
             if !settings.language.is_empty() {
                 form = form.text("language_code", settings.language.clone());
             }
-            let response = http(base)?
+            let response = http(config_dir, base)?
                 .post(format!("{base}/v1/speech-to-text"))
-                .header("xi-api-key", key)
+                .key("xi-api-key", "", &key)
                 .multipart(form)
                 .send()
-                .await
-                .map_err(ChatError::internal)?;
+                .await?;
             let status = response.status();
             let body: Value = response.json().await.map_err(ChatError::internal)?;
             if !status.is_success() {
@@ -759,15 +749,14 @@ pub(in crate::chat) async fn elevenlabs_voices(
         base_url
     };
     crate::chat::egress::receipt::Operation::Voices.check(config_dir, base)?;
-    let key = secret(TTS_SECRET)
+    let key = Key::saved(TTS_SECRET, base)
         .await?
         .ok_or_else(|| ChatError::Invalid("Add your ElevenLabs API key first.".into()))?;
-    let body: Value = http(base)?
+    let body: Value = http(config_dir, base)?
         .get(format!("{base}/v1/voices"))
-        .header("xi-api-key", key)
+        .key("xi-api-key", "", &key)
         .send()
-        .await
-        .map_err(ChatError::internal)?
+        .await?
         .json()
         .await
         .map_err(ChatError::internal)?;

@@ -60,9 +60,11 @@ pub async fn chat_set_image_server(
         if !(u.starts_with("http://") || u.starts_with("https://")) {
             return Err("Give the server's address, like http://127.0.0.1:7860.".into());
         }
-        crate::chat::egress::receipt::Operation::ImageProbe.check(&dir, u)?;
+        let probe = crate::chat::egress::receipt::Operation::ImageProbe;
+        probe.check(&dir, u)?;
         // A quick check that something answers there.
-        let ok = crate::support::http::client(u, std::time::Duration::from_secs(8))?
+        let ok = (probe.pass(&dir))
+            .client(u, std::time::Duration::from_secs(8))?
             .get(format!("{u}/sdapi/v1/sd-models"))
             .send()
             .await;

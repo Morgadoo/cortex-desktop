@@ -14,6 +14,7 @@
 
 mod approvals;
 
+use crate::chat::egress::{Key, Pass, Purpose};
 use crate::chat::platform;
 use crate::chat::scheduled_runs::StepLeftOut;
 use std::collections::HashMap;
@@ -89,11 +90,7 @@ fn api_base() -> String {
 }
 
 pub async fn token() -> Option<String> {
-    crate::chat::providers::api_key(SECRET)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())
+    crate::chat::providers::token(SECRET).await
 }
 
 pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
@@ -116,8 +113,12 @@ async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
 /// [`call`] on the Bot API at `base`. An error never carries the request's URL, which holds the
 /// token.
 async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, base)?;
-    let r = crate::support::http::client(base, Duration::from_secs(60))?
+    let pass = Pass::app(Purpose::Messaging);
+    pass.check(base)?;
+    // The token is in the address.
+    let key = Key::new(token, base).ok_or("There is no Telegram token.")?;
+    let r = (pass.carrying(&key))
+        .client(base, Duration::from_secs(60))?
         .post(format!("{base}/bot{token}/{method}"))
         .json(&body)
         .send()

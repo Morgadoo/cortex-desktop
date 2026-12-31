@@ -81,11 +81,18 @@ pub async fn chat_save_search_settings(
 ) -> Result<crate::chat::search::SearchSettings, String> {
     let dir = config_dir(&app)?;
     let mut settings = settings;
-    settings.has_key = crate::chat::search::load_settings(&dir).has_key;
-    if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-        secrets()?.store(crate::chat::search::SECRET, &key).await?;
-        settings.has_key = true;
-    }
+    let saved = crate::chat::search::load_settings(&dir);
+    settings.has_key = crate::chat::egress::Key::settle(
+        &secrets()?,
+        crate::chat::search::SECRET,
+        (
+            crate::chat::search::key_address(&saved.engine),
+            saved.has_key,
+        ),
+        crate::chat::search::key_address(&settings.engine),
+        (key.as_deref(), false),
+    )
+    .await?;
     crate::chat::search::save_settings(&dir, &settings)?;
     Ok(crate::chat::search::load_settings(&dir))
 }
@@ -99,7 +106,9 @@ pub async fn chat_try_search_key(
     let dir = config_dir(&app)?;
     let key = key.trim();
     crate::chat::search::try_tavily_key(&dir, key).await?;
-    secrets()?.store(crate::chat::search::SECRET, key).await?;
+    let address = crate::chat::search::key_address("tavily").unwrap_or_default();
+    let name = crate::chat::search::SECRET;
+    crate::chat::egress::Key::store(&secrets()?, name, key, address).await?;
     let mut settings = crate::chat::search::load_settings(&dir);
     settings.engine = "tavily".into();
     settings.has_key = true;

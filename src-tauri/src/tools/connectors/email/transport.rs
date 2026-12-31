@@ -18,7 +18,6 @@ use rustls::server::ParsedCertificate;
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use rustls_platform_verifier::BuilderVerifierExt;
 use std::sync::Arc;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
@@ -30,7 +29,7 @@ pub(super) async fn connect_imap(
     crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &config.imap_host)?;
     let tcp = timeout(
         IO_TIMEOUT,
-        TcpStream::connect((config.imap_host.as_str(), config.imap_port)),
+        crate::support::http::connect(&config.imap_host, config.imap_port),
     )
     .await
     .map_err(|_| "IMAP connection timed out; make sure the mail server is reachable".to_string())?
@@ -170,8 +169,13 @@ pub(super) fn smtp_transport(
         ConnectionSecurity::StartTls => Tls::Required(tls_parameters),
         ConnectionSecurity::Tls => Tls::Wrapper(tls_parameters),
     };
+    // As over HTTP, whatever the system's names say.
+    let place = match config.smtp_host.eq_ignore_ascii_case("localhost") {
+        true => "127.0.0.1",
+        false => config.smtp_host.as_str(),
+    };
     Ok(
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.smtp_host)
+        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(place)
             .port(config.smtp_port)
             .tls(tls)
             .credentials(Credentials::new(

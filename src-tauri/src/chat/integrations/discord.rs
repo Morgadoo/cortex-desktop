@@ -8,6 +8,7 @@
 //! answered there. Discord shows the text of those to a bot without the privileged Message
 //! Content intent, so none is needed. Only Discord users paired with a one-time code are answered.
 
+use crate::chat::egress::{Key, Pass, Purpose};
 use crate::chat::platform;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -72,11 +73,7 @@ fn api_base() -> String {
 }
 
 pub async fn token() -> Option<String> {
-    crate::chat::providers::api_key(TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())
+    crate::chat::providers::token(TOKEN).await
 }
 
 pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
@@ -98,13 +95,16 @@ async fn call(
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let client = crate::support::http::client(&api_base(), Duration::from_secs(30))?;
+    let base = api_base();
+    let pass = Pass::app(Purpose::Messaging);
+    pass.check(&base)?;
+    let key = Key::new(token, &base).ok_or("There is no Discord token.")?;
+    let client = pass.client(&base, Duration::from_secs(30))?;
     let mut request = client
-        .request(method, format!("{}{path}", api_base()))
-        .header("Authorization", format!("Bot {token}"))
+        .request(method, format!("{base}{path}"))
+        .key("authorization", "Bot ", &key)
         .header(
-            "User-Agent",
+            "user-agent",
             "DiscordBot (https://github.com/Morgadoo/cortex-desktop, 1) Cortex",
         );
     if let Some(body) = body {
@@ -240,16 +240,17 @@ impl platform::Connection for Discord {
 
 /// One Gateway connection, until Discord closes it or the bot is turned off.
 async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
     let gateway = call(token, reqwest::Method::GET, "/gateway/bot", None).await?;
     let url = gateway
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Discord gave no Gateway address.")?;
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
-    let (ws, _) = tokio_tungstenite::connect_async(format!("{url}/?v=10&encoding=json"))
-        .await
-        .map_err(|e| format!("could not connect: {e}"))?;
+    let pass = Pass::new(config_dir, Purpose::Messaging).when(crate::chat::egress::check_key);
+    let address = format!("{url}/?v=10&encoding=json");
+    let ws = pass.socket(address.into_client_request().map_err(|e| e.to_string())?);
+    let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     let mut seq: Option<u64> = None;
     let mut bot_id = String::new();

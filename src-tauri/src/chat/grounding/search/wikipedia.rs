@@ -237,14 +237,17 @@ fn read(reply: &Reply) -> Result<Vec<Hit>, Stop> {
     }
 }
 
-async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply, ChatError> {
-    let response = crate::support::http::direct_client(&url, TIMEOUT)
-        .map_err(ChatError::internal)?
+async fn send(
+    pass: egress::Pass,
+    url: String,
+    params: Vec<(&'static str, String)>,
+) -> Result<Reply, ChatError> {
+    let response = (pass.client(&url, TIMEOUT)?.direct())
         .get(url)
         .query(&params)
         .send()
         .await
-        .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?;
+        .map_err(|e| super::no_answer("Wikipedia", e))?;
     Ok(Reply {
         status: response.status().as_u16(),
         retry_after: response
@@ -255,7 +258,7 @@ async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply,
         body: response
             .text()
             .await
-            .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?,
+            .map_err(|e| super::no_answer("Wikipedia", egress::Failed::Http(e)))?,
     })
 }
 
@@ -267,6 +270,8 @@ pub(super) async fn search(
     max: usize,
 ) -> Option<Result<Vec<Hit>, ChatError>> {
     let interface = crate::chat::ui_language::shown_code(config_dir);
+    let pass = egress::Pass::new(config_dir, egress::Purpose::WebSearch);
+    let send = |url, params| send(pass.clone(), url, params);
     ask(config_dir, query, max, &interface, send).await
 }
 

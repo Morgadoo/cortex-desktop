@@ -79,13 +79,13 @@ pub(in crate::chat) async fn convert(
     bytes: Vec<u8>,
 ) -> Result<String, ChatError> {
     let base = e.url.trim().trim_end_matches('/');
-    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, base)?;
-    let client = crate::support::http::client(base, std::time::Duration::from_secs(300))
-        .map_err(ChatError::Invalid)?;
+    let pass = crate::chat::egress::Pass::app(crate::chat::egress::Purpose::Connector);
+    pass.check(base)?;
+    let client = pass.client(base, std::time::Duration::from_secs(300))?;
     match e.engine.as_str() {
         "tika" => {
             let r = client
-                .put(format!("{base}/tika"))
+                .request(reqwest::Method::PUT, format!("{base}/tika"))
                 .header("Accept", "text/plain")
                 .header(
                     "Content-Disposition",
@@ -94,9 +94,7 @@ pub(in crate::chat) async fn convert(
                 .body(bytes)
                 .send()
                 .await
-                .map_err(|err| {
-                    ChatError::Invalid(format!("Tika did not answer at {base}: {err}"))
-                })?;
+                .map_err(|err| err.said(|err| format!("Tika did not answer at {base}: {err}")))?;
             if !r.status().is_success() {
                 return Err(ChatError::Invalid(format!("Tika answered {}.", r.status())));
             }
@@ -118,7 +116,7 @@ pub(in crate::chat) async fn convert(
                 .send()
                 .await
                 .map_err(|err| {
-                    ChatError::Invalid(format!("Docling did not answer at {base}: {err}"))
+                    err.said(|err| format!("Docling did not answer at {base}: {err}"))
                 })?;
             if !r.status().is_success() {
                 return Err(ChatError::Invalid(format!(

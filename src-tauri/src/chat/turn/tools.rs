@@ -213,7 +213,8 @@ async fn execute_external(
             if connector_id == crate::chat::tasks::feeds::CONNECTOR {
                 return crate::chat::tasks::feeds::run(&config_dir, &input).await;
             }
-            crate::chat::openapi::call(&config_dir, tool, &input).await
+            let off = host.chat_state().part::<crate::chat::openapi::Off>();
+            crate::chat::openapi::call(&config_dir, &off, tool, &input).await
         }
         .await;
         result.map_err(String::from)

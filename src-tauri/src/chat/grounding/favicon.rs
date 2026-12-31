@@ -90,7 +90,7 @@ pub(in crate::chat::grounding) fn icon_link(html: &str) -> Option<String> {
     best.map(|(_, h)| h.replace("&amp;", "&"))
 }
 
-async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
+async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<String> {
     crate::chat::egress::check(crate::chat::egress::Purpose::SiteIcon, url).ok()?;
     let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
@@ -113,18 +113,15 @@ async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
     ))
 }
 
-async fn fetch(host: &str) -> Option<String> {
-    let client = crate::support::http::browser_client(
-        &format!("https://{host}/"),
-        Duration::from_secs(6),
-        crate::chat::egress::redirects(crate::chat::egress::Purpose::SiteIcon),
-    )
-    .ok()?;
+async fn fetch(pass: &crate::chat::egress::Pass, host: &str) -> Option<String> {
+    let client = pass
+        .browser(&format!("https://{host}/"), Duration::from_secs(6))
+        .ok()?;
     if let Some(icon) = fetch_image(&client, &format!("https://{host}/favicon.ico")).await {
         return Some(icon);
     }
     let base = url::Url::parse(&format!("https://{host}/")).ok()?;
-    let response = client.get(base.clone()).send().await.ok()?;
+    let response = client.get(&base).send().await.ok()?;
     let page_url = response.url().clone();
     let bytes = response.bytes().await.ok()?;
     let html = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_PAGE_BYTES)]).into_owned();
@@ -159,15 +156,14 @@ pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
         }
     }
     // Privado: no request to the site, and no miss cached; the window keeps the neutral letter.
-    if crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::SiteIcon, &host)
-        .is_err()
-    {
+    let pass = crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::SiteIcon);
+    if pass.check(&format!("https://{host}/")).is_err() {
         return None;
     }
     // The bare domain first; many sites answer only on www.
-    let icon = match fetch(&host).await {
+    let icon = match fetch(&pass, &host).await {
         Some(icon) => Some(icon),
-        None => fetch(&format!("www.{host}")).await,
+        None => fetch(&pass, &format!("www.{host}")).await,
     };
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);

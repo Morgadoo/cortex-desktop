@@ -111,6 +111,24 @@ pub(in crate::chat) fn stays(config_dir: &Path, id: &str) -> bool {
     !matches!(find(config_dir, id), Ok(Some(library)) if !library.classification.stays_here())
 }
 
+/// Asks, when called, whether none of the libraries `ids` stays on this computer ([`stays`]).
+pub(in crate::chat) fn open_now(
+    config_dir: &Path,
+    ids: Vec<String>,
+) -> impl Fn() -> bool + Send + Sync + 'static {
+    let dir = config_dir.to_path_buf();
+    move || !ids.iter().any(|id| stays(&dir, id))
+}
+
+/// Whether what is asked of the libraries `only` (all when empty) is asked of none that may be read
+/// elsewhere: the question then stays here too.
+pub(in crate::chat) fn all_stay(config_dir: &Path, only: &[String]) -> bool {
+    list(config_dir)
+        .iter()
+        .filter(|l| only.is_empty() || only.contains(&l.id))
+        .all(|l| l.classification.stays_here())
+}
+
 fn save(config_dir: &Path, library: &Library) -> Result<(), ChatError> {
     write_json(
         &lib_dir(config_dir, &library.id)?.join("library.json"),
@@ -440,18 +458,13 @@ pub(in crate::chat) async fn add_web_page(
             "Only http and https pages can be saved.".into(),
         ));
     }
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
-    let client = crate::support::http::browser_client(
-        url,
-        std::time::Duration::from_secs(25),
-        crate::chat::egress::redirects_in(config_dir, crate::chat::egress::Purpose::WebPage),
-    )
-    .map_err(ChatError::Invalid)?;
+    let pass = crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::WebPage);
+    pass.check(url)?;
+    let client = pass.browser(url, std::time::Duration::from_secs(25))?;
     let response = client
-        .get(parsed.clone())
+        .get(&parsed)
         .send()
         .await
-        .map_err(|e| crate::chat::egress::reason(&e))
         .map_err(|e| ChatError::Invalid(format!("The page could not be fetched: {e}")))?;
     if !response.status().is_success() {
         return Err(ChatError::Invalid(format!(
