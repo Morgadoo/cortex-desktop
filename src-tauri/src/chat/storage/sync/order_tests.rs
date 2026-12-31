@@ -298,3 +298,44 @@ fn small_differences_do_not_make_a_second_chat() {
         assert_eq!(text(dir.path(), opened).unwrap(), all_times);
     }
 }
+
+/// What a sync service leaves when two devices write one item before it mirrors either.
+#[test]
+fn a_file_with_another_name_is_left_and_the_rest_syncs() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[(MEMORIES, "[]")]), device(&[]));
+    shared.sync(&a);
+    shared.sync(&b);
+    let before = shared.copy(MEMORIES);
+    write(&b, MEMORIES, "[\"b\"]");
+    shared.sync(&b);
+    let of_b = shared.copy(MEMORIES);
+    shared.put_back(MEMORIES, &before);
+    write(&a, MEMORIES, "[\"a\"]");
+    dated(&a, MEMORIES, 60);
+    shared.sync(&a);
+    let item = shared.item(MEMORIES);
+    let id = item.file_stem().unwrap().to_string_lossy();
+    let names = [
+        format!("{id} (conflicted copy 2026-12-31).cortex"),
+        format!("{id}.sync-conflict-20261231-101500-ABCDEFG.cortex"),
+    ];
+    for name in &names {
+        std::fs::write(item.with_file_name(name), &of_b).unwrap();
+    }
+    write(&a, CHAT, "[1]");
+    let mut extra = shared.sync(&a).extra;
+    extra.sort();
+    assert_eq!(extra, names);
+    let report = shared.sync(&b);
+    assert_eq!(report.kept.len(), 1, "both versions are here: {report:?}");
+    assert_eq!(text(b.path(), &report.kept[0]).unwrap(), "[\"b\"]");
+    assert_eq!(text(b.path(), MEMORIES).unwrap(), "[\"a\"]");
+    assert_eq!(text(b.path(), CHAT).unwrap(), "[1]");
+    assert!(names.iter().all(|name| item.with_file_name(name).exists()));
+    // One in the place of another item still stops it: that item is not missing.
+    std::fs::copy(&item, shared.item(CHAT)).unwrap();
+    let remote = shared.folder.path().join(DIR_NAME);
+    let report = sync_once(a.path(), &remote, &shared.key);
+    assert_eq!((report.errors.len(), report.sent), (1, 0), "{report:?}");
+}

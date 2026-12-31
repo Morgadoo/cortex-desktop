@@ -59,6 +59,10 @@ pub struct Settings {
     pub last_links: Vec<String>,
     /// What was kept of the files that two devices changed, the last time there were any.
     pub last_kept: Vec<String>,
+    /// Files in the sync folder that are not Cortex's: left alone.
+    pub last_extra: Vec<String>,
+    /// Why something did not sync the last time.
+    pub last_errors: Vec<String>,
 }
 
 /// What one sync did.
@@ -76,6 +80,8 @@ pub struct Report {
     pub errors: Vec<String>,
     /// Links in the data folder: sync does not follow them.
     pub links: Vec<String>,
+    /// Files among the items that Cortex did not name, by their names: left alone.
+    pub extra: Vec<String>,
 }
 
 impl Report {
@@ -218,6 +224,13 @@ fn item_name(key: &[u8; 32], path: &str) -> String {
     h.update(key);
     h.update(path.as_bytes());
     format!("{}.cortex", &hex(&h.finalize())[..40])
+}
+
+/// Whether Cortex names items like this. A sync service gives another name to the copy it sets
+/// aside when two devices wrote one item: that version is still on the device that wrote it.
+fn is_item_name(name: &str) -> bool {
+    name.strip_suffix(".cortex")
+        .is_some_and(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// Where the item with that file name is in the shared folder.
@@ -447,7 +460,7 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
 }
 
 /// What the sync folder holds, by path. Items this key did not write, or that are not where
-/// their path puts them, are reported and left alone.
+/// their path puts them, are errors; files with other names are passed over and named.
 fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<String, Item> {
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
     let opened = Place::open(remote).and_then(|place| {
@@ -469,12 +482,17 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
                 break;
             }
         };
-        if !e.file_name().to_string_lossy().ends_with(".cortex") {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".cortex") {
+            continue;
+        }
+        if !is_item_name(&name) {
+            report.extra.push(name);
             continue;
         }
         let path = e.path();
         let item = place
-            .read(&item_path(&e.file_name().to_string_lossy()))
+            .read(&item_path(&name))
             // An older version could wrap an item with the local key.
             .and_then(crate::chat::at_rest::open_bytes)
             .map_err(|err| StoreError::read(&path, err))
@@ -486,13 +504,14 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
                 })
             });
         match item {
-            // A name that does not match its path was not written by Cortex with this key.
-            Ok(item)
-                if item_name(key, &item.path) == e.file_name().to_string_lossy()
-                    && allowed(&item.path) =>
-            {
-                remote_items.insert(item.path.clone(), item);
-            }
+            Ok(item) if item_name(key, &item.path) == name => match allowed(&item.path) {
+                true => {
+                    remote_items.insert(item.path.clone(), item);
+                }
+                // A kind of file that this version does not sync.
+                false => report.extra.push(name),
+            },
+            // It is in the place of another item, which must not be taken for a missing one.
             Ok(item) => report
                 .errors
                 .push(format!("{} is not where it belongs; left alone", item.path)),
@@ -688,6 +707,8 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
     s.last_sync = Some(chrono::Utc::now());
     s.last_report = report.summary();
     s.last_links = report.links.clone();
+    s.last_extra = report.extra.clone();
+    s.last_errors = report.errors.clone();
     if !report.kept.is_empty() {
         s.last_kept = report.kept.clone();
     }
