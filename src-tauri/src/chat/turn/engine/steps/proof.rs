@@ -85,9 +85,11 @@ impl TurnSteps<'_> {
         if made.len() > NAMED {
             named.push(format!("+{}", made.len() - NAMED));
         }
-        let ui_text = crate::chat::ui_language::shown_text(&self.config_dir);
-        let said = ui_text("Cortex checked this answer before the end and corrected: {0}");
-        let said = said.replace("{0}", &named.join("; "));
+        // In English: the page knows the line by these words, and shows it in its own language.
+        let said = format!(
+            "Cortex checked this answer before the end and corrected: {}",
+            named.join("; ")
+        );
         limits::note(self.host, self.id, &mut self.conversation, said);
     }
 

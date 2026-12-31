@@ -30,6 +30,7 @@ import { hidePseudoCalls } from './pseudo-calls';
 import { wasStopped } from './run-report';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
+import { CORRECTED_NOTICE } from './route-reason';
 import { fromWikipedia, searchReasons } from './search-notice';
 import { renderTrial, trialTime } from './trial-view';
 
@@ -619,6 +620,8 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
     // The engine's notes on how the reply went on (`rendering.rs`), in the transcript's own words.
     if (part.text === 'You continued') return h('div', { class: 'notice-line quiet' }, icon('retry', 14), h('span', {}, 'You continued'));
     if (part.text === 'Cortex asked for one more check before the end') return h('div', { class: 'notice-line quiet' }, icon('check', 14), h('span', {}, 'Cortex asked for one more check before the end'));
+    // Good news, not a warning.
+    if (part.text.startsWith(CORRECTED_NOTICE.replace('{0}', ''))) return h('div', { class: 'notice-line quiet' }, icon('check', 14), h('span', {}, part.text));
     return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
