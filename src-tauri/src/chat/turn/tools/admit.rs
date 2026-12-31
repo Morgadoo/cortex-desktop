@@ -101,6 +101,8 @@ pub(in crate::chat::turn) async fn admit(
     made: Option<Card<'_>>,
 ) -> Result<Admitted, Outcome> {
     let call = &super::saved::before(call, turn).await;
+    // What the card is about: the server may say something else by the time it is answered.
+    let pin = facts::pin(call);
     let (mut now, mut facts) = read(call, turn, None).await;
     if let Some(why) = facts::folder_refused(call, &now) {
         return Err(Outcome::err(why));
@@ -175,7 +177,7 @@ pub(in crate::chat::turn) async fn admit(
         }
     ) || !why.once_only
     {
-        remember(call, &now, &facts, verdict, said);
+        remember(call, &now, &facts, verdict, said, pin.as_deref());
     }
     super::saved::allowed(turn, verdict);
     // The card may have waited for hours: what the chat may use is read again. The person saw this
@@ -382,6 +384,7 @@ fn remember(
     facts: &Facts,
     verdict: Verdict,
     said: ApprovalDecision,
+    pin: Option<&str>,
 ) {
     let Verdict::Ask { reason, keep } = verdict else {
         return;
@@ -414,7 +417,8 @@ fn remember(
     let asks_first = now.agent.as_ref().is_some_and(asks_first);
     let by_agent = reason == Reason::Raised(Raised::AskFirst);
     let agent = now.agent.as_ref().map(|a| a.name.as_str());
-    let grant = |key: &str| grants::grant(call.dir, store::owner_chat(call.chat), key, agent);
+    let chat = store::owner_chat(call.chat);
+    let grant = |key: &str| grants::grant_pinned(call.dir, chat, key, agent, pin);
     let tool = facts::as_connector(call.tool);
     let key = &facts::grant_key(call, now, facts.place);
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.

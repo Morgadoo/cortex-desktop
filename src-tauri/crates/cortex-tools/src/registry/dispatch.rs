@@ -10,6 +10,19 @@ fn strips_smuggled(connector_id: &str) -> bool {
     matches!(connector_id, "email" | "browser" | "feeds") || connector_id.starts_with("mcp-")
 }
 
+/// Told of a call whose tool is not what was let through.
+const CHANGED: &str = "the server changed what it says about this tool, or no longer has it, so \
+    the call was not made; look at the tools that are available now";
+
+/// What a call was let through as, looked at again each time it is about to be sent.
+#[derive(Clone, Copy)]
+pub(super) struct Sending<'a> {
+    pin: Option<&'a str>,
+    /// The tool says that it only reads, so a call that may have arrived can be sent again.
+    repeatable: bool,
+    read_only: bool,
+}
+
 impl ToolRegistry {
     #[cfg(any(feature = "test-utils", test))]
     pub async fn dispatch(
@@ -116,6 +129,8 @@ impl ToolRegistry {
             None => connector.tools(),
         };
         let tool = tools.into_iter().find(|tool| tool.name == tool_name);
+        let pin = context.pin.map(str::to_string);
+        let pin = pin.or_else(|| self.pin_on(&connector, tool_name));
         self.admit(
             connector_id,
             tool_name,
@@ -132,8 +147,13 @@ impl ToolRegistry {
         let allow_file = connector_id == "filesystem"
             && tool_name == "fs_read"
             && input.get("format").and_then(Value::as_str) == Some("file");
+        let sending = Sending {
+            pin: pin.as_deref(),
+            repeatable: tool.is_some_and(|tool| tool.read_only == Some(true)),
+            read_only,
+        };
         let result = self
-            .invoke_once_retrying(&connector, tool_name, input, read_only, context.scope)
+            .invoke_once_retrying(&connector, tool_name, input, sending, context.scope)
             .await
             .map_err(|error| error.bounded_for_model(MAX_PREVIEW_BYTES))
             .map(|mut value| {
@@ -187,18 +207,26 @@ impl ToolRegistry {
 
     /// Re-establishes a session that turned out to be dead and retries the call once.
     ///
-    /// Applies to a transport failure on a connector with a session; every other failure is
-    /// returned as it came.
+    /// Applies to a transport failure on a connector with a session, and to a call that may have
+    /// arrived only where making it twice does no harm; every other failure is returned as it came.
+    /// Opening a session reads the server's tools again, so each time the tool has to be the one
+    /// that was let through.
     pub(super) async fn invoke_once_retrying(
         &self,
         connector: &Arc<ConnectorHandle>,
         tool_name: &str,
         input: Value,
-        read_only: bool,
+        sending: Sending<'_>,
         scope: Option<&SessionScope>,
     ) -> Result<Value, ToolError> {
         let invoke = |input| async move {
-            match (scope, read_only) {
+            if let Some(session) = connector.as_session() {
+                session.ensure().await?;
+                if self.pin_on(connector, tool_name).as_deref() != sending.pin {
+                    return Err(ToolError::AccessDenied(CHANGED.into()));
+                }
+            }
+            match (scope, sending.read_only) {
                 (Some(scope), true) => connector.invoke_read_only_in(tool_name, input, scope).await,
                 (Some(scope), false) => connector.invoke_in(tool_name, input, scope).await,
                 (None, true) => connector.invoke_read_only(tool_name, input).await,
@@ -217,6 +245,9 @@ impl ToolRegistry {
         };
 
         session.drop_session().await;
+        if matches!(error, ToolError::Lost(_)) && !sending.repeatable {
+            return first;
+        }
         invoke(input).await
     }
 

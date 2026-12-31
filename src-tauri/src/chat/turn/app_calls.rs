@@ -471,7 +471,7 @@ mod tests {
             state.invoked().is_empty(),
             "nothing is called before the person allows it"
         );
-        app_connections::grant(&dir, &app.id, "news").unwrap();
+        app_connections::grant(&dir, &host.registry, &app.id, "news").unwrap();
         // `post` can change something: the card asks, and the test host says no.
         let denied = app_call(&host, &calls, &app.id, None, "post", json!({})).await;
         assert!(denied.is_err());

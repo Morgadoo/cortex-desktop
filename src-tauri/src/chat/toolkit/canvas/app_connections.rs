@@ -4,6 +4,8 @@
 //!
 //! - Undeclared: refused without asking. Declared but not granted for the app's head version:
 //!   the bridge asks the person, then [`grant`] records it for that version only, per Ligação.
+//! - A grant is for the server and its tools as they were then (`Pins`): another address, or a tool
+//!   that changed or is new, asks again.
 //! - Only MCP servers (`mcp-<server>`) for now; the tool must exist there and be callable by an
 //!   interface (MCP Apps' `visibility`).
 //! - The arguments are a JSON object of at most [`MAX_ARGUMENTS`] bytes; at most
@@ -18,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use cortex_artifacts::{ArtifactType, Capability, Envelope, Uuid7};
 use cortex_store::artifacts::ArtifactStore;
+use cortex_store::settings_file::SettingsFile;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -152,14 +155,37 @@ fn server_of(envelope: &Envelope, connection: Option<&str>) -> Result<String, Ch
     Ok(server)
 }
 
+/// What each app was allowed: by app and server, each tool's pin
+/// ([`ToolRegistry::pin`]) when the person said yes. Beside the envelope, whose shape other
+/// versions of Cortex read too.
+type Pins = HashMap<String, HashMap<String, HashMap<String, String>>>;
+
+const PINS: SettingsFile<Pins> = SettingsFile::sealed("chat/app-connections.json");
+
 /// The person allowed app `id` to use MCP server `server`: recorded for its head version.
-pub(in crate::chat) fn grant(config_dir: &Path, id: &str, server: &str) -> Result<(), ChatError> {
+pub(in crate::chat) fn grant(
+    config_dir: &Path,
+    registry: &ToolRegistry,
+    id: &str,
+    server: &str,
+) -> Result<(), ChatError> {
     let store = ArtifactStore::local(config_dir);
     let envelope = app(&store, id)?;
     let server = server.strip_prefix("connection:").unwrap_or(server);
     if !declared(&envelope).iter().any(|s| s == server) {
         return Err(ChatError::Invalid(UNDECLARED.into()));
     }
+    let connector = connector_of(server);
+    let tools = registry.get_manifest(&connector).map(|m| m.tools);
+    let pinned = tools.into_iter().flatten().filter_map(|tool| {
+        let pin = registry.pin(&connector, &tool.name)?;
+        Some((tool.name, pin))
+    });
+    let _one_writer = cortex_store::file_lock::hold(&PINS.path(config_dir));
+    let mut pins = PINS.try_load(config_dir)?;
+    let of_app = pins.entry(id.to_string()).or_default();
+    of_app.insert(server.to_string(), pinned.collect());
+    PINS.save(config_dir, &pins)?;
     store.grant_capability(&envelope.id, Capability::Connection(server.to_string()))?;
     Ok(())
 }
@@ -187,6 +213,16 @@ pub(in crate::chat) fn prepare(
     let tool = registry.tool(&connector_id, name).ok_or_else(|| {
         ChatError::Invalid(format!("The connection “{server}” has no tool `{name}`."))
     })?;
+    let allowed = PINS.load(config_dir);
+    let allowed = allowed
+        .get(id)
+        .and_then(|servers| servers.get(&server)?.get(name));
+    if allowed.is_none() || allowed != registry.pin(&connector_id, name).as_ref() {
+        return Ok(Prepared::NeedsApproval {
+            title: envelope.title,
+            server,
+        });
+    }
     if !tool.callable_by_app() {
         return Err(ChatError::Invalid(format!(
             "`{name}` is for the assistant only; an app cannot call it."

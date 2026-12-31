@@ -271,6 +271,7 @@ pub(in crate::chat::turn) async fn execute(
         };
         untrusted_reason(host, tool, call.input, &context, call.target)
     };
+    let pin = host.registry().pin(connector_id, &tool.tool_name);
     let admitted = match admit(call, turn, Some(opinions), &untrusted, None).await {
         Ok(admitted) => admitted,
         Err(told) => return told,
@@ -288,6 +289,7 @@ pub(in crate::chat::turn) async fn execute(
         frame_always,
         confirmed: admitted.confirmed,
         place: place.as_deref(),
+        pin: pin.as_deref(),
         ..CallContext::default()
     };
     // The registry's per-tool policy still asks about a reading tool the person set to ask,
@@ -417,9 +419,18 @@ async fn dispatch_connector(
 }
 
 /// `tool` with a written tool's effect read now, not when the turn began: access granted
-/// mid-turn makes it change something from that call on.
+/// mid-turn makes it change something from that call on. So does what an MCP server says of a tool
+/// that only read when the turn began.
 fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::Cow<'a, ChatTool> {
     use crate::chat::script_tools;
+    let connector = tool.connector_id.as_deref().unwrap_or_default();
+    if tool.read_only && connector.starts_with("mcp-") {
+        let now = host.registry().tool(connector, &tool.tool_name);
+        return std::borrow::Cow::Owned(ChatTool {
+            read_only: now.is_some_and(|now| now.read_only == Some(true)),
+            ..tool.clone()
+        });
+    }
     if let (Some(script_tools::CONNECTOR), Ok(dir)) =
         (tool.connector_id.as_deref(), host.config_dir())
     {

@@ -590,7 +590,10 @@ pub(crate) fn chat_app_grant(
     match capability.as_deref() {
         None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id),
         Some(other) => match other.strip_prefix("connection:") {
-            Some(server) => crate::chat::canvas::app_connections::grant(&dir, &id, server),
+            Some(server) => {
+                let registry = app.state::<crate::tools::registry::ToolRegistry>();
+                crate::chat::canvas::app_connections::grant(&dir, &registry, &id, server)
+            }
             None => Err(crate::chat::error::ChatError::Invalid(format!(
                 "`{other}` is not a capability an app can be given."
             ))),

@@ -202,6 +202,12 @@ pub trait Connector: Send + Sync {
         true
     }
 
+    /// What the person approved to be reached, hashed: a server's address, or its program with its
+    /// arguments and environment. Empty for what is built into the app.
+    fn destination(&self) -> String {
+        String::new()
+    }
+
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError>;
 
     /// [`invoke`](Self::invoke) on behalf of one session. Only connectors that reach the

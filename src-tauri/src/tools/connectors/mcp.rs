@@ -2,6 +2,7 @@ mod catalog;
 mod config;
 mod credentials;
 mod environment;
+mod failure;
 mod gated;
 mod migrations;
 mod sign_in;
@@ -570,23 +571,15 @@ impl McpConnector {
             Self::cached_tools(self.tool_cache.as_ref(), self.catalog);
     }
 
-    /// Separates a server that answered with an error from one the session could not reach.
-    fn describe_call_failure(&self, error: ServiceError) -> ToolError {
-        match error {
-            ServiceError::TransportSend(_)
-            | ServiceError::TransportClosed
-            | ServiceError::Cancelled { .. } => {
-                ToolError::Unreachable(format!("{}: {error}", self.id))
-            }
-            other => ToolError::ExecutionFailed(format!("MCP tool call failed: {other}")),
-        }
-    }
-
     async fn call_tool(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         let guard = self.client.lock().await;
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+
+        if service.is_closed() || service.is_transport_closed() {
+            return Err(ToolError::Unreachable(format!("{}: closed", self.id)));
+        }
 
         let mut params = CallToolRequestParams::new(tool_name.to_string());
         if let Some(arguments) = input.as_object() {
@@ -617,6 +610,10 @@ impl Connector for McpConnector {
 
     fn vetted(&self) -> bool {
         self.catalog
+    }
+
+    fn destination(&self) -> String {
+        destination_fingerprint(&self.config)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
@@ -793,6 +790,8 @@ pub async fn build_mcp_connectors(
     Ok(connectors)
 }
 
+#[cfg(test)]
+mod lost_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]

@@ -660,7 +660,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
             Raised::NoRestorePoint(call.unsaved.unwrap_or(NoPoint::Failed)),
         ),
         (
-            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
+            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call, now, place),
             Raised::AskFirst,
         ),
     ]
@@ -673,9 +673,23 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
 /// isolated ones, and never the other way round.
 fn kept(call: &Call<'_>, now: &Current, place: Place) -> bool {
     if place == Place::Isolated && runs_command(call.tool) {
-        return kept_for_agent(call.tool, now, place);
+        return kept_for_agent(call, now, place);
     }
-    now.granted_always(&grant_key(call, now, place))
+    let pin = pin(call);
+    has_pin(call, &pin) && now.granted_as(&grant_key(call, now, place), pin.as_deref(), true)
+}
+
+/// What a yes to the call's tool is for, when it is a connected server's, which can change it.
+pub(super) fn pin(call: &Call<'_>) -> Option<String> {
+    let connector = call.tool.connector_id.as_deref()?;
+    let registry = call.host.registry();
+    registry.pin(connector, &call.tool.tool_name)
+}
+
+/// Whether anything says what such a tool is: one that its server does not list has no yes.
+fn has_pin(call: &Call<'_>, pin: &Option<String>) -> bool {
+    let connector = call.tool.connector_id.as_deref().unwrap_or_default();
+    pin.is_some() || !connector.starts_with("mcp-")
 }
 
 /// What "Always allow" on the call's card is kept under. A yes to set an agent to work is for that
@@ -690,10 +704,11 @@ pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String 
     grants::handover(agents::by_name(&team, named).map_or("", |agent| &agent.id))
 }
 
-/// Whether the chat holds a yes to its agent's "ask first" for `tool` where the call runs.
-fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
-    let tool = as_connector(tool);
-    now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
+/// Whether the chat holds a yes to its agent's "ask first" for the call's tool where it runs.
+fn kept_for_agent(call: &Call<'_>, now: &Current, place: Place) -> bool {
+    let (tool, pin) = (as_connector(call.tool), pin(call));
+    let keys = [&tool.name, task_commands::agent_key(&tool, place)];
+    has_pin(call, &pin) && (keys.iter()).any(|key| now.granted_as(key, pin.as_deref(), false))
 }
 
 /// Whether all that an action in a machine says of itself is that it sends: neither that it cannot

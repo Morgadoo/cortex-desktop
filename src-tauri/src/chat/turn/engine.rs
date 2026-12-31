@@ -795,6 +795,8 @@ mod outage_tests;
 #[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
+mod pinned_tests;
+#[cfg(test)]
 mod places_tests;
 #[cfg(test)]
 mod policy_steps_tests;

@@ -51,6 +51,10 @@ impl Connector for ConnectorHandle {
         self.inner.vetted()
     }
 
+    fn destination(&self) -> String {
+        self.inner.destination()
+    }
+
     fn readiness_in(&self, scope: &SessionScope) -> Readiness {
         self.inner.readiness_in(scope)
     }

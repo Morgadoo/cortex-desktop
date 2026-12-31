@@ -341,7 +341,16 @@ fn a_hand_added_servers_hints_open_nothing() {
             keep: Keep::Tool
         }
     );
-    grants::grant(s.host.dir.path(), &s.alpha.chat, &list.name, None);
+    // For the server and the tool as they were, and not for whatever has its name.
+    let pin = s.host.registry.pin("mcp-mine", "list_notes");
+    let keep = |pin: Option<&str>| {
+        grants::grant_pinned(s.host.dir.path(), &s.alpha.chat, &list.name, None, pin);
+    };
+    for other in [None, Some("another address")] {
+        keep(other);
+        assert_ne!(verdict(), Verdict::Run, "{other:?}");
+    }
+    keep(pin.as_deref());
     assert_eq!(verdict(), Verdict::Run);
 }
 

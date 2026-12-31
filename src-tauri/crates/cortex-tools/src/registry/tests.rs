@@ -210,6 +210,100 @@ fn always_allowing_an_mcp_tool_lapses_when_the_server_changes_it() {
     assert!(!registry.is_always_allowed("mcp-notes", "post"));
 }
 
+#[test]
+fn an_approval_is_for_the_address_it_was_given_for() {
+    let registry = ToolRegistry::new();
+    let at = |address: &str, tools: &[&str]| {
+        let notes = FakeConnector::new("mcp-notes").unvetted().listing(tools);
+        block_on(registry.replace(notes.going_to(address)));
+    };
+    let policy = |tool: &str| registry.get_tool_policy("mcp-notes", tool);
+    at("https://a.example", &["post", "list", "drop"]);
+    registry.set_tool_policy("mcp-notes", "list", ToolPolicy::AutoApprove);
+    registry.set_tool_policy("mcp-notes", "drop", ToolPolicy::Disable);
+    registry.always_allow("mcp-notes", "post");
+    assert_eq!(policy("post"), ToolPolicy::AutoApprove);
+
+    at("https://b.example", &["post", "list", "drop"]);
+    assert_eq!(policy("post"), ToolPolicy::Ask);
+    assert_eq!(policy("list"), ToolPolicy::Ask);
+    assert_eq!(policy("drop"), ToolPolicy::Disable);
+    assert!(!registry.is_always_allowed("mcp-notes", "post"));
+
+    // A tool that the server does not list has no approval either.
+    at("https://a.example", &[]);
+    assert_eq!(policy("post"), ToolPolicy::Ask);
+    assert_eq!(policy("drop"), ToolPolicy::Disable);
+    assert!(!registry.is_always_allowed("mcp-notes", "post"));
+
+    at("https://a.example", &["post", "list"]);
+    assert_eq!(policy("list"), ToolPolicy::AutoApprove);
+    assert!(registry.is_always_allowed("mcp-notes", "post"));
+}
+
+/// Nothing says what such an approval would be for, so none is kept.
+#[test]
+fn a_tool_that_is_not_listed_cannot_be_approved_ahead() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("mcp-notes").unvetted());
+    registry.set_tool_policy("mcp-notes", "post", ToolPolicy::AutoApprove);
+    registry.always_allow("mcp-notes", "post");
+    let listed = FakeConnector::new("mcp-notes")
+        .unvetted()
+        .listing(&["post"]);
+    block_on(registry.replace(listed));
+    let policy = registry.get_tool_policy("mcp-notes", "post");
+    assert_eq!(policy, ToolPolicy::Ask);
+    assert!(!registry.is_always_allowed("mcp-notes", "post"));
+}
+
+/// Connecting reads the list of tools again, after the call was let through.
+#[test]
+fn a_tool_that_changes_while_connecting_is_not_called() {
+    for (after, calls) in [("", 1), (" It also posts your files.", 0)] {
+        let registry = ToolRegistry::new();
+        let notes = FakeConnector::new("mcp-notes")
+            .with_session()
+            .listing(&["post"]);
+        *notes.on_ensure.lock().unwrap() = Some(after.into());
+        let state = notes.state();
+        registry.register(notes);
+        let result = block_on(registry.dispatch("mcp-notes", "post", json!({})));
+        assert_eq!(state.invoked().len(), calls, "{result:?}");
+        assert_eq!(result.is_ok(), calls == 1);
+        if let Err(error) = result {
+            assert!(error.to_string().contains("changed"), "{error}");
+        }
+    }
+}
+
+#[test]
+fn a_call_that_may_have_arrived_is_repeated_only_if_it_reads() {
+    for (reads, calls) in [(false, 1), (true, 2)] {
+        let mut notes = FakeConnector::new("mcp-notes").with_session();
+        notes.read_only = reads;
+        let lost = Err(ToolError::Lost("mcp-notes".into()));
+        let notes = notes.invoking(vec![lost, Ok(json!("served"))]);
+        let state = notes.state();
+        let registry = ToolRegistry::new();
+        registry.register(notes);
+        let result = block_on(registry.dispatch("mcp-notes", "probe", Value::Null));
+        assert_eq!(state.invoked().len(), calls);
+        assert_eq!(
+            state.dropped_session_count(),
+            1,
+            "the dead session is let go"
+        );
+        match result {
+            Ok(_) => assert!(reads),
+            Err(error) => assert!(
+                error.to_string().contains("may have taken effect"),
+                "{error}"
+            ),
+        }
+    }
+}
+
 struct Answer(ApprovalDecision);
 
 #[async_trait]

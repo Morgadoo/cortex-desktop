@@ -41,9 +41,16 @@ impl Current {
         self.grants.iter().any(|g| g.tool == key)
     }
 
-    /// The same, given with "Always allow", which counts in every mode.
-    pub(in crate::chat::turn) fn granted_always(&self, key: &str) -> bool {
-        self.grants.iter().any(|g| g.tool == key && !g.automatic)
+    /// The grant `key`, a tool's, for the tool as it is now: `pin` for a connected server's.
+    /// `always`: only one given with "Always allow", which counts in every mode.
+    pub(in crate::chat::turn) fn granted_as(
+        &self,
+        key: &str,
+        pin: Option<&str>,
+        always: bool,
+    ) -> bool {
+        let mut grants = self.grants.iter();
+        grants.any(|g| g.tool == key && g.pin.as_deref() == pin && !(always && g.automatic))
     }
 }
 
