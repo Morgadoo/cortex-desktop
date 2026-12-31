@@ -17,6 +17,7 @@
 - [x] 7.5 A yes is kept for the tool or the agent of its card and for no other, with tests
 - [x] 7.6 What the app's own buttons attach keeps the mark of where it was, with tests
 - [x] 7.7 A button on the phone counts under the settings of the moment, with a test
+- [x] 7.8 What a third reading found: approvals without a pin, programs that run another, an agent changed while its card waits, texts counted once, with tests
 - [x] 8.1 The five translations
 - [ ] 8.2 In the running app: message another agent in Automatic, and see one card that names both
 - [ ] 8.3 Run the checks listed in CONTRIBUTING.md under "Before you push"

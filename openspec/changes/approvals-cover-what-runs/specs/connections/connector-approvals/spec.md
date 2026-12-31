@@ -5,7 +5,7 @@ What an approval of a connected server's tool stays tied to.
 ## ADDED Requirements
 
 ### Requirement: An approval is for one server and one tool as it was
-An approval of an MCP server's tool, for every chat, for one chat or for a mini app, SHALL count only while the server is at the same address, or is the same program, and lists the tool with the same description. A choice to disable a tool SHALL stay. "Always" on a card SHALL be kept for the tool that the card was about, and for nothing when the tool changed meanwhile. An approval that does not say what it was for SHALL ask once more.
+An approval of an MCP server's tool, for every chat, for one chat or for a mini app, SHALL count only while the server is at the same address, or is the same program, and lists the tool with the same description. A choice to disable a tool SHALL stay. "Always" on a card SHALL be kept for the tool that the card was about, and for nothing when the tool changed meanwhile. An approval that does not say what it was for SHALL ask once more, whatever the tool declares.
 
 #### Scenario: The address changes
 - **WHEN** the person or an edited file points a server with approved tools at another address

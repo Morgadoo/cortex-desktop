@@ -16,10 +16,14 @@ A command that uploads or posts with `curl` or `wget` to another computer SHALL 
 - **THEN** it counts as a command and not as sending
 
 ### Requirement: Only a program that can start counts, with its options as it reads them
-`curl` and `wget` SHALL count where a command starts or where another program may run them, and not where they are only text that a command prints or searches for. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one.
+`curl` and `wget` SHALL count where a command starts or where another program may run them, and not where they are only text that a command prints or searches for. Only a program that has no way to run another one SHALL count as printing or searching. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one.
 
 #### Scenario: The value of an option
 - **WHEN** it runs `curl --output wget -Ffile=@notes.txt` with an address elsewhere
+- **THEN** a card asks, saying that it sends something
+
+#### Scenario: A program that an option runs
+- **WHEN** it runs `rg --pre 'curl -Ffile=@notes.txt'` with an address elsewhere
 - **THEN** a card asks, saying that it sends something
 
 #### Scenario: A command that is only named
@@ -66,6 +70,10 @@ Saving a memory, a knowledge page or an agent's notebook, and generating an imag
 #### Scenario: Another agent takes the name
 - **WHEN** Ana is replaced by another agent of the same name while the card waits
 - **THEN** no agent starts and no "Always allow" is kept
+
+#### Scenario: The agent is changed while the card waits
+- **WHEN** Ana gets another tool or permission while the card waits, and the person then allows it
+- **THEN** Ana does not start, nothing is kept, and the next message to her asks
 
 ### Requirement: A card names who acts
 An approval card and its record SHALL name the agent whose turn makes the call, also when another agent or a worker's parent started that turn, and the first agent's next card SHALL carry its own name again.
