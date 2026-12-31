@@ -36,8 +36,12 @@ pub fn named_here(command: &str, start: &Path) -> Option<Vec<Named>> {
         if opens_unnamed(program, args) {
             return None;
         }
+        let said = not_opened(program, args);
         for (word, from) in args
             .iter()
+            .enumerate()
+            .filter(|(at, word)| word.pattern || !said.contains(at))
+            .map(|(_, word)| word)
             .flat_map(|w| folders.iter().map(move |f| (w, f)))
         {
             let mut add = |path: &str, pattern: bool| {
@@ -71,6 +75,27 @@ pub fn named_here(command: &str, start: &Path) -> Option<Vec<Named>> {
         }
     }
     Some(named)
+}
+
+/// The places in `args` of the words that the program only prints or looks for. The shell opens
+/// folders for a pattern among them.
+fn not_opened(program: &str, args: &[Word]) -> std::ops::Range<usize> {
+    let flags = match program {
+        "echo" | "basename" | "dirname" | "tr" => return 0..args.len(),
+        // Letters that take no value: after any other option the first word may be a file.
+        "grep" | "egrep" | "fgrep" => "cEFhHilnoPqrsvwx",
+        "rg" => "cFHilnoPqsvwx",
+        _ => return 0..0,
+    };
+    let plain = |word: &Word| match word.text.strip_prefix('-') {
+        Some(letters) => !letters.is_empty() && letters.chars().all(|c| flags.contains(c)),
+        None => true,
+    };
+    let sought = args.iter().position(|word| !word.text.starts_with('-'));
+    match sought.filter(|at| args.iter().all(plain) && !args[*at].pattern) {
+        Some(at) => at..at + 1,
+        None => 0..0,
+    }
 }
 
 /// Whether a program with `args` follows the links it finds in a folder, or takes the names of
@@ -151,6 +176,43 @@ mod tests {
             "file -f list",
         ] {
             assert_eq!(paths(command), None, "{command}");
+        }
+    }
+
+    /// A word that is printed or looked for is not opened, whatever has its name.
+    #[test]
+    fn what_a_command_does_not_open_is_not_named() {
+        for command in [
+            "echo a",
+            "basename a",
+            "grep a b",
+            "grep -rn a b",
+            "rg -n a b",
+            "tr a b",
+        ] {
+            let found = paths(command).unwrap();
+            assert!(!found.iter().any(|p| p == "/w/a"), "{command}: {found:?}");
+        }
+        for command in ["grep a b", "grep -rn a b", "rg -n a b"] {
+            let found = paths(command).unwrap();
+            assert!(found.iter().any(|p| p == "/w/b"), "{command}: {found:?}");
+        }
+        // The first word is a file where another says what to look for, or may.
+        for command in [
+            "grep a -f list",
+            "grep a -e x",
+            "grep -e x a",
+            "grep --regexp=x a",
+            "grep -A 3 a b",
+            "grep -- a b",
+            "rg -r a b",
+            "rg --files a",
+            "cat a",
+            "echo a*",
+        ] {
+            let found = paths(command).unwrap();
+            let named = |p: &String| p.starts_with("/w/a");
+            assert!(found.iter().any(named), "{command}: {found:?}");
         }
     }
 }
