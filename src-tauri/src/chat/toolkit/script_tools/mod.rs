@@ -149,6 +149,26 @@ pub(in crate::chat::toolkit) fn active_grants(
     }
 }
 
+/// When the last of what `access` holds ends; `None` when some of it has no end.
+fn last_end(tool: &ScriptTool, access: &Capabilities) -> Option<DateTime<Utc>> {
+    let kinds = [
+        ("http", &access.http_hosts),
+        ("read", &access.read_prefixes),
+        ("write", &access.write_prefixes),
+        ("tool", &access.tools),
+        ("cred", &access.credentials),
+    ];
+    let end = |kind: &str, item: &String| {
+        let own = tool.expires.get(&format!("{kind}:{item}")).copied();
+        own.or(tool.granted_until)
+    };
+    let mut ends = kinds
+        .iter()
+        .flat_map(|(kind, items)| items.iter().map(move |item| end(kind, item)));
+    ends.try_fold(None, |last, end| Some(last.max(Some(end?))))
+        .flatten()
+}
+
 /// A regression check: these arguments must keep giving this result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {

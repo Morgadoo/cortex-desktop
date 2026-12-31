@@ -22,7 +22,8 @@ import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
 import { dateTime, formatWhen } from '../core/locale';
 
-const fileNames = (names: string[]): HTMLElement[] => [...names.slice(0, 5), ...(names.length > 5 ? [`+${names.length - 5}`] : [])].map((name) => h('p', { class: 'mono small no-translate', dir: 'ltr' }, name));
+/** All of them, since the person accepts all of them. */
+const fileNames = (names: string[]): HTMLElement => h('pre', { class: 'step-pre no-translate', dir: 'ltr' }, names.join('\n'));
 
 /** Files that are not encrypted where all the others are: not used until the person says so. */
 function waitingFiles(paths: string[]): HTMLElement[] {
@@ -47,7 +48,7 @@ function waitingFiles(paths: string[]): HTMLElement[] {
         other: '{0} files are not encrypted, and the others are. Cortex left them as they are and does not use them.',
       })
     ),
-    ...fileNames(paths),
+    fileNames(paths),
     h('div', {}, use),
   ];
 }
@@ -114,7 +115,7 @@ export function encryptionCard(): HTMLElement {
                 other: '{0} files could not be encrypted and are still in the clear. Cortex tries again when it next starts.',
               })
             ),
-            ...fileNames(s.failed.map((file) => `${file.path}: ${file.reason}`)),
+            fileNames(s.failed.map((file) => `${file.path}: ${file.reason}`)),
           ]
         : null,
       busy

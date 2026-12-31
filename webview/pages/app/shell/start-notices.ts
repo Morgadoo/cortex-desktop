@@ -16,15 +16,15 @@ export function noticeKeptVersions(): void {
   actionToast('Something changed on two of your devices. Both versions were kept.', 'See which', () => void openSettings('profile', 'sync-between-devices'), 15_000);
 }
 
-/** What this start found of files that are not encrypted while encryption is on; whether it said something. */
-export async function noticeEncryption(): Promise<boolean> {
+/** What this start found of files that are not encrypted while encryption is on: whether it told the person, or asks them something. */
+export async function noticeEncryption(): Promise<'told' | 'asks' | null> {
   type Found = { waiting: string[]; failed: unknown[]; encryptedAtStart: number };
   const found = await invoke<Found | null>('chat_encryption_status').catch(() => null);
-  if (!found) return false;
+  if (!found) return null;
   const review = (message: string) => actionToast(message, 'Review', () => void openSettings('privacy', 'encrypt-data'), 15_000);
-  if (found.waiting.length) review('Some files are not encrypted, so Cortex does not use them until you decide.');
+  if (found.waiting.length) review('Some files are not encrypted, so Cortex does not use them until you decide. Chats or settings may be missing meanwhile.');
   else if (found.failed.length) review('Some files could not be encrypted.');
   else if (found.encryptedAtStart) toast(plural(found.encryptedAtStart, { one: 'Cortex encrypted {0} file that was still in the clear.', other: 'Cortex encrypted {0} files that were still in the clear.' }));
-  else return false;
-  return true;
+  else return null;
+  return found.waiting.length || found.failed.length ? 'asks' : 'told';
 }

@@ -143,3 +143,23 @@ async fn a_tool_of_a_lost_key_is_approved_without_being_written_again() {
     ensure_signing_key_in(d, &new).await;
     assert_eq!(offered(d), 1);
 }
+
+#[tokio::test]
+async fn the_list_says_until_when_the_access_lasts() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, "dated").await;
+    close(d);
+    ensure_signing_key_in(d, &DeniedSecrets::shared()).await;
+    let until = || views(d)[0].waits.as_ref().unwrap().until;
+    let ends = until().expect("given for three days");
+    assert!(ends > Utc::now() && ends < Utc::now() + chrono::Duration::days(4));
+    // The date taken out of the file: said, before it is approved.
+    let mut tool = load(d, "dated").unwrap();
+    tool.expires.clear();
+    tool.granted_until = None;
+    let text = serde_json::to_string(&tool).unwrap();
+    std::fs::write(path(d, "dated").unwrap(), text).unwrap();
+    assert_eq!(until(), None);
+}

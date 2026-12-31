@@ -148,11 +148,14 @@ pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Re
     for file in covered_or_why_not(root, all) {
         let (path, sealed) = match file {
             Ok(path) => {
-                if finished && waits_in(root, &path)? {
-                    done.waiting.push(named(root, &path));
-                    continue;
-                }
-                let sealed = seal_file(&path, key);
+                let sealed = match finished.then(|| waits_in(root, &path)) {
+                    Some(Ok(true)) => {
+                        done.waiting.push(named(root, &path));
+                        continue;
+                    }
+                    Some(Err(e)) => Err(e),
+                    _ => seal_file(&path, key),
+                };
                 (path, sealed)
             }
             Err((path, e)) => (path, Err(e)),
@@ -170,13 +173,16 @@ pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Re
         }
     }
     if all && !finished && done.failed.is_empty() {
-        save_mark(
-            root,
-            &Marker {
-                enabled: true,
-                finished: true,
-            },
-        )?;
+        let mark = Marker {
+            enabled: true,
+            finished: true,
+        };
+        if let Err(e) = save_mark(root, &mark) {
+            done.failed.push(Failed {
+                path: named(root, &super::marker_path(root)),
+                reason: e.to_string(),
+            });
+        }
     }
     Ok(done)
 }
@@ -407,9 +413,39 @@ mod tests {
             assert!(now.waiting.is_empty() && !read_marker(root).unwrap().unwrap().finished);
             unlock(root.to_owned(), Some(KEY));
         }
+        // Nor does it hide a file that waits.
         fs::set_permissions(kept, fs::Permissions::from_mode(0o700)).unwrap();
         unlock(root.to_owned(), Some(KEY));
+        fs::write(&files[0], "from elsewhere").unwrap();
+        fs::set_permissions(kept, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(status(root).waiting, ["chat/a.json"]);
+        fs::set_permissions(kept, fs::Permissions::from_mode(0o700)).unwrap();
+        accept(root, &["chat/a.json".into()]).unwrap();
         assert!(is_sealed(&files[1]) && status(root).failed.is_empty());
         assert!(read_marker(root).unwrap().unwrap().finished);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_start_that_cannot_record_that_all_is_encrypted_says_so() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !alone("a_start_that_cannot_record_that_all_is_encrypted_says_so") {
+            return;
+        }
+        let (dir, _) = encrypted();
+        let root = dir.path();
+        let chat = root.join("chat");
+        fs::write(marker_path(root), r#"{"enabled":true}"#).unwrap();
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o500)).unwrap();
+        if fs::write(chat.join("probe"), "").is_ok() {
+            return; // An administrator can write anywhere.
+        }
+        unlock(root.to_owned(), Some(KEY));
+        let failed = status(root).failed;
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].path, "chat/encryption.json");
+        unlock(root.to_owned(), Some(KEY));
+        assert!(status(root).failed.is_empty() && is_finished(root).unwrap());
     }
 }

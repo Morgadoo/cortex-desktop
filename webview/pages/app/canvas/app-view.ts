@@ -25,10 +25,23 @@ function appBridge(): AppBridge {
   const made = new AppBridge({
     appModel: (app, text, maxTokens) => invoke<AppAnswer>('chat_app_model', { ...app, text, maxTokens }),
     grant: (app, capability) => invoke<void>('chat_app_grant', { ...app, capability }),
-    ask: (title) => confirmDialog('Let this app use the model?', [`“${title}” wants to ask the Rápido model for text.`, 'What it sends can include the data in the app.'], 'Allow', false, 'Don’t allow'),
+    ask: (title) =>
+      confirmDialog(
+        'Let this app use the model?',
+        [`“${title}” wants to ask the Rápido model for text.`, 'What it sends can include the data in the app.', 'Your answer also holds for later versions of the app that ask for the same.'],
+        'Allow',
+        false,
+        'Don’t allow'
+      ),
     appConnection: (app, connection, name, args) => invoke<ConnectionAnswer>('chat_app_connection_call', { ...app, connection, name, arguments: args }),
     askConnection: (title, label) =>
-      confirmDialog('Let this app use a connection?', [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.'], 'Allow', false, 'Don’t allow'),
+      confirmDialog(
+        'Let this app use a connection?',
+        [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.', 'Your answer also holds for later versions of the app that ask for the same.'],
+        'Allow',
+        false,
+        'Don’t allow'
+      ),
     viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
     storage: keepSaved,
     download: offerDownload,

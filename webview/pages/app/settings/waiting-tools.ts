@@ -4,6 +4,7 @@
  * offered to the assistant meanwhile.
  */
 import { call } from '../core/call';
+import { dateTime } from '../core/locale';
 import { h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
 import { button, modalHeader } from '../ui/ui';
@@ -13,6 +14,8 @@ export interface WaitingTool {
   /** Names the state shown, so that nothing else is approved. */
   seen: string;
   access: { httpHosts: string[]; readPrefixes: string[]; writePrefixes: string[]; tools: string[]; credentials: string[] };
+  /** When the last of that access ends; null when some of it has no end. */
+  until: string | null;
 }
 
 const WHY: Record<WaitingTool['kind'], string> = {
@@ -69,6 +72,7 @@ export function reviewWaitingTool(tool: { name: string; description: string; scr
       rows.length
         ? rows.map(([label, items]) => h('p', {}, h('strong', {}, label), ' ', h('span', { class: 'mono no-translate', dir: 'ltr' }, items.map((i) => i || '/').join(', '))))
         : h('p', { class: 'muted' }, 'Nothing: it only calculates.'),
+      rows.length ? h('p', { class: 'hint' }, waits.until ? `All of this access ends by ${dateTime(waits.until)}.` : 'This access has no end date.') : null,
       h('h4', {}, 'Script'),
       h('pre', { class: 'step-pre no-translate', dir: 'ltr' }, tool.script),
       lasts ? h('p', { class: 'hint' }, lasts) : null,

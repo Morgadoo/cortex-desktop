@@ -532,7 +532,11 @@ pub fn is_locked(config_dir: &Path) -> bool {
 pub fn status(config_dir: &Path) -> Status {
     let enabled = marker(config_dir).enabled;
     let locked = is_locked(config_dir);
-    let files = covered(config_dir, enabled).unwrap_or_default();
+    // One folder that cannot be read does not hide the rest.
+    let files: Vec<PathBuf> = covered_or_why_not(config_dir, enabled)
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect();
     let sealed = files.iter().filter(|p| is_sealed(p)).count();
     let waiting = unsealed::waiting(config_dir, &files);
     let done = match held_key_for(config_dir) {

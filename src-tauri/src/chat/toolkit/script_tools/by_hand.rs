@@ -36,6 +36,8 @@ pub(crate) struct Waiting {
     pub(crate) seen: String,
     /// What it may still reach.
     pub(crate) access: Capabilities,
+    /// When the last of it ends; none when some of it has no end.
+    pub(crate) until: Option<DateTime<Utc>>,
 }
 
 /// Every script tool not retired, the assistant's and the user's.
@@ -44,10 +46,14 @@ pub(crate) fn views(config_dir: &Path) -> Vec<ToolView> {
         .into_iter()
         .filter(|t| t.status != Status::Deprecated)
         .map(|t| ToolView {
-            waits: waits(config_dir, &t).map(|kind| Waiting {
-                kind,
-                seen: digest(&t),
-                access: active_grants(&t, Utc::now()),
+            waits: waits(config_dir, &t).map(|kind| {
+                let access = active_grants(&t, Utc::now());
+                Waiting {
+                    kind,
+                    seen: digest(&t),
+                    until: last_end(&t, &access),
+                    access,
+                }
             }),
             status: t.status.as_str(),
             from_chat: t.provenance.is_some(),

@@ -710,7 +710,8 @@ async function start() {
     await askAboutFolders();
     const said = await noticeEncryption();
     await modelsReady;
-    if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
+    // The files that wait may be why there is no model.
+    if (said !== 'asks' && state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
     else if (!said) await noticeWaitingTools();
   }
 }
