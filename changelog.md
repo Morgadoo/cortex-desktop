@@ -8,6 +8,7 @@
 
 ### Added
 
+- Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
 - Before Cortex hands over an app it made, it compares it with what you asked for. If a part is missing, it says which and goes on with it.
 - Apps and games made in a chat can use three.js for 3D without the internet. It comes with Cortex, as Chart.js and D3 do.
 - When Cortex tries an app it made, it can click at any point, press where it last moved the mouse, and hold several keys at once, as a person does.
@@ -36,6 +37,8 @@
 
 ### Fixed
 
+- A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
+- Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
