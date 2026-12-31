@@ -316,7 +316,7 @@ fn a_workbook_that_ends_its_reader_gives_a_sentence_and_the_next_one_opens() {
     workbook.add_worksheet().write_number(0, 0, 7).unwrap();
     let workbook = workbook.save_to_buffer().unwrap();
     let sheets = super::super::read_workbook(&readers, &workbook).unwrap();
-    assert_eq!(sheets, [("Sheet1".to_string(), "7".to_string())]);
+    assert_eq!(sheets, [("Sheet1".to_string(), "7".to_string(), None)]);
 }
 
 #[test]

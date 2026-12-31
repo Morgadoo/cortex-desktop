@@ -47,6 +47,8 @@ export function leftSentence(left: LeftOut): string {
       return plural(n, { one: '1 formula was imported as its value.', other: '{0} formulas were imported as their values.' });
     case 'truncated':
       return 'The file is larger than Cortex imports; the rest was left out.';
+    case 'sheets':
+      return plural(n, { one: '1 sheet could not be read and is empty here.', other: '{0} sheets could not be read and are empty here.' });
   }
 }
 

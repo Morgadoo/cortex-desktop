@@ -146,6 +146,9 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
     for name in worksheets.into_iter().take(MAX_SHEETS) {
         let cells = workbook.worksheet_cells_reader(&name);
         let Ok(values) = cells.and_then(|mut c| held(|| c.next_cell())) else {
+            sheets.push((name.replace(['\r', '\n'], " "), String::new()));
+            left.add(LeftKind::Sheets, 1);
+            whole = false;
             continue;
         };
         let (values, cut) = range(values);
@@ -370,6 +373,34 @@ mod tests {
         let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(c.content.lines().count(), MAX_ROWS);
         assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
+    }
+
+    #[test]
+    fn a_sheet_that_could_not_be_read_is_reported_and_keeps_its_name() {
+        let bytes = workbook("=SUM(B2:B3)");
+        let mut archive = Archive::open(&bytes, LIMITS).unwrap();
+        let mut left = LIMITS.total;
+        let mut parts = Vec::new();
+        for name in archive.names() {
+            let mut data = archive.read(&name, &mut left).unwrap();
+            if name.ends_with("sheet3.xml") {
+                let cell = data.windows(3).position(|w| w == b"<v>").unwrap();
+                data.truncate(cell + 3);
+            }
+            parts.push((name, data));
+        }
+        let parts: Vec<(&str, &[u8])> = parts.iter().map(|(n, d)| (n.as_str(), &d[..])).collect();
+        let bytes = crate::support::archive::zip_of(&parts);
+        let package = Package::open(&bytes, &LIMITS).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+        assert_eq!(
+            c.content,
+            "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes\n"
+        );
+        let left = c.left.list();
+        assert!(left
+            .iter()
+            .any(|l| (l.what, l.count) == (LeftKind::Sheets, 1)));
     }
 
     #[test]

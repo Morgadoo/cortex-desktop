@@ -220,11 +220,11 @@ fn grid(held: &Held<Data>) -> Vec<Vec<String>> {
 }
 
 /// Reads a workbook (`.xlsx`, `.xlsb`, `.xls`, `.ods`) into CSV text per sheet, for the model, in
-/// a process of its own. It waits for it, so call it from a blocking task.
+/// a process of its own; the third text says what is missing. Call it from a blocking task.
 pub(in crate::chat) fn read_workbook(
     readers: &Readers,
     bytes: &[u8],
-) -> Result<Vec<(String, String)>, ChatError> {
+) -> Result<Vec<(String, String, Option<String>)>, ChatError> {
     let sheets: Vec<_> = process::workbook(readers, process::READ, bytes)?;
     if sheets.is_empty() {
         return Err(ChatError::Invalid("The spreadsheet is empty.".into()));
@@ -237,7 +237,7 @@ fn answer(bytes: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&read(bytes)).ok()
 }
 
-fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
+fn read(bytes: &[u8]) -> Result<Vec<(String, String, Option<String>)>, Refusal> {
     let data = std::io::Cursor::new(bytes);
     let opened = if bytes.starts_with(&OLE) {
         // An old `.xls` is not compressed, so the size of the file is what is limited. No other
@@ -254,7 +254,7 @@ fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
     };
     let mut workbook = opened.ok_or(Refusal::Unreadable)?;
     let mut out = Vec::new();
-    for name in workbook.sheet_names().to_vec() {
+    for calamine::Sheet { name, typ, .. } in workbook.sheets_metadata().to_vec() {
         let sheet = match &mut workbook {
             Sheets::Xlsx(book) => {
                 let cells = book.worksheet_cells_reader(&name);
@@ -275,8 +275,12 @@ fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
                 held(|| Ok::<_, Refusal>(next())).ok()
             }
         };
-        if let Some(sheet) = sheet.flatten() {
-            out.push((name, to_csv(&grid(&sheet))));
+        if let Some(Some(sheet)) = sheet {
+            let rows = (sheet.to.0 - sheet.from.0) as usize + 1;
+            let cut = (rows > MAX_ROWS).then(|| format!("first {MAX_ROWS} of {rows} rows"));
+            out.push((name, to_csv(&grid(&sheet)), cut));
+        } else if sheet.is_none() && typ == calamine::SheetType::WorkSheet {
+            out.push((name, String::new(), Some("could not be read".into())));
         }
     }
     Ok(out)
@@ -337,7 +341,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            back.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+            back.iter().map(|(n, ..)| n.as_str()).collect::<Vec<_>>(),
             ["Budget", "Notes"]
         );
         assert_eq!(back[1].1, "Note\nPay by the 5th");
@@ -409,6 +413,54 @@ mod tests {
         // Past two million cells a line ends at its last value.
         assert_eq!((lines[0], lines[4_999]), ("0", "4999"));
         assert_eq!(lines[1], format!("1{}a note", ",".repeat(16_383)));
+    }
+
+    #[test]
+    fn a_sheet_says_how_much_of_it_was_read_and_one_that_was_not_is_named() {
+        use crate::support::archive::zip_of;
+        let mut book = rust_xlsxwriter::Workbook::new();
+        for rows in [MAX_ROWS as u32, 12_000, 1] {
+            let sheet = book.add_worksheet();
+            for row in 0..rows {
+                sheet.write_number(row + 3, 0, row).unwrap();
+            }
+        }
+        // A sheet of charts has no cells, and nothing of it is missing.
+        let mut chart = rust_xlsxwriter::Chart::new(rust_xlsxwriter::ChartType::Bar);
+        chart.add_series().set_values("Sheet3!$A$4:$A$4");
+        let charts = book.add_chartsheet();
+        charts.insert_chart(0, 0, &chart).unwrap();
+        let bytes = book.save_to_buffer().unwrap();
+        let read = |bytes: &[u8]| read_workbook(&Readers::default(), bytes).unwrap();
+        let said = |sheets: &[(String, String, Option<String>)]| {
+            let said = |s: &(String, String, Option<String>)| s.2.clone().unwrap_or_default();
+            sheets.iter().map(said).collect::<Vec<_>>()
+        };
+        let sheets = read(&bytes);
+        assert_eq!(said(&sheets), ["", "first 5000 of 12000 rows", ""]);
+        assert_eq!(sheets[1].1.lines().count(), MAX_ROWS);
+
+        // The third ends in the middle of a cell.
+        let mut archive = Archive::open(&bytes, WORKBOOK).unwrap();
+        let mut left = WORKBOOK.total;
+        let mut parts: Vec<_> = archive
+            .names()
+            .into_iter()
+            .map(|n| (n.clone(), archive.read(&n, &mut left).unwrap()))
+            .collect();
+        let third = parts
+            .iter_mut()
+            .find(|(n, _)| n.ends_with("sheet3.xml"))
+            .unwrap();
+        let cell = third.1.windows(3).position(|w| w == b"<v>").unwrap();
+        third.1.truncate(cell + 3);
+        let parts: Vec<(&str, &[u8])> = parts.iter().map(|(n, d)| (n.as_str(), &d[..])).collect();
+        let sheets = read(&zip_of(&parts));
+        assert_eq!(
+            said(&sheets),
+            ["", "first 5000 of 12000 rows", "could not be read"]
+        );
+        assert_eq!((&sheets[2].0[..], &sheets[2].1[..]), ("Sheet3", ""));
     }
 
     #[test]

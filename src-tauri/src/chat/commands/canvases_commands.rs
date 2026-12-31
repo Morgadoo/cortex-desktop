@@ -81,7 +81,7 @@ pub async fn chat_set_image_server(
 pub async fn chat_read_spreadsheet(
     state: State<'_, ChatState>,
     data: String,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<(String, String, Option<String>)>, String> {
     use base64::Engine as _;
     let readers = state.part();
     tokio::task::spawn_blocking(move || {

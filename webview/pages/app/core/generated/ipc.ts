@@ -1213,7 +1213,7 @@ changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, runId?:
 /**
  * What an import leaves out, by kind (design D8).
  */
-export type LeftKind = "comments" | "footnotes" | "headersFooters" | "trackedChanges" | "linkedImages" | "images" | "objects" | "macros" | "formulas" | "truncated";
+export type LeftKind = "comments" | "footnotes" | "headersFooters" | "trackedChanges" | "linkedImages" | "images" | "objects" | "macros" | "formulas" | "truncated" | "sheets";
 
 /**
  * One kind of thing left out, and how many.

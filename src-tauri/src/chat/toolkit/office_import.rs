@@ -111,6 +111,7 @@ pub enum LeftKind {
     Formulas,
     /// Slides, sheets, rows or columns past the limits.
     Truncated,
+    Sheets,
 }
 
 /// One kind of thing left out, and how many.

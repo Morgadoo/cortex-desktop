@@ -24,7 +24,7 @@ export function representation(file: Attachment, search: (length: number) => boo
     if (file.pending.type.startsWith('image/')) return ['Image', '8 MB maximum'];
     return [pendingText];
   }
-  const text = file.partial ? 'Partial text (first 400,000 characters)' : /\.zip$/i.test(file.name) ? 'Readable archive entries only' : 'Text';
+  const text = file.partial ? (file.text.length > 400_000 ? 'Partial text (first 400,000 characters)' : 'Partial text (rows or sheets are missing)') : /\.zip$/i.test(file.name) ? 'Readable archive entries only' : 'Text';
   return search(file.text.length) ? [text, 'Uploads reference; sends text if storage fails'] : [text];
 }
 
