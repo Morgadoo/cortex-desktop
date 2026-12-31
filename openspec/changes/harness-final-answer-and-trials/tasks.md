@@ -5,7 +5,7 @@
 - [x] 1.3 Say in the report that the app started afresh
 - [x] 1.4 Strike through only between two tildes, on the screen, in the editor and in exports
 - [x] 1.5 Say in `run_code` which packages are there
-- [ ] 1.6 Show the closest passage for an edit that misses, and accept a call without an `id` where one canvas can be meant
+- [x] 1.6 Show the closest passage for an edit that misses, and accept a call without an `id` where one canvas can be meant
 
 ## 2. Close
 

@@ -196,7 +196,7 @@ function renderEditCard(part: Extract<Part, { kind: 'tool' }>, count: number): H
  * the same turn made is not put up for review: the person had no version of it before.
  */
 function reviewIfChanged(part: Extract<Part, { kind: 'tool' }>, live: boolean) {
-  const id = typeof part.arguments.id === 'string' ? part.arguments.id : '';
+  const id = idOf(part);
   if (!live || !id || part.output === null || part.isError) return;
   try {
     const version = (JSON.parse(part.output) as { version?: number }).version ?? 0;
