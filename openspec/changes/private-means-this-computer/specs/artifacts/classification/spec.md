@@ -1,3 +1,28 @@
+## MODIFIED Requirements
+
+### Requirement: A turn that needs a confidential artifact stays on this computer
+Before a turn runs on a cloud model, the app SHALL check what it would read. When the chat holds or read confidential content, or a message refers to some or to something that cannot be read, the turn SHALL run on the nearest model on this computer and the reply SHALL say why; with no such model it SHALL stop with one sentence. When only its project's notebook or decision log is confidential or unreadable, a turn with no model here SHALL leave it out and say so.
+
+#### Scenario: A local model is set up
+- **WHEN** the person asks about a confidential canvas of the chat on a cloud model and a model on this computer is set up
+- **THEN** the turn runs on the model on this computer and the reply's reason says a confidential artifact stays on this computer
+
+#### Scenario: No local model, a mentioned artifact
+- **WHEN** the person mentions a confidential artifact on a cloud model and no model on this computer is set up
+- **THEN** nothing is sent and the turn stops with one sentence saying why and what to do
+
+#### Scenario: No local model, confidential history
+- **WHEN** the chat already read confidential content and the person sends a message on a cloud model with no model on this computer
+- **THEN** nothing is sent and the turn stops with one sentence saying why
+
+#### Scenario: No local model, a confidential notebook around the chat
+- **WHEN** a chat's project has a confidential notebook, no message refers to it and no model on this computer is set up
+- **THEN** the turn runs without the notebook and the chat shows one sentence naming it
+
+#### Scenario: Found during the turn
+- **WHEN** `search_project` on a cloud model finds an excerpt of a confidential artifact
+- **THEN** the excerpt is left out of the tool result and the result says it was left out
+
 ## ADDED Requirements
 
 ### Requirement: Errands on a confidential chat stay here
@@ -69,3 +94,25 @@ A document or a photo added to a `confidential` or `restricted` library SHALL NO
 #### Scenario: A photo and no model here that reads images
 - **WHEN** a photo is added to a confidential library and only a model elsewhere reads images
 - **THEN** nothing is sent and the person is told why, with the photo's name
+
+### Requirement: The classification counts at each request
+The app SHALL read the classification of what a request carries again before each request to another machine, also after a wait, for another try and for a backup model. A sync or another change of a library SHALL keep the classification the person last chose.
+
+#### Scenario: Confidential between two tries
+- **WHEN** a request to a model elsewhere fails, and the artifact it carried is made confidential before the next try
+- **THEN** the next try is not sent and the chat says why
+
+#### Scenario: Confidential during a sync
+- **WHEN** the person makes a library confidential while it is being synced
+- **THEN** the library is confidential when the sync ends
+
+### Requirement: Search results are found again by the app
+"Search everything" SHALL give results to a model by what they are, not by text the window holds. The app SHALL find their content again, SHALL refuse a result that is gone or cannot be read, and SHALL send a confidential one to a model on this computer only. A search that refers to confidential content SHALL NOT go to the web or to another service elsewhere.
+
+#### Scenario: An answer from results
+- **WHEN** the person asks a cloud model for an answer from an internal and a confidential document
+- **THEN** the model gets the internal document's text only
+
+#### Scenario: Asking in a new chat
+- **WHEN** the person takes the results to a new chat
+- **THEN** documents and chats are attached by reference, without their text

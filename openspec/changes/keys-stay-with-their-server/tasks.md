@@ -10,5 +10,8 @@
 - [x] 4.2 No call, start or session of a connector that is off, with tests
 - [x] 4.3 No tool that is already here for an imported agent until the person gives it, with tests and the five translations
 - [x] 4.4 The email password bound to what it signs in to, with a test
+- [x] 5.1 Each key kept with its server and sent nowhere else, with tests of a changed address and a save that fails
+- [x] 5.2 The switch of a connector asked again before each request, library syncs included, with tests
+- [x] 5.3 No libraries, no second server of one id and only saved servers for an imported agent, with a test
 - [x] 3.2 Import an agent with a tool server in the running app, and see that nothing starts until it is turned on
 - [ ] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push"

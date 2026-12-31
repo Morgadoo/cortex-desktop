@@ -87,10 +87,15 @@
 - When Cortex cannot read your model settings, Private counts as on, and Settings and the message box say why. It used to look off.
 - Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once connections to servers elsewhere are closed, and saving other settings never turns it off.
 - In a chat that uses confidential content, completing what you type, Improve, translation, follow-up questions and library search also stay on this computer. What Cortex cannot read counts as confidential, and a chat it cannot read is no longer answered as a new one.
+- A message that refers to something confidential, in a chat with no model on this computer, is no longer sent without it: the question itself could tell. Cortex says why and what to do.
+- "Search everything" gives documents and chats to a new chat by reference, and an answer is made from what they hold now, so a confidential one reaches only a model on this computer.
+- The key of a model provider or another service belongs to the address you gave it for. When you change the address, Cortex removes the key and asks for one. A key is not sent over HTTP to another computer, on your network either.
+- A page, feed or calendar address with a question mark in it, or with a key, is no longer followed to another website when it redirects there. Use the address it leads to.
+- When you make a library confidential during a sync, it stays confidential.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
-- A connector you turned off is not started or used by anything until you turn it on.
+- A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
 - The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
 - Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
 - "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.

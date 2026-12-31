@@ -34,15 +34,20 @@ content, the personal-data filter, the activity log and prices alike. A server a
 requests on. An address here is never reached through the system's proxy.
 
 A chat that holds or refers to confidential content asks no model elsewhere for anything: not its
-answer, nor a completion, a translation, an improvement, a title or the next questions. A chat, a
-library or an artifact that cannot be read counts as confidential.
+answer, nor a completion, a translation, an improvement, a title or the next questions. With no model
+here, a message in it is not sent. A chat, a library or an artifact that cannot be read counts as
+confidential, and what a request carries is looked up again before each try.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
 messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
 
-The gate is asked again for every address a redirect leads to. A request that carries a key, a
-file or your words follows a redirect on the same origin only (scheme, host and port); one that
-reads something public may be sent on, without the headers meant for the first server.
+Everything sends through one client (`src-tauri/src/chat/models/egress/send.rs`). It asks the gate
+before each request, also for one that waited for a key, another try and every redirect. A redirect to
+another origin (scheme, host and port) is followed only by a read with no body, no query and no key
+or header of its own, and no request tells a server which address it came from.
+
+A key is kept with the server it was given for, and goes nowhere else: over HTTPS, or to this
+computer. Changing the address of a service removes its key, and Settings asks for one.
 
 ## What the app connects to
 

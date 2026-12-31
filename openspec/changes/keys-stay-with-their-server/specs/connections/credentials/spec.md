@@ -36,3 +36,14 @@ A provider key found in an environment variable SHALL be used only when the prov
 #### Scenario: A custom gateway
 - **WHEN** a provider has a custom address and no saved key, and its variable is set in the environment
 - **THEN** the provider counts as not set up and nothing is sent to that address
+
+### Requirement: A saved key belongs to one server
+The key of a model provider, a speech, search, embedding or reranking service, a vector store and a connector SHALL be sent only to the server (scheme, host and port) it was given for, over HTTPS or to this computer. When the address changes and no key is given, the saved key SHALL be removed and the window SHALL say that a key is needed. A save that fails halfway SHALL end with no key.
+
+#### Scenario: A provider moves
+- **WHEN** the person changes a provider's address and leaves the key blank
+- **THEN** the new address gets no key, and Settings says that the key was removed
+
+#### Scenario: An address without encryption
+- **WHEN** a key is given for an HTTP address on another machine
+- **THEN** it is neither saved nor sent, and the person is asked for an HTTPS address

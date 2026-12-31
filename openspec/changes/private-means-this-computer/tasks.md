@@ -21,5 +21,9 @@
 - [x] 7.3 Privacy settings that cannot be read count as the stricter ones and Settings says so, with tests
 - [x] 7.4 The Privado switch as its own command, and one change at a time to the model settings, with tests
 - [x] 7.5 The local API: no request of an agent with a budget that cannot be counted, no names from another app's text, with tests
+- [x] 8.1 One client that asks before each request and redirect, with a check that finds any other, and tests that turn Privado on in between
+- [x] 8.2 One reading with three answers, the project and damaged artifacts included, with tests that count requests
+- [x] 8.3 The class asked again before each try, and libraries saved as they are by then, with tests that change it in between
+- [x] 8.4 "Search everything" by id, and a library search by name that never widens, with tests
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [ ] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

@@ -22,7 +22,7 @@ With Privado on, the app SHALL NOT connect to any destination outside this compu
 ## ADDED Requirements
 
 ### Requirement: What was prepared before Privado does not start after
-A request, a download or a program with the network that was prepared before Privado was turned on SHALL NOT start after it. A request already sent MAY finish.
+A request, a download or a program with the network that was prepared before Privado was turned on SHALL NOT start after it, also when it waited for a key or is a redirect on the same server. A request already sent MAY finish, and a program MAY still start in the moment between the last check and its start.
 
 #### Scenario: Turned on during a turn
 - **WHEN** Privado is turned on while a turn with a model elsewhere is running
@@ -54,11 +54,15 @@ With Privado on, the app SHALL send nothing to a connector's server on another m
 - **THEN** the next call is refused and the server gets no further request
 
 ### Requirement: Credentials and contents stay on their origin
-A request that carries a key or something the person or the model wrote SHALL NOT be repeated on another origin (scheme, host and port) because of a redirect. A redirected read SHALL go on without the headers meant for the first server.
+A request that carries a key or something the person or the model wrote SHALL NOT be repeated on another origin (scheme, host and port) because of a redirect. Only a read with no body, query, user name or header of its own SHALL go on to another origin, and that server SHALL NOT be told which address it came from.
 
 #### Scenario: Another port of the same host
 - **WHEN** a call that sends a body is answered with a redirect to another port
 - **THEN** that address gets no request, and the caller is told where the redirect leads
+
+#### Scenario: An address with words in it
+- **WHEN** a read whose address has a query is redirected to another server
+- **THEN** that server gets no request
 
 ### Requirement: Isolated code has no network in Privado
 With Privado on, code that runs isolated SHALL have no network, whatever the agent's and the code tasks' settings allow, and the app SHALL NOT download or build a container image. An image already on the computer SHALL be used. When Privado changed how a command ran, the chat SHALL say so once, in one sentence. A command the person approves to run outside the isolation is not changed.
