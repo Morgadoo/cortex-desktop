@@ -42,21 +42,34 @@ pub(super) fn read(reply: &str) -> Option<Vec<Change>> {
     Some(changes)
 }
 
-/// What the corrections are held against.
+/// What the corrections are held against. A program that prints what the model wrote into it shows
+/// nothing: measured, the right year of a study was put wrong that way. So what a program printed
+/// counts only where it was not already written in one.
 pub(super) struct Seen {
-    /// The request, what the tools gave and what the programs printed, made plain for looking up.
+    /// The request and what the tools gave, made plain for looking up, and their numbers.
     text: String,
     numbers: Vec<f64>,
-    /// The numbers in the programs that ran: they count for a correction of code.
+    printed: String,
+    worked_out: Vec<f64>,
+    programs: String,
     in_programs: Vec<f64>,
+    /// What the answer says elsewhere can put one place of it right.
+    in_answer: Vec<f64>,
 }
 
 impl Seen {
-    pub(super) fn new(text: &str, programs: &str) -> Self {
+    pub(super) fn new(text: &str, printed: &str, programs: &str, answer: &str) -> Self {
+        let in_programs = values(programs);
+        let mut worked_out = values(printed);
+        worked_out.retain(|value| !in_programs.contains(value));
         Self {
             text: plain(text),
             numbers: values(text),
-            in_programs: values(programs),
+            printed: plain(printed),
+            worked_out,
+            programs: plain(programs),
+            in_programs,
+            in_answer: values(answer),
         }
     }
 
@@ -67,7 +80,10 @@ impl Seen {
             return false;
         }
         let mut runs = evidence.windows(QUOTE.min(evidence.len()));
-        runs.any(|run| self.text.contains(&String::from_iter(run)))
+        runs.any(|run| {
+            let run = String::from_iter(run);
+            self.text.contains(&run) || self.printed.contains(&run) && !self.programs.contains(&run)
+        })
     }
 
     /// Whether every number `with` brings in was seen, to the digits it is given with.
@@ -75,9 +91,13 @@ impl Seen {
         let old = values(find);
         let seen = |(value, places): (f64, i32)| {
             let near = |seen: &f64| (seen - value).abs() <= 0.5 * 10f64.powi(-places) + 1e-9;
+            // A year is not worked out: it comes from the request or from a source.
+            let year = places == 0 && (1900.0..=2100.0).contains(&value);
+            let mut known = self.numbers.iter().chain(&self.worked_out);
             // A share is often printed as 0.066 and written as 6.6 %.
             old.contains(&value)
-                || self.numbers.iter().any(|n| near(n) || near(&(n * 100.0)))
+                || known.any(|n| near(n) || near(&(n * 100.0)))
+                || !year && self.in_answer.contains(&value)
                 || code && self.in_programs.contains(&value)
         };
         NUMBER.find_iter(with).all(|number| {
@@ -261,9 +281,9 @@ mod tests {
     }
 
     fn seen() -> Seen {
-        let text =
+        let printed =
             "total of B = 1953.12 -> FAILS\ngrowth 0.0496\nlowest month: April\\nas written 0:30";
-        Seen::new(text, "end += 24 * 60")
+        Seen::new("A loan.", printed, "end += 24 * 60", ANSWER)
     }
 
     #[test]
@@ -289,6 +309,27 @@ mod tests {
         ];
         let (text, kept, refused) = made(ANSWER, &wrong, &seen());
         assert_eq!((text.as_str(), kept.len(), refused.len()), (ANSWER, 0, 6));
+    }
+
+    #[test]
+    fn a_program_that_prints_what_was_written_into_it_shows_nothing() {
+        let answer =
+            "Sleep improved (Smith, 2015). Jones (2016) agrees. Net 1190.40, later 1090.40.";
+        let program =
+            "ref = 'Smith, study of sleep 2016'; print(ref); print(561 + 455 + 74.4, 1090.40)";
+        let printed = "Smith, study of sleep 2016\nnet total is 1090.4 and not as said";
+        let seen = Seen::new("When should school start?", printed, program, answer);
+        let year = |proof: &str| change("(Smith, 2015)", "(Smith, 2016)", proof);
+        for proof in ["Smith, study of sleep 2016", "net total is 1090.4 and not"] {
+            assert!(made(answer, &[year(proof)], &seen).1.is_empty(), "{proof}");
+        }
+        let sum = change("Net 1190.40", "Net 1090.40", "net total is 1090.4 and not");
+        assert_eq!(made(answer, &[sum], &seen).1.len(), 1);
+        let read = Seen::new("Smith, study of sleep, 2016", "", program, answer);
+        assert_eq!(
+            made(answer, &[year("study of sleep, 2016")], &read).1.len(),
+            1
+        );
     }
 
     #[test]
@@ -320,7 +361,7 @@ mod tests {
             has("1.234,56", 1234.56) && has("1,234.56", 1234.56) && has("1.234.567", 1_234_567.0)
         );
         assert!(has("3,7497", 3.7497) && has("250 120", 250.0));
-        let seen = Seen::new("3.7497", "");
+        let seen = Seen::new("", "3.7497", "", "");
         assert!(seen.has_numbers("", "3,7", false) && !seen.has_numbers("", "3,8", false));
     }
 

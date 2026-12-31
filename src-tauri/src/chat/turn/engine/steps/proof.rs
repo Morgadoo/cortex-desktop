@@ -177,8 +177,8 @@ impl TurnSteps<'_> {
                 continue;
             }
             let wanted = changes::read(&context::message_text(&message?))?;
-            let seen = [&talk.asked, &talk.earlier, &talk.seen, &printed].map(String::as_str);
-            let seen = Seen::new(&seen.join("\n"), &programs);
+            let read = [&talk.asked, &talk.earlier, &talk.seen].map(String::as_str);
+            let seen = Seen::new(&read.join("\n"), &printed, &programs, &talk.answer);
             let (text, made, refused) = changes::made(&talk.answer, &wanted, &seen);
             // One that is left out can leave the answer in two minds: it is asked for once more.
             if refused.is_empty() || asked_again || turn + 1 >= REPLIES {
