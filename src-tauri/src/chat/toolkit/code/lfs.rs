@@ -270,15 +270,10 @@ impl Lfs<'_> {
     }
 }
 
-/// Whether Git LFS is what the app's Git would run here: the person's own settings name it, or
-/// the repository's in the form of `git lfs install --local`.
+/// Whether the app's Git has a filter for Git LFS here. It is told an empty one in place of a
+/// program that only the repository names.
 fn set_up(dir: &Path) -> bool {
-    let args = ["config", "--show-scope", "--get", "filter.lfs.clean"];
-    ask(dir, &args).is_some_and(|line| {
-        line.split_once('\t').is_some_and(|(scope, clean)| {
-            matches!(scope, "global" | "system") || clean == "git-lfs clean -- %f"
-        })
-    })
+    ask(dir, &["config", "--get", "filter.lfs.clean"]).is_some_and(|clean| !clean.is_empty())
 }
 
 /// The server, when the settings send the LFS files to another one than the push goes to, and

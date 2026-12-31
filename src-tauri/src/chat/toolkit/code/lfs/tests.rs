@@ -307,3 +307,28 @@ fn hosts_of_addresses() {
         assert_eq!(host_of(url).as_deref(), host, "{url}");
     }
 }
+
+/// The person's own command for the filter, where the repository has the usual one.
+#[test]
+fn a_push_takes_the_person_s_own_filter_for_git_lfs() {
+    use cortex_machines::task_shell::PERSON;
+    for program in programs() {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        let own = tempfile::NamedTempFile::new().unwrap();
+        let clean = "[filter \"lfs\"]\n\tclean = nice git-lfs clean -- %f\n";
+        std::fs::write(own.path(), clean).unwrap();
+        PERSON.set(Some(own.path().into()));
+        lfs.add("one.bin", "one\n", false);
+        let pushed = lfs.push();
+        PERSON.set(None);
+        pushed.unwrap();
+        assert!(lfs.on_server("one\n") && lfs.arrived(), "{program:?}");
+        // One that only the repository names is no set-up.
+        sh(&lfs.w.repo, &["config", "filter.lfs.clean", "other"]);
+        lfs.add("two.bin", "two\n", false);
+        let said = lfs.push().unwrap_err();
+        assert!(said.contains("git lfs install"), "{said}");
+    }
+}
