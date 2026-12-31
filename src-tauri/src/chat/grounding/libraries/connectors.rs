@@ -91,6 +91,7 @@ pub(in crate::chat) async fn sync_connectors(
         }
     }
     library.documents = keep;
+    let mut replaced = Vec::new();
     for (connector_id, items) in &offered {
         let (Some(items), Some(connector)) =
             (items, connectors.iter().find(|c| c.id() == connector_id))
@@ -117,8 +118,7 @@ pub(in crate::chat) async fn sync_connectors(
                 if library.documents[i].modified == Some(fingerprint) {
                     continue;
                 }
-                let old = library.documents.remove(i);
-                drop_document_files(&docs, &old.id);
+                replaced.push(library.documents.remove(i));
                 report.updated += 1;
             } else {
                 report.added += 1;
@@ -138,6 +138,9 @@ pub(in crate::chat) async fn sync_connectors(
     }
     library.synced_at = Some(Utc::now());
     save(config_dir, &library)?;
+    for old in replaced {
+        drop_document_files(&docs, &old.id);
+    }
     Ok(report)
 }
 

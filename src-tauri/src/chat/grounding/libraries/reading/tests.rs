@@ -81,6 +81,57 @@ fn a_sync_goes_on_past_a_document_it_refuses_and_names_it() {
 }
 
 #[test]
+fn a_changed_document_keeps_its_old_text_until_the_new_one_is_there() {
+    let (config, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (config, file) = (config.path(), folder.path().join("plan.docx"));
+    let mut time = std::time::UNIX_EPOCH;
+    let mut put = |text: &[u8]| {
+        std::fs::write(&file, zip_of(&[("word/document.xml", text)])).unwrap();
+        time += std::time::Duration::from_secs(60);
+        let open = std::fs::File::options().write(true).open(&file).unwrap();
+        open.set_modified(time).unwrap();
+    };
+    put(b"<w:p><w:t>Rita orders laptops</w:t></w:p>");
+    let id = create(config, "Shared", "").unwrap().id;
+    add_folder(config, &id, folder.path()).unwrap();
+    let docs = docs_dir(config, &id).unwrap();
+    let old = docs.join(format!(
+        "{}.txt",
+        load(config, &id).unwrap().documents[0].id
+    ));
+    let vectors = old.with_extension("model.vec.json");
+    std::fs::write(&vectors, "[]").unwrap();
+    let finds = |word: &str| !search(config, &[], word, 3).is_empty();
+
+    // Refused, and again at the next sync: the old text and its vectors stay.
+    put(&bomb());
+    for _ in 0..2 {
+        let report = sync(config, &id).unwrap();
+        assert_eq!((report.added, report.updated, report.removed), (0, 0, 0));
+        assert_eq!(report.errors, [format!("{}: {TOO_LARGE}", file.display())]);
+        assert!(finds("Rita") && vectors.exists());
+    }
+
+    // It ends before the library is saved: the library still names the old text.
+    put(b"<w:p><w:t>Tomas orders laptops</w:t></w:p>");
+    let blocked = docs.with_file_name("library.json.tmp");
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(sync(config, &id).is_err());
+    assert!(finds("Rita") && vectors.exists());
+
+    std::fs::remove_dir(&blocked).unwrap();
+    let report = sync(config, &id).unwrap();
+    assert_eq!((report.added, report.updated), (0, 1));
+    assert!(finds("Tomas") && !finds("Rita") && !old.exists() && !vectors.exists());
+
+    // Without text it leaves, and nothing is said.
+    put(b"<w:p></w:p>");
+    let report = sync(config, &id).unwrap();
+    assert_eq!((report.added, report.updated), (0, 1));
+    assert!(report.errors.is_empty() && load(config, &id).unwrap().documents.is_empty());
+}
+
+#[test]
 fn an_archive_import_names_what_it_refuses_and_counts_the_archives_inside() {
     let config = tempfile::tempdir().unwrap();
     let library = create(config.path(), "Wiki", "").unwrap();

@@ -79,7 +79,8 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
         .iter()
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
-    // Gone, or changed: the old copy goes.
+    // Gone: its copy goes. Changed: the old copy stays until the new text is there.
+    let mut old = Vec::new();
     let mut keep = Vec::new();
     for doc in std::mem::take(&mut library.documents) {
         // Documents from connectors are kept in step by `sync_connectors`.
@@ -97,10 +98,10 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             keep.push(doc);
             continue;
         }
-        drop_document_files(&docs, &doc.id);
         if changed {
-            report.updated += 1;
+            old.push(doc);
         } else {
+            drop_document_files(&docs, &doc.id);
             report.removed += 1;
         }
     }
@@ -139,13 +140,23 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             Err(e)
                 if e.to_string().contains("no readable text")
                     || e.to_string().contains("no text layer") => {}
-            Err(e) => report.errors.push(e.to_string()),
+            Err(e) => {
+                // With its old time too, so the next sync tries again.
+                let same = |d: &mut Document| d.source.as_ref() == Some(&source);
+                library.documents.extend(old.extract_if(.., same));
+                report.errors.push(e.to_string());
+            }
         }
     }
     // A document re-read after a change was counted as added too.
+    report.updated = old.len();
     report.added = report.added.saturating_sub(report.updated);
     library.synced_at = Some(Utc::now());
     save(config_dir, &library)?;
+    // Only now: until it is saved, the library names the old texts.
+    for doc in old {
+        drop_document_files(&docs, &doc.id);
+    }
     Ok(report)
 }
 

@@ -686,6 +686,15 @@ mod connector_tests {
             "wiki://onboarding".into(),
             "Laptops are ordered by Tomas.".into(),
         )];
+        // It ends before the library is saved: the library still names the old text.
+        let blocked = docs_dir(dir.path(), &lib.id)
+            .unwrap()
+            .with_file_name("library.json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        let stopped = sync_connectors(dir.path(), &lib.id, &connectors).await;
+        assert!(stopped.is_err());
+        assert!(!search(dir.path(), &[], "Rita", 3).is_empty());
+        std::fs::remove_dir(&blocked).unwrap();
         let r = sync_connectors(dir.path(), &lib.id, &connectors)
             .await
             .unwrap();
