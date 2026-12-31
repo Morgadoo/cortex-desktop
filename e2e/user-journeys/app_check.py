@@ -244,7 +244,9 @@ def _():
     x, y = until(pointer, "the pointer on the picture", 5)
     assert 85 < x < 100 and y < 12, f"the pointer is at {x}, {y}"
     until(lambda: "Hold D for 2 s" in line(), "the key's step", 15)
-    assert js("return document.querySelector('.trial-keys').innerText.replace(/\\s+/g, ' ')") == "D 2 s"
+    # Part by part: whether a space stands between them in the text of the whole depends on the engine.
+    keys = js("return [...document.querySelector('.trial-keys').children].map((part) => part.innerText.replace(/\\s+/g, ' ').trim())")
+    assert keys == ["D", "2 s"], keys
     first = js("return document.querySelector('.trial-stage > img').src")
     until(lambda: js("return document.querySelector('.trial-stage > img').src !== arguments[0]", first), "the picture to move", 3)
     screenshot(d, j.out / "app-check-live.png")
