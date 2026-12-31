@@ -120,14 +120,16 @@ pub(crate) fn tidy_caches(cache_dir: &Path) {
     if let Err(e) = remove_shared(cache_dir, SHARED_VOLUME, podman, another_cortex()) {
         log::warn!("removing the caches that tasks shared: {e}");
     }
-    if let Err(e) = remove_unused(cache_dir, SystemTime::now()) {
+    if let Err(e) = remove_unused(cache_dir, SystemTime::now(), another_cortex()) {
         log::warn!("removing the caches of projects that are not used: {e}");
     }
 }
 
-fn remove_unused(cache_dir: &Path, now: SystemTime) -> io::Result<()> {
+fn remove_unused(cache_dir: &Path, now: SystemTime, another_cortex: bool) -> io::Result<()> {
     let projects = projects(cache_dir);
     let alone = match File::open(&projects) {
+        // Its commands can have run for all that time.
+        _ if another_cortex => return Ok(()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         other => other?,
     };
@@ -250,14 +252,15 @@ fn remove_all(path: &Path) -> io::Result<()> {
         // Go makes its folders read-only.
         use std::os::unix::fs::PermissionsExt as _;
         let real = path.canonicalize()?;
+        let folder = Folder::open(&real)?;
         let opened = |entry: &Entry| {
             if entry.kind.is_dir() {
                 let mode = fs::Permissions::from_mode(0o700);
-                let _ = fs::set_permissions(real.join(&entry.relative), mode);
+                let held = folder.hold(&entry.relative);
+                let _ = held.and_then(|held| held.allow(mode));
             }
             true
         };
-        let folder = Folder::open(&real)?;
         folder.walk(Path::new(""), opened).for_each(drop);
     }
     match fs::remove_dir_all(path) {

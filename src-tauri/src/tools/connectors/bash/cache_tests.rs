@@ -265,7 +265,9 @@ fn caches_that_nobody_used_for_long_go() {
     fs::create_dir(&no_time).unwrap();
     used(&old, 91);
     used(&new, 89);
-    remove_unused(&app, now).unwrap();
+    remove_unused(&app, now, true).unwrap();
+    assert!(old.exists() && left.exists());
+    remove_unused(&app, now, false).unwrap();
     assert!(!old.parent().unwrap().exists() && new.exists());
     // What an earlier start did not finish goes; what does not say its time stays.
     assert!(!left.exists() && no_time.exists());
@@ -273,8 +275,41 @@ fn caches_that_nobody_used_for_long_go() {
     used(&new, 91);
     let folder = Folder::open(&base.join("new")).unwrap();
     of(&app, &folder, Isolation::Container).unwrap();
-    remove_unused(&app, now).unwrap();
+    remove_unused(&app, now, false).unwrap();
     assert!(new.exists());
+}
+
+/// A command that still runs can put a link where a folder was, after the folder was seen.
+#[test]
+fn a_link_put_in_the_place_of_a_folder_changes_nothing_outside() {
+    let (_dir, base) = world();
+    let (going, outside) = (base.join("going"), base.join("outside"));
+    let folders = ["a", "b"].map(|name| going.join(name));
+    for folder in &folders {
+        fs::create_dir_all(folder).unwrap();
+        fs::write(folder.join("f"), "").unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+    }
+    fs::create_dir(&outside).unwrap();
+    fs::set_permissions(&outside, fs::Permissions::from_mode(0o750)).unwrap();
+    let (to, aside) = (outside.clone(), base.join("aside"));
+    // Both were seen by the time the first is opened: the other is changed then.
+    let changing = crate::support::folder::testing::before_opening(move |path| {
+        let first = folders.iter().position(|folder| folder == path);
+        if let Some(first) = first.filter(|_| !aside.exists()) {
+            let other = &folders[1 - first];
+            fs::set_permissions(other, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::rename(other, &aside).unwrap();
+            symlink(&to, other).unwrap();
+        }
+    });
+    remove_all(&going).unwrap();
+    drop(changing);
+    assert!(!going.exists() && base.join("aside/f").exists());
+    assert_eq!(
+        fs::metadata(&outside).unwrap().permissions().mode() & 0o777,
+        0o750
+    );
 }
 
 /// Podman, as it answers about one volume.
@@ -361,31 +396,6 @@ fn a_new_profile_leaves_the_shared_volume() {
     }
 }
 
-#[test]
-fn a_volume_that_cannot_be_removed_is_tried_again_at_the_next_start() {
-    let (_dir, base) = world();
-    let (_, done) = before(&base);
-    let (there, used, broken) = (true, true, true);
-    let used = Fake {
-        there,
-        used,
-        ..Fake::default()
-    };
-    let broken = Fake {
-        broken,
-        ..Fake::default()
-    };
-    for fake in [&used, &broken] {
-        remove(&base, fake, false);
-        assert!(!done.exists());
-    }
-    remove_shared(&base, MINE, || None, false).unwrap();
-    assert!(!done.exists());
-    // It is not there any more.
-    assert_eq!(remove(&base, &Fake::default(), false).len(), 1);
-    assert!(done.exists());
-}
-
 /// Whoever looks at a new profile while it is made sees no folder without its mark.
 #[test]
 fn the_folder_of_a_new_profile_never_is_without_its_mark() {
@@ -412,6 +422,31 @@ fn the_folder_of_a_new_profile_never_is_without_its_mark() {
     assert!(make_shell_dir(&app).is_err() && !shell_dir(&app).exists());
     fs::set_permissions(&app, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(make_shell_dir(&app).unwrap().exists());
+}
+
+#[test]
+fn a_volume_that_cannot_be_removed_is_tried_again_at_the_next_start() {
+    let (_dir, base) = world();
+    let (_, done) = before(&base);
+    let (there, used, broken) = (true, true, true);
+    let used = Fake {
+        there,
+        used,
+        ..Fake::default()
+    };
+    let broken = Fake {
+        broken,
+        ..Fake::default()
+    };
+    for fake in [&used, &broken] {
+        remove(&base, fake, false);
+        assert!(!done.exists());
+    }
+    remove_shared(&base, MINE, || None, false).unwrap();
+    assert!(!done.exists());
+    // It is not there any more.
+    assert_eq!(remove(&base, &Fake::default(), false).len(), 1);
+    assert!(done.exists());
 }
 
 #[test]
