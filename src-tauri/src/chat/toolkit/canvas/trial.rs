@@ -427,7 +427,7 @@ fn page_now(look: &Look) -> Vec<String> {
 /// What the model reads of `look`.
 pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let mut out = vec![
-        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
+        "The app was opened out of sight, started afresh with nothing of earlier trials, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
             .to_string(),
     ];
     if look.timed_out {
@@ -473,11 +473,6 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
                 _ => "The pictures show it after it opened and after the steps.",
             }
             .into(),
-        );
-    }
-    if !steps.is_empty() {
-        out.push(
-            "The next trial starts again from the opening, with nothing of these steps.".into(),
         );
     }
     out.join("\n")
@@ -610,6 +605,10 @@ mod tests {
         assert!(!fit(0, &[]).contains("wider than its frame"));
         let good = report(&Look::default(), &[]);
         assert!(good.contains("No errors."), "{good}");
+        for text in [&text, &good] {
+            let first = text.lines().next().unwrap_or_default();
+            assert!(first.contains("started afresh"), "{first}");
+        }
     }
 
     #[test]

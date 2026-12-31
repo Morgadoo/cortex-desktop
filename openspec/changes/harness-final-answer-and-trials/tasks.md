@@ -2,7 +2,7 @@
 
 - [x] 1.1 Ask once more for an answer that is a written call, with turn tests, and replay the saved conversations
 - [x] 1.2 Press, let go and write as a person does, and name the steps made by code, with tests over a real page
-- [ ] 1.3 Say in the report that the app started afresh
+- [x] 1.3 Say in the report that the app started afresh
 - [ ] 1.4 Strike through only between two tildes, on the screen, in the editor and in exports
 - [ ] 1.5 Say in `run_code` which packages are there
 - [ ] 1.6 Show the closest passage for an edit that misses, and accept a call without an `id` where one canvas can be meant
