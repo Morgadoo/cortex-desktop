@@ -20,6 +20,12 @@ The program refuses with one sentence, `CHAT_CHANGED`. The window knows it, load
 | Remove a file or an image from the list of uploads | Not checked: that list has no text of the message. A file is found by its name; "Image 1" can be of another message |
 | A decision taken from a chat, "copied" and "opened a source" in the statistics | Not checked: they change nothing in the chat |
 
+### D3. Where an exchange starts
+
+Continue stores a "Continue." of the engine's own, without a time, and the window draws what follows as the same reply. `exchange_range` uses the rule of that drawing (`is_nudge`): such a message neither starts nor ends an exchange, unless there is no reply before it. A "Continue." that the person sent has a time and is a message of its own. `is_prompt` stays as it was, because Regenerate writes only the last part again. Ticking a box looks for it in the same range.
+
+When a reply fails again after Continue, the part drawn above the failed one has a number that no stored message has. Selecting messages sends, for each number, the first stored message at that number or after it, once.
+
 ## Layers
 
 `cortex-store::store::editing` (store), `commands` (commands), `webview/pages/app/chat/shown.ts` (interface).
@@ -27,5 +33,7 @@ The program refuses with one sentence, `CHAT_CHANGED`. The window knows it, load
 ## Limits
 
 - Two messages without a saved time and with the same text are taken for the same one if one is at the number of the other.
-- While a reply goes on after a failure, the part of it that is drawn above the live one cannot be rated or bookmarked until it ends: it is not a message of its own yet.
+- While a reply goes on after a failure, the part of it that is drawn above the live one cannot be rated, bookmarked or edited: it is not a message of its own. If the reply fails again, this lasts until the next message is sent. The sentence shown says that the chat has changed, although it has not.
+- The reason typed for a bad rating is lost if the chat changes while it is being typed.
+- The other versions of an answer keep no times. In a version that was chosen again, and in an imported chat without times, a "Continue." that the person sent after a reply is drawn and deleted as the engine's. Comparing versions shows a reply only up to the place where it went on.
 - With an edit that answers again, a change that arrives between the check and the start of the reply is not seen.

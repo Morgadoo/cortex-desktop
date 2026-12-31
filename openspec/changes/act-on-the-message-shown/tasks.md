@@ -3,6 +3,7 @@
 - [x] 1.1 The commands refuse a message that is not the one shown; tests of a sync that removed an earlier message and of two windows on one chat
 - [x] 1.2 The window sends it, shows the chat again and keeps what was typed; tests, and a step with two windows in the `everyday` journey
 - [x] 1.3 Five translations
+- [x] 1.4 An exchange with a reply that went on after Continue is deleted whole, also when it failed again; tests of both, and of a "Continue." that the person sent
 
 ## 2. Checks
 

@@ -10,3 +10,10 @@ Deleting, editing, rewriting, rating, bookmarking and branching from a message S
 #### Scenario: Two windows on one chat
 - **WHEN** a message is deleted in one window and several are deleted in the other, one of which is not the same any more
 - **THEN** none of them is deleted
+
+### Requirement: A reply that went on is one reply
+Deleting a message SHALL remove the whole exchange: the question and all of its reply, also when the reply stopped and went on with Continue. A "Continue." that the person wrote SHALL be a message of its own.
+
+#### Scenario: Deleting after Continue
+- **WHEN** a reply stopped, went on with Continue, and the person deletes the question or selects only the reply
+- **THEN** the question and both parts of the reply are removed, and the messages before and after them stay
