@@ -198,7 +198,10 @@ pub fn chat_set_model_profiles(
 
 /// Sends one tiny request, so the settings page can confirm a key and base URL work.
 #[tauri::command]
-pub async fn chat_test_model(app: AppHandle, reference: String) -> Result<String, String> {
+pub async fn chat_test_model<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    reference: String,
+) -> Result<String, String> {
     let model = engine::connect_model(&config_dir(&app)?, &reference).await?;
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user("Reply with the single word: ready"),

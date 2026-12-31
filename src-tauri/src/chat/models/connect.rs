@@ -11,19 +11,25 @@ use rig_core::DynModel;
 
 use crate::chat::providers;
 
+/// The client for the model `reference` stands for. Every caller gets it from here, so with Privado
+/// on none gets one for a model elsewhere ([`PRIVATE_CHAT`]). Most ask first, for a model here
+/// that takes its place ([`errand`], [`for_run`]) or to say no before a turn starts.
 pub async fn connect_model(
     config_dir: &std::path::Path,
     reference: &str,
 ) -> Result<DynModel<Completion>, ChatError> {
     let resolved = concrete(config_dir, reference).await?;
     let reference = resolved.as_str();
+    let file = providers::load(config_dir);
+    if file.profiles.private && !crate::chat::profiles::runs_here(&file, reference) {
+        return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+    }
     if reference.starts_with("local/") {
         return crate::chat::local_models::connect(reference).await;
     }
     let (vendor, _) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not a model reference"))
         .map_err(ChatError::Invalid)?;
-    let file = providers::load(config_dir);
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
     let key = if settings.has_key {
         crate::chat::providers::api_key(vendor).await?

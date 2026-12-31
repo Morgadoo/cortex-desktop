@@ -53,3 +53,21 @@ test('the time to keep trying is a choice, also one set by hand, and changes not
   await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual(saved, [{ turnLimits: { ...limits, outageMinutes: 0 }, worktrees: true }]);
 });
+
+test('a model that Privado refuses says so, and not that the address or the key is wrong', async () => {
+  const { state } = await import('../core/state');
+  const refused = 'Not sent: Private is on and this model is not on this computer. Use the local model, or turn off Private.';
+  const invoke = async (name: string) => {
+    if (name === 'chat_test_model') throw refused;
+    return [];
+  };
+  Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout } });
+  state.models = [{ reference: 'mistral/m', vendor: 'mistral', id: 'm', name: 'M' }] as unknown as typeof state.models;
+  const card = providerCard(provider);
+  byTag(card, 'button')
+    .find((b) => b.textContent === 'Test')!
+    .fire('click', { preventDefault: () => undefined });
+  await new Promise((done) => setTimeout(done, 5));
+  assert.ok(card.textContent!.includes(refused), card.textContent!);
+  assert.ok(!card.textContent!.includes('Check the server address'));
+});

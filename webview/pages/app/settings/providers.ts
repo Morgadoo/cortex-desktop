@@ -26,6 +26,7 @@ import type { CardContext, Cards, Drawn } from './card';
 import { timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
+import { PRIVATE_CHAT } from '../chat/route-reason';
 import { privateOffSends } from '../core/prefs';
 import { blockedSentence } from '../core/privado';
 import { MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
@@ -382,7 +383,7 @@ export function providerCard(provider: Provider): HTMLElement {
       const reply = await api.testModel(model.reference);
       result.textContent = `✓ ${model.name} answered: “${reply.trim().slice(0, 80)}”`;
     } catch (e) {
-      result.textContent = blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.';
+      result.textContent = e === PRIVATE_CHAT ? PRIVATE_CHAT : (blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.');
       result.classList.add('error-text');
       details.open = true;
     }

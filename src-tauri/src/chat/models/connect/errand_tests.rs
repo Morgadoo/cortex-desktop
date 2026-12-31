@@ -118,7 +118,7 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
     ("chat/cli/headless_code.rs", "headless code runs: for_run"),
     (
         "chat/commands/providers_commands.rs",
-        "testing the model the person names",
+        "testing the model the person names: refused where the client is made (connect_model)",
     ),
 ];
 
@@ -366,4 +366,46 @@ async fn a_run_nobody_watches_never_reaches_the_cloud_server() {
     );
     assert_eq!(here_got.lock().unwrap().len(), 1);
     assert!(cloud_got.lock().unwrap().is_empty());
+}
+
+/// "Test" in the settings of a service, as the window calls it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn testing_a_model_elsewhere_is_refused_with_privado_in_the_words_of_a_chat() {
+    use crate::chat::commands::testing;
+    use tauri::Manager as _;
+    let (server, got) = server().await;
+    // The same server, at an address that counts as another machine.
+    let dir = setup(&server, Some(&server.replace("127.0.0.1", "0.0.0.0")));
+    let (app, window) = testing::window(
+        dir.path(),
+        tauri::generate_handler![crate::chat::commands::chat_test_model],
+    );
+    app.manage(crate::chat::ChatState::default());
+    let test = || {
+        let arguments = json!({ "reference": "llamacpp/small" });
+        testing::call(&window, "chat_test_model", arguments)
+    };
+    assert_eq!(test().unwrap_err(), PRIVATE_CHAT);
+    assert!(got.lock().unwrap().is_empty());
+
+    crate::chat::egress::set_private(dir.path(), false);
+    assert_eq!(test().unwrap(), "A title");
+    assert_eq!(got.lock().unwrap().len(), 1);
+}
+
+/// The rule is where the client is made, so that a caller that forgets to ask gets none.
+#[tokio::test]
+async fn no_client_is_made_for_a_model_elsewhere_with_privado_on() {
+    let dir = setup("http://127.0.0.1:9/v1", Some("http://127.0.0.1:9/v1"));
+    let named = ["openai/gpt-5-mini", "anthropic/claude-haiku-5-5"];
+    for reference in named {
+        let refused = connect_model(dir.path(), reference).await;
+        assert_eq!(refused.err().unwrap().to_string(), PRIVATE_CHAT);
+    }
+    assert!(connect_model(dir.path(), "llamacpp/small").await.is_ok());
+    crate::chat::egress::set_private(dir.path(), false);
+    for reference in named {
+        let other = connect_model(dir.path(), reference).await.err();
+        assert!(other.is_none_or(|e| e.to_string() != PRIVATE_CHAT));
+    }
 }

@@ -63,7 +63,7 @@ pub(crate) use vault_commands::*;
 mod writing_commands;
 pub use writing_commands::*;
 
-fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+fn config_dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
     crate::settings::get_config_dir(app)
 }
 
@@ -581,6 +581,8 @@ pub(crate) fn setup(app: &tauri::App) {
     });
 }
 
+#[cfg(test)]
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests {
     use super::*;
