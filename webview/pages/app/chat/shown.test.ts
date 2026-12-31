@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Turn } from '../core/generated/ipc';
-import { asShown, CHAT_CHANGED, onShown } from './shown';
+import { settledTurns } from './live-overlap';
+import { asShown, CHAT_CHANGED, onShown, storedFor } from './shown';
 import { setComposer } from './composer/current';
 import { viewCache } from './views';
 
@@ -41,4 +42,15 @@ test('the chat is loaded again only when it has changed, and the failure is pass
   assert.deepEqual(kept, ['c', 'typed']);
   assert.equal(await onShown(Promise.resolve(3)), 3);
   viewCache.chat = null;
+});
+
+test('a part drawn above a reply that failed twice stands for the stored reply, which goes once', () => {
+  const at = (index: number, role: Turn['role'], from: number[]): Turn => ({ index, role, time: null, rating: 0, at: from, parts: from.map((m) => ({ kind: 'text', text: `from ${m}` })) });
+  // The reply failed after message 1, went on from message 2 and failed again after message 3.
+  const stored = [at(0, 'user', [0]), at(3, 'assistant', [1, 2, 3])];
+  const drawn = settledTurns(stored, 2).map((t) => t.index);
+  assert.deepEqual(drawn, [0, 1]);
+  assert.deepEqual(storedFor(stored, drawn), stored.map(asShown));
+  assert.deepEqual(storedFor(stored, [1, 3]), [asShown(stored[1]!)]);
+  assert.deepEqual(storedFor(stored, [4]), []);
 });

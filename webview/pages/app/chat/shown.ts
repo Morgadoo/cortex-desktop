@@ -7,6 +7,9 @@ import { viewCache } from './views';
 export const CHAT_CHANGED = 'Nothing was done: this chat has changed. It is shown again.';
 export const asShown = ({ index, time, parts }: Turn): Shown => ({ index, time, text: parts.flatMap((p) => (p.kind === 'text' ? p.text : [])).join(' ') });
 
+/** The stored messages behind the numbers drawn, each once: what is drawn above a failed reply has a number of its own, inside the message. */
+export const storedFor = (turns: Turn[], drawn: number[]): Shown[] => [...new Set(drawn.map((n) => turns.find((t) => t.index >= n)))].flatMap((t) => (t ? asShown(t) : []));
+
 /** Passes a failure on. If the chat has changed it is loaded again, and what was `typed` in it goes to its message box. */
 export const onShown = <T>(pending: Promise<T>, id = '', typed = ''): Promise<T> =>
   pending.catch(async (e) => {
