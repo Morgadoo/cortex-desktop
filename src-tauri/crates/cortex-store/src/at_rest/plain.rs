@@ -157,7 +157,9 @@ fn written(
     #[cfg(unix)]
     let has_log = || ["-wal", "-journal"].map(|end| beside(database, end).exists());
     #[cfg(unix)]
-    if last.is_some() && has_log().contains(&true) {
+    let is_sealed = matches!(sealed_header(database), Ok(true));
+    #[cfg(unix)]
+    if last.is_some() && is_sealed && has_log().contains(&true) {
         std::fs::set_permissions(database, PermissionsExt::from_mode(0o400))?;
     }
     let write = |path: PathBuf| {
@@ -560,6 +562,16 @@ mod tests {
             put(root, COOKIES, &sealed, 0o400);
             open_again(root, &KEY, true).unwrap();
             assert_eq!(sum(&database), Ok(whole), "wal {wal}");
+            // One that is whole and cannot be read at that moment stays as it is.
+            let mode = |mode| fs::set_permissions(&database, fs::Permissions::from_mode(mode));
+            put(root, &format!("{COOKIES}{}", files[1].0), b"log", 0o600);
+            mode(0o200).unwrap();
+            open_again(root, &KEY, true).unwrap();
+            assert_eq!(
+                database.metadata().unwrap().permissions().mode() & 0o777,
+                0o200
+            );
+            mode(0o600).unwrap();
             // One that a program made anew beside an old log stays as it is.
             put_sealed(root, &format!("{COOKIES}{}", files[1].0), &files[1].1);
             open_again(root, &KEY, true).unwrap();
