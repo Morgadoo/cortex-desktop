@@ -216,6 +216,10 @@ soup3 = "0.5"
 # Opens a file from the folder it was checked in (`support::folder`); already in the build
 # through cortex-machines. Ends a program with those it started (`toolkit::code::task_status`).
 rustix = { version = "1", features = ["fs", "process"] }
+# Read the requests of a command's package tools (`toolkit/packages/socket.rs`); already in the
+# build through axum, whose own server cannot limit how long a request may take to come.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 
 [target.'cfg(windows)'.dependencies]
 # Pinned to the version cortex-tools' process-wrap pulls in, so the build keeps one copy.

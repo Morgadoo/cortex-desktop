@@ -1742,6 +1742,8 @@ dependencies = [
  "glob",
  "gtk",
  "hmac 0.12.1",
+ "hyper",
+ "hyper-util",
  "iana-time-zone",
  "image",
  "ironcalc_base",

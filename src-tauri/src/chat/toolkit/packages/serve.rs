@@ -66,6 +66,7 @@ pub(super) type Parts = BoxStream<'static, io::Result<Part>>;
 pub(super) enum No {
     /// It is no request for a package.
     NotAsked(Refused),
+    HasBody,
     /// The registry has no such package or file.
     NotThere,
     /// It is not let in, in a sentence that names it.

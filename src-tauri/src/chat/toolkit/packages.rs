@@ -24,6 +24,8 @@ mod find;
 mod kept;
 #[cfg(target_os = "linux")]
 mod serve;
+#[cfg(target_os = "linux")]
+mod socket;
 #[cfg(all(test, target_os = "linux"))]
 mod stand_in;
 #[cfg(test)]
