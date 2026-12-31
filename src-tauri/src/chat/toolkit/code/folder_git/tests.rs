@@ -58,7 +58,11 @@ fn in_place_of(git: &Command, line: &str) -> String {
     let args: Vec<_> = git.get_args().map(|a| a.to_string_lossy()).collect();
     let open: Vec<i32> = args
         .windows(2)
-        .filter(|pair| pair[0].ends_with("bind-fd"))
+        .filter(|pair| {
+            ["bind-fd", "bind-data"]
+                .iter()
+                .any(|end| pair[0].ends_with(end))
+        })
         .map(|pair| pair[1].parse().unwrap())
         .collect();
     // SAFETY: only `fcntl`, on descriptors that `git` keeps open meanwhile.
@@ -739,30 +743,45 @@ fn deleting_a_worktree_keeps_what_its_links_lead_to_and_git_s_refusals() {
     );
 }
 
-/// In the view the Git folder has another name, for which a condition of the settings can hold.
+/// In the view the Git folder is at another place, where a condition of the settings can hold, and a
+/// path or a link can lead to another file. The settings are those that were read outside.
 #[test]
-fn a_condition_on_the_git_folder_is_refused_in_the_view() {
+fn settings_in_the_view_are_those_that_were_read() {
     let Some(w) = world() else { return };
     w.commit(&w.repo, ".gitattributes", "*.txt filter=own\n", "rules");
-    let more = "[filter \"own\"]\n\tclean = cat; echo filtered\n";
-    std::fs::write(w.repo.join(".git/more"), more).unwrap();
-    sh(
-        &w.repo,
-        &["config", "includeIf.gitdir:/git/**.path", "more"],
-    );
-    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
-    let commit = || commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string);
-    let stored = || out(&w.repo, &["show", "HEAD:a.txt"]);
-    let said = commit().map_err(String::from);
-    assert_eq!(stored(), "one\ntwo\nthree");
-    assert!(said.unwrap_err().contains("git config --global --add"));
-    // The way out: there Git works with the folder that the settings were read for.
-    let whole = w.repo.canonicalize().unwrap();
-    person(
-        &w,
-        &format!("[cortex]\n\tunconfined = {}\n", whole.display()),
-    );
-    commit().unwrap();
-    assert_eq!(stored(), "changed");
-    task_shell::PERSON.set(None);
+    let more = w.repo.canonicalize().unwrap().join("more");
+    std::fs::write(
+        &more,
+        "[filter \"own\"]\n\tclean = \"cat; echo filtered\"\n",
+    )
+    .unwrap();
+    let more = more.to_str().unwrap();
+    let climbs = format!("../..{more}");
+    symlink(&climbs, w.repo.join(".git/link")).unwrap();
+    for (key, path) in [
+        ("includeIf.gitdir:/git/**.path", more),
+        ("include.path", &climbs),
+        ("include.path", "link"),
+    ] {
+        sh(&w.repo, &["config", key, path]);
+        let text = format!("{key} {path}");
+        std::fs::write(w.repo.join("a.txt"), &text).unwrap();
+        commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+        assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), text);
+        sh(&w.repo, &["config", "--unset", key]);
+    }
+    // The same for the file of settings that each worktree can have.
+    sh(&w.repo, &["config", "extensions.worktreeConfig", "true"]);
+    sh(&w.repo, &["config", "--worktree", "include.path", &climbs]);
+    std::fs::write(w.repo.join("a.txt"), "of the worktree\n").unwrap();
+    commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+    assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "of the worktree");
+    // What others who share the repository need goes in as well.
+    sh(&w.repo, &["config", "core.sharedRepository", "0666"]);
+    std::fs::write(w.repo.join("a.txt"), "for all of us\n").unwrap();
+    commit_at(w.repo.to_str().unwrap(), "shared", "HEAD", &str::to_string).unwrap();
+    let id = out(&w.repo, &["rev-parse", "HEAD:a.txt"]);
+    let made = w.repo.join(".git/objects").join(&id[..2]);
+    let mode = std::os::unix::fs::PermissionsExt::mode(&made.metadata().unwrap().permissions());
+    assert_eq!(mode & 0o002, 0o002, "{mode:o}");
 }

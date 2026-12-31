@@ -2,7 +2,7 @@
 //! with it, and the bubblewrap command.
 
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::io::{self, Seek as _, Write as _};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -68,6 +68,7 @@ const SETTINGS: &[&str] = &[
     "core.protectntfs",
     "core.quotepath",
     "core.safecrlf",
+    "core.sharedrepository",
     "core.sparsecheckout",
     "core.sparsecheckoutcone",
     "core.symlinks",
@@ -322,13 +323,27 @@ impl Repository {
             }
             show(true, &self.own)?;
         }
-        for file in ["commondir", "gitdir", "config", "config.worktree"] {
+        for file in ["commondir", "gitdir", "config.worktree"] {
             for folder in [&self.own, &self.shared] {
                 if folder.join(file).is_file() {
                     show(false, &folder.join(file))?;
                 }
             }
         }
+        // Git is told the settings. Its own files could bring others here, where the Git folder is
+        // at another place: of them it gets how the repository is stored.
+        let mut config = tempfile::tempfile().map_err(ChatError::internal)?;
+        for Setting { key, value, .. } in self.settings.iter().filter(|s| !s.theirs) {
+            let (section, name) = key.split_once('.').unwrap_or_default();
+            let stored = section == "extensions" && name != "worktreeconfig";
+            if stored || name == "repositoryformatversion" {
+                writeln!(config, "[{section}]\n{name} = {value:?}").map_err(ChatError::internal)?;
+            }
+        }
+        config.rewind().map_err(ChatError::internal)?;
+        mounts.add(["--ro-bind-data", &config.as_raw_fd().to_string()]);
+        mounts.add([hidden.join("config")]);
+        mounts.files.push(config.into());
         let hooks = self.shared.join("hooks");
         if self.own == self.shared && !hooks.is_symlink() {
             mounts.add([OsStr::new("--tmpfs"), hidden.join("hooks").as_ref()]);
@@ -376,12 +391,6 @@ impl Repository {
         if !named.canonicalize().is_ok_and(|real| real == self.own) {
             let notes = Notes::new(ui_text);
             return Err(self.needs_more(&notes.files, &self.top, &notes));
-        }
-        // Git would answer that for the hidden folder, after the app read the settings.
-        let mut own = self.settings.iter().filter(|s| !s.theirs);
-        if own.any(|s| s.key.starts_with("includeif.gitdir")) {
-            let notes = Notes::new(ui_text);
-            return Err(self.needs_more(&notes.unread, &self.top, &notes));
         }
         let parts = [&self.shared, &self.shared.join("info"), &self.own].map(|dir| dir.read_dir());
         let elsewhere = parts
