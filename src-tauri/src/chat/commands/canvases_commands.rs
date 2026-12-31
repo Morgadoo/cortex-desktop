@@ -78,15 +78,19 @@ pub async fn chat_set_image_server(
 
 /// Reads an uploaded workbook (base64) into CSV text per sheet.
 #[tauri::command]
-pub fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, String> {
+pub async fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, String> {
     use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data.as_bytes())
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > 30 * 1024 * 1024 {
-        return Err("That workbook is too large.".into());
-    }
-    crate::chat::sheets::read_workbook(&bytes).map_err(String::from)
+    tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 30 * 1024 * 1024 {
+            return Err("That workbook is too large.".into());
+        }
+        crate::chat::sheets::read_workbook(&bytes).map_err(String::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The value of every formula of a sheet, as the window shows it now (name and rows of each of
