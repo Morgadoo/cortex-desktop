@@ -12,5 +12,5 @@
 
 ## 3. Close
 
-- [ ] 3.1 Follow two installations and a failed stop with real Podman, in made-up containers
+- [x] 3.1 Follow two installations and a failed stop with real Podman, in made-up containers
 - [ ] 3.2 Run the checks listed in CONTRIBUTING.md under "Before you push"

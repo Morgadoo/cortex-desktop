@@ -541,4 +541,6 @@ fn make_private_dir(dir: &Path) -> Result<(), ChatError> {
 #[cfg(test)]
 pub(crate) mod fake;
 #[cfg(test)]
+mod real_tests;
+#[cfg(test)]
 mod tests;
