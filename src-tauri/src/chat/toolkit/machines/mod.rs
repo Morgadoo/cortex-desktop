@@ -148,12 +148,12 @@ pub enum MachineStart {
 /// is never kept here: Podman's labels say it (see [`lifecycle`]).
 #[derive(Default)]
 pub struct Machines {
-    changing: tokio::sync::Mutex<()>,
+    pub(crate) changing: tokio::sync::Mutex<()>,
     building: std::sync::Mutex<HashSet<String>>,
     /// The live screens open now (R6.5).
     streams: stream::Streams,
     /// Who holds each machine (R6.6).
-    controls: control::Controls,
+    pub(crate) controls: control::Controls,
     /// Each running machine's proxy (R6.12).
     pub(crate) net: proxy::Net,
     /// The chats whose first action already got its restore point (R6.13).

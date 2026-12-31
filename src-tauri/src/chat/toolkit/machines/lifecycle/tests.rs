@@ -4,6 +4,7 @@
 
 use super::fake::Fake;
 use super::*;
+use cortex_machines::policy::{Change, Control};
 
 struct Setup {
     fake: Fake,
@@ -29,6 +30,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().to_path_buf(),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 }
@@ -52,17 +54,24 @@ const ON: MachineConfig = MachineConfig {
     wait_for_sites: false,
 };
 
+const A1: Owner<'static> = Owner {
+    install: "test",
+    agent: "a1",
+};
+
 #[test]
 fn the_create_command_line_is_locked_down_and_labelled() {
     let tag = "localhost/cortex-desktop:0123456789ab";
     assert_eq!(
-        strings(create_args("a1", &OFF, tag, Path::new("/n/a1"))),
+        strings(create_args(A1, &OFF, tag, Path::new("/n/a1"))),
         [
             "create",
             "--name",
-            "cortex-agent-a1",
+            "cortex-agent-test-a1",
             "--hostname",
             "cortex-machine",
+            "--label",
+            "cortex.machine.install=test",
             "--label",
             "cortex.machine.agent=a1",
             "--label",
@@ -81,7 +90,7 @@ fn the_create_command_line_is_locked_down_and_labelled() {
             "--network",
             "none",
             "--volume",
-            "cortex-agent-a1-home:/home/agent",
+            "cortex-agent-test-a1-home:/home/agent",
             "localhost/cortex-desktop:0123456789ab",
         ]
     );
@@ -95,7 +104,7 @@ fn the_create_command_line_is_locked_down_and_labelled() {
             ..Default::default()
         },
     ] {
-        let on = strings(create_args("a1", config, tag, Path::new("/n/a1")));
+        let on = strings(create_args(A1, config, tag, Path::new("/n/a1")));
         assert!(on.contains(&"cortex.machine.network=proxy".to_string()));
         assert!(on.windows(2).any(|w| w == ["--network", "none"]));
         assert!(on
@@ -107,14 +116,16 @@ fn the_create_command_line_is_locked_down_and_labelled() {
         assert_eq!(on.last().unwrap(), tag);
     }
     assert_eq!(
-        strings(volume_args("a1")),
+        strings(volume_args(A1)),
         [
             "volume",
             "create",
             "--ignore",
             "--label",
+            "cortex.machine.install=test",
+            "--label",
             "cortex.machine.agent=a1",
-            "cortex-agent-a1-home"
+            "cortex-agent-test-a1-home"
         ]
     );
 }
@@ -144,7 +155,7 @@ async fn create_start_stop_destroy() {
         MachineState::Stopped
     );
     assert_eq!(m.status("a1", Some(&OFF)).await, MachineState::Stopped);
-    let made = s.fake.container("cortex-agent-a1").unwrap();
+    let made = s.fake.container("cortex-agent-test-a1").unwrap();
     assert!(made
         .labels
         .contains(&("cortex.machine.agent".into(), "a1".into())));
@@ -195,7 +206,7 @@ async fn create_start_stop_destroy() {
         "volume",
         "rm",
         "--force",
-        "cortex-agent-a1-home"
+        "cortex-agent-test-a1-home"
     ]))));
     assert!(s.fake.containers.lock().unwrap().is_empty());
     assert!(s.fake.volumes.lock().unwrap().is_empty());
@@ -257,7 +268,7 @@ async fn machines_are_found_again_after_a_restart() {
     let all = m.list().await.unwrap();
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].agent, "a1");
-    assert_eq!(all[0].name, "cortex-agent-a1");
+    assert_eq!(all[0].name, "cortex-agent-test-a1");
     assert!(!all[0].relayed);
 }
 
@@ -265,22 +276,30 @@ async fn machines_are_found_again_after_a_restart() {
 fn podman_list_is_read() {
     // Trimmed from `podman ps --all --format json` (Podman 6.2).
     let json = r#"[
-      {"Id":"9f2c","Names":["cortex-agent-a1"],"State":"running","ExitCode":0,
-       "Labels":{"cortex.machine.agent":"a1","cortex.machine.network":"off",
+      {"Id":"9f2c","Names":["cortex-agent-test-a1"],"State":"running","ExitCode":0,
+       "Labels":{"cortex.machine.install":"test","cortex.machine.agent":"a1","cortex.machine.network":"off",
                  "cortex.machine.image":"localhost/cortex-desktop:0744e949165e"}},
-      {"Id":"77aa","Names":["cortex-agent-b2"],"State":"exited","ExitCode":1,
-       "Labels":{"cortex.machine.agent":"b2","cortex.machine.network":"proxy"}},
+      {"Id":"77aa","Names":["cortex-agent-test-b2"],"State":"exited","ExitCode":1,
+       "Labels":{"cortex.machine.install":"test","cortex.machine.agent":"b2","cortex.machine.network":"proxy"}},
+      {"Id":"55bb","Names":["cortex-agent-other-a1"],"State":"running","ExitCode":0,
+       "Labels":{"cortex.machine.install":"other","cortex.machine.agent":"a1"}},
+      {"Id":"66cc","Names":["a-copy"],"State":"running","ExitCode":0,
+       "Labels":{"cortex.machine.install":"test","cortex.machine.agent":"a1"}},
       {"Id":"1234","Names":["other"],"State":"running","ExitCode":0,"Labels":null}
     ]"#;
-    let found = parse_list(json).unwrap();
-    assert_eq!(found.len(), 2, "unlabelled containers are not machines");
+    let found = parse_list(json, "test").unwrap();
+    assert_eq!(
+        found.len(),
+        2,
+        "only what bears the name and the labels is a machine"
+    );
     assert_eq!(found[0].state, MachineState::Running);
     assert_eq!(found[0].image, "localhost/cortex-desktop:0744e949165e");
     assert!(found[1].relayed);
     assert!(!found[0].relayed);
     assert_eq!(found[1].state, MachineState::Stopped);
-    assert_eq!(parse_list("").unwrap(), []);
-    assert!(parse_list("not json").is_err());
+    assert_eq!(parse_list("", "test").unwrap(), []);
+    assert!(parse_list("not json", "test").is_err());
 }
 
 #[test]
@@ -295,7 +314,7 @@ fn podman_states_map_to_the_page() {
 #[tokio::test]
 async fn someone_elses_container_is_left_alone() {
     let fake = Fake::new();
-    fake.foreign("cortex-agent-a1");
+    fake.foreign("cortex-agent-test-a1");
     let s = Setup::new(fake);
     let m = s.manager();
     let state = m.create("a1", &OFF, &mut |_| {}).await;
@@ -307,7 +326,7 @@ async fn someone_elses_container_is_left_alone() {
     // Destroying the agent's machine does not touch it either.
     m.destroy("a1").await.unwrap();
     assert!(s.fake.calls_to("rm").is_empty());
-    assert!(s.fake.container("cortex-agent-a1").is_some());
+    assert!(s.fake.container("cortex-agent-test-a1").is_some());
 }
 
 #[tokio::test]
@@ -315,7 +334,7 @@ async fn turning_the_network_on_recreates_the_container_with_its_relay_and_keeps
     let s = Setup::new(Fake::new());
     let m = s.manager();
     m.create("a1", &OFF, &mut |_| {}).await;
-    let first = s.fake.container("cortex-agent-a1").unwrap();
+    let first = s.fake.container("cortex-agent-test-a1").unwrap();
     let relay = net_dir(&m.net_root, "a1");
     assert!(!relay.exists());
     m.start("a1", &ON, &mut |_| {}).await;
@@ -416,4 +435,167 @@ async fn without_podman() {
         MachineState::Error { .. }
     ));
     assert!(s.fake.calls().is_empty());
+}
+
+/// Two installations share one Podman and have an agent of the same id, as the built-in ones do.
+#[tokio::test]
+async fn another_installations_machine_of_the_same_agent_is_left_alone() {
+    let s = Setup::new(Fake::new());
+    let (m, mut other) = (s.manager(), s.manager());
+    other.install = "other".into();
+    other.start("a1", &OFF, &mut |_| {}).await;
+    s.fake.write("cortex-agent-other-a1-home", "theirs");
+    assert!(m.list().await.unwrap().is_empty());
+    assert_eq!(m.status("a1", Some(&OFF)).await, MachineState::Stopped);
+
+    m.start("a1", &OFF, &mut |_| {}).await;
+    assert_eq!(s.fake.files("cortex-agent-test-a1-home").unwrap(), "");
+    m.stop("a1").await;
+    m.destroy("a1").await.unwrap();
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
+    assert_eq!(
+        other.status("a1", Some(&OFF)).await,
+        MachineState::Running,
+        "neither the stop nor the removal reached it"
+    );
+    let theirs = s.fake.files("cortex-agent-other-a1-home");
+    assert_eq!(theirs.unwrap(), "theirs");
+}
+
+#[tokio::test]
+async fn a_volume_of_the_homes_name_without_its_labels_is_given_to_no_machine() {
+    let s = Setup::new(Fake::new());
+    let theirs = args(&["volume", "create", "cortex-agent-test-a1-home"]);
+    s.fake.output(&theirs).await.unwrap();
+    let state = s.manager().create("a1", &OFF, &mut |_| {}).await;
+    let MachineState::Error { message } = state else {
+        panic!("expected an error, got {state:?}");
+    };
+    assert!(message.contains("volume named cortex-agent-test-a1-home"));
+    assert!(s.fake.calls_to("create").is_empty());
+}
+
+/// Whatever of Podman fails, the person's stop holds for the agent until they say otherwise.
+#[tokio::test]
+async fn a_stop_that_fails_leaves_the_agent_paused() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    let holds = || s.machines.controls.control("a1");
+    m.start("a1", &OFF, &mut |_| {}).await;
+    for broken in ["ps", "stop"] {
+        *s.fake.broken.lock().unwrap() = vec![broken];
+        assert!(matches!(m.stop("a1").await, MachineState::Error { .. }));
+        assert_eq!(holds(), Control::Paused, "{broken}");
+        s.machines.controls.apply("a1", Change::Resume);
+    }
+    *s.fake.broken.lock().unwrap() = vec!["rm"];
+    assert!(m.destroy("a1").await.is_err());
+    assert_eq!(holds(), Control::Paused);
+    s.fake.broken.lock().unwrap().clear();
+    assert_eq!(m.stop("a1").await, MachineState::Stopped);
+    assert_eq!(holds(), Control::Agent, "the next start is the agent's");
+}
+
+#[tokio::test]
+async fn a_frozen_machine_can_be_stopped() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.start("a1", &OFF, &mut |_| {}).await;
+    let id = s.fake.container("cortex-agent-test-a1").unwrap().id;
+    assert!(s.fake.succeeds(&args(&["pause", &id])).await);
+    assert_eq!(m.stop("a1").await, MachineState::Stopped);
+    assert_eq!(
+        s.fake.container("cortex-agent-test-a1").unwrap().state,
+        "exited"
+    );
+}
+
+/// Until everything is gone, the agent could make its machine again behind a failed removal.
+#[tokio::test]
+async fn a_removal_that_fails_half_way_leaves_the_agent_paused() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.start("a1", &OFF, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["volume"];
+    assert!(m.destroy("a1").await.is_err());
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
+    assert_eq!(s.machines.controls.control("a1"), Control::Paused);
+    s.fake.broken.lock().unwrap().clear();
+    m.destroy("a1").await.unwrap();
+    assert_eq!(s.machines.controls.control("a1"), Control::Agent);
+}
+
+/// A machine from before the installation's label is not the app's: it is not touched, and the
+/// folder its relay waits in is not one the app opens a proxy on.
+#[tokio::test]
+async fn a_machine_made_before_the_installations_label_gets_no_proxy() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    let old = net_dir(&s.dir.path().join("chat/machines/net"), "a1");
+    let now = net_dir(&image::net_root(s.dir.path()), "a1");
+    assert_ne!(old, now);
+    let made = [
+        "create",
+        "--name",
+        "cortex-agent-a1",
+        "--label",
+        "cortex.machine.agent=a1",
+        "x",
+    ];
+    s.fake.output(&args(&made)).await.unwrap();
+    s.fake
+        .output(&args(&["start", "cortex-agent-a1"]))
+        .await
+        .unwrap();
+    assert!(m.list().await.unwrap().is_empty());
+    m.start("a1", &OFF, &mut |_| {}).await;
+    m.destroy("a1").await.unwrap();
+    let left = s.fake.container("cortex-agent-a1").unwrap();
+    assert_eq!(left.state, "running");
+}
+
+/// The agent has a tool that starts its machine: it does not get round a removal that failed.
+#[tokio::test]
+async fn an_agent_that_is_paused_does_not_start_its_machine() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.start("a1", &OFF, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["volume"];
+    assert!(m.destroy("a1").await.is_err());
+    s.fake.broken.lock().unwrap().clear();
+    let started = m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
+    let MachineStart::Done {
+        state: MachineState::Error { message },
+    } = started
+    else {
+        panic!("expected an error, got {started:?}");
+    };
+    assert_eq!(message, NOT_YOURS);
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
+    // The person can, and once they let it go on the agent can too.
+    let running = MachineStart::Done {
+        state: MachineState::Running,
+    };
+    assert_eq!(m.start("a1", &OFF, &mut |_| {}).await, running);
+    s.machines.controls.apply("a1", Change::Resume);
+    let started = m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
+    assert_eq!(started, running);
+}
+
+#[tokio::test]
+async fn an_agent_does_not_start_a_machine_that_the_person_has() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.create("a1", &OFF, &mut |_| {}).await;
+    s.machines.controls.apply("a1", Change::Take);
+    m.start_as("a1", &|| Some(OFF), &mut |_| {}, true).await;
+    assert!(s.fake.calls_to("start").is_empty());
+    // Taken while the start was on its way.
+    s.machines.controls.apply("a1", Change::GiveBack);
+    let taken = || {
+        s.machines.controls.apply("a1", Change::Take);
+        Some(OFF)
+    };
+    m.start_as("a1", &taken, &mut |_| {}, true).await;
+    assert!(s.fake.calls_to("start").is_empty());
 }
