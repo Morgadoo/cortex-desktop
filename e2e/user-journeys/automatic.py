@@ -20,7 +20,7 @@ from selenium.webdriver.common.keys import Keys
 import code_fixture as world
 from code_ui import CodeUI, isolates
 from common import Journey, click_text, connect, invoke, reply, screenshot, text_of, until
-from mock_model import LIBRARY_REPLY, RUN_REPLY, WEBSITE_REPLY, WORK, WORK_REPLY
+from mock_model import LIBRARY_REPLY, RUN_REPLY, SCRIPT_REPLY, WEBSITE_REPLY, WORK, WORK_REPLY
 
 OUT, PLACE = pathlib.Path(sys.argv[1]), sys.argv[2]
 TITLE = "Add a sum script"
@@ -126,6 +126,30 @@ def _():
     mode = js("return document.querySelector('.composer .mode-pill')?.textContent.trim() || ''")
     assert mode == "Automatic", mode
     return mode
+
+
+@j.step("Run on a code block asks first only where nothing isolates it")
+def _():
+    ui.send("[mock:script] Write me the script.")
+    reply(d, SCRIPT_REPLY)
+    question = "Run this code on this computer?"
+    ran = lambda: "play" in text_of(d, ".run-output") and text_of(d, ".run-output")
+    press = lambda: js("[...document.querySelectorAll('.code-block button[title=Run]')].pop().click()")
+    press()
+    if PLACE == "isolated":
+        until(ran, "the output", 30)
+        assert question not in text_of(d, ".modal"), "it asked"
+        return "it ran isolated, with no question"
+    until(lambda: question in text_of(d, ".modal"), "the question", 15)
+    assert not ran(), "it ran before the answer"
+    screenshot(d, OUT / "automatic-open-run.png")
+    click_text(d, "Cancel", ".modal")
+    until(lambda: not js("return !!document.querySelector('.modal-backdrop, .run-output')"), "the question to close", 10)
+    press()
+    until(lambda: question in text_of(d, ".modal"), "the question again", 15)
+    click_text(d, "Run", ".modal")
+    until(ran, "the output", 30)
+    return "Cancel ran nothing; Run ran it"
 
 
 def worked():

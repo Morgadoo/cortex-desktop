@@ -5802,5 +5802,7 @@
  "Update {0} from {1} to {2} and check that the project still works": "Atualiza {0} de {1} para {2} e confirma que o projeto continua a funcionar",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "Retira {0} {1} do projeto, porque esta versão é prejudicial, e usa outra coisa em vez dele",
  "{0} packages to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}",
- "One package to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}"
+ "One package to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}",
+ "Run this code on this computer?": "Executar este código neste computador?",
+ "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "O Cortex não o consegue isolar aqui. Pode ler e alterar os teus ficheiros e usar a internet, como qualquer programa que abras."
 }
