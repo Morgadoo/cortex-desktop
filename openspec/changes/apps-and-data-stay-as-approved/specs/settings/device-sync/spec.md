@@ -1,0 +1,42 @@
+## Purpose
+
+Say which copy of a file stays when the same data is kept on several computers.
+
+## ADDED Requirements
+
+### Requirement: An older copy changes nothing
+Sync SHALL take a copy or a deletion from the shared folder only when it was made after the version on this device. A copy or deletion that came before it SHALL be ignored, and the version of this device SHALL be sent again. Dates SHALL NOT decide this.
+
+#### Scenario: An earlier copy is back in the shared folder
+- **WHEN** a file was changed and synced, and the shared folder has its earlier copy again
+- **THEN** the file on this device stays, and the shared folder gets it again
+
+#### Scenario: An earlier deletion is back
+- **WHEN** a file was deleted, made again and synced, and the shared folder has the deletion again
+- **THEN** the file stays
+
+#### Scenario: A deleted file is back in the shared folder
+- **WHEN** a file was deleted on this device and synced, and the shared folder has an earlier copy again
+- **THEN** the file does not come back
+
+### Requirement: Both versions are kept when neither came after the other
+When a file changed on two devices, or the order cannot be told, sync SHALL keep both versions and say so in its result. The later one by its date SHALL stay in place. The other SHALL become a chat of its own when it is a chat, or be kept in `chat/sync-kept`. A deletion SHALL NOT remove a version that changed.
+
+#### Scenario: A chat changed on two devices
+- **WHEN** the same chat got messages on two devices before they synced
+- **THEN** both chats are listed and the result says that two versions were kept
+
+#### Scenario: Another file changed on two devices
+- **WHEN** the memories changed on two devices before they synced
+- **THEN** the later ones are used, and the others are in `chat/sync-kept`
+
+#### Scenario: Deleted on one, changed on the other
+- **WHEN** a file is deleted on one device and changed on the other before they synced
+- **THEN** the changed file stays on both
+
+### Requirement: Sync stays in its folders
+Sync SHALL read, write and delete only files that are in the shared folder and in Cortex's data folder. It SHALL NOT follow a link that is in the place of one of those files or folders.
+
+#### Scenario: A folder of the data is a link
+- **WHEN** a folder that sync writes to is a link to another place
+- **THEN** nothing is written or deleted there, and the result says which file was left
