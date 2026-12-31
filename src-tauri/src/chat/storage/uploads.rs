@@ -70,20 +70,11 @@ pub(in crate::chat) fn block(name: &str, text: &str) -> String {
     format!("<attachment name=\"{name}\">\n{text}\n</attachment>")
 }
 
-/// `text` with `change` made to what is outside its attachment blocks.
-pub(in crate::chat) fn outside_blocks(text: &str, change: impl Fn(&str) -> String) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("<attachment name=\"") {
-        out.push_str(&change(&rest[..start]));
-        rest = &rest[start..];
-        let end = rest
-            .find("</attachment>")
-            .map_or(rest.len(), |end| end + 13);
-        out.push_str(&rest[..end]);
-        rest = &rest[end..];
-    }
-    out + &change(rest)
+/// `text` up to its first attachment, and the rest. The person's words and references come first:
+/// what is behind a file can be the file's own, as a block saved before [`quoted`] could be ended
+/// by its text.
+pub(in crate::chat) fn before_files(text: &str) -> (&str, &str) {
+    text.split_at(text.find("<attachment name=\"").unwrap_or(text.len()))
 }
 
 /// `(name, body)` of each attachment block in `text`.
@@ -98,7 +89,10 @@ pub(in crate::chat) fn attachments(text: &str) -> Vec<(String, String)> {
         let Some(end) = body_start.find("</attachment>") else {
             break;
         };
-        let body = unquoted(body_start[..end].trim_matches('\n'));
+        // The two line breaks that `block` adds, and no more.
+        let body = &body_start[..end];
+        let body = body.strip_prefix('\n').unwrap_or(body);
+        let body = unquoted(body.strip_suffix('\n').unwrap_or(body));
         out.push((name, body.into_owned()));
         rest = &body_start[end + 13..];
     }
@@ -330,5 +324,14 @@ mod tests {
                 && all_text.contains(REMOVED)
                 && all_text.contains("removed an image")
         );
+    }
+
+    /// A program gets the file as it was, also the empty lines at its ends.
+    #[test]
+    fn the_lines_at_the_ends_of_a_file_are_the_files() {
+        for text in ["", "a", "\n", "\n\na\n\n", "a\n", "\na", " a \n"] {
+            let sent = format!("Look.\n\n{}", block("a.txt", text));
+            assert_eq!(attachments(&sent), [("a.txt".into(), text.into())]);
+        }
     }
 }

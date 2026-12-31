@@ -213,6 +213,9 @@ export const api = {
     toolsOff?: string[];
     /** A new chat's folders added from the composer, readable in that chat only. */
     folders?: string[];
+    /** The chats that attached text comes from, and whether others wrote some of it (`chat/carried.ts`). */
+    fromChats?: string[];
+    fromOutside?: boolean;
     // The interface language goes with every message, for the chat's title (R2.17).
   }) => {
     const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, storageChecked });

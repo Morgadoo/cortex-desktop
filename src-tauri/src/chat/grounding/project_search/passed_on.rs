@@ -7,13 +7,13 @@ use crate::chat::project_notebook::Section;
 pub(super) fn name_chats(found: &[Found], written_from: &[(Section, String)], gate: &Gate) {
     for result in found {
         match &result.origin {
-            Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
-                gate.note_chat(chat, &result.text)
+            Origin::Card { chat, title, .. } | Origin::Message { chat, title, .. } => {
+                gate.note_chat(chat, &format!("{title}\n{}", result.text))
             }
             Origin::Notebook { section } => written_from
                 .iter()
                 .filter(|(written, _)| &written.heading == section)
-                .for_each(|(_, chat)| gate.note_chat(chat, &result.text)),
+                .for_each(|(_, chat)| gate.note_chat(chat, &format!("{section}\n{}", result.text))),
             Origin::Note { .. } | Origin::Library { .. } | Origin::Decision { .. } => {}
         }
     }

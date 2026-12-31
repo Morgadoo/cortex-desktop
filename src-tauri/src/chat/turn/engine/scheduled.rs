@@ -531,6 +531,8 @@ fn run_request(
         stop_key: None,
         workdir: None,
         folders: Vec::new(),
+        from_chats: Vec::new(),
+        from_outside: false,
         connectors: None,
         project_review: None,
         project_task_id: None,

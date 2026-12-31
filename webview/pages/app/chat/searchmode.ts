@@ -14,6 +14,7 @@ import { navigate, state } from '../core/state';
 import { openLibrary } from '../core/library';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { composer } from './composer/current';
+import { searchSource } from './carried';
 import { flag } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { scrollBehavior } from '../ui/motion';
@@ -70,7 +71,7 @@ export function openSearchMode(initial = '') {
       navigate({ kind: 'home' });
       const text = cards.map((c, i) => `[${i + 1}] ${c.title} (${KIND[c.kind][1]}: ${c.place}${c.kind === 'web' ? `, ${c.target}` : ''})\n${c.snippet}`).join('\n\n');
       setTimeout(() => {
-        composer.attachText(`Search results for “${query}” (${cards.length})`, text);
+        composer.attachText(`Search results for “${query}” (${cards.length})`, text, searchSource(cards));
         composer.setText(query);
         composer.focus();
       }, 50);

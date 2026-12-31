@@ -9,6 +9,7 @@ import { approvalNow, changed, navigate, state, subscribe, temporaryByDefault } 
 import { choice, showAdvanced } from '../core/prefs';
 import { openSettings } from '../settings/index';
 import { modalHeader } from '../ui/ui';
+import { sourcesOf } from './carried';
 import { submissions } from './submissions';
 import { sent, writing } from './read-ahead';
 import { setTemporaryNext, temporaryChats, temporaryNext } from './drafts';
@@ -104,7 +105,7 @@ export function newChatFolders(): string[] {
   return folders;
 }
 
-export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void) {
+export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void, from = sourcesOf([])) {
   const origin = state.view;
   const approval = approvalNow(conversationId);
   if (!state.model && !state.modelsLoaded && !state.models.length) {
@@ -125,7 +126,7 @@ export async function send(text: string, conversationId: string | null, images: 
   }
   const code = !conversationId && state.view.kind === 'home' && state.view.code;
   if (code && !state.workdir) return false;
-  if (comparing(conversationId)) return sendComparison(text, images, onSending);
+  if (comparing(conversationId)) return sendComparison(text, images, from, onSending);
   const selected = chosenModel();
   const turn = { ...nextTurn(conversationId), approval };
   const { projectId, agentId, workdir, temporary, model: answer } = turn;
@@ -199,6 +200,7 @@ export async function send(text: string, conversationId: string | null, images: 
         conversationId: id,
         text,
         ...turn,
+        ...from,
         model: answer,
         images,
       })
@@ -298,13 +300,13 @@ export function setCompareModels(models: string[]) {
 }
 
 /** Sends one prompt to every compared model, each in a temporary conversation of its own. */
-async function sendComparison(text: string, images: { mediaType: string; data: string }[], onSending?: (id: string) => void) {
+async function sendComparison(text: string, images: { mediaType: string; data: string }[], from: ReturnType<typeof sourcesOf>, onSending?: (id: string) => void) {
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const columns = compareModels.map((model) => ({ id: newId(), model }));
   navigate({ kind: 'compare', prompt: text, columns });
   // Keep the comparison on screen, but read just the first column aloud.
   onSending?.(columns[0]!.id);
-  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images })));
+  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images, ...from })));
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) toast(String(failed.reason), 'error');
   return onSending ? results[0]?.status === 'fulfilled' : results.some((r) => r.status === 'fulfilled');

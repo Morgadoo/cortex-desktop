@@ -30,6 +30,10 @@ Without isolation, a command that only reads SHALL run without a card only when 
 - **WHEN** a chat in Ask, Plan or Automatic runs `cat link.txt` on this computer and the link leads out of the folder
 - **THEN** it does not run without the person's yes
 
+#### Scenario: A word that is not a file
+- **WHEN** it runs `echo link.txt`, or looks for the text `link.txt` with `grep` in a file of its own
+- **THEN** the command runs without a card
+
 #### Scenario: A link inside the folder
 - **WHEN** the link leads to another file of the same folder
 - **THEN** the command runs without a card
@@ -83,11 +87,19 @@ Every run of a routine that watches a folder SHALL count from its start as havin
 - **THEN** it asks, or leaves the step out where nobody can answer
 
 ### Requirement: Text from outside keeps its mark in a project
-When a chat gets a card, a notebook section, a search result or a transcript that comes from a chat that read content from outside, it SHALL count as having read content from outside, once for each version of that text. The titles of subscribed feeds SHALL NOT be in a tool's description.
+When a chat gets a card, a notebook section, a search result or a transcript that comes from a chat that read content from outside, it SHALL count as having read content from outside, once for each version of that text, its title included. The same SHALL hold for text that the person takes from a chat, from search results or from a web page into a message with the app's own buttons. A file of the person's SHALL carry no mark. The titles of subscribed feeds SHALL NOT be in a tool's description.
 
 #### Scenario: A card from a chat that read a page
 - **WHEN** a chat allowed to work on this computer gets the card of a sibling that has read a web page since
 - **THEN** its next command there asks once, and the following messages do not ask again for the same card
+
+#### Scenario: Forwarded messages
+- **WHEN** the person forwards messages of a chat that read a web page to a new chat
+- **THEN** the new chat counts as having read content from outside
+
+#### Scenario: A page added from the side panel
+- **WHEN** the person adds a whole web page to the next message
+- **THEN** that chat counts as having read content from outside
 
 #### Scenario: A branch
 - **WHEN** the person branches a chat that read a web page

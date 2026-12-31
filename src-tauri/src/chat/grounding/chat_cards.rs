@@ -387,7 +387,7 @@ fn render(summary: &ConversationSummary, card: &ChatCard) -> String {
     text
 }
 
-/// What `card` says, whatever its dates.
+/// What `card` says, without its dates and citations, which are the app's own.
 pub(crate) fn said(card: &ChatCard) -> String {
     let lines = card.found.iter().chain(&card.open);
     let lines = lines.map(|item| item.text.as_str());

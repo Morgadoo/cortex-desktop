@@ -1,5 +1,6 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
 import { attachmentBlock, plainName } from '../attachment-block';
+import { type Source, sourcesOf } from '../carried';
 import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
@@ -67,6 +68,8 @@ export interface Attachment extends ImageDraft {
    * never the text, which the backend fills in for each request as the classification allows.
    */
   ref?: { tag: RefTag; id: string; title: string };
+  /** Where text that the app's own buttons attached comes from. */
+  from?: Source;
 }
 
 /** What a sent message may refer to by id (read by `turn/engine/mentions.rs`). */
@@ -513,6 +516,7 @@ export class Composer {
     if (blockedImages(files)) return;
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
+    let blocks = '';
     for (const file of files.filter((a) => !a.image)) {
       if (!current()) return;
       if (file.document) {
@@ -532,8 +536,10 @@ export class Composer {
           toast(`${file.name} goes in full: ${String(e)}`, 'error');
         }
       }
-      text += `\n\n${attachmentBlock(file.name, file.text)}`;
+      blocks += `\n\n${attachmentBlock(file.name, file.text)}`;
     }
+    // After every reference: the engine reads none behind a file (`turn/engine/mentions.rs`).
+    text += blocks;
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
     if (!current() || this.textarea.value.trim() !== typed) return;
@@ -549,9 +555,7 @@ export class Composer {
     this.renderChips();
     this.renderBar();
     let provisional: string | undefined;
-    const ok = await send(text.trim(), destination, images, undefined, (id) => {
-      provisional = id;
-    });
+    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), sourcesOf(files));
     if (!ok) {
       recoverDraft(key, unsent, unsentFiles, this, provisional);
       if (this.draftKey !== key) return;

@@ -16,6 +16,7 @@ import { IMAGE_TEMPLATES } from '../send';
 import { type Attachment, Composer, RefTag } from './composer';
 import { prepareImage } from './fit-image';
 import { IMAGE_TYPES } from './image-header';
+import type { Source } from '../carried';
 import { call, invoke, reported } from '../../core/call';
 import { sentence, translate } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
@@ -469,9 +470,9 @@ const methods = {
     await Promise.all(images);
   },
 
-  /** Attaches a block of text (forwarded messages and the like) to the next message. */
-  attachText(this: Composer, name: string, text: string) {
-    this.attachments.push({ name, text });
+  /** Attaches a block of text (forwarded messages and the like) to the next message. `from`: where the text comes from. */
+  attachText(this: Composer, name: string, text: string, from: Source) {
+    this.attachments.push({ name, text, from });
     this.renderChips();
     this.renderBar();
   },

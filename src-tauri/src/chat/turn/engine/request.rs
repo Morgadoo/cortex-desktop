@@ -158,6 +158,12 @@ pub struct TurnRequest {
     /// folder picker (`chat_send` checks).
     #[serde(default)]
     pub folders: Vec<String>,
+    /// The chats that the app's own buttons took text of this message from, and whether some of it
+    /// was written by others, as a web page is.
+    #[serde(default)]
+    pub from_chats: Vec<String>,
+    #[serde(default)]
+    pub from_outside: bool,
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,
@@ -238,6 +244,21 @@ impl TurnRequest {
     /// An image alone is a new prompt, even before user_message supplies its question.
     pub(super) fn has_prompt(&self) -> bool {
         !self.images.is_empty() || !self.text.trim().is_empty()
+    }
+
+    /// Counts for the chat what the message brings from outside, itself or through other chats.
+    pub(super) fn note_sources(
+        &self,
+        registry: &crate::tools::registry::ToolRegistry,
+        gate: &Gate,
+    ) {
+        for chat in &self.from_chats {
+            gate.note_chat(chat, &self.text);
+        }
+        registry.record_passed_on(&self.conversation_id, gate.take_from_chats());
+        if self.from_outside {
+            registry.record_outside(&self.conversation_id, None);
+        }
     }
 
     /// Whether this turn leaves out the support `name`.

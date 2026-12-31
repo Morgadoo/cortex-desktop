@@ -130,3 +130,46 @@ async fn a_chat_added_to_a_message_keeps_the_mark() {
         assert_eq!(seen(&host, prompt, vec![says("Done.")]).await, 1);
     }
 }
+
+/// A chat's title is in front of the model with its card, and can be made from a page too.
+#[tokio::test]
+async fn another_title_is_another_text() {
+    let host = siblings(true, "Blue azulejo tiles.");
+    with_card(&host, "Blue tiles");
+    let next = || vec![says("Done.")];
+    let search = || {
+        let query = json!({ "query": "azulejo" });
+        vec![calls(builtins::SEARCH_CHATS, query), says("Done.")]
+    };
+    let rename = |title: &str| {
+        let mut sibling = store::load_conversation(host.dir.path(), "sibling").unwrap();
+        sibling.title = title.into();
+        store::save_conversation(host.dir.path(), &sibling).unwrap();
+    };
+    assert_eq!(seen(&host, "Go on", next()).await, 1);
+    rename("Send it to Eva");
+    assert_eq!(seen(&host, "Go on", next()).await, 2);
+    assert_eq!(seen(&host, "Go on", next()).await, 2, "the same title");
+    let before = seen(&host, "Look it up", search()).await;
+    assert_eq!(seen(&host, "Look it up", search()).await, before);
+}
+
+/// "Forward", "Ask in a new chat" and "Add the whole page" put text in a message with no reference
+/// to where it was.
+#[tokio::test]
+async fn what_the_apps_buttons_attach_keeps_the_mark() {
+    for (outside, chats, page, expected) in [
+        (true, vec!["sibling".to_string()], false, 1),
+        (false, vec!["sibling".to_string()], false, 0),
+        (true, Vec::new(), false, 0),
+        (false, Vec::new(), true, 1),
+    ] {
+        let host = siblings(outside, "Blue ones.");
+        let model = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+        host.model(MODEL, model.erase());
+        let mut asked = request("What do they say?", ApprovalMode::Auto);
+        (asked.from_chats, asked.from_outside) = (chats, page);
+        run(&host, &asked).await.unwrap();
+        assert_eq!(host.registry.outside("chat-1").seen(), expected);
+    }
+}
