@@ -67,13 +67,17 @@ pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::O
         Err(e) => return fail(e.to_string()),
     };
     // Asked only once the message can be sent: the other agent works with its own permissions.
-    if let Err(told) = r.admitted(agents::MESSAGE_AGENT, arguments, false).await {
-        return told;
-    }
-    // The yes is for the agent that had the name then, with what it could do then.
+    let admitted = match r.admitted(agents::MESSAGE_AGENT, arguments, false).await {
+        Ok(admitted) => admitted,
+        Err(told) => return told,
+    };
+    // The yes is for the agent that the card was about, with what it could do then.
     let team = standalone_team(config_dir);
     let named = agents::by_name(&team, &s("agent"));
-    let Some(target) = named.filter(|agent| **agent == target).cloned() else {
+    let Some(target) = named
+        .filter(|agent| admitted.about == Some(tools::page_of(agent)))
+        .cloned()
+    else {
         return fail("That agent changed meanwhile, so the message was not sent.".into());
     };
     let Some(depth) = host.chat_state().enter_message(agents::MAX_MESSAGE_DEPTH) else {

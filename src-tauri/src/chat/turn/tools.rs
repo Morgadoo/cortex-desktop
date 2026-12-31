@@ -507,7 +507,7 @@ pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;
 pub(in crate::chat::turn) use arguments::keep_offered_in;
 pub(in crate::chat) use facts::went_outside;
-pub(in crate::chat::turn) use facts::{only_reads, page_place, sites_open, Call};
+pub(in crate::chat::turn) use facts::{only_reads, page_of, page_place, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;

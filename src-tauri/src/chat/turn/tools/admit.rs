@@ -46,6 +46,8 @@ pub(in crate::chat::turn) struct Admitted {
     pub confirmed: bool,
     /// What the card showed; null without one.
     pub shown: Value,
+    /// Who or what the call was admitted for ([`facts::about`]).
+    pub about: Option<String>,
 }
 
 /// Told of a call whose tool, or the agent it writes to, is not the one the person was asked about.
@@ -157,6 +159,7 @@ pub(in crate::chat::turn) async fn admit(
                         facts,
                         asked: false,
                         shown: Value::Null,
+                        about,
                     })
                 }
             }
@@ -212,6 +215,7 @@ pub(in crate::chat::turn) async fn admit(
         facts,
         asked: true,
         shown: content,
+        about,
     })
 }
 

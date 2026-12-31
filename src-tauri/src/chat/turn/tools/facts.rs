@@ -693,12 +693,15 @@ pub(super) fn pin(call: &Call<'_>) -> Option<String> {
 /// connected server, or the agent of that name with all that its page says of it.
 pub(super) fn about(call: &Call<'_>) -> Option<String> {
     match call.tool.name == agents::MESSAGE_AGENT {
-        true => Some(handover_to(call).map_or_else(String::new, |agent| {
-            let page = serde_json::to_string(&agent).unwrap_or_default();
-            format!("{}\n{page}", agent.id)
-        })),
+        true => Some(handover_to(call).as_ref().map_or_else(String::new, page_of)),
         false => pin(call),
     }
+}
+
+/// The agent's id and, after it, all that its page says.
+pub(in crate::chat::turn) fn page_of(agent: &agents::Agent) -> String {
+    let page = serde_json::to_string(agent).unwrap_or_default();
+    format!("{}\n{page}", agent.id)
 }
 
 /// The agent that the call sets to work.
