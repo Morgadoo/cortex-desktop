@@ -571,7 +571,8 @@ if [ "$which" = package-local ]; then
     : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
     start_mock
     profile mock
-    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+    # `profile mock` saved a key, so the Secret Service on this run's bus is the run's own.
+    CORTEX_SMOKE_THROWAWAY_HOME=1 CORTEX_SMOKE_THROWAWAY_KEYCHAIN=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
         --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
         --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
