@@ -76,11 +76,13 @@ const SETTINGS: &[&str] = &[
     "core.untrackedcache",
     "core.whitespace",
     "merge.autostash",
-    "merge.verifysignatures",
     "safe.directory",
     "user.email",
     "user.name",
 ];
+/// How a repository can be stored inside its own Git folder (`extensions`).
+const STORED: &str = "compatobjectformat objectformat partialclone preciousobjects refstorage \
+                      relativeworktrees submodulepathconfig worktreeconfig";
 /// The attributes this computer gives to every repository.
 const SYSTEM_ATTRIBUTES: &str = "/etc/gitattributes";
 /// Makes what Git asks of each submodule (`n`, then a Git folder and its commit for each), and
@@ -177,6 +179,19 @@ impl Repository {
         let known = Some(&self.settings[..]);
         let git = task_shell::worktree_git_knowing(&self.dir, run.args, run.base, known, &[]);
         self.is_whole(run.ui_text)?;
+        // Another place to store in, or signatures: the person's program needs their keys.
+        let elsewhere = |s: &&Setting| {
+            let name = s.key.strip_prefix("extensions.").filter(|_| !s.theirs);
+            name.is_some_and(|n| !STORED.split(' ').any(|it| it == n) || s.value.contains(':'))
+        };
+        let mut last = self.settings.iter().rev();
+        let signed = last.find(|s| s.key == "merge.verifysignatures" && verb == "merge");
+        let off = |s: &Setting| ["", "false", "no", "off", "0"].contains(&&*s.value.to_lowercase());
+        let signed = signed.filter(|s| !off(s));
+        if let Some(setting) = self.settings.iter().find(elsewhere).or(signed) {
+            let notes = Notes::new(run.ui_text);
+            return Err(self.needs_more(&notes.setting, Path::new(&setting.key), &notes));
+        }
         let lfs = self
             .settings
             .iter()
@@ -622,6 +637,7 @@ pub(super) struct Notes {
     files: String,
     link: String,
     ignored: String,
+    setting: String,
     way_out: String,
 }
 
@@ -632,16 +648,18 @@ impl Notes {
             files: ui_text("This repository keeps its files in {0}, which is another folder."),
             link: ui_text("In this repository’s Git folder, {0} is a link to another place."),
             ignored: ui_text("This repository takes {0} for its list of ignored files."),
+            setting: ui_text("Git here cannot follow the setting {0}, which needs more than this repository’s own files or which Cortex does not know."),
             way_out: ui_text("Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}"),
         }
     }
 
-    pub(super) fn all(self) -> [String; 5] {
+    pub(super) fn all(self) -> [String; 6] {
         [
             self.unread,
             self.files,
             self.link,
             self.ignored,
+            self.setting,
             self.way_out,
         ]
     }

@@ -2137,6 +2137,7 @@
  "Get started",
  "Gets a JSON POST with the routine and how its run ended, and the answer when the run succeeded. Nothing is sent about confidential or temporary chats. Slack and Discord incoming webhooks show it as a message",
  "Git has no author set. Cortex will use its own name without changing your settings.",
+ "Git here cannot follow the setting {0}, which needs more than this repository’s own files or which Cortex does not know.",
  "Git LFS could not send {0}, so nothing was pushed. Check the connection, or get the files with “git lfs fetch --all origin”, and try again.",
  "Git removes the task folder {0} from its list and deletes it.",
  "Git’s answer about this folder could not be read.",

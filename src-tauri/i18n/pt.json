@@ -5495,6 +5495,7 @@
  "This repository keeps its files in {0}, which is another folder.": "Este repositório guarda os ficheiros em {0}, que é outra pasta.",
  "In this repository’s Git folder, {0} is a link to another place.": "Na pasta do Git deste repositório, {0} é uma ligação para outro sítio.",
  "This repository takes {0} for its list of ignored files.": "Este repositório usa {0} como lista de ficheiros ignorados.",
+ "Git here cannot follow the setting {0}, which needs more than this repository’s own files or which Cortex does not know.": "Aqui o Git não pode seguir a definição {0}, que precisa de mais do que os ficheiros deste repositório ou que o Cortex não conhece.",
  "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "Aqui o Git vê apenas os ficheiros deste repositório. Para o deixares usar todo o computador neste, executa isto uma vez num terminal: {0}",
  "Merging on this computer needs git 2.41 or newer.": "Para integrar neste computador é preciso o git 2.41 ou mais recente.",
  "Sent to a server on this computer: the routine’s instructions and what was said in it.": "Enviado para um servidor neste computador: as instruções da rotina e o que foi dito nela.",

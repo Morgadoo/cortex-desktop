@@ -5495,6 +5495,7 @@
  "This repository keeps its files in {0}, which is another folder.": "يحتفظ هذا المستودع بملفاته في {0}، وهو مجلد آخر.",
  "In this repository’s Git folder, {0} is a link to another place.": "في مجلد Git الخاص بهذا المستودع، {0} رابط إلى مكان آخر.",
  "This repository takes {0} for its list of ignored files.": "يستخدم هذا المستودع {0} قائمةً للملفات المتجاهلة.",
+ "Git here cannot follow the setting {0}, which needs more than this repository’s own files or which Cortex does not know.": "لا يستطيع Git هنا اتباع الإعداد {0}، الذي يحتاج إلى أكثر من ملفات هذا المستودع أو لا يعرفه Cortex.",
  "Here Git sees only the files of this repository. To let it use the whole computer for this one, run this once in a terminal: {0}": "هنا لا يرى Git سوى ملفات هذا المستودع. للسماح له باستخدام الكمبيوتر كله لهذا المستودع، شغّل هذا مرة واحدة في الطرفية: {0}",
  "Merging on this computer needs git 2.41 or newer.": "يتطلّب الدمج على هذا الحاسوب git 2.41 أو أحدث.",
  "Sent to a server on this computer: the routine’s instructions and what was said in it.": "أُرسل إلى خادم على هذا الحاسوب: تعليمات الروتين وما قيل فيه.",

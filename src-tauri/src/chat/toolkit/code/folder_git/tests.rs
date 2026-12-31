@@ -791,3 +791,80 @@ fn settings_in_the_view_are_those_that_were_read() {
     let mode = std::os::unix::fs::PermissionsExt::mode(&made.metadata().unwrap().permissions());
     assert_eq!(mode & 0o002, 0o002, "{mode:o}");
 }
+
+/// Of how a repository says that it is stored, the view takes what stays in its Git folder.
+#[test]
+fn a_repository_stored_elsewhere_is_refused_by_the_name_of_the_setting() {
+    let Some(w) = world() else { return };
+    let away = format!("files://{}", outside(&w).display());
+    let status = |dir: &Path| git_in(dir, &["status", "--porcelain"], &[]);
+    for (version, key, value) in [
+        ("0", "extensions.madeUp", "x"),
+        ("1", "extensions.refStorage", away.as_str()),
+    ] {
+        sh(
+            &w.repo,
+            &["config", "core.repositoryFormatVersion", version],
+        );
+        sh(&w.repo, &["config", key, value]);
+        let said = String::from(status(&w.repo).unwrap_err());
+        assert!(said.contains(&key.to_lowercase()), "{said}");
+        assert!(said.contains("cortex.unconfined"), "{said}");
+        let config = w.repo.join(".git/config");
+        sh(
+            w.base.path(),
+            &["config", "-f", config.to_str().unwrap(), "--unset", key],
+        );
+    }
+    for format in [&["--object-format=sha256"][..], &["--ref-format=reftable"]] {
+        let dir = w.base.path().join(&format[0][2..]);
+        let init = [&["init", "-q", dir.to_str().unwrap()][..], format].concat();
+        sh(w.base.path(), &init);
+        sh(&dir, &["config", "extensions.partialClone", "origin"]);
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        assert_eq!(text(&status(&dir).unwrap().output().unwrap()), "?? a.txt\n");
+    }
+}
+
+/// A merge that is to look at signatures does it with the person's program or not at all.
+#[test]
+fn signatures_are_not_checked_with_another_program_than_the_person_s() {
+    let Some(w) = world() else { return };
+    let ran = w.repo.join("ran");
+    let gpg = w.base.path().join("gpg");
+    script(&gpg, &format!("echo mine >> '{}'; exit 1", ran.display()));
+    let head = out(&w.repo, &["rev-parse", "HEAD"]);
+    let tree = out(&w.repo, &["rev-parse", "HEAD^{tree}"]);
+    let by = "a <a@example.invalid> 1 +0000";
+    let signed = format!("tree {tree}\nparent {head}\nauthor {by}\ncommitter {by}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n YQ==\n -----END PGP SIGNATURE-----\n\nsigned\n");
+    let file = w.base.path().join("signed");
+    std::fs::write(&file, signed).unwrap();
+    let store = ["hash-object", "-t", "commit", "-w", file.to_str().unwrap()];
+    let tip = out(&w.repo, &store);
+    let merge = || git_in(&w.repo, &["merge", "--ff-only", "-q", &tip], &[]);
+    let whole = w.repo.canonicalize().unwrap();
+    let asks = format!(
+        "[merge]\n\tverifySignatures = true\n[gpg]\n\tprogram = {}\n",
+        gpg.display()
+    );
+    person(&w, &asks);
+    let said = String::from(merge().unwrap_err());
+    assert!(said.contains("merge.verifysignatures"), "{said}");
+    assert!(
+        said.contains("cortex.unconfined") && !ran.exists(),
+        "{said}"
+    );
+    // The way out that it names runs the person's.
+    person(
+        &w,
+        &format!("{asks}[cortex]\n\tunconfined = {}\n", whole.display()),
+    );
+    assert!(!merge().unwrap().output().unwrap().status.success());
+    assert!(ran.exists());
+    // The last value counts, as in Git.
+    person(&w, &asks);
+    sh(&w.repo, &["config", "merge.verifySignatures", "false"]);
+    text(&merge().unwrap().output().unwrap());
+    assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), tip);
+    task_shell::PERSON.set(None);
+}
