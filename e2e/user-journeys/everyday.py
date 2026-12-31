@@ -897,5 +897,37 @@ def _():
         d.switch_to.window(main)
 
 
+@j.step("a failed reply leaves the screen with its question, by the button and by selecting messages")
+def _():
+    def fails(text):
+        new_chat()
+        until(lambda: not js("return !!document.querySelector('.turn')"), "a new chat", 10)
+        send(f"{text} [mock:cut 3]")
+        until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+
+    def gone():
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+        until(lambda: not js("return !!document.querySelector('.chat-column .turn, .chat-column .error-card')"), "the failed reply to go", 10)
+
+    asks = lambda: until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+    fails("Plan the hedge by the wall")
+    js("document.querySelector(\".turn-user button[title='Delete this message and its reply']\").click()")
+    asks()
+    gone()
+    fails("Plan the hedge by the gate")
+    js("localStorage.setItem('cortex.showAdvanced', 'on'); document.querySelector('.crumb-title').click()")
+    try:
+        click_text(d, "More…", ".menu")
+        until(lambda: "Select messages" in text_of(d, ".menu"), "the menu", 10)
+        click_text(d, "Select messages", ".menu")
+        until(lambda: js("return !!document.querySelector('.select-bar')"), "the bar", 10)
+        click_text(d, "All", ".select-bar")
+        click_text(d, "Delete", ".select-bar")
+        asks()
+        gone()
+    finally:
+        js("localStorage.setItem('cortex.showAdvanced', 'off')")
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)
