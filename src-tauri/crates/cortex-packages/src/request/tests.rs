@@ -151,8 +151,32 @@ fn a_connection_is_only_for_a_listed_host() {
             let target = format!("{host}{odd}");
             assert_eq!(connects_to(&target), Err(Refused::Host), "{target}");
         }
+        assert!(may_go_on_to(&format!("https://{host}/a?b")));
+        assert!(!may_go_on_to(&format!("http://{host}/a")));
+        assert!(!may_go_on_to(&format!("https://{host}:444/a")));
+        assert!(!may_go_on_to(&format!("https://{host}@example.com/a")));
+        assert!(!may_go_on_to(&format!("https://example.com/{host}")));
     }
     assert_eq!(connects_to("example.com:443"), Err(Refused::Host));
+}
+
+#[test]
+fn the_store_asks_only_what_it_would_serve_itself() {
+    for (ecosystem, name) in [
+        (Npm, "left"),
+        (Npm, "@types/node"),
+        (PyPi, "zope-interface"),
+        (CratesIo, "a"),
+        (CratesIo, "io"),
+        (CratesIo, "hex"),
+        (CratesIo, "serde_json"),
+    ] {
+        let fetch = Fetch::metadata(ecosystem, name);
+        let place = fetch.address.strip_prefix("https://").unwrap();
+        let (host, path) = place.split_once('/').unwrap();
+        assert_eq!(get(host, &format!("/{path}")), metadata(ecosystem, name));
+        assert!(may_go_on_to(&fetch.address));
+    }
 }
 
 #[test]

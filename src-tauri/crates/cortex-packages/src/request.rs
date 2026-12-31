@@ -4,6 +4,8 @@
 //! of each registry, into the few things the store knows how to ask for itself. All else is
 //! refused, also what a registry would answer: a path can carry a message out.
 
+use crate::answer::{self, Announced};
+use crate::files;
 use crate::name::Ecosystem;
 use crate::version::Version;
 
@@ -64,6 +66,61 @@ pub fn connects_to(target: &str) -> Result<&'static str, Refused> {
     let host = target.strip_suffix(":443").ok_or(Refused::Host)?;
     let listed = HOSTS.into_iter().find(|listed| *listed == host);
     listed.ok_or(Refused::Host)
+}
+
+/// Where the file of a crate is.
+pub(crate) fn crate_address(name: &str, version: &str) -> String {
+    format!("https://{CRATES_FILES}/crates/{name}/{version}/download")
+}
+
+/// What the store asks a registry for, made here from what was understood and from nothing that a
+/// command wrote. It is all that a request may have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetch {
+    pub address: String,
+    pub accept: &'static str,
+    /// More bytes than this are not read.
+    pub most: u64,
+}
+
+impl Fetch {
+    /// The metadata of a package. `name` is as the registry writes it.
+    pub fn metadata(ecosystem: Ecosystem, name: &str) -> Self {
+        let (host, path, accept) = match ecosystem {
+            // The short form has no times.
+            Ecosystem::Npm => (NPM, name.replace('/', "%2f"), "application/json"),
+            Ecosystem::PyPi => {
+                let accept = "application/vnd.pypi.simple.v1+json";
+                (PYPI, format!("simple/{name}/"), accept)
+            }
+            Ecosystem::CratesIo => {
+                let folders = index_folders(name).join("/");
+                (CRATES_INDEX, format!("{folders}/{name}"), "text/plain")
+            }
+        };
+        Self {
+            address: format!("https://{host}/{path}"),
+            accept,
+            most: answer::LARGEST as u64,
+        }
+    }
+
+    /// A file that its registry announced, or the separate metadata of a Python one.
+    pub fn file(announced: &Announced, only_metadata: bool) -> Self {
+        let end = if only_metadata { ".metadata" } else { "" };
+        Self {
+            address: format!("{}{end}", announced.address),
+            accept: "*/*",
+            most: files::LARGEST,
+        }
+    }
+}
+
+/// Whether an answer may send on to `address`: only to a listed host.
+pub fn may_go_on_to(address: &str) -> bool {
+    let place = address.strip_prefix("https://");
+    let host = place.and_then(|place| place.split(['/', '?', '#']).next());
+    host.is_some_and(|host| HOSTS.contains(&host))
 }
 
 /// Reads a request. `host` is the one the connection was opened for and `path` what the request
@@ -184,7 +241,7 @@ fn pypi_file(parts: &[&str]) -> Option<Asked> {
 }
 
 /// The name, in its normal form, and the version of a file of PyPI.
-fn python_file(file: &str) -> Option<(String, String)> {
+pub(crate) fn python_file(file: &str) -> Option<(String, String)> {
     let ecosystem = Ecosystem::PyPi;
     if !is_word(file, "-_.+!") {
         return None;
