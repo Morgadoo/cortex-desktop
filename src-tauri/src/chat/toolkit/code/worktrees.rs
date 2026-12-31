@@ -260,18 +260,15 @@ pub(super) fn forget_vanished(repo: &Path, dir: &Path) -> Result<Removal, ChatEr
     })
 }
 
-/// Adds the worktree `folder`, by `git worktree add` with `args`. Git in the new folder writes the
+/// Adds the worktree `dir`, by `git worktree add` with `args`. Git in the new folder writes the
 /// files: only there do the settings count that go with its branch and its Git folder.
-pub(in crate::chat) fn add_worktree(
-    repo: &Path,
-    folder: &Path,
-    args: &[&str],
-) -> Result<(), ChatError> {
+pub(crate) fn add_worktree(repo: &Path, dir: &Path, args: &[&str]) -> Result<(), ChatError> {
     let add = ["worktree", "add", "-q", "--no-checkout"];
     run(repo, &[&add, args].concat(), &[])?;
-    let written = run(folder, &["reset", "-q", "--hard"], &[]);
+    let written = run(dir, &["reset", "-q", "--hard"], &[]);
     written.map(drop).inspect_err(|_| {
-        let _ = delete_worktree(repo, folder, true);
+        let left = delete_worktree(repo, dir, true).map_err(String::from);
+        let _ = left.inspect_err(|e| log::warn!("a new worktree was not removed: {e}"));
     })
 }
 
