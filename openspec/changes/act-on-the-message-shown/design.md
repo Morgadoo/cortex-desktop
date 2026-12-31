@@ -26,6 +26,8 @@ Continue stores a "Continue." of the engine's own, without a time, and the windo
 
 When a reply fails again after Continue, the part drawn above the failed one has a number that no stored message has. Selecting messages sends, for each number, the first stored message at that number or after it, once.
 
+The window keeps a failed reply in memory until the next message. Both deletions go through `onDeleted`, which clears it once the program has deleted: the saved chat then says what is left, with the card of the failure if its question is still there. A refused deletion, a reply that is running and other chats keep what they have.
+
 ## Layers
 
 `cortex-store::store::editing` (store), `commands` (commands), `webview/pages/app/chat/shown.ts` (interface).
@@ -34,6 +36,7 @@ When a reply fails again after Continue, the part drawn above the failed one has
 
 - Two messages without a saved time and with the same text are taken for the same one if one is at the number of the other.
 - While a reply goes on after a failure, the part of it that is drawn above the live one cannot be rated, bookmarked or edited: it is not a message of its own. If the reply fails again, this lasts until the next message is sent. The sentence shown says that the chat has changed, although it has not.
+- A failed reply that is deleted in one window stays on screen in another one that was showing it, until the next message or until that window is opened again.
 - The reason typed for a bad rating is lost if the chat changes while it is being typed.
 - The other versions of an answer keep no times. In a version that was chosen again, and in an imported chat without times, a "Continue." that the person sent after a reply is drawn and deleted as the engine's. Comparing versions shows a reply only up to the place where it went on.
 - With an edit that answers again, a change that arrives between the check and the start of the reply is not seen.

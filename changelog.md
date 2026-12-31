@@ -43,7 +43,7 @@
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
 - A button on a message acts on the message you see. If the chat changed on another device or in another window, Cortex does nothing, says so and shows the chat again. Before, it could delete or edit another message.
-- Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A box in the first half can now be ticked too.
+- Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A reply that failed also leaves the screen when you delete it. A box in the first half can now be ticked too.
 - Settings now says what encryption leaves out: agents’ browser profiles, with their sign-ins, agents’ homes, with what they install and save, files that code works on, skills and usage statistics.
 - If your data is from a newer Cortex, this version no longer changes anything in it, also with encryption on.
 - If Cortex can’t set old data aside or write in its folder, it now says why and what to do, instead of starting and leaving chats out of sight later.

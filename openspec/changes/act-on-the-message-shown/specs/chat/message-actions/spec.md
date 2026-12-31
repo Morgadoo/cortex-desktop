@@ -17,3 +17,7 @@ Deleting a message SHALL remove the whole exchange: the question and all of its 
 #### Scenario: Deleting after Continue
 - **WHEN** a reply stopped, went on with Continue, and the person deletes the question or selects only the reply
 - **THEN** the question and both parts of the reply are removed, and the messages before and after them stay
+
+#### Scenario: Deleting a reply that failed
+- **WHEN** a reply failed after some words and the person deletes its question
+- **THEN** the failed part and its card leave the screen too
