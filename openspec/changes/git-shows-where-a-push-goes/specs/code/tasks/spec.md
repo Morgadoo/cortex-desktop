@@ -28,6 +28,18 @@ In its own pushes, the app SHALL read the addresses again right before sending, 
 - **WHEN** the push holds Git LFS files and the settings send them to another path of the same server
 - **THEN** the question names that address on a line of its own
 
+#### Scenario: Large files go by SSH
+- **WHEN** the settings send the large files to an SSH address other than the push's
+- **THEN** the question names that SSH address, with its port when it is not 22 and without a user name
+
+#### Scenario: Two rules lead to different places
+- **WHEN** two rewriting rules for the same beginning give the large files different addresses
+- **THEN** nothing is sent, and the message says that the address cannot be told
+
+#### Scenario: White space at the end of an address
+- **WHEN** an address begins or ends with white space
+- **THEN** the question shows it in quotation marks
+
 #### Scenario: A chat's pull request
 - **WHEN** the user asks for a pull request while a background command runs
 - **THEN** the question comes before the command is stopped and before a branch is made

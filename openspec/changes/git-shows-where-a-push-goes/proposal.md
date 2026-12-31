@@ -24,4 +24,4 @@ Follow-up of `git-programs-named-by-settings`. Before a push the app names the a
 
 `chat/toolkit/code` (`task_pr.rs`, `pull_requests.rs`, `integration.rs`, `folder_git/inside.rs`), `chat/toolkit/sandbox`, four commands that take the addresses, and the dialogs in `task-pr.ts` and `changes.ts`. No new dependency, command or setting.
 
-Out of scope: where Git LFS sends files, which `git-programs-named-by-settings` covers.
+Which servers Git LFS files may go to without a yes stays as `git-programs-named-by-settings` says. Here the question also names their address, and a rewriting that cannot be told is refused.
