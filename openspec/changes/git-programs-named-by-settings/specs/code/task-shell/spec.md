@@ -75,3 +75,27 @@ The app SHALL read the settings within a limit, and SHALL NOT run the command wh
 #### Scenario: A computer without `timeout`
 - **WHEN** there is no program `timeout`
 - **THEN** Git runs as usual, and the app itself ends a reading that takes too long
+
+### Requirement: A repository's settings for the network and secrets count only when harmless
+For `http`, `credential`, `lfs` and the proxy of a remote, the app's own Git and Git LFS SHALL use a repository's setting only when it is on the app's list of harmless ones. Any other SHALL be the person's or as if it was not set; where that cannot be said, the app SHALL NOT connect and SHALL name the setting.
+
+#### Scenario: A setting that the app does not know
+- **WHEN** a repository has a setting of one of these sections that is on no list
+- **THEN** it has no effect, or what would connect is refused with a sentence that names it and says how the person can allow it
+
+#### Scenario: The person's own proxy or certificate
+- **WHEN** the person's settings have a proxy or a certificate, and the repository has none
+- **THEN** Git and Git LFS use the person's
+
+#### Scenario: A helper for passwords with options
+- **WHEN** a repository names a known helper with an option, such as a file
+- **THEN** that helper is not asked and gets no password
+- **AND** the same helper by its name alone goes on working
+
+#### Scenario: Git writes files that Git LFS keeps
+- **WHEN** a setting is refused, and Git is to write or store such files in a checkout, a merge or a new worktree
+- **THEN** Git LFS does not start, and the message names the setting
+
+#### Scenario: A question that fails
+- **WHEN** Git cannot answer where the files of a push would go
+- **THEN** nothing is sent

@@ -8,6 +8,8 @@
 - [x] 1.6 A push with the person's own filter for Git LFS
 - [x] 1.7 The program for the other side refused for its own remote only, also over `ssh`
 - [x] 1.8 Settings under a condition, for a commit, Git LFS, a new worktree and the isolated view
+- [x] 1.9 A list of harmless settings for the network and secrets, with made-up settings in the tests
+- [x] 1.10 No Git LFS, also not started by Git, while a setting is refused
 
 ## 2. Checks
 
