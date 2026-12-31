@@ -28,6 +28,8 @@ pub use committed::Committed;
 pub const LARGEST: usize = 16 << 20;
 /// The most packages one file may name.
 pub const MOST_PACKAGES: usize = 50_000;
+/// npm can write several checksums in one text; the longest found in real files has two, in 191.
+const LONGEST_CHECKSUM: usize = 512;
 
 /// The files that are read, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +115,7 @@ pub struct Package {
     /// the file does not say.
     pub chosen: Option<bool>,
     /// The checksums of its files, as the file writes them; none when it has none that a registry
-    /// announces too.
+    /// announces too. One that is there and cannot be understood is empty, or no checksum.
     #[serde(skip)]
     pub checksums: Vec<String>,
 }
@@ -265,6 +267,12 @@ impl Found {
             })),
         }
     }
+}
+
+/// A checksum as it is kept: empty when it is longer than any.
+pub(crate) fn kept(checksum: &str) -> String {
+    let fits = checksum.len() <= LONGEST_CHECKSUM;
+    fits.then_some(checksum).unwrap_or_default().to_owned()
 }
 
 /// The packages of a file that has them as a list. Without one, or with anything else in it, the

@@ -44,11 +44,11 @@ pub(super) fn read(text: &str, found: &mut Found) -> Result<(), Unread> {
         // Layout 1 has them apart.
         let apart = || {
             let key = format!("checksum {name} {version} ({})", source.as_text()?);
-            file.get("metadata")?.text(&key)
+            file.get("metadata")?.checksum(&key)
         };
-        let checksum = package.text("checksum").or_else(apart);
+        let checksum = package.checksum("checksum").or_else(apart);
         let added = found.add(name, Some(version), origin, Some(is_chosen))?;
-        added.checksums.extend(checksum.map(str::to_owned));
+        added.checksums.extend(checksum);
     }
     Ok(())
 }

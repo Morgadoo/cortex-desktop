@@ -71,6 +71,8 @@ impl Manifest {
                 file.get("package").and_then(|p| p.text("name")),
             ),
         };
+        // Only one that a package can have is kept.
+        let name = name.filter(|name| kind.ecosystem().normal(name).is_some());
         Self {
             asks,
             name: name.map(str::to_owned),
@@ -177,6 +179,11 @@ mod tests {
         assert!(!is_in("a", &Members::NotSaid));
         let root = Manifest::read(ManifestKind::Npm, br#"{"workspaces": ["*"]}"#);
         assert!(manifest.is_in("a", &Members::NotSaid, Some(&root)));
+        let long = format!("[package]\nname = \"{}\"\n", "a".repeat(300));
+        assert_eq!(
+            Manifest::read(ManifestKind::Cargo, long.as_bytes()).name,
+            None
+        );
         let unread = Manifest::read(ManifestKind::Cargo, b"[package");
         assert!(!unread.is_in("a", &Members::Names(vec!["cart".into()]), None));
     }

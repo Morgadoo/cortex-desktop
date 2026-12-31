@@ -61,6 +61,7 @@ fn classic(text: &str, found: &mut Found) -> Result<(), Unread> {
                     Some(("version", value)) => entry.version = Some(value.trim_matches('"')),
                     Some(("integrity", value)) => entry.integrity = Some(value.trim_matches('"')),
                     Some(("resolved", value)) => entry.resolved = Some(value.trim_matches('"')),
+                    _ if said.contains("integrity") => entry.integrity = Some(""),
                     _ => {}
                 }
             }
@@ -91,7 +92,7 @@ fn add_classic(entry: &Classic, found: &mut Found) -> Result<(), Unread> {
     let after = || Some(entry.resolved?.split_once('#')?.1);
     let checksum = entry.integrity.or_else(after);
     let package = found.add(name, Some(version), origin, None)?;
-    package.checksums.extend(checksum.map(str::to_owned));
+    package.checksums.extend(checksum.map(super::kept));
     Ok(())
 }
 

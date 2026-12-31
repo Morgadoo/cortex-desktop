@@ -38,6 +38,12 @@ impl<'a> Node<'a> {
         self.get(key)?.as_text()
     }
 
+    /// The checksum at `key`, or in the place of what has it; empty when that is no text.
+    pub fn checksum(&self, key: &str) -> Option<String> {
+        let there = self.get(key).or((!self.is_map()).then_some(self))?;
+        Some(crate::lockfile::kept(there.as_text().unwrap_or_default()))
+    }
+
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Node::Text(text) => Some(text),
@@ -54,11 +60,12 @@ impl<'a> Node<'a> {
         entries.iter().map(|(k, v)| (k.as_ref(), v))
     }
 
-    /// What the list at `key` holds.
+    /// What the list at `key` holds, or what is there in its place.
     pub fn list(&self, key: &str) -> &[Self] {
         match self.get(key) {
             Some(Node::List(items)) => items,
-            _ => &[],
+            None if !self.is_map() => std::slice::from_ref(self),
+            other => other.map_or(&[], std::slice::from_ref),
         }
     }
 

@@ -711,3 +711,88 @@ fn a_committed_version_without_a_checksum_counts_by_its_version() {
     let git = r#"{"lockfileVersion": 3, "packages": {"node_modules/left": {"version": "1.0.0", "resolved": "git+ssh://git@github.com/a/left.git#0"}}}"#;
     assert!(!committed(Npm, git).has(Ecosystem::Npm, "left", "1.0.0", &announced));
 }
+
+/// What is there and says nothing that is understood is not the same as nothing there.
+#[test]
+fn a_checksum_that_is_there_and_not_understood_does_not_count_by_the_version() {
+    let announced = Checksum::sha256(ONE).unwrap();
+    let has = |kind: LockfileKind, text: &str| {
+        committed(kind, text).has(kind.ecosystem(), "left", "1.0.0", &announced)
+    };
+    let odd = ["5", "[1]", "{ a = 1 }"];
+    for (kind, text, _) in with_checksum() {
+        // As an object, a list or a number, in the way each file writes one.
+        for odd in odd {
+            let odd = match kind {
+                Npm => odd.replace(" a = ", "\"a\": "),
+                Pnpm => odd.replace(" =", ":"),
+                _ => odd.to_owned(),
+            };
+            let quoted = text
+                .replace("\"sha256:SUM\"", &odd)
+                .replace("\"SUM\"", &odd);
+            let text = quoted.replace("SUM", &odd);
+            assert!(!has(kind, &text), "{text}");
+        }
+        let long = read(kind, text.replace("SUM", &"0".repeat(600)).as_bytes()).unwrap();
+        let kept = long.packages.iter().flat_map(|p| &p.checksums);
+        assert!(kept.clone().count() > 0 && kept.clone().all(|c| c.len() <= LONGEST_CHECKSUM));
+        if kind != Requirements {
+            assert!(!has(
+                kind,
+                &text.replace("SUM", &format!("{ONE}{}", "0".repeat(600)))
+            ));
+        }
+    }
+    let in_uv = |files: &str| {
+        format!("version = 1\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = {{ registry = \"x\" }}\n{files}\n")
+    };
+    let in_poetry = |files: &str| {
+        format!("[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n[metadata]\nlock-version = \"1.1\"\n{files}\n")
+    };
+    let source = "registry+https://github.com/rust-lang/crates.io-index";
+    for (kind, text) in [
+        // In the place of what has it.
+        (Uv, in_uv("wheels = \"x\"")),
+        (Uv, in_uv("wheels = [\"x\"]")),
+        (Uv, in_uv("sdist = 1")),
+        (Poetry, in_poetry("files = \"x\"")),
+        (Poetry, in_poetry("files = { left = \"x\" }")),
+        (Poetry, in_poetry("files = { left = [1] }")),
+        (Pnpm, "lockfileVersion: '9.0'\npackages:\n  left@1.0.0:\n    resolution: x\n".into()),
+        (Yarn, "# yarn lockfile v1\n\nleft@^1.0.0:\n  version \"1.0.0\"\n  integrity:\n    a \"1\"\n".into()),
+        (Requirements, "left==1.0.0 --hash\n".into()),
+        (Cargo, format!("[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n[metadata]\n\"checksum left 1.0.0 ({source})\" = 1\n")),
+    ] {
+        assert!(!has(kind, &text), "{text}");
+    }
+    // With none there at all, the version counts.
+    assert!(has(Uv, &in_uv("")) && has(Poetry, &in_poetry("files = { other = [1] }")));
+}
+
+/// npm can write one of each kind, and more than one of a kind.
+#[test]
+fn several_checksums_in_one_text_are_read() {
+    let kinds = [("sha1", 28), ("sha256", 44), ("sha384", 64), ("sha512", 88)];
+    let long = kinds
+        .map(|(kind, length)| format!("{kind}-{}", "A".repeat(length)))
+        .join(" ");
+    let text = |sum: &str| with_checksum()[0].1.replace("SUM", sum);
+    let both = format!("{long} {long}");
+    for sum in [&long, &both] {
+        let kept = read(Npm, text(sum).as_bytes()).unwrap();
+        assert_eq!(kept.packages[0].checksums, [sum.as_str()]);
+    }
+}
+
+#[test]
+fn the_checksums_of_all_versions_have_one_limit() {
+    let versions: String = (0..500)
+        .map(|n| format!("[[package]]\nname = \"left\"\nversion = \"1.0.{n}\"\n"))
+        .collect();
+    let files = "{hash = \"0\"},".repeat(500);
+    let text = format!(
+        "{versions}[metadata]\nlock-version = \"1.1\"\n[metadata.files]\nleft = [{files}]\n"
+    );
+    assert_eq!(refused(Poetry, &text), Unread::TooMany);
+}

@@ -58,7 +58,7 @@ fn by_place(file: &Node, found: &mut Found) -> Result<(), Unread> {
             .map_or(PackageOrigin::Registry, origin);
         let is_chosen = Some(chosen.contains(place));
         let package = found.add(name, entry.text("version"), origin, is_chosen)?;
-        let checksum = entry.text("integrity").map(str::to_owned);
+        let checksum = entry.checksum("integrity");
         package.checksums.extend(checksum);
     }
     Ok(())
@@ -104,7 +104,7 @@ fn nested(file: &Node, found: &mut Found) -> Result<(), Unread> {
         for (name, entry) in inside.entries() {
             let version = entry.text("version").ok_or(Unread::UnknownLayout)?;
             waiting.push((entry, Some(false)));
-            let checksum = entry.text("integrity").map(str::to_owned);
+            let checksum = entry.checksum("integrity");
             // `npm:name@1.2.3`: a package installed under another name.
             if let Some((name, version)) = version.strip_prefix("npm:").and_then(split) {
                 let package = found.add(name, Some(version), PackageOrigin::Registry, chosen)?;

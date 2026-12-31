@@ -68,8 +68,9 @@ fn read_document(file: &Node, slashes: bool, found: &mut Found) -> Result<(), Un
         } else {
             found.add(name, given, origin(version, entry), is_chosen)?
         };
-        let checksum = entry.get("resolution").and_then(|r| r.text("integrity"));
-        package.checksums.extend(checksum.map(str::to_owned));
+        let from = entry.get("resolution");
+        let checksum = from.and_then(|from| from.checksum("integrity"));
+        package.checksums.extend(checksum);
     }
     Ok(())
 }
