@@ -21,7 +21,7 @@ Before an isolated command that is not known to only read, the app SHALL look fo
 - **THEN** the command does not run, and no permission is kept
 
 #### Scenario: Reading
-- **WHEN** a command there only lists or reads files
+- **WHEN** a command there is known to only list or read files
 - **THEN** it runs without a card
 
 #### Scenario: Nobody to answer

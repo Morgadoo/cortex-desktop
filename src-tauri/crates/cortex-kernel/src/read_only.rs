@@ -199,14 +199,25 @@ fn short_option(args: &[String], letters: &[char]) -> bool {
 /// Whether one simple command reads only, whatever names its patterns stand for.
 pub(crate) fn reads(argv: &[Word]) -> bool {
     let text: Vec<String> = argv.iter().map(|word| word.text.clone()).collect();
-    let patterns = || argv.iter().filter(|word| word.pattern);
-    allowed(&text)
-        && match text[0].as_str() {
-            program if PLAIN.contains(&program) => true,
-            // A second file is the one `uniq` writes, and `sed` takes its first for a script.
-            "uniq" | "sed" => patterns().next().is_none(),
-            _ => !patterns().any(may_be_an_option),
-        }
+    let options = match text[0].as_str() {
+        program if PLAIN.contains(&program) => return true,
+        // A second file is the one it writes.
+        "uniq" => return allowed(&text) && !argv.iter().any(|word| word.pattern),
+        "git" | "rg" | "grep" | "egrep" | "fgrep" | "sort" => before_the_files(argv),
+        _ => argv,
+    };
+    // The first word of `sed` that is no option is its script.
+    let script = argv[1..].iter().find(|word| !word.text.starts_with('-'));
+    let made_up = text[0] == "sed" && script.is_some_and(|word| word.pattern);
+    allowed(&text) && !made_up && !options.iter().any(may_be_an_option)
+}
+
+/// The words of `argv` before the `--` after which there are only files. After an option it may be
+/// that option's value instead.
+fn before_the_files(argv: &[Word]) -> &[Word] {
+    let end = argv.iter().position(|word| word.text == "--");
+    let ends = |end: &usize| *end > 0 && !argv[end - 1].text.starts_with('-');
+    &argv[..end.filter(ends).unwrap_or(argv.len())]
 }
 
 /// Whether a name that the pattern `word` stands for could be an option other than the one written.
@@ -215,7 +226,7 @@ fn may_be_an_option(word: &Word) -> bool {
     let fixed = word.text.split(['*', '?', '[', '~']).next();
     let fixed = fixed.unwrap_or_default();
     let named = fixed.starts_with("--") && fixed.contains('=');
-    word.text.starts_with(['-', '*', '?', '[']) && !named
+    word.pattern && word.text.starts_with(['-', '*', '?', '[']) && !named
 }
 
 /// Whether one simple command reads only, its words taken as they are written.
@@ -361,6 +372,11 @@ mod tests {
             "sort src/*.txt",
             "grep -n x src/*.rs",
             "find . -name '*'",
+            "git diff -- *",
+            "git diff HEAD~1 -- *.rs",
+            "rg x -- *",
+            "sort -- *",
+            "sed -n 5p src/*.rs",
             "cat a 2>&1|head",
             "cat a >/dev/null 2>&1 && ls",
             "sed -n '/cfg(test)/,$p' src/a.rs",
@@ -450,6 +466,13 @@ mod tests {
             "rg --pre=* x",
             "sort [-]oa",
             "sort ''*",
+            "sort -T -- *",
+            "sort * -- a",
+            "git grep -e -- *",
+            "find -- *",
+            "uniq -- *",
+            "sed -n 5p *",
+            "sed -n /a*/p f",
             "find -del*",
             "find . *",
             "git diff *",

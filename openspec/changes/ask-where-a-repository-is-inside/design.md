@@ -15,9 +15,10 @@ A command can make or bring a repository, so the answer is not remembered. The l
 Measured in a debug build: about 1 ms with 900 files and folders, 20 ms with 32,000 and 83 ms with 80,000 (250 ms the first time). A command that only reads does not wait for it.
 
 ### D5. Reading does not write
-`git status` counts as reading, and by default writes the index again. Isolated commands of the shell get `GIT_OPTIONAL_LOCKS=0`, with which it does not, and no secret can have that name. A pattern that could become an option or a second file, and a redirection that goes on after `>&1`, do not count as reading.
+`git status` counts as reading, and by default writes the index again. Isolated commands of the shell get `GIT_OPTIONAL_LOCKS=0`, with which it does not, and no secret is given under that name. A pattern that could become an option or a second file, and a redirection that goes on after `>&1`, do not count as reading.
 
 ## Limits
+- A pattern that starts with `*` does not count as reading where its program has options that write or run something, as in `rg x *.rs`: a file can have the name of an option. After `--`, or with a folder before it, it does.
 - Code that `run_code` runs on this computer in an added folder asks as all code there does, without naming the repository.
 - A Git command that reads runs the programs that the repository's own settings name, such as a filter, inside the isolation. It does not ask for that.
 - A worktree of a code task has no submodules until they are filled. Once they are, each command that could change files asks there, and a run with nobody to answer cannot do such work.
