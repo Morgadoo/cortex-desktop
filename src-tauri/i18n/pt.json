@@ -3511,6 +3511,7 @@
  "Only the linked chat can answer this request.": "Só o chat associado pode responder a este pedido.",
  "Refused.": "Recusado.",
  "Task: {0}": "Tarefa: {0}",
+ "Approvals here are off now. If it still waits, answer in Cortex.": "As aprovações a partir daqui estão desligadas agora. Se o pedido ainda estiver à espera, responde no Cortex.",
  "This request is no longer waiting.": "Este pedido já não está à espera.",
  "This cannot be undone: open the app to approve it.": "Isto não se pode desfazer: abre a app para aprovar.",
  "Open the app to approve it.": "Abre a app para aprovar.",

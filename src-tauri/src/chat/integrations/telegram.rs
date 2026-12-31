@@ -252,13 +252,22 @@ fn with_left_out(
     [vec![answer], said].concat().join("\n\n")
 }
 
-/// What the person is told when their linked chat is there and cannot be read: it may be confidential,
-/// so no new one takes its place.
-fn unreadable(config_dir: &Path, existing: Option<&str>, fresh: &str) -> Option<String> {
-    let e = crate::chat::store::find_conversation(config_dir, existing?).err()?;
+/// The linked chat `old`, or `new` only once it is gone: one that cannot be read may be confidential.
+fn chat_for(
+    config_dir: &Path,
+    old: Option<&str>,
+    new: crate::chat::store::Conversation,
+    fresh: &str,
+) -> Result<String, String> {
+    use crate::chat::store::{find_conversation, save_conversation};
+    let e = match old.map(|id| find_conversation(config_dir, id)).transpose() {
+        Ok(Some(Some(chat))) => return Ok(chat.id),
+        Ok(_) => return Ok(save_conversation(config_dir, &new).map(|()| new.id)?),
+        Err(e) => e,
+    };
     log::warn!("a linked chat cannot be read: {e}");
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
-    Some(ui_text("This chat cannot be read on the computer, so your message was not answered. Send {0} to start another.").replace("{0}", fresh))
+    Err(ui_text("This chat cannot be read on the computer, so your message was not answered. Send {0} to start another.").replace("{0}", fresh))
 }
 
 /// Runs a message from a channel (Telegram, Slack) as a turn in a Cortex chat: the chat
@@ -281,9 +290,6 @@ pub(in crate::chat::integrations) async fn run_message(
         fresh,
         ask_in,
     } = rules;
-    if let Some(why) = unreadable(config_dir, existing.as_deref(), fresh) {
-        return (None, why.into());
-    }
     let agent = agent_id
         .as_deref()
         .and_then(|a| crate::chat::agents::find(config_dir, a));
@@ -300,21 +306,14 @@ pub(in crate::chat::integrations) async fn run_message(
         Ok(model) => model,
         Err(e) => return (None, e.to_string().into()),
     };
-    let id =
-        match existing.filter(|id| crate::chat::store::load_conversation(config_dir, id).is_ok()) {
-            Some(id) => id,
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                let mut c =
-                    crate::chat::store::Conversation::new(id.clone(), None, Some(model.clone()));
-                c.agent_id = agent_id.clone();
-                c.title = title.into();
-                if let Err(e) = crate::chat::store::save_conversation(config_dir, &c) {
-                    return (None, e.to_string().into());
-                }
-                id
-            }
-        };
+    let id = uuid::Uuid::new_v4().to_string();
+    let mut new = crate::chat::store::Conversation::new(id, None, Some(model.clone()));
+    new.agent_id = agent_id.clone();
+    new.title = title.into();
+    let id = match chat_for(config_dir, existing.as_deref(), new, fresh) {
+        Ok(id) => id,
+        Err(why) => return (None, why.into()),
+    };
     let Some(cancel) = app.state::<crate::chat::ChatState>().begin(&id) else {
         let busy = "I am still answering your last message.".to_string();
         return (Some(id), busy.into());
@@ -578,23 +577,25 @@ pub fn start(app: &AppHandle) {
 mod tests {
     use super::*;
 
-    /// A linked chat that cannot be read is no reason to start another; one that is gone is.
+    /// Only a linked chat that is gone is replaced; one that cannot be read is answered with a sentence,
+    /// and no chat is made.
     #[test]
-    fn a_linked_chat_that_cannot_be_read_is_answered_with_a_sentence() {
+    fn only_a_chat_that_is_gone_is_replaced_by_a_new_one() {
+        use crate::chat::store::{chat_dir, find_conversation, save_conversation, Conversation};
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
-        let chat = crate::chat::store::Conversation::new("c1".into(), None, None);
-        crate::chat::store::save_conversation(dir, &chat).unwrap();
-        let ask = |id| unreadable(dir, id, "/new");
-        assert_eq!(
-            [ask(Some("c1")), ask(Some("gone")), ask(None)],
-            [None, None, None]
-        );
-        let file = crate::chat::store::chat_dir(dir).join("conversations/c1.json");
-        std::fs::write(&file, "{ damaged").unwrap();
-        assert!(ask(Some("c1"))
-            .unwrap()
-            .contains("Send /new to start another"));
+        let chat = |id: &str| Conversation::new(id.into(), None, None);
+        save_conversation(dir, &chat("c1")).unwrap();
+        let chosen = |existing, new: &str| chat_for(dir, existing, chat(new), "/new");
+        let made = |id: &str| find_conversation(dir, id).unwrap().is_some();
+        assert_eq!(chosen(Some("c1"), "n1"), Ok("c1".into()));
+        assert_eq!(chosen(Some("gone"), "n2"), Ok("n2".into()));
+        assert_eq!(chosen(None, "n3"), Ok("n3".into()));
+        assert_eq!(["n1", "n2", "n3"].map(made), [false, true, true]);
+        std::fs::write(chat_dir(dir).join("conversations/c1.json"), "{ damaged").unwrap();
+        let why = chosen(Some("c1"), "n4").unwrap_err();
+        assert!(why.contains("Send /new to start another"), "{why}");
+        assert!(!made("n4"));
     }
 
     #[test]

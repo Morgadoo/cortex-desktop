@@ -260,7 +260,7 @@ fn press_now(
     let settings = super::load(config_dir);
     match settings.approvals && !crate::chat::egress::private_in(config_dir) {
         true => press(remote, approvals, &settings, callback),
-        false => Reply::NotWaiting,
+        false => Reply::Off,
     }
 }
 
@@ -270,6 +270,7 @@ fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
         Reply::Decided { approve: true } => ui_text("Approved."),
         Reply::Decided { approve: false } => ui_text("Refused."),
         Reply::NotWaiting => ui_text("This request is no longer waiting."),
+        Reply::Off => ui_text("Approvals here are off now. If it still waits, answer in Cortex."),
         Reply::WrongChat => ui_text("Only the linked chat can answer this request."),
     }
 }

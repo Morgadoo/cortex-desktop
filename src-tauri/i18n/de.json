@@ -3513,6 +3513,7 @@
  "Only the linked chat can answer this request.": "Nur der verknüpfte Chat kann auf diese Anfrage antworten.",
  "Refused.": "Abgelehnt.",
  "Task: {0}": "Aufgabe: {0}",
+ "Approvals here are off now. If it still waits, answer in Cortex.": "Genehmigungen von hier aus sind jetzt ausgeschaltet. Falls die Anfrage noch wartet, antworte in Cortex.",
  "This request is no longer waiting.": "Diese Anfrage wartet nicht mehr.",
  "This cannot be undone: open the app to approve it.": "Das lässt sich nicht rückgängig machen: Öffne die App, um es freizugeben.",
  "Open the app to approve it.": "Öffne die App, um es freizugeben.",

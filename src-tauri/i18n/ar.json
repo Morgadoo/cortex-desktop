@@ -3513,6 +3513,7 @@
  "Only the linked chat can answer this request.": "لا يمكن الرد على هذا الطلب إلا من المحادثة المرتبطة.",
  "Refused.": "تم الرفض.",
  "Task: {0}": "المهمة: {0}",
+ "Approvals here are off now. If it still waits, answer in Cortex.": "الموافقات من هنا متوقفة الآن. إذا كان هذا الطلب لا يزال في الانتظار، فأجب عنه في Cortex.",
  "This request is no longer waiting.": "لم يعد هذا الطلب في الانتظار.",
  "This cannot be undone: open the app to approve it.": "لا يمكن التراجع عن هذا: افتح التطبيق للموافقة عليه.",
  "Open the app to approve it.": "افتح التطبيق للموافقة عليه.",

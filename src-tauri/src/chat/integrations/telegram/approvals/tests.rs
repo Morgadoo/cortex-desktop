@@ -599,12 +599,14 @@ async fn an_old_button_decides_nothing_once_approvals_are_off_or_private_is_on()
     // Telegram still answers messages.
     (s.enabled, s.approvals) = (true, false);
     crate::chat::telegram::save(dir, &s).unwrap();
-    assert_eq!(press(), Reply::NotWaiting);
+    assert_eq!(press(), Reply::Off);
     s.approvals = true;
     crate::chat::telegram::save(dir, &s).unwrap();
     crate::chat::egress::set_private(dir, true);
-    assert_eq!(press(), Reply::NotWaiting);
+    assert_eq!(press(), Reply::Off);
     assert!(rx.try_recv().is_err());
+    // It still waits, so the person is not told that it does not.
+    assert!(pressed_text(&press(), &english).contains("answer in Cortex"));
     crate::chat::egress::set_private(dir, false);
     assert_eq!(press(), Reply::Decided { approve: true });
 }

@@ -230,6 +230,8 @@ pub(crate) enum Reply {
     NotWaiting,
     /// A live token pressed in another chat than the one it was sent to.
     WrongChat,
+    /// Nothing is decided from the messenger now, whatever still waits.
+    Off,
 }
 
 struct Waiting {
