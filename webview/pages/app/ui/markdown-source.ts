@@ -5,8 +5,10 @@
  * block-by-block conversion with a whole one in Node.
  */
 import { marked } from 'marked';
+import { ONLY_TWO_TILDES } from './strike';
 
 marked.setOptions({ gfm: true, breaks: false });
+marked.use(ONLY_TWO_TILDES);
 // The sanitiser takes every input out of model output: a list's boxes go through as a mark, which
 // ui/markdown.ts turns into boxes of the app's own.
 marked.use({ renderer: { checkbox: ({ checked }) => `<span data-task="${checked ? 'done' : 'open'}"></span>` } });
