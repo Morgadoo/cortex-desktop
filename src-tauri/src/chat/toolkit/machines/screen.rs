@@ -166,6 +166,19 @@ impl Screen for MachineScreen<'_> {
             .map(|title| title.trim().to_string())
             .unwrap_or_default()
     }
+
+    async fn nothing_open(&self) -> bool {
+        // The list of windows, with the minimised ones, is the window manager's. Without one it is
+        // empty too, so ask first whether there is one.
+        for (asked, says_something) in [("-m", true), ("-l", false)] {
+            let args = self.exec(&["wmctrl", asked]);
+            let said = self.limited(self.runner.output(&args)).await;
+            if !said.is_ok_and(|said| said.trim().is_empty() != says_something) {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 /// The screen of `agent`'s machine when it runs; otherwise why not. Never any other screen.

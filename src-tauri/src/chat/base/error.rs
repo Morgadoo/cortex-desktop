@@ -59,6 +59,12 @@ impl ChatError {
     }
 }
 
+impl From<crate::support::archive::Refusal> for ChatError {
+    fn from(refusal: crate::support::archive::Refusal) -> Self {
+        Self::Invalid(refusal.to_string())
+    }
+}
+
 /// The text the window shows. It alone keeps the marks of a program's words (`[said:git]`), a
 /// contract with the page: `Display`, for logs and records, is without them.
 impl From<ChatError> for String {

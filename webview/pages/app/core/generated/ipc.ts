@@ -1163,7 +1163,7 @@ export type ImportOutcome = { "outcome": "imported" } & ImportedFile | { "outcom
 /**
  * Why a file was not imported; the window says each in a whole sentence.
  */
-export type ImportRefusal = "unsupported" | "tooLarge" | "damaged" | "protected" | "unsafe";
+export type ImportRefusal = "unsupported" | "tooLarge" | "damaged" | "unreadable" | "protected" | "unsafe";
 
 /**
  * An imported file, as the window is told.
@@ -1213,7 +1213,7 @@ changes: ChangeCount | null, limit?: TurnLimit, unverified?: Unverified, runId?:
 /**
  * What an import leaves out, by kind (design D8).
  */
-export type LeftKind = "comments" | "footnotes" | "headersFooters" | "trackedChanges" | "linkedImages" | "images" | "objects" | "macros" | "formulas" | "truncated";
+export type LeftKind = "comments" | "footnotes" | "headersFooters" | "trackedChanges" | "linkedImages" | "images" | "objects" | "macros" | "formulas" | "truncated" | "sheets";
 
 /**
  * One kind of thing left out, and how many.
@@ -2466,6 +2466,15 @@ origin: 'user' | 'builtin', enabled: boolean,
  * Supporting files in the skill's folder, as paths relative to it.
  */
 files: Array<string>, };
+
+/**
+ * What an import did.
+ */
+export type SkillImport = { "kind": "imported", name: string, } | { "kind": "exists", id: string, name: string, 
+/**
+ * The name the person's own skill gets; `None` when only a built-in one has the name.
+ */
+keptAs: string | null, };
 
 /**
  * Who made a skill, as Competências says it.

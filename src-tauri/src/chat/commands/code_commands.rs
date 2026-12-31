@@ -698,25 +698,26 @@ pub fn chat_workspace_text(
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Runs a code block from an answer in the sandbox, at the user's click; returns its output.
+/// Runs a code block from an answer in the sandbox, at the user's click; returns its output. Where
+/// nothing isolates it, it runs only with `on_computer`, the person's yes to that; else `None`.
 #[tauri::command]
 pub async fn chat_run_snippet(
     app: AppHandle,
     language: String,
     code: String,
-) -> Result<String, String> {
-    let outcome = crate::chat::sandbox::run(
+    on_computer: bool,
+) -> Result<Option<String>, String> {
+    let outcome = crate::chat::sandbox::run_snippet(
         &app.state::<ChatState>()
             .part::<crate::chat::workbench::Bench>(),
         &config_dir(&app)?,
-        "snippets",
         &serde_json::json!({ "language": language, "code": code }),
+        on_computer,
     )
     .await;
-    if outcome.is_error {
-        Err(outcome.text)
-    } else {
-        Ok(outcome.text)
+    match outcome {
+        Some(failed) if failed.is_error => Err(failed.text),
+        ran => Ok(ran.map(|outcome| outcome.text)),
     }
 }
 

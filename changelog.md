@@ -43,10 +43,15 @@
 
 ### Fixed
 
+- Run on a block of code asks first on a computer where Cortex cannot isolate the code, and says what the code could reach there. Where it is isolated, it runs as before.
+- Importing a skill with the name of one you have asks before it takes its place. Yours stays in your skills under another name, turned off, with its files and earlier versions, and the new one has only its own files.
+- With “Never act in these apps” or “Only act in these apps” set, computer use does nothing when the title of the window in front cannot be read, which is usual on Linux with Wayland, and says why. In its own machine, an agent can still open its browser again when no window is open. Without these rules nothing changes.
 - Stopping an agent's machine pauses the agent at once. If the machine cannot be stopped, the agent stays paused and without network until you let it go on or restart Cortex.
 - Two copies of Cortex on one computer no longer take each other's agent machines for their own.
 - Updated the parts of Cortex that run tools in a sandbox and talk to the desktop (`wasmtime` 50.0.5, `zbus` 5.19.2), which had reported mistakes.
 - A new code task no longer shows twice in the sidebar when the list loads while the task is being saved.
+- A small Word, PowerPoint, OpenDocument, Excel or ZIP file that unpacks to hundreds of megabytes is refused before it fills the memory, also when it is in a folder that a library follows. Cortex says that the file is too large or damaged, and reads the others. A workbook that would fill the memory by itself, such as one with two cells very far apart, is read apart from Cortex and cannot close it.
+- When Cortex reads only a part of a workbook, it says so to you and to the assistant: which sheets were cut, at how many rows, and which could not be read. A document in a folder that a library follows stays searchable when its new version cannot be read, and is there once. Excel `.xlsb` files can be attached.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.

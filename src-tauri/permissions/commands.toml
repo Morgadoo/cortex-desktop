@@ -312,6 +312,7 @@ commands.allow = [
   "chat_preview_instructions",
   "chat_project_assign",
   "chat_record_draft",
+  "chat_replace_skill",
   "chat_restore_skill",
   "chat_restore_version",
   "chat_revoke_tool",

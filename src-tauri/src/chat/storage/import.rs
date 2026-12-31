@@ -6,8 +6,8 @@
 //! the text of user and assistant messages comes across; tool calls, system messages and
 //! attachments do not.
 
+use crate::support::archive::{Archive, Limits, Refusal, SOME_PARTS};
 use crate::support::error::StoreError;
-use std::io::Read;
 use std::path::Path;
 
 use chrono::{DateTime, TimeZone, Utc};
@@ -24,30 +24,31 @@ pub struct ImportReport {
     pub source: String,
 }
 
+/// Years of conversations are one file of hundreds of megabytes.
+const EXPORT: Limits = Limits {
+    part: 512 * 1024 * 1024,
+    total: 512 * 1024 * 1024,
+    ..SOME_PARTS
+};
+
 /// Reads `conversations.json` from an export zip, or the JSON file itself.
 fn read_export(path: &Path) -> Result<Value, StoreError> {
     let bytes = crate::chat::at_rest::read(path).map_err(|e| StoreError::read(path, e))?;
     let invalid = |what: String| StoreError::Invalid(what);
     let json = if bytes.starts_with(b"PK") {
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-            .map_err(|e| invalid(format!("Not a readable zip: {e}")))?;
-        let name = (0..archive.len())
-            .filter_map(|i| {
-                let file = archive.by_index(i).ok()?;
-                file.name().ok().map(|n| n.into_owned())
-            })
+        let refused = |e: Refusal| invalid(e.to_string());
+        let mut archive = Archive::open(&bytes, EXPORT).map_err(refused)?;
+        let name = archive
+            .names()
+            .into_iter()
             .find(|n| n.rsplit('/').next() == Some("conversations.json"))
             .ok_or_else(|| invalid("The export has no conversations.json.".into()))?;
-        let mut text = String::new();
-        archive
-            .by_name(&name)
-            .map_err(|e| invalid(format!("The export's {name} cannot be opened: {e}")))?
-            .read_to_string(&mut text)
-            .map_err(|e| StoreError::read(path, e))?;
-        text
+        let mut left = EXPORT.total;
+        archive.read(&name, &mut left).map_err(refused)?
     } else {
-        String::from_utf8(bytes).map_err(|_| invalid("The file is not text.".into()))?
+        bytes
     };
+    let json = String::from_utf8(json).map_err(|_| invalid("The file is not text.".into()))?;
     serde_json::from_str(&json).map_err(|e| invalid(format!("The export is not valid JSON: {e}")))
 }
 
@@ -323,6 +324,13 @@ mod tests {
         );
         let listed = store::list_conversations(dir.path());
         assert_eq!(listed[0].title, "Rust question");
+        let bomb = vec![b' '; 2 * 1024 * 1024];
+        let bomb = crate::support::archive::zip_of(&[("conversations.json", &bomb)]);
+        std::fs::write(&zip_path, bomb).unwrap();
+        assert_eq!(
+            import(dir.path(), &zip_path).unwrap_err().to_string(),
+            "The file is too large to read."
+        );
         assert!(convert(&json!({"not": "a list"})).is_err());
         assert!(convert(&json!([{"foo": 1}])).is_err());
     }

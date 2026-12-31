@@ -2,21 +2,22 @@
 //! artifact the app already has, CSV with one `## Sheet: Name` block per worksheet, which the
 //! grid shows as tabs and the Excel export writes back.
 //!
-//! calamine reads the cells; the package was already read under the import's limits, so it only
+//! calamine reads the cells in a process of its own (`sheets/process.rs`); the package was
+//! already read under the import's limits, so it only
 //! sees sizes that passed them. A formula is kept when Cortex calculates it and gets the result
 //! the file holds (`formulas.rs`); the others are imported as their last values and counted for
 //! the import report, as are charts, pivot tables, comments and what lies past the grid's limits.
 
-use calamine::{Data, Reader, SheetType, Xlsx};
+use calamine::{Cell, CellType, Data, Range, Reader, SheetType, Xlsx};
 
 use super::formulas::{self, Worksheet};
 use super::package::Package;
 use super::{Converted, ImportRefusal, Left, LeftKind};
-use crate::chat::toolkit::sheets::to_csv;
+use crate::chat::toolkit::sheets::{held, process, to_csv, Held, Readers, MAX_ROWS};
+use crate::support::archive::{Archive, Refusal, LIMITS};
 
 /// What the grid shows comfortably; the rest is reported.
 const MAX_SHEETS: usize = 50;
-const MAX_ROWS: usize = 5_000;
 const MAX_COLUMNS: usize = 200;
 
 /// An Excel date serial (the 1900 system) as ISO text: the date, and the time when there is one.
@@ -50,10 +51,23 @@ pub(super) fn cell(value: &Data) -> String {
     }
 }
 
-/// A sheet's rows within the limits, without trailing empty rows and columns; the second value
-/// says whether anything was cut.
-fn rows(range: &calamine::Range<Data>) -> (Vec<Vec<String>>, bool) {
-    let mut cut = range.height() > MAX_ROWS || range.width() > MAX_COLUMNS;
+/// The cells within the limits, from the first place used; the second value says whether anything
+/// was cut.
+fn range<T: CellType>(held: Option<Held<T>>) -> (Range<T>, bool) {
+    let Some(mut held) = held else {
+        return Default::default();
+    };
+    let ((top, left), to) = (held.from, held.to);
+    let within = |c: &Cell<T>| c.get_position().1 - left < MAX_COLUMNS as u32;
+    held.cells.retain(within);
+    // Before the others, so that a value there stays.
+    held.cells.insert(0, Cell::new((top, left), T::default()));
+    let cut = to.0 - top >= MAX_ROWS as u32 || to.1 - left >= MAX_COLUMNS as u32;
+    (Range::from_sparse(held.cells).unwrap_or_default(), cut)
+}
+
+/// A sheet's rows, without trailing empty rows and columns.
+fn rows(range: &Range<Data>) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = range
         .rows()
         .take(MAX_ROWS)
@@ -70,8 +84,7 @@ fn rows(range: &calamine::Range<Data>) -> (Vec<Vec<String>>, bool) {
     for r in &mut out {
         r.truncate(width);
     }
-    cut &= !out.is_empty();
-    (out, cut)
+    out
 }
 
 /// What the workbook holds that a sheet of values leaves out.
@@ -99,9 +112,25 @@ fn count_left(package: &Package, left: &mut Left) -> Result<(), ImportRefusal> {
 }
 
 /// The workbook in `bytes` (already read as `package`) as sheet content, with what it left out.
-pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, ImportRefusal> {
-    let mut workbook =
-        Xlsx::new(std::io::Cursor::new(bytes)).map_err(|_| ImportRefusal::Damaged)?;
+pub(super) fn convert(
+    readers: &Readers,
+    package: &Package,
+    bytes: &[u8],
+) -> Result<Converted, ImportRefusal> {
+    // The package leaves out an entry marked as a link; calamine reads it.
+    Archive::open(bytes, LIMITS)?.check()?;
+    let mut converted: Converted = process::workbook(readers, process::IMPORT, bytes)?;
+    count_left(package, &mut converted.left)?;
+    Ok(converted)
+}
+
+/// What that process answers.
+pub(in crate::chat::toolkit) fn answer(bytes: &[u8]) -> Option<Vec<u8>> {
+    serde_json::to_vec(&read(bytes)).ok()
+}
+
+fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
+    let mut workbook = Xlsx::new(std::io::Cursor::new(bytes)).map_err(|_| Refusal::Unreadable)?;
     let mut left = Left::default();
     let worksheets: Vec<String> = workbook
         .sheets_metadata()
@@ -113,11 +142,19 @@ pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, Impo
         left.add(LeftKind::Truncated, (worksheets.len() - MAX_SHEETS) as u32);
     }
     let (mut sheets, mut read, mut whole) = (Vec::new(), Vec::new(), true);
+    let mut formulas = 0;
     for name in worksheets.into_iter().take(MAX_SHEETS) {
-        let Ok(range) = workbook.worksheet_range(&name) else {
+        let cells = workbook.worksheet_cells_reader(&name);
+        let Ok(values) = cells.and_then(|mut c| held(|| c.next_cell())) else {
+            let unread = name.replace(['\r', '\n'], " ") + " (could not be read)";
+            sheets.push((unread, String::new()));
+            left.add(LeftKind::Sheets, 1);
+            whole = false;
             continue;
         };
-        let (rows, cut) = rows(&range);
+        let all = values.as_ref().map_or(0, |v| v.to.0 - v.from.0 + 1);
+        let (values, cut) = range(values);
+        let rows = rows(&values);
         if rows.is_empty() {
             continue;
         }
@@ -125,17 +162,25 @@ pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, Impo
             left.add(LeftKind::Truncated, 1);
             whole = false;
         }
-        let formulas = workbook.worksheet_formula(&name).unwrap_or_default();
+        let cells = workbook.worksheet_cells_reader(&name);
+        let found = cells
+            .and_then(|mut c| held(|| c.next_formula()))
+            .ok()
+            .flatten();
+        formulas += found.as_ref().map_or(0, |found| found.used);
+        let (written, cut) = range(found);
+        whole &= !cut;
+        // The model gets the content alone, so the name says what was cut.
+        let cut = (all > MAX_ROWS as u32).then(|| format!(" (first {MAX_ROWS} of {all} rows)"));
         // A sheet name on one line, as the `## Sheet:` marker needs.
-        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ") + &cut.unwrap_or_default();
         sheets.push((name.clone(), to_csv(&rows)));
         read.push(Worksheet {
             name,
-            values: range,
-            formulas,
+            values,
+            formulas: written,
         });
     }
-    let formulas: usize = read.iter().map(formulas::count).sum();
     // A total over rows that were cut would be wrong.
     let kept = (whole && formulas > 0)
         .then(|| formulas::keep(&read, MAX_ROWS, MAX_COLUMNS))
@@ -150,10 +195,9 @@ pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, Impo
         None => formulas,
     };
     left.add(LeftKind::Formulas, as_values as u32);
-    count_left(package, &mut left)?;
     let content = match sheets.as_slice() {
         [] => String::new(),
-        [(_, csv)] => csv.clone(),
+        [(_, csv)] if whole => csv.clone(),
         many => many
             .iter()
             .map(|(name, csv)| format!("## Sheet: {name}\n{csv}"))
@@ -170,7 +214,6 @@ pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, Impo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::toolkit::office_import::package::LIMITS;
     use rust_xlsxwriter::{Formula, Workbook};
 
     /// A budget whose total is `total`, saved as 1550, an empty sheet and notes.
@@ -201,7 +244,7 @@ mod tests {
         // A formula that Cortex does not calculate comes as its value and is counted.
         let bytes = workbook("=INDIRECT(\"B2\")+B3");
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(
             c.content,
             "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes\nPay by the 5th\n0.25"
@@ -222,7 +265,7 @@ mod tests {
     fn worksheets_become_sheet_blocks_with_their_formulas() {
         let bytes = workbook("=SUM(B2:B3)");
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(
             c.content,
             "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,=SUM(B2:B3)\n\n## Sheet: Notes\nPay by the 5th\n0.25"
@@ -258,7 +301,7 @@ mod tests {
     fn a_formula_that_gives_the_file_s_result_is_kept_in_its_place() {
         let bytes = formulas();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         let sheets = crate::chat::sheets::rows_of(&c.content);
         let cell = |r: usize, c: usize| sheets[0].1[r][c].as_str();
         assert_eq!(cell(2, 3), "Tiles");
@@ -287,7 +330,7 @@ mod tests {
         s.write_string(2, 0, "123").unwrap();
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(c.content, "'=1+1\n00123\n123");
     }
 
@@ -302,9 +345,28 @@ mod tests {
         }
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
-        assert!(c.content.starts_with("3,1\n"));
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+        let begins = "## Sheet: Sheet1 (first 5000 of 5001 rows)\n3,1\n";
+        assert!(c.content.starts_with(begins), "{}", &c.content[..80]);
         assert!(c.left.list().iter().any(|l| l.what == LeftKind::Formulas));
+    }
+
+    #[test]
+    fn a_note_far_from_the_table_is_reported_and_the_table_imported() {
+        let mut wb = Workbook::new();
+        let s = wb.add_worksheet();
+        s.write_string(0, 1, "Total").unwrap();
+        // Left of the rest and past the rows that are read: the table keeps its place.
+        s.write_string(6_000, 0, "below").unwrap();
+        s.write_string(6_000, 16_383, "a note").unwrap();
+        let bytes = wb.save_to_buffer().unwrap();
+        let package = Package::open(&bytes, &LIMITS).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+        assert_eq!(
+            c.content,
+            "## Sheet: Sheet1 (first 5000 of 6001 rows)\n,Total"
+        );
+        assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
     }
 
     #[test]
@@ -316,9 +378,55 @@ mod tests {
         }
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
-        assert_eq!(c.content.lines().count(), MAX_ROWS);
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
+        assert_eq!(c.content.lines().count(), 1 + MAX_ROWS);
+        // It leaves as a workbook whose sheet has a name that Excel takes.
+        let path = tempfile::tempdir().unwrap().keep().join("a.xlsx");
+        crate::chat::toolkit::sheets::export(&c.content, "Plan", &path).unwrap();
+        let back = std::fs::read(&path).unwrap();
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        let book = Xlsx::new(std::io::Cursor::new(back)).unwrap();
+        assert_eq!(book.sheet_names(), ["Sheet1 (first 5000 of 5010 rows"]);
         assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
+    }
+
+    #[test]
+    fn a_sheet_that_could_not_be_read_is_reported_and_keeps_its_name() {
+        // `bytes` with the sheet `last` ending in the middle of a cell.
+        let import = |bytes: &[u8], last: &str| {
+            let mut archive = Archive::open(bytes, LIMITS).unwrap();
+            let mut left = LIMITS.total;
+            let mut parts = Vec::new();
+            for name in archive.names() {
+                let mut data = archive.read(&name, &mut left).unwrap();
+                if name.ends_with(last) {
+                    let cell = data.windows(3).position(|w| w == b"<v>").unwrap();
+                    data.truncate(cell + 3);
+                }
+                parts.push((name, data));
+            }
+            let parts: Vec<(&str, &[u8])> =
+                parts.iter().map(|(n, d)| (n.as_str(), &d[..])).collect();
+            let bytes = crate::support::archive::zip_of(&parts);
+            let package = Package::open(&bytes, &LIMITS).unwrap();
+            let c = convert(&Readers::default(), &package, &bytes).unwrap();
+            let left = c.left.list();
+            assert!(left
+                .iter()
+                .any(|l| (l.what, l.count) == (LeftKind::Sheets, 1)));
+            c.content
+        };
+        assert_eq!(
+            import(&workbook("=SUM(B2:B3)"), "sheet3.xml"),
+            "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes (could not be read)\n"
+        );
+        let mut alone = Workbook::new();
+        let sheet = alone.add_worksheet().set_name("Sales").unwrap();
+        sheet.write_number(0, 0, 1).unwrap();
+        assert_eq!(
+            import(&alone.save_to_buffer().unwrap(), "sheet1.xml"),
+            "## Sheet: Sales (could not be read)\n"
+        );
     }
 
     #[test]
