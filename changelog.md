@@ -8,6 +8,7 @@
 
 ### Added
 
+- When Cortex tries an app it made, it also checks that the app fits its place in the chat, and not only a large window.
 - When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.
 - Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
 - Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
