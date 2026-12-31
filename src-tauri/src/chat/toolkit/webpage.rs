@@ -119,13 +119,7 @@ pub(in crate::chat) fn sites(args: &Value) -> Option<Vec<String>> {
 /// Asks the egress gate whether the browser may be on `url`: with Privado on, only on a page of
 /// this computer. A settings file that cannot be read counts as Privado on.
 fn gate(config_dir: &Path, url: &str) -> Result<(), ChatError> {
-    let private = egress::private_in(config_dir);
-    Ok(egress::decide(
-        private,
-        false,
-        egress::Purpose::WebPage,
-        url,
-    )?)
+    egress::Pass::new(config_dir, egress::Purpose::WebPage).check(url)
 }
 
 /// The address the model asked for, when it is a web page and the gate lets it through.
@@ -154,6 +148,14 @@ const PRIVADO_ARGS: [&str; 5] = [
 fn privado_profile_dir(config_dir: &Path, agent: Option<&str>) -> PathBuf {
     // `profile_dir` leaves no dot in a name.
     profile_dir(config_dir, agent).with_extension("privado")
+}
+
+/// The profile of a browser that starts now.
+fn profile_for(config_dir: &Path, agent: Option<&str>, private: bool) -> PathBuf {
+    match private {
+        true => privado_profile_dir(config_dir, agent),
+        false => profile_dir(config_dir, agent),
+    }
 }
 
 /// The profile folder of an agent (or of the assistant when `agent` is `None`).
@@ -254,6 +256,24 @@ async fn run(browser: &Path, args: Vec<String>) -> Result<Vec<u8>, ChatError> {
             "The page took more than {TIMEOUT_SECS} seconds."
         ))),
     }
+}
+
+/// Starts the browser on `url` once, for a picture in `shot` or for the page's HTML. The gate is
+/// asked for each start: the one before it can take most of a minute.
+async fn visit(
+    browser: &Path,
+    config_dir: &Path,
+    agent: Option<&str>,
+    url: &str,
+    (width, height): (u32, u32),
+    shot: Option<&Path>,
+) -> Result<Vec<u8>, ChatError> {
+    gate(config_dir, url)?;
+    let private = egress::private_in(config_dir);
+    let profile = profile_for(config_dir, agent, private);
+    std::fs::create_dir_all(&profile).map_err(ChatError::internal)?;
+    let args = headless_args(&profile, url, width, height, shot, private);
+    run(browser, args).await
 }
 
 /// The page's title and readable text from its rendered HTML.
@@ -405,16 +425,7 @@ pub(crate) async fn view(
     } else {
         height
     };
-    // Decided once: a change of the setting applies from the next call.
-    let private = egress::private_in(config_dir);
-    let profile = if private {
-        privado_profile_dir(config_dir, agent)
-    } else {
-        profile_dir(config_dir, agent)
-    };
-    if let Err(e) = std::fs::create_dir_all(&profile) {
-        return err(e.to_string());
-    }
+    let size = (width, height);
     let mut out = json!({ "url": url });
     if capture != "text" {
         let pictures = match Pictures::open(config_dir, conversation_id) {
@@ -422,20 +433,16 @@ pub(crate) async fn view(
             Err(e) => return err(e.to_string()),
         };
         // The browser writes where it is told, so it is told the app's own folder.
-        let scratch = match tempfile::Builder::new()
-            .prefix("page-")
-            .tempdir_in(&profile)
-        {
+        let place = profile_for(config_dir, agent, egress::private_in(config_dir));
+        if let Err(e) = std::fs::create_dir_all(&place) {
+            return err(e.to_string());
+        }
+        let scratch = match tempfile::Builder::new().prefix("page-").tempdir_in(&place) {
             Ok(scratch) => scratch,
             Err(e) => return err(e.to_string()),
         };
         let path = scratch.path().join("page.png");
-        if let Err(e) = run(
-            &browser,
-            headless_args(&profile, &url, width, height, Some(&path), private),
-        )
-        .await
-        {
+        if let Err(e) = visit(&browser, config_dir, agent, &url, size, Some(&path)).await {
             return err(e.to_string());
         }
         let Ok(png) = std::fs::read(&path) else {
@@ -449,12 +456,7 @@ pub(crate) async fn view(
         }
     }
     if capture != "screenshot" {
-        match run(
-            &browser,
-            headless_args(&profile, &url, width, height, None, private),
-        )
-        .await
-        {
+        match visit(&browser, config_dir, agent, &url, size, None).await {
             Ok(html) => {
                 let (title, text) = page_text(&String::from_utf8_lossy(&html));
                 out["title"] = json!(title);
@@ -571,6 +573,31 @@ mod tests {
             headless_args(Path::new("/p"), "https://x.test", 1, 1, None, false)
                 .contains(&"--dump-dom".to_string())
         );
+    }
+
+    /// Turned on while the picture was taken: the page is not opened again for its text.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_browser_is_not_started_again_once_private_is_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (place, on) = (
+            dir.path().join("chat/providers.json"),
+            dir.path().join("on"),
+        );
+        egress::set_private(dir.path(), true);
+        std::fs::rename(&place, &on).unwrap();
+        let (fake, log) = (dir.path().join("browser"), dir.path().join("log"));
+        let starts = || std::fs::read_to_string(&log).unwrap().lines().count();
+        let (from, to, noted) = (on.display(), place.display(), log.display());
+        let script = format!("#!/bin/sh\necho start >> '{noted}'\ncp '{from}' '{to}'\n");
+        cortex_machines::testing::program(&fake, &script);
+        let visit = |url| visit(&fake, dir.path(), None, url, (800, 600), None);
+        visit("https://example.org/").await.unwrap();
+        let why = visit("https://example.org/").await.unwrap_err();
+        assert!(why.to_string().starts_with("[privado-blocked:web-page]"));
+        assert_eq!(starts(), 1);
+        visit("http://127.0.0.1:9/").await.unwrap();
+        assert_eq!(starts(), 2);
     }
 
     /// Runs only where a browser is installed.
@@ -789,6 +816,13 @@ impl Cdp {
         Ok(Some(done.as_str().unwrap_or("done").to_string()))
     }
 
+    /// Goes to `url`, when the gate lets it through now.
+    async fn open(&mut self, config_dir: &Path, url: &str) -> Result<(), ChatError> {
+        gate(config_dir, url)?;
+        let opened = self.call("Page.navigate", json!({ "url": url })).await;
+        opened.map(|_| ())
+    }
+
     /// The page's address. Fails unless it is a web page the gate lets through: a click, a script
     /// or a redirect can leave the browser on something else, which is neither used nor read.
     async fn on_web_page(&mut self, config_dir: &Path) -> Result<String, ChatError> {
@@ -953,11 +987,7 @@ pub(crate) async fn act(
     };
     // The browser keeps the network it started with; each address and page asks the gate again.
     let private = egress::private_in(config_dir);
-    let profile = if private {
-        privado_profile_dir(config_dir, agent)
-    } else {
-        profile_dir(config_dir, agent)
-    };
+    let profile = profile_for(config_dir, agent, private);
     let _ = std::fs::create_dir_all(&profile);
     let (mut child, ws_url) = match launch(&browser, &profile, private).await {
         Ok(x) => x,
@@ -974,7 +1004,7 @@ pub(crate) async fn act(
         cdp.session = attached["sessionId"].as_str().map(str::to_string);
         cdp.call("Page.enable", json!({})).await?;
         cdp.call("Emulation.setDeviceMetricsOverride", json!({ "width": 1280, "height": 900, "deviceScaleFactor": 1, "mobile": false })).await?;
-        cdp.call("Page.navigate", json!({ "url": url })).await?;
+        cdp.open(config_dir, &url).await?;
         cdp.settle().await;
         let mut here = cdp.on_web_page(config_dir).await?;
         for (i, step) in steps.iter().enumerate() {
@@ -982,8 +1012,8 @@ pub(crate) async fn act(
                 tokio::time::sleep(std::time::Duration::from_millis(ms.min(10_000))).await;
                 Ok(format!("waited {ms} ms"))
             } else if let Some(next) = step.get("goto").and_then(Value::as_str) {
-                gate(config_dir, next)?;
-                cdp.call("Page.navigate", json!({ "url": next })).await.map(|_| format!("went to {next}"))
+                cdp.open(config_dir, next).await?;
+                Ok(format!("went to {next}"))
             } else {
                 if !site(&here).is_some_and(|s| sites.contains(&s)) {
                     return Err(format!(
@@ -1362,6 +1392,31 @@ mod act_tests {
             );
         }
         assert_eq!(pictures(dir.path(), "c1"), 0);
+    }
+
+    /// Turned on while the browser was starting: not even the first page is opened.
+    #[tokio::test]
+    async fn the_first_page_of_an_action_asks_the_gate_too() {
+        use futures::StreamExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let told = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            matches!(ws.next().await, Some(Ok(_)))
+        });
+        let (ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        let mut cdp = Cdp {
+            ws,
+            next: 0,
+            session: None,
+        };
+        egress::set_private(dir.path(), true);
+        let refused = cdp.open(dir.path(), "https://example.org/").await;
+        assert!(refused.is_err());
+        drop(cdp);
+        assert!(!told.await.unwrap(), "the browser was told to go there");
     }
 
     /// A browser that exits without opening its DevTools port is reported with what it said.
