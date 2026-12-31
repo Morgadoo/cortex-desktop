@@ -32,7 +32,7 @@ Off in release builds until package 4 is merged.
 - [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
 - [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
 - [x] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
-- [ ] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
+- [x] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
 - [x] 3.7 Refuse malicious versions and wrong checksums, with a sentence for the assistant
 - [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only
 - [ ] 3.9 The activity log's new kind
