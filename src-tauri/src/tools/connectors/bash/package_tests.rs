@@ -443,7 +443,7 @@ async fn with_the_store_off_a_command_starts_as_it_always_did() {
     );
     let environment = format!(
         "CARGO_HOME=/cache/cargo\nCARGO_TARGET_DIR={mine}/target\nCI=1\n\
-         GOCACHE=/cache/go/build\nGOMODCACHE=/cache/go/mod\nHOME=/nonexistent\nLANG=C.UTF-8\n\
+         GIT_OPTIONAL_LOCKS=0\nGOCACHE=/cache/go/build\nGOMODCACHE=/cache/go/mod\nHOME=/nonexistent\nLANG=C.UTF-8\n\
          MYPY_CACHE_DIR={mine}/mypy\n\
          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n\
          PIP_CACHE_DIR=/cache/pip\nPYTEST_ADDOPTS=-o cache_dir={mine}/pytest\n\
@@ -497,6 +497,12 @@ async fn with_the_store_off_a_command_starts_as_it_always_did() {
                 .map(|w| if *w == compared { "<compare>" } else { w });
             shown.collect::<Vec<_>>().join(" ")
         };
+        let own_cache = |isolation: &str| {
+            let projects = std::fs::read_dir(base.join("cache/task-shell/projects")).unwrap();
+            let projects: Vec<_> = projects.map(|entry| entry.unwrap().path()).collect();
+            assert_eq!(projects.len(), 1);
+            projects[0].join(isolation).display().to_string()
+        };
         let mut found: Vec<String> = match container {
             true => {
                 let at = words.iter().position(|w| w == "--name").unwrap() + 1;
@@ -507,8 +513,10 @@ async fn with_the_store_off_a_command_starts_as_it_always_did() {
                      --cap-drop=all --security-opt no-new-privileges --read-only --pids-limit \
                      4096 --http-proxy=false --log-driver none --timeout 10 --name {} --network \
                      none --volume {t}:{t}:z --volume {t}/.git:{t}/.git:ro --volume \
-                     cortex-task-cache:/cache:U --env-file {} --workdir {t} {image} {end}",
-                    words[at], words[env],
+                     {}:/cache:z --env-file {} --workdir {t} {image} {end}",
+                    words[at],
+                    own_cache("container"),
+                    words[env],
                 );
                 // Before it: the shell that starts Podman and ends the container.
                 assert_eq!(words[..2], ["/bin/sh", "-c"]);
@@ -520,8 +528,7 @@ async fn with_the_store_off_a_command_starts_as_it_always_did() {
             false => {
                 let mut mounts = crate::chat::sandbox::command_mounts().unwrap();
                 let own = format!("--bind {t} {t} --ro-bind {t}/.git {t}/.git --bind");
-                let cache = base.join("cache/task-shell/cache");
-                let own = format!("{own} {} /cache --chdir {t}", cache.display());
+                let own = format!("{own} {} /cache --chdir {t}", own_cache("bubblewrap"));
                 let own = own.split(' ').map(OsString::from).collect();
                 cortex_machines::task_shell::add_mounts(&mut mounts, own);
                 let tools = cortex_machines::task_shell::development_tools(&tree);

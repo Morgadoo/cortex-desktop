@@ -452,6 +452,8 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
     if let Ok(cache) = app.path().app_cache_dir() {
         let config = crate::settings::get_config_dir(app);
         std::thread::spawn(move || {
+            // First: it tells a new profile by its empty cache folder.
+            tools::connectors::bash::tidy_caches(&cache);
             tools::connectors::bash::remove_left(&cache);
             if let Ok(config) = config {
                 tools::connectors::bash::remove_built(&cache, &config);

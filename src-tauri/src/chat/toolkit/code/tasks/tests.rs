@@ -495,18 +495,25 @@ fn what_an_archived_task_built_is_deleted() {
         let env = cortex_machines::task_shell::environment(Path::new(&task.worktree));
         let target = env.iter().find(|(name, _)| name == "CARGO_TARGET_DIR");
         let inside = Path::new(&target.unwrap().1).strip_prefix("/").unwrap();
-        cache.join("task-shell").join(inside)
+        let inside = inside.strip_prefix("cache").unwrap();
+        ["container", "bubblewrap"].map(|isolation| {
+            let project = cache.join("task-shell/projects/0123");
+            project.join(isolation).join(inside)
+        })
     };
+    let all = |task: &CodeTask, there: bool| built(task).iter().all(|at| at.exists() == there);
     let forget = || crate::tools::connectors::bash::remove_built(&cache, &w.config);
     forget();
     for task in [&done, &active] {
-        std::fs::create_dir_all(built(task).join("debug")).unwrap();
+        for at in built(task) {
+            std::fs::create_dir_all(at.join("debug")).unwrap();
+        }
     }
     forget();
-    assert!(built(&done).exists() && built(&active).exists());
+    assert!(all(&done, true) && all(&active, true));
     archive_task(&w.config, &done.id, true).unwrap();
     forget();
-    assert!(!built(&done).exists() && built(&active).exists());
+    assert!(all(&done, false) && all(&active, true));
 }
 
 #[test]

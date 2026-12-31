@@ -72,10 +72,8 @@ pub(crate) fn in_task_sandbox(
         places: &mounted.places,
         otherwise: &otherwise,
     };
-    // `run` under bubblewrap keeps its package caches here too.
-    let cache = super::isolation::shell_dir(cache_dir).join("cache");
-    std::fs::create_dir_all(&cache)
-        .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
+    // Those of `run` under bubblewrap.
+    let cache = super::caches::of(cache_dir, &folder, super::isolation::Isolation::Bubblewrap)?;
     let mut vars = task_shell::environment(worktree);
     vars.extend(env.iter().cloned());
     if way.is_some() {

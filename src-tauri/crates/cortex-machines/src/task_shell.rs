@@ -87,8 +87,6 @@ pub use tools::development_tools;
 /// workbench and of the agent machines (report 07 §5.1), pinned by its multi-architecture index
 /// digest (`skopeo inspect`, 2026-12-17) so an update upstream never changes it silently.
 pub const DEFAULT_IMAGE: &str = "registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329";
-/// The named volume that holds the package caches, shared by the tasks.
-pub const CACHE_VOLUME: &str = "cortex-task-cache";
 /// Where the caches are inside the container or the bubblewrap sandbox.
 pub const CACHE: &str = "/cache";
 /// `HOME`: a path that does not exist and cannot be made, so `~/x` fails (Debian's `nobody`
@@ -330,11 +328,12 @@ fn task_key(worktree: &Path) -> String {
 }
 
 /// The arguments after `podman`: a fresh, locked-down container (design D3). `git` is the
-/// worktree's `.git` from [`TaskShell::check`]; `env_file` holds [`environment`] and the
+/// worktree's `.git` from [`TaskShell::check`]; `cache` is the project's own; `env_file` holds [`environment`] and the
 /// secrets the user granted, written by the caller with owner-only permissions.
 pub fn podman_args(
     shell: &TaskShell<'_>,
     git: Option<&Path>,
+    cache: &Path,
     image: &str,
     name: &str,
     env_file: &Path,
@@ -388,8 +387,12 @@ pub fn podman_args(
             volume(spec, &mut args);
         }
     }
-    // `U`: owned by the user inside, as `--userns=keep-id` runs the command as the user.
-    volume(format!("{CACHE_VOLUME}:{CACHE}:U").into(), &mut args);
+    let mut own = OsString::from(cache);
+    own.push(format!(
+        ":{CACHE}:{}",
+        if shell.made_here { "z" } else { "rw" }
+    ));
+    volume(own, &mut args);
     args.push("--env-file".into());
     args.push(env_file.into());
     args.push("--workdir".into());

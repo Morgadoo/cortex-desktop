@@ -3,6 +3,7 @@
 //! other sessions' run on this computer, each behind the approval prompt (`place`, `host`).
 
 mod background;
+mod caches;
 mod host;
 mod isolation;
 #[cfg(all(test, target_os = "linux"))]
@@ -14,9 +15,10 @@ mod run;
 mod stop_tests;
 
 pub(crate) use background::{in_task_sandbox, Isolated};
+pub(crate) use caches::{remove_built, tidy_caches};
 pub(crate) use host::{on_their_path, shell_line};
 pub(crate) use isolation::Backends;
-pub(crate) use isolation::{cargo_note, remove_built, remove_left};
+pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
@@ -1273,9 +1275,11 @@ mod tests {
         }
         assert!(left_behind.is_empty(), "{left_behind:?}");
         // Nothing of the environment files is left either.
-        let left = std::fs::read_dir(base.path().join("cache").join("task-shell"))
-            .map(|d| d.count())
-            .unwrap_or(0);
-        assert_eq!(left, 0);
+        let left = std::fs::read_dir(base.path().join("cache").join("task-shell")).unwrap();
+        let left = left.flatten().map(|entry| entry.file_name());
+        let left: Vec<_> = left
+            .filter(|name| name.to_string_lossy().ends_with(".env"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 }
