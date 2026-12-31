@@ -112,6 +112,10 @@ enum Next {
 }
 
 impl Looks {
+    pub(super) fn has_app(&self) -> bool {
+        self.app.is_some()
+    }
+
     /// A call saved an app: `saved` is its result.
     pub(super) fn saved(&mut self, saved: &Value) {
         let app = saved["id"].as_str().map(str::to_string);

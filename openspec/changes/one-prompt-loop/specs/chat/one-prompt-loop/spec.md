@@ -229,6 +229,33 @@ Before a turn that made an app ends with an answer, a reader that sees only the 
 - **WHEN** the reader fails, is late or does not answer in the form it was asked for
 - **THEN** the turn ends with the answer it has
 
+### Requirement: What an answer states is checked with evidence
+Before an ordinary chat's turn ends with an answer that has at least eight figures or five lines of runnable code, the same model SHALL question it beside the chat and check with an isolated program what can be worked out. The app SHALL change only the words named, once their evidence is found in what was printed, sent or seen. The rest of the answer SHALL stay as it was, and the chat SHALL say what was corrected.
+
+#### Scenario: A wrong total
+- **WHEN** the answer gives a total of 104 and the program prints 105
+- **THEN** the answer the person keeps says 105, nothing else in it changes, and a line of the chat names the correction
+
+#### Scenario: An answer that holds
+- **WHEN** the check finds nothing wrong
+- **THEN** the answer stays as it was, letter by letter, and the chat says nothing about it
+
+#### Scenario: A correction nobody can show
+- **WHEN** a correction names evidence or a number that no program printed and no source gave
+- **THEN** it is asked for once more with the reason, and is not made without that evidence
+
+#### Scenario: Nothing to prove
+- **WHEN** the answer is a greeting, a fact or advice without figures, or the turn made an app, works in a folder, plans or runs with nobody watching
+- **THEN** it ends as before, with no added call
+
+#### Scenario: Code would ask first
+- **WHEN** code cannot run isolated here, or the chat's mode asks before it runs code
+- **THEN** the check is not made and the person is asked nothing
+
+#### Scenario: The check fails or takes too long
+- **WHEN** the model does not answer in the form asked for, two minutes pass, the person stops the turn or sends a message
+- **THEN** the answer stays as it was
+
 ### Requirement: Checking an app does not get in the person's way
 The app's card SHALL be in the chat before the first look, the chat SHALL say that the app is being tried, and stopping the turn SHALL end the trial. No look SHALL ask for an approval, and no repair SHALL leave the person with a version that opens worse than an earlier one of the same turn.
 

@@ -5700,5 +5700,8 @@
  "Wait {0} s": "Attendre {0} s",
  "Wait a moment": "Attendre un instant",
  "Write “{0}”": "Écrire « {0} »",
- "Write “{0}” in “{1}”": "Écrire « {0} » dans « {1} »"
+ "Write “{0}” in “{1}”": "Écrire « {0} » dans « {1} »",
+ "Checked the answer": "Réponse vérifiée",
+ "Checking the answer": "Vérification de la réponse",
+ "Cortex checked this answer before the end and corrected: {0}": "Cortex a vérifié cette réponse avant de terminer et a corrigé : {0}"
 }

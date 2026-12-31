@@ -46,6 +46,11 @@ impl Default for Pages {
 }
 
 impl Pages {
+    /// Whether the turn made or changed an app.
+    pub(super) fn has_app(&self) -> bool {
+        self.looks.has_app()
+    }
+
     /// Sees a call that ran.
     pub(super) fn observe(&mut self, call: &ToolCall, outcome: &tools::Outcome) {
         let arguments = &call.function.arguments;

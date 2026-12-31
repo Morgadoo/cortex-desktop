@@ -801,6 +801,8 @@ mod presence_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
+mod proof_tests;
+#[cfg(test)]
 mod read_ahead_tests;
 #[cfg(test)]
 mod restore_point_tests;

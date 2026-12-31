@@ -5700,5 +5700,8 @@
  "Wait {0} s": "الانتظار {0} ث",
  "Wait a moment": "الانتظار لحظة",
  "Write “{0}”": "كتابة «{0}»",
- "Write “{0}” in “{1}”": "كتابة «{0}» في «{1}»"
+ "Write “{0}” in “{1}”": "كتابة «{0}» في «{1}»",
+ "Checked the answer": "تم التحقق من الإجابة",
+ "Checking the answer": "جارٍ التحقق من الإجابة",
+ "Cortex checked this answer before the end and corrected: {0}": "تحقق Cortex من هذه الإجابة قبل الانتهاء وصحّح: {0}"
 }

@@ -16,6 +16,7 @@
 //! as the turn had cost before it.
 
 use super::*;
+use crate::chat::turn::engine::steps::aside::filled;
 
 /// What the reader is asked; its lists are [`Found`].
 const PROMPT: &str = include_str!("asked.txt");
@@ -263,37 +264,7 @@ impl TurnSteps<'_> {
             prompt = self.redactions.redact(&prompt);
         }
         let call = CompletionRequest::new(Message::user(prompt)).max_tokens(REPLY_TOKENS);
-        crate::chat::connect::record_egress(
-            &self.config_dir,
-            "review",
-            self.id,
-            Some(self.run),
-            &self.model_ref,
-            &call,
-            Vec::new(),
-        );
-        let model = &self.model;
-        let streamed = async {
-            let mut stream = model.stream(call).ok()?;
-            while stream.next().await.is_some() {}
-            stream.finish().await.ok()
-        };
-        let reply = tokio::select! {
-            _ = cancelled(&mut self.cancel) => return None,
-            reply = tokio::time::timeout(READING, streamed) => reply.ok().flatten(),
-        };
-        let Some(mut response) = reply else {
-            warn!("chat turn: the app could not be read against the request");
-            return None;
-        };
-        let usage = &mut self.conversation.usage;
-        // This call says nothing of how full the chat's own context is.
-        let context = usage.context_tokens;
-        usage.estimated_cost +=
-            crate::chat::pricing::settle(&self.config_dir, &self.model_ref, &mut response.usage);
-        usage.add(&response.usage);
-        usage.context_tokens = context;
-        tell_usage(self.host, &self.conversation, self.window);
+        let response = self.ask_aside(call, READING).await?;
         let mut text = response.text();
         if self.filter {
             text = self.redactions.restore(&text);
@@ -324,7 +295,7 @@ impl TurnSteps<'_> {
             true => "Nothing was tested.".to_string(),
             false => Vec::from_iter(reports.iter().map(String::as_str)).join("\n\n"),
         };
-        Some(filled(&asked, &shown, &answer))
+        Some(question(&asked, &shown, &answer))
     }
 }
 
@@ -341,18 +312,9 @@ fn open_steps(messages: &[Message]) -> bool {
     steps.is_some_and(|steps| steps.iter().any(open))
 }
 
-/// The question's three places filled, each once: what fills one may hold the name of another.
-fn filled(asked: &str, shown: &str, answer: &str) -> String {
-    let mut text = String::new();
-    let mut rest = PROMPT;
-    for (place, with) in [("{asked}", asked), ("{shown}", shown), ("{answer}", answer)] {
-        if let Some((before, after)) = rest.split_once(place) {
-            text.push_str(before);
-            text.push_str(with);
-            rest = after;
-        }
-    }
-    text + rest
+fn question(asked: &str, shown: &str, answer: &str) -> String {
+    let places = [("{asked}", asked), ("{shown}", shown), ("{answer}", answer)];
+    filled(PROMPT, &places)
 }
 
 #[cfg(test)]
@@ -382,7 +344,7 @@ mod tests {
 
     #[test]
     fn what_fills_one_place_of_the_question_never_fills_another() {
-        let asked = filled("a {answer}", "b {asked}", "c");
+        let asked = question("a {answer}", "b {asked}", "c");
         assert!(asked.contains("<request>\na {answer}\n</request>"));
         assert!(asked.contains("b {asked}\n</what_the_tests_showed>"));
         assert!(asked.contains("<final_answer>\nc\n</final_answer>"));
