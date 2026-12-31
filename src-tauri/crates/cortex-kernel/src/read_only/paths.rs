@@ -77,25 +77,27 @@ pub fn named_here(command: &str, start: &Path) -> Option<Vec<Named>> {
     Some(named)
 }
 
-/// The places in `args` of the words that the program only prints or looks for. The shell opens
-/// folders for a pattern among them.
-fn not_opened(program: &str, args: &[Word]) -> std::ops::Range<usize> {
+/// The places in `args` of the words that the program does not open: what it only prints or looks
+/// for, and options without a value. The shell opens folders for a pattern among them.
+fn not_opened(program: &str, args: &[Word]) -> Vec<usize> {
     let flags = match program {
-        "echo" | "basename" | "dirname" | "tr" => return 0..args.len(),
+        "echo" | "basename" | "dirname" | "tr" => return (0..args.len()).collect(),
         // Letters that take no value: after any other option the first word may be a file.
         "grep" | "egrep" | "fgrep" => "cEFhHilnoPqrsvwx",
         "rg" => "cFHilnoPqsvwx",
-        _ => return 0..0,
+        _ => return Vec::new(),
     };
+    let option = |word: &Word| word.text.starts_with('-');
     let plain = |word: &Word| match word.text.strip_prefix('-') {
         Some(letters) => !letters.is_empty() && letters.chars().all(|c| flags.contains(c)),
         None => true,
     };
-    let sought = args.iter().position(|word| !word.text.starts_with('-'));
-    match sought.filter(|at| args.iter().all(plain) && !args[*at].pattern) {
-        Some(at) => at..at + 1,
-        None => 0..0,
+    if !args.iter().all(plain) {
+        return Vec::new();
     }
+    let sought = args.iter().position(|word| !option(word));
+    let options = (0..args.len()).filter(|at| option(&args[*at]));
+    options.chain(sought).collect()
 }
 
 /// Whether a program with `args` follows the links it finds in a folder, or takes the names of
@@ -193,6 +195,12 @@ mod tests {
             let found = paths(command).unwrap();
             assert!(!found.iter().any(|p| p == "/w/a"), "{command}: {found:?}");
         }
+        for command in ["grep -rn a b", "rg -in a b"] {
+            assert_eq!(paths(command).unwrap(), ["/w/b"], "{command}");
+        }
+        // Here a dash begins the name of a file.
+        let named = paths("grep -e x -f -rn").unwrap();
+        assert!(named.contains(&"/w/-rn".into()), "{named:?}");
         for command in ["grep a b", "grep -rn a b", "rg -n a b"] {
             let found = paths(command).unwrap();
             assert!(found.iter().any(|p| p == "/w/b"), "{command}: {found:?}");
