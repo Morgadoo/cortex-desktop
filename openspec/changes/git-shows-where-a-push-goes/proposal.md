@@ -6,9 +6,11 @@ Follow-up of `git-programs-named-by-settings`. Before a push the app names the a
 
 - The question before a push names every address that Git pushes to, without user names and passwords: for the first push of a task, for each later one, for the pull request of a chat without a task, and for the remote branch that a clean-up deletes.
 - The addresses are read again right before sending. When they are not the ones the person agreed to, nothing is sent and the question comes again with those of now.
+- When the Git LFS files of the push go to another address than Git LFS makes of a push address, the question names it on a line of its own.
+- A push by a command of the assistant is not part of this: it asks for approval with the text of the command.
 - A group of remotes named `origin` is refused, as Git takes it before the remote and does not say so.
 - In the isolated view, a repository's `extensions` count only when Cortex knows them and they stay in its Git folder. Others are refused with a sentence that names the setting.
-- A merge that is to check signatures is refused in the isolated view, with the way to let that repository use the person's own program.
+- A repository cannot take back the person's wish to check signatures. A merge that is to check them is refused in the isolated view, with the way to let that repository use the person's own program.
 - The app asks bubblewrap once whether it takes the settings file that Git gets, and uses the plain Git where it does not.
 
 ## Capabilities

@@ -18,11 +18,23 @@ The app SHALL ask before pushing a task's branch, naming the branch, the remote 
 ## ADDED Requirements
 
 ### Requirement: A push goes only to the addresses the user agreed to
-The app SHALL read the addresses again right before sending. When they are not the ones the user agreed to, it SHALL send nothing there and ask again. This SHALL hold for a task's pushes, for a pull request from a chat without a task, and for deleting a task's branch on the remote.
+In its own pushes, the app SHALL read the addresses again right before sending, those of large files too. When they are not the ones the user agreed to, it SHALL NOT send the branch and SHALL ask again. This SHALL hold for a task's pushes, a chat's pull request and the deletion of a task's branch on the remote. A command of the assistant is not among them: it SHALL ask for approval with its text.
 
 #### Scenario: The addresses change after the question
 - **WHEN** the user agrees and the settings have another address by the time the branch would be sent
-- **THEN** the branch is not sent and the question comes again with the present address
+- **THEN** the branch is not sent and the question comes again with the present address, saying that large files may already have gone to the earlier one
+
+#### Scenario: Large files go to another place
+- **WHEN** the push holds Git LFS files and the settings send them to another path of the same server
+- **THEN** the question names that address on a line of its own
+
+#### Scenario: A chat's pull request
+- **WHEN** the user asks for a pull request while a background command runs
+- **THEN** the question comes before the command is stopped and before a branch is made
+
+#### Scenario: The addresses cannot be read
+- **WHEN** Git cannot say where a push goes
+- **THEN** nothing is sent and the user sees the error
 
 #### Scenario: A clean-up deletes the branch on the remote
 - **WHEN** the user cleans up a merged task whose branch is on the remote

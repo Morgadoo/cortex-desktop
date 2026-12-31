@@ -11,6 +11,10 @@ Where a repository says that it is stored in a way that the app does not know, o
 - **WHEN** a repository uses SHA-256, the reftable format or a partial clone
 - **THEN** its changes are shown as before
 
+#### Scenario: The repository says not to check
+- **WHEN** the person's settings ask for signatures to be checked and the repository's say not to
+- **THEN** the person's count
+
 #### Scenario: Signatures
 - **WHEN** the person's settings ask for signatures to be checked and a merge would run in the view
 - **THEN** the merge stops and says how to go on, and no other program checks them

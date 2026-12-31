@@ -2,6 +2,8 @@
 
 - [x] 1.1 Every address for pushing in the question, with a test for a rewritten address and for two
 - [x] 1.2 The addresses read again before the files and before the branch, for a task, a chat and a clean-up
+- [x] 1.3 The address of large files in the question, when it is another
+- [x] 1.4 The question of a chat's pull request before anything is stopped
 
 ## 2. Isolated view
 
