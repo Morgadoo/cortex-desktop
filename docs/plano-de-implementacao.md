@@ -99,7 +99,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R5 Modelos | `llama-server`, teste inicial, perfis por hardware, Decisor | R2 (paralelo a R3/R4) | 23 | `[~]` 19 de 23; 3 em curso |
 | R6 Agentes | Ligação Podman/Docker, uma máquina por agente, ecrã ao vivo | R1.4, R2 | 36 | `[~]` 27 de 36; 4 em curso |
 | R7 Voz | Voz em camadas, em contínuo, com interrupção por voz | R5 (Decisor, `llama-server`, gestor da placa) | 18 | `[~]` 5 de 18; 3 em curso |
-| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 54 | `[~]` 22 de 54; 7 em curso |
+| R8 Emagrecer | Apagar ~6 500 linhas, ~13 000 opcionais, ligações de base, artefactos opcionais e reutilização de módulos | R2 (contínuo) | 54 | `[~]` 22 de 54; 8 em curso |
 | R9 Hub pessoal | Fontes, cópias por hash, validar e contestar, receitas, tópicos; tudo local | R2.11, R4, R5 | 17 | `[~]` 1 de 17; 1 bloqueada |
 | R10 Hub de equipa | Pasta partilhada cifrada, publicação explícita, aviso de descoberta | R9 | 8 | `[ ]` 0 de 8 |
 | R11 Servidor do Hub | PostgreSQL + pgvector, permissões, REST + MCP | R10 + ensaio-piloto + C17 | 11 | `[!]` 0 de 11; 11 bloqueadas |
@@ -111,7 +111,7 @@ São os 25 passos da revisão, mais os que o dono pediu a 22/12: V1.5, V1.6 e R1
 | R15 Fábrica de software | Verificar um objetivo do projeto a partir das Notas | Por pacote | 11 | `[~]` 0 de 11; 1 em curso |
 | X Extensões | Instalar só com procura e isolamento comprovados | R8.10, V1.4 | 12 | `[ ]` 0 de 12; 1 bloqueada |
 
-**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 49 em curso, 13 bloqueadas e 142 por fazer. Ver [totais por fase](#totais-por-fase).
+**Contagem (23/12):** 399 pacotes e 3 linhas de preparação. Das 402 linhas, 198 feitas, 50 em curso, 13 bloqueadas e 141 por fazer. Ver [totais por fase](#totais-por-fase).
 
 A decisão de publicar fica no fim do marco 4. O marco 5 pode continuar em privado. Sem etiqueta nem `updater` antes da decisão.
 
@@ -980,7 +980,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R5 | 7 | 15 | 1 | 19 | 3 | 0 | 1 | 23 |
 | R6 | 5 | 25 | 5 | 27 | 4 | 0 | 5 | 36 |
 | R7 | 5 | 11 | 2 | 5 | 3 | 0 | 10 | 18 |
-| R8 | 16 | 25 | 13 | 22 | 7 | 0 | 25 | 54 |
+| R8 | 16 | 25 | 13 | 22 | 8 | 0 | 24 | 54 |
 | R9 | 6 | 10 | 1 | 1 | 0 | 1 | 15 | 17 |
 | R10 | 0 | 6 | 2 | 0 | 0 | 0 | 8 | 8 |
 | R11 | 0 | 7 | 4 | 0 | 0 | 11 | 0 | 11 |
@@ -991,7 +991,7 @@ Contar cada linha uma vez. G2 não entra. A preparação não tem tamanho. R8.27
 | R14 | 0 | 1 | 10 | 0 | 0 | 0 | 11 | 11 |
 | R15 | 1 | 7 | 3 | 0 | 1 | 0 | 10 | 11 |
 | X | 3 | 8 | 1 | 0 | 0 | 1 | 11 | 12 |
-| Total | 97 | 239 | 61 | 198 | 49 | 13 | 142 | 402 |
+| Total | 97 | 239 | 61 | 198 | 50 | 13 | 141 | 402 |
 
 R6.32 conserva o tamanho «P» por confirmar: entra no total de R6, fora das colunas S/M/L. R13.38a não tem tamanho: entra no total de R13, também fora dessas colunas.
 
