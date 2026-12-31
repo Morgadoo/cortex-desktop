@@ -147,3 +147,50 @@ async fn turning_privado_on_closes_the_sessions_elsewhere_and_no_other() {
     assert_eq!(count(&asked_away, "DELETE "), 0);
     assert_eq!(count(&asked_here, "POST initialize"), 1);
 }
+
+/// The switch in the window: its command saves Privado and closes the sessions by itself.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_windows_switch_closes_the_sessions_elsewhere_and_no_other() {
+    use crate::chat::commands::testing;
+    use tauri::Manager as _;
+    let dir = tempfile::tempdir().unwrap();
+    let (away, asked_away) = server().await;
+    let (here, asked_here) = server().await;
+    let (app, window) = testing::window(
+        dir.path(),
+        tauri::generate_handler![crate::chat::commands::chat_set_model_profiles],
+    );
+    app.manage(ToolRegistry::new());
+    let registry = app.state::<ToolRegistry>();
+    registry.register(at("away", "0.0.0.0", away, HttpAuth::None));
+    registry.register(at("here", "127.0.0.1", here, HttpAuth::None));
+    let open = || async {
+        for connector in registry.connectors() {
+            connector.as_session().unwrap().ensure().await.unwrap();
+        }
+    };
+    let switch = |on: bool| {
+        let arguments = json!({ "settings": { "private": on } });
+        testing::call(&window, "chat_set_model_profiles", arguments).unwrap();
+        assert_eq!(egress::private_in(dir.path()), on);
+    };
+    open().await;
+    // Off, saving the profiles closes nothing.
+    switch(false);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    open().await;
+    assert_eq!(count(&asked_away, "POST initialize"), 1);
+
+    switch(true);
+    // The command answers at once and closes them in the background. This test sets no folder for
+    // the gate, so a session opened again was closed before.
+    for _ in 0..50 {
+        open().await;
+        if count(&asked_away, "POST initialize") == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(count(&asked_away, "POST initialize"), 2);
+    assert_eq!(count(&asked_here, "POST initialize"), 1);
+}

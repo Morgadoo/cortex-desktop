@@ -179,8 +179,8 @@ pub async fn chat_model_profiles(
 
 /// Saves the profiles' settings: the Privado switch, their provider and the user's choices.
 #[tauri::command]
-pub fn chat_set_model_profiles(
-    app: AppHandle,
+pub fn chat_set_model_profiles<R: tauri::Runtime>(
+    app: AppHandle<R>,
     settings: crate::chat::profiles::ProfileSettings,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
