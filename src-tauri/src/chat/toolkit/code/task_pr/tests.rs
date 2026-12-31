@@ -465,4 +465,10 @@ fn a_watched_pr_is_not_read_once_private_is_on() {
     let why = refresh_pr(&w.config, &task.id, &watching).unwrap_err();
     assert!(why.to_string().starts_with("[privado-blocked:connector]"));
     assert_eq!(log(), before);
+    // It looks again after the same wait, also after the longest one.
+    assert_eq!(watching.paused(Duration::ZERO), Some(POLL_MIN));
+    assert_eq!(watching.paused(POLL_MAX), Some(POLL_MAX));
+    crate::chat::egress::set_private(&w.config, false);
+    assert_eq!(watching.paused(POLL_MAX), None);
+    refresh_pr(&w.config, &task.id, &watching).unwrap();
 }

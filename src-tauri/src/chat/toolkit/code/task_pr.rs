@@ -54,6 +54,13 @@ impl Forges {
         }
     }
 
+    /// When to look again after waiting `wait`, while the gate lets nothing be read: that says nothing
+    /// of the forge.
+    pub(crate) fn paused(&self, wait: Duration) -> Option<Duration> {
+        let (pass, url) = self.may.as_ref()?;
+        pass.check(url).is_err().then(|| wait.max(POLL_MIN))
+    }
+
     fn program(&self, forge: Forge) -> &str {
         match forge {
             Forge::Github => &self.gh,

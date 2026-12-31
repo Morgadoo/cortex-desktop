@@ -66,12 +66,19 @@ pub(in crate::chat) fn watch(app: &AppHandle, task_id: &str) {
                 let task = code::load_task(&dir, &id).ok().filter(worth_watching)?;
                 let at = task.pr.as_ref().map_or("", |pr| pr.url.as_str());
                 let forges = Forges::by_itself(&dir, at);
-                Some(code::refresh_pr(&dir, &task.id, &forges))
+                let read = code::refresh_pr(&dir, &task.id, &forges);
+                Some((read, forges.paused(wait)))
             })
             .await
             .ok()
             .flatten();
-            let Some(read) = still else { break };
+            let Some((read, paused)) = still else {
+                break;
+            };
+            if read.is_err() && paused.is_some() {
+                delay = paused;
+                continue;
+            }
             let now = match read {
                 Ok(task) => {
                     crate::chat::task_slots::announce(&app, &task);
