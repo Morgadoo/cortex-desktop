@@ -121,6 +121,18 @@ fn latest_does_not_go_on_to_a_later_version() {
 }
 
 #[test]
+fn a_latest_that_cannot_be_read_becomes_no_other_version() {
+    for odd in ["latest-build", "7", ""] {
+        let mut text = json(IS_NUMBER);
+        text["dist-tags"]["latest"] = odd.into();
+        let text = text.to_string();
+        let shown = json(&without(&read(Npm, "is-number", &text), &[]));
+        assert!(shown["versions"].get("7.0.0").is_some());
+        assert_eq!(shown["dist-tags"].get("latest"), None, "{odd:?}");
+    }
+}
+
+#[test]
 fn latest_does_not_go_back_to_a_version_its_author_gave_up() {
     let mut marked = json(IS_NUMBER);
     marked["versions"]["6.0.0"]["deprecated"] = "broken".into();
@@ -266,6 +278,25 @@ fn an_entry_that_is_there_twice_is_refused_or_not_shown() {
     let answer = read(CratesIo, "cfg-if", &twice);
     assert_eq!(answer.unusable().len(), 1);
     assert_eq!(without(&answer, &[]), CFG_IF);
+}
+
+#[test]
+fn a_crate_version_written_as_in_an_address_is_not_a_second_one() {
+    let last = CFG_IF.lines().last().unwrap();
+    let as_version = |version: &str| {
+        let mut line = json(last);
+        line["vers"] = version.into();
+        format!("{line}\n")
+    };
+    let good = as_version("9.0.0+abc");
+    for other in ["9.0.0%2Babc", "9.0.0%2babc"] {
+        // Whichever comes first.
+        for text in [as_version(other) + &good, good.clone() + &as_version(other)] {
+            let answer = read(CratesIo, "cfg-if", &text);
+            assert_eq!(answer.unusable(), [other]);
+            assert_eq!(without(&answer, &[]), good);
+        }
+    }
 }
 
 #[test]

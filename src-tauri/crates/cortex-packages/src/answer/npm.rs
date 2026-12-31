@@ -136,11 +136,12 @@ impl Packument<'_> {
             Some(Version::Semantic(version)) => Some(version),
             _ => None,
         };
-        let limit = read(version);
+        // One that cannot be read says nothing of which come before it.
+        let limit = read(version)?;
         shown
             .iter()
             .filter_map(|text| Some((read(text)?, *text)))
-            .filter(|(v, _)| v.pre.is_empty() && limit.as_ref().is_none_or(|limit| v < limit))
+            .filter(|(v, _)| v.pre.is_empty() && *v < limit)
             .max_by_key(|(v, text)| (!self.deprecated.contains(*text), v.clone()))
             .map(|(_, text)| text)
     }

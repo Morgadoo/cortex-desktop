@@ -35,7 +35,9 @@ pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Index<'a>, Ba
         }
         let (name, version) = (&line.name, &line.vers);
         let address = request::crate_address(name, version);
-        let announced = found.at(&address).and_then(|asked| {
+        // `1.0.0%2Babc` in an address is `1.0.0+abc`, and here it is no version.
+        let asked = found.at(&address).filter(|f| f.version == *version);
+        let announced = asked.and_then(|asked| {
             versions.insert(version.clone()).then_some(())?;
             Some(Announced {
                 version: asked.version,
