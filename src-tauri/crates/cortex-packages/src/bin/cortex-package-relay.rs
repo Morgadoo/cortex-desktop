@@ -71,6 +71,9 @@ mod relay {
     /// Starts the relay and gives its port. It is no child of the command, which could wait for it,
     /// and holds nothing of the command's output, which would seem not to have ended.
     fn start(socket: &OsStr) -> io::Result<u16> {
+        // The store takes the socket's name away at the first connection, so that nobody else finds
+        // it. Here it stays, as it is mounted.
+        UnixStream::connect(socket)?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let port = listener.local_addr()?.port();
         let status = itself(socket, APART, OwnedFd::from(listener).into())?.status()?;
@@ -81,8 +84,10 @@ mod relay {
     }
 
     fn itself(socket: &OsStr, word: &str, listener: Stdio) -> io::Result<Command> {
-        let mut command = Command::new(std::env::current_exe()?);
+        // Not by its name, which the store takes away with the socket's.
+        let mut command = Command::new("/proc/self/exe");
         command
+            .arg0("cortex-package-relay")
             .args([socket.to_owned(), OsString::from(word)])
             .stdin(listener)
             .stdout(Stdio::null())

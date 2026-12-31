@@ -33,7 +33,7 @@ impl Left<'_> {
         let with = |pid: &String| {
             let words = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
             let words = String::from_utf8_lossy(&words).into_owned();
-            words.starts_with(RELAY) && words.contains(self.0.to_str().unwrap())
+            words.starts_with("cortex-package-relay\0") && words.contains(self.0.to_str().unwrap())
         };
         let entries = std::fs::read_dir("/proc").unwrap().flatten();
         let names = entries.filter_map(|entry| entry.file_name().into_string().ok());
