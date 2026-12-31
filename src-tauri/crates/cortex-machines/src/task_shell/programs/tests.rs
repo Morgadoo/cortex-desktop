@@ -794,6 +794,10 @@ fn the_person_s_program_comes_before_a_known_one_of_the_folder() {
 /// Git takes the first rule that fits the host, and the person's can be for another one.
 #[test]
 fn a_proxy_for_git_is_only_the_person_s() {
+    // Comes before any setting.
+    if !again_with(&[("GIT_ALLOW_PROTOCOL", "git:https")]) {
+        return;
+    }
     let f = Folder::new();
     let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
     let (mine, theirs) = (script("mine"), script("theirs"));
@@ -1140,4 +1144,63 @@ fn the_folder_s_version_of_the_protocol_is_kept() {
     f.set("protocol.version", "2");
     f.git(&["fetch", "o"]);
     assert_eq!(f.git(&["config", "protocol.version"]), "2");
+}
+
+/// Over `ssh` that program runs on the other computer, with the person's key.
+#[test]
+fn the_other_side_over_ssh_is_never_the_folder_s() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    let ssh = f.script(
+        "ssh",
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> {}\nexit 1\n",
+            f.at("asked").display()
+        ),
+    );
+    f.set("remote.o.url", "h.invalid:x");
+    let ask = |args: &[&str]| {
+        let mut git = worktree_git(&f.app, args);
+        git.env("GIT_SSH_COMMAND", &ssh).output().unwrap();
+        let asked = fs::read_to_string(f.at("asked")).unwrap_or_default();
+        let _ = fs::remove_file(f.at("asked"));
+        asked
+    };
+    let (fetch, push) = (["fetch", "o"], ["push", "o", "work"]);
+    f.set("remote.o.uploadpack", "git-upload-pack");
+    f.set("remote.o.receivepack", "other");
+    // What it gets matters only to a push.
+    assert!(ask(&fetch).contains("git-upload-pack"));
+    assert_eq!(ask(&push), "");
+    f.plain(&["config", "remote.o.receivepack", "git-receive-pack"]);
+    assert!(ask(&push).contains("git-receive-pack"));
+    f.plain(&["config", "remote.o.uploadpack", "other"]);
+    assert_eq!(ask(&fetch), "");
+    // The person's own place for it comes first.
+    f.person(&[("remote.o.uploadpack", "/opt/git-upload-pack")]);
+    assert!(ask(&fetch).contains("/opt/git-upload-pack"));
+    PERSON.set(None);
+}
+
+/// One remote's program stops no other remote.
+#[test]
+fn a_program_for_one_remote_refuses_only_that_one() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    f.set("remote.named.url", "../other");
+    f.set("remote.named.uploadpack", &f.program("upload"));
+    f.set("remote.named.receivepack", &f.program("receive"));
+    f.git(&["fetch", "o"]);
+    f.git(&["fetch", "../other"]);
+    f.git(&["push", "o", "HEAD:refs/heads/new"]);
+    for args in [&["fetch", "named"][..], &["push", "named", "work"]] {
+        let out = worktree_git(&f.app, args).output().unwrap();
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(NO_SIDE),
+            "{out:?}"
+        );
+    }
+    assert_eq!(f.ran(), BTreeSet::new());
 }

@@ -20,8 +20,8 @@
 //! - An address `<x>::…` or `<x>://…` starts `git-remote-<x>`: only the transports of
 //!   [`TRANSPORTS`], and those that the person allows (`protocol.<x>.allow`).
 //! - `remote.<name>.uploadpack` and `receivepack`, and `core.gitProxy`: Git takes the first value,
-//!   so nothing can come after them. Where that is the repository's, the transport it is for is
-//!   refused: a remote on this computer, or `git://`.
+//!   so nothing can come after them. Where that is the repository's, that remote is refused, on
+//!   this computer or over `ssh`, or else `git://`.
 //! - `gc.recentObjectsHook` only adds up, so with one there the run leaves upkeep for later.
 //! - A remote inside the folder has hooks of its own, so nothing is pushed there.
 //! - `include.path` and `includeIf` bring more settings of the repository, listed with them.
@@ -172,7 +172,11 @@ pub(super) fn limit(
     }
     let mut refused = Vec::new();
     let pushes = matches!(verb, Some("push" | ANY_BY_OTHERS));
-    if names_other_side(settings) || pushes && pushes_inside(folder, &make) {
+    let receives = pushes || verb.is_none();
+    told.extend(
+        other_sides(settings, receives).map(|name| (format!("{name}.vcs"), NO_SIDE.into())),
+    );
+    if pushes && pushes_inside(folder, &make) {
         refused.push("file");
     }
     if reaches_proxy(settings) && std::env::var_os("GIT_PROXY_COMMAND").is_none() {
@@ -192,14 +196,23 @@ pub(super) fn limit(
     tell(git, &told);
 }
 
-/// Whether the repository names the program for the other side of a remote on this computer.
-fn names_other_side(settings: &[Setting]) -> bool {
-    let first = |key: &str| settings.iter().find(|s| s.key == key);
-    settings
-        .iter()
-        .filter(|s| s.key.starts_with("remote."))
-        .filter(|s| s.key.ends_with(".uploadpack") || s.key.ends_with(".receivepack"))
-        .any(|s| first(&s.key).is_some_and(|s| !s.theirs))
+/// The transport of a remote that is refused. There is none of this name, and Git says it.
+const NO_SIDE: &str = "program-named-by-the-repository";
+
+/// The remotes (`remote.<name>`) for which Git would take the repository's program for the other
+/// side: for what they send, which any command may need, and with `receives` for what they get.
+fn other_sides(settings: &[Setting], receives: bool) -> impl Iterator<Item = &str> {
+    let mut seen = BTreeSet::new();
+    let first = settings.iter().filter(move |s| seen.insert(&s.key));
+    first.filter_map(move |s| {
+        let (name, last) = s.key.rsplit_once('.')?;
+        let usual = match last {
+            "uploadpack" => "git-upload-pack",
+            "receivepack" if receives => "git-receive-pack",
+            _ => return None,
+        };
+        (name.starts_with("remote.") && !s.theirs && s.value != usual).then_some(name)
+    })
 }
 
 const PROXY: &str = "core.gitproxy";
