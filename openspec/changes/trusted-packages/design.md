@@ -130,14 +130,33 @@ Turning scripts off removes code that runs on installation. It does not remove t
 
 ### D10. The list of reports
 
-An API that answers "is this package safe?" would learn what a person uses. So the list is local, from OSV's public files for npm, PyPI and crates.io. Measured on 30 December 2026: 270 MB to download, 238,542 malicious records, 27 MB as a compact database, about 2.4 MB compressed.
+An API that answers "is this package safe?" would learn what a person uses. So the list is local, from OSV's public files for npm, PyPI and crates.io. Measured on 30 December 2026: 270 MB to download, 238,542 malicious records, 27 MB as a compact database, about 2.4 MB compressed. That was the malicious records alone, without their words.
 
-- **In the app:** each release carries the compact list, so watching works before any connection. The build makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences.
+- **In the app:** each release carries the compact list, so watching works before any connection. `scripts/build-package-list.py` makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences. How a release gets it (made during the build, or fetched as a file with a checksum) is still to be decided.
 - **Updates:** `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
 - **After a long gap** (more than 30 days or 5,000 records) the app offers the full download and says its size.
 - **When:** once a day while the app is open, only after the person allowed the store or pressed "Update the list". It uses `Purpose::PackageReports`. Privado stops it, and the page shows the list's age.
 
 Version ranges are compared with each ecosystem's own rules. A record that cannot be understood counts as "not known", never as "fine".
+
+**The format** is text, one line for each package with its reports, sorted by name and compressed with gzip. The script's first lines describe it.
+
+- *Text and not a database.* A database took 27 MB on disk for the malicious records alone. This is one file, the same for the same input, that `zcat` and `grep` can read, and that is searched in memory without an index. It takes 14 MB of memory while a report is made.
+- *Gzip.* The app and Python both have it already. The measured gain of the others is about 1 MB, for one more dependency.
+- *Ranges stay ranges.* OSV also lists each affected version of Python packages, 1.4 million in all. Only those outside every range are kept. The others would be repeated, and a list of versions says nothing of one published later.
+- *What the script does not understand is marked `?`*, and the app says "not known" for that report. On 31 December that was 55 of 264,332 reports: they name only commits, no versions at all, or versions that follow no rule of Python's. It is kept even where another database understood the same thing: for `torch` that means "not known" beside what is known, at every version.
+- *Words.* A malicious record has none, because all say the same. The others keep at most 160 characters. They are in English, from the report.
+- *One thing reported by two databases* names both, so the app shows it once.
+- *Withdrawn records* are left out. A later update may mark one with `W`.
+
+Measured on 31 December 2026, with the records of that day:
+
+| | Packages | Reports | Text | gzip | zstd 19 | xz |
+|---|---|---|---|---|---|---|
+| With vulnerabilities | 245,468 | 264,332 | 14.2 MB | **3.5 MB** | 2.7 MB | 2.5 MB |
+| Malicious only | 238,566 | 238,567 | 10.2 MB | 2.3 MB | 1.9 MB | 1.7 MB |
+
+An AppImage cannot compress it again, so it grows by the size of the file. Vulnerabilities cost 1.2 MB, and without them the page could not say which version corrects what a project uses.
 
 ### D11. A stored version is reported later
 
