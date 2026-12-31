@@ -507,6 +507,7 @@ where
                 break Ok("cancelled".into());
             };
             expected = id;
+            spec.may_go()?;
             send(next, &mut stdin, &mut cancel).await?;
             continue;
         }
@@ -617,6 +618,7 @@ mod tests {
         };
         let spec = RunSpec {
             access: None,
+            pass: &crate::chat::agent_process::fakes::open(),
             program: Path::new("agent"),
             args: &[],
             cwd: Path::new("."),
@@ -737,6 +739,77 @@ mod tests {
         .is_err());
     }
 
+    /// The chat may not be given to the program any more: turned on before it starts, or while it
+    /// opens its session.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_program_is_not_started_or_told_the_chat_once_private_is_on() {
+        use crate::chat::egress::{only_while, set_private};
+        let Some(python) = ["python3", "python"].iter().find_map(|p| locate(p)) else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (place, on) = (
+            dir.path().join("chat/providers.json"),
+            dir.path().join("on"),
+        );
+        set_private(dir.path(), true);
+        std::fs::copy(&place, &on).unwrap();
+        set_private(dir.path(), false);
+        let script = dir.path().join("agent.py");
+        std::fs::write(
+            &script,
+            r#"
+import json, shutil, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    open("got", "a").write(m["method"] + "\n")
+    if m["method"] == "session/new": shutil.copy("on", "chat/providers.json")
+    result = {"sessionId": "s1", "stopReason": "end_turn", "agentCapabilities": {}}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": result}), flush=True)
+"#,
+        )
+        .unwrap();
+        let args = [script.to_string_lossy().into_owned()];
+        let prompt = agent_process::Prompt {
+            full: "MARKER".into(),
+            latest: "MARKER".into(),
+        };
+        let pass = crate::chat::connect::program_pass(dir.path());
+        let run = || {
+            let (_tx, rx) = watch::channel(false);
+            let spec = RunSpec {
+                access: None,
+                pass: &pass,
+                program: &python,
+                args: &args,
+                cwd: dir.path(),
+                prompt: &prompt,
+                resume: None,
+            };
+            let deny = |_| std::future::ready(ApprovalDecision::Deny);
+            async move {
+                let sign_in = |_| std::future::ready(None);
+                drive(spec, |_| {}, deny, sign_in, rx).await.map(|_| ())
+            }
+        };
+        let got = || std::fs::read_to_string(dir.path().join("got")).unwrap_or_default();
+        let private = Err(crate::chat::connect::PRIVATE_CHAT.to_string());
+        let said = |ended: Result<(), ChatError>| ended.map_err(|why| why.to_string());
+        assert_eq!(said(run().await), private);
+        assert_eq!(got(), "initialize\nsession/new\n");
+        assert_eq!(said(run().await), private);
+        assert_eq!(
+            got(),
+            "initialize\nsession/new\n",
+            "it was not started again"
+        );
+        // Nor with Private off, once what the chat holds is confidential.
+        set_private(dir.path(), false);
+        assert!(only_while(|| false, run()).await.is_err());
+        assert_eq!(got(), "initialize\nsession/new\n");
+    }
+
     /// A stand-in agent that speaks the protocol: answers, thinks, asks permission once.
     #[cfg(unix)]
     #[tokio::test]
@@ -777,6 +850,7 @@ for line in sys.stdin:
         let run = drive(
             RunSpec {
                 access: None,
+                pass: &crate::chat::agent_process::fakes::open(),
                 program: &python,
                 args: &args,
                 cwd: dir.path(),

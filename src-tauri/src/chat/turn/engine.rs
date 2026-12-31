@@ -418,15 +418,17 @@ async fn traced_turn(
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
         // Keep the process and consent state off every native turn's stack, including
         // nested turns that evaluate a new tool before promoting it.
-        let cancelled = Box::pin(crate::chat::external_turn::run(
+        let given = gate.given();
+        given.also(routing::messages_stay(&config_dir, id));
+        let answering = Box::pin(crate::chat::external_turn::run(
             host,
             &config_dir,
             conversation.clone(),
             request,
             agent,
             cancel,
-        ))
-        .await?;
+        ));
+        let cancelled = crate::chat::egress::only_while(given.open(&config_dir), answering).await?;
         name_unless(named, host, request, conversation);
         if cancelled {
             return Ok(Finish::Cancelled);

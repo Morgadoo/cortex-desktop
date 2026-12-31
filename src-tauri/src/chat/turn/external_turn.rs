@@ -183,8 +183,10 @@ pub(in crate::chat) async fn run(
     }
     let access = access?;
     let sessions = Sessions::begin(access.is_some(), task.as_ref(), config_dir, &id, reference)?;
+    let pass = crate::chat::connect::program_pass(config_dir);
     let spec = RunSpec {
         access: access.as_ref(),
+        pass: &pass,
         program: &program,
         args,
         cwd: &cwd,

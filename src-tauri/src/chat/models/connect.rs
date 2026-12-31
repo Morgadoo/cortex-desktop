@@ -46,6 +46,17 @@ pub async fn connect_model(
     providers::connect(reference, &settings, key, pass)
 }
 
+/// When a chat may be given to a program that answers in place of a model.
+pub(in crate::chat) fn program_pass(config_dir: &std::path::Path) -> crate::chat::egress::Pass {
+    let dir = config_dir.to_path_buf();
+    let pass =
+        crate::chat::egress::Pass::by(move |_| match crate::chat::egress::private_in(&dir) {
+            true => Err(ChatError::Invalid(PRIVATE_CHAT.into())),
+            false => Ok(()),
+        });
+    pass.elsewhere()
+}
+
 /// Records in the activity log that `request` is about to leave for `reference` for `purpose`,
 /// when that model is not on this computer (the gate's own test, `artifact_gate::reader_of`):
 /// provider, size, hash and the ids of the `artifacts` it carries, never its text (R6.11).

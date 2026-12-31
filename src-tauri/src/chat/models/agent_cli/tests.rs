@@ -211,11 +211,13 @@ async fn run_fake(
     use crate::chat::agent_process::fakes;
     let (_tx, rx) = watch::channel(false);
     let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let open = fakes::open();
     let run = fakes::past_busy(|| {
         text.lock().unwrap().clear();
         let sink = text.clone();
         let spec = RunSpec {
             access: None,
+            pass: &open,
             program,
             args: &[],
             cwd,
@@ -444,6 +446,7 @@ sys.exit(1)
             };
             let spec = RunSpec {
                 access: None,
+                pass: &crate::chat::agent_process::fakes::open(),
                 program: &program,
                 args: &[],
                 cwd: dir.path(),
@@ -572,6 +575,7 @@ sys.exit(1)
         };
         let spec = RunSpec {
             access: None,
+            pass: &crate::chat::agent_process::fakes::open(),
             program: &program,
             args: &[],
             cwd: dir.path(),
@@ -632,6 +636,7 @@ async fn cancellation_before_launch_never_opens_the_program() {
     };
     let spec = RunSpec {
         access: None,
+        pass: &crate::chat::agent_process::fakes::open(),
         program: Path::new("missing/never-open"),
         args: &[],
         cwd: Path::new("."),
@@ -675,6 +680,7 @@ time.sleep(30)
     };
     let spec = RunSpec {
         access: None,
+        pass: &crate::chat::agent_process::fakes::open(),
         program: &program,
         args: &[],
         cwd: dir.path(),
@@ -730,6 +736,7 @@ time.sleep(30)
     };
     let spec = RunSpec {
         access: None,
+        pass: &crate::chat::agent_process::fakes::open(),
         program: &program,
         args: &[],
         cwd: dir.path(),
