@@ -9,8 +9,9 @@
 //! of this chat, for a limited time. Linux only for now; elsewhere [`look`] gives `None`.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
+use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::chat::error::ChatError;
@@ -330,6 +331,38 @@ fn how(look: &Look, n: usize) -> String {
     went(answer, look.changed.iter().find(|(step, _)| *step == n))
 }
 
+/// Whether the code of a `run` step clicks, or sets something that is not its own. Read from the
+/// text, so what a function of the app's sets is not seen.
+fn by_code(code: &str) -> bool {
+    static PARTS: LazyLock<[Regex; 3]> = LazyLock::new(|| {
+        [
+            r#"(?s)'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|//[^\n]*"#,
+            r"\.click\(|dispatchEvent\(|\)\??\.[\w$.]+\s*[-+*/]?=(?:[^=>]|$)",
+            r"(?:^|[^.\w$])([A-Za-z_$][\w$]*)((?:\??\.[\w$]+|\[[^\[\]]*\])*)\s*(?:(?:[-+*/%|&^]|\?\?|\|\||&&)?=(?:[^=>]|$)|\+\+|--)",
+        ]
+        .map(|part| Regex::new(part).expect("a fixed pattern"))
+    });
+    let [texts, acts, sets] = &*PARTS;
+    let code = texts.replace_all(code, "''");
+    let own = |name: &str, path: &str| {
+        let name = regex::escape(name);
+        let is = |how: String| Regex::new(&how).is_ok_and(|how| how.is_match(&code));
+        let made = is(format!(
+            r"\b(?:let|const|var)\b[^;]*?[^.\w$]{name}\s*(?:[=,;}}\]]|of\b|in\b|$)|(?:^|[^.\w$]){name}\s*(?:,[^()]*)?\)?\s*=>"
+        ));
+        // A name of its own for something of the app's is the app's.
+        let fresh = || is(format!(r"[^.\w$]{name}\s*=\s*(?:[{{\[\d']|new\b)"));
+        made && (path.is_empty() || fresh())
+    };
+    // A mark left on the window for a later step is its own too.
+    let mark = |name: &str, path: &str| name == "window" && path.matches('.').count() == 1;
+    acts.is_match(&code)
+        || sets.captures_iter(&code).any(|set| {
+            let (name, path) = (&set[1], &set[2]);
+            !own(name, path) && !mark(name, path)
+        })
+}
+
 /// What does not fit where the person first has the app, a card of the chat.
 fn in_the_chat(report: &Value) -> Option<String> {
     let (width, over) = (report["fit"].as_u64()?, report["over"].as_u64()?);
@@ -421,6 +454,15 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         out.push(format!(
             "The other {} steps were not made: one trial makes {MAX_STEPS}.",
             steps.len() - MAX_STEPS
+        ));
+    }
+    let made = steps.iter().take(MAX_STEPS).enumerate();
+    let made = made.filter(|(_, step)| step["run"].as_str().is_some_and(by_code));
+    let made = Vec::from_iter(made.map(|(n, _)| (n + 1).to_string()));
+    if !made.is_empty() {
+        out.push(format!(
+            "Clicked or set by code, so not shown to work for the user: step {}.",
+            made.join(", ")
         ));
     }
     out.extend(page_now(look));
@@ -568,6 +610,42 @@ mod tests {
         assert!(!fit(0, &[]).contains("wider than its frame"));
         let good = report(&Look::default(), &[]);
         assert!(good.contains("No errors."), "{good}");
+    }
+
+    #[test]
+    fn a_step_that_clicks_or_sets_by_code_is_named() {
+        for code in [
+            "document.querySelector('#sell').click(); return gold",
+            "gold = 500; return gold",
+            "S.hero.x += 40; return S.hero.x",
+            "const h = game.state(); h.x = 4; return h.x",
+            "document.getElementById('name').value = 'Ana'",
+            "canvas.dispatchEvent(new MouseEvent('click'))",
+            "rows.forEach(r => { r.done = true })",
+        ] {
+            assert!(by_code(code), "{code}");
+        }
+        for code in [
+            "return gold",
+            "const a = gold, b = lives; return a === b || a >= 3",
+            "let n = 0; for (const r of rows) n += r.sum; return n",
+            "const o = {}; for (const r of rows) { o[r.id] = r.sum } return o",
+            "const o = {}; o.gold = gold; return o",
+            "window.before = gold; return gold",
+            "return 'x = 1; b.click()'",
+            "return rows.map(r => r.sum)",
+        ] {
+            assert!(!by_code(code), "{code}");
+        }
+        let steps = [
+            json!({ "click": "Start" }),
+            json!({ "run": "gold = 500" }),
+            json!({ "run": "return gold" }),
+            json!({ "run": "sell.click()" }),
+        ];
+        let text = report(&Look::default(), &steps);
+        assert!(text.contains("for the user: step 2, 4."), "{text}");
+        assert!(!report(&Look::default(), &steps[..1]).contains("by code"));
     }
 
     #[test]

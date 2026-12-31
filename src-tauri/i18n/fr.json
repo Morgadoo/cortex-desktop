@@ -5813,5 +5813,8 @@
  "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "La compétence n’a pas été importée, et la vôtre, « {0} », n’a pas pu être remise comme elle était. Elle est dans le dossier {1}",
  "The final summary is missing, but this is saved in the chat: {0}.": "Le résumé final manque, mais ceci est enregistré dans la discussion : {0}.",
  "The final summary is missing, but what the steps above did is kept.": "Le résumé final manque, mais ce que les étapes ci-dessus ont fait est conservé.",
- "This is the last answer, written before the last changes:": "Voici la dernière réponse, écrite avant les dernières modifications :"
+ "This is the last answer, written before the last changes:": "Voici la dernière réponse, écrite avant les dernières modifications :",
+ "The click was lost: the app replaced the button while it was pressed": "Le clic s’est perdu : l’app a remplacé le bouton pendant qu’il était enfoncé",
+ "The field stopped taking letters while the text was written": "Le champ a cessé d’accepter des lettres pendant la saisie du texte",
+ "Something is drawn over it, so it cannot be clicked": "Quelque chose est affiché par-dessus, on ne peut donc pas cliquer"
 }
