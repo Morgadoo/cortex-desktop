@@ -79,23 +79,6 @@ pub(super) fn with_agent(request: CompletionRequest, agent: Option<String>) -> C
     }
 }
 
-/// `request` with the personal data in it swapped for placeholders.
-fn redacted(mut request: CompletionRequest, to: &mut privacy::Redactions) -> CompletionRequest {
-    let messages: Vec<Message> = request
-        .chat_history
-        .iter()
-        .map(|m| match m.as_ref() {
-            Message::System { content } => Message::system(to.redact(content)),
-            other => other.clone(),
-        })
-        .collect();
-    request.chat_history = privacy::redact_messages(&messages, to)
-        .into_iter()
-        .map(Arc::new)
-        .collect();
-    request
-}
-
 /// A request about to leave, recorded as sent.
 pub(super) struct Asking {
     model: DynModel<Completion>,
@@ -138,10 +121,7 @@ impl Asking {
         let reference = connect::errand(config_dir, &wanted).await?;
         let model = crate::chat::engine::connect_model(config_dir, &reference).await?;
         let mut request = with_agent(request, agent.as_ref().map(|a| preamble(config_dir, a)));
-        let mut redactions = privacy::Redactions::default();
-        if privacy::applies(config_dir, &reference, None) {
-            request = redacted(request, &mut redactions);
-        }
+        let redactions = privacy::filter(config_dir, &reference, &mut request);
         let run = uuid::Uuid::new_v4().to_string();
         let agent = agent.as_ref().map(|a| a.id.as_str());
         traces::start_run(config_dir, &run, "", agent, &reference);

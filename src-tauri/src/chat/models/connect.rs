@@ -245,7 +245,8 @@ pub(crate) async fn ask_text_gated(
     let attempt = |reference: String, request: CompletionRequest| async move {
         let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
-        let request = as_errand(&sent_to, request);
+        let mut request = as_errand(&sent_to, request);
+        let redactions = crate::chat::privacy::filter(config_dir, &sent_to, &mut request);
         record_egress(
             config_dir,
             "errand",
@@ -273,7 +274,7 @@ pub(crate) async fn ask_text_gated(
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("The model gave no text back.".into()));
         }
-        Ok::<String, String>(text).map_err(ChatError::Invalid)
+        Ok(redactions.restore(&text))
     };
     let first = match attempt(reference.to_string(), request.clone()).await {
         Ok(text) => return Ok(text),

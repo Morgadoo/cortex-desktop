@@ -668,7 +668,7 @@ async fn confidential_outputs_skip_hooks_from_the_first_result_through_resume() 
 
 /// A fake model server that counts as another machine: Linux reaches `0.0.0.0` on this computer,
 /// and the app's test of "here" takes it for elsewhere. Every body it gets is kept.
-async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+pub(super) async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::{routing::post, Json, Router};
     let got = Arc::new(std::sync::Mutex::new(Vec::new()));
     let kept = got.clone();
@@ -688,9 +688,9 @@ async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mutex<Vec<Val
     (format!("http://0.0.0.0:{port}/v1"), got)
 }
 
-const FAR: &str = "llamacpp/small";
+pub(super) const FAR: &str = "llamacpp/small";
 
-fn far_server(host: &TestHost, url: String) {
+pub(super) fn far_server(host: &TestHost, url: String) {
     let mut file = providers::load(host.dir.path());
     file.set_provider_address("llamacpp", Some(url));
     file.providers.get_mut("llamacpp").unwrap().enabled = true;

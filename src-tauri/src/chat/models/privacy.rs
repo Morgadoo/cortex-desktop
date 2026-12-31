@@ -8,8 +8,10 @@
 
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
+use rig_core::completion::{CompletionRequest, Message};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::sync::Arc;
 
 pub use cortex_kernel::privacy::*;
 
@@ -46,6 +48,32 @@ pub(in crate::chat) fn applies(config_dir: &Path, model: &str, backup: Option<&s
             .into_iter()
             .flatten()
             .any(|m| !crate::chat::profiles::runs_here(&file, m))
+}
+
+/// The filter over a whole request for `model`, system text included, when it applies: for what
+/// the app asks besides a chat's replies, whose own messages the turn redacts. What the model
+/// writes is given back through the answer's `restore`.
+pub(in crate::chat) fn filter(
+    config_dir: &Path,
+    model: &str,
+    request: &mut CompletionRequest,
+) -> Redactions {
+    let mut redactions = Redactions::default();
+    if applies(config_dir, model, None) {
+        let messages: Vec<Message> = request
+            .chat_history
+            .iter()
+            .map(|m| match m.as_ref() {
+                Message::System { content } => Message::system(redactions.redact(content)),
+                other => other.clone(),
+            })
+            .collect();
+        request.chat_history = redact_messages(&messages, &mut redactions)
+            .into_iter()
+            .map(Arc::new)
+            .collect();
+    }
+    redactions
 }
 
 /// Restores placeholders in streamed text. A placeholder can arrive split across chunks, so an

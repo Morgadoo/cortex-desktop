@@ -87,12 +87,14 @@ pub(super) async fn ask_model(
         }
     };
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(max_tokens);
-    let request = crate::chat::connect::as_errand(&reference, request);
+    let mut request = crate::chat::connect::as_errand(&reference, request);
+    let mut redactions = privacy::Redactions::default();
     if let Ok(dir) = host.config_dir() {
+        redactions = privacy::filter(&dir, &reference, &mut request);
         crate::chat::connect::record_egress(&dir, what, "", None, &reference, &request, Vec::new());
     }
     match tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request)).await {
-        Ok(Ok(response)) => Some(response.text()),
+        Ok(Ok(response)) => Some(redactions.restore(&response.text())),
         Ok(Err(e)) => {
             warn!("the {what}'s model failed: {e}");
             None

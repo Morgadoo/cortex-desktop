@@ -87,7 +87,8 @@ pub(super) async fn compact_if_needed(
         None => (context::summary_prompt(previous, &transcript), 1500u64, 120),
     };
     let call = CompletionRequest::new(Message::user(prompt)).max_tokens(most);
-    let call = crate::chat::connect::as_errand(reference, call);
+    let mut call = crate::chat::connect::as_errand(reference, call);
+    let redactions = privacy::filter(config_dir, reference, &mut call);
     crate::chat::connect::record_egress(
         config_dir,
         "compaction",
@@ -117,7 +118,7 @@ pub(super) async fn compact_if_needed(
             conversation.usage.estimated_cost +=
                 crate::chat::pricing::settle(config_dir, reference, &mut response.usage);
             conversation.usage.add(&response.usage);
-            let mut text = response.text().trim().to_string();
+            let mut text = redactions.restore(response.text().trim());
             if let Some(notes) = own {
                 text.push_str(&format!("\n\n## Your own notes at that moment\n{notes}"));
             }
