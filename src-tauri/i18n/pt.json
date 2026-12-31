@@ -5760,5 +5760,7 @@
  "Use these files?": "Usar estes ficheiros?",
  "Do it only if you know where they came from, for example a backup you put back. Cortex encrypts them and starts again.": "Fá-lo só se souberes de onde vieram, por exemplo de uma cópia de segurança que repuseste. O Cortex encripta-os e reinicia.",
  "Some files are not encrypted, so Cortex does not use them until you decide.": "Alguns ficheiros não estão encriptados, por isso o Cortex não os usa até decidires.",
- "Some files could not be encrypted.": "Não foi possível encriptar alguns ficheiros."
+ "Some files could not be encrypted.": "Não foi possível encriptar alguns ficheiros.",
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "O Cortex não conseguiu ler as tuas definições dos modelos, por isso o Privado está ligado e nada é enviado. Ao desligares o Privado, são guardadas definições novas no lugar delas: volta a configurar os teus serviços.",
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "O Cortex não conseguiu ler estas definições, por isso o filtro de privacidade está ligado e os novos artefactos são Confidenciais. Se mudares uma, são guardadas definições novas no lugar delas."
 }

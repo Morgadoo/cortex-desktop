@@ -18,7 +18,6 @@
 use std::path::Path;
 
 use crate::chat::error::ChatError;
-use crate::support::settings_file::SettingsFile;
 
 pub(crate) mod receipt;
 
@@ -175,7 +174,8 @@ pub fn on_this_computer(url: &str) -> bool {
     crate::chat::models::decisor::local::on_this_computer(&format!("http://{url}"))
 }
 
-/// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`.
+/// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`. Ones
+/// that cannot be read count as Privado on (`providers::load`).
 pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     let profiles = crate::chat::providers::load(config_dir).profiles;
     let result = decide(profiles.private, profiles.private_web_search, purpose, url);
@@ -188,12 +188,9 @@ pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Bl
     result
 }
 
-/// Whether Privado is on, for code that hands the connection to another program. A settings file
-/// that cannot be read counts as on: the usual loader would read it as off.
+/// Whether Privado is on, for code that hands the connection to another program.
 pub(in crate::chat) fn private_in(config_dir: &Path) -> bool {
-    SettingsFile::<crate::chat::providers::ProvidersFile>::sealed("chat/providers.json")
-        .try_load(config_dir)
-        .map_or(true, |file| file.profiles.private)
+    crate::chat::providers::load(config_dir).profiles.private
 }
 
 /// [`check_in`] for code that has no config folder at hand: the app's own, found as Tauri finds
@@ -302,7 +299,44 @@ mod tests {
         assert!(!private_in(dir.path()));
         assert!(private_in(private_folder(false).path()));
         std::fs::create_dir_all(dir.path().join("chat")).unwrap();
+        assert!(check_in(dir.path(), Purpose::Connector, REMOTE).is_ok());
         std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
         assert!(private_in(dir.path()));
+        // The gate, the rule of a chat and what the window shows all say the same.
+        assert!(check_in(dir.path(), Purpose::Connector, REMOTE).is_err());
+        assert!(check_in(dir.path(), Purpose::WebSearch, REMOTE).is_err());
+        assert!(check_in(dir.path(), Purpose::Connector, "http://127.0.0.1:1").is_ok());
+        assert!(!crate::chat::connect::may_take_over(
+            dir.path(),
+            "openai/gpt-5-nano"
+        ));
+    }
+
+    /// The plain file of a backup, put back where the others are encrypted: refused, not off.
+    #[test]
+    fn settings_that_wait_for_the_person_count_as_the_stricter_ones() {
+        use crate::chat::{at_rest, privacy};
+        if !crate::chat::audit::isolated(
+            "settings_that_wait_for_the_person_count_as_the_stricter_ones",
+        ) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        at_rest::enable_with(dir, [5; 32]).unwrap();
+        assert!(!private_in(dir) && !privacy::load(dir).enabled);
+        std::fs::write(
+            dir.join("chat/providers.json"),
+            r#"{"profiles":{"private":true}}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("chat/privacy.json"), r#"{"enabled":true}"#).unwrap();
+        assert!(private_in(dir));
+        assert!(check_in(dir, Purpose::Model, REMOTE).is_err());
+        assert!(privacy::load(dir).enabled && privacy::new_artifacts(dir).stays_here());
+        let paths = ["chat/providers.json", "chat/privacy.json"].map(String::from);
+        assert_eq!(at_rest::accept(dir, &paths), Ok(2));
+        assert!(private_in(dir) && privacy::load(dir).enabled);
+        assert!(!privacy::new_artifacts(dir).stays_here());
     }
 }

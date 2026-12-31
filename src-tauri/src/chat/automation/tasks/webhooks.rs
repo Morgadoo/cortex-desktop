@@ -216,7 +216,7 @@ fn destination(dir: &Path, address: &str) -> Option<url::Url> {
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
-    // The usual loader would read a damaged file as Privado off.
+    // With settings that cannot be read nothing is posted, not even to this computer.
     let profiles = SettingsFile::<providers::ProvidersFile>::sealed("chat/providers.json")
         .try_load(dir)
         .ok()?

@@ -503,3 +503,20 @@ fn an_installed_agent_program_is_never_the_default_on_its_own() {
         Some(haiku.reference)
     );
 }
+
+/// The window reads this view: a person who never turned Privado on is told why it is on.
+#[tokio::test]
+async fn settings_that_cannot_be_read_show_privado_on_and_say_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let shown = async || {
+        let settings = view(dir.path()).await;
+        (settings.settings.private, settings.unreadable)
+    };
+    assert_eq!(shown().await, (false, false));
+    std::fs::create_dir_all(dir.path().join("chat")).unwrap();
+    std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
+    assert_eq!(shown().await, (true, true));
+    // Choosing again writes a file that can be read.
+    providers::save(dir.path(), &ProvidersFile::default()).unwrap();
+    assert_eq!(shown().await, (false, false));
+}

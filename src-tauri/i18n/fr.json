@@ -5760,5 +5760,7 @@
  "Use these files?": "Utiliser ces fichiers ?",
  "Do it only if you know where they came from, for example a backup you put back. Cortex encrypts them and starts again.": "Ne le faites que si vous savez d’où ils viennent, par exemple d’une sauvegarde que vous avez remise en place. Cortex les chiffre et redémarre.",
  "Some files are not encrypted, so Cortex does not use them until you decide.": "Certains fichiers ne sont pas chiffrés, Cortex ne les utilise donc pas tant que vous n’avez pas décidé.",
- "Some files could not be encrypted.": "Certains fichiers n’ont pas pu être chiffrés."
+ "Some files could not be encrypted.": "Certains fichiers n’ont pas pu être chiffrés.",
+ "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex n’a pas pu lire vos réglages des modèles : Privé est donc activé et rien n’est envoyé. Désactiver Privé enregistre de nouveaux réglages à leur place : configurez à nouveau vos services.",
+ "Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.": "Cortex n’a pas pu lire ces réglages : le filtre de confidentialité est donc activé et les nouveaux artefacts sont Confidentiels. En modifier un enregistre de nouveaux réglages à leur place."
 }

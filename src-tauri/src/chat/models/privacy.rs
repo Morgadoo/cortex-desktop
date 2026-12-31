@@ -33,8 +33,40 @@ pub struct PrivacySettings {
 
 const PRIVACY_FILE: SettingsFile<PrivacySettings> = SettingsFile::sealed("chat/privacy.json");
 
+/// The saved settings, or the defaults with no file. With a file that cannot be read the filter is
+/// on and what is new is confidential: what the person chose is not known.
 pub(crate) fn load(config_dir: &Path) -> PrivacySettings {
-    PRIVACY_FILE.load(config_dir)
+    view(config_dir).settings
+}
+
+/// The settings as Settings shows them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivacyView {
+    #[serde(flatten)]
+    settings: PrivacySettings,
+    /// The file could not be read, so the stricter choices count until it is saved again.
+    unreadable: bool,
+}
+
+pub(in crate::chat) fn view(config_dir: &Path) -> PrivacyView {
+    match PRIVACY_FILE.try_load(config_dir) {
+        Ok(settings) => PrivacyView {
+            settings,
+            unreadable: false,
+        },
+        Err(e) => {
+            log::warn!("{e}; the privacy filter counts as on");
+            PrivacyView {
+                settings: PrivacySettings {
+                    enabled: true,
+                    default_classification: cortex_artifacts::Classification::Confidential,
+                    ..Default::default()
+                },
+                unreadable: true,
+            }
+        }
+    }
 }
 
 /// The classification a new artifact the person or the assistant makes gets.
@@ -47,4 +79,30 @@ pub(crate) fn save(config_dir: &Path, settings: &PrivacySettings) -> Result<(), 
         .save(config_dir, settings)
         .map_err(String::from)
         .map_err(ChatError::Invalid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_that_cannot_be_read_count_as_the_stricter_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let now = || {
+            let view = serde_json::to_value(view(dir)).unwrap();
+            let read = |name: &str| view[name].clone();
+            (
+                read("enabled"),
+                read("unreadable"),
+                new_artifacts(dir).stays_here(),
+            )
+        };
+        assert_eq!(now(), (false.into(), false.into(), false));
+        std::fs::create_dir_all(dir.join("chat")).unwrap();
+        std::fs::write(PRIVACY_FILE.path(dir), "{ damaged").unwrap();
+        assert_eq!(now(), (true.into(), true.into(), true));
+        save(dir, &PrivacySettings::default()).unwrap();
+        assert_eq!(now(), (false.into(), false.into(), false));
+    }
 }

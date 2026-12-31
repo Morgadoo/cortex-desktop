@@ -259,8 +259,8 @@ pub fn chat_retire_script_tool(app: AppHandle, name: String) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn chat_get_privacy(app: AppHandle) -> Result<crate::chat::privacy::PrivacySettings, String> {
-    Ok(crate::chat::privacy::load(&config_dir(&app)?))
+pub fn chat_get_privacy(app: AppHandle) -> Result<crate::chat::privacy::PrivacyView, String> {
+    Ok(crate::chat::privacy::view(&config_dir(&app)?))
 }
 
 #[tauri::command]
