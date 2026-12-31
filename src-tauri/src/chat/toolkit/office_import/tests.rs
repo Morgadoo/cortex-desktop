@@ -315,3 +315,34 @@ fn a_workbook_that_ends_its_reader_makes_nothing() {
     assert_eq!(refusal(refused), ImportRefusal::Unreadable);
     assert!(crate::chat::gallery::list(dir.path()).is_empty());
 }
+
+#[test]
+fn a_workbook_whose_texts_are_marked_as_a_link_is_held_to_the_limits() {
+    let rel = |id: &str, kind: &str, target: &str| {
+        format!(
+            r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#
+        )
+    };
+    let root = rel("r1", "officeDocument", "xl/workbook.xml");
+    let parts = rel("r1", "worksheet", "worksheets/sheet1.xml")
+        + &rel("r2", "sharedStrings", "sharedStrings.xml");
+    let rels = |all: String| format!("<Relationships>{all}</Relationships>");
+    let texts = format!("<sst><si><t>{}</t></si></sst>", "a".repeat(2 << 20));
+    let mut bytes = crate::support::archive::zip_of(&[
+        ("_rels/.rels", rels(root).as_bytes()),
+        ("xl/workbook.xml", br#"<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="r1"/></sheets></workbook>"#),
+        ("xl/_rels/workbook.xml.rels", rels(parts).as_bytes()),
+        ("xl/worksheets/sheet1.xml", br#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>"#),
+        ("xl/sharedStrings.xml", texts.as_bytes()),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let import = |bytes: &[u8]| {
+        let readers = Readers::default();
+        refusal(import(&readers, dir.path(), "a.xlsx", bytes.to_vec(), Owner::None).unwrap())
+    };
+    assert_eq!(import(&bytes), ImportRefusal::Unsafe);
+    // The last entry of the central directory.
+    let central = bytes.windows(4).rposition(|w| w == b"PK\x01\x02").unwrap();
+    bytes[central + 38..central + 42].copy_from_slice(&(0o120_777u32 << 16).to_le_bytes());
+    assert_eq!(import(&bytes), ImportRefusal::Unsafe);
+}

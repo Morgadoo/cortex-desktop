@@ -14,7 +14,7 @@ use super::formulas::{self, Worksheet};
 use super::package::Package;
 use super::{Converted, ImportRefusal, Left, LeftKind};
 use crate::chat::toolkit::sheets::{held, process, to_csv, Held, Readers, MAX_ROWS};
-use crate::support::archive::Refusal;
+use crate::support::archive::{Archive, Refusal, LIMITS};
 
 /// What the grid shows comfortably; the rest is reported.
 const MAX_SHEETS: usize = 50;
@@ -117,6 +117,8 @@ pub(super) fn convert(
     package: &Package,
     bytes: &[u8],
 ) -> Result<Converted, ImportRefusal> {
+    // The package leaves out an entry marked as a link; calamine reads it.
+    Archive::open(bytes, LIMITS)?.check()?;
     let mut converted: Converted = process::workbook(readers, process::IMPORT, bytes)?;
     count_left(package, &mut converted.left)?;
     Ok(converted)
@@ -205,7 +207,6 @@ fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::toolkit::office_import::package::LIMITS;
     use rust_xlsxwriter::{Formula, Workbook};
 
     /// A budget whose total is `total`, saved as 1550, an empty sheet and notes.
