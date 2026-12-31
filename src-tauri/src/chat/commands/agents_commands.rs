@@ -411,12 +411,17 @@ pub fn chat_acp_agents(
     Ok(crate::chat::acp::all(&dir))
 }
 
-/// An agent added from a file, and the tool servers that came with it, which are turned off.
+/// An agent added from a file, the tool servers that came with it, which are turned off, and the
+/// tools already here that it asked for, which it does not have until the person gives them.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedAgent {
+    id: String,
     name: String,
     servers: Vec<ImportedServer>,
+    here: Vec<ImportedServer>,
+    asks: Vec<String>,
+    asks_all: bool,
 }
 
 /// A tool server of an imported agent: `runs` is the command it starts or the address it
@@ -447,26 +452,33 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, 
     let text = crate::chat::at_rest::read_to_string(path).map_err(|e| e.to_string())?;
     let bundle: crate::chat::agents::Bundle = serde_json::from_str(&text)
         .map_err(|_| "This file is not an exported agent.".to_string())?;
-    let servers = bundle.mcp_servers.clone();
-    let agent = crate::chat::agents::install(&config_dir(&app)?, bundle)?;
     // Its tool servers are added when this computer does not have them yet, turned off: choosing
     // a file is not agreeing to run the programs it names. Their keys are set under Connectors.
     let account = crate::account::AccountId::parse(crate::chat::LOCAL_ACCOUNT)?;
-    let existing = crate::tools::connectors::load_mcp_servers(&app, &account).unwrap_or_default();
+    let existing = crate::tools::connectors::load_mcp_servers(&app, &account)?;
+    let servers: Vec<crate::tools::connectors::McpServerConfig> = bundle
+        .mcp_servers
+        .iter()
+        .filter_map(|value| serde_json::from_value(value.clone()).ok())
+        .collect();
+    let view = |server: &crate::tools::connectors::McpServerConfig| ImportedServer {
+        connector_id: format!("mcp-{}", server.id),
+        name: server.display_name.clone(),
+        runs: server.transport.runs(),
+    };
+    let is_here = |id: &str| existing.iter().any(|s| s.id == id);
+    // As the one here is, not as the file says.
+    let here = existing
+        .iter()
+        .filter(|s| servers.iter().any(|new| new.id == s.id))
+        .map(view)
+        .collect();
+    let new: Vec<_> = servers.into_iter().filter(|s| !is_here(&s.id)).collect();
+    let brought: Vec<String> = new.iter().map(|s| view(s).connector_id).collect();
+    let installed = crate::chat::agents::install(&config_dir(&app)?, bundle, &brought)?;
     let mut added = Vec::new();
-    for value in servers {
-        let Ok(server) = serde_json::from_value::<crate::tools::connectors::McpServerConfig>(value)
-        else {
-            continue;
-        };
-        if existing.iter().any(|s| s.id == server.id) {
-            continue;
-        }
-        let view = ImportedServer {
-            connector_id: format!("mcp-{}", server.id),
-            name: server.display_name.clone(),
-            runs: server.transport.runs(),
-        };
+    for server in new {
+        let view = view(&server);
         let kept = crate::tools::commands::keep_server(
             server,
             true,
@@ -480,8 +492,12 @@ pub async fn chat_import_agent(app: AppHandle) -> Result<Option<ImportedAgent>, 
         }
     }
     Ok(Some(ImportedAgent {
-        name: agent.name,
+        id: installed.agent.id,
+        name: installed.agent.name,
         servers: added,
+        here,
+        asks: installed.asks,
+        asks_all: installed.asks_all,
     }))
 }
 

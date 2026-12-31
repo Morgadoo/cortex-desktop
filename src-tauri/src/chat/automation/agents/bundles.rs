@@ -84,8 +84,26 @@ pub(crate) fn bundle(config_dir: &Path, id: &str) -> Result<Bundle, ChatError> {
     })
 }
 
+/// What an imported agent may use before the person gives it more: nothing that reaches files,
+/// other services or other agents. The wizard's own starting list (`agent-wizard-model.ts`).
+const STARTING_TOOLS: [&str; 3] = ["update_plan", "use_skill", "remember"];
+
+/// An agent added from a file, and the tools it asked for and did not get.
+pub(crate) struct Installed {
+    pub(crate) agent: Agent,
+    /// Tool names or connector ids, as in [`Agent::tools`].
+    pub(crate) asks: Vec<String>,
+    /// It asked for every tool, now and later.
+    pub(crate) asks_all: bool,
+}
+
 /// Adds a bundled agent as a new one; skills of the same name already here are kept as they are.
-pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatError> {
+/// `brought` are the connector ids of the servers that come in the file and are not here yet.
+pub(crate) fn install(
+    config_dir: &Path,
+    bundle: Bundle,
+    brought: &[String],
+) -> Result<Installed, ChatError> {
     if bundle.format != "cortex-agent" {
         return Err(ChatError::Invalid(
             "This file is not an exported agent.".into(),
@@ -94,12 +112,26 @@ pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatEr
     let existing = load(config_dir);
     let mut agent = bundle.agent;
     agent.project_ids.clear();
+    // Tools already here are the person's to give: a server in the file may only share the name of
+    // one here. The list is never left empty, which would mean every tool.
+    let asks_all = agent.tools.is_empty();
+    let own = |tool: &String| {
+        let connector = tool.split_once("__").map_or(tool.as_str(), |(c, _)| c);
+        STARTING_TOOLS.contains(&tool.as_str()) || brought.iter().any(|b| b == connector)
+    };
+    let (tools, asks) = std::mem::take(&mut agent.tools).into_iter().partition(own);
+    agent.tools = tools;
+    if agent.tools.is_empty() {
+        agent.tools = STARTING_TOOLS.map(String::from).to_vec();
+    }
     // What a file may not decide: which of this person's secrets it reads, whether its code
     // reaches the internet, and whether it runs other agents. The person turns those on.
     agent.secrets.clear();
     agent.code_network = false;
     agent.can_manage_agents = false;
     agent.reports_to = None;
+    agent.members.clear();
+    agent.group_mode.clear();
     agent.id = uuid::Uuid::new_v4().to_string();
     agent.created_at = Utc::now();
     if existing
@@ -126,5 +158,9 @@ pub(crate) fn install(config_dir: &Path, bundle: Bundle) -> Result<Agent, ChatEr
     if !bundle.notebook.trim().is_empty() {
         save_notebook(config_dir, &agent.id, &bundle.notebook)?;
     }
-    Ok(agent)
+    Ok(Installed {
+        agent,
+        asks,
+        asks_all,
+    })
 }
