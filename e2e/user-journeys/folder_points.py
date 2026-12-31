@@ -7,6 +7,8 @@ The test model runs the commands it is given (`[mock:each …]`). Judged by the 
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import time
 
@@ -221,6 +223,40 @@ def _():
     assert len(said) == 1 and "too big for a restore point" in said[0], said
     assert not (NOTES / "new.txt").exists()
     return said[0].replace("\n", " ")[:300]
+
+
+@j.step("with another repository inside the folder each command asks and says why, and reading does not")
+def _():
+    # Small enough to be saved again, so that nothing else asks.
+    (NOTES / "big.bin").unlink()
+    inside = NOTES / "parts" / "engine"
+    inside.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(inside)], check=True)
+    hooks = sorted((inside / ".git" / "hooks").iterdir())
+    said = ask("[mock:each echo one > one.txt ;; echo two > two.txt] Write them.")
+    assert len(said) == 2 and all("Git repository inside the folder" in card for card in said), said
+    assert {"one.txt", "two.txt"} <= set(files()), files()
+    said = ask("[mock:run cat one.txt] Read it.")
+    assert not said, said
+    assert sorted((inside / ".git" / "hooks").iterdir()) == hooks
+    return "a card for each of two commands, none for reading"
+
+
+@j.step("Decline there runs nothing, and without that repository the commands do not ask")
+def _():
+    box = qs("textarea.composer-input")[0]
+    before = len(qs(".turn-assistant"))
+    box.click()
+    box.send_keys("[mock:run echo three > three.txt] Write it.", Keys.RETURN)
+    until(lambda: qs(".approval-card"), "the card", 60)
+    shot("repository-inside")
+    click_text(d, "Decline", ".approval-card")
+    until(lambda: len(qs(".turn-assistant")) > before and not qs(".send-btn.stop, .approval-card"), "the reply to end", 60)
+    assert "three.txt" not in files(), files()
+    shutil.rmtree(NOTES / "parts")
+    said = ask("[mock:run echo four > four.txt] Write it.")
+    assert not said, said
+    assert "four.txt" in files(), files()
 
 
 def chip():

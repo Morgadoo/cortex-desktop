@@ -8,7 +8,7 @@
 
 use std::net::Ipv4Addr;
 
-use crate::read_only::{allowed, confined, words, Word};
+use crate::read_only::{confined, reads, words, Word};
 
 /// Whether `curl` is the only program in `command` that reaches a network, and only this
 /// computer. `inside`: whether a file that it would send is in the folder.
@@ -36,8 +36,8 @@ pub(super) fn only_this_computer(command: &str, inside: impl Fn(&str) -> bool) -
 
 /// Whether a command beside `curl` only reads or waits, so that it changes nothing for it.
 fn harmless(segment: &[Word]) -> bool {
-    let argv: Vec<String> = segment.iter().map(|w| w.text.clone()).collect();
-    matches!(argv[0].as_str(), "sleep" | "true" | "jq") || (argv[0] != "git" && allowed(&argv))
+    let program = segment[0].text.as_str();
+    matches!(program, "sleep" | "true" | "jq") || (program != "git" && reads(segment))
 }
 
 /// Options without a value. A letter can stand in a group, as in `-sS`.

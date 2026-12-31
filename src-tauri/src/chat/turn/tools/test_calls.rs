@@ -40,6 +40,7 @@ pub(in crate::chat::turn) async fn execute_with(
         target,
         restore_point: false,
         unsaved: None,
+        repository: false,
         isolated: false,
         quiet: false,
         confidential: false,
