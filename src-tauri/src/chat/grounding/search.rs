@@ -134,13 +134,8 @@ const TAVILY: &str = "https://api.tavily.com/search";
 
 const WAIT: Duration = Duration::from_secs(15);
 
+/// The words searched for, and a key, go to no other server than the engine's.
 fn client() -> Result<reqwest::Client, ChatError> {
-    crate::support::http::following(WAIT, egress::redirects(Purpose::WebSearch))
-        .map_err(ChatError::Internal)
-}
-
-/// For the engines asked with a key, which goes to no other server.
-fn keyed_client() -> Result<reqwest::Client, ChatError> {
     crate::support::http::client(WAIT).map_err(ChatError::Internal)
 }
 
@@ -521,7 +516,7 @@ async fn engine_search(
                 .await?
                 .ok_or_else(|| ChatError::Invalid("no Brave Search key".into()))?;
             crate::chat::audit::searching(config_dir, "Brave");
-            let r = keyed_client()?
+            let r = client
                 .get(BRAVE)
                 .query(&[("q", query), ("count", &max.min(20).to_string())])
                 .query(
@@ -574,7 +569,7 @@ async fn tavily(
 }
 
 async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
-    keyed_client()?
+    client()?
         .post(TAVILY)
         .bearer_auth(key)
         .json(body)
@@ -853,6 +848,42 @@ mod tests {
         let why = or_wikipedia(Err(failed()), wiki(None)).await.unwrap_err();
         assert_eq!(why.to_string(), failed().to_string());
         assert_eq!(asked.get(), 3);
+    }
+
+    /// The words searched for reach only the engine they were meant for.
+    #[tokio::test]
+    async fn the_words_of_a_search_are_not_sent_on_to_another_server() {
+        use axum::http::{header::LOCATION, StatusCode};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        async fn serve(app: axum::Router) -> String {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            format!("http://{address}")
+        }
+        let asked = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = asked.clone();
+        let other = serve(axum::Router::new().fallback(move || async move {
+            seen.fetch_add(1, Ordering::SeqCst);
+            r#"{"results":[]}"#
+        }))
+        .await;
+        for status in [StatusCode::FOUND, StatusCode::TEMPORARY_REDIRECT] {
+            let to = format!("{other}/search?q=mine");
+            let moved = move || async move { (status, [(LOCATION, to)]) };
+            let base_url = serve(axum::Router::new().fallback(moved)).await;
+            let dir = tempfile::tempdir().unwrap();
+            let settings = SearchSettings {
+                engine: "searxng".into(),
+                base_url: base_url.clone(),
+                ..Default::default()
+            };
+            let found = engine_search(dir.path(), &settings, "mine", 5, None).await;
+            assert!(found.is_err(), "{found:?}");
+            let form = client().unwrap().post(base_url).form(&[("q", "mine")]);
+            let _ = form.send().await;
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
     }
 
     /// With no service reached the connection is named, and not three services; one that answered

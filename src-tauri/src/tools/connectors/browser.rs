@@ -85,7 +85,7 @@ impl BrowserConnector {
         Self::allowed(url)?;
 
         let failed = |e: reqwest::Error| ToolError::ExecutionFailed(e.to_string());
-        let sends = method != Method::GET;
+        let sends = method != Method::GET || body.is_some();
         let mut request = self.http.request(method, url).headers(headers);
         if let Some(body) = body {
             request = request.json(&body);
@@ -142,19 +142,19 @@ impl BrowserConnector {
     }
 }
 
-/// The address on another server that a plain read may go on to. What was sent (`sends`) is never
-/// repeated there, where the person was not asked about it.
+/// The address on another server that a plain read may go on to. A request that sent something
+/// (`sends`) goes nowhere else: the person was not asked about that server.
 fn moved_to(response: &reqwest::Response, sends: bool) -> Option<url::Url> {
     let status = response.status();
-    let repeats = matches!(
+    let moves = matches!(
         status,
-        StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT
+        StatusCode::MOVED_PERMANENTLY
+            | StatusCode::FOUND
+            | StatusCode::SEE_OTHER
+            | StatusCode::TEMPORARY_REDIRECT
+            | StatusCode::PERMANENT_REDIRECT
     );
-    let reads = matches!(
-        status,
-        StatusCode::MOVED_PERMANENTLY | StatusCode::FOUND | StatusCode::SEE_OTHER
-    );
-    if !reads && !(repeats && !sends) {
+    if sends || !moves {
         return None;
     }
     let to = response.headers().get(reqwest::header::LOCATION)?;
@@ -515,6 +515,13 @@ mod tests {
                 post(|| async { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, "/in")]) }),
             )
             .route(
+                "/seen",
+                post({
+                    let to = to.clone();
+                    move || async move { (StatusCode::FOUND, [(LOCATION, to)]) }
+                }),
+            )
+            .route(
                 "/away",
                 post(move || async move { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, away)]) }),
             );
@@ -524,6 +531,11 @@ mod tests {
 
         let out = browser.invoke("fetch", send("/away")).await.unwrap();
         assert_eq!(out["status"], 307, "{out}");
+        assert_eq!(out["redirect_not_followed"], json!(to));
+        assert_eq!(got.load(Ordering::SeqCst), 0);
+        // Nor is another website told where a request that sent something leads.
+        let out = browser.invoke("fetch", send("/seen")).await.unwrap();
+        assert_eq!(out["status"], 302, "{out}");
         assert_eq!(out["redirect_not_followed"], json!(to));
         assert_eq!(got.load(Ordering::SeqCst), 0);
         let out = browser.invoke("fetch", send("/here")).await.unwrap();
