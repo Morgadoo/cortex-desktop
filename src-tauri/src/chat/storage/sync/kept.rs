@@ -1,6 +1,7 @@
 //! The version of a file that does not stay in its place, when two devices changed it: a chat
 //! becomes a chat of its own, and any other file goes to `chat/sync-kept`, under its own path.
-//! The list of when each artifact was opened is joined instead: it changes on every device.
+//! The lists of when each artifact was opened and of which one keeps the versions of what are
+//! joined instead: they change on every device.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -35,16 +36,21 @@ const OF_THE_PERSON: &[&str] = &[
     "confidential",
 ];
 const OPENED: &str = "chat/artifact-store/opened.json";
+const INDEX: &str = "chat/artifact-store/items.json";
 
-/// Both versions of `path` as one, for the file that can be joined without losing anything: the
-/// last time that each artifact was opened.
-pub(super) fn joined(path: &str, one: &[u8], other: &[u8]) -> Option<Vec<u8>> {
+/// Both versions of `path` as one, for the files that can be joined: the last time that each
+/// artifact was opened, and which artifact has the versions of each agent, page and so on. Where
+/// both name one for the same thing, the one that is `there` stays.
+pub(super) fn joined(path: &str, ours: &[u8], there: &[u8]) -> Option<Vec<u8>> {
+    if path == INDEX {
+        return cortex_store::artifacts::joined_index(there, ours);
+    }
     if path != OPENED {
         return None;
     }
     let read = |bytes| serde_json::from_slice::<BTreeMap<String, Timestamp>>(bytes).ok();
-    let mut times = read(one)?;
-    for (id, at) in read(other)? {
+    let mut times = read(ours)?;
+    for (id, at) in read(there)? {
         let last = times.entry(id).or_insert_with(|| at.clone());
         if at.as_str() > last.as_str() {
             *last = at;

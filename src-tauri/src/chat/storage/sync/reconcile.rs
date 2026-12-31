@@ -86,10 +86,15 @@ pub(super) fn apply(
         let of = path.clone();
         answering.unless(&of, || files.settle(path, stays, remote, state, report));
     }
+    let store = ArtifactStore::local(config_dir);
+    if let Err(e) = store.complete_index() {
+        report
+            .errors
+            .push(format!("the versions of agents and pages: {e}"));
+    }
     if blobs.is_empty() {
         return;
     }
-    let store = ArtifactStore::local(config_dir);
     store.with_blobs(|| {
         // The trees come first: they name the others.
         let first = whole::blob_paths(store.first_needed().blobs);

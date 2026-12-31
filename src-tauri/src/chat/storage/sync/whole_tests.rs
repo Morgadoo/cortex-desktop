@@ -239,3 +239,57 @@ fn a_skill_deleted_on_one_device_and_changed_on_the_other_keeps_its_files() {
         }
     }
 }
+
+/// Which artifact has the versions of what is in one file, that every device changes.
+#[test]
+fn a_device_that_joins_hides_no_earlier_versions() {
+    use cortex_store::artifacts::Item as Kept;
+    const INDEX: &str = "chat/artifact-store/items.json";
+    let item = |name: &str| Kept {
+        name: name.into(),
+        artifact_type: ArtifactType::Workflow,
+        subtype: None,
+    };
+    let values = |texts: &[&str]| -> Vec<Vec<u8>> {
+        texts.iter().map(|text| text.as_bytes().to_vec()).collect()
+    };
+    let production = Slug::try_from("production").unwrap();
+    let shared = Shared::new();
+    let (a, joining) = (device(&[]), device(&[]));
+    let flow = item("workflows/w");
+    let of_a = store(&a);
+    of_a.keep_item(&flow, &values(&["1", "2"])).unwrap();
+    of_a.mark_item(&flow, b"1", &production).unwrap();
+    let memories = of_a.keep_item(&item("memories/all"), &values(&["a", "b"]));
+    let memories = memories.unwrap().id;
+    shared.sync(&a);
+    let of_joining = store(&joining);
+    for name in ["memories/all", "workflows/mine"] {
+        of_joining.keep_item(&item(name), &values(&["j"])).unwrap();
+    }
+    // Its index is the later one.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    let index = std::fs::File::options()
+        .write(true)
+        .open(joining.path().join(INDEX));
+    index.unwrap().set_modified(later).unwrap();
+    let complete = |store: &ArtifactStore| {
+        let found = store.item("workflows/w").unwrap().expect("its versions");
+        assert_eq!(found.versions.len(), 2);
+        assert_eq!(found.versions[0].channel, Some(production.clone()));
+        assert!(store.item("workflows/mine").unwrap().is_some());
+        let found = store.item("memories/all").unwrap().unwrap();
+        assert_eq!(found.id, memories, "the shared one stays");
+    };
+    assert!(shared.sync(&joining).kept.is_empty());
+    complete(&of_joining);
+    for dir in [&joining, &a, &joining] {
+        shared.sync(dir);
+    }
+    complete(&of_a);
+    assert_eq!(shared.sync(&a), Report::default(), "settled");
+    // An index without them, as an earlier Cortex could leave: each device adds what it has.
+    write(&a, INDEX, r#"{"formatVersion": 1, "items": {}}"#);
+    shared.sync(&a);
+    assert!(of_a.item("workflows/w").unwrap().is_some());
+}

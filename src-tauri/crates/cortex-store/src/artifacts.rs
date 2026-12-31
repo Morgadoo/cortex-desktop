@@ -31,7 +31,7 @@ mod needed;
 mod routine;
 
 pub use app_data::{AppData, APP_DATA};
-pub use items::{Item, ITEMS_FORMAT_VERSION};
+pub use items::{joined_index, Item, ITEMS_FORMAT_VERSION};
 pub use routine::REPORT;
 
 use std::path::{Path, PathBuf};
