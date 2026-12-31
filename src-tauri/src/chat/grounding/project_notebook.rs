@@ -652,6 +652,21 @@ pub struct NotebookText {
     pub updated_at: DateTime<Utc>,
 }
 
+impl NotebookText {
+    /// Each section that is still as Cortex wrote it, with a chat whose card it was built from.
+    pub(crate) fn written_from(&self) -> Vec<(Section, String)> {
+        let sections = Notebook::parse(&self.markdown).sections.into_iter();
+        let cortex = sections.filter(|section| self.record.is_cortex(section));
+        let sources = |section: Section| {
+            let same = |w: &&Written| same_heading(&w.heading, &section.heading);
+            let written = self.record.cortex.iter().find(same);
+            let from = written.map(|w| w.sources.clone()).unwrap_or_default();
+            from.into_iter().map(move |chat| (section.clone(), chat))
+        };
+        cortex.flat_map(sources).collect()
+    }
+}
+
 /// What a project chat's prompt gets from the project besides its instructions, and the record
 /// of it.
 #[derive(Debug, Clone, PartialEq)]

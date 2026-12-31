@@ -166,6 +166,9 @@ impl TurnSteps<'_> {
             &notes,
             programs,
         );
+        // All that other chats gave this one, in the instructions, a result or a message, is in
+        // this request for the first time.
+        host.registry().record_passed_on(id, gate.take_from_chats());
         // What the app itself adds belongs only to the request, never to the user's transcript.
         if let Some((call, output)) = ran {
             cortex_kernel::finish::append_call(&mut carried, call, &output);

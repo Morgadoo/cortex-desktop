@@ -14,6 +14,7 @@
 //! reranker elsewhere.
 
 use crate::chat::artifact_gate::Gate;
+use crate::chat::project_notebook::Section;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -601,6 +602,7 @@ async fn search_via(
             });
         }
     }
+    let written_from = notebook.as_ref().map(|n| n.written_from());
     let notes = notebook.map(notebook_docs).unwrap_or_default();
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
@@ -647,7 +649,7 @@ async fn search_via(
     } else {
         rerank_here(local, &settings, &docs, fused, query, &mut note).await
     };
-    let found = ranked
+    let found: Vec<Found> = ranked
         .into_iter()
         .take(RESULTS)
         .map(|i| Found {
@@ -656,7 +658,24 @@ async fn search_via(
             text: excerpt(&docs[i].text, query),
         })
         .collect();
+    name_chats(&found, &written_from.unwrap_or_default(), gate);
     (found, note)
+}
+
+/// Tells `gate` which chats the results come from. A decision is the person's: they accepted it.
+fn name_chats(found: &[Found], written_from: &[(Section, String)], gate: &Gate) {
+    for result in found {
+        match &result.origin {
+            Origin::Card { chat, .. } | Origin::Message { chat, .. } => {
+                gate.from_chat(chat, &result.text)
+            }
+            Origin::Notebook { section } => written_from
+                .iter()
+                .filter(|(written, _)| &written.heading == section)
+                .for_each(|(_, chat)| gate.from_chat(chat, &result.text)),
+            Origin::Note { .. } | Origin::Library { .. } | Origin::Decision { .. } => {}
+        }
+    }
 }
 
 pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {

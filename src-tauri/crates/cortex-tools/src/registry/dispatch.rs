@@ -431,6 +431,33 @@ impl ToolRegistry {
         self.change_exposure(chat, |exposure| exposure.outside.read(place));
     }
 
+    /// Counts what `conversation` got of other chats, each by its id and a hash of the text, where
+    /// that chat had read content from outside. The same text counts once.
+    pub fn record_passed_on(&self, conversation: &str, texts: Vec<(String, String)>) {
+        let chat = cortex_store::store::owner_chat(conversation);
+        let marked = |(from, _): &(String, String)| from != chat && self.outside(from).seen() > 0;
+        let versions: Vec<_> = texts.into_iter().filter(marked).map(|(_, v)| v).collect();
+        if !versions.is_empty() {
+            self.change_exposure(chat, |exposure| exposure.outside.pass_on(versions));
+        }
+    }
+
+    /// `conversation` begins with what `from` holds, a branch of it, so it has read what that one
+    /// had. What the person allowed there was allowed there only.
+    pub fn continue_exposure(&self, from: &str, conversation: &str) {
+        let before = self.exposure_of(Scope::Conversation(from));
+        if before.is_empty() {
+            return;
+        }
+        self.change_exposure(conversation, |exposure| {
+            if before.outside.seen() > 0 {
+                exposure.outside.read(None);
+            }
+            exposure.merge(before);
+            true
+        });
+    }
+
     /// What `chat` and its workers read from outside, and what the person allowed knowing it.
     pub fn outside(&self, chat: &str) -> Outside {
         self.exposure_of(Scope::Conversation(chat)).outside

@@ -175,13 +175,24 @@ pub(crate) fn project_context(
         &rows,
     );
     let rows = hidden.cards(rows);
-    crate::chat::project_notebook::project_context(
+    let context = crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
         notebook.as_deref(),
         &rows,
         model.starts_with("local/"),
-    )
+    );
+    for (summary, card) in &rows {
+        if context.used.chats.iter().any(|chat| chat.id == summary.id) {
+            gate.from_chat(&summary.id, &crate::chat::chat_cards::said(card));
+        }
+    }
+    let shown = context.notebook.as_deref().unwrap_or_default();
+    let sections = notebook.iter().flat_map(|n| n.written_from());
+    for (section, chat) in sections.filter(|(section, _)| shown.contains(&section.body)) {
+        gate.from_chat(&chat, &section.body);
+    }
+    context
 }
 
 /// Consolidates `project_id`'s notebook from its shared cards (`mode` says which) and returns

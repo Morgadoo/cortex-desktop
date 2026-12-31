@@ -304,6 +304,41 @@ fn a_call_that_may_have_arrived_is_repeated_only_if_it_reads() {
     }
 }
 
+/// A branch holds the same messages under another id.
+#[test]
+fn a_branch_of_a_chat_has_read_what_the_chat_had() {
+    use crate::exposure::outside::COMPUTER;
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("email").listing(&["read_message"]));
+    let context = CallContext {
+        conversation: Some("a"),
+        ..CallContext::default()
+    };
+    let mail = registry.dispatch_with_transport(
+        "email",
+        "read_message",
+        json!({}),
+        true,
+        false,
+        false,
+        context,
+    );
+    block_on(mail).unwrap();
+    registry.allow_after_outside("a", COMPUTER, registry.outside("a").seen());
+    registry.continue_exposure("a", "b");
+    registry.continue_exposure("nothing", "c");
+    assert!(!registry.outside("a").since(COMPUTER));
+    assert!(registry.outside("b").since(COMPUTER));
+    assert_eq!(registry.outside("c").seen(), 0);
+    let state = registry.state_snapshot();
+    assert!(!state.exposed_conversations.contains_key("c"));
+    let flags = |id: &str| {
+        let mut exposure = state.exposed_conversations[id].clone();
+        !exposure.merge(state.exposed_conversations["a"].clone())
+    };
+    assert!(flags("b"), "it read mail too");
+}
+
 struct Answer(ApprovalDecision);
 
 #[async_trait]

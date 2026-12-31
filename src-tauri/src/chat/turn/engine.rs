@@ -793,6 +793,8 @@ mod opinion_tests;
 #[cfg(test)]
 mod outage_tests;
 #[cfg(test)]
+mod passed_on_tests;
+#[cfg(test)]
 mod perf_tests;
 #[cfg(test)]
 mod pinned_tests;

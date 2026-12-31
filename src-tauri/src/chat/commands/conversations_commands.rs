@@ -609,6 +609,10 @@ pub fn chat_fork_conversation(
     c.created_at = chrono::Utc::now();
     c.updated_at = c.created_at;
     store::save_conversation(&dir, &c)?;
+    use tauri::Manager as _;
+    // It holds what that chat read, so its next steps ask as that one's would.
+    app.state::<crate::tools::registry::ToolRegistry>()
+        .continue_exposure(&id, &c.id);
     Ok(c.id)
 }
 

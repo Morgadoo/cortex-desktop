@@ -73,6 +73,10 @@ When a chat gets a card, a notebook section, a search result or a transcript tha
 - **WHEN** a chat allowed to work on this computer gets the card of a sibling that has read a web page since
 - **THEN** its next command there asks once, and the following messages do not ask again for the same card
 
+#### Scenario: A branch
+- **WHEN** the person branches a chat that read a web page
+- **THEN** the branch counts as having read it, and what was allowed in the first chat is not allowed in the branch
+
 #### Scenario: A sibling that read nothing
 - **WHEN** the sibling read only the person's files
 - **THEN** its card adds no question

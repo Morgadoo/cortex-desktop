@@ -15,6 +15,9 @@ pub const COMPUTER: &str = "computer";
 /// said before the run read anything, so it starts knowing of nothing.
 pub const SEND: &str = "send";
 
+/// How many texts of other chats a chat remembers having counted.
+const MOST_PASSED_ON: usize = 500;
+
 /// The website of an address, as a yes names it: its host, and its port where it is not the usual
 /// one. `www.` is the same website. `None` for anything but a web address.
 pub fn site(address: &str) -> Option<String> {
@@ -60,6 +63,10 @@ pub struct Outside {
     /// The latest from anywhere but `latest`'s place.
     #[serde(default)]
     other: Reading,
+    /// The texts of other chats counted here already, by hash and oldest first: a card that is in
+    /// every message is one reading for each version of it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    passed_on: Vec<String>,
     /// By the key of each yes, how many readings the person knew of when they gave it.
     #[serde(default)]
     allowed: BTreeMap<String, u32>,
@@ -95,6 +102,21 @@ impl Outside {
         }
         self.latest.number = self.latest.number.saturating_add(1);
         before != self.answers()
+    }
+
+    /// Counts the texts `versions` of chats that read from outside, as one reading, unless each was
+    /// counted before. Returns whether there is something to keep.
+    pub(crate) fn pass_on(&mut self, versions: Vec<String>) -> bool {
+        let known = |version: &String| self.passed_on.contains(version);
+        let new: Vec<_> = versions.into_iter().filter(|v| !known(v)).collect();
+        if new.is_empty() {
+            return false;
+        }
+        self.passed_on.extend(new);
+        let over = self.passed_on.len().saturating_sub(MOST_PASSED_ON);
+        self.passed_on.drain(..over);
+        self.read(None);
+        true
     }
 
     /// The person said yes to `key` knowing of the first `seen` readings.

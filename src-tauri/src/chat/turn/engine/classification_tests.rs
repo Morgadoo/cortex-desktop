@@ -20,7 +20,7 @@ pub(super) const SECRET: &str = "SALARY-TABLE-4711";
 pub(super) const CLOUD: &str = "mock/main";
 /// A local server's model: it runs on this computer, and gets tools like a cloud one.
 pub(super) const HERE: &str = "ollama/fake";
-const PROJECT: &str = "p";
+pub(super) const PROJECT: &str = "p";
 
 /// The paths a turn has from an artifact (or a chat that read one) to its model.
 #[derive(Debug, Clone, Copy)]
@@ -61,7 +61,7 @@ pub(super) fn classify(host: &TestHost, artifact: &str, class: Classification) {
         .unwrap();
 }
 
-fn project(host: &TestHost) -> Project {
+pub(super) fn project(host: &TestHost) -> Project {
     let project = Project {
         id: PROJECT.into(),
         name: "Payroll".into(),

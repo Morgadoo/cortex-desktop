@@ -150,6 +150,7 @@ fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
         match crate::chat::store::load_conversation(config_dir, &c[1]) {
             Ok(chat) if gate.chat(&chat.title, chat.confidential) => {
                 let said = crate::chat::store::chat_transcript(&chat, CHAT_CHARS);
+                gate.from_chat(&chat.id, &said);
                 uploads::block(&format!("Chat: {}", chat.title), &said)
             }
             Ok(chat) => format!(
