@@ -16,7 +16,7 @@ Asking for a stop, a removal or a return to a restore point makes an `Ending` be
 
 What the agent had begun ends with the request: an action on the screen sends nothing more, and a request to a website that is not connected yet goes no further. An action can have done part of its work by then, and the agent is told so. A command that runs in the container is ended there too, because a `podman exec` that is given up leaves it running. An agent that does not hold the machine cannot start it either; the person can.
 
-Changes to machines wait for each other. A start reads the agent's settings when its turn comes, and a removal takes the machine off the agent's record before it lets the next one go on. So a start that waited for a removal finds no machine and makes none.
+Changes to machines wait for each other. A start reads the agent's settings when its turn comes, and a removal takes the machine off the agent's record before it lets the next one go on. So a start that waited for a removal finds no machine and makes none. A start that the agent asked for before a stop was over is refused too: the last word is the person's.
 
 An `Ending` is over in one of two ways. `done` is called when Podman confirmed the end and nothing of the request is left to do, so a removal is not done while a volume or the relay folder is still there. Then the agent has the machine again, for its next start. Dropped without `done`, it leaves the agent paused. The page then shows "Resume" and "Take control" as for any pause, and the person decides.
 

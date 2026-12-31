@@ -50,6 +50,10 @@ The app SHALL start, stop and destroy an agent's machine on request. Destroying 
 - **WHEN** a start is asked for while the machine is being destroyed
 - **THEN** no machine is made, and the agent has none
 
+#### Scenario: The agent asks for a start while the person stops the machine
+- **WHEN** the agent's start waits for the person's stop to end
+- **THEN** the machine stays stopped, and the agent is told to wait
+
 #### Scenario: A frozen machine
 - **WHEN** a copy was cut short and left the machine frozen, and the person stops it
 - **THEN** it is stopped

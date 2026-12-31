@@ -281,6 +281,6 @@ async fn a_stop_cuts_an_action_short() {
     assert_eq!(ended, ENDED);
     let after = setup.fake.calls_to("exec").split_off(before);
     assert_eq!(after.len(), 1, "nothing more is sent: {after:?}");
-    assert_eq!(after[0][2..], ["pkill", "-KILL", "-x", "xdotool"]);
+    assert_eq!(after[0][2..], ["pkill", "-KILL", "-x", "xdotool|import"]);
     drop(ending);
 }

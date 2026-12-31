@@ -129,10 +129,10 @@ impl MachineScreen<'_> {
         }
     }
 
-    /// Ends the keys and clicks still being sent in the machine: a `podman exec` that is given up
+    /// Ends the keys, clicks and screenshots still under way in the machine: a `podman exec` that is given up
     /// here leaves its command running there, and a long text goes on being typed.
     pub(super) async fn let_go(&self) {
-        let end = self.exec(&["pkill", "-KILL", "-x", "xdotool"]);
+        let end = self.exec(&["pkill", "-KILL", "-x", "xdotool|import"]);
         let _ = tokio::time::timeout(LET_GO_LIMIT, self.runner.succeeds(&end)).await;
     }
 }

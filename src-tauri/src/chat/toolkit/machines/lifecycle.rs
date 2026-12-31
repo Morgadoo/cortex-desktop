@@ -408,12 +408,16 @@ impl Manager<'_> {
         if !self.runner.reachable() {
             return done(MachineState::Unavailable);
         }
+        let controls = &self.machines.controls;
+        let stops = controls.stops(agent);
         // One change at a time: two starts must not both see one free place.
         let _one = self.machines.changing.lock().await;
-        // Looked at now, not before the wait: what was waited for can be a removal.
+        // Looked at now, not before the wait: what was waited for can be a removal, or a stop that
+        // the person asked for after this start and that is over already.
         let not_yours = || {
-            let held = self.machines.controls.control(agent);
-            (by_agent && !policy::agent_may_act(held)).then(|| MachineState::Error {
+            let its_own = policy::agent_may_act(controls.control(agent));
+            let refused = by_agent && !(its_own && controls.stops(agent) == stops);
+            refused.then(|| MachineState::Error {
                 message: NOT_YOURS.into(),
             })
         };
