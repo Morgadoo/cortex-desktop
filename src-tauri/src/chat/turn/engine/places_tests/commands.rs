@@ -593,3 +593,164 @@ async fn what_is_read_while_the_card_waits_is_for_the_next_command() {
     s.command(RUN, "touch two", false).await;
     assert!(s.cards() == 2 && s.last_reason().contains(SINCE));
 }
+
+/// Only the folder's own `.git` is kept from an isolated command. With another repository inside,
+/// each command that can change files asks, however it starts, and the card says why.
+#[tokio::test]
+async fn a_command_asks_where_another_repository_is_inside_the_folder() {
+    if !sandbox_here() {
+        return;
+    }
+    const WHY: &str = "it could change a Git repository inside the folder";
+    for (surface, tool) in [
+        (Folder, RUN),
+        (Folder, terminal::START),
+        (Folder, sandbox::RUN_CODE),
+        (Task, RUN),
+        (Task, terminal::START),
+        (Task, sandbox::RUN_CODE),
+        // The one way a worker has to run a command.
+        (Worker, terminal::START),
+    ] {
+        let s = setup(surface);
+        let inside = s.folder.join("parts/engine");
+        std::fs::create_dir_all(&inside).unwrap();
+        git(&inside, &["init", "-q"]);
+        let said = s.probe(surface == Worker, tool).await;
+        assert!(!said.starts_with("keys="), "{surface:?} {tool}: {said}");
+        assert_eq!(s.cards(), 1, "{surface:?} {tool}");
+        assert!(s.last_reason().contains(WHY), "{}", s.last_reason());
+        assert!(!s.folder.join("here.txt").exists(), "{surface:?} {tool}");
+        // Reading changes nothing, and a yes to one command is not a yes to the next.
+        for reads in [RUN, terminal::START] {
+            s.command(reads, "cat a.txt && ls parts", false).await;
+            assert_eq!(s.cards(), 1, "{surface:?} {tool} {reads}");
+        }
+        s.answer(ApprovalDecision::Always);
+        for cards in [2, 3] {
+            assert_eq!(s.probe(surface == Worker, tool).await, ISOLATED);
+            assert_eq!(s.cards(), cards, "{surface:?} {tool}");
+        }
+    }
+    // With nobody there to answer, the command does not run.
+    let s = setup(Routine);
+    git(&s.folder, &["init", "-q", "parts"]);
+    let said = s.probe(false, RUN).await;
+    assert!(
+        said.contains(WHY) && !s.folder.join("here.txt").exists(),
+        "{said}"
+    );
+}
+
+/// The first yes counts in the modes that ask about every command, and leaves none for later: not
+/// even when that repository is gone.
+#[tokio::test]
+async fn a_yes_where_a_repository_is_inside_is_for_that_command_only() {
+    if !sandbox_here() {
+        return;
+    }
+    for mode in [ApprovalMode::Ask, ApprovalMode::AcceptEdits] {
+        let mut s = setup(Task);
+        s.asked.approval = mode;
+        git(&s.folder, &["init", "-q", "parts"]);
+        for (answer, file) in [
+            (ApprovalDecision::Once, "one"),
+            (ApprovalDecision::Always, "two"),
+        ] {
+            s.answer(answer);
+            let said = s.command(RUN, &format!("touch {file}"), false).await;
+            assert!(s.folder.join(file).exists(), "{mode:?}: {said}");
+            // It is answered in the app, not from a messenger, and offers nothing to keep.
+            let card = s.host.shown.lock().unwrap().last().unwrap().clone();
+            let says = (&card["irreversible"], &card["once_only"]);
+            assert_eq!(says, (&json!(true), &json!(true)), "{mode:?}");
+        }
+        std::fs::remove_dir_all(s.folder.join("parts")).unwrap();
+        s.answer(ApprovalDecision::Deny);
+        s.command(RUN, "touch three", false).await;
+        assert_eq!(s.cards(), 3, "{mode:?}: no yes was kept");
+        assert!(!s.folder.join("three").exists(), "{mode:?}");
+    }
+}
+
+/// What else the card has to say does not take the place of the repository.
+#[tokio::test]
+async fn a_card_names_the_repository_beside_what_cannot_be_saved() {
+    if !sandbox_here() {
+        return;
+    }
+    let s = setup(Folder);
+    git(&s.folder, &["init", "-q", "parts"]);
+    let big = std::fs::File::create(s.folder.join("big.bin")).unwrap();
+    big.set_len(257 << 20).unwrap();
+    s.command(RUN, "rm a.txt", false).await;
+    assert!(s.cards() == 1 && s.folder.join("a.txt").exists());
+    let card = s.host.shown.lock().unwrap().last().unwrap().to_string();
+    for why in ["too big for a restore point", "a Git repository inside"] {
+        assert!(card.contains(why), "{why}: {card}");
+    }
+}
+
+/// A command that only reads does not ask, so it must not write either: `git status` would.
+#[tokio::test]
+async fn git_status_leaves_a_repository_inside_as_it_was() {
+    if !sandbox_here() {
+        return;
+    }
+    let s = setup(Folder);
+    let inside = s.folder.join("parts");
+    std::fs::create_dir(&inside).unwrap();
+    git(&inside, &["init", "-q"]);
+    std::fs::write(inside.join("b.txt"), "b").unwrap();
+    git(&inside, &["add", "."]);
+    git(&inside, &["commit", "-qm", "first"]);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let file = std::fs::File::options()
+        .append(true)
+        .open(inside.join("b.txt"))
+        .unwrap();
+    file.set_modified(old).unwrap();
+    let index = || std::fs::read(inside.join(".git/index")).unwrap();
+    let before = index();
+    let input = json!({ "command": "git status", "workdir": "parts" });
+    let said = s.turn(RUN, input, false).await;
+    assert!(said.contains("nothing to commit"), "{said}");
+    assert_eq!((s.cards(), index() == before), (0, true));
+}
+
+/// A yes to one command is that command's also where the agent asks first, and one given to a card
+/// that did not name a repository made meanwhile is for nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_yes_is_checked_before_it_keeps_anything() {
+    if !sandbox_here() {
+        return;
+    }
+    let mut s = setup(Task);
+    s.asked.approval = ApprovalMode::Ask;
+    asks_first(&mut s, RUN);
+    s.answer(ApprovalDecision::Once);
+    let said = s.command(RUN, "touch one", false).await;
+    assert!(s.folder.join("one").exists(), "{said}");
+
+    let mut s = setup(Task);
+    s.asked.approval = ApprovalMode::Ask;
+    s.answer(ApprovalDecision::Once);
+    let (host, folder, held) = (s.host.clone(), s.folder.clone(), std::sync::mpsc::channel());
+    let maker = std::thread::spawn(move || {
+        let answer = host.answer.lock().unwrap();
+        held.0.send(()).unwrap();
+        while host.approvals.lock().unwrap().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        git(&folder, &["init", "-q", "parts"]);
+        drop(answer);
+    });
+    held.1.recv().unwrap();
+    let said = s.command(RUN, "touch two", false).await;
+    maker.join().unwrap();
+    assert!(!s.folder.join("two").exists(), "{said}");
+    assert!(
+        grants::list(s.host.dir.path()).is_empty(),
+        "nothing is kept"
+    );
+}
