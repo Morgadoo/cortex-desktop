@@ -34,6 +34,7 @@ import { diagramFrame, exportDiagram, isMarp } from './diagrams';
 import { presentationView } from './presentation';
 import { appPage, shareLink } from './share';
 import { splitSheets } from './sheet';
+import { showValues } from './sheet-values';
 import { closePanel, hasPanel, openPanelId, openSidePanel } from './side-panel';
 import { classificationBadge, classificationItems, classifies, setClassification } from './classification';
 import { formatWhen } from '../core/locale';
@@ -73,10 +74,11 @@ export function textView(kind: string, content: string, language = ''): Node {
 /** A sheet as read-only tables, one per sheet with its name. */
 function sheetView(content: string): HTMLElement {
   const sheets = splitSheets(content);
+  const cells = sheets.map((s) => s.rows.map((row, r) => row.map((cell) => h(r === 0 ? 'th' : 'td', {}, cell))));
   return h(
     'div',
     { class: 'artifact-sheet' },
-    sheets.map((s) =>
+    sheets.map((s, i) =>
       h(
         'div',
         {},
@@ -84,16 +86,11 @@ function sheetView(content: string): HTMLElement {
         h(
           'table',
           { class: 'sheet no-translate' },
-          s.rows.map((row, r) =>
-            h(
-              'tr',
-              { class: r === 0 ? 'header-row' : '' },
-              row.map((cell) => h(r === 0 ? 'th' : 'td', {}, cell))
-            )
-          )
+          cells[i]!.map((row, r) => h('tr', { class: r === 0 ? 'header-row' : '' }, row))
         )
       )
-    )
+    ),
+    showValues(sheets, cells)
   );
 }
 

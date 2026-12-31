@@ -10,6 +10,7 @@ import { diagramFrame } from './diagrams';
 import { openArtifact } from './artifact-panel';
 import { closePanel, openSidePanel } from './side-panel';
 import { splitSheets } from './sheet';
+import { showValues } from './sheet-values';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { markdown } from '../ui/markdown';
@@ -20,6 +21,25 @@ import { fileSize } from '../core/format';
 import { navigate, state } from '../core/state';
 import { iconButton, modalHeader } from '../ui/ui';
 import { waitForImage } from '../ui/loader';
+
+/** A sheet as plain tables with its values. */
+function sheetTables(content: string): HTMLElement {
+  const sheets = splitSheets(content);
+  const cells = sheets.map((s) => s.rows.map((row, r) => row.map((cell) => h(r ? 'td' : 'th', {}, cell))));
+  const tables = sheets.map((s, i) =>
+    h(
+      'div',
+      {},
+      s.name ? h('h4', {}, s.name) : null,
+      h(
+        'table',
+        {},
+        cells[i]!.map((row) => h('tr', {}, row))
+      )
+    )
+  );
+  return h('div', { class: 'markdown' }, tables, showValues(sheets, cells));
+}
 
 export interface Output {
   conversationId: string;
@@ -124,33 +144,7 @@ async function openOutput(o: Output, inPanel: boolean) {
     if (inPanel && (await openArtifact(o.id))) return;
     const canvas = await invoke<{ id: string; title: string; kind: string; versions: { content: string }[] }>('chat_get_canvas', { id: o.id });
     const content = canvas.versions[canvas.versions.length - 1]?.content ?? '';
-    const body =
-      canvas.kind === 'sheet'
-        ? h(
-            'div',
-            { class: 'markdown' },
-            splitSheets(content).map((s) =>
-              h(
-                'div',
-                {},
-                s.name ? h('h4', {}, s.name) : null,
-                h(
-                  'table',
-                  {},
-                  s.rows.map((r, i) =>
-                    h(
-                      'tr',
-                      {},
-                      r.map((cell) => h(i ? 'td' : 'th', {}, cell))
-                    )
-                  )
-                )
-              )
-            )
-          )
-        : canvas.kind === 'slides'
-          ? h('div', { class: 'markdown' }, diagramFrame(content, 'marp'))
-          : h('div', { class: 'markdown' }, markdown(content));
+    const body = canvas.kind === 'sheet' ? sheetTables(content) : canvas.kind === 'slides' ? h('div', { class: 'markdown' }, diagramFrame(content, 'marp')) : h('div', { class: 'markdown' }, markdown(content));
     // Outside a chat there is no side panel: a dialog shows it, with a way to its chat.
     if (!inPanel) {
       const toChat = h('button', { class: 'btn btn-secondary btn-sm' }, icon('chat', 14), 'Open its chat');

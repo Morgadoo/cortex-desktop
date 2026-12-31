@@ -34,6 +34,8 @@ pub(in crate::chat) use files::Workspace;
 pub(crate) use lent::clear_what_was_left;
 use lent::Lent;
 pub(in crate::chat) use lent::{attached_in, Attachments, ATTACHED};
+#[cfg(target_os = "linux")]
+pub(in crate::chat) use limits::limit_memory_of;
 use limits::*;
 pub(crate) use mounts::command_mounts;
 #[cfg(target_os = "linux")]

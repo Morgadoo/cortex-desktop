@@ -34,6 +34,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:save]` in the last user message: a `canvas` call with an app that counts in
   `localStorage` (with `[mock:other]`, a second app under another title), then a one-line reply;
   `[mock:change-save]` saves a new version of the last one;
+- `[mock:sheet]` in the last user message: a `canvas` call with a budget whose total is a function
+  that does not exist, one that corrects the cell when the result names it, and a one-line reply;
 - `[mock:diagram]` in the last user message: a reply with a two-step Mermaid diagram;
 - `[mock:library]` in the last user message: a `search_library` call asking for that message, or for
   WORDS with `[mock:library WORDS]`, then, once the tool's result comes back, a one-line reply;
@@ -219,6 +221,8 @@ button.addEventListener('click', save)
 window.focus(); button.focus(); setTimeout(save, 300); setTimeout(save, 1500)
 </script></body></html>"""
 EXPORTER_REPLY = "The expenses app is ready."
+SHEET = "Item,Cost\nTiles,€1200\nPaint,350\nTotal,=SOMA(B2:B3)\nBudget,\"=IF(B4>1500,\"\"Over\"\",\"\"Within\"\")\""
+SHEET_REPLY = "The budget is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 ON_COMPUTER = "on-computer: "
@@ -638,6 +642,14 @@ def decide(body, raw):
             return "text", SAVER_REPLY
         saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
         return "tool", ("canvas", {"id": saved[-1], "content": SAVER.replace("Add one", "Add 1")})
+    if "[mock:sheet]" in last_user(body) and body.get("stream"):
+        if not tool_answered(body):
+            return "tool", ("canvas", {"kind": "sheet", "title": "Kitchen budget", "content": SHEET})
+        results = json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"])
+        if answers(body) == 1 and "errors" in results:
+            saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', results)
+            return "tool", ("canvas", {"id": saved[-1], "edits": [{"op": "set_cells", "range": "B4", "values": [["=SUM(B2:B3)"]]}]})
+        return "text", SHEET_REPLY
     if "[mock:diagram]" in last_user(body) and body.get("stream"):
         return "text", DIAGRAM
     if "[mock:export]" in last_user(body) and body.get("stream"):

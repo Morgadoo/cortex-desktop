@@ -8,6 +8,9 @@
 
 ### Added
 
+- Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
+- A sheet saved as Excel keeps its formulas with their results, and one imported from Excel keeps the formulas that give the same result here. CSV files hold the values.
+- When a formula is wrong, the sheet says which cell and why, and the assistant is told too, so that it can correct it.
 - Before Cortex hands over an app it made, it compares it with what you asked for. If a part is missing, it says which and goes on with it.
 - Apps and games made in a chat can use three.js for 3D without the internet. It comes with Cortex, as Chart.js and D3 do.
 - When Cortex tries an app it made, it can click at any point, press where it last moved the mouse, and hold several keys at once, as a person does.
