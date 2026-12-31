@@ -42,7 +42,7 @@ pub(crate) fn machine(id: &str) -> String {
 
 /// The grant to set the agent `id` to work with a message.
 pub(crate) fn handover(id: &str) -> String {
-    format!("{}:{id}", crate::chat::agents::MESSAGE_AGENT)
+    format!("{}:{id}", crate::chat::tool_names::MESSAGE_AGENT)
 }
 
 /// One grant.

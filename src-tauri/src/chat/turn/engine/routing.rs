@@ -107,24 +107,7 @@ pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::O
             // Auto the other agent runs its code and makes its changes; from Ask it asks; from a
             // scheduled run nobody watches it stays unattended.
             approval: r.request.approval,
-            project_id: None,
             agent_id: Some(target.id.clone()),
-            images: Vec::new(),
-            edit_index: None,
-            temporary: false,
-            workdir: None,
-            folders: Vec::new(),
-            connectors: None,
-            route_notes: Vec::new(),
-            route: None,
-            tools_off: Vec::new(),
-            max_steps: None,
-            only_tools: None,
-            system: None,
-            skills_off: Vec::new(),
-            facts_off: Vec::new(),
-            pages_off: Vec::new(),
-            instructions_off: false,
             ..TurnRequest::default()
         };
         // What the message says may come from what this chat read.

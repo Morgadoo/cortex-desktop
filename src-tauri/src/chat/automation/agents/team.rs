@@ -30,9 +30,7 @@ pub(in crate::chat) fn team_prompt(agents: &[Agent], except: Option<&str>) -> Op
     ))
 }
 
-/// The tool an agent (or the assistant) uses to write to another agent (OpenBot's messages
-/// between agents): the other agent answers in a chat of its own, which the user can open.
-pub const MESSAGE_AGENT: &str = "message_agent";
+pub use crate::chat::tool_names::MESSAGE_AGENT;
 /// Messages in flight inside messages: an agent writing to one that writes back stops here.
 pub const MAX_MESSAGE_DEPTH: usize = 2;
 /// Characters of each shared file passed along.
