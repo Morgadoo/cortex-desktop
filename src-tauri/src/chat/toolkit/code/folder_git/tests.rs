@@ -738,3 +738,31 @@ fn deleting_a_worktree_keeps_what_its_links_lead_to_and_git_s_refusals() {
         OUTSIDE
     );
 }
+
+/// In the view the Git folder has another name, for which a condition of the settings can hold.
+#[test]
+fn a_condition_on_the_git_folder_is_refused_in_the_view() {
+    let Some(w) = world() else { return };
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=own\n", "rules");
+    let more = "[filter \"own\"]\n\tclean = cat; echo filtered\n";
+    std::fs::write(w.repo.join(".git/more"), more).unwrap();
+    sh(
+        &w.repo,
+        &["config", "includeIf.gitdir:/git/**.path", "more"],
+    );
+    std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+    let commit = || commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string);
+    let stored = || out(&w.repo, &["show", "HEAD:a.txt"]);
+    let said = commit().map_err(String::from);
+    assert_eq!(stored(), "one\ntwo\nthree");
+    assert!(said.unwrap_err().contains("git config --global --add"));
+    // The way out: there Git works with the folder that the settings were read for.
+    let whole = w.repo.canonicalize().unwrap();
+    person(
+        &w,
+        &format!("[cortex]\n\tunconfined = {}\n", whole.display()),
+    );
+    commit().unwrap();
+    assert_eq!(stored(), "changed");
+    task_shell::PERSON.set(None);
+}

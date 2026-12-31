@@ -377,6 +377,12 @@ impl Repository {
             let notes = Notes::new(ui_text);
             return Err(self.needs_more(&notes.files, &self.top, &notes));
         }
+        // Git would answer that for the hidden folder, after the app read the settings.
+        let mut own = self.settings.iter().filter(|s| !s.theirs);
+        if own.any(|s| s.key.starts_with("includeif.gitdir")) {
+            let notes = Notes::new(ui_text);
+            return Err(self.needs_more(&notes.unread, &self.top, &notes));
+        }
         let parts = [&self.shared, &self.shared.join("info"), &self.own].map(|dir| dir.read_dir());
         let elsewhere = parts
             .into_iter()
