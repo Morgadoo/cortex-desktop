@@ -11,9 +11,14 @@ description = "Which code packages a project uses, read from its lockfiles, and 
 [dependencies]
 # Python's versions and their order (PEP 440).
 pep440_rs = "0.7.3"
+# pnpm's and Yarn's lockfiles, as events: what is kept of them, and how deep, is decided here.
+saphyr-parser = "0.5.0"
 # The versions of npm and Cargo, which have the same order.
 semver = "1"
 serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+toml = { version = "1.2.1", default-features = false, features = ["parse", "serde", "std"] }
 ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 
 [features]
