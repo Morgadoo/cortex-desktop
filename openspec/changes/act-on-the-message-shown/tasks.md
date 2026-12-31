@@ -1,0 +1,9 @@
+## 1. The message shown
+
+- [x] 1.1 The commands refuse a message that is not the one shown; tests of a sync that removed an earlier message and of two windows on one chat
+- [x] 1.2 The window sends it, shows the chat again and keeps what was typed; tests, and a step with two windows in the `everyday` journey
+- [x] 1.3 Five translations
+
+## 2. Checks
+
+- [x] 2.1 The checks listed in CONTRIBUTING.md under "Before you push"
