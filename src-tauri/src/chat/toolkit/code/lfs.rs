@@ -11,7 +11,9 @@ use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use cortex_machines::task_shell::{limit_programs, worktree_git, worktree_git_knowing};
+use cortex_machines::task_shell::{
+    limit_programs, unclear_setting, worktree_git, worktree_git_knowing,
+};
 
 use super::folder_git::without_files;
 use crate::chat::error::ChatError;
@@ -54,10 +56,14 @@ pub(super) fn send(
         dir,
         nowhere: nowhere.path(),
     };
-    if !set_up(&lfs) {
+    // `git-lfs` connects by itself, so it does not start with one of these.
+    if let Some(setting) = unclear_setting(dir, &without_files(dir, lfs.nowhere)?) {
+        return refuse(super::unclear_note(ui_text).replace("{0}", &setting));
+    }
+    if !set_up(&lfs)? {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
-    if let Some((to, plain)) = elsewhere(&lfs) {
+    if let Some((to, plain)) = elsewhere(&lfs)? {
         // The project chose this text: it goes into a command only when it is a plain host.
         let note = if plain {
             ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
@@ -194,15 +200,18 @@ fn with_input(command: &mut Command, input: Vec<u8>) -> std::io::Result<Output> 
     Ok(out)
 }
 
-/// A line that the app's Git prints for `args`; `None` when it fails. It works with the folders
-/// that `git-lfs` gets, as settings can go by them.
-fn ask(lfs: &Lfs, args: &[&str]) -> Option<String> {
-    let places = without_files(lfs.dir, lfs.nowhere).ok()?;
+/// A line that the app's Git prints for `args`; `None` when there is nothing of that name. It
+/// works with the folders that `git-lfs` gets, as settings can go by them.
+fn ask(lfs: &Lfs, args: &[&str]) -> Result<Option<String>, ChatError> {
+    let places = without_files(lfs.dir, lfs.nowhere)?;
     let mut git = worktree_git_knowing(lfs.dir, args, "HEAD", None, &places);
-    let out = git.output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    let out = git.output().map_err(ChatError::internal)?;
+    match out.status.code() {
+        Some(0) => Ok(Some(String::from_utf8_lossy(&out.stdout).trim().into())),
+        // Also for a file of the project that Git cannot read, but then it says so.
+        Some(1) if out.stderr.is_empty() => Ok(None),
+        _ => Err(ChatError::Invalid(super::said("git", &out.stderr, None))),
+    }
 }
 
 /// `git-lfs` for the repository of `dir`, with `nowhere`, an empty folder, in place of its files.
@@ -278,14 +287,15 @@ impl Lfs<'_> {
 
 /// Whether the app's Git has a filter for Git LFS here. It is told an empty one in place of a
 /// program that only the repository names.
-fn set_up(lfs: &Lfs) -> bool {
-    ask(lfs, &["config", "--get", "filter.lfs.clean"]).is_some_and(|clean| !clean.is_empty())
+fn set_up(lfs: &Lfs) -> Result<bool, ChatError> {
+    let clean = ask(lfs, &["config", "--get", "filter.lfs.clean"])?;
+    Ok(clean.is_some_and(|clean| !clean.is_empty()))
 }
 
 /// The server, when the settings send the LFS files to another one than the push goes to, and
 /// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`. With it, whether it
 /// is a plain host.
-fn elsewhere(lfs: &Lfs) -> Option<(String, bool)> {
+fn elsewhere(lfs: &Lfs) -> Result<Option<(String, bool)>, ChatError> {
     // As Git LFS takes them: the first of these that is set, else the remote's own address.
     let keys = [
         "lfs.pushurl",
@@ -294,30 +304,38 @@ fn elsewhere(lfs: &Lfs) -> Option<(String, bool)> {
         "remote.origin.lfsurl",
     ];
     // The project's file as it is staged, else committed: Git LFS sees no other here.
-    let blobs = [":.lfsconfig", "HEAD:.lfsconfig"];
-    let file = blobs
-        .into_iter()
-        .find(|blob| ask(lfs, &["rev-parse", "--verify", "-q", blob]).is_some());
-    let in_file = |key: &str| ask(lfs, &["config", "--blob", file?, "--get", key]);
-    let set = |key: &str| {
-        let line = ask(lfs, &["config", "--show-scope", "--get", key])?;
-        let (scope, url) = line.split_once('\t')?;
-        Some((url.to_string(), theirs(scope)))
-    };
-    let (url, own) = keys
-        .iter()
-        .find_map(|key| set(key).or_else(|| in_file(key).map(|url| (url, false))))
-        .or_else(|| {
-            let (url, _) = set("remote.origin.pushurl").or_else(|| set("remote.origin.url"))?;
-            Some((url, false))
-        })?;
-    let (url, own_rule) = rewritten(lfs, url);
-    if own && own_rule {
-        return None;
+    let mut file = ":.lfsconfig";
+    if ask(lfs, &["rev-parse", "--verify", "-q", file])?.is_none() {
+        file = "HEAD:.lfsconfig";
     }
-    // The push itself goes from the checkout. Where that cannot be told, it is no server.
+    let there = ask(lfs, &["rev-parse", "--verify", "-q", file])?.is_some();
+    let mut found = None;
+    for key in keys
+        .into_iter()
+        .chain(["remote.origin.pushurl", "remote.origin.url"])
+    {
+        let own = key.contains("lfs");
+        if let Some(line) = ask(lfs, &["config", "--show-scope", "--get", key])? {
+            let (scope, url) = line.split_once('\t').unwrap_or_default();
+            found = Some((url.to_string(), own && theirs(scope)));
+        } else if there && own {
+            let url = ask(lfs, &["config", "--blob", file, "--get", key])?;
+            found = url.map(|url| (url, false));
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let Some((url, own)) = found else {
+        return Ok(None);
+    };
+    let (url, own_rule) = rewritten(lfs, url)?;
+    if own && own_rule {
+        return Ok(None);
+    }
+    // The push itself goes from the checkout.
     let pushes = ["remote", "get-url", "--push", "--all", "origin"];
-    let pushes = read(lfs.dir, &pushes, Vec::new()).unwrap_or_default();
+    let pushes = read(lfs.dir, &pushes, Vec::new())?;
     let pushes = String::from_utf8_lossy(&pushes);
     let to = host_of(&url);
     let same = pushes.lines().any(|push| match (&to, host_of(push)) {
@@ -326,7 +344,7 @@ fn elsewhere(lfs: &Lfs) -> Option<(String, bool)> {
         _ => false,
     });
     if same {
-        return None;
+        return Ok(None);
     }
     // A folder on this computer has no host to allow: the address says which.
     let plain = to.as_deref().is_some_and(plain_host);
@@ -334,12 +352,12 @@ fn elsewhere(lfs: &Lfs) -> Option<(String, bool)> {
     let allowed = ask(
         lfs,
         &["config", "--show-scope", "--get-all", "cortex.lfshost"],
-    )
+    )?
     .unwrap_or_default()
     .lines()
     .filter_map(|line| line.split_once('\t'))
     .any(|(scope, value)| theirs(scope) && value.eq_ignore_ascii_case(&to));
-    (!allowed).then_some((to, plain))
+    Ok((!allowed).then_some((to, plain)))
 }
 
 /// Whether a setting of this scope is the person's own, not the repository's.
@@ -350,10 +368,10 @@ fn theirs(scope: &str) -> bool {
 /// `url` as Git LFS rewrites an address it uploads to: by the longest `url.*.pushInsteadOf`
 /// prefix, else the longest `insteadOf` one. With it, whether the rule is the person's own,
 /// true when there is none.
-fn rewritten(lfs: &Lfs, url: String) -> (String, bool) {
+fn rewritten(lfs: &Lfs, url: String) -> Result<(String, bool), ChatError> {
     let pattern = r"^url\..*\.(push)?insteadof$";
     let args = ["config", "--show-scope", "--get-regexp", pattern];
-    let rules = ask(lfs, &args).unwrap_or_default();
+    let rules = ask(lfs, &args)?.unwrap_or_default();
     for suffix in [".pushinsteadof", ".insteadof"] {
         let best = rules
             .lines()
@@ -365,10 +383,10 @@ fn rewritten(lfs: &Lfs, url: String) -> (String, bool) {
             })
             .max_by_key(|(prefix, ..)| prefix.len());
         if let Some((prefix, base, scope)) = best {
-            return (format!("{base}{}", &url[prefix.len()..]), theirs(scope));
+            return Ok((format!("{base}{}", &url[prefix.len()..]), theirs(scope)));
         }
     }
-    (url, true)
+    Ok((url, true))
 }
 
 /// The host of an address, in lower case; `None` for a folder on this computer.

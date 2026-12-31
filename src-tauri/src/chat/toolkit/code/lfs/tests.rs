@@ -243,7 +243,7 @@ fn only_a_plain_host_goes_into_a_command() {
 fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     let nowhere = tempfile::tempdir().unwrap();
     let nowhere = nowhere.path();
-    super::elsewhere(&super::Lfs { dir, nowhere })
+    super::elsewhere(&super::Lfs { dir, nowhere }).unwrap()
 }
 
 #[test]
@@ -422,5 +422,59 @@ fn a_condition_sends_no_files_to_another_server() {
             assert!(said.contains("files.example.invalid"), "{rewrites}: {said}");
             assert!(!lfs.arrived() && !lfs.on_server("one\n"), "{program:?}");
         }
+    }
+}
+
+/// Git LFS can be told to keep its files elsewhere: what is there is not this project's.
+#[test]
+fn files_outside_the_git_folder_are_never_sent() {
+    for program in programs() {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        lfs.add("one.bin", "one\n", true);
+        let away = lfs.w.base.path().join("away");
+        let file = away.join("objects").join(place("one\n").0);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "one\n").unwrap();
+        sh(
+            &lfs.w.repo,
+            &["config", "lfs.storage", away.to_str().unwrap()],
+        );
+        assert!(lfs.push().unwrap_err().contains("could not send one.bin"));
+        assert!(!lfs.on_server("one\n") && !lfs.arrived(), "{program:?}");
+    }
+}
+
+#[test]
+fn git_lfs_does_not_start_with_a_setting_that_is_refused() {
+    for program in programs() {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        lfs.add("one.bin", "one\n", false);
+        sh(&lfs.w.repo, &["config", "http.madeUp", "x"]);
+        let said = lfs.push().unwrap_err();
+        assert!(
+            said.contains("http.madeup") && !said.contains('\n'),
+            "{said}"
+        );
+        assert!(!lfs.on_server("one\n") && !lfs.arrived(), "{program:?}");
+    }
+}
+
+/// A question that Git cannot answer is not the same as a setting that is not there.
+#[test]
+fn a_question_that_fails_sends_nothing() {
+    for program in programs() {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        lfs.w
+            .commit(&lfs.tree, ".lfsconfig", "[broken\n", "settings");
+        lfs.add("one.bin", "one\n", false);
+        let said = lfs.push().unwrap_err();
+        assert!(said.contains("bad config"), "{said}");
+        assert!(!lfs.on_server("one\n") && !lfs.arrived(), "{program:?}");
     }
 }
