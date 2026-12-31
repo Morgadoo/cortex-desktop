@@ -23,6 +23,12 @@ computer?", asked before every request and not only before the first one. Roadma
   the origin it was sent to.
 - What other apps ask through the local API follows a chat's rules: the personal-data filter, the
   agent's monthly budget and the activity log.
+- With Privado on, the app makes no client for a model elsewhere, so testing a model in Settings is
+  refused as a chat is.
+- Model settings that cannot be read count as Privado on everywhere, and the window says why.
+- The documents and photos of a confidential library are read on this computer only.
+- The personal-data filter also covers what the app asks about a chat: its summary, its title and
+  its project card.
 - With Privado on, isolated code has no network and no container image is downloaded or built. The
   chat says so in one sentence.
 

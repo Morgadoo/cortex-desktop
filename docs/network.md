@@ -18,11 +18,18 @@ a model; and web search through the engine you chose, only when you turn on Sett
 "In Private, allow internet search" (off by default; the composer's mark then reads "Private +
 web search"). `scripts/check-network.py` fails when a file that connects does not ask the gate.
 
+If the model settings exist and cannot be read (a damaged file, or a missing key for encrypted
+data), Privado counts as on: Settings and the composer's mark say so and why. A new profile starts
+with it off.
+
 "This computer" is decided by the address a request really goes to. Ollama, LM Studio or
 `llama-server` at another machine's address is a model elsewhere, for Privado, confidential
 content, the personal-data filter, the activity log and prices alike. A server added as
 "OpenAI-compatible" counts as elsewhere for a chat even at an address here, because it may pass
 requests on.
+
+With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
+messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
 
 The gate is asked again for every address a redirect leads to. A request that carries a key, a
 file or your words follows a redirect on the same origin only (scheme, host and port); one that
@@ -33,14 +40,14 @@ reads something public may be sent on, without the headers meant for the first s
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
-| Cloud model services | Chat replies, requests other apps make through the local API, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
+| Cloud model services | Chat replies, requests other apps make through the local API, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does; testing one in Settings is refused too |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
 | Embedding and reranking services | Library search with a cloud model instead of the built-in one; one elsewhere never gets a passage of a confidential library, which is found by its words | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
 | Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
-| Document extraction server | Reading scans and complex files with a server you run | You give its address | Stopped, unless the server is on this computer |
+| Document extraction server | Reading scans and complex files with a server you run; one elsewhere never gets a document of a confidential library, which this computer reads instead | You give its address | Stopped, unless the server is on this computer |
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Keyless web search, second try: `*.wikipedia.org` (Wikipedia's Action API, `/w/api.php`) | The words of a `web_search` whose Bing and DuckDuckGo pages gave nothing usable: one edition (the language of the query, else of the interface), then at most one more, one request at a time, identified as `Cortex/<version>` and nothing else | Default, only while no engine is chosen | Never asked while Privado is on, also with "In Private, allow internet search" |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |

@@ -49,3 +49,14 @@ With Privado on, code that runs isolated SHALL have no network, whatever the age
 #### Scenario: The image is not here
 - **WHEN** Privado is on and the container image is not on the computer
 - **THEN** nothing is downloaded, and the command runs under bubblewrap or is refused as when Podman is missing
+
+### Requirement: Settings that cannot be read count as Privado on
+When the file with the model settings exists and cannot be read, every part of the app SHALL act as with Privado on, and the window SHALL show Privado on and say why. With no such file the profile is new and Privado SHALL be off.
+
+#### Scenario: A damaged file
+- **WHEN** the settings file is damaged and a connector elsewhere is called
+- **THEN** no request is sent, and Settings shows Private on with the reason
+
+#### Scenario: A new profile
+- **WHEN** there is no settings file
+- **THEN** Privado is off

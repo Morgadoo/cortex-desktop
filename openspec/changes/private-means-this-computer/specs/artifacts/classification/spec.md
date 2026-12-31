@@ -21,3 +21,18 @@ Passages of a `confidential` or `restricted` library SHALL NOT be sent to an emb
 #### Scenario: The service is on this computer
 - **WHEN** the same service has a loopback address
 - **THEN** it gets the passages of both libraries
+
+### Requirement: The files of a confidential library are read here
+A document or a photo added to a `confidential` or `restricted` library SHALL NOT be sent to a document extraction server or to a model on another machine. It SHALL be read with what this computer has; a file that cannot be read this way SHALL be reported to the person.
+
+#### Scenario: An extraction server elsewhere
+- **WHEN** the extraction server is on another machine and a document is added to a confidential library
+- **THEN** the server gets no request and the built-in reader reads the document
+
+#### Scenario: A file only the server could read
+- **WHEN** a scan with no text layer is added to that library
+- **THEN** nothing is sent and the person is told that the file could not be read
+
+#### Scenario: A photo and no model here that reads images
+- **WHEN** a photo is added to a confidential library and only a model elsewhere reads images
+- **THEN** nothing is sent and the person is told why
