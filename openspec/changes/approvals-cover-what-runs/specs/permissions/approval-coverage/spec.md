@@ -56,6 +56,10 @@ Saving a memory, a knowledge page or an agent's notebook, and generating an imag
 - **WHEN** the person chose "Always allow" for Ana and the chat then writes to Rui
 - **THEN** a card asks again
 
+#### Scenario: Another agent takes the name
+- **WHEN** Ana is replaced by another agent of the same name while the card waits
+- **THEN** no agent starts and no "Always allow" is kept
+
 ### Requirement: A card names who acts
 An approval card and its record SHALL name the agent whose turn makes the call, also when another agent or a worker's parent started that turn, and the first agent's next card SHALL carry its own name again.
 

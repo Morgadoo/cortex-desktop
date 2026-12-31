@@ -48,6 +48,10 @@ pub(in crate::chat::turn) struct Admitted {
     pub shown: Value,
 }
 
+/// Told of a call whose tool, or the agent it writes to, is not the one the person was asked about.
+const ANOTHER: &str = "This call was not made: the tool changed, or another agent has that name \
+    now, so an earlier yes does not cover it. Look at what is available now before you go on.";
+
 /// Makes a card that shows more than the call's arguments, or says why the call is not made.
 pub(in crate::chat::turn) type Card<'a> = BoxFuture<'a, Result<Value, Outcome>>;
 
@@ -101,8 +105,13 @@ pub(in crate::chat::turn) async fn admit(
     made: Option<Card<'_>>,
 ) -> Result<Admitted, Outcome> {
     let call = &super::saved::before(call, turn).await;
-    // What the card is about: the server may say something else by the time it is answered.
-    let pin = facts::pin(call);
+    // What the card is about: it may be something else by the time it is answered.
+    let about = call
+        .pin
+        .map_or_else(|| facts::about(call), |pin| Some(pin.into()));
+    if facts::about(call) != about {
+        return Err(Outcome::err(ANOTHER));
+    }
     let (mut now, mut facts) = read(call, turn, None).await;
     if let Some(why) = facts::folder_refused(call, &now) {
         return Err(Outcome::err(why));
@@ -169,6 +178,9 @@ pub(in crate::chat::turn) async fn admit(
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
     }
+    if facts::about(call) != about {
+        return Err(Outcome::err(ANOTHER));
+    }
     if !matches!(
         verdict,
         Verdict::Ask {
@@ -177,7 +189,7 @@ pub(in crate::chat::turn) async fn admit(
         }
     ) || !why.once_only
     {
-        remember(call, &now, &facts, verdict, said, pin.as_deref());
+        remember(call, &now, &facts, verdict, said, about.as_deref());
     }
     super::saved::allowed(turn, verdict);
     // The card may have waited for hours: what the chat may use is read again. The person saw this
@@ -384,7 +396,7 @@ fn remember(
     facts: &Facts,
     verdict: Verdict,
     said: ApprovalDecision,
-    pin: Option<&str>,
+    about: Option<&str>,
 ) {
     let Verdict::Ask { reason, keep } = verdict else {
         return;
@@ -418,9 +430,15 @@ fn remember(
     let by_agent = reason == Reason::Raised(Raised::AskFirst);
     let agent = now.agent.as_ref().map(|a| a.name.as_str());
     let chat = store::owner_chat(call.chat);
+    // An agent is in the key already.
+    let pin = about.filter(|_| call.tool.name != agents::MESSAGE_AGENT);
     let grant = |key: &str| grants::grant_pinned(call.dir, chat, key, agent, pin);
     let tool = facts::as_connector(call.tool);
-    let key = &facts::grant_key(call, now, facts.place);
+    let handover = about.filter(|_| call.tool.name == agents::MESSAGE_AGENT);
+    let key = &handover.map_or_else(
+        || facts::grant_key(call, now, facts.place),
+        grants::handover,
+    );
     // "Always" also answers the agent's "ask first", which the card shows among its reasons.
     let own = task_commands::agent_key(&tool, facts.place);
     let can_keep = !matches!(keep, Keep::Never | Keep::ReadOutside | Keep::Website);

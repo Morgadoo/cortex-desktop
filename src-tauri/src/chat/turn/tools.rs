@@ -255,9 +255,13 @@ pub(in crate::chat::turn) async fn execute(
     let Some(connector_id) = connector_id else {
         return Outcome::err("This tool is handled by the app.");
     };
+    // Before anything else is read of the tool: what changes after this is not what is let through.
+    let pin = (call.pin.map(str::to_string))
+        .or_else(|| (call.host.registry()).pin(connector_id, &call.tool.tool_name));
     let fresh = with_fresh_effects(call.host, call.tool);
     let call = &Call {
         tool: &fresh,
+        pin: pin.as_deref(),
         ..*call
     };
     let (host, tool) = (call.host, call.tool);
@@ -271,7 +275,6 @@ pub(in crate::chat::turn) async fn execute(
         };
         untrusted_reason(host, tool, call.input, &context, call.target)
     };
-    let pin = host.registry().pin(connector_id, &tool.tool_name);
     let admitted = match admit(call, turn, Some(opinions), &untrusted, None).await {
         Ok(admitted) => admitted,
         Err(told) => return told,
@@ -346,13 +349,15 @@ async fn taken_back(call: &Call<'_>, folder: &std::path::Path) {
 }
 
 /// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
-/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`].
+/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`]. `pin`: what the
+/// person allowed a mini app to use the tool as.
 pub(in crate::chat::turn) async fn execute_from_frame(
     host: &dyn Host,
     tool: &ChatTool,
     mut input: Value,
     scope: &str,
     frame_always: bool,
+    pin: Option<&str>,
 ) -> Outcome {
     if let Some(arguments) = input.as_object_mut() {
         keep_offered(tool, arguments);
@@ -374,6 +379,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         isolated: false,
         quiet: false,
         confidential: false,
+        pin,
     };
     let opinions = Opinions {
         notes: &Default::default(),

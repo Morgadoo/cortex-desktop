@@ -53,6 +53,7 @@ fn read(
         isolated: false,
         quiet: false,
         confidential: false,
+        pin: None,
     };
     gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
 }
@@ -151,6 +152,7 @@ fn the_place_is_where_the_call_will_run() {
             isolated,
             quiet: false,
             confidential: false,
+            pin: None,
         };
         let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
         gather(&call, &now, None).place
@@ -416,6 +418,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             isolated: false,
             quiet: false,
             confidential: false,
+            pin: None,
         };
         let facts = gather(
             &call,

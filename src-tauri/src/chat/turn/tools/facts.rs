@@ -47,6 +47,9 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub quiet: bool,
     /// The turn read confidential content, which the saved chat may not say yet.
     pub confidential: bool,
+    /// What the person allowed the tool as, where the caller found that already: a mini app's
+    /// connection.
+    pub pin: Option<&'a str>,
 }
 
 const NOT_WEB: &str = "it is not a web address";
@@ -686,6 +689,22 @@ pub(super) fn pin(call: &Call<'_>) -> Option<String> {
     registry.pin(connector, &call.tool.tool_name)
 }
 
+/// Who or what a yes to the call is for, which can be another by the time it is given: the tool of a
+/// connected server, or the agent of that name.
+pub(super) fn about(call: &Call<'_>) -> Option<String> {
+    match call.tool.name == agents::MESSAGE_AGENT {
+        true => Some(handover_to(call)),
+        false => pin(call),
+    }
+}
+
+/// The id of the agent that the call sets to work; empty where there is none by that name.
+fn handover_to(call: &Call<'_>) -> String {
+    let team = agents::standalone_team(call.dir);
+    let named = call.input["agent"].as_str().unwrap_or_default();
+    agents::by_name(&team, named).map_or(String::new(), |agent| agent.id.clone())
+}
+
 /// Whether anything says what such a tool is: one that its server does not list has no yes.
 fn has_pin(call: &Call<'_>, pin: &Option<String>) -> bool {
     let connector = call.tool.connector_id.as_deref().unwrap_or_default();
@@ -699,9 +718,7 @@ pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String 
     if tool.name != agents::MESSAGE_AGENT {
         return task_commands::grant_key(&tool, &now.scope, place).into();
     }
-    let team = agents::standalone_team(call.dir);
-    let named = call.input["agent"].as_str().unwrap_or_default();
-    grants::handover(agents::by_name(&team, named).map_or("", |agent| &agent.id))
+    grants::handover(&handover_to(call))
 }
 
 /// Whether the chat holds a yes to its agent's "ask first" for the call's tool where it runs.

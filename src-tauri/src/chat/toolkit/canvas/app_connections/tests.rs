@@ -87,8 +87,10 @@ fn an_unapproved_ligacao_asks_first() {
         Prepared::Call {
             connector_id,
             tool,
+            pin,
             always_ask,
         } => {
+            assert_eq!(registry().pin("mcp-news", "headlines"), Some(pin));
             assert_eq!(connector_id, "mcp-news");
             assert_eq!(tool.name, "headlines");
             assert!(!always_ask);

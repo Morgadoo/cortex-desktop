@@ -512,6 +512,7 @@ impl Runner<'_> {
             isolated: false,
             quiet: self.quiet,
             confidential: self.gate.read_confidential(),
+            pin: None,
         }
     }
 

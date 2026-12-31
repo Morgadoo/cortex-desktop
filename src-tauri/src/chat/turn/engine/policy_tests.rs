@@ -711,6 +711,7 @@ fn decided(
         isolated: !case.needs.without_sandbox(),
         quiet: false,
         confidential: false,
+        pin: None,
     };
     let mut now = crate::chat::scope::current::current(host, dir, &id, &scope);
     now.outside = read;

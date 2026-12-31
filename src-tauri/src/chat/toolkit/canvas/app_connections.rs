@@ -53,6 +53,8 @@ pub(crate) enum Prepared {
     Call {
         connector_id: String,
         tool: ToolDefinition,
+        /// What the person allowed it as; the call is for that and no other.
+        pin: String,
         /// A confidential or restricted app: every call asks.
         always_ask: bool,
     },
@@ -217,12 +219,13 @@ pub(in crate::chat) fn prepare(
     let allowed = allowed
         .get(id)
         .and_then(|servers| servers.get(&server)?.get(name));
-    if allowed.is_none() || allowed != registry.pin(&connector_id, name).as_ref() {
+    let now = registry.pin(&connector_id, name);
+    let Some(pin) = now.filter(|now| allowed == Some(now)) else {
         return Ok(Prepared::NeedsApproval {
             title: envelope.title,
             server,
         });
-    }
+    };
     if !tool.callable_by_app() {
         return Err(ChatError::Invalid(format!(
             "`{name}` is for the assistant only; an app cannot call it."
@@ -242,6 +245,7 @@ pub(in crate::chat) fn prepare(
     Ok(Prepared::Call {
         connector_id,
         tool,
+        pin,
         always_ask: envelope.classification.stays_here(),
     })
 }

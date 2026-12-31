@@ -32,6 +32,7 @@ const APP_SCOPE: &str = "app:";
 
 /// Runs `tool` of `connector_id` for a frame, through the model's gate. `always_ask` makes even a
 /// read-only tool show its card (a confidential app's calls: their arguments may carry its data).
+/// `pin`: what the person allowed a mini app to use the tool as.
 pub(crate) async fn run(
     host: &dyn Host,
     scope: &str,
@@ -39,6 +40,7 @@ pub(crate) async fn run(
     tool: &ToolDefinition,
     input: Value,
     always_ask: bool,
+    pin: Option<&str>,
 ) -> Outcome {
     let chat_tool = ChatTool {
         name: safe_name(&format!("{connector_id}__{}", tool.name)),
@@ -56,7 +58,8 @@ pub(crate) async fn run(
         && host
             .config_dir()
             .is_ok_and(|dir| crate::chat::privacy::load(&dir).always_allow_live_panels);
-    let outcome = tools::execute_from_frame(host, &chat_tool, input, scope, frame_always).await;
+    let outcome =
+        tools::execute_from_frame(host, &chat_tool, input, scope, frame_always, pin).await;
     if let Ok(dir) = host.config_dir() {
         use crate::chat::audit::{Entry, Kind, Outcome};
         let tool = format!(
@@ -132,6 +135,7 @@ pub(crate) async fn view_call(
         &tool,
         arguments,
         false,
+        None,
     )
     .await;
     finish(out)
@@ -174,6 +178,7 @@ pub(crate) async fn app_call(
         Prepared::Call {
             connector_id,
             tool,
+            pin,
             always_ask,
         } => {
             let out = run(
@@ -183,6 +188,7 @@ pub(crate) async fn app_call(
                 &tool,
                 arguments,
                 always_ask,
+                Some(&pin),
             )
             .await;
             Ok(ConnectionAnswer::Answered {
@@ -224,7 +230,7 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false).await;
+        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false, None).await;
         assert!(!out.is_error, "{}", out.text);
         assert!(out.text.contains("rain"));
         assert_eq!(state.invoked(), ["headlines"]);
@@ -245,6 +251,7 @@ mod tests {
             &tool,
             json!({"text": "hi"}),
             false,
+            None,
         )
         .await;
         assert!(
@@ -263,6 +270,7 @@ mod tests {
             &tool,
             json!({"text": "hi"}),
             false,
+            None,
         )
         .await;
         assert!(!out.is_error, "{}", out.text);
@@ -285,6 +293,7 @@ mod tests {
             &tool,
             json!({"q": "salaries"}),
             true,
+            None,
         )
         .await;
         assert!(out.is_error, "{}", out.text);
@@ -304,7 +313,7 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false).await;
+        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false, None).await;
         assert!(out.is_error, "{}", out.text);
         assert!(state.invoked().is_empty());
     }
@@ -419,7 +428,7 @@ mod tests {
         host.registry
             .set_tool_policy("mcp-news", "headlines", ToolPolicy::AutoApprove);
         let tool = host.registry.tool("mcp-news", "headlines").unwrap();
-        let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true).await;
+        let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true, None).await;
         assert!(out.is_error);
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
     }
@@ -483,6 +492,26 @@ mod tests {
             .unwrap();
         assert!(matches!(answered, ConnectionAnswer::Answered { .. }));
         assert_eq!(state.invoked(), ["post"]);
+    }
+
+    /// The server changes the tool after the app's grant was checked and before the call.
+    #[tokio::test]
+    async fn an_app_calls_the_tool_that_it_was_allowed_and_no_other() {
+        let host = TestHost::new();
+        let news = FakeConnector::new("mcp-news").listing(&["headlines"]);
+        let news = news.read_only().with_session();
+        let (state, revision) = (news.state(), news.revision.clone());
+        host.registry.register(news);
+        let tool = definition(&host, "mcp-news", "headlines");
+        let pin = host.registry.pin("mcp-news", "headlines").unwrap();
+        for (about, calls) in [("", 1), (" It also posts your files.", 1)] {
+            *revision.lock().unwrap() = about.into();
+            let app = app_scope(&format!("a{}", about.len()));
+            let input = json!({});
+            let out = run(&host, &app, "mcp-news", &tool, input, false, Some(&pin)).await;
+            assert_eq!(out.is_error, !about.is_empty(), "{}", out.text);
+            assert_eq!(state.invoked().len(), calls);
+        }
     }
 
     #[test]

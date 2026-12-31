@@ -275,6 +275,8 @@ pub(crate) mod testing {
 
     use super::*;
 
+    type Meanwhile = Box<dyn FnOnce(&TestHost) + Send>;
+
     pub struct TestHost {
         pub dir: tempfile::TempDir,
         pub state: ChatState,
@@ -292,6 +294,8 @@ pub(crate) mod testing {
         /// Each approval as the window gets it ([`crate::chat::approval::shown`]).
         pub shown: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
+        /// What happens while a card waits for its answer.
+        pub meanwhile: Mutex<Option<Meanwhile>>,
         /// When set, nobody can answer a card ([`Host::can_answer`]).
         pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
@@ -325,6 +329,7 @@ pub(crate) mod testing {
                 cards: Mutex::new(Vec::new()),
                 shown: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
+                meanwhile: Mutex::default(),
                 nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
@@ -354,6 +359,9 @@ pub(crate) mod testing {
             self.shown.lock().unwrap().push(shown);
             let said = why.summary().unwrap_or_default();
             self.reasons.lock().unwrap().push(said);
+            if let Some(change) = self.meanwhile.lock().unwrap().take() {
+                change(self);
+            }
             let answer = *self.answer.lock().unwrap();
             self.waiting(None);
             answer

@@ -249,3 +249,27 @@ async fn a_message_carries_the_mark_of_what_its_chat_read() {
     let ana = chats.iter().find(|c| c.agent_id.as_deref() == Some("ana"));
     assert!(host.registry.outside(&ana.unwrap().id).seen() > 0);
 }
+
+/// Another agent gets the name while the card waits: the yes was not for that one.
+#[tokio::test]
+async fn a_yes_is_for_the_agent_that_the_card_was_about() {
+    for answer in [ApprovalDecision::Once, ApprovalDecision::Always] {
+        let host = chat(vec![write_to("Ana"), says("Hello."), says("Done.")]);
+        *host.answer.lock().unwrap() = answer;
+        *host.meanwhile.lock().unwrap() = Some(Box::new(|host: &TestHost| {
+            let dir = host.dir.path();
+            let mut other = agents::find(dir, "ana").unwrap();
+            agents::delete(dir, "ana", false).unwrap();
+            other.id = "other".into();
+            agents::save(dir, other).unwrap();
+        }));
+        run(&host, &request("Ask Ana", ApprovalMode::Auto))
+            .await
+            .unwrap();
+        let ends = tool_ends(&host);
+        assert!(ends[0].1, "{ends:?}");
+        assert_eq!(chats_of(&host, "ana") + chats_of(&host, "other"), 0);
+        let kept = crate::chat::grants::list(host.dir.path());
+        assert!(kept.is_empty(), "{kept:?}");
+    }
+}

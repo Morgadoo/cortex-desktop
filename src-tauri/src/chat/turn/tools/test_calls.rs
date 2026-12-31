@@ -43,6 +43,7 @@ pub(in crate::chat::turn) async fn execute_with(
         isolated: false,
         quiet: false,
         confidential: false,
+        pin: None,
     };
     let opinions = Opinions {
         notes: &Default::default(),
