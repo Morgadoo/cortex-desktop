@@ -16,7 +16,7 @@
 //! repository's: one that needs more than its files gets an error that says so, and the person
 //! can name it once in [`UNCONFINED`].
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -112,23 +112,19 @@ pub(super) fn committing(
     base: &str,
     nowhere: &Path,
 ) -> Result<Command, ChatError> {
-    let mut command = task_shell::worktree_git_at(dir, args, base);
-    without_files(&mut command, dir, nowhere)?;
-    Ok(command)
+    let at = without_files(dir, nowhere)?;
+    Ok(task_shell::worktree_git_knowing(dir, args, base, None, &at))
 }
 
-/// Gives `command`, a program that works with the repository of `dir`, its Git folder and
-/// `nowhere`, an empty folder, in place of its files.
+/// For a program that works with the repository of `dir`: its Git folder, and `nowhere`, an empty
+/// folder, in place of its files.
 pub(super) fn without_files(
-    command: &mut Command,
     dir: &Path,
     nowhere: &Path,
-) -> Result<(), ChatError> {
+) -> Result<[(&'static str, OsString); 2], ChatError> {
     let own = run(dir, &["rev-parse", "--absolute-git-dir"], &[])?;
-    command
-        .env("GIT_DIR", own.trim_end_matches('\n'))
-        .env("GIT_WORK_TREE", nowhere);
-    Ok(())
+    let own = own.trim_end_matches('\n').into();
+    Ok([("GIT_DIR", own), ("GIT_WORK_TREE", nowhere.into())])
 }
 
 /// The files of `dir` that Git neither tracks nor ignores. A folder that is a repository of its

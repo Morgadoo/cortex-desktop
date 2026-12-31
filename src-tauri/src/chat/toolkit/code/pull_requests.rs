@@ -171,7 +171,7 @@ pub(in crate::chat::toolkit) fn parse_glab_mr(json: &str) -> Option<PrStatus> {
 pub(super) fn forge(program: &str, dir: &Path) -> Command {
     let mut command = Command::new(program);
     command.current_dir(dir);
-    cortex_machines::task_shell::limit_programs(&mut command, dir);
+    cortex_machines::task_shell::limit_programs(&mut command, dir, &[]);
     command
 }
 

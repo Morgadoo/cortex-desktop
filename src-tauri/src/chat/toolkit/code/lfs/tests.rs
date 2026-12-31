@@ -332,3 +332,30 @@ fn a_push_takes_the_person_s_own_filter_for_git_lfs() {
         assert!(said.contains("git lfs install"), "{said}");
     }
 }
+
+/// `git-lfs` gets an empty folder in place of the files, for which a condition can hold.
+#[test]
+fn git_lfs_starts_no_program_of_a_condition() {
+    let Some(w) = World::new(false) else { return };
+    let ran = w.base.path().join("ran");
+    let program = w.base.path().join("program");
+    let body = format!("#!/bin/sh\necho ran >> '{}'\nexit 1\n", ran.display());
+    cortex_machines::testing::program(&program, &body);
+    let more = format!("[core]\n\tsshCommand = {}\n", program.display());
+    std::fs::write(w.repo.join(".git/more"), more).unwrap();
+    let key = "includeIf.worktree:**/.tmp*.path";
+    sh(&w.repo, &["config", key, "more"]);
+    let nowhere = tempfile::tempdir().unwrap();
+    let lfs = super::Lfs {
+        dir: &w.repo,
+        nowhere: nowhere.path(),
+    };
+    // As it starts Git itself.
+    let mut git = Command::new("git");
+    for (name, value) in lfs.command().unwrap().get_envs() {
+        git.env(name, value.unwrap());
+    }
+    let git = git.current_dir(&w.repo);
+    git.args(["ls-remote", "h.invalid:x"]).output().unwrap();
+    assert!(!ran.exists());
+}

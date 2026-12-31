@@ -173,8 +173,8 @@ impl Repository {
             return Ok(None);
         };
         let verb = run.args[0];
-        let git =
-            task_shell::worktree_git_knowing(&self.dir, run.args, run.base, Some(&self.settings));
+        let known = Some(&self.settings[..]);
+        let git = task_shell::worktree_git_knowing(&self.dir, run.args, run.base, known, &[]);
         self.is_whole(run.ui_text)?;
         let lfs = self
             .settings

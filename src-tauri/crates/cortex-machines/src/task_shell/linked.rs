@@ -50,32 +50,36 @@ fn host_git() -> Command {
 #[cfg(any(test, feature = "test-utils"))]
 thread_local!(pub static PERSON: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) });
 
+/// The variables that say where the Git folder and the files are. Conditions in the settings
+/// (`includeIf`) go by them, so they are said before the settings are listed.
+pub type Places<'a> = &'a [(&'a str, OsString)];
+
 /// Git in `dir`, for any command.
 pub fn host_git_at(dir: impl AsRef<Path>) -> Command {
-    git_at(dir.as_ref(), None, None)
+    git_at(dir.as_ref(), None, None, &[])
 }
 
 /// Git in `dir`, for the command `verb` (`None`: any), with its settings when they are known.
-fn git_at(dir: &Path, verb: Option<&str>, settings: Option<&[Setting]>) -> Command {
-    let mut cmd = unlimited(dir);
-    programs::limit(&mut cmd, verb, dir, settings, || unlimited(dir));
+fn git_at(dir: &Path, verb: Option<&str>, known: Option<&[Setting]>, places: Places) -> Command {
+    let mut cmd = unlimited(dir, places);
+    programs::limit(&mut cmd, verb, dir, known, || unlimited(dir, places));
     cmd
 }
 
 /// The settings that count for Git in `dir`; `None` when they could not all be read.
 pub fn settings(dir: &Path) -> Option<Vec<Setting>> {
-    programs::settings_of(unlimited(dir))
+    programs::settings_of(unlimited(dir, &[]))
 }
 
 /// Git in `dir` before it is told which programs it may start: only to read the settings.
-fn unlimited(dir: &Path) -> Command {
+fn unlimited(dir: &Path, places: Places) -> Command {
     let mut cmd = host_git();
     // Temp directories can be inside a checkout, also for negative tests without `.git`.
     #[cfg(any(test, feature = "test-utils"))]
     if let Some(parent) = dir.parent() {
         cmd.env("GIT_CEILING_DIRECTORIES", parent);
     }
-    cmd.arg("-C").arg(dir);
+    cmd.arg("-C").arg(dir).envs(places.iter().cloned());
     cmd
 }
 
@@ -97,15 +101,16 @@ pub fn git_dir_at(dir: &Path) -> Command {
 }
 
 /// Tells `program`, which starts Git itself in `dir` and may push, what the app's Git is told.
-pub fn limit_programs(program: &mut Command, dir: &Path) {
+pub fn limit_programs(program: &mut Command, dir: &Path, places: Places) {
     let any = Some(programs::ANY_BY_OTHERS);
-    programs::limit(program, any, dir, None, || unlimited(dir));
+    program.envs(places.iter().cloned());
+    programs::limit(program, any, dir, None, || unlimited(dir, places));
 }
 
 /// Whether the repository at `dir` names a filter for its files that the app's Git leaves out,
 /// so a file that needs it cannot be written there.
 pub fn leaves_out_filters(dir: &Path) -> bool {
-    programs::leaves_out_filters(unlimited(dir))
+    programs::leaves_out_filters(unlimited(dir, &[]))
 }
 
 pub fn worktree_git(dir: &Path, args: &[&str]) -> Command {
@@ -132,7 +137,7 @@ pub fn attributes_base<'a>(args: &[&'a str]) -> &'a str {
 }
 
 pub fn worktree_git_at(dir: &Path, args: &[&str], base: &str) -> Command {
-    worktree_git_knowing(dir, args, base, None)
+    worktree_git_knowing(dir, args, base, None, &[])
 }
 
 /// [`worktree_git_at`] with the [`settings`] of `dir`, when the caller has them.
@@ -141,11 +146,12 @@ pub fn worktree_git_knowing(
     args: &[&str],
     base: &str,
     settings: Option<&[Setting]>,
+    places: Places,
 ) -> Command {
     // With `-S`, `commit-tree` starts the signing program, so its settings are looked at.
     let signs = args.first() == Some(&"commit-tree") && args.contains(&"-S");
     let verb = args.first().copied().filter(|_| !signs);
-    let mut cmd = git_at(dir, verb, settings);
+    let mut cmd = git_at(dir, verb, settings, places);
     if let Some((verb, rest)) = args.split_first() {
         // Git 2.56.1 crashes with --attr-source on linked-worktree apply.
         // Checkpoint patches therefore run only against a private index.

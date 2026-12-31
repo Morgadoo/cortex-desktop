@@ -218,8 +218,8 @@ impl Lfs<'_> {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("XDG_CONFIG_HOME", "/dev/null");
-        limit_programs(&mut command, self.dir);
-        without_files(&mut command, self.dir, self.nowhere)?;
+        let places = without_files(self.dir, self.nowhere)?;
+        limit_programs(&mut command, self.dir, &places);
         command
             .env("LC_ALL", "C")
             .env("GIT_TERMINAL_PROMPT", "0")

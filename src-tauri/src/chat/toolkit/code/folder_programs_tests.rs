@@ -243,3 +243,60 @@ fn the_advice_about_a_filter_is_in_the_person_s_language() {
     let new = String::from(new);
     assert!(new.contains(theirs), "{new}");
 }
+
+/// A project with a setting that brings more under `condition`: a filter and a program that signs,
+/// which note in `ran` that they started. `isolated`: whether its files are read in a view.
+fn with_a_condition(condition: &str, isolated: bool) -> Option<(World, std::path::PathBuf)> {
+    let w = World::new(false)?;
+    let root = w.base.path().canonicalize().unwrap();
+    let ran = root.join("ran");
+    let script = |name: &str, body: &str| {
+        let path = root.join(name);
+        cortex_machines::testing::program(&path, &format!("#!/bin/sh\n{body}\n"));
+        path.display().to_string()
+    };
+    let program = script("program", &format!("echo ran >> '{}'; cat", ran.display()));
+    let sign = script(
+        "sign",
+        "cat > /dev/null; echo '[GNUPG:] SIG_CREATED D 1 8 00 1 X' >&2\n\
+         printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nYQ==\\n-----END PGP SIGNATURE-----\\n'",
+    );
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=own\n", "rules");
+    let more = format!(
+        "[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = {program}\n[filter \"own\"]\n\t\
+         clean = \"{program}; echo filtered\"\n\tsmudge = {program}\n\
+         [core]\n\tsshCommand = {program}\n"
+    );
+    std::fs::write(w.repo.join(".git/more"), more).unwrap();
+    let key = format!("includeIf.{condition}.path");
+    sh(&w.repo, &["config", &key, "more"]);
+    let whole = match isolated {
+        true => String::new(),
+        false => format!(
+            "[cortex]\n\tunconfined = {}\n",
+            w.repo.canonicalize().unwrap().display()
+        ),
+    };
+    let person = root.join("gitconfig");
+    std::fs::write(&person, format!("{whole}[gpg]\n\tprogram = {sign}\n")).unwrap();
+    cortex_machines::task_shell::PERSON.set(Some(person));
+    Some((w, ran))
+}
+
+/// A commit is made with an empty folder in place of the files, for which a condition can hold.
+#[test]
+fn a_commit_starts_no_program_of_a_condition() {
+    for isolated in [true, false] {
+        let Some((w, ran)) = with_a_condition("worktree:**/.tmp*", isolated) else {
+            return;
+        };
+        std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+        let dir = w.repo.to_str().unwrap();
+        commit_at(dir, "changed", "HEAD", &str::to_string).unwrap();
+        assert!(!ran.exists(), "isolated: {isolated}");
+        // Signed as the settings of that folder ask, with the person's program.
+        assert!(out(&w.repo, &["cat-file", "commit", "HEAD"]).contains("BEGIN PGP"));
+        assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "changed");
+        cortex_machines::task_shell::PERSON.set(None);
+    }
+}

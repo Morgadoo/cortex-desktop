@@ -360,7 +360,7 @@ fn the_app_s_git_starts_no_program_that_only_the_folder_names() {
         asked(&f, &|args| {
             // A program that starts Git, as `gh` does.
             let mut other = Command::new("env");
-            limit_programs(&mut other, &f.app);
+            limit_programs(&mut other, &f.app, &[]);
             other
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -397,7 +397,7 @@ fn the_git_of_other_programs_stays_out_of_submodules() {
     let ran = f.ran();
     assert!(ran.contains("sub-filter"), "{ran:?}");
     let mut other = Command::new("env");
-    limit_programs(&mut other, &f.app);
+    limit_programs(&mut other, &f.app, &[]);
     let done = other
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
