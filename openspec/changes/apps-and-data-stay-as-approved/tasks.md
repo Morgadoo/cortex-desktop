@@ -1,7 +1,7 @@
 ## 1. Apps
 
-- [ ] 1.1 The version that runs goes with every request, question and grant
-- [ ] 1.2 A permission covers its version and the later ones that ask for the same; tests
+- [x] 1.1 The version that runs goes with every request, question and grant
+- [x] 1.2 A permission covers its version and the later ones that ask for the same; tests
 
 ## 2. Written tools
 

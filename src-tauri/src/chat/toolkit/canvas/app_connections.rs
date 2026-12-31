@@ -2,8 +2,9 @@
 //! `connection:<server>` calls that MCP server's tools through the host bridge
 //! (`canvas/app-bridge.ts`, JSON-RPC `tools/call`).
 //!
-//! - Undeclared: refused without asking. Declared but not granted for the app's head version:
-//!   the bridge asks the person, then [`grant`] records it for that version only, per Ligação.
+//! - Undeclared: refused without asking. Declared but not granted for the version that runs: the
+//!   bridge asks the person, then [`grant`] records it from that version on, per Ligação
+//!   (`app_permission.rs`).
 //! - Only MCP servers (`mcp-<server>`) for now; the tool must exist there and be callable by an
 //!   interface (MCP Apps' `visibility`).
 //! - The arguments are a JSON object of at most [`MAX_ARGUMENTS`] bytes; at most
@@ -21,6 +22,7 @@ use cortex_store::artifacts::ArtifactStore;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::app_permission;
 use crate::chat::error::ChatError;
 use crate::tools::registry::{ToolDefinition, ToolRegistry};
 
@@ -122,14 +124,6 @@ pub(crate) fn declared(envelope: &Envelope) -> Vec<String> {
         .collect()
 }
 
-fn granted(envelope: &Envelope, server: &str) -> bool {
-    envelope.capabilities.as_ref().is_some_and(|c| {
-        c.granted
-            .contains(&Capability::Connection(server.to_string()))
-            && c.granted_for_version.as_ref() == Some(&envelope.head)
-    })
-}
-
 /// The server a call names: `connection`, or the only one the app declared.
 fn server_of(envelope: &Envelope, connection: Option<&str>) -> Result<String, ChatError> {
     let declared = declared(envelope);
@@ -152,32 +146,39 @@ fn server_of(envelope: &Envelope, connection: Option<&str>) -> Result<String, Ch
     Ok(server)
 }
 
-/// The person allowed app `id` to use MCP server `server`: recorded for its head version.
-pub(in crate::chat) fn grant(config_dir: &Path, id: &str, server: &str) -> Result<(), ChatError> {
+/// The person allowed app `id` to use MCP server `server` while its version `version` ran.
+pub(in crate::chat) fn grant(
+    config_dir: &Path,
+    (id, version): (&str, usize),
+    server: &str,
+) -> Result<(), ChatError> {
     let store = ArtifactStore::local(config_dir);
     let envelope = app(&store, id)?;
     let server = server.strip_prefix("connection:").unwrap_or(server);
     if !declared(&envelope).iter().any(|s| s == server) {
         return Err(ChatError::Invalid(UNDECLARED.into()));
     }
-    store.grant_capability(&envelope.id, Capability::Connection(server.to_string()))?;
+    let version = app_permission::running(&envelope, version)?;
+    let connection = Capability::Connection(server.to_string());
+    store.grant_capability(&envelope.id, connection, &version)?;
     Ok(())
 }
 
-/// Checks app `id`'s call of `name` on its Ligação (see the module's comment). Counts the call
+/// Checks the call of `name` that version `version` of app `id` makes on its Ligação (see the module's comment). Counts the call
 /// only when it may be made.
 pub(in crate::chat) fn prepare(
     config_dir: &Path,
     registry: &ToolRegistry,
     calls: &ConnectionCalls,
-    id: &str,
+    (id, version): (&str, usize),
     connection: Option<&str>,
     name: &str,
     arguments: &Value,
 ) -> Result<Prepared, ChatError> {
     let envelope = app(&ArtifactStore::local(config_dir), id)?;
     let server = server_of(&envelope, connection)?;
-    if !granted(&envelope, &server) {
+    let version = app_permission::running(&envelope, version)?;
+    if !app_permission::covers(&envelope, &Capability::Connection(server.clone()), &version) {
         return Ok(Prepared::NeedsApproval {
             title: envelope.title,
             server,

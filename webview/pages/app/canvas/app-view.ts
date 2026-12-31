@@ -23,10 +23,10 @@ let bridge: AppBridge | null = null;
 function appBridge(): AppBridge {
   if (bridge) return bridge;
   const made = new AppBridge({
-    appModel: (id, text, maxTokens) => invoke<AppAnswer>('chat_app_model', { id, text, maxTokens }),
-    grant: (id, capability) => invoke<void>('chat_app_grant', { id, capability }),
+    appModel: (app, text, maxTokens) => invoke<AppAnswer>('chat_app_model', { ...app, text, maxTokens }),
+    grant: (app, capability) => invoke<void>('chat_app_grant', { ...app, capability }),
     ask: (title) => confirmDialog('Let this app use the model?', [`“${title}” wants to ask the Rápido model for text.`, 'What it sends can include the data in the app.'], 'Allow', false, 'Don’t allow'),
-    appConnection: (id, connection, name, args) => invoke<ConnectionAnswer>('chat_app_connection_call', { id, connection, name, arguments: args }),
+    appConnection: (app, connection, name, args) => invoke<ConnectionAnswer>('chat_app_connection_call', { ...app, connection, name, arguments: args }),
     askConnection: (title, label) =>
       confirmDialog('Let this app use a connection?', [`“${title}” wants to use “${label}”.`, 'It can call the tools of this connection; a call that could change something asks you first.'], 'Allow', false, 'Don’t allow'),
     viewCall: (token, conversationId, name, args) => invoke<unknown>('chat_mcp_view_call', { token, conversationId, name, arguments: args }),
@@ -111,15 +111,22 @@ export function openAppWindow(id: string) {
   writes.after(id, () => void call('chat_open_app_window', { id }).catch(shown));
 }
 
-/** A sandboxed frame running a mini app, registered with the bridge. */
+/**
+ * A sandboxed frame running a mini app, registered with the bridge as the version it shows. Without
+ * a `version` it is the current one, asked for first: a permission is for the version that runs.
+ */
 export function appFrame(id: string, version = 0): HTMLIFrameElement {
-  // In the path, not only the query: a multi-file app's own links must stay in that version.
-  const url = appUrl(version ? `${id}@${version}` : id, version);
   const frame = sandboxedFrame('app', null, 'Mini app');
   frame.dataset.app = id;
-  // A copy starts from what is saved, so after the saves of the other copies still on their way.
-  whenSaved(id, () => (frame.src = url));
-  appBridge().register(frame, id);
+  const start = (running: number) => {
+    appBridge().register(frame, { id, version: running });
+    // In the path, not only the query: a multi-file app's own links must stay in that version.
+    const url = appUrl(`${id}@${running}`, running);
+    // A copy starts from what is saved, so after the saves of the other copies still on their way.
+    whenSaved(id, () => (frame.src = url));
+  };
+  if (version) start(version);
+  else void invoke<{ versions: unknown[] }>('chat_get_canvas', { id }).then((app) => start(app.versions.length), shown);
   return frame;
 }
 

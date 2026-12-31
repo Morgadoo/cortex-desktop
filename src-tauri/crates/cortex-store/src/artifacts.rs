@@ -425,28 +425,36 @@ impl ArtifactStore {
         })
     }
 
-    /// Records the person's approval of `capability` for the app's head version: a new version
-    /// asks again (report 09 §11.2). Only a requested capability can be granted.
+    /// Records the person's approval of `capability` for `version` and the later ones, for as
+    /// long as the app asks for it (report 09 §11.2). Only a requested capability can be granted.
+    ///
+    /// All grants start at one version. A later one moves the start of the others to it; for an
+    /// earlier one only the new grant stays, so none ever covers a version it was not given to.
     pub fn grant_capability(
         &self,
         id: &Uuid7,
         capability: Capability,
+        version: &Uuid7,
     ) -> Result<Envelope, StoreError> {
         self.rewrite_manifest(id, |e| {
-            let head = e.head;
+            let at = |id: &Uuid7| e.versions.iter().position(|v| v.id == *id);
+            let Some(from) = at(version) else {
+                return;
+            };
             let Some(caps) = e.capabilities.as_mut() else {
                 return;
             };
             if !caps.requested.contains(&capability) {
                 return;
             }
-            if caps.granted_for_version.as_ref() != Some(&head) {
+            let start = caps.granted_for_version.as_ref().and_then(at);
+            if start.is_none_or(|start| from < start) {
                 caps.granted.clear();
             }
             if !caps.granted.contains(&capability) {
                 caps.granted.push(capability);
             }
-            caps.granted_for_version = Some(head);
+            caps.granted_for_version = Some(*version);
         })
     }
 

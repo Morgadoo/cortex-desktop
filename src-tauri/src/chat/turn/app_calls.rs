@@ -137,12 +137,12 @@ pub(crate) async fn view_call(
     finish(out)
 }
 
-/// Mini app `id` calls `name` on the Ligação `connection` (or its only one): the checks of
+/// Version `version` of mini app `id` calls `name` on the Ligação `connection` (or its only one): the checks of
 /// `app_connections`, then the gate under the app's own scope.
 pub(crate) async fn app_call(
     host: &dyn Host,
     calls: &ConnectionCalls,
-    id: &str,
+    (id, version): (&str, usize),
     connection: Option<&str>,
     name: &str,
     arguments: Value,
@@ -152,7 +152,7 @@ pub(crate) async fn app_call(
         &dir,
         host.registry(),
         calls,
-        id,
+        (id, version),
         connection,
         name,
         &arguments,
@@ -461,7 +461,7 @@ mod tests {
         crate::chat::canvas::app_model::request(&dir, &app.id, &["connection:news".into()])
             .unwrap();
         let calls = ConnectionCalls::default();
-        let first = app_call(&host, &calls, &app.id, None, "post", json!({}))
+        let first = app_call(&host, &calls, (&app.id, 1), None, "post", json!({}))
             .await
             .unwrap();
         assert!(
@@ -471,14 +471,14 @@ mod tests {
             state.invoked().is_empty(),
             "nothing is called before the person allows it"
         );
-        app_connections::grant(&dir, &app.id, "news").unwrap();
+        app_connections::grant(&dir, (&app.id, 1), "news").unwrap();
         // `post` can change something: the card asks, and the test host says no.
-        let denied = app_call(&host, &calls, &app.id, None, "post", json!({})).await;
+        let denied = app_call(&host, &calls, (&app.id, 1), None, "post", json!({})).await;
         assert!(denied.is_err());
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
         assert!(state.invoked().is_empty());
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
-        let answered = app_call(&host, &calls, &app.id, None, "post", json!({}))
+        let answered = app_call(&host, &calls, (&app.id, 1), None, "post", json!({}))
             .await
             .unwrap();
         assert!(matches!(answered, ConnectionAnswer::Answered { .. }));

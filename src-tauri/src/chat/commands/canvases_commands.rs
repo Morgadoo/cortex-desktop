@@ -571,6 +571,7 @@ pub(crate) async fn chat_set_artifact_classification(
 pub(crate) async fn chat_app_model(
     app: AppHandle,
     id: String,
+    version: usize,
     text: String,
     max_tokens: Option<u64>,
 ) -> Result<crate::chat::canvas::app_model::AppAnswer, String> {
@@ -581,7 +582,7 @@ pub(crate) async fn chat_app_model(
         &dir,
         &app_model::Installed(&dir),
         &calls,
-        &id,
+        (&id, version),
         &text,
         max_tokens,
     )
@@ -590,18 +591,21 @@ pub(crate) async fn chat_app_model(
 }
 
 /// The person allowed a mini app to use a model, or the Ligação `connection:<server>` (R6.10),
-/// for its current version.
+/// while version `version` of it ran.
 #[tauri::command]
 pub(crate) fn chat_app_grant(
     app: AppHandle,
     id: String,
+    version: usize,
     capability: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
     match capability.as_deref() {
-        None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id),
+        None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id, version),
         Some(other) => match other.strip_prefix("connection:") {
-            Some(server) => crate::chat::canvas::app_connections::grant(&dir, &id, server),
+            Some(server) => {
+                crate::chat::canvas::app_connections::grant(&dir, (&id, version), server)
+            }
             None => Err(crate::chat::error::ChatError::Invalid(format!(
                 "`{other}` is not a capability an app can be given."
             ))),
