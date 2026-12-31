@@ -726,17 +726,29 @@ async fn confidential_outputs_skip_hooks_from_the_first_result_through_resume() 
 pub(in crate::chat) async fn elsewhere(
     reply: &'static str,
 ) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
-    use axum::{routing::post, Json, Router};
+    use axum::{response::IntoResponse, routing::post, Json, Router};
     let got = Arc::new(std::sync::Mutex::new(Vec::new()));
     let kept = got.clone();
     let answer = post(move |Json(body): Json<Value>| async move {
+        let streams = body["stream"] == json!(true);
         kept.lock().unwrap().push(body);
+        let usage = json!({ "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 });
+        if streams {
+            let chunk = json!({
+                "id": "1", "object": "chat.completion.chunk", "created": 0, "model": "small",
+                "choices": [{ "index": 0, "finish_reason": "stop", "delta": { "content": reply } }],
+                "usage": usage
+            });
+            let kind = [("content-type", "text/event-stream")];
+            return (kind, format!("data: {chunk}\n\ndata: [DONE]\n\n")).into_response();
+        }
         Json(json!({
             "id": "1", "object": "chat.completion", "created": 0, "model": "small",
             "choices": [{ "index": 0, "finish_reason": "stop",
                 "message": { "role": "assistant", "content": reply } }],
-            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+            "usage": usage
         }))
+        .into_response()
     });
     let app = Router::new().route("/v1/chat/completions", answer);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -795,6 +807,115 @@ async fn a_source_chat_counts_for_what_it_refers_to() {
     assert_eq!(read().await, [true; 5]);
     classify(&host, &plan.id, Classification::Confidential);
     assert_eq!(read().await, [false; 5]);
+}
+
+/// An answer stays for what its turn read too, which the chat does not hold: a messenger asks this
+/// before it sends one.
+#[tokio::test]
+async fn an_answer_stays_for_what_its_turn_read() {
+    use crate::chat::artifact_gate::{GivenSoFar, Handed};
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let plan = canvas::write(dir, "x", None, Some("Pay"), SECRET, "user").unwrap();
+    let said = format!("About <artifact id=\"{}\" title=\"Pay\"/>", plan.id);
+    project_chat(&host, "other", CLOUD, &[&said, "Noted."]);
+    let read = calls(builtins::READ_CHAT, json!({ "id": "other" }));
+    let model = MockCompletionModel::from_stream_turns(vec![read, says("It is noted.")]);
+    host.model(CLOUD, model.erase());
+    let given = host
+        .state
+        .part::<Handed>()
+        .to("chat-1", &GivenSoFar::default());
+    let mut turn = request("What was noted?", ApprovalMode::Auto);
+    turn.model = CLOUD.into();
+    run(&host, &turn).await.unwrap();
+    let answer = answer_stays(&host.state, dir, "chat-1", given);
+    assert!(!answer.stays());
+    classify(&host, &plan.id, Classification::Confidential);
+    assert!(answer.stays());
+    assert!(!text_stays(&host.state, dir, Some("chat-1"), "").stays());
+}
+
+/// The class goes with the text to another agent and to a worker, and back with what they say.
+#[tokio::test]
+async fn agents_and_workers_ask_what_their_sender_was_given() {
+    use crate::chat::artifact_gate::{Gate, Given, Reader};
+    use crate::chat::turn::subagents;
+    use crate::tools::session_scope::SessionScope;
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path().to_path_buf();
+    let (url, got) =
+        elsewhere("The dinners are planned for eight o'clock on Friday evening.").await;
+    far_server(&host, url);
+    let far = crate::chat::engine::connect_model(&dir, FAR).await.unwrap();
+    host.model(FAR, far);
+    let mut agent = agents::templates().remove(0);
+    (agent.id, agent.name) = ("reader".into(), "Reader".into());
+    (agent.machine, agent.model) = (None, Some(FAR.into()));
+    agents::save(&dir, agent).unwrap();
+    let plan = canvas::write(&dir, "x", None, Some("Pay"), "Pasta.", "user").unwrap();
+    let mention = format!("Read <artifact id=\"{}\" title=\"Pay\"/>", plan.id);
+    let on: Arc<dyn Host> = host.clone();
+    let shared = Arc::new(crate::chat::turn::shared_budget::SharedBudget::unlimited());
+    let usage = std::sync::Mutex::new(Default::default());
+    let scope = SessionScope::default();
+    let (message, tasks) = (
+        json!({ "agent": "Reader", "message": mention }),
+        json!({ "tasks": [{ "title": mention, "instructions": "Say when." }] }),
+    );
+    for worker in [false, true] {
+        let ask = |gate: Gate| {
+            let (on, dir, scope, message, tasks) = (&on, &dir, &scope, &message, &tasks);
+            let (shared, usage) = (&shared, &usage);
+            async move {
+                let auto = ApprovalMode::Auto;
+                let said = if worker {
+                    let tasks = subagents::parse_tasks(tasks).unwrap();
+                    let reports = subagents::run_all(
+                        usage,
+                        shared,
+                        on,
+                        dir,
+                        FAR,
+                        &[],
+                        auto,
+                        scope,
+                        None,
+                        "chat-1",
+                        "call-1",
+                        tasks,
+                        subagents::Mode::Parallel,
+                        &gate,
+                    );
+                    subagents::render(&reports.await)
+                } else {
+                    routing::message_agent(on, dir, "chat-1", None, message, scope, auto, &gate)
+                        .await
+                        .text
+                };
+                (gate, said)
+            }
+        };
+        let chats = crate::chat::store::chat_dir(&dir).join("conversations");
+        let _ = std::fs::remove_dir_all(&chats);
+        // It comes to stay once the other chat was made.
+        let gate = Gate::new(Reader::Cloud);
+        let made = chats.clone();
+        let later = Ask::new(move || std::fs::read_dir(&made).is_ok_and(|d| d.count() > 0));
+        gate.gave(Given::Text(later));
+        let (_, said) = ask(gate).await;
+        assert!(got.lock().unwrap().is_empty(), "worker {worker}: {said}");
+        assert!(!said.contains("eight o'clock"));
+
+        // Nothing stays: it answers, and what it read counts for the sender from then on.
+        let (gate, said) = ask(Gate::new(Reader::Cloud)).await;
+        assert!(said.contains("eight o'clock"), "worker {worker}: {said}");
+        assert!(!got.lock().unwrap().is_empty() && !gate.stays(&dir));
+        classify(&host, &plan.id, Classification::Confidential);
+        assert!(gate.stays(&dir), "worker {worker}");
+        classify(&host, &plan.id, Classification::Internal);
+        got.lock().unwrap().clear();
+    }
 }
 
 /// A message that refers to a confidential canvas of another chat.

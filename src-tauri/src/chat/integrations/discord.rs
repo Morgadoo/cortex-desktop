@@ -9,7 +9,7 @@
 //! Content intent, so none is needed. Only Discord users paired with a one-time code are answered.
 
 use crate::chat::egress::{Key, Pass, Purpose};
-use crate::chat::platform;
+use crate::chat::platform::{self, Reply};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -372,21 +372,21 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
         .to_string();
     let pass = pass(config_dir);
     let mut settings = load(config_dir);
-    let reply = match decide(&settings, &message, bot_id) {
+    let reply: Reply = match decide(&settings, &message, bot_id) {
         Action::Ignore => return,
-        Action::Reply(t) => t,
+        Action::Reply(t) => t.into(),
         Action::Pair(user) => {
             if !settings.paired.contains(&user) {
                 settings.paired.push(user);
             }
             settings.pairing_code = None;
             let _ = save(config_dir, &settings);
-            "Paired. Ask me anything.".into()
+            "Paired. Ask me anything.".to_string().into()
         }
         Action::Reset => {
             settings.chats.retain(|(c, _)| *c != channel);
             let _ = save(config_dir, &settings);
-            "Started a fresh conversation.".into()
+            "Started a fresh conversation.".to_string().into()
         }
         Action::Ask(question) => {
             let _ = call(
@@ -417,31 +417,35 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
                 s.chats.push((channel.clone(), id));
                 let _ = save(config_dir, &s);
             }
-            answer.unwrap_or_else(|e| e)
+            answer
         }
     };
-    for (i, piece) in crate::chat::telegram::chunks_of(&reply, MAX_MESSAGE)
-        .into_iter()
-        .enumerate()
-    {
-        let mut body = json!({ "content": piece, "allowed_mentions": { "parse": [] } });
-        if i == 0 && !message_id.is_empty() {
-            body["message_reference"] =
-                json!({ "message_id": message_id, "fail_if_not_exists": false });
-        }
-        if let Err(e) = call(
-            &pass,
-            token,
-            reqwest::Method::POST,
-            &format!("/channels/{channel}/messages"),
-            Some(body),
-        )
-        .await
+    let (pass, channel, message_id) = (&pass, &channel, &message_id);
+    let send = |text: String| async move {
+        for (i, piece) in crate::chat::telegram::chunks_of(&text, MAX_MESSAGE)
+            .into_iter()
+            .enumerate()
         {
-            log::warn!("discord: could not reply: {e}");
-            break;
+            let mut body = json!({ "content": piece, "allowed_mentions": { "parse": [] } });
+            if i == 0 && !message_id.is_empty() {
+                body["message_reference"] =
+                    json!({ "message_id": message_id, "fail_if_not_exists": false });
+            }
+            if let Err(e) = call(
+                pass,
+                token,
+                reqwest::Method::POST,
+                &format!("/channels/{channel}/messages"),
+                Some(body),
+            )
+            .await
+            {
+                log::warn!("discord: could not reply: {e}");
+                break;
+            }
         }
-    }
+    };
+    reply.deliver(config_dir, send).await;
 }
 
 #[cfg(test)]

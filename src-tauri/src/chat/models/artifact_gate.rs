@@ -10,9 +10,10 @@
 //! decides. What it keeps back is named in one sentence, and what it lets through to a model here
 //! is remembered, so the turn can mark its chat confidential.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use cortex_artifacts::Classification;
 
@@ -101,6 +102,21 @@ impl GivenSoFar {
         GivenSoFar(std::sync::Arc::new(Mutex::new(given.into_iter().collect())))
     }
 
+    fn list(&self) -> Vec<Given> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Adds what `other` holds.
+    pub(crate) fn add(&self, other: &GivenSoFar) {
+        let more = other.list();
+        let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for one in more {
+            if !given.contains(&one) {
+                given.push(one);
+            }
+        }
+    }
+
     /// Adds what was asked, beside what the gate gave.
     pub(crate) fn also(&self, stays: Ask) {
         let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -115,8 +131,30 @@ impl GivenSoFar {
 
     /// Whether none of it stays on this computer now.
     pub(crate) fn may_leave(&self, config_dir: &Path) -> bool {
-        let given = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        !given.iter().any(|one| one.stays(config_dir))
+        !self.list().iter().any(|one| one.stays(config_dir))
+    }
+}
+
+/// What the text a turn starts from was made from, by the turn's chat, and what that turn is given:
+/// kept for as long as whoever started the turn holds it.
+#[derive(Debug, Default)]
+pub(crate) struct Handed(Mutex<HashMap<String, Weak<Mutex<Vec<Given>>>>>);
+
+impl Handed {
+    /// The next turns of `chat` start from a text made from what `from` holds now.
+    pub(crate) fn to(&self, chat: &str, from: &GivenSoFar) -> GivenSoFar {
+        let given = GivenSoFar::of(from.list());
+        let mut chats = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        chats.retain(|_, one| one.strong_count() > 0);
+        chats.insert(chat.to_string(), Arc::downgrade(&given.0));
+        given
+    }
+
+    /// What a turn of `chat` adds to.
+    pub(crate) fn of(&self, chat: &str) -> GivenSoFar {
+        let chats = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let handed = chats.get(chat).and_then(Weak::upgrade);
+        handed.map(GivenSoFar).unwrap_or_default()
     }
 }
 
@@ -221,6 +259,17 @@ impl Gate {
 
     pub(crate) fn given(&self) -> GivenSoFar {
         self.given.clone()
+    }
+
+    /// Adds to `given`, which is asked with what this gate gives.
+    pub(crate) fn adding_to(mut self, given: GivenSoFar) -> Self {
+        self.given = given;
+        self
+    }
+
+    /// Whether what the reader was given stays on this computer now, for a text it wrote.
+    pub(crate) fn stays(&self, config_dir: &Path) -> bool {
+        self.read_confidential() || !self.given.may_leave(config_dir)
     }
 
     /// The ids of the artifacts let through so far.

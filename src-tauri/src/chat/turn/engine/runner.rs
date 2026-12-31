@@ -524,7 +524,7 @@ impl Runner<'_> {
             unsaved: None,
             isolated: false,
             quiet: self.quiet,
-            confidential: self.gate.read_confidential(),
+            confidential: self.gate.stays(self.config_dir),
         }
     }
 

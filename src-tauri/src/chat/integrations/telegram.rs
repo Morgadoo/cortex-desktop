@@ -14,8 +14,9 @@
 
 mod approvals;
 
+use crate::chat::artifact_gate::{GivenSoFar, Handed};
 use crate::chat::egress::{Key, Pass, Purpose};
-use crate::chat::platform;
+use crate::chat::platform::{self, Reply};
 use crate::chat::scheduled_runs::StepLeftOut;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -261,7 +262,7 @@ pub(in crate::chat::integrations) async fn run_message(
     existing: Option<String>,
     title: &str,
     text: &str,
-) -> (Option<String>, Result<String, String>) {
+) -> (Option<String>, Reply) {
     use crate::chat::engine::{run_turn, TurnRequest};
     use crate::chat::scheduled_runs::{Message, ScheduledRuns};
     let Rules {
@@ -279,12 +280,13 @@ pub(in crate::chat::integrations) async fn run_message(
         .and_then(|a| a.model.clone())
         .or(crate::chat::providers::load(config_dir).default_model)
     else {
-        return (None, Err("Choose a default model in Cortex first.".into()));
+        let none = "Choose a default model in Cortex first.".to_string();
+        return (None, none.into());
     };
     // With Privado on the reply comes from a model here, or the message says why not (R5.8).
     let model = match crate::chat::connect::for_run(config_dir, &model).await {
         Ok(model) => model,
-        Err(e) => return (None, Err(e.to_string())),
+        Err(e) => return (None, e.to_string().into()),
     };
     let id =
         match existing.filter(|id| crate::chat::store::load_conversation(config_dir, id).is_ok()) {
@@ -296,16 +298,14 @@ pub(in crate::chat::integrations) async fn run_message(
                 c.agent_id = agent_id.clone();
                 c.title = title.into();
                 if let Err(e) = crate::chat::store::save_conversation(config_dir, &c) {
-                    return (None, Err(e.to_string()));
+                    return (None, e.to_string().into());
                 }
                 id
             }
         };
     let Some(cancel) = app.state::<crate::chat::ChatState>().begin(&id) else {
-        return (
-            Some(id),
-            Err("I am still answering your last message.".into()),
-        );
+        let busy = "I am still answering your last message.".to_string();
+        return (Some(id), busy.into());
     };
     let request = TurnRequest {
         conversation_id: id.clone(),
@@ -362,6 +362,8 @@ pub(in crate::chat::integrations) async fn run_message(
             ask_in,
         },
     );
+    let chats = app.state::<crate::chat::ChatState>();
+    let given = chats.part::<Handed>().to(&id, &GivenSoFar::default());
     run_turn(app.clone(), request, cancel).await;
     let ended = runs.end_message(&id);
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
@@ -370,7 +372,14 @@ pub(in crate::chat::integrations) async fn run_message(
         Ok(c) => answer_in(&c).map(|said| with_left_out(said, &ended.left_out, fresh, &ui_text)),
         Err(e) => Err(e.to_string()),
     };
-    (Some(id), answer)
+    let reply = match answer {
+        Ok(text) => Reply {
+            text,
+            stays: crate::chat::engine::answer_stays(&chats, config_dir, &id, given),
+        },
+        Err(why) => why.into(),
+    };
+    (Some(id), reply)
 }
 
 /// The answer a turn left in its chat. What a reply that failed had said is there too, and is none.
@@ -489,7 +498,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
                     log::warn!("telegram: could not save the chat: {e}");
                 }
             }
-            send(answer.unwrap_or_else(|e| e)).await;
+            answer.deliver(&config_dir, send).await;
         }
     }
 }

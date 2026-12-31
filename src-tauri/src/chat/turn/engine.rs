@@ -1,7 +1,8 @@
 //! One conversation turn: stream the model's reply, run the tools it calls, and repeat until it
 //! answers, with every step saved and mirrored to the page as [`ChatEvent`]s.
 
-use crate::chat::{artifact_gate::Gate, error::ChatError};
+use crate::chat::artifact_gate::{Gate, Handed};
+use crate::chat::error::ChatError;
 use chrono::Utc;
 use futures::StreamExt;
 use log::{debug, info, warn};
@@ -408,7 +409,9 @@ async fn traced_turn(
         from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
-    let gate = Arc::new(Gate::for_turn(&config_dir, &request.model, &conversation)?);
+    let given = host.chat_state().part::<Handed>().of(id);
+    let gate = Gate::for_turn(&config_dir, &request.model, &conversation)?;
+    let gate = Arc::new(gate.adding_to(given));
     scheduled::watch_gate(host, &gate);
     scheduled::capture_start(host, &conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
@@ -752,8 +755,8 @@ use reflection::*;
 pub use request::*;
 use results::*;
 use retry::{gave_up, units, FailedCalls, FailedModels, Next, RetryNotice};
-pub(crate) use routing::text_stays;
 use routing::*;
+pub(crate) use routing::{answer_stays, text_stays};
 use runner::*;
 pub(in crate::chat) use scheduled::*;
 use steps::*;

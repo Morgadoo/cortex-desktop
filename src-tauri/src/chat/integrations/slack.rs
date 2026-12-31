@@ -9,7 +9,7 @@
 //! answered in a thread. Only Slack members paired with a one-time code are answered.
 
 use crate::chat::egress::{Key, Pass, Purpose};
-use crate::chat::platform;
+use crate::chat::platform::{self, Reply};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -287,21 +287,21 @@ async fn session(
                 .map(str::to_string)
         };
         let mut settings = load(config_dir);
-        let reply = match decide(&settings, &event) {
+        let reply: Reply = match decide(&settings, &event) {
             Action::Ignore => continue,
-            Action::Reply(t) => t,
+            Action::Reply(t) => t.into(),
             Action::Pair(user) => {
                 if !settings.paired.contains(&user) {
                     settings.paired.push(user);
                 }
                 settings.pairing_code = None;
                 let _ = save(config_dir, &settings);
-                "Paired. Ask me anything.".into()
+                "Paired. Ask me anything.".to_string().into()
             }
             Action::Reset => {
                 settings.chats.retain(|(c, _)| *c != channel);
                 let _ = save(config_dir, &settings);
-                "Started a fresh conversation.".into()
+                "Started a fresh conversation.".to_string().into()
             }
             Action::Ask(question) => {
                 let key = format!("{channel}:{}", thread.clone().unwrap_or_default());
@@ -325,16 +325,22 @@ async fn session(
                     s.chats.push((key, id));
                     let _ = save(config_dir, &s);
                 }
-                answer.unwrap_or_else(|e| e)
+                answer
             }
         };
-        let mut body = json!({ "channel": channel, "text": reply });
-        if let Some(ts) = &thread {
-            body["thread_ts"] = json!(ts);
-        }
-        if let Err(e) = call(&pass, bot_token, "chat.postMessage", body).await {
-            log::warn!("slack: could not reply: {e}");
-        }
+        let send = |text: String| {
+            let mut body = json!({ "channel": channel, "text": text });
+            if let Some(ts) = &thread {
+                body["thread_ts"] = json!(ts);
+            }
+            let sent = call(&pass, bot_token, "chat.postMessage", body);
+            async move {
+                if let Err(e) = sent.await {
+                    log::warn!("slack: could not reply: {e}");
+                }
+            }
+        };
+        reply.deliver(config_dir, send).await;
     }
     Ok(())
 }

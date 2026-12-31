@@ -4,7 +4,7 @@ use super::*;
 use crate::chat::error::ChatError;
 
 use crate::chat::agents::standalone_team;
-use crate::chat::artifact_gate::Ask;
+use crate::chat::artifact_gate::{Ask, Gate, GivenSoFar, Handed};
 use crate::chat::references;
 
 #[test]
@@ -34,7 +34,7 @@ pub(super) async fn message_agent(
     arguments: &Value,
     scope: &crate::tools::session_scope::SessionScope,
     approval: ApprovalMode,
-    stay_here: bool,
+    gate: &Gate,
 ) -> tools::Outcome {
     let fail = |text: String| tools::Outcome {
         text,
@@ -88,7 +88,8 @@ pub(super) async fn message_agent(
         let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
-        c.confidential = crate::chat::artifact_gate::carries(config_dir, &model, stay_here)?;
+        let stays = gate.stays(config_dir);
+        c.confidential = crate::chat::artifact_gate::carries(config_dir, &model, stays)?;
         c.title = format!(
             "From {sender}: {}",
             s("message").chars().take(50).collect::<String>()
@@ -133,6 +134,7 @@ pub(super) async fn message_agent(
             instructions_off: false,
             ..TurnRequest::default()
         };
+        let given = host.chat_state().part::<Handed>().to(&id, &gate.given());
         // A turn of its own, so the other agent's events stream to its chat as usual.
         queue_turn(host, request, cancel)
             .await
@@ -143,11 +145,13 @@ pub(super) async fn message_agent(
             host.registry().record_outside(from_chat, None);
         }
         let done = store::load_conversation(config_dir, &id)?;
-        if done.confidential && !stay_here {
+        let stays = done.confidential || !given.may_leave(config_dir);
+        if stays && !gate.stays(config_dir) {
             return Err(ChatError::Invalid(
                 crate::chat::artifact_gate::KEPT_IN.into(),
             ));
         }
+        gate.given().add(&given);
         let reply = done
             .messages
             .last()
@@ -416,7 +420,7 @@ pub(super) fn settle_question(
     host: &dyn Host,
     dir: &std::path::Path,
     conversation: &Conversation,
-    gate: &crate::chat::artifact_gate::Gate,
+    gate: &Gate,
 ) {
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.at(dir);
@@ -442,6 +446,18 @@ pub(crate) fn text_stays(
         text: text.to_string(),
     };
     reading.ask()
+}
+
+/// Whether the answer that the last turn of the chat `id` wrote stays on this computer: for what the
+/// chat holds, or for what that turn was `given`.
+pub(crate) fn answer_stays(
+    chats: &crate::chat::ChatState,
+    dir: &std::path::Path,
+    id: &str,
+    given: GivenSoFar,
+) -> Ask {
+    let (chat, dir) = (text_stays(chats, dir, Some(id), ""), dir.to_path_buf());
+    Ask::new(move || chat.stays() || !given.may_leave(&dir))
 }
 
 /// The one reading of what the chat `id` holds and refers to, with the message `text` on the way:

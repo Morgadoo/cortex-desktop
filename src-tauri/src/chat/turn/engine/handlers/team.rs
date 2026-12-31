@@ -26,7 +26,7 @@ pub(super) fn on_delegate<'a>(
                     &call.id.to_string(),
                     tasks,
                     subagents::Mode::parse(&arguments),
-                    r.gate.read_confidential(),
+                    r.gate,
                 )
                 .await;
                 tools::Outcome {
@@ -57,7 +57,7 @@ pub(super) fn on_message_agent<'a>(
             &arguments,
             r.scope,
             r.request.approval,
-            r.gate.read_confidential(),
+            r.gate,
         )
         .await;
     })

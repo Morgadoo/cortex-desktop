@@ -4,13 +4,15 @@
 //! Each platform keeps what is its own: the wire protocol, the shape of its messages, and its
 //! saved settings (whose formats are users' files and differ between platforms).
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::AppHandle;
 
-use crate::chat::egress::{Pass, Purpose};
+use crate::chat::artifact_gate::Ask;
+use crate::chat::egress::{self, Pass, Purpose};
 use crate::chat::error::ChatError;
 
 /// Allows one connection loop per platform. A platform is one account's bot, so the process holds
@@ -48,6 +50,37 @@ pub(in crate::chat::integrations) fn pass(
         true => Ok(()),
         false => Err(ChatError::Invalid(format!("{name} is turned off."))),
     })
+}
+
+/// What a person who wrote to the assistant is told, and whether it stays on this computer.
+pub(in crate::chat::integrations) struct Reply {
+    pub text: String,
+    pub stays: Ask,
+}
+
+impl From<String> for Reply {
+    fn from(text: String) -> Self {
+        let stays = Ask::new(|| false);
+        Reply { text, stays }
+    }
+}
+
+impl Reply {
+    /// Gives it to `send`. When it stays here, or comes to while it is sent, the person is told where
+    /// to read it instead.
+    pub(in crate::chat::integrations) async fn deliver<Fut: Future<Output = ()>>(
+        self,
+        config_dir: &Path,
+        send: impl Fn(String) -> Fut,
+    ) {
+        if !self.stays.stays() {
+            egress::only_while(self.stays.open(), send(self.text)).await;
+        }
+        if self.stays.stays() {
+            let ui_text = crate::chat::ui_language::shown_text(config_dir);
+            send(ui_text("The answer is confidential and stays on this computer. Open the chat in Cortex to read it.")).await;
+        }
+    }
 }
 
 /// A platform reached through a long-lived connection that it closes now and then.
@@ -215,5 +248,43 @@ mod tests {
         assert!(RUNNING.claim().is_none());
         drop(first);
         assert!(RUNNING.claim().is_some());
+    }
+
+    /// Nothing of an answer that stays is sent, also when it comes to stay between two messages.
+    #[tokio::test]
+    async fn an_answer_that_stays_is_replaced_by_where_to_read_it() {
+        use std::sync::{Arc, Mutex};
+        let dir = tempfile::tempdir().unwrap();
+        let sent = |stays_after: usize| {
+            let got = Arc::new(Mutex::new(Vec::new()));
+            let (dir, seen) = (dir.path().to_path_buf(), got.clone());
+            let reply = Reply {
+                text: "one two three".into(),
+                stays: Ask::new(move || seen.lock().unwrap().len() >= stays_after),
+            };
+            async move {
+                let send = |text: String| {
+                    let (pass, got) = (pass(&dir, "X", |_| true), got.clone());
+                    async move {
+                        let words = match text.starts_with("one") {
+                            true => text.split(' ').map(String::from).collect(),
+                            false => vec![text],
+                        };
+                        for word in words {
+                            if pass.check("https://example.org").is_ok() {
+                                got.lock().unwrap().push(word);
+                            }
+                        }
+                    }
+                };
+                reply.deliver(&dir, send).await;
+                let got = got.lock().unwrap().clone();
+                got
+            }
+        };
+        let place = "The answer is confidential and stays on this computer. Open the chat in Cortex to read it.";
+        assert_eq!(sent(9).await, ["one", "two", "three"]);
+        assert_eq!(sent(0).await, [place]);
+        assert_eq!(sent(2).await, ["one", "two", place]);
     }
 }

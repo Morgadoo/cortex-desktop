@@ -19,6 +19,7 @@ use rig_core::DynModel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::chat::artifact_gate::{Gate, Handed};
 use crate::chat::engine::{ChatEvent, TurnRequest};
 use crate::chat::host::Host;
 use crate::chat::tools::{ApprovalMode, ChatTool};
@@ -458,7 +459,7 @@ async fn run_one(
     index: usize,
     task: Task,
     agent: Option<&crate::chat::agents::Agent>,
-    stay_here: bool,
+    gate: &Gate,
 ) -> Report {
     let worker = Arc::new(WorkerHost {
         ui_text: Box::new(crate::chat::ui_language::shown_text(config_dir)),
@@ -483,15 +484,20 @@ async fn run_one(
         terminals: host.terminals(),
         id: id.clone(),
     };
+    let given = worker.state.part::<Handed>().to(&id, &gate.given());
+    let stay_here = gate.stays(config_dir);
     let mut report = work(
         &worker, &id, config_dir, reference, only, approval, task, agent, stay_here,
     )
     .await;
     // A worker can independently read a confidential mention. Its report would
     // also go to later workers in sequential and debate mode.
-    if !stay_here && !store::load_conversation(config_dir, &id).is_ok_and(|c| !c.confidential) {
+    let open = store::load_conversation(config_dir, &id).is_ok_and(|c| !c.confidential);
+    if !gate.stays(config_dir) && !(open && given.may_leave(config_dir)) {
         report.status = RunStatus::Failed;
         report.report = crate::chat::artifact_gate::KEPT_IN.into();
+    } else {
+        gate.given().add(&given);
     }
     leftovers.stop().await;
     let mut steps = worker.steps().clone();
@@ -649,7 +655,7 @@ pub(in crate::chat::turn) async fn run_all(
     call_id: &str,
     tasks: Vec<Task>,
     mode: Mode,
-    stay_here: bool,
+    gate: &Gate,
 ) -> Vec<Report> {
     let mut tools = worker_tools(offered);
     // Terminal tools used to bypass only_tools. Keep them available only in a code
@@ -683,6 +689,7 @@ pub(in crate::chat::turn) async fn run_all(
             })
             .collect();
     }
+    let stay_here = gate.stays(config_dir);
     let mut prepared = Vec::new();
     for mut task in tasks {
         let agent = task
@@ -725,7 +732,7 @@ pub(in crate::chat::turn) async fn run_all(
             i,
             task,
             agent.as_ref(),
-            stay_here,
+            gate,
         )
     };
     match mode {
@@ -1007,7 +1014,7 @@ mod tests {
             "call-1",
             vec![task],
             Mode::Parallel,
-            false,
+            &Gate::new(crate::chat::artifact_gate::Reader::Cloud),
         )
         .await;
         assert_eq!(reports.len(), 1);
