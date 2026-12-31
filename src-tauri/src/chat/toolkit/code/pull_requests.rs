@@ -342,6 +342,7 @@ pub(super) fn branch_name(title: &str) -> String {
 pub(in crate::chat) fn open_pull_request(
     dir: &str,
     title: &str,
+    to: Option<Vec<String>>,
     ui_text: &dyn Fn(&str) -> String,
 ) -> Result<PullRequest, ChatError> {
     let path = Path::new(dir);
@@ -364,6 +365,7 @@ pub(in crate::chat) fn open_pull_request(
     let remote = run(&["remote", "get-url", "origin"])
         .map_err(|_| "This repository has no `origin` remote to push to.".to_string())
         .map_err(ChatError::Invalid)?;
+    let to = super::task_pr::agreed(path, to, ui_text)?;
     let default = run(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])
         .ok()
         .and_then(|r| r.strip_prefix("origin/").map(str::to_string))
@@ -384,6 +386,7 @@ pub(in crate::chat) fn open_pull_request(
         super::lfs::Range::Push
     };
     super::lfs::send(path, &branch, range, ui_text)?;
+    super::task_pr::agreed(path, Some(to), ui_text)?;
     let push = cortex_machines::task_shell::worktree_git(path, &["push", "-u", "origin", &branch])
         .env("LC_ALL", "C")
         .output()

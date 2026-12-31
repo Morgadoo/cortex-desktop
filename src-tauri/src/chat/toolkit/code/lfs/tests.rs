@@ -81,7 +81,10 @@ impl Lfs {
     }
 
     fn push(&self) -> Result<(), String> {
-        push(&self.w.config, &self.task.id)
+        let all = ["remote", "get-url", "--push", "--all", "origin"];
+        let to = out(&self.tree, &all);
+        let to = to.lines().map(super::super::tasks::without_credentials);
+        push(&self.w.config, &self.task.id, to.collect())
             .map(drop)
             .map_err(String::from)
     }
@@ -709,5 +712,45 @@ fn a_question_that_fails_sends_nothing() {
         let said = lfs.push().unwrap_err();
         assert!(said.contains("bad config"), "{said}");
         assert!(!lfs.on_server("one\n") && !lfs.arrived(), "{program:?}");
+    }
+}
+
+/// Both ways to push read the addresses before the files are sent, and once more after that, as
+/// it can take long.
+#[test]
+fn files_and_branch_go_only_where_the_person_agreed() {
+    for (by_task, changes) in [(true, false), (true, true), (false, false), (false, true)] {
+        let Some(lfs) = Lfs::new(&programs()[0], true) else {
+            return;
+        };
+        let other = lfs.w.base.path().join("other.git");
+        let at = other.to_str().unwrap();
+        sh(&lfs.w.repo, &["init", "-q", "--bare", at]);
+        lfs.add("one.bin", "one\n", false);
+        let mut to = lfs.w.to();
+        let mut asked = at.to_string();
+        if changes {
+            let real = programs()[0].display().to_string();
+            let config = lfs.w.repo.join(".git/config").display().to_string();
+            let set = format!("git config -f '{config}' remote.origin.pushurl '{at}'");
+            let program = lfs
+                .w
+                .script("changes", &format!("{set}\nexec '{real}' \"$@\""));
+            PROGRAM.set(Some(program));
+        } else {
+            asked = to.remove(0);
+            to.push(at.into());
+        }
+        let said = if by_task {
+            push(&lfs.w.config, &lfs.task.id, to).map(drop)
+        } else {
+            let tree = lfs.tree.to_str().unwrap();
+            super::super::open_pull_request(tree, "One", Some(to), &str::to_string).map(drop)
+        };
+        let said = String::from(said.unwrap_err());
+        assert_eq!(said, format!("[push-to]\n{asked}"), "{by_task} {changes}");
+        assert_eq!(out(&other, &["--git-dir=.", "for-each-ref"]), "");
+        assert!(!lfs.arrived());
+        assert!(changes || !lfs.on_server("one\n"), "{by_task}");
     }
 }

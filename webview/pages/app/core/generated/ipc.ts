@@ -1785,10 +1785,6 @@ export type PrDraft = { title: string, body: string, branch: string,
  */
 base: string, route: PrRoute, 
 /**
- * `origin`'s address, without credentials.
- */
-remote: string | null, 
-/**
  * Commits on the branch since its base.
  */
 commits: number, 

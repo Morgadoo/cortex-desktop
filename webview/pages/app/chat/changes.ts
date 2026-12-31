@@ -13,6 +13,7 @@ import { button, iconButton, modalHeader } from '../ui/ui';
 import { choice, flag } from '../core/prefs';
 import { invoke, attempted } from '../core/call';
 import { CODE_FAILURES } from './code-failures';
+import { agreed, askWhere } from './push-to';
 import { failureCard } from '../ui/failure';
 import { overlapGroups } from './review-comments';
 import { repoLabel } from '../core/repo-label';
@@ -562,9 +563,14 @@ export function openChanges(conversationId: string, folder: string, onRemoved?: 
     pullRequest.addEventListener('click', async () => {
       const title = await promptText('Pull request title', '', 'What these changes do', 'Push and open pull request');
       if (!title) return;
+      const ask = (now: string[], again: boolean) => askWhere('Push and open pull request?', ['The branch and its commits go to the remote origin:'], now, again);
       pullRequest.setAttribute('disabled', '');
       try {
-        const pr = await attempted(invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title }), CODE_FAILURES.openPullRequest);
+        const pr = await attempted(
+          agreed((to) => invoke<{ branch: string; url: string | null; via: string }>('chat_code_pull_request', { conversationId, title, to }), ask),
+          CODE_FAILURES.openPullRequest
+        );
+        if (!pr) return;
         if (pr.url) window.open(pr.url, '_blank', 'noopener');
         toast(
           pr.via === 'gh' || pr.via === 'cli'

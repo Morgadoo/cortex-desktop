@@ -499,6 +499,7 @@ pub async fn chat_code_pull_request(
     state: State<'_, ChatState>,
     conversation_id: String,
     title: String,
+    to: Option<Vec<String>>,
 ) -> Result<crate::chat::code::PullRequest, String> {
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
@@ -515,7 +516,7 @@ pub async fn chat_code_pull_request(
             crate::chat::code::branch_changes(&dir, &task.base_commit)?;
         }
         let ui_text = crate::chat::ui_language::shown_text(&config);
-        crate::chat::code::open_pull_request(&dir, &title, &ui_text)
+        crate::chat::code::open_pull_request(&dir, &title, to, &ui_text)
     })
     .await
     .map_err(|e| e.to_string())?

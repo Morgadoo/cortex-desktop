@@ -571,4 +571,11 @@ fn without_credentials_keeps_everything_but_the_user_and_password() {
         "git@github.com:a/b.git"
     );
     assert_eq!(without_credentials("ssh://git@host/a@b"), "ssh://host/a@b");
+    // The host ends here for Git, so the rest is no user name.
+    for url in [
+        "https://h.invalid?@github.com/a",
+        "https://h.invalid#@github.com/a",
+    ] {
+        assert_eq!(without_credentials(url), url);
+    }
 }

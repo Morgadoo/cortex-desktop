@@ -471,7 +471,7 @@ def _():
     merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
     assert merged_badge, badges()
     click("Clean up", ".task-pr-bar")
-    assert "Clean up this merged task?" in dialog_text(), dialog_text()
+    assert wait_for(lambda: "Clean up this merged task?" in dialog_text(), 10), dialog_text()
     # Git ignores this one, so no snapshot would have it: it is named before it goes.
     own = own_env(t)
     confirm()

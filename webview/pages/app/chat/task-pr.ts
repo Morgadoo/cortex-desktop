@@ -18,6 +18,7 @@ import { sentence, translate } from '../core/i18n';
 import { navigate, state, subscribe } from '../core/state';
 import type { CiFailures, Cleanup, CodeTask, Lost, MergeMethod, Opened, PrDraft, Reconciled, TaskPr } from '../core/generated/ipc';
 import { loadCodeTasks, mergeDetail, refreshBadges } from './code-status';
+import { agreed, askWhere } from './push-to';
 import { send } from './send';
 
 /** A PR that is still open (or a draft). */
@@ -50,8 +51,8 @@ export function cleanupLines(task: CodeTask, hasRemote: boolean): string[] {
   return [
     'Before removing the task folder, Cortex saves any uncommitted changes. In that case it keeps the branch so you can restore them.',
     `The branch ${task.branch} is deleted when everything on it is merged; otherwise nothing is cleaned up.`,
-    hasRemote ? 'If the remote has the branch and the merge, the branch is deleted there too.' : null,
     'Its restore points are deleted.',
+    hasRemote ? 'If the remote has the branch and the merge, the branch is deleted there too:' : null,
   ].filter((line): line is string => line !== null);
 }
 
@@ -132,18 +133,11 @@ async function reload(taskId: string) {
   refreshBadges(taskId);
 }
 
-/** Asks before pushing the branch; true to go ahead. */
-function askPush(branch: string, remote: string | null, commits: number): Promise<boolean> {
-  return confirmDialog(
-    `Push ${branch}?`,
-    [
-      remote ? `The branch and its commits go to the remote origin (${remote}).` : 'The branch and its commits go to the remote origin.',
-      plural(commits, { one: 'One commit is not on the remote yet.', other: '{0} commits are not on the remote yet.' }),
-    ],
-    'Push',
-    false
-  );
-}
+/** The question before pushing the branch. */
+const askPush = (branch: string, commits: number) => (now: string[], again: boolean) => {
+  const count = plural(commits, { one: 'One commit is not on the remote yet.', other: '{0} commits are not on the remote yet.' });
+  return askWhere(`Push ${branch}?`, [count, 'The branch and its commits go to the remote origin:'], now, again);
+};
 
 /** "Open PR": the drafted title and body to edit, then the question before pushing, then the PR. */
 export async function openPrDraft(task: CodeTask): Promise<void> {
@@ -187,8 +181,8 @@ export async function openPrDraft(task: CodeTask): Promise<void> {
   });
   if (!edited) return;
   const { title, body } = edited;
-  if (!(await askPush(draft.branch, draft.remote, Math.max(draft.unpushed, 1)))) return;
-  const opened = await invoke<Opened>('chat_task_pr_open', { taskId: task.id, title, body });
+  const opened = await agreed((to) => invoke<Opened>('chat_task_pr_open', { taskId: task.id, title, body, to }), askPush(draft.branch, Math.max(draft.unpushed, 1)));
+  if (!opened) return;
   if (opened.task.pr) toast(`Pull request #${opened.task.pr.number} opened. Its checks are followed here.`);
   else if (opened.url) {
     window.open(opened.url, '_blank', 'noopener');
@@ -220,18 +214,22 @@ export function reviewAction(dirty: boolean, hasCommits: boolean, comments: bool
 
 /** Cleans up a merged task after saying what goes; resolves to whether it was cleaned up. */
 export async function cleanupTask(task: CodeTask): Promise<boolean> {
-  const repo = state.repos.find((r) => r.id === task.repoId);
-  if (!(await confirmDialog('Clean up this merged task?', cleanupLines(task, !!repo?.remote), 'Clean up'))) return false;
+  let to: string[] | null = null;
+  const ask = (now: string[], again: boolean) => askWhere('Clean up this merged task?', cleanupLines(task, now.length > 0), (to = now), again, 'Clean up', true);
   try {
-    const clean = (confirmed: boolean) => attempted(invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed }), CODE_FAILURES.cleanUpTask);
+    const clean = (confirmed: boolean) =>
+      attempted(
+        agreed((at) => invoke<Cleanup>('chat_task_cleanup', { taskId: task.id, confirmed, to: at }), ask, to),
+        CODE_FAILURES.cleanUpTask
+      );
     let done = await clean(false);
-    if (done.kind === 'atRisk') {
+    if (done?.kind === 'atRisk') {
       const deleted = lostLines(done.lost, task.worktree);
       const [title, go] = deleted.length ? (['This task has files that are not saved elsewhere', 'Delete them and clean up'] as const) : (['This task has commits that are on no branch', 'Keep them and clean up'] as const);
       if (!(await confirmDialog(title, [...deleted, ...looseLine(done.loose, done.branch)], go))) return false;
       done = await clean(true);
     }
-    if (done.kind === 'atRisk') return false;
+    if (!done || done.kind === 'atRisk') return false;
     toast(cleanupMessage(done, task.branch), done.kind === 'unmerged' ? 'error' : 'info');
     await reload(task.id);
     return done.kind === 'cleaned';
@@ -251,9 +249,7 @@ export async function fixCi(task: CodeTask): Promise<boolean> {
 
 /** Pushes the branch's new commits, after asking. */
 async function pushTask(task: CodeTask, commits: number) {
-  const repo = state.repos.find((r) => r.id === task.repoId);
-  if (!(await askPush(task.branch, repo?.remote ?? null, commits))) return;
-  await invoke<CodeTask>('chat_task_push', { taskId: task.id });
+  if (!(await agreed((to) => invoke<CodeTask>('chat_task_push', { taskId: task.id, to }), askPush(task.branch, commits)))) return;
   toast(`Pushed ${task.branch}. The pull request's checks run again.`);
   await reload(task.id);
 }
