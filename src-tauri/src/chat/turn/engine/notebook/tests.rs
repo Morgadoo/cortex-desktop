@@ -310,3 +310,24 @@ async fn a_new_chat_of_the_project_gets_the_notebook() {
         );
     }
 }
+
+/// The decisions that were withdrawn are named to the notebook's model: with a confidential log, or
+/// one that cannot be read, only a model here is asked.
+#[tokio::test]
+async fn a_confidential_decision_log_keeps_the_notebook_here() {
+    use cortex_artifacts::Classification;
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let trip = project(&host, "trip", ShareMode::Cards);
+    let store = ArtifactStore::local(dir);
+    let picked = || notebook_reader(dir, "trip", "openai/gpt-test".into());
+    let mut log = decision_log::Log::default();
+    log.add("MARKER", None, Utc::now()).unwrap();
+    let author = decision_log::stored::Author::Person;
+    decision_log::stored::save(&store, &trip, &log, author, "added").unwrap();
+    assert!(picked().await.is_some());
+    let saved = decision_log::stored::find(&store, "trip").unwrap().unwrap();
+    let class = Classification::Confidential;
+    store.set_classification(&saved.id, class).unwrap();
+    assert_eq!(picked().await, None);
+}

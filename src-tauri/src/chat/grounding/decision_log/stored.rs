@@ -62,7 +62,8 @@ pub(crate) fn pick(
         .min_by(|a, b| a.created_at.at().cmp(&b.created_at.at()))
 }
 
-fn find(store: &ArtifactStore, project: &str) -> Result<Option<Envelope>, ChatError> {
+/// The log of `project`, when it has one.
+pub(crate) fn find(store: &ArtifactStore, project: &str) -> Result<Option<Envelope>, ChatError> {
     let found = pick(store.list(), project);
     crate::chat::project_notebook::stored::whole(store, ArtifactType::Decision, project, found)
 }

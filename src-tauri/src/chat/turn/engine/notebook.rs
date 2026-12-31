@@ -134,10 +134,15 @@ pub(super) async fn notebook_reader(
     picked: String,
 ) -> Option<String> {
     let store = ArtifactStore::local(dir);
-    let class = match stored::load(&store, project_id) {
-        Ok(None) => return Some(picked),
-        Ok(Some(notebook)) => notebook.envelope.classification,
+    // The decisions that were withdrawn are named to it too.
+    let class = |found: Result<Option<cortex_artifacts::Envelope>, ChatError>| match found {
+        Ok(found) => found.map(|one| one.classification).unwrap_or_default(),
         Err(_) => cortex_artifacts::Classification::Confidential,
+    };
+    let notebook = class(stored::load(&store, project_id).map(|n| n.map(|n| n.envelope)));
+    let class = match notebook.stays_here() {
+        true => notebook,
+        false => class(decision_log::stored::find(&store, project_id)),
     };
     crate::chat::artifact_gate::model_for(dir, Some(picked), class, Profile::Fast).await
 }
@@ -281,6 +286,8 @@ where
         .map(|(chat, _)| Given::Chat(chat.id.clone()))
         .collect();
     from.extend((head.iter()).map(|head| Given::Artifact(head.envelope.id.to_string())));
+    let decisions = decision_log::stored::find(&artifacts, project_id)?;
+    from.extend(decisions.map(|log| Given::Artifact(log.id.to_string())));
     let result = crate::chat::egress::only_while(
         GivenSoFar::of(from).open(dir),
         consolidate_into(
