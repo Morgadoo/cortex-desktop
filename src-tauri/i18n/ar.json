@@ -5708,6 +5708,7 @@
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "وردت في الملف وهي متوقفة. عند تشغيلها يعمل الأمر على هذا الحاسوب بصلاحياتك، ويتلقى العنوان ما يرسله إليه الوكيل. شغّل فقط ما تعرفه وتثق به.",
  "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "تعذّر على Cortex قراءة إعدادات النماذج، لذلك الوضع الخاص مفعّل ولا يُرسل أي شيء. إيقاف الوضع الخاص يحفظ إعدادات جديدة مكانها: أعد إعداد خدماتك.",
  "{0}: what it may use": "{0}: ما يمكنه استخدامه",
+ "Tool servers": "خوادم الأدوات",
  "Already here": "موجود هنا بالفعل",
  "The agent asks for these, and has none of them yet. Turn on only what you want it to use.": "يطلب الوكيل هذه الأدوات وليس لديه أي منها بعد. شغّل فقط ما تريد أن يستخدمه.",
  "You can change this later in Connections and in the agent’s settings.": "يمكنك تغيير هذا لاحقًا في الاتصالات وفي إعدادات الوكيل.",

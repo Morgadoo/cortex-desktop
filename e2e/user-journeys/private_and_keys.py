@@ -149,7 +149,7 @@ def _():
     # The command answers only once the file is chosen, so the click cannot wait for it.
     js("setTimeout(() => [...document.querySelectorAll('.page button')].find((b) => b.offsetParent && b.textContent.trim() === 'Import').click())")
     choose_file("Import an agent", AGENT_FILE)
-    shown = until(lambda: "uses tool servers" in text_of(d, ".modal") and text_of(d, ".modal"), "the window with its servers", 15)
+    shown = until(lambda: "what it may use" in text_of(d, ".modal") and text_of(d, ".modal"), "the window with its servers", 15)
     for part in ["Garden tools", *COMMAND]:
         assert part in shown, (part, shown)
     time.sleep(3)

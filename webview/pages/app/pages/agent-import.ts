@@ -47,6 +47,7 @@ export async function importedAgent(agent: ImportedAgent): Promise<void> {
       modalHeader(`${agent.name}: what it may use`, close, { flush: true }),
       agent.servers.length
         ? [
+            h('strong', {}, 'Tool servers'),
             h('p', { class: 'muted' }, 'They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.'),
             ...agent.servers.map((s) => {
               const toggle = switchInput(false, (on) => void api.setConnectorEnabled(s.connectorId, on).catch(() => (toggle.checked = !on)));

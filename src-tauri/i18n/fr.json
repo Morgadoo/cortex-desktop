@@ -5708,6 +5708,7 @@
  "They came in the file and are turned off. Once on, a command runs on this computer with your permissions, and an address receives what the agent sends it. Turn on only what you recognise and trust.": "Ils se trouvaient dans le fichier et sont désactivés. Une fois activés, une commande s’exécute sur cet ordinateur avec vos autorisations, et une adresse reçoit ce que l’agent lui envoie. N’activez que ce que vous reconnaissez et à quoi vous faites confiance.",
  "Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.": "Cortex n’a pas pu lire vos réglages des modèles : Privé est donc activé et rien n’est envoyé. Désactiver Privé enregistre de nouveaux réglages à leur place : configurez à nouveau vos services.",
  "{0}: what it may use": "{0} : ce qu’il peut utiliser",
+ "Tool servers": "Serveurs d’outils",
  "Already here": "Déjà ici",
  "The agent asks for these, and has none of them yet. Turn on only what you want it to use.": "L’agent demande ceci et n’en a encore rien. N’activez que ce que vous voulez qu’il utilise.",
  "You can change this later in Connections and in the agent’s settings.": "Vous pourrez changer cela plus tard dans Connexions et dans les réglages de l’agent.",
