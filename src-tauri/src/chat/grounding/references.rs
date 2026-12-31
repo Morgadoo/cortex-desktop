@@ -142,6 +142,25 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_ids() {
+        let id = "01890a5d-ac96-774b-bcce-b302099a8057";
+        let found = |text: &str| {
+            let mut refers = References::default();
+            refers.add(text);
+            let ids = [refers.artifacts, refers.libraries, refers.chats];
+            ids.map(|ids| ids.into_iter().collect::<Vec<_>>())
+        };
+        let none = Vec::<String>::new;
+        let text = format!("Look at <artifact id=\"{id}\" title=\"Plan\"/> please");
+        assert_eq!(found(&text), [vec![id.to_string()], none(), none()]);
+        // A document counts by its library.
+        let other = id.replace("0189", "0190");
+        let tag = format!(r#"<document library="{id}" id="{other}" title="note.txt"/>"#);
+        assert_eq!(found(&tag), [none(), vec![id.to_string()], none()]);
+        assert_eq!(found("no mention"), [none(), none(), none()]);
+    }
+
+    #[test]
     fn a_chat_stays_for_what_the_chats_it_refers_to_refer_to() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
