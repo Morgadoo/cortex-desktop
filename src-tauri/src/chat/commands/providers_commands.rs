@@ -53,21 +53,20 @@ pub async fn chat_save_provider(
     crate::chat::at_rest::ready_to_write(&dir)
         .await
         .map_err(keychain_code)?;
-    let mut file = providers::load(&dir);
-    let entry = file.providers.entry(provider.vendor.clone()).or_default();
     let name = providers::secret_name(&provider.vendor);
     if provider.clear_key {
         secrets()?.delete(&name).await.map_err(provider_key_error)?;
-        entry.has_key = false;
     }
     if let Some(key) = new_key {
         secrets()?
             .store(&name, key)
             .await
             .map_err(provider_key_error)?;
-        entry.has_key = true;
     }
-    entry.enabled = provider.enabled;
+    let has_key = match new_key {
+        Some(_) => Some(true),
+        None => provider.clear_key.then_some(false),
+    };
     let address = provider
         .base_url
         .map(|u| u.trim().to_string())
@@ -79,9 +78,15 @@ pub async fn chat_save_provider(
         .filter(|m| !m.is_empty())
         .collect();
     models.dedup();
-    entry.custom_models = models;
-    file.set_provider_address(&provider.vendor, address);
-    providers::save(&dir, &file)?;
+    // Read now, after the keychain: it may have asked the person and taken its time.
+    let file = providers::update(&dir, |file| {
+        let entry = file.providers.entry(provider.vendor.clone()).or_default();
+        entry.has_key = has_key.unwrap_or(entry.has_key);
+        entry.enabled = provider.enabled;
+        entry.custom_models = models;
+        file.set_provider_address(&provider.vendor, address);
+        file.clone()
+    })?;
     app.state::<ChatState>()
         .part::<LastCalls>()
         .forget(&provider.vendor);
@@ -158,15 +163,16 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
 #[tauri::command]
 pub fn chat_set_default_model(app: AppHandle, reference: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = providers::load(&dir);
-    // Moving to a profile from a provider's model keeps the profiles on that provider.
-    if crate::chat::profiles::Profile::parse(&reference).is_some()
-        && file.profiles.provider.is_none()
-    {
-        file.profiles.provider = crate::chat::profiles::cloud_provider(&file);
-    }
-    file.default_model = Some(reference);
-    providers::save(&dir, &file).map_err(String::from)
+    providers::update(&dir, |file| {
+        // Moving to a profile from a provider's model keeps the profiles on that provider.
+        if crate::chat::profiles::Profile::parse(&reference).is_some()
+            && file.profiles.provider.is_none()
+        {
+            file.profiles.provider = crate::chat::profiles::cloud_provider(file);
+        }
+        file.default_model = Some(reference);
+    })
+    .map_err(String::from)
 }
 
 /// The model profiles: their settings and the model each uses, in the cloud and with Privado.
@@ -177,21 +183,34 @@ pub async fn chat_model_profiles(
     Ok(crate::chat::profiles::view(&config_dir(&app)?).await)
 }
 
-/// Saves the profiles' settings: the Privado switch, their provider and the user's choices.
+/// Saves the profiles' settings: their provider and the user's choices. Privado stays as it is:
+/// it has a switch of its own ([`chat_set_private`]).
 #[tauri::command]
 pub fn chat_set_model_profiles<R: tauri::Runtime>(
     app: AppHandle<R>,
     settings: crate::chat::profiles::ProfileSettings,
 ) -> Result<(), String> {
-    let dir = config_dir(&app)?;
-    let mut file = providers::load(&dir);
-    file.profiles = settings.cleaned();
-    providers::save(&dir, &file)?;
-    if file.profiles.private {
+    providers::update(&config_dir(&app)?, |file| {
+        let private = file.profiles.private;
+        file.profiles = settings.cleaned();
+        file.profiles.private = private;
+    })
+    .map_err(String::from)
+}
+
+/// The Privado switch: changes nothing else, and once it is on answers when the sessions with
+/// servers elsewhere are closed.
+#[tauri::command]
+pub async fn chat_set_private<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    on: bool,
+) -> Result<(), String> {
+    providers::update(&config_dir(&app)?, |file| file.profiles.private = on)?;
+    if on {
         let connectors = app
             .state::<crate::tools::registry::ToolRegistry>()
             .connectors();
-        tauri::async_runtime::spawn(crate::tools::close_remote_sessions(connectors));
+        crate::tools::close_remote_sessions(connectors).await;
     }
     Ok(())
 }
@@ -226,9 +245,8 @@ pub fn chat_backup_model(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn chat_set_backup_model(app: AppHandle, reference: Option<String>) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.backup_model = reference.filter(|m| !m.trim().is_empty());
-    crate::chat::providers::save(&dir, &file).map_err(String::from)
+    let reference = reference.filter(|m| !m.trim().is_empty());
+    providers::update(&dir, |file| file.backup_model = reference).map_err(String::from)
 }
 
 /// How each of `references` is priced: the person's own price, the catalog's, free here, or
@@ -260,9 +278,8 @@ pub fn chat_review_model(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn chat_set_review_model(app: AppHandle, reference: Option<String>) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.review_model = reference.filter(|m| !m.trim().is_empty());
-    crate::chat::providers::save(&dir, &file).map_err(String::from)
+    let reference = reference.filter(|m| !m.trim().is_empty());
+    providers::update(&dir, |file| file.review_model = reference).map_err(String::from)
 }
 
 /// The built-in models: which can be downloaded, and which are.

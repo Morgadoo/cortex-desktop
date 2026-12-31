@@ -158,7 +158,10 @@ async fn the_windows_switch_closes_the_sessions_elsewhere_and_no_other() {
     let (here, asked_here) = server().await;
     let (app, window) = testing::window(
         dir.path(),
-        tauri::generate_handler![crate::chat::commands::chat_set_model_profiles],
+        tauri::generate_handler![
+            crate::chat::commands::chat_set_model_profiles,
+            crate::chat::commands::chat_set_private
+        ],
     );
     app.manage(ToolRegistry::new());
     let registry = app.state::<ToolRegistry>();
@@ -170,27 +173,24 @@ async fn the_windows_switch_closes_the_sessions_elsewhere_and_no_other() {
         }
     };
     let switch = |on: bool| {
-        let arguments = json!({ "settings": { "private": on } });
-        testing::call(&window, "chat_set_model_profiles", arguments).unwrap();
+        testing::call(&window, "chat_set_private", json!({ "on": on })).unwrap();
         assert_eq!(egress::private_in(dir.path()), on);
+        // Saving the other choices never changes it, whatever they were read with.
+        let arguments = json!({ "settings": { "private": !on, "privateWebSearch": on } });
+        testing::call(&window, "chat_set_model_profiles", arguments).unwrap();
+        let saved = crate::chat::providers::load(dir.path()).profiles;
+        assert_eq!((saved.private, saved.private_web_search), (on, on));
     };
     open().await;
-    // Off, saving the profiles closes nothing.
+    // Off, nothing is closed.
     switch(false);
-    tokio::time::sleep(Duration::from_millis(200)).await;
     open().await;
     assert_eq!(count(&asked_away, "POST initialize"), 1);
 
     switch(true);
-    // The command answers at once and closes them in the background. This test sets no folder for
-    // the gate, so a session opened again was closed before.
-    for _ in 0..50 {
-        open().await;
-        if count(&asked_away, "POST initialize") == 2 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    // It answers once they are closed. This test sets no folder for the gate, so what is closed
+    // opens again.
+    open().await;
     assert_eq!(count(&asked_away, "POST initialize"), 2);
     assert_eq!(count(&asked_here, "POST initialize"), 1);
 }

@@ -349,6 +349,7 @@ export type Command =
   | 'chat_set_openapi_key'
   | 'chat_set_params'
   | 'chat_set_privacy'
+  | 'chat_set_private'
   | 'chat_set_production'
   | 'chat_set_profile_model'
   | 'chat_set_project_state'

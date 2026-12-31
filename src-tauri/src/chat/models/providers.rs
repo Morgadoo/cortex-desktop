@@ -12,10 +12,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod compatible;
+mod editing;
 mod naming;
 mod ready;
 mod window;
 pub use compatible::CompatibleModels;
+pub(crate) use editing::update;
 
 use cortex_kernel::catalog::{catalog, listed};
 use futures::future::join_all;

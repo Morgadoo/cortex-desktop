@@ -22,10 +22,12 @@ pub fn chat_set_router_models(
     strong: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.router_fast = fast.filter(|m| !m.trim().is_empty() && m != crate::chat::router::AUTO);
-    file.router_strong = strong.filter(|m| !m.trim().is_empty() && m != crate::chat::router::AUTO);
-    crate::chat::providers::save(&dir, &file).map_err(String::from)
+    let chosen = |m: &String| !m.trim().is_empty() && m != crate::chat::router::AUTO;
+    crate::chat::providers::update(&dir, |file| {
+        file.router_fast = fast.filter(chosen);
+        file.router_strong = strong.filter(chosen);
+    })
+    .map_err(String::from)
 }
 
 #[tauri::command]
