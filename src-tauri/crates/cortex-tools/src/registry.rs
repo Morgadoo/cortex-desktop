@@ -2,8 +2,10 @@ mod connector;
 mod dispatch;
 mod handle;
 mod policies;
+mod switch;
 pub use handle::ConnectorHandle;
 use handle::ConnectorOperation;
+pub use switch::Switch;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
 
@@ -58,7 +60,7 @@ pub struct ToolRegistry {
     /// Tool results too long for a reply, kept for `read_tool_result`.
     pub result_store: Arc<super::result_store::ResultStore>,
     connectors: RwLock<HashMap<String, Arc<ConnectorHandle>>>,
-    state: RwLock<ConnectorState>,
+    state: Arc<RwLock<ConnectorState>>,
     activity: RwLock<HashMap<String, Activity>>,
     operations: RwLock<HashMap<String, Arc<ConnectorOperation>>>,
     approval_gate: RwLock<Option<Arc<dyn ApprovalGate>>>,
@@ -74,7 +76,7 @@ impl ToolRegistry {
         Self {
             result_store: Arc::new(super::result_store::ResultStore::default()),
             connectors: RwLock::new(HashMap::new()),
-            state: RwLock::new(ConnectorState::default()),
+            state: Default::default(),
             activity: RwLock::new(HashMap::new()),
             operations: RwLock::new(HashMap::new()),
             approval_gate: RwLock::new(None),
@@ -140,8 +142,12 @@ impl ToolRegistry {
 
     pub fn register<C: Connector + 'static>(&self, connector: C) {
         let id = connector.id().to_string();
+        let switch = Switch::of(self.state.clone(), id.clone());
+        if let Some(own) = connector.switch() {
+            own.join(&switch);
+        }
         let mut map = self.connectors.write().expect("registry lock poisoned");
-        map.insert(id, Arc::new(ConnectorHandle::new(connector)));
+        map.insert(id, Arc::new(ConnectorHandle::new(connector, switch)));
     }
 
     /// Evicts a connector and marks it retired, returning it so its session can be closed.

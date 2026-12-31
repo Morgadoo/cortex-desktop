@@ -1784,6 +1784,22 @@ fn with_a_state_that_cannot_be_read_every_connector_is_off() {
 }
 
 /// A call let through before the connector was turned off neither runs nor opens its session.
+/// A library sync holds the connector itself, not the registry.
+#[tokio::test]
+async fn a_connector_turned_off_is_not_asked_for_its_documents() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("wiki"));
+    let connector = registry.connectors().remove(0);
+    assert!(connector.resources().await.is_ok());
+    registry.set_connector_enabled("wiki", false);
+    let off = |e| matches!(e, ToolError::ConnectorDisabled);
+    assert!(connector.resources().await.is_err_and(off));
+    assert!(connector.read_resource("wiki://1").await.is_err_and(off));
+    assert!(connector.ui_resource("ui://1").await.is_err_and(off));
+    registry.set_connector_enabled("wiki", true);
+    assert!(connector.resources().await.is_ok());
+}
+
 #[tokio::test]
 async fn a_call_let_through_does_not_run_on_a_connector_turned_off() {
     let registry = Arc::new(ToolRegistry::new());
