@@ -665,7 +665,7 @@ if wants parallel; then
     start_mock
     profile mock
     export OPENAI_API_KEY=sk-test-model
-    python3 "$here/code_fixture.py" > /dev/null
+    python3 "$here/code_fixture.py" api > /dev/null
     export PATH="$HOME/bin:$PATH"
     start_driver
     python3 "$here/parallel.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
