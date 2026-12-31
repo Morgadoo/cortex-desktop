@@ -61,13 +61,15 @@ fn read_document(file: &Node, slashes: bool, found: &mut Found) -> Result<(), Un
         .or_else(|| Some((entry.text("name")?, key)))
         .ok_or(Unread::UnknownLayout)?;
         let version = version.split("/variants/").next().unwrap_or(version);
-        if semver::Version::parse(version).is_ok() {
-            found.add(name, Some(version), PackageOrigin::Registry, is_chosen)?;
+        let package = if semver::Version::parse(version).is_ok() {
+            found.add(name, Some(version), PackageOrigin::Registry, is_chosen)?
         } else if let Some(version) = of_named_registry(version) {
-            found.add(name, Some(version), PackageOrigin::Registry, is_chosen)?;
+            found.add(name, Some(version), PackageOrigin::Registry, is_chosen)?
         } else {
-            found.add(name, given, origin(version, entry), is_chosen)?;
-        }
+            found.add(name, given, origin(version, entry), is_chosen)?
+        };
+        let checksum = entry.get("resolution").and_then(|r| r.text("integrity"));
+        package.checksums.extend(checksum.map(str::to_owned));
     }
     Ok(())
 }

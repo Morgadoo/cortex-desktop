@@ -30,6 +30,7 @@ fn package(ecosystem: Ecosystem, name: &str, version: Option<&str>) -> Package {
         version: version.map(str::to_owned),
         origin: PackageOrigin::Registry,
         chosen: None,
+        checksums: Vec::new(),
     }
 }
 

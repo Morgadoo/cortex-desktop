@@ -140,7 +140,10 @@ fn requirement(said: &str, found: &mut Found) -> Result<bool, Unread> {
     let version = pinned
         .map(str::trim)
         .filter(|v| Version::read(Ecosystem::PyPi, v).is_some());
-    found.add(name, version, PackageOrigin::Registry, None)?;
+    let package = found.add(name, version, PackageOrigin::Registry, None)?;
+    let checksums = said.split("--hash").skip(1);
+    let checksums = checksums.filter_map(|c| c.trim_start_matches(['=', ' ']).split(' ').next());
+    package.checksums.extend(checksums.map(str::to_owned));
     Ok(true)
 }
 

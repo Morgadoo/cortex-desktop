@@ -41,7 +41,14 @@ pub(super) fn read(text: &str, found: &mut Found) -> Result<(), Unread> {
             _ => return Err(Unread::UnknownLayout),
         };
         let is_chosen = chosen.has(name, version);
-        found.add(name, Some(version), origin, Some(is_chosen))?;
+        // Layout 1 has them apart.
+        let apart = || {
+            let key = format!("checksum {name} {version} ({})", source.as_text()?);
+            file.get("metadata")?.text(&key)
+        };
+        let checksum = package.text("checksum").or_else(apart);
+        let added = found.add(name, Some(version), origin, Some(is_chosen))?;
+        added.checksums.extend(checksum.map(str::to_owned));
     }
     Ok(())
 }

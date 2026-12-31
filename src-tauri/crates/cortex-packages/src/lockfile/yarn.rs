@@ -26,6 +26,7 @@ struct Classic<'a> {
     asked: &'a str,
     version: Option<&'a str>,
     resolved: Option<&'a str>,
+    integrity: Option<&'a str>,
 }
 
 /// The classic layout: a line for what was asked, then its facts, two spaces in. It does not say
@@ -58,6 +59,7 @@ fn classic(text: &str, found: &mut Found) -> Result<(), Unread> {
                 let entry = open.as_mut().ok_or(Unread::Damaged)?;
                 match said.split_once(' ') {
                     Some(("version", value)) => entry.version = Some(value.trim_matches('"')),
+                    Some(("integrity", value)) => entry.integrity = Some(value.trim_matches('"')),
                     Some(("resolved", value)) => entry.resolved = Some(value.trim_matches('"')),
                     _ => {}
                 }
@@ -85,11 +87,16 @@ fn add_classic(entry: &Classic, found: &mut Found) -> Result<(), Unread> {
         Some(address) if address.contains("://") || is_git(address) => npm::origin(address),
         _ => PackageOrigin::Registry,
     };
-    found.add(name, Some(version), origin, None)
+    // Before Yarn 1.10 it is only after the address.
+    let after = || Some(entry.resolved?.split_once('#')?.1);
+    let checksum = entry.integrity.or_else(after);
+    let package = found.add(name, Some(version), origin, None)?;
+    package.checksums.extend(checksum.map(str::to_owned));
+    Ok(())
 }
 
 /// Berry: an entry for each package, and one for each folder of the project, which says what it
-/// asks for.
+/// asks for. Its checksums are of the archives Yarn makes itself, which no registry announces.
 fn berry(text: &str, found: &mut Found) -> Result<(), Unread> {
     let documents = tree::yaml(text)?;
     let [file] = documents.as_slice() else {

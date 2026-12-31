@@ -69,6 +69,20 @@ impl Checksum {
         })
     }
 
+    /// As a lockfile writes one: npm's form, `sha256:` before the hexadecimal, or that alone.
+    pub fn written(text: &str) -> Option<Self> {
+        let hex = text.strip_prefix("sha256:").unwrap_or(text);
+        Self::sha256(hex)
+            .or_else(|| Self::sha1(hex))
+            .or_else(|| Self::integrity(text))
+    }
+
+    /// Whether both say the same of a file. Two kinds, whose lengths differ, never do.
+    pub fn agrees(&self, other: &Self) -> bool {
+        let in_other = |value| other.any_of.contains(value);
+        self.any_of.iter().any(in_other)
+    }
+
     fn of_hex(algorithm: Algorithm, hex: &str) -> Option<Self> {
         let bytes = hex.as_bytes();
         if bytes.len() != algorithm.length() * 2 || !bytes.iter().all(u8::is_ascii_hexdigit) {

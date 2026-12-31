@@ -81,6 +81,7 @@ pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -
         version: Some(version.to_owned()),
         origin: PackageOrigin::Registry,
         chosen: None,
+        checksums: Vec::new(),
     });
     let findings = compared.findings.into_iter();
     let malicious = findings.filter(|finding| finding.kind == ReportKind::Malicious);

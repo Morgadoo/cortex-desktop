@@ -13,6 +13,7 @@ use crate::tree::Node;
 use crate::version::LONGEST;
 
 mod cargo;
+mod committed;
 mod npm;
 mod pnpm;
 mod python;
@@ -20,6 +21,8 @@ mod requirements;
 #[cfg(test)]
 mod tests;
 mod yarn;
+
+pub use committed::Committed;
 
 /// The largest file read. The largest found in public projects have about 10 MB.
 pub const LARGEST: usize = 16 << 20;
@@ -109,6 +112,10 @@ pub struct Package {
     /// Whether the project chose it (true) or another package brought it (false); `None` when
     /// the file does not say.
     pub chosen: Option<bool>,
+    /// The checksums of its files, as the file writes them; none when it has none that a registry
+    /// announces too.
+    #[serde(skip)]
+    pub checksums: Vec<String>,
 }
 
 /// Something a file leaves out, so that its list is not all the project uses.
@@ -226,7 +233,7 @@ impl Found {
         }
     }
 
-    /// Adds a package. A name no package can have means that the file is not what it seems; a
+    /// Adds a package, and gives it for its checksums. A name no package can have means that the file is not what it seems; a
     /// version that is no text for one is not known.
     fn add(
         &mut self,
@@ -234,7 +241,7 @@ impl Found {
         version: Option<&str>,
         origin: PackageOrigin,
         chosen: Option<bool>,
-    ) -> Result<(), Unread> {
+    ) -> Result<&mut Package, Unread> {
         let normal = self.ecosystem.normal(name).ok_or(Unread::Damaged)?;
         let odd = |c: char| c.is_whitespace() || c.is_control();
         let version = version
@@ -242,22 +249,21 @@ impl Found {
             .map(str::to_owned);
         let full = self.packages.len() >= MOST_PACKAGES;
         match self.packages.entry((normal, version.clone(), origin)) {
-            Entry::Occupied(mut entry) => {
-                let known = &mut entry.get_mut().chosen;
-                *known = chosen_in_either(*known, chosen);
+            Entry::Occupied(entry) => {
+                let known = entry.into_mut();
+                known.chosen = chosen_in_either(known.chosen, chosen);
+                Ok(known)
             }
-            Entry::Vacant(_) if full => return Err(Unread::TooMany),
-            Entry::Vacant(entry) => {
-                entry.insert(Package {
-                    ecosystem: self.ecosystem,
-                    name: name.to_owned(),
-                    version,
-                    origin,
-                    chosen,
-                });
-            }
+            Entry::Vacant(_) if full => Err(Unread::TooMany),
+            Entry::Vacant(entry) => Ok(entry.insert(Package {
+                ecosystem: self.ecosystem,
+                name: name.to_owned(),
+                version,
+                origin,
+                chosen,
+                checksums: Vec::new(),
+            })),
         }
-        Ok(())
     }
 }
 

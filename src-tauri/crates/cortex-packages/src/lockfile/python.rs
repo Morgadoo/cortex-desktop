@@ -38,7 +38,10 @@ pub(super) fn uv(text: &str, found: &mut Found) -> Result<(), Unread> {
         };
         let version = package.text("version");
         let is_chosen = chosen.has(name, version.unwrap_or_default());
-        found.add(name, version, origin, Some(is_chosen))?;
+        let files = package.list("wheels").iter().chain(package.get("sdist"));
+        let checksums = files.filter_map(|file| file.text("hash").map(str::to_owned));
+        let added = found.add(name, version, origin, Some(is_chosen))?;
+        added.checksums.extend(checksums);
     }
     Ok(())
 }
@@ -69,7 +72,12 @@ pub(super) fn poetry(text: &str, found: &mut Found) -> Result<(), Unread> {
             Some(Some("file" | "directory")) => PackageOrigin::Path,
             _ => return Err(Unread::UnknownLayout),
         };
-        found.add(name, Some(version), origin, None)?;
+        // Before Poetry 1.5 all are together, by name.
+        let together = metadata.get("files").map_or(&[][..], |all| all.list(name));
+        let files = package.list("files").iter().chain(together);
+        let checksums = files.filter_map(|file| file.text("hash").map(str::to_owned));
+        let added = found.add(name, Some(version), origin, None)?;
+        added.checksums.extend(checksums);
     }
     Ok(())
 }

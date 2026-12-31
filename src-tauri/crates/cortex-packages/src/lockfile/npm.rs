@@ -57,7 +57,9 @@ fn by_place(file: &Node, found: &mut Found) -> Result<(), Unread> {
             .text("resolved")
             .map_or(PackageOrigin::Registry, origin);
         let is_chosen = Some(chosen.contains(place));
-        found.add(name, entry.text("version"), origin, is_chosen)?;
+        let package = found.add(name, entry.text("version"), origin, is_chosen)?;
+        let checksum = entry.text("integrity").map(str::to_owned);
+        package.checksums.extend(checksum);
     }
     Ok(())
 }
@@ -102,14 +104,17 @@ fn nested(file: &Node, found: &mut Found) -> Result<(), Unread> {
         for (name, entry) in inside.entries() {
             let version = entry.text("version").ok_or(Unread::UnknownLayout)?;
             waiting.push((entry, Some(false)));
+            let checksum = entry.text("integrity").map(str::to_owned);
             // `npm:name@1.2.3`: a package installed under another name.
             if let Some((name, version)) = version.strip_prefix("npm:").and_then(split) {
-                found.add(name, Some(version), PackageOrigin::Registry, chosen)?;
+                let package = found.add(name, Some(version), PackageOrigin::Registry, chosen)?;
+                package.checksums.extend(checksum);
             } else if semver::Version::parse(version).is_ok() {
                 let origin = entry
                     .text("resolved")
                     .map_or(PackageOrigin::Registry, origin);
-                found.add(name, Some(version), origin, chosen)?;
+                let package = found.add(name, Some(version), origin, chosen)?;
+                package.checksums.extend(checksum);
             } else {
                 found.add(name, None, origin(version), chosen)?;
             }
