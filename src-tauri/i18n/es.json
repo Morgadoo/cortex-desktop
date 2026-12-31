@@ -5804,5 +5804,8 @@
  "{0} packages to know about, with nothing to decide": "{0, plural, one {Un paquete que conviene conocer, sin nada que decidir} many {# de paquetes que conviene conocer, sin nada que decidir} other {# paquetes que conviene conocer, sin nada que decidir}}",
  "One package to know about, with nothing to decide": "{0, plural, one {Un paquete que conviene conocer, sin nada que decidir} many {# de paquetes que conviene conocer, sin nada que decidir} other {# paquetes que conviene conocer, sin nada que decidir}}",
  "Run this code on this computer?": "¿Ejecutar este código en este ordenador?",
- "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "Cortex no puede aislarlo aquí. Puede leer y cambiar tus archivos y usar internet, como cualquier programa que abras tú."
+ "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "Cortex no puede aislarlo aquí. Puede leer y cambiar tus archivos y usar internet, como cualquier programa que abras tú.",
+ "Replace this skill?": "¿Reemplazar esta habilidad?",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Ya tienes una habilidad llamada “{0}”. Se queda en tus habilidades como “{1}”, desactivada, con sus archivos y versiones anteriores.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex ya incluye una habilidad llamada “{0}”. La importada ocupa su lugar hasta que la elimines."
 }

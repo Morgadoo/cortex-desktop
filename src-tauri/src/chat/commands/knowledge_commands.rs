@@ -422,9 +422,11 @@ pub(crate) fn chat_set_skill_enabled(
     Ok(crate::chat::skills::list(&dir))
 }
 
-/// Imports a `SKILL.md` the user picks; returns the skill's name, or `None` when cancelled.
+/// Imports a `SKILL.md` the user picks, or says that its name is taken; `None` when cancelled.
 #[tauri::command]
-pub(crate) async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, String> {
+pub(crate) async fn chat_import_skill(
+    app: AppHandle,
+) -> Result<Option<crate::chat::skills::SkillImport>, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(path) = crate::support::dialogs::pick_file(
         app.dialog()
@@ -437,8 +439,21 @@ pub(crate) async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, 
         return Ok(None);
     };
     let path = path.into_path().map_err(|e| e.to_string())?;
-    crate::chat::skills::import(&config_dir(&app)?, &path)
-        .map(Some)
+    let found = crate::chat::skills::from_path(&path)?;
+    Ok(Some(waiting_skill(&app).add(&config_dir(&app)?, found)?))
+}
+
+/// The imported skill that waits for the person's yes to take the place of another.
+fn waiting_skill(app: &AppHandle) -> std::sync::Arc<crate::chat::skills::Waiting> {
+    app.state::<ChatState>().part()
+}
+
+/// Puts the imported skill that waits in the place of the one with its name, after the person said
+/// yes; returns the name. Their own skill stays under another one, turned off.
+#[tauri::command]
+pub(crate) fn chat_replace_skill(app: AppHandle, name: String) -> Result<String, String> {
+    waiting_skill(&app)
+        .replace(&config_dir(&app)?, &name)
         .map_err(String::from)
 }
 
@@ -510,12 +525,15 @@ pub(crate) fn chat_skill_remove_file(
     Ok(crate::chat::skills::list(&dir))
 }
 
-/// Imports a skill from a link (a GitHub folder or a SKILL.md); returns its name.
+/// Imports a skill from a link (a GitHub folder or a SKILL.md), or says that its name is taken.
 #[tauri::command]
-pub(crate) async fn chat_import_skill_url(app: AppHandle, url: String) -> Result<String, String> {
-    crate::chat::skills::import_from_link(&config_dir(&app)?, &url)
-        .await
-        .map_err(String::from)
+pub(crate) async fn chat_import_skill_url(
+    app: AppHandle,
+    url: String,
+) -> Result<crate::chat::skills::SkillImport, String> {
+    let dir = config_dir(&app)?;
+    let found = crate::chat::skills::from_link(&dir, &url).await?;
+    waiting_skill(&app).add(&dir, found).map_err(String::from)
 }
 
 /// The learning switches (weekly knowledge review, skills from work); `change` sets them.

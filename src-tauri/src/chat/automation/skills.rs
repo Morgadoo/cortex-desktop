@@ -163,10 +163,13 @@ fn load_state(config_dir: &Path) -> SkillState {
     SKILLS_FILE.load(config_dir)
 }
 
+/// Characters of a skill's name.
+const MAX_NAME: usize = 64;
+
 /// Names are folder names and tool arguments: lowercase letters, digits and hyphens.
 pub(in crate::chat::automation) fn valid_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 64
+        && name.len() <= MAX_NAME
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -296,15 +299,8 @@ pub(crate) fn save(
     save_from(config_dir, name, description, body, &SkillSource::Person)
 }
 
-/// Saves a skill, and records it in the artifact store with where it came from (R8.25; only its
-/// first save sets that).
-pub(crate) fn save_from(
-    config_dir: &Path,
-    name: &str,
-    description: &str,
-    body: &str,
-    from: &SkillSource,
-) -> Result<(), ChatError> {
+/// Whether a skill can be saved with this name and description.
+fn check(name: &str, description: &str) -> Result<(), ChatError> {
     if !valid_name(name) {
         return Err(ChatError::Invalid(
             "A skill name uses lowercase letters, digits and hyphens, like `weekly-report`.".into(),
@@ -315,6 +311,19 @@ pub(crate) fn save_from(
             "Describe when the assistant should use this skill.".into(),
         ));
     }
+    Ok(())
+}
+
+/// Saves a skill, and records it in the artifact store with where it came from (R8.25; only its
+/// first save sets that).
+pub(crate) fn save_from(
+    config_dir: &Path,
+    name: &str,
+    description: &str,
+    body: &str,
+    from: &SkillSource,
+) -> Result<(), ChatError> {
+    check(name, description)?;
     let dir = skills_dir(config_dir).join(name);
     std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
     let next = render(name, description, body);
@@ -495,16 +504,9 @@ fn user_skill_dir(config_dir: &Path, name: &str) -> Result<PathBuf, ChatError> {
     Ok(dir)
 }
 
-/// Adds or replaces a supporting file.
-pub(in crate::chat) fn add_file(
-    config_dir: &Path,
-    name: &str,
-    rel: &str,
-    bytes: &[u8],
-) -> Result<(), ChatError> {
-    let dir = user_skill_dir(config_dir, name)?;
-    let rel = rel.replace('\\', "/");
-    if !file_path_ok(&rel) {
+/// Whether a skill can hold this file.
+fn check_file(rel: &str, bytes: &[u8]) -> Result<(), ChatError> {
+    if !file_path_ok(rel) {
         return Err(ChatError::Invalid(format!(
             "{rel} cannot be a skill file's name."
         )));
@@ -515,6 +517,19 @@ pub(in crate::chat) fn add_file(
             MAX_FILE_BYTES / 1024 / 1024
         )));
     }
+    Ok(())
+}
+
+/// Adds or replaces a supporting file.
+pub(in crate::chat) fn add_file(
+    config_dir: &Path,
+    name: &str,
+    rel: &str,
+    bytes: &[u8],
+) -> Result<(), ChatError> {
+    let dir = user_skill_dir(config_dir, name)?;
+    let rel = rel.replace('\\', "/");
+    check_file(&rel, bytes)?;
     let files = supporting_files(&dir);
     if files.len() >= MAX_FILES && !files.contains(&rel) {
         return Err(ChatError::Invalid(format!(

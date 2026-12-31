@@ -5804,5 +5804,8 @@
  "{0} packages to know about, with nothing to decide": "{0, plural, zero {لا حزم للعلم} one {حزمة واحدة للعلم، دون قرار مطلوب} two {حزمتان للعلم، دون قرار مطلوب} few {# حزم للعلم، دون قرار مطلوب} many {# حزمة للعلم، دون قرار مطلوب} other {# حزمة للعلم، دون قرار مطلوب}}",
  "One package to know about, with nothing to decide": "{0, plural, zero {لا حزم للعلم} one {حزمة واحدة للعلم، دون قرار مطلوب} two {حزمتان للعلم، دون قرار مطلوب} few {# حزم للعلم، دون قرار مطلوب} many {# حزمة للعلم، دون قرار مطلوب} other {# حزمة للعلم، دون قرار مطلوب}}",
  "Run this code on this computer?": "هل تريد تشغيل هذه الشيفرة على هذا الحاسوب؟",
- "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "لا يستطيع Cortex عزلها هنا. يمكنها قراءة ملفاتك وتغييرها واستخدام الإنترنت، مثل أي برنامج تشغّله بنفسك."
+ "Cortex cannot isolate it here. It can read and change your files and use the internet, like any program you start yourself.": "لا يستطيع Cortex عزلها هنا. يمكنها قراءة ملفاتك وتغييرها واستخدام الإنترنت، مثل أي برنامج تشغّله بنفسك.",
+ "Replace this skill?": "هل تريد استبدال هذه المهارة؟",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "لديك بالفعل مهارة باسم «{0}». ستبقى ضمن مهاراتك باسم «{1}»، متوقفة، مع ملفاتها وإصداراتها السابقة.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "يأتي Cortex بمهارة باسم «{0}». تحل المهارة المستوردة محلها إلى أن تحذفها."
 }
