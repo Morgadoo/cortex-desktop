@@ -553,12 +553,17 @@ pub const NOT_DOWNLOADED: &str = "Private is on, so the container image was not 
 
 /// Makes sure `image` is on this computer: `podman image exists`, else one `podman pull`, unless
 /// Privado is on (`private`).
-pub fn ensure_image(runner: &dyn Runner, image: &str, private: bool) -> Result<ImageReady, String> {
+pub fn ensure_image(
+    runner: &dyn Runner,
+    image: &str,
+    private: &dyn Fn() -> bool,
+) -> Result<ImageReady, String> {
     check_image(image)?;
     if runner.podman(&["image", "exists", image], EXISTS_LIMIT)?.ok {
         return Ok(ImageReady::Present);
     }
-    if private {
+    // Asked right before the download, since asking for the image takes a while.
+    if private() {
         return Err(NOT_DOWNLOADED.into());
     }
     let pulled = runner.podman(&["pull", "--quiet", image], PULL_LIMIT)?;
@@ -611,7 +616,7 @@ pub fn choose_image(
     runner: &dyn Runner,
     configured: Option<&str>,
     workbench: &str,
-    private: bool,
+    private: &dyn Fn() -> bool,
 ) -> Result<ChosenImage, String> {
     let (image, kind) = match configured.map(str::trim).filter(|i| !i.is_empty()) {
         Some(image) => (image, ImageKind::Configured),

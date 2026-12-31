@@ -352,6 +352,10 @@ fn tail(text: &[u8]) -> String {
     )
 }
 
+/// Said when Privado was turned on after a run was let through with the network.
+pub(crate) const NOW_PRIVATE: &str =
+    "Private was turned on, so this did not start with the network. Run it again to run it offline.";
+
 /// Runs `code`, returning a JSON report of its exit, output and files.
 /// An agent's own environment (Osaurus's machine per agent): a home folder that keeps its files
 /// and installed packages across all its chats, apart from other agents', and, when the user
@@ -505,6 +509,12 @@ pub(in crate::chat) async fn run_in(
     #[cfg(not(target_os = "linux"))]
     let memory_limit: Option<u64> = None;
 
+    // It was let through before the files were lent and the container's state asked for.
+    if env.is_some_and(|e| e.network) && crate::chat::egress::private_in(config_dir) {
+        drop(command);
+        end_run(keeper, true).await;
+        return err(NOW_PRIVATE.into());
+    }
     let started = Instant::now();
     let child = match command.spawn() {
         Ok(c) => c,
@@ -840,6 +850,22 @@ mod permission_tests {
     use super::*;
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn code_does_not_start_with_the_network_once_privado_is_on() {
+        let dir = crate::chat::egress::private_folder(false);
+        let env = agent_env(dir.path(), "agent-a", true).unwrap();
+        let args = json!({ "language": "bash", "code": "echo started" });
+        let attached = Attachments::default();
+        let bench = Bench::default();
+        let run = |env| run_in(&bench, dir.path(), "c1", &args, env, false, &attached);
+        let refused = run(Some(&env)).await;
+        assert!(
+            refused.is_error && refused.text == NOW_PRIVATE,
+            "{}",
+            refused.text
+        );
+    }
+
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
         // On Linux the runs of this test are isolated or refused.

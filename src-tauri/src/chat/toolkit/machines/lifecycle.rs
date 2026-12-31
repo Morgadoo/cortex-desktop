@@ -89,6 +89,7 @@ pub(crate) fn create_args(
     let network = if relayed(config) { "proxy" } else { "off" };
     let mut out = args(&[
         "create",
+        "--pull=never",
         "--name",
         &container_name(agent),
         "--hostname",

@@ -255,24 +255,27 @@ fn fake(exists: bool, pull_ok: bool) -> Fake {
 fn the_image_is_pulled_once_when_missing() {
     let present = fake(true, true);
     assert_eq!(
-        ensure_image(&present, "img", false),
+        ensure_image(&present, "img", &|| false),
         Ok(ImageReady::Present)
     );
     assert_eq!(*present.asked.borrow(), ["image exists img"]);
 
     let missing = fake(false, true);
-    assert_eq!(ensure_image(&missing, "img", false), Ok(ImageReady::Pulled));
+    assert_eq!(
+        ensure_image(&missing, "img", &|| false),
+        Ok(ImageReady::Pulled)
+    );
     assert_eq!(
         *missing.asked.borrow(),
         ["image exists img", "pull --quiet img"]
     );
 
     let offline = fake(false, false);
-    let error = ensure_image(&offline, "img", false).unwrap_err();
+    let error = ensure_image(&offline, "img", &|| false).unwrap_err();
     assert!(error.contains("unable to reach registry"), "{error}");
 
     let never = fake(true, true);
-    assert!(ensure_image(&never, "--privileged", false).is_err());
+    assert!(ensure_image(&never, "--privileged", &|| false).is_err());
     assert!(never.asked.borrow().is_empty());
 }
 
@@ -294,7 +297,7 @@ fn the_workbench_image_is_the_default_when_it_is_built() {
     const BENCH: &str = "localhost/cortex-workbench:abc";
     let bench = BENCH;
     let built = Images(&[BENCH, DEFAULT_IMAGE], RefCell::default());
-    let chosen = choose_image(&built, None, bench, false).unwrap();
+    let chosen = choose_image(&built, None, bench, &|| false).unwrap();
     assert_eq!(
         (chosen.image.as_str(), chosen.kind),
         (bench, ImageKind::Workbench)
@@ -302,16 +305,18 @@ fn the_workbench_image_is_the_default_when_it_is_built() {
     assert!(!chosen.pulled);
     // An empty setting is no setting.
     assert_eq!(
-        choose_image(&built, Some("  "), bench, false).unwrap().kind,
+        choose_image(&built, Some("  "), bench, &|| false)
+            .unwrap()
+            .kind,
         ImageKind::Workbench
     );
     // A named image wins, and is never swapped for the workbench's.
-    let named = choose_image(&built, Some(DEFAULT_IMAGE), bench, false).unwrap();
+    let named = choose_image(&built, Some(DEFAULT_IMAGE), bench, &|| false).unwrap();
     assert_eq!(named.kind, ImageKind::Configured);
 
     // Not built: the plain image, pulled once when missing; the workbench is never built here.
     let none = Images(&[], RefCell::default());
-    let plain = choose_image(&none, None, bench, false).unwrap();
+    let plain = choose_image(&none, None, bench, &|| false).unwrap();
     assert_eq!(
         (plain.image.as_str(), plain.kind, plain.pulled),
         (DEFAULT_IMAGE, ImageKind::Plain, true)
@@ -688,15 +693,34 @@ fn a_real_podman_run_writes_only_the_worktree() {
 fn with_privado_on_no_image_is_downloaded() {
     let none = Images(&[], RefCell::default());
     for named in [None, Some("example.org/image:1")] {
-        let refused = choose_image(&none, named, "localhost/bench:1", true);
+        let refused = choose_image(&none, named, "localhost/bench:1", &|| true);
         assert_eq!(refused.unwrap_err(), NOT_DOWNLOADED);
     }
     assert!(none.1.borrow().iter().all(|asked| !asked.contains("pull")));
     // One that is here already is used.
     let here = Images(&[DEFAULT_IMAGE], RefCell::default());
     assert!(
-        !choose_image(&here, None, "localhost/bench:1", true)
+        !choose_image(&here, None, "localhost/bench:1", &|| true)
             .unwrap()
             .pulled
     );
+}
+
+/// Privado turned on while Podman was asked for the image: it is read again before the download.
+#[test]
+fn an_image_is_not_downloaded_once_privado_is_turned_on() {
+    struct Turning(std::cell::Cell<bool>);
+    impl Runner for Turning {
+        fn podman(&self, args: &[&str], _: Duration) -> Result<Finished, String> {
+            assert_eq!(args[..2], ["image", "exists"], "{args:?}");
+            self.0.set(true);
+            Ok(Finished {
+                ok: false,
+                stderr: String::new(),
+            })
+        }
+    }
+    let runner = Turning(false.into());
+    let refused = ensure_image(&runner, "example.org/image:1", &|| runner.0.get());
+    assert_eq!(refused.unwrap_err(), NOT_DOWNLOADED);
 }
