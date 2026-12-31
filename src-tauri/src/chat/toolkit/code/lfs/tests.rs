@@ -240,6 +240,12 @@ fn only_a_plain_host_goes_into_a_command() {
     assert!(!lfs.arrived());
 }
 
+fn elsewhere(dir: &Path) -> Option<(String, bool)> {
+    let nowhere = tempfile::tempdir().unwrap();
+    let nowhere = nowhere.path();
+    super::elsewhere(&super::Lfs { dir, nowhere })
+}
+
 #[test]
 fn the_address_of_the_files_is_rewritten_by_the_push_rules_first() {
     let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
@@ -390,4 +396,31 @@ fn git_lfs_keeps_the_settings_that_came_with_the_app() {
     assert!(listed.contains("lfs.allowincompletepush=false\n"));
     let given = !std::env::var(AGAIN).unwrap().is_empty();
     assert_eq!(listed.contains("cortex.given=yes\n"), given);
+}
+
+/// Where the files go is asked as `git-lfs` works, with an empty folder in place of the files, and
+/// compared with where the push goes, which works in the checkout.
+#[test]
+fn a_condition_sends_no_files_to_another_server() {
+    for program in programs() {
+        for rewrites in [false, true] {
+            let Some(lfs) = Lfs::new(&program, true) else {
+                return;
+            };
+            lfs.add("one.bin", "one\n", false);
+            let more = lfs.w.repo.canonicalize().unwrap().join(".git/more");
+            let settings = if rewrites {
+                let origin = out(&lfs.tree, &["remote", "get-url", "origin"]);
+                format!("[url \"https://files.example.invalid/\"]\n\tinsteadOf = {origin}\n")
+            } else {
+                "[lfs]\n\turl = https://files.example.invalid/app\n".into()
+            };
+            std::fs::write(&more, settings).unwrap();
+            let key = "includeIf.worktree:**/.tmp*.path";
+            sh(&lfs.w.repo, &["config", key, more.to_str().unwrap()]);
+            let said = lfs.push().unwrap_err();
+            assert!(said.contains("files.example.invalid"), "{rewrites}: {said}");
+            assert!(!lfs.arrived() && !lfs.on_server("one\n"), "{program:?}");
+        }
+    }
 }

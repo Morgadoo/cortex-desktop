@@ -11,7 +11,7 @@ use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-use cortex_machines::task_shell::{limit_programs, worktree_git};
+use cortex_machines::task_shell::{limit_programs, worktree_git, worktree_git_knowing};
 
 use super::folder_git::without_files;
 use crate::chat::error::ChatError;
@@ -49,10 +49,15 @@ pub(super) fn send(
         return Ok(());
     }
     let refuse = |message: String| Err(ChatError::Invalid(message));
-    if !set_up(dir) {
+    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
+    let lfs = Lfs {
+        dir,
+        nowhere: nowhere.path(),
+    };
+    if !set_up(&lfs) {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
-    if let Some((to, plain)) = elsewhere(dir) {
+    if let Some((to, plain)) = elsewhere(&lfs) {
         // The project chose this text: it goes into a command only when it is a plain host.
         let note = if plain {
             ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
@@ -62,11 +67,6 @@ pub(super) fn send(
         let to: String = to.chars().filter(|c| !c.is_control()).take(200).collect();
         return refuse(note.replace("{0}", &to));
     }
-    let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
-    let lfs = Lfs {
-        dir,
-        nowhere: nowhere.path(),
-    };
     let mut ids: Vec<&str> = pointers.iter().map(|p| p.oid.as_str()).collect();
     ids.sort_unstable();
     ids.dedup();
@@ -194,9 +194,12 @@ fn with_input(command: &mut Command, input: Vec<u8>) -> std::io::Result<Output> 
     Ok(out)
 }
 
-/// A line that the app's Git prints for `args`; `None` when it fails.
-fn ask(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = worktree_git(dir, args).output().ok()?;
+/// A line that the app's Git prints for `args`; `None` when it fails. It works with the folders
+/// that `git-lfs` gets, as settings can go by them.
+fn ask(lfs: &Lfs, args: &[&str]) -> Option<String> {
+    let places = without_files(lfs.dir, lfs.nowhere).ok()?;
+    let mut git = worktree_git_knowing(lfs.dir, args, "HEAD", None, &places);
+    let out = git.output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -275,14 +278,14 @@ impl Lfs<'_> {
 
 /// Whether the app's Git has a filter for Git LFS here. It is told an empty one in place of a
 /// program that only the repository names.
-fn set_up(dir: &Path) -> bool {
-    ask(dir, &["config", "--get", "filter.lfs.clean"]).is_some_and(|clean| !clean.is_empty())
+fn set_up(lfs: &Lfs) -> bool {
+    ask(lfs, &["config", "--get", "filter.lfs.clean"]).is_some_and(|clean| !clean.is_empty())
 }
 
 /// The server, when the settings send the LFS files to another one than the push goes to, and
 /// the person has not allowed it: their own `lfs.url` or `cortex.lfsHost`. With it, whether it
 /// is a plain host.
-fn elsewhere(dir: &Path) -> Option<(String, bool)> {
+fn elsewhere(lfs: &Lfs) -> Option<(String, bool)> {
     // As Git LFS takes them: the first of these that is set, else the remote's own address.
     let keys = [
         "lfs.pushurl",
@@ -294,10 +297,10 @@ fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     let blobs = [":.lfsconfig", "HEAD:.lfsconfig"];
     let file = blobs
         .into_iter()
-        .find(|blob| ask(dir, &["rev-parse", "--verify", "-q", blob]).is_some());
-    let in_file = |key: &str| ask(dir, &["config", "--blob", file?, "--get", key]);
+        .find(|blob| ask(lfs, &["rev-parse", "--verify", "-q", blob]).is_some());
+    let in_file = |key: &str| ask(lfs, &["config", "--blob", file?, "--get", key]);
     let set = |key: &str| {
-        let line = ask(dir, &["config", "--show-scope", "--get", key])?;
+        let line = ask(lfs, &["config", "--show-scope", "--get", key])?;
         let (scope, url) = line.split_once('\t')?;
         Some((url.to_string(), theirs(scope)))
     };
@@ -308,11 +311,14 @@ fn elsewhere(dir: &Path) -> Option<(String, bool)> {
             let (url, _) = set("remote.origin.pushurl").or_else(|| set("remote.origin.url"))?;
             Some((url, false))
         })?;
-    let (url, own_rule) = rewritten(dir, url);
+    let (url, own_rule) = rewritten(lfs, url);
     if own && own_rule {
         return None;
     }
-    let pushes = ask(dir, &["remote", "get-url", "--push", "--all", "origin"])?;
+    // The push itself goes from the checkout. Where that cannot be told, it is no server.
+    let pushes = ["remote", "get-url", "--push", "--all", "origin"];
+    let pushes = read(lfs.dir, &pushes, Vec::new()).unwrap_or_default();
+    let pushes = String::from_utf8_lossy(&pushes);
     let to = host_of(&url);
     let same = pushes.lines().any(|push| match (&to, host_of(push)) {
         (Some(to), Some(host)) => *to == host,
@@ -326,7 +332,7 @@ fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     let plain = to.as_deref().is_some_and(plain_host);
     let to = to.unwrap_or(url);
     let allowed = ask(
-        dir,
+        lfs,
         &["config", "--show-scope", "--get-all", "cortex.lfshost"],
     )
     .unwrap_or_default()
@@ -344,10 +350,10 @@ fn theirs(scope: &str) -> bool {
 /// `url` as Git LFS rewrites an address it uploads to: by the longest `url.*.pushInsteadOf`
 /// prefix, else the longest `insteadOf` one. With it, whether the rule is the person's own,
 /// true when there is none.
-fn rewritten(dir: &Path, url: String) -> (String, bool) {
+fn rewritten(lfs: &Lfs, url: String) -> (String, bool) {
     let pattern = r"^url\..*\.(push)?insteadof$";
     let args = ["config", "--show-scope", "--get-regexp", pattern];
-    let rules = ask(dir, &args).unwrap_or_default();
+    let rules = ask(lfs, &args).unwrap_or_default();
     for suffix in [".pushinsteadof", ".insteadof"] {
         let best = rules
             .lines()
