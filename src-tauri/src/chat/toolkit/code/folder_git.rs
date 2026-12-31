@@ -220,6 +220,12 @@ pub(super) fn notes(ui_text: Text<'_>) -> Vec<String> {
 /// even started, what was said tells it.
 pub(super) fn way_out(dir: &Path, args: &[&str], said: &str, ui_text: Text<'_>) -> Option<String> {
     #[cfg(target_os = "linux")]
+    if let Some((_, found)) = said.split_once("unknown repository extension") {
+        // Git stops at it by itself, before the app can look.
+        let name = format!("extensions.{}", found.split('\t').nth(1)?.lines().next()?);
+        return Some(inside::Notes::new(ui_text).setting.replace("{0}", &name));
+    }
+    #[cfg(target_os = "linux")]
     if let Some(told) = inside::Notes::new(ui_text).told(said) {
         return Some(told.into());
     }

@@ -1436,3 +1436,19 @@ fn git_lfs_is_always_told_how_to_reach_the_server_of_a_git_address() {
     assert_eq!(told(), "http\n");
     PERSON.set(None);
 }
+
+/// The person's wish to check signatures comes after the repository's, which cannot take it back.
+#[test]
+fn a_repository_does_not_take_back_the_check_of_signatures() {
+    let f = Folder::new();
+    let told = || {
+        let ask = ["config", "--get", "merge.verifySignatures"];
+        let out = worktree_git(&f.app, &ask).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    f.set("merge.verifySignatures", "false");
+    assert_eq!(told(), "false\n");
+    f.person(&[("merge.verifySignatures", "true")]);
+    assert_eq!(told(), "true\n");
+    PERSON.set(None);
+}

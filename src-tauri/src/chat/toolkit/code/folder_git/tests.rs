@@ -816,6 +816,17 @@ fn a_repository_stored_elsewhere_is_refused_by_the_name_of_the_setting() {
             &["config", "-f", config.to_str().unwrap(), "--unset", key],
         );
     }
+    // Git stops at this one before the app can look, and it is named all the same.
+    let config = w.repo.join(".git/config");
+    let usual = std::fs::read_to_string(&config).unwrap();
+    let unknown = format!("{usual}[extensions]\n\tmadeUp = x\n");
+    std::fs::write(&config, unknown).unwrap();
+    let said = String::from(status(&w.repo).unwrap_err());
+    assert!(
+        said.contains("the setting extensions.madeup, which"),
+        "{said}"
+    );
+    std::fs::write(&config, usual).unwrap();
     for format in [&["--object-format=sha256"][..], &["--ref-format=reftable"]] {
         let dir = w.base.path().join(&format[0][2..]);
         let init = [&["init", "-q", dir.to_str().unwrap()][..], format].concat();
@@ -861,9 +872,17 @@ fn signatures_are_not_checked_with_another_program_than_the_person_s() {
     );
     assert!(!merge().unwrap().output().unwrap().status.success());
     assert!(ran.exists());
-    // The last value counts, as in Git.
+    // What the person asks for, the repository does not take back.
     person(&w, &asks);
     sh(&w.repo, &["config", "merge.verifySignatures", "false"]);
+    let said = String::from(merge().unwrap_err());
+    assert!(said.contains("merge.verifysignatures"), "{said}");
+    // Nor does it ask for what the person does not want, and an option counts like the setting.
+    person(&w, "[merge]\n\tverifySignatures = false\n");
+    sh(&w.repo, &["config", "merge.verifySignatures", "true"]);
+    let flag = ["merge", "--verify-signatures", "--ff-only", "-q", &tip];
+    let said = String::from(git_in(&w.repo, &flag, &[]).unwrap_err());
+    assert!(said.contains("--verify-signatures"), "{said}");
     text(&merge().unwrap().output().unwrap());
     assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), tip);
     task_shell::PERSON.set(None);

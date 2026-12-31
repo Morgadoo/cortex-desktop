@@ -184,13 +184,16 @@ impl Repository {
             let name = s.key.strip_prefix("extensions.").filter(|_| !s.theirs);
             name.is_some_and(|n| !STORED.split(' ').any(|it| it == n) || s.value.contains(':'))
         };
-        let mut last = self.settings.iter().rev();
-        let signed = last.find(|s| s.key == "merge.verifysignatures" && verb == "merge");
+        // The person's own value comes before the repository's.
+        let set = &self.settings;
+        let signed = |s: &&Setting| verb == "merge" && s.key == "merge.verifysignatures";
+        let signed = set.iter().filter(signed).max_by_key(|s| s.theirs);
         let off = |s: &Setting| ["", "false", "no", "off", "0"].contains(&&*s.value.to_lowercase());
-        let signed = signed.filter(|s| !off(s));
-        if let Some(setting) = self.settings.iter().find(elsewhere).or(signed) {
+        let named = set.iter().find(elsewhere).or(signed.filter(|s| !off(s)));
+        let flag = run.args.iter().find(|arg| **arg == "--verify-signatures");
+        if let Some(name) = named.map(|s| &*s.key).or(flag.copied()) {
             let notes = Notes::new(run.ui_text);
-            return Err(self.needs_more(&notes.setting, Path::new(&setting.key), &notes));
+            return Err(self.needs_more(&notes.setting, Path::new(name), &notes));
         }
         let lfs = self
             .settings
@@ -637,7 +640,7 @@ pub(super) struct Notes {
     files: String,
     link: String,
     ignored: String,
-    setting: String,
+    pub(super) setting: String,
     way_out: String,
 }
 
