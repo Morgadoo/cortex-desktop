@@ -12,9 +12,16 @@ use crate::name::Ecosystem;
 /// What is known of a version, established by the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
-    /// The reports of malicious code about it that were not withdrawn.
-    pub malicious: Vec<String>,
+    pub reports: Reports,
     pub bytes: Bytes,
+}
+
+/// The reports of malicious code about a version that were not withdrawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Reports {
+    pub about_it: Vec<String>,
+    /// About its package, and which versions they mean could not be read.
+    pub not_understood: Vec<String>,
 }
 
 /// What is known of the bytes of its file.
@@ -40,14 +47,23 @@ pub enum Decision {
 pub enum Refusal {
     /// With the reports.
     Malicious(Vec<String>),
+    /// With the reports that could not be read.
+    MaybeMalicious(Vec<String>),
     NotAsAnnounced,
     ChangedSinceFirst,
 }
 
 /// The rules, in the order of D7: the first that applies decides.
 pub fn decide(facts: &Facts) -> Decision {
-    if !facts.malicious.is_empty() {
-        return Decision::Refused(Refusal::Malicious(facts.malicious.clone()));
+    let Reports {
+        about_it,
+        not_understood,
+    } = &facts.reports;
+    if !about_it.is_empty() {
+        return Decision::Refused(Refusal::Malicious(about_it.clone()));
+    }
+    if !not_understood.is_empty() {
+        return Decision::Refused(Refusal::MaybeMalicious(not_understood.clone()));
     }
     match facts.bytes {
         Bytes::NotAsAnnounced => Decision::Refused(Refusal::NotAsAnnounced),
@@ -56,9 +72,9 @@ pub fn decide(facts: &Facts) -> Decision {
     }
 }
 
-/// The reports of malicious code about a published version. One that cannot be understood counts:
-/// it is about this package, and which versions it means is not known.
-pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -> Vec<String> {
+/// The reports of malicious code about a published version. One that cannot be understood counts
+/// for every version of its package.
+pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -> Reports {
     let compared = list.compare(&Package {
         ecosystem,
         name: name.to_owned(),
@@ -68,12 +84,15 @@ pub fn malicious(list: &List, ecosystem: Ecosystem, name: &str, version: &str) -
     });
     let findings = compared.findings.into_iter();
     let malicious = findings.filter(|finding| finding.kind == ReportKind::Malicious);
-    let mut reports: Vec<String> = malicious.flat_map(|finding| finding.ids).collect();
-    reports.extend(compared.doubts.into_iter().filter_map(|doubt| match doubt {
+    let doubts = compared.doubts.into_iter();
+    let not_understood = doubts.filter_map(|doubt| match doubt {
         Doubt::ReportNotUnderstood { id } if id.starts_with("MAL-") => Some(id),
         _ => None,
-    }));
-    reports
+    });
+    Reports {
+        about_it: malicious.flat_map(|finding| finding.ids).collect(),
+        not_understood: not_understood.collect(),
+    }
 }
 
 impl Refusal {
@@ -85,6 +104,13 @@ impl Refusal {
             Self::Malicious(reports) => format!(
                 "Cortex did not let {package} in: it is reported as malicious ({}). Nobody can \
                  allow it. Use another version or another package, and tell the person.",
+                reports.join(", ")
+            ),
+            Self::MaybeMalicious(reports) => format!(
+                "Cortex did not let {package} in: there is a report of malicious code about \
+                 {name} ({}), and Cortex could not read which versions it means. So no version \
+                 of it is let in, and nobody can allow one. Use another package, and tell the \
+                 person.",
                 reports.join(", ")
             ),
             Self::NotAsAnnounced => format!(
@@ -114,7 +140,10 @@ mod tests {
 
     fn facts(malicious: &[&str], bytes: Bytes) -> Facts {
         Facts {
-            malicious: malicious.iter().map(|id| id.to_string()).collect(),
+            reports: Reports {
+                about_it: malicious.iter().map(|id| id.to_string()).collect(),
+                not_understood: Vec::new(),
+            },
             bytes,
         }
     }
@@ -125,6 +154,16 @@ mod tests {
             let refusal = Refusal::Malicious(vec!["MAL-2026-1".into()]);
             let decided = decide(&facts(&["MAL-2026-1"], bytes));
             assert_eq!(decided, Decision::Refused(refusal), "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn a_report_that_could_not_be_read_refuses_too() {
+        for bytes in EVERY {
+            let mut facts = facts(&[], bytes);
+            facts.reports.not_understood = vec!["MAL-2026-9".into()];
+            let refusal = Refusal::MaybeMalicious(vec!["MAL-2026-9".into()]);
+            assert_eq!(decide(&facts), Decision::Refused(refusal), "{bytes:?}");
         }
     }
 
@@ -149,14 +188,18 @@ mod tests {
         let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
         packed.write_all(sample.as_bytes()).unwrap();
         let list = List::read(&packed.finish().unwrap()).unwrap();
-        let of = |name, version| malicious(&list, Ecosystem::Npm, name, version);
-        assert_eq!(of("evil-pad", "1.0.0"), ["MAL-2026-1"]);
-        assert_eq!(of("left", "1.3.1"), ["MAL-2026-2", "MAL-2026-9"]);
+        let of = |name, version| {
+            let reports = malicious(&list, Ecosystem::Npm, name, version);
+            (reports.about_it.join(" "), reports.not_understood.join(" "))
+        };
+        let expected = |about_it: &str, not: &str| (about_it.to_owned(), not.to_owned());
+        assert_eq!(of("evil-pad", "1.0.0"), expected("MAL-2026-1", ""));
+        assert_eq!(of("left", "1.3.1"), expected("MAL-2026-2", "MAL-2026-9"));
         // Of one that is not understood, any version may be meant.
-        assert_eq!(of("left", "1.0.0"), ["MAL-2026-9"]);
+        assert_eq!(of("left", "1.0.0"), expected("", "MAL-2026-9"));
         // A known vulnerability does not block, and a withdrawn report says nothing.
-        assert_eq!(of("calendar-table", "1.0.0"), [""; 0]);
-        assert_eq!(of("fine", "1.0.0"), [""; 0]);
+        assert_eq!(of("calendar-table", "1.0.0"), expected("", ""));
+        assert_eq!(of("fine", "1.0.0"), expected("", ""));
     }
 
     #[test]
@@ -165,6 +208,10 @@ mod tests {
             (
                 Refusal::Malicious(vec!["MAL-1".into()]),
                 "malicious (MAL-1)",
+            ),
+            (
+                Refusal::MaybeMalicious(vec!["MAL-9".into()]),
+                "(MAL-9), and Cortex could not read which versions",
             ),
             (
                 Refusal::NotAsAnnounced,

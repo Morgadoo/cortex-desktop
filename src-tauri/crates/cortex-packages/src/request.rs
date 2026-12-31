@@ -240,7 +240,8 @@ fn pypi_file(parts: &[&str]) -> Option<Asked> {
     }))
 }
 
-/// The name, in its normal form, and the version of a file of PyPI.
+/// The name, in its normal form, and the version of a file of PyPI. `None` for the old kinds, which
+/// are not served.
 pub(crate) fn python_file(file: &str) -> Option<(String, String)> {
     let ecosystem = Ecosystem::PyPi;
     if !is_word(file, "-_.+!") {

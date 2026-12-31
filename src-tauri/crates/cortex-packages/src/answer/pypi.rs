@@ -10,6 +10,7 @@ use super::object::{as_text, list, written, Object};
 use super::{time, Announced, BadAnswer, Found, MOST};
 use crate::checksum::Checksum;
 use crate::name::Ecosystem;
+use crate::request::python_file;
 use crate::version::Version;
 
 pub(super) struct Project<'a> {
@@ -81,27 +82,55 @@ pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Project<'a>, 
             entries.push(raw);
         }
     }
+    let versions = all("versions")?;
+    let of_files: HashSet<_> = found
+        .files
+        .iter()
+        .filter_map(|f| known(&f.version))
+        .collect();
+    let old: Vec<&String> = found
+        .unusable
+        .iter()
+        .filter(|file| python_file(file).is_none())
+        .collect();
+    for version in versions.iter().filter_map(|version| as_text(version)) {
+        let served = known(&version).is_some_and(|version| of_files.contains(&version));
+        // `name-1.2.zip`, `name-1.2.win32.exe` or `name-1.2-py2.7.egg`.
+        let mark = format!("-{version}");
+        let is_of = |file: &&String| {
+            let mut after = file.split(mark.as_str()).skip(1);
+            after.any(|rest| rest.starts_with(['.', '-']))
+        };
+        if !served && old.iter().any(is_of) {
+            found
+                .only_old_files
+                .push(version.chars().take(200).collect());
+        }
+    }
     Ok(Project {
-        versions: all("versions")?,
+        versions,
         whole,
         entries,
     })
 }
 
+/// A version, which can be written in more than one way.
+fn known(text: &str) -> Option<pep440_rs::Version> {
+    match Version::read(Ecosystem::PyPi, text) {
+        Some(Version::Python(version)) => Some(version),
+        _ => None,
+    }
+}
+
 impl Project<'_> {
     pub fn showing(&self, files: &[Announced], shown: &[bool]) -> String {
-        // One version can be written in more than one way.
-        let normal = |text: &str| match Version::read(Ecosystem::PyPi, text) {
-            Some(Version::Python(version)) => Some(version),
-            _ => None,
-        };
         let of_shown = files.iter().zip(shown).filter(|(_, shown)| **shown);
-        let with_file: HashSet<_> = of_shown.filter_map(|(f, _)| normal(&f.version)).collect();
+        let with_file: HashSet<_> = of_shown.filter_map(|(f, _)| known(&f.version)).collect();
         let entries = self.entries.iter().zip(shown);
         let entries = list(entries.filter(|(_, s)| **s).map(|(entry, _)| entry.get()));
         let versions = self.versions.iter();
         let versions = versions.filter(|version| {
-            let version = as_text(version).and_then(|text| normal(&text));
+            let version = as_text(version).and_then(|text| known(&text));
             version.is_some_and(|version| with_file.contains(&version))
         });
         let versions = list(versions.map(|version| version.get()));

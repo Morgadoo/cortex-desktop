@@ -64,6 +64,7 @@ impl Announced {
 pub struct Answer<'a> {
     files: Vec<Announced>,
     unusable: Vec<String>,
+    only_old_files: Vec<String>,
     body: Body<'a>,
 }
 
@@ -88,6 +89,7 @@ impl<'a> Answer<'a> {
             name,
             files: Vec::new(),
             unusable: Vec::new(),
+            only_old_files: Vec::new(),
         };
         let body = match ecosystem {
             Ecosystem::Npm => Body::Npm(npm::read(text, &mut found)?),
@@ -97,6 +99,7 @@ impl<'a> Answer<'a> {
         Ok(Self {
             files: found.files,
             unusable: found.unusable,
+            only_old_files: found.only_old_files,
             body,
         })
     }
@@ -110,6 +113,12 @@ impl<'a> Answer<'a> {
     /// address that the store does not serve, or is about something else.
     pub fn unusable(&self) -> &[String] {
         &self.unusable
+    }
+
+    /// The versions of a Python package that are not shown because all their files are of old kinds
+    /// that are not served. A tool only says that it did not find them.
+    pub fn only_old_files(&self) -> &[String] {
+        &self.only_old_files
     }
 
     /// The file a command asked for, when the registry announced it.
@@ -137,6 +146,7 @@ struct Found<'n> {
     name: &'n str,
     files: Vec<Announced>,
     unusable: Vec<String>,
+    only_old_files: Vec<String>,
 }
 
 impl Found<'_> {

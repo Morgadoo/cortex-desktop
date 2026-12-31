@@ -5,7 +5,7 @@ use chrono::Utc;
 use cortex_packages::answer::Answer;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::request::{asked, Asked, AskedFile, Fetch};
-use cortex_packages::rules::{decide, Bytes, Decision, Facts, Refusal};
+use cortex_packages::rules::{decide, Bytes, Decision, Facts, Refusal, Reports};
 use cortex_packages::Ecosystem;
 
 const HOST: &str = "registry.npmjs.org";
@@ -36,11 +36,11 @@ fn registry(fetch: &Fetch) -> Vec<u8> {
 
 /// 1.1.0 is reported as malicious.
 fn decision(version: &str, bytes: Bytes) -> Decision {
-    let malicious = match version {
-        "1.1.0" => vec!["MAL-2026-1".to_owned()],
-        _ => Vec::new(),
-    };
-    decide(&Facts { malicious, bytes })
+    let mut reports = Reports::default();
+    if version == "1.1.0" {
+        reports.about_it.push("MAL-2026-1".to_owned());
+    }
+    decide(&Facts { reports, bytes })
 }
 
 fn metadata() -> Vec<u8> {

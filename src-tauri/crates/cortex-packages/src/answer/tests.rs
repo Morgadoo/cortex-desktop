@@ -282,6 +282,40 @@ fn of_two_entries_for_one_file_of_pypi_the_first_is_shown() {
 }
 
 #[test]
+fn versions_of_python_with_only_old_files_are_named() {
+    let mut text = json(INICONFIG);
+    let entry = text["files"][0].clone();
+    let served = text["versions"][0].clone();
+    let mut add = |version: &str, file: &str| {
+        let mut entry = entry.clone();
+        let address = entry["url"].as_str().unwrap().rsplit_once('/').unwrap().0;
+        entry["url"] = format!("{address}/{file}").into();
+        entry["filename"] = file.into();
+        text["files"].as_array_mut().unwrap().push(entry);
+        text["versions"]
+            .as_array_mut()
+            .unwrap()
+            .push(version.into());
+    };
+    add("0.1", "iniconfig-0.1-py2.7.egg");
+    add("0.2", "iniconfig-0.2.win32.exe");
+    add("2004d", "iniconfig-2004d.tar.gz");
+    // This one has another file, which is served.
+    add("0.3", "iniconfig-0.3.win32.exe");
+    add("0.3", "iniconfig-0.3.tar.gz");
+    // Nothing is known of why this one has no file.
+    text["versions"].as_array_mut().unwrap().push("0.4".into());
+    let text = text.to_string();
+    let answer = read(PyPi, "iniconfig", &text);
+    assert_eq!(answer.only_old_files(), ["0.1", "0.2", "2004d"]);
+    let shown = json(&without(&answer, &[]));
+    let versions = shown["versions"].as_array().unwrap();
+    assert!(versions.contains(&served) && versions.contains(&"0.3".into()));
+    assert!(!versions.contains(&"0.1".into()));
+    assert_eq!(read(PyPi, "iniconfig", INICONFIG).only_old_files(), [""; 0]);
+}
+
+#[test]
 fn only_an_announced_file_is_found() {
     let answer = read(Npm, "is-number", IS_NUMBER);
     let asked = |path| match request::asked("GET", "registry.npmjs.org", path) {
