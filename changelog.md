@@ -8,6 +8,8 @@
 
 ### Added
 
+- “Code packages”, in Code, shows what your repositories use that others made and whether something is known against it, with one next step for each. It is compared on your computer with a list that comes with Cortex: nothing is sent, and what could not be checked is said.
+- When Cortex tries an app it made, it also checks that the app fits its place in the chat, and not only a large window.
 - When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.
 - Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
 - Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
@@ -43,6 +45,8 @@
 
 - Stopping an agent's machine pauses the agent at once. If the machine cannot be stopped, the agent stays paused and without network until you let it go on or restart Cortex.
 - Two copies of Cortex on one computer no longer take each other's agent machines for their own.
+- Updated the parts of Cortex that run tools in a sandbox and talk to the desktop (`wasmtime` 50.0.5, `zbus` 5.19.2), which had reported mistakes.
+- A new code task no longer shows twice in the sidebar when the list loads while the task is being saved.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.

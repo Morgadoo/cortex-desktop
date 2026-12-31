@@ -259,6 +259,12 @@ function pageView(page: Page, tab: LibraryTab, scope: LibraryScope): View | Prom
       );
     case 'projects':
       return new ProjectsPage();
+    case 'packages':
+      return import('../pages/packages').then(
+        ({ PackagesPage }) =>
+          () =>
+            new PackagesPage()
+      );
     case 'library':
       return import('../pages/library').then(
         ({ LibraryPage }) =>

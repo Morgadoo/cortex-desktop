@@ -71,6 +71,13 @@ def draw(j, d):
         return f"{nodes} nodes"
 
 
+    @j.step("the package carries the list of reported packages")
+    def _():
+        found = invoke(d, "chat_packages_report")["list"]
+        assert found["kind"] == "ready", found
+        return f"{found['info']['reports']} reports, {found['days']} days old"
+
+
 def reset(j, d):
     @j.step("after a chat, the reset in Settings is confirmed and Cortex starts again with it applied")
     def _():

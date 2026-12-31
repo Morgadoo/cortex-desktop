@@ -116,6 +116,17 @@ function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<
 export function renderCodeList(): HTMLElement {
   const newSession = h('button', { class: 'icon-btn tiny', title: 'New Code chat', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
   const section = h('div', { class: 'sidebar-section code-list' }, sectionHeading('Tasks', newSession));
+  const packages = state.view.kind === 'page' && state.view.page === 'packages';
+  // Only once there is a repository: without one the page has nothing to say.
+  if (state.repos.length)
+    section.append(
+      h(
+        'button',
+        { class: `nav-link${packages ? ' active' : ''}`, 'aria-current': packages ? 'page' : undefined, on: { click: () => navigate({ kind: 'page', page: 'packages' }) } },
+        icon('outputs', 18),
+        h('span', { class: 'nav-label' }, 'Code packages')
+      )
+    );
   const { groups, loose } = groupCodeList(state.repos, state.codeTasks, state.conversations);
   const confidential = confidentialTasks(state.codeTasks, state.conversations);
   const folded = new Set(foldedPref.get());

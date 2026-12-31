@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "package-list.gz": "package-list.gz"
+    }
+  }
+}
