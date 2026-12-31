@@ -32,4 +32,4 @@
 - [x] 9.5 The question of a search asked about right before each request, with tests that change it in between
 - [x] 9.6 Messenger replies, reading aloud, agents and workers asked with what the text was made from, with tests and the five translations
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
-- [ ] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [x] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

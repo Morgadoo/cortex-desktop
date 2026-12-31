@@ -14,4 +14,4 @@
 - [x] 5.2 The switch of a connector asked again before each request, library syncs included, with tests
 - [x] 5.3 No libraries, no second server of one id and only saved servers for an imported agent, with a test
 - [x] 3.2 Import an agent with a tool server in the running app, and see that nothing starts until it is turned on
-- [ ] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [x] 3.3 Run the checks listed in CONTRIBUTING.md under "Before you push"
