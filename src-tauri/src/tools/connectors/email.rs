@@ -28,7 +28,7 @@ mod message;
 mod schema;
 mod transport;
 
-use config::{validate_config, SetupInput};
+use config::{validate_config, BoundPassword, SetupInput};
 use message::{
     build_outgoing_message, build_search_query, full_message, limit_arg, message_summary,
     read_format_arg, recent_days_arg, recent_since_query, string_arg,
@@ -119,12 +119,31 @@ impl EmailConnector {
             .ok_or(ToolError::NotAuthenticated)
     }
 
-    async fn current_password(&self) -> Result<String, ToolError> {
-        self.secrets
-            .load(SECRET_NAME)
+    async fn password_for(&self, config: &EmailConfig) -> Result<String, ToolError> {
+        self.saved_password(config)
             .await
             .map_err(ToolError::ExecutionFailed)?
             .ok_or(ToolError::NotAuthenticated)
+    }
+
+    /// The saved password, when it was given for what `config` signs in to: the settings are in a
+    /// file of their own, which may hold others. One that an earlier version saved alone is taken
+    /// to be for `config`, and is from then on.
+    async fn saved_password(&self, config: &EmailConfig) -> Result<Option<String>, String> {
+        let Some(saved) = self.secrets.load(SECRET_NAME).await? else {
+            return Ok(None);
+        };
+        match BoundPassword::read(&saved) {
+            Some(Ok(bound)) if bound.place == config.place() => Ok(Some(bound.password)),
+            Some(_) => Err(NEW_PLACE.into()),
+            None => {
+                let bound = BoundPassword::new(config, &saved).written();
+                if let Err(e) = self.secrets.store(SECRET_NAME, &bound).await {
+                    warn!("could not keep what the email password is for: {e}");
+                }
+                Ok(Some(saved))
+            }
+        }
     }
 
     /// Proves the stored settings still reach the server, without changing them.
@@ -137,15 +156,21 @@ impl EmailConnector {
             .ok_or(AuthError::RequiresSetup)?;
         let loaded = self.secrets.load(SECRET_NAME).await;
         self.set_credentials(CredentialState::of(loaded.clone()));
-        let password =
-            match loaded {
-                Ok(Some(password)) if !password.is_empty() => password,
-                Ok(_) => return Err(AuthError::RequiresSetup),
-                Err(_) => return Err(AuthError::Failed(
+        match loaded {
+            Ok(Some(password)) if !password.is_empty() => {}
+            Ok(_) => return Err(AuthError::RequiresSetup),
+            Err(_) => {
+                return Err(AuthError::Failed(
                     "secure storage is unavailable, so the stored email password could not be read"
                         .into(),
-                )),
-            };
+                ))
+            }
+        }
+        let password = self
+            .saved_password(&config)
+            .await
+            .map_err(AuthError::Failed)?
+            .ok_or(AuthError::RequiresSetup)?;
         Self::validate_credentials(&config, &password)
             .await
             .map_err(AuthError::Failed)?;
@@ -173,7 +198,7 @@ impl EmailConnector {
 
     async fn with_session(&self) -> Result<ImapSession, ToolError> {
         let config = self.current_config()?;
-        let password = self.current_password().await?;
+        let password = self.password_for(&config).await?;
         connect_imap(&config, &password)
             .await
             .map_err(ToolError::Unreachable)
@@ -310,7 +335,7 @@ impl EmailConnector {
 
     async fn send_email(&self, input: Value) -> Result<Value, ToolError> {
         let config = self.current_config()?;
-        let password = self.current_password().await?;
+        let password = self.password_for(&config).await?;
         let message = build_outgoing_message(config.sender(), &input)?;
         let smtp = smtp_transport(&config, &password).map_err(ToolError::Unreachable)?;
         let response = timeout(IO_TIMEOUT, smtp.send(message))
@@ -444,8 +469,7 @@ impl Credentialed for EmailConnector {
             if !previous.as_ref().is_some_and(|p| p.signs_in_as(&config)) {
                 return Err(AuthError::Failed(NEW_PLACE.into()));
             }
-            self.secrets
-                .load(SECRET_NAME)
+            self.saved_password(&config)
                 .await
                 .map_err(AuthError::Failed)?
                 .ok_or_else(|| AuthError::Failed("password is required".into()))?
@@ -459,7 +483,8 @@ impl Credentialed for EmailConnector {
         let wrote = if setup.password.is_empty() {
             Stored::Nothing
         } else {
-            if let Err(e) = self.secrets.store(SECRET_NAME, &setup.password).await {
+            let bound = BoundPassword::new(&config, &setup.password).written();
+            if let Err(e) = self.secrets.store(SECRET_NAME, &bound).await {
                 // The old password stays, so the old servers do too.
                 let back = match &previous {
                     Some(previous) => self.storage.save(previous),

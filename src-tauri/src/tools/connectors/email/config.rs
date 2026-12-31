@@ -39,23 +39,59 @@ pub struct EmailConfig {
 }
 
 impl EmailConfig {
-    /// Whether `other` signs in to the same servers, the same way, as the same person: what a
-    /// saved password was given for.
+    /// The servers, how they are signed in to and as whom: what a saved password was given for.
+    pub(super) fn place(&self) -> Place {
+        (
+            (self.imap_host.to_ascii_lowercase(), self.imap_port),
+            (self.smtp_host.to_ascii_lowercase(), self.smtp_port),
+            (self.imap_security, self.smtp_security),
+            self.username.clone(),
+        )
+    }
+
+    /// Whether `other` signs in to the same place.
     pub(super) fn signs_in_as(&self, other: &Self) -> bool {
-        let place = |c: &Self| {
-            (
-                (c.imap_host.to_ascii_lowercase(), c.imap_port),
-                (c.smtp_host.to_ascii_lowercase(), c.smtp_port),
-                (c.imap_security, c.smtp_security),
-                c.username.clone(),
-            )
-        };
-        place(self) == place(other)
+        self.place() == other.place()
     }
 
     /// The address mail is sent from.
     pub fn sender(&self) -> &str {
         self.address.as_deref().unwrap_or(&self.username)
+    }
+}
+
+pub(super) type Place = (
+    (String, u16),
+    (String, u16),
+    (ConnectionSecurity, ConnectionSecurity),
+    String,
+);
+
+/// The password as the keychain has it, with what it was given for.
+#[derive(Serialize, Deserialize)]
+pub(super) struct BoundPassword {
+    pub(super) place: Place,
+    pub(super) password: String,
+}
+
+/// Tells a [`BoundPassword`] from a password saved alone.
+const BOUND: &str = "cortex-email-v2:";
+
+impl BoundPassword {
+    pub(super) fn new(config: &EmailConfig, password: &str) -> Self {
+        Self {
+            place: config.place(),
+            password: password.into(),
+        }
+    }
+
+    /// `None` for a password saved alone.
+    pub(super) fn read(saved: &str) -> Option<serde_json::Result<Self>> {
+        saved.strip_prefix(BOUND).map(serde_json::from_str)
+    }
+
+    pub(super) fn written(&self) -> String {
+        format!("{BOUND}{}", serde_json::json!(self))
     }
 }
 

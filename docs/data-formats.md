@@ -101,7 +101,7 @@ Also in the data folder, and not formats of their own:
 
 | Where | What | Version |
 |---|---|---|
-| The OS keychain, service `io.github.morgadoo.cortex-desktop` (on Windows, DPAPI files under `%LOCALAPPDATA%\…\secrets`) | provider keys, connector credentials, the at-rest key | Not files Cortex lays out: one secret per name. The names are the format (rule 9). The old folder set aside before v1 stays readable, because the same at-rest key is kept |
+| The OS keychain, service `io.github.morgadoo.cortex-desktop` (on Windows, DPAPI files under `%LOCALAPPDATA%\…\secrets`) | provider keys, connector credentials (the email password with the servers and username it was given for, after `cortex-email-v2:`), the at-rest key | Not files Cortex lays out: one secret per name. The names are the format (rule 9). The old folder set aside before v1 stays readable, because the same at-rest key is kept |
 | The local data folder (`~/.local/share/…`, `%LOCALAPPDATA%\…`, `~/Library/Application Support/…`) | local models, code tasks' worktrees, logs | Downloads, git checkouts and logs: not moved with the data folder and not migrated |
 | The window's local storage (in the local data folder) | per-device conveniences: theme, language, "welcome done", panel widths (`core/prefs.ts`, keys `cortex.*`) | None: each value is checked when read and falls back to its default (`choice`, `flag`) |
 

@@ -338,6 +338,45 @@ async fn the_saved_password_is_never_tried_on_another_server() {
     assert!(knock.is_err(), "the new server was contacted");
 }
 
+/// The settings file and the keychain are written one after the other, and may not match.
+#[tokio::test]
+async fn a_password_is_only_used_where_it_was_given_for() {
+    use tokio::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let settings = EmailConfig {
+        imap_port: port,
+        smtp_port: port,
+        ..bridge_config()
+    };
+    let bound = config::BoundPassword::new(&bridge_config(), "bridge-password").written();
+    let other = connector(Some(settings), Some(&bound));
+    let mail = json!({ "to": ["a@example.org"], "subject": "s", "body": "b" });
+    let calls = [
+        other.invoke("list_messages", json!({})).await,
+        other.invoke("send_email", mail).await,
+    ];
+    for call in calls {
+        assert!(call.unwrap_err().to_string().contains(NEW_PLACE));
+    }
+    let checked = other.authenticate(None, Interactive::Yes).await;
+    assert!(checked.unwrap_err().to_string().contains(NEW_PLACE));
+    let knock = timeout(Duration::from_millis(50), listener.accept()).await;
+    assert!(knock.is_err(), "the other server was contacted");
+
+    // One saved alone, by an earlier version, is for the settings it is first used with.
+    let earlier = connector(Some(bridge_config()), Some("bridge-password"));
+    for _ in 0..2 {
+        let password = earlier.saved_password(&bridge_config()).await.unwrap();
+        assert_eq!(password.as_deref(), Some("bridge-password"));
+    }
+    let moved = EmailConfig {
+        imap_host: "mail.example.org".into(),
+        ..bridge_config()
+    };
+    assert_eq!(earlier.saved_password(&moved).await, Err(NEW_PLACE.into()));
+}
+
 #[test]
 fn a_password_is_for_one_account_on_one_pair_of_servers() {
     let saved = bridge_config();
