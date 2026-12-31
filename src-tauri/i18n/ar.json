@@ -5768,6 +5768,7 @@
  "There is a report about it that does not say clearly which versions it is about.": "يوجد بلاغ عنها لا يوضح أي الإصدارات يقصد.",
  "The file is damaged.": "الملف تالف.",
  "The file is of a kind that Cortex does not know yet.": "الملف من نوع لا يعرفه Cortex بعد.",
+ "The file is too large or damaged.": "الملف كبير جدًا أو تالف.",
  "The file is too large to read.": "الملف أكبر من أن يُقرأ.",
  "It lists what the project chose, and not what those packages bring with them.": "يذكر ما اختاره المشروع، لا ما تجلبه تلك الحزم معها.",
  "It sends to another file, {0}, which was not read.": "يحيل إلى ملف آخر، {0}، لم يُقرأ.",

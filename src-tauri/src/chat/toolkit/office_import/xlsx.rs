@@ -2,7 +2,8 @@
 //! artifact the app already has, CSV with one `## Sheet: Name` block per worksheet, which the
 //! grid shows as tabs and the Excel export writes back.
 //!
-//! calamine reads the cells; the package was already read under the import's limits, so it only
+//! calamine reads the cells in a process of its own (`sheets/process.rs`); the package was
+//! already read under the import's limits, so it only
 //! sees sizes that passed them. A formula is kept when Cortex calculates it and gets the result
 //! the file holds (`formulas.rs`); the others are imported as their last values and counted for
 //! the import report, as are charts, pivot tables, comments and what lies past the grid's limits.
@@ -12,7 +13,8 @@ use calamine::{Data, Reader, SheetType, Xlsx};
 use super::formulas::{self, Worksheet};
 use super::package::Package;
 use super::{Converted, ImportRefusal, Left, LeftKind};
-use crate::chat::toolkit::sheets::to_csv;
+use crate::chat::toolkit::sheets::{process, to_csv, Readers};
+use crate::support::archive::Refusal;
 
 /// What the grid shows comfortably; the rest is reported.
 const MAX_SHEETS: usize = 50;
@@ -99,9 +101,23 @@ fn count_left(package: &Package, left: &mut Left) -> Result<(), ImportRefusal> {
 }
 
 /// The workbook in `bytes` (already read as `package`) as sheet content, with what it left out.
-pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, ImportRefusal> {
-    let mut workbook =
-        Xlsx::new(std::io::Cursor::new(bytes)).map_err(|_| ImportRefusal::Damaged)?;
+pub(super) fn convert(
+    readers: &Readers,
+    package: &Package,
+    bytes: &[u8],
+) -> Result<Converted, ImportRefusal> {
+    let mut converted: Converted = process::workbook(readers, process::IMPORT, bytes)?;
+    count_left(package, &mut converted.left)?;
+    Ok(converted)
+}
+
+/// What that process answers.
+pub(in crate::chat::toolkit) fn answer(bytes: &[u8]) -> Option<Vec<u8>> {
+    serde_json::to_vec(&read(bytes)).ok()
+}
+
+fn read(bytes: &[u8]) -> Result<Converted, Refusal> {
+    let mut workbook = Xlsx::new(std::io::Cursor::new(bytes)).map_err(|_| Refusal::Unreadable)?;
     let mut left = Left::default();
     let worksheets: Vec<String> = workbook
         .sheets_metadata()
@@ -150,7 +166,6 @@ pub(super) fn convert(package: &Package, bytes: &[u8]) -> Result<Converted, Impo
         None => formulas,
     };
     left.add(LeftKind::Formulas, as_values as u32);
-    count_left(package, &mut left)?;
     let content = match sheets.as_slice() {
         [] => String::new(),
         [(_, csv)] => csv.clone(),
@@ -201,7 +216,7 @@ mod tests {
         // A formula that Cortex does not calculate comes as its value and is counted.
         let bytes = workbook("=INDIRECT(\"B2\")+B3");
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(
             c.content,
             "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,1550\n\n## Sheet: Notes\nPay by the 5th\n0.25"
@@ -222,7 +237,7 @@ mod tests {
     fn worksheets_become_sheet_blocks_with_their_formulas() {
         let bytes = workbook("=SUM(B2:B3)");
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(
             c.content,
             "## Sheet: Budget\nItem,Cost\n\"Rent, May\",1200\nFood,350\nTotal,=SUM(B2:B3)\n\n## Sheet: Notes\nPay by the 5th\n0.25"
@@ -258,7 +273,7 @@ mod tests {
     fn a_formula_that_gives_the_file_s_result_is_kept_in_its_place() {
         let bytes = formulas();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         let sheets = crate::chat::sheets::rows_of(&c.content);
         let cell = |r: usize, c: usize| sheets[0].1[r][c].as_str();
         assert_eq!(cell(2, 3), "Tiles");
@@ -287,7 +302,7 @@ mod tests {
         s.write_string(2, 0, "123").unwrap();
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(c.content, "'=1+1\n00123\n123");
     }
 
@@ -302,7 +317,7 @@ mod tests {
         }
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert!(c.content.starts_with("3,1\n"));
         assert!(c.left.list().iter().any(|l| l.what == LeftKind::Formulas));
     }
@@ -316,7 +331,7 @@ mod tests {
         }
         let bytes = wb.save_to_buffer().unwrap();
         let package = Package::open(&bytes, &LIMITS).unwrap();
-        let c = convert(&package, &bytes).unwrap();
+        let c = convert(&Readers::default(), &package, &bytes).unwrap();
         assert_eq!(c.content.lines().count(), MAX_ROWS);
         assert_eq!(c.left.list()[0].what, LeftKind::Truncated);
     }

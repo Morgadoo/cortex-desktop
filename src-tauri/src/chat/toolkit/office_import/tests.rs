@@ -35,7 +35,16 @@ fn a_word_file_becomes_an_editable_document_that_keeps_its_original() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     let bytes = docx();
-    let file = imported(import(d, "plan.docx", bytes.clone(), Owner::None).unwrap());
+    let file = imported(
+        import(
+            &Readers::default(),
+            d,
+            "plan.docx",
+            bytes.clone(),
+            Owner::None,
+        )
+        .unwrap(),
+    );
     assert_eq!(
         (file.kind.as_str(), file.title.as_str()),
         ("document", "Shop plan")
@@ -79,7 +88,16 @@ fn each_format_makes_its_type() {
     let mut wb = rust_xlsxwriter::Workbook::new();
     wb.add_worksheet().write_string(0, 0, "Total").unwrap();
     let xlsx = wb.save_to_buffer().unwrap();
-    let sheet = imported(import(dir.path(), "Budget 2027.xlsx", xlsx, Owner::None).unwrap());
+    let sheet = imported(
+        import(
+            &Readers::default(),
+            dir.path(),
+            "Budget 2027.xlsx",
+            xlsx,
+            Owner::None,
+        )
+        .unwrap(),
+    );
     assert_eq!(
         (sheet.kind.as_str(), sheet.title.as_str()),
         ("sheet", "Budget 2027")
@@ -92,7 +110,16 @@ fn each_format_makes_its_type() {
     );
 
     let deck = pptx::tests::empty_deck();
-    let slides = imported(import(dir.path(), "talk.PPTX", deck, Owner::None).unwrap());
+    let slides = imported(
+        import(
+            &Readers::default(),
+            dir.path(),
+            "talk.PPTX",
+            deck,
+            Owner::None,
+        )
+        .unwrap(),
+    );
     assert_eq!(
         (slides.kind.as_str(), slides.title.as_str()),
         ("slides", "talk")
@@ -102,7 +129,16 @@ fn each_format_makes_its_type() {
 #[test]
 fn a_file_imported_in_a_chat_belongs_to_it() {
     let dir = tempfile::tempdir().unwrap();
-    let file = imported(import(dir.path(), "plan.docx", docx(), Owner::Chat("chat-1")).unwrap());
+    let file = imported(
+        import(
+            &Readers::default(),
+            dir.path(),
+            "plan.docx",
+            docx(),
+            Owner::Chat("chat-1"),
+        )
+        .unwrap(),
+    );
     let canvas = crate::chat::canvas::load(dir.path(), &file.id).unwrap();
     assert_eq!(canvas.conversation_id, "chat-1");
 }
@@ -121,7 +157,16 @@ fn a_file_imported_in_a_project_belongs_to_it() {
     // The Library scoped to a project (R4.8): the gallery lists the artifact under that project.
     let dir = tempfile::tempdir().unwrap();
     with_project(dir.path());
-    let file = imported(import(dir.path(), "plan.docx", docx(), Owner::Project("trip")).unwrap());
+    let file = imported(
+        import(
+            &Readers::default(),
+            dir.path(),
+            "plan.docx",
+            docx(),
+            Owner::Project("trip"),
+        )
+        .unwrap(),
+    );
     let item = crate::chat::gallery::list(dir.path())
         .into_iter()
         .find(|i| i.id == file.id)
@@ -173,16 +218,25 @@ fn refused_files_make_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     assert_eq!(
-        refusal(import(d, "macros.docm", docx(), Owner::None).unwrap()),
+        refusal(import(&Readers::default(), d, "macros.docm", docx(), Owner::None).unwrap()),
         ImportRefusal::Unsupported
     );
     assert_eq!(
-        refusal(import(d, "notes.txt", b"hi".to_vec(), Owner::None).unwrap()),
+        refusal(
+            import(
+                &Readers::default(),
+                d,
+                "notes.txt",
+                b"hi".to_vec(),
+                Owner::None
+            )
+            .unwrap()
+        ),
         ImportRefusal::Unsupported
     );
     let bomb = zip_of(&[("word/document.xml", &vec![b' '; 20 * 1024 * 1024])]);
     assert_eq!(
-        refusal(import(d, "bomb.docx", bomb, Owner::None).unwrap()),
+        refusal(import(&Readers::default(), d, "bomb.docx", bomb, Owner::None).unwrap()),
         ImportRefusal::Unsafe
     );
     let entity = zip_of(&[
@@ -196,11 +250,20 @@ fn refused_files_make_nothing() {
         ),
     ]);
     assert_eq!(
-        refusal(import(d, "xxe.docx", entity, Owner::None).unwrap()),
+        refusal(import(&Readers::default(), d, "xxe.docx", entity, Owner::None).unwrap()),
         ImportRefusal::Unsafe
     );
     assert_eq!(
-        refusal(import(d, "huge.xlsx", vec![0; 51 * 1024 * 1024], Owner::None).unwrap()),
+        refusal(
+            import(
+                &Readers::default(),
+                d,
+                "huge.xlsx",
+                vec![0; 51 * 1024 * 1024],
+                Owner::None
+            )
+            .unwrap()
+        ),
         ImportRefusal::TooLarge
     );
     assert!(
@@ -216,7 +279,7 @@ fn macros_are_reported_never_run() {
         "",
         &[("word/vbaProject.bin", b"Attribute VB_Name")],
     );
-    let (_, c) = convert("m.docx", &bytes).unwrap();
+    let (_, c) = convert(&Readers::default(), "m.docx", &bytes).unwrap();
     assert_eq!(
         c.left.list(),
         [LeftOut {
@@ -233,4 +296,22 @@ fn titles_fall_back_to_the_file_name() {
         "Relatório final"
     );
     assert_eq!(stem("dir/.docx"), "Imported file");
+}
+
+#[test]
+fn a_workbook_that_ends_its_reader_makes_nothing() {
+    // A whole package, whose list of sheets names a part that is not XML.
+    let rels = br#"<Relationships><Relationship Id="r1" Type="x/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+    let bytes = zip_of(&[("_rels/.rels", rels), ("xl/workbook.xml", b"<workbook")]);
+    let dir = tempfile::tempdir().unwrap();
+    let refused = import(
+        &Readers::default(),
+        dir.path(),
+        "a.xlsx",
+        bytes,
+        Owner::None,
+    )
+    .unwrap();
+    assert_eq!(refusal(refused), ImportRefusal::Unreadable);
+    assert!(crate::chat::gallery::list(dir.path()).is_empty());
 }

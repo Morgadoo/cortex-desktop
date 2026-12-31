@@ -59,6 +59,8 @@ export function refusalSentence(reason: ImportRefusal): string {
       return 'This file is too large to import.';
     case 'damaged':
       return 'This file is damaged or is not a Word, PowerPoint or Excel file.';
+    case 'unreadable':
+      return 'The file is too large or damaged.';
     case 'protected':
       return 'This file is protected with a password or saved in an old Office format. Save it as .docx, .pptx or .xlsx and try again.';
     case 'unsafe':

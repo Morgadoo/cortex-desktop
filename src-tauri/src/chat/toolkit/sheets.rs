@@ -3,6 +3,8 @@
 //! `.xls` and `.ods` files are read into CSV so the model can analyse them (with `run_code` for
 //! anything heavy).
 
+use calamine::{open_workbook_auto_from_rs, Data, Reader, Sheets, Xls};
+
 use crate::chat::error::ChatError;
 use crate::support::archive::{Archive, Limits, Refusal, LIMITS, OLE};
 
@@ -10,7 +12,7 @@ mod cells;
 mod engine;
 mod files;
 mod kinds;
-mod process;
+pub(in crate::chat::toolkit) mod process;
 mod report;
 mod rules;
 
@@ -20,6 +22,7 @@ pub(in crate::chat) use files::export;
 pub(in crate::chat) use files::write_workbook;
 pub(in crate::chat) use process::calculate;
 pub(crate) use process::maybe_run;
+pub use process::Readers;
 pub(in crate::chat) use report::{errors, values, with_values, SheetValues};
 
 /// Rows read from an uploaded workbook, per sheet.
@@ -155,25 +158,38 @@ fn workbook_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
     used
 }
 
-/// Reads a workbook (`.xlsx`, `.xls`, `.ods`) into CSV text per sheet, for the model.
-pub(in crate::chat) fn read_workbook(bytes: &[u8]) -> Result<Vec<(String, String)>, ChatError> {
-    use calamine::{open_workbook_auto_from_rs, Data, Reader, Sheets, Xls};
+/// Reads a workbook (`.xlsx`, `.xlsb`, `.xls`, `.ods`) into CSV text per sheet, for the model, in
+/// a process of its own. It waits for it, so call it from a blocking task.
+pub(in crate::chat) fn read_workbook(
+    readers: &Readers,
+    bytes: &[u8],
+) -> Result<Vec<(String, String)>, ChatError> {
+    let sheets: Vec<_> = process::workbook(readers, process::READ, bytes)?;
+    if sheets.is_empty() {
+        return Err(ChatError::Invalid("The spreadsheet is empty.".into()));
+    }
+    Ok(sheets)
+}
+
+/// What that process answers.
+fn answer(bytes: &[u8]) -> Option<Vec<u8>> {
+    serde_json::to_vec(&read(bytes)).ok()
+}
+
+fn read(bytes: &[u8]) -> Result<Vec<(String, String)>, Refusal> {
     let data = std::io::Cursor::new(bytes);
     let opened = if bytes.starts_with(&OLE) {
         // An old `.xls` is not compressed, so the size of the file is what is limited. No other
         // reader may try it: a ZIP can follow such a beginning and would go unchecked.
         if bytes.len() > WORKBOOK.file {
-            return Err(Refusal::TooLarge.into());
+            return Err(Refusal::TooLarge);
         }
-        Xls::new(data)
-            .map(Sheets::Xls)
-            .map_err(calamine::Error::Xls)
+        Xls::new(data).ok().map(Sheets::Xls)
     } else {
         Archive::open(bytes, WORKBOOK)?.check()?;
-        open_workbook_auto_from_rs(data)
+        open_workbook_auto_from_rs(data).ok()
     };
-    let mut workbook =
-        opened.map_err(|e| ChatError::Invalid(format!("Not a readable spreadsheet: {e}")))?;
+    let mut workbook = opened.ok_or(Refusal::Unreadable)?;
     let mut out = Vec::new();
     for name in workbook.sheet_names().to_vec() {
         let Ok(range) = workbook.worksheet_range(&name) else {
@@ -197,9 +213,6 @@ pub(in crate::chat) fn read_workbook(bytes: &[u8]) -> Result<Vec<(String, String
         if !rows.is_empty() {
             out.push((name, to_csv(&rows)));
         }
-    }
-    if out.is_empty() {
-        return Err(ChatError::Invalid("The spreadsheet is empty.".into()));
     }
     Ok(out)
 }
@@ -253,7 +266,11 @@ mod tests {
             .map(|(n, c)| (n.clone(), parse_csv(c)))
             .collect();
         write_workbook(&path, &rows).unwrap();
-        let back = read_workbook(&crate::chat::at_rest::read(&path).unwrap()).unwrap();
+        let back = read_workbook(
+            &Readers::default(),
+            &crate::chat::at_rest::read(&path).unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             back.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
             ["Budget", "Notes"]
@@ -267,16 +284,54 @@ mod tests {
         let path = dir.path().join("budget.xlsx");
         let rows = parse_csv("Item,Cost\nRent,1200\nFood,350.5\n");
         write_workbook(&path, &[("Budget: May".to_string(), rows)]).unwrap();
-        let sheets = read_workbook(&crate::chat::at_rest::read(&path).unwrap()).unwrap();
+        let sheets = read_workbook(
+            &Readers::default(),
+            &crate::chat::at_rest::read(&path).unwrap(),
+        )
+        .unwrap();
         assert_eq!(sheets.len(), 1);
         assert_eq!(sheets[0].0, "Budget May");
         assert_eq!(sheets[0].1, "Item,Cost\nRent,1200\nFood,350.5");
-        assert!(read_workbook(b"not a workbook").is_err());
+        assert!(read_workbook(&Readers::default(), b"not a workbook").is_err());
+    }
+
+    /// From C3 on: a date, a formula, merged cells, an empty row, quotes and a number with cents.
+    fn ordinary() -> rust_xlsxwriter::Workbook {
+        use rust_xlsxwriter::{Format, Formula};
+        let mut book = rust_xlsxwriter::Workbook::new();
+        let sheet = book.add_worksheet();
+        let day = Format::new().set_num_format("yyyy-mm-dd");
+        sheet
+            .merge_range(2, 2, 2, 4, "Works, \"May\"", &Format::new())
+            .unwrap();
+        sheet.write_with_format(4, 2, 46_000, &day).unwrap();
+        sheet.write_number(4, 3, 12.5).unwrap();
+        let sum = Formula::new("=D5*2").set_result("25");
+        sheet.write_formula(5, 4, sum).unwrap();
+        sheet.write_boolean(6, 2, true).unwrap();
+        book
+    }
+
+    #[test]
+    fn an_ordinary_workbook_reads_as_it_always_has() {
+        let bytes = ordinary().save_to_buffer().unwrap();
+        // What `worksheet_range`, which builds every cell, gives.
+        let mut whole = open_workbook_auto_from_rs(std::io::Cursor::new(&bytes[..])).unwrap();
+        let range = whole.worksheet_range("Sheet1").unwrap();
+        assert_eq!(range.start(), Some((2, 2)));
+        assert_eq!((range.height(), range.width()), (5, 3));
+        let day = range.get_value((4, 2)).unwrap().to_string();
+        let sheets = read_workbook(&Readers::default(), &bytes).unwrap();
+        assert_eq!(
+            sheets[0].1,
+            format!("\"Works, \"\"May\"\"\",,\n,,\n{day},12.5,\n,,25\ntrue,,")
+        );
     }
 
     #[test]
     fn a_workbook_that_somebody_made_to_fill_the_memory_is_refused() {
-        let said = |bytes: &[u8]| String::from(read_workbook(bytes).unwrap_err());
+        let said =
+            |bytes: &[u8]| String::from(read_workbook(&Readers::default(), bytes).unwrap_err());
         let letters = vec![b'a'; 2 * 1024 * 1024];
         let bomb = crate::support::archive::zip_of(&[("xl/sharedStrings.xml", &letters)]);
         assert_eq!(said(&bomb), "The file is too large to read.");
@@ -285,9 +340,9 @@ mod tests {
         let mut workbook = rust_xlsxwriter::Workbook::new();
         workbook.add_worksheet().write_number(0, 0, 1).unwrap();
         let workbook = workbook.save_to_buffer().unwrap();
-        assert!(read_workbook(&workbook).is_ok());
+        assert!(read_workbook(&Readers::default(), &workbook).is_ok());
         let mut old = [&OLE[..], &workbook].concat();
-        assert!(said(&old).starts_with("Not a readable spreadsheet"));
+        assert_eq!(said(&old), "The file is too large or damaged.");
         old.resize(WORKBOOK.file + 1, 0);
         assert_eq!(said(&old), "The file is too large to read.");
     }

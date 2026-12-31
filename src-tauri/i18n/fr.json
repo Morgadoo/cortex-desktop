@@ -5768,6 +5768,7 @@
  "There is a report about it that does not say clearly which versions it is about.": "Un signalement le concerne sans indiquer clairement les versions visées.",
  "The file is damaged.": "Le fichier est endommagé.",
  "The file is of a kind that Cortex does not know yet.": "Ce type de fichier n’est pas encore connu de Cortex.",
+ "The file is too large or damaged.": "Le fichier est trop volumineux ou endommagé.",
  "The file is too large to read.": "Le fichier est trop volumineux pour être lu.",
  "It lists what the project chose, and not what those packages bring with them.": "Il indique ce que le projet a choisi, mais pas ce que ces paquets apportent avec eux.",
  "It sends to another file, {0}, which was not read.": "Il renvoie à un autre fichier, {0}, qui n’a pas été lu.",

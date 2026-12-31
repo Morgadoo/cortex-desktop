@@ -4804,6 +4804,7 @@
  "The file is damaged.",
  "The file is larger than Cortex imports; the rest was left out.",
  "The file is of a kind that Cortex does not know yet.",
+ "The file is too large or damaged.",
  "The file is too large to read.",
  "The file must go inside the task’s folder: no absolute path and no “..”.",
  "The file’s macros were not imported and never run.",

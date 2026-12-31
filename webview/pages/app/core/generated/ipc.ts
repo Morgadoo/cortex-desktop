@@ -1163,7 +1163,7 @@ export type ImportOutcome = { "outcome": "imported" } & ImportedFile | { "outcom
 /**
  * Why a file was not imported; the window says each in a whole sentence.
  */
-export type ImportRefusal = "unsupported" | "tooLarge" | "damaged" | "protected" | "unsafe";
+export type ImportRefusal = "unsupported" | "tooLarge" | "damaged" | "unreadable" | "protected" | "unsafe";
 
 /**
  * An imported file, as the window is told.

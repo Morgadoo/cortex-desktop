@@ -1,19 +1,31 @@
 //! Calculates in a process of its own: Cortex's executable started with one argument, which
 //! reads the sheets on standard input and writes the results on standard output. What a formula
 //! does to it (an endless calculation, all the memory, a crash) stays there (design D1).
+//!
+//! A workbook from somebody else is read there too, by calamine, which builds much more than a
+//! file holds (every cell between two that are far apart, each repeated one) and can panic. Only
+//! Linux limits the memory of the process; elsewhere its time is limited.
 
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::process::{Child, Command, Stdio};
+use std::sync::{mpsc, Mutex, PoisonError};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{de::DeserializeOwned, Serialize};
 
 use super::cells::formula_of;
 use super::engine::{calculate as run, Formula, Rows};
+use crate::chat::toolkit::office_import::xlsx;
+use crate::support::archive::Refusal;
 
 /// The argument that starts Cortex to calculate a sheet.
 const ARGUMENT: &str = "--calculate-sheet";
+/// Those that start it to read a workbook, for the model and to import it.
+pub(in crate::chat::toolkit) const READ: &str = "--read-workbook";
+pub(in crate::chat::toolkit) const IMPORT: &str = "--import-workbook";
+/// All that the process gets of the app's environment: where a system finds its libraries, and the
+/// time zone.
+const KEPT: [&str; 4] = ["LD_LIBRARY_PATH", "PATH", "SystemRoot", "TZ"];
 /// What the results come after: a test's own process writes other lines first.
 const MARK: &[u8] = b"\ncortex-sheet:";
 
@@ -22,8 +34,9 @@ pub(in crate::chat) const MAX_FORMULAS: usize = 20_000;
 /// A spreadsheet's widest sheet.
 const MAX_COLUMNS: usize = 16_384;
 const TIME: Duration = Duration::from_secs(5);
-#[cfg(target_os = "linux")]
-const MEMORY: u64 = 1 << 30;
+const READING: Duration = Duration::from_secs(60);
+/// The longest answer that is taken from the process.
+const ANSWER: u64 = 128 << 20;
 /// Long chains of formulas are followed on the stack.
 const STACK: usize = 256 << 20;
 
@@ -86,7 +99,41 @@ fn within(
         return Err(NotCalculated::TooLarge);
     }
     let input = serde_json::to_vec(&(sheets, names)).map_err(|_| NotCalculated::Failed)?;
-    let output = ask(input, time)?;
+    answered(ARGUMENT, input, time)
+}
+
+/// The places for processes that read a workbook: each may take gigabytes, so two run together
+/// and the others wait. The app keeps one of these (`ChatState::part`).
+#[derive(Default)]
+pub struct Readers([Mutex<()>; 2]);
+
+/// What the process answers about the workbook in `bytes`, started with [`READ`] or [`IMPORT`].
+pub(in crate::chat::toolkit) fn workbook<T: DeserializeOwned>(
+    readers: &Readers,
+    argument: &str,
+    bytes: &[u8],
+) -> Result<T, Refusal> {
+    let free = readers.0.iter().find_map(|place| place.try_lock().ok());
+    let _turn = free.unwrap_or_else(|| readers.0[0].lock().unwrap_or_else(PoisonError::into_inner));
+    answered(argument, bytes.to_vec(), READING).unwrap_or_else(|e| match e {
+        NotCalculated::Failed => Err(Refusal::Unreadable),
+        _ => Err(Refusal::TooLarge),
+    })
+}
+
+fn answered<T: DeserializeOwned>(
+    argument: &str,
+    input: Vec<u8>,
+    time: Duration,
+) -> Result<T, NotCalculated> {
+    said(&ask(argument, input, time)?)
+}
+
+/// The answer in what the process wrote, which is not trusted: it may be cut short.
+fn said<T: DeserializeOwned>(output: &[u8]) -> Result<T, NotCalculated> {
+    if output.len() as u64 >= ANSWER {
+        return Err(NotCalculated::TooLarge);
+    }
     let at = output
         .windows(MARK.len())
         .position(|w| w == MARK)
@@ -94,34 +141,48 @@ fn within(
     serde_json::from_slice(&output[at + MARK.len()..]).map_err(|_| NotCalculated::Failed)
 }
 
-/// Starts the process, gives it `input` and returns what it writes.
-fn ask(input: Vec<u8>, time: Duration) -> Result<Vec<u8>, NotCalculated> {
-    let failed = |e: std::io::Error| {
-        log::warn!("a sheet could not be calculated: {e}");
-        NotCalculated::Failed
-    };
-    let mut command = command().map_err(failed)?;
+fn start(argument: &str) -> std::io::Result<Child> {
+    let mut command = tokio::process::Command::from(command(argument)?);
+    crate::support::child::without_open_files(&mut command);
+    let mut command = command.into_std();
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(target_os = "linux")]
-    crate::chat::sandbox::limit_memory_of(&mut command, MEMORY);
+    let gigabytes = if argument == ARGUMENT { 1 } else { 2 };
+    #[cfg(target_os = "linux")]
+    crate::chat::sandbox::limit_memory_of(&mut command, gigabytes << 30);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = command.spawn().map_err(failed)?;
+    command.spawn()
+}
+
+/// Starts the process, gives it `input` and returns what it writes.
+fn ask(argument: &str, input: Vec<u8>, time: Duration) -> Result<Vec<u8>, NotCalculated> {
+    let mut child = start(argument).map_err(|e| {
+        log::warn!("a sheet could not be calculated: {e}");
+        NotCalculated::Failed
+    })?;
     let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
     let (done, answer) = mpsc::channel();
+    let (_until_here, ended) = mpsc::channel::<()>();
     std::thread::spawn(move || {
         // A process that ends early does not read it all; its answer says so.
-        let _ = stdin.map(|mut pipe| pipe.write_all(&input));
+        let size = input.len() as u64;
+        let _ = stdin.map(|mut pipe| {
+            let _ = pipe.write_all(&size.to_le_bytes());
+            let _ = pipe.write_all(&input);
+            // Open for as long as the answer is wanted: see `answer`.
+            ended.recv()
+        });
     });
     std::thread::spawn(move || {
         let mut out = Vec::new();
-        let read = stdout.map(|mut pipe| pipe.read_to_end(&mut out));
+        let read = stdout.map(|pipe| pipe.take(ANSWER).read_to_end(&mut out));
         let _ = done.send(read.is_some_and(|r| r.is_ok()).then_some(out));
     });
     let result = answer.recv_timeout(time);
@@ -134,55 +195,79 @@ fn ask(input: Vec<u8>, time: Duration) -> Result<Vec<u8>, NotCalculated> {
     }
 }
 
+fn bare(program: std::path::PathBuf) -> Command {
+    let mut command = Command::new(program);
+    let kept = |name| Some((name, std::env::var_os(name)?));
+    command.env_clear().envs(KEPT.into_iter().filter_map(kept));
+    command
+}
+
 #[cfg(not(test))]
-fn command() -> std::io::Result<Command> {
+fn command(argument: &str) -> std::io::Result<Command> {
     // The running program itself, also after an update replaced its file.
     let program = if cfg!(target_os = "linux") {
         "/proc/self/exe".into()
     } else {
         std::env::current_exe()?
     };
-    let mut command = Command::new(program);
-    command.arg(ARGUMENT);
+    let mut command = bare(program);
+    command.arg(argument);
     Ok(command)
 }
 
 /// In tests the running program is the test's: it starts at the test that plays the process.
 #[cfg(test)]
-fn command() -> std::io::Result<Command> {
-    let mut command = Command::new(std::env::current_exe()?);
+fn command(argument: &str) -> std::io::Result<Command> {
+    let mut command = bare(std::env::current_exe()?);
     command
         .args(["--exact", tests::CHILD, "--nocapture", "--test-threads=1"])
-        .env(tests::CHILD_VAR, ARGUMENT);
+        .env(tests::CHILD_VAR, argument);
     Ok(command)
 }
 
-/// Calculates and exits when Cortex was started for it; `None` to go on. It comes before
-/// anything else at start: this process opens no data, no keychain and no window.
+/// Does what Cortex was started for with one of the arguments above; `None` to go on. It comes
+/// before anything else at start: this process opens no data, no keychain and no window.
 pub(crate) fn maybe_run() -> Option<i32> {
-    (std::env::args().nth(1).as_deref() == Some(ARGUMENT)).then(answer)
+    answer(&std::env::args().nth(1)?)
 }
 
-/// Reads the sheets, calculates them and writes the results; the exit code.
-fn answer() -> i32 {
-    let mut input = Vec::new();
-    if std::io::stdin().read_to_end(&mut input).is_err() {
-        return 1;
-    }
-    let work = move || {
-        let (sheets, names): (Vec<Rows>, Vec<String>) = serde_json::from_slice(&input).ok()?;
-        let formulas = run(&sheets, &names).ok()?;
-        serde_json::to_vec(&formulas).ok()
+/// Reads the input, does what `argument` asks and writes the answer; the exit code.
+fn answer(argument: &str) -> Option<i32> {
+    let job: fn(&[u8]) -> Option<Vec<u8>> = match argument {
+        ARGUMENT => |input| {
+            let (sheets, names): (Vec<Rows>, Vec<String>) = serde_json::from_slice(input).ok()?;
+            serde_json::to_vec(&run(&sheets, &names).ok()?).ok()
+        },
+        READ => super::answer,
+        IMPORT => xlsx::answer,
+        _ => return None,
     };
+    let (mut size, mut input) = ([0; 8], Vec::new());
+    let mut stdin = std::io::stdin();
+    let read = stdin.read_exact(&mut size).and_then(|()| {
+        let size = u64::from_le_bytes(size);
+        stdin.by_ref().take(size).read_to_end(&mut input)
+    });
+    if !read.is_ok_and(|read| read as u64 == u64::from_le_bytes(size)) {
+        // The app ended meanwhile. Never `None`, which starts Cortex.
+        return Some(1);
+    }
+    std::thread::spawn(|| {
+        // The pipe closes when the app does: nothing stays running without it.
+        let _ = std::io::stdin().read(&mut [0]);
+        std::process::exit(1);
+    });
     let calculated = std::thread::Builder::new()
         .stack_size(STACK)
-        .spawn(work)
+        .spawn(move || job(&input))
         .ok()
         .and_then(|thread| thread.join().ok().flatten());
-    let Some(out) = calculated else { return 1 };
+    let Some(out) = calculated else {
+        return Some(1);
+    };
     let mut stdout = std::io::stdout().lock();
     let written = stdout.write_all(MARK).and_then(|()| stdout.write_all(&out));
-    i32::from(written.and_then(|()| stdout.flush()).is_err())
+    Some(i32::from(written.and_then(|()| stdout.flush()).is_err()))
 }
 
 #[cfg(test)]

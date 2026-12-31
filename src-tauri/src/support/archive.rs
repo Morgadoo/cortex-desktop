@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 
+use serde::{Deserialize, Serialize};
+
 /// What is read at most. Tests pass smaller ones.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -45,7 +47,7 @@ const RATIO_FLOOR: u64 = 1024 * 1024;
 pub const OLE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 /// Why an archive, or one of its parts, is not read; the text is a sentence for the person.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 pub enum Refusal {
     #[error("The file is too large to read.")]
     TooLarge,
@@ -57,6 +59,9 @@ pub enum Refusal {
     Ratio,
     #[error("The file is damaged.")]
     Damaged,
+    /// Its own reader could not open it, or ended.
+    #[error("The file is too large or damaged.")]
+    Unreadable,
     /// Parts with one name, or over one another.
     #[error("The file is damaged.")]
     Overlapping,
