@@ -73,14 +73,11 @@ fn before_any_window() -> data_folder::Startup {
     }
     let config_dir = crate::reporting::early_config_dir();
     // First of all: a folder from before v1 is set aside, and newer data is refused before
-    // anything opens a file in it.
-    let prepared = config_dir.as_deref().map(data_folder::prepare);
-    // Encrypted data is unlocked with the keychain's key before anything reads it.
-    crate::chat::at_rest::unlock_at_start();
-    // Migration steps may read sealed files, so they run with the key in hand.
-    let startup = match (&config_dir, prepared) {
-        (Some(dir), Some((prepared, notes))) => data_folder::finish(dir, prepared, notes),
-        _ => data_folder::finish(std::path::Path::new(""), Prepared::New, Vec::new()),
+    // anything opens a file in it. Encrypted data is then unlocked with the keychain's key before
+    // anything reads it, and migration steps, which may read it, run last.
+    let startup = match &config_dir {
+        Some(dir) => data_folder::start(dir, crate::chat::at_rest::unlock_at_start),
+        None => data_folder::finish(std::path::Path::new(""), Prepared::New, Vec::new()),
     };
     if !startup.is_open() {
         return startup;

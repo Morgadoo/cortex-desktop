@@ -237,8 +237,21 @@ pub enum Prepared {
     Adopted,
     /// A folder from before v1 that could not be moved; left as it is, tried again next start.
     NotMoved(String),
+    /// The manifest could not be written, so the next start would take what is saved now for data
+    /// from before v1.
+    NotMarked(String),
     /// Newer data, untouched.
     Refused(String),
+}
+
+impl Prepared {
+    /// Whether the app may start on the folder, and open or change a file in it.
+    pub fn is_ready(&self) -> bool {
+        !matches!(
+            self,
+            Self::NotMoved(_) | Self::NotMarked(_) | Self::Refused(_)
+        )
+    }
 }
 
 /// The first thing start does with the data folder. `today` names a set-aside folder
@@ -250,47 +263,36 @@ pub fn prepare(
     current: &Versions,
     app_version: &str,
 ) -> Prepared {
-    let mark = || {
-        if let Err(e) = write_manifest(dir, &Manifest::new(current, app_version)) {
-            log::error!("the data folder's format versions were not written: {e}");
-        }
+    let mark = || write_manifest(dir, &Manifest::new(current, app_version));
+    let marked = |done| match mark() {
+        Ok(()) => done,
+        Err(e) => Prepared::NotMarked(e),
     };
     match inspect(dir, current) {
-        Found::Empty => {
-            mark();
-            Prepared::New
-        }
+        Found::Empty => marked(Prepared::New),
         Found::Marked(versions) => Prepared::Marked(versions),
         Found::Newer(why) => Prepared::Refused(why),
         Found::BeforeV1 => match policy {
             BeforeV1::Keep => Prepared::Kept,
-            BeforeV1::Adopt => {
-                mark();
-                Prepared::Adopted
-            }
-            BeforeV1::SetAside => match set_aside(dir, today) {
-                Ok(old) => {
-                    mark();
-                    let notice = DataNotice {
-                        kind: DataNoticeKind::SetAside,
-                        folder: old.to_string_lossy().into_owned(),
-                    };
-                    if let Err(e) = write_notice(dir, &notice) {
-                        log::error!("the notice about the old data folder was not written: {e}");
-                    }
-                    Prepared::SetAside(old)
-                }
-                Err(e) => Prepared::NotMoved(e.to_string()),
+            BeforeV1::Adopt => marked(Prepared::Adopted),
+            BeforeV1::SetAside => match set_aside(dir, today, mark) {
+                Ok(old) => Prepared::SetAside(old),
+                Err(e) => Prepared::NotMoved(e),
             },
         },
     }
 }
 
 /// Renames `dir` to `<dir>-antes-da-v1-<today>` beside it (`-2`, `-3`… when taken). Nothing is
-/// copied or deleted: a rename beside it is atomic on every platform.
-fn set_aside(dir: &Path, today: &str) -> io::Result<PathBuf> {
+/// copied or deleted: a rename beside it is atomic on every platform. When the new folder cannot be
+/// made, marked and given its notice, the old one goes back to its place.
+fn set_aside(
+    dir: &Path,
+    today: &str,
+    mark: impl FnOnce() -> Result<(), String>,
+) -> Result<PathBuf, String> {
     let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
-        return Err(io::Error::other("the data folder has no parent"));
+        return Err("the data folder has no parent".into());
     };
     let name = name.to_string_lossy();
     for n in 1..1000 {
@@ -299,12 +301,25 @@ fn set_aside(dir: &Path, today: &str) -> io::Result<PathBuf> {
             _ => parent.join(format!("{name}-{SET_ASIDE}-{today}-{n}")),
         };
         if std::fs::symlink_metadata(&target).is_err() {
-            std::fs::rename(dir, &target)?;
-            std::fs::create_dir_all(dir)?;
-            return Ok(target);
+            std::fs::rename(dir, &target).map_err(|e| e.to_string())?;
+            let notice = DataNotice {
+                kind: DataNoticeKind::SetAside,
+                folder: target.to_string_lossy().into_owned(),
+            };
+            return match mark().and_then(|()| write_notice(dir, &notice)) {
+                Ok(()) => Ok(target),
+                Err(e) => {
+                    let _ = std::fs::remove_file(dir.join(MANIFEST));
+                    let _ = std::fs::remove_dir(dir);
+                    match std::fs::rename(&target, dir) {
+                        Ok(()) => Err(e),
+                        Err(back) => Err(format!("{e}; it is now {}: {back}", target.display())),
+                    }
+                }
+            };
         }
     }
-    Err(io::Error::other("no free name for the old data folder"))
+    Err("no free name for the old data folder".into())
 }
 
 /// The folders that may still hold data sealed with this folder's key: the backups in it, and
