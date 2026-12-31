@@ -139,6 +139,17 @@ struct Item {
     content: String,
 }
 
+impl Item {
+    /// The same item with other contents.
+    fn holding(&self, bytes: &[u8]) -> Self {
+        Self {
+            hash: sha256(bytes),
+            content: base64::engine::general_purpose::STANDARD.encode(bytes),
+            ..self.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct KeyCheck {
     version: u32,

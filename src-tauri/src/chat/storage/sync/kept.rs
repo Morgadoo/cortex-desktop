@@ -51,6 +51,49 @@ pub(super) fn joined(path: &str, one: &[u8], other: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&times).ok()
 }
 
+/// The shared list `there` with the records that only `ours` has, by their id, for a device that
+/// never synced this list: what is there stays. Also whether something else differs, a record that
+/// is in both or what is around the list, so that ours is to be set aside. `None` for what is not a
+/// list of records.
+pub(super) fn with_ours(path: &str, there: &[u8], ours: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let part = match path {
+        "chat/projects.json" | "chat/agents.json" | "chat/knowledge.json" => None,
+        "chat/memories.json" => Some("items"),
+        _ => return None,
+    };
+    fn list<'a>(all: &'a mut Value, part: Option<&str>) -> Option<&'a mut Vec<Value>> {
+        match part {
+            Some(part) => all.get_mut(part)?.as_array_mut(),
+            None => all.as_array_mut(),
+        }
+    }
+    let id = |record: &Value| Some(record.get("id")?.as_str()?.to_string());
+    let mut all: Value = serde_json::from_slice(there).ok()?;
+    let mut ours: Value = serde_json::from_slice(ours).ok()?;
+    let records = list(&mut all, part)?;
+    let mut known = BTreeMap::new();
+    for record in records.iter() {
+        known.insert(id(record)?, record.clone());
+    }
+    let before = records.len();
+    let mine = std::mem::take(list(&mut ours, part)?);
+    let theirs = std::mem::take(records);
+    let mut differs = all != ours;
+    let records = list(&mut all, part)?;
+    *records = theirs;
+    for record in mine {
+        match known.get(&id(&record)?) {
+            Some(same) => differs |= *same != record,
+            None => records.push(record),
+        }
+    }
+    let bytes = match records.len() == before {
+        true => there.to_vec(),
+        false => serde_json::to_vec_pretty(&all).ok()?,
+    };
+    Some((bytes, differs))
+}
+
 /// Which of two versions of the chat at `path` has all that the other one says, when it only went
 /// on from there: `Greater` for `one`. Nothing is set aside then. A chat whose person changed
 /// something else about it, as its tags, did more than go on.

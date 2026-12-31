@@ -478,3 +478,79 @@ fn a_chat_that_only_went_on_is_one_chat() {
     }
     assert!(kept::went_on(MEMORIES, one.as_bytes(), one.as_bytes()).is_none());
 }
+
+#[test]
+fn a_device_that_joins_adds_its_records_and_replaces_none() {
+    let list = |path: &str, records: &str| match path {
+        MEMORIES => format!(r#"{{"enabled":true,"items":[{records}]}}"#),
+        _ => format!("[{records}]"),
+    };
+    let ids = |dir: &tempfile::TempDir, path: &str| {
+        let read: serde_json::Value =
+            serde_json::from_str(&text(dir.path(), path).unwrap()).unwrap();
+        let records = read
+            .get("items")
+            .unwrap_or(&read)
+            .as_array()
+            .unwrap()
+            .clone();
+        let id = |r: &serde_json::Value| r["id"].as_str().unwrap().to_string();
+        records.iter().map(id).collect::<Vec<_>>()
+    };
+    let lists = [
+        MEMORIES,
+        "chat/projects.json",
+        "chat/agents.json",
+        "chat/knowledge.json",
+    ];
+    for path in lists {
+        let shared = Shared::new();
+        let (one, two) = (r#"{"id":"1","name":"one"}"#, r#"{"id":"2","name":"two"}"#);
+        let a = device(&[(path, &list(path, &format!("{one},{two}")))]);
+        shared.sync(&a);
+        let joining = device(&[(path, &list(path, r#"{"id":"3","name":"mine"}"#))]);
+        dated(&joining, path, 60);
+        let report = shared.sync(&joining);
+        assert!(report.kept.is_empty(), "nothing is lost: {report:?}");
+        for dir in [&joining, &a] {
+            shared.sync(dir);
+        }
+        for dir in [&a, &joining] {
+            assert_eq!(ids(dir, path), ["1", "2", "3"], "{path}");
+        }
+        // Its own version of a record that is there is set aside, and said.
+        let other = r#"{"id":"1","name":"another"}"#;
+        let joining = device(&[(path, &list(path, other))]);
+        dated(&joining, path, 60);
+        let report = shared.sync(&joining);
+        assert_eq!(report.kept.len(), 1);
+        let kept = text(joining.path(), &report.kept[0]).unwrap();
+        assert!(kept.contains("another"));
+        assert!(!text(joining.path(), path).unwrap().contains("another"));
+        // From then on it is one of the devices: what it removes is removed.
+        write(&joining, path, &list(path, one));
+        shared.sync(&joining);
+        shared.sync(&a);
+        assert_eq!(ids(&a, path), ["1"]);
+    }
+    // So is what it had chosen around the list.
+    let shared = Shared::new();
+    let off = r#"{"enabled":false,"items":[]}"#;
+    let (a, joining) = (
+        device(&[(MEMORIES, &list(MEMORIES, ""))]),
+        device(&[(MEMORIES, off)]),
+    );
+    shared.sync(&a);
+    let report = shared.sync(&joining);
+    assert_eq!(text(joining.path(), &report.kept[0]).unwrap(), off);
+    let instructions = "chat/instructions.json";
+    let shared = Shared::new();
+    let a = device(&[(instructions, r#"{"custom":"ours"}"#)]);
+    let joining = device(&[(instructions, r#"{"custom":"mine"}"#)]);
+    dated(&joining, instructions, 60);
+    shared.sync(&a);
+    let report = shared.sync(&joining);
+    assert!(text(joining.path(), instructions).unwrap().contains("ours"));
+    let kept = text(joining.path(), &report.kept[0]).unwrap();
+    assert!(kept.contains("mine"));
+}

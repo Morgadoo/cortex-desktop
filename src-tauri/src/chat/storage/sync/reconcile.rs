@@ -1,12 +1,11 @@
 //! Reconcile each local snapshot with the remote item and the last synced version.
 
-use super::kept::{joined, keep, went_on};
+use super::kept::{joined, keep, went_on, with_ours};
 use super::versions::{step, Step, Version};
 use super::whole;
 use super::{
     allowed, contents, device_name, item_name, item_path, modified_ms, now_ms, read_local,
-    remove_local_file, seal, sha256, write_item, Counts, Item, Place, Report, Snapshot, State,
-    StoreError,
+    remove_local_file, seal, write_item, Counts, Item, Place, Report, Snapshot, State, StoreError,
 };
 use crate::support::folder::is_link;
 use base64::Engine as _;
@@ -285,16 +284,26 @@ impl Files<'_> {
             }
             (Step::Both, Some(local)) => {
                 let date = (modified_ms(&self.config_dir.join(path)), &local.hash);
-                let theirs = (item.modified, &item.hash) > date;
+                // A device that never synced this has no say in what the others use.
+                let joins = *known == Version::default();
+                let theirs =
+                    (item.modified, &item.hash) > date || joins && path == "chat/instructions.json";
                 let remote = contents(item)?;
+                let list = joins
+                    .then(|| with_ours(path, &remote, &local.bytes))
+                    .flatten();
+                if let Some((bytes, differs)) = list {
+                    if differs {
+                        let kept = keep(self.config_dir, &self.here, path, &local.bytes, &remote)?;
+                        report.conflicts.push(path.into());
+                        report.kept.push(kept);
+                    }
+                    self.take(&item.holding(&bytes), report)?;
+                    return Ok(taken(there.hash));
+                }
                 if let Some(bytes) = joined(path, &local.bytes, &remote) {
                     // Sent by the next sync, as a change made here to what is there.
-                    let one = Item {
-                        hash: sha256(&bytes),
-                        content: base64::engine::general_purpose::STANDARD.encode(&bytes),
-                        ..item.clone()
-                    };
-                    self.take(&one, report)?;
+                    self.take(&item.holding(&bytes), report)?;
                     return Ok(taken(there.hash));
                 }
                 match went_on(path, &local.bytes, &remote) {
