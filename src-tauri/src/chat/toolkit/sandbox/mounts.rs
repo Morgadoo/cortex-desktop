@@ -655,7 +655,10 @@ fn view_with<'a>(host: &'a Host, devices: &[(&str, &str)]) -> View<'a> {
 pub(super) fn probe(host: &Host) -> Result<Vec<OsString>, ChatError> {
     let mut view = view(host);
     view.system(true)?;
-    Ok(view.finish())
+    // And whether it takes a file that is open, as Git's settings are given (here from its input).
+    let mut args = view.finish();
+    args.extend(["--ro-bind-data", "0", "/tmp/settings"].map(OsString::from));
+    Ok(args)
 }
 
 /// The mounts of a command in a folder (a code task, a chat's Code folder, a renderer), which
