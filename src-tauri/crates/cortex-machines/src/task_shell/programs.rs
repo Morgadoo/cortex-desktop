@@ -514,6 +514,9 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
             }
         }
     }
+    // Said in every run: a project's `.lfsconfig` can have it too, and Git's settings come first.
+    let to = theirs("lfs.gitprotocol").unwrap_or("https".into());
+    told.push(("lfs.gitprotocol".into(), to));
     let helper = |s: &&Setting| s.key.starts_with("credential.") && s.key.ends_with(".helper");
     let mine = |s: &&Setting| s.theirs || known(&s.key, &s.value);
     if !settings.iter().filter(helper).all(|s| mine(&s)) {

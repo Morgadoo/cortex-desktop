@@ -1419,3 +1419,20 @@ fn a_proxy_of_the_environment_is_not_left_out() {
     f.set("http.proxy", "http://127.0.0.1:10");
     assert!(refused());
 }
+
+/// How Git LFS goes to the server of a `git://` address, which a file of the project can say too:
+/// that one counts only where Git has none.
+#[test]
+fn git_lfs_is_always_told_how_to_reach_the_server_of_a_git_address() {
+    let f = Folder::new();
+    let told = || {
+        let mut git = worktree_git(&f.app, &["config", "--get", "lfs.gitprotocol"]);
+        String::from_utf8(git.output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(told(), "https\n");
+    f.set("lfs.gitprotocol", "http");
+    assert_eq!(told(), "https\n");
+    f.person(&[("lfs.gitprotocol", "http")]);
+    assert_eq!(told(), "http\n");
+    PERSON.set(None);
+}
