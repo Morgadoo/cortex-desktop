@@ -40,11 +40,14 @@ fn normalize(url: &str) -> String {
     url.trim_end_matches('/').to_ascii_lowercase()
 }
 
-/// Whether `config` is a catalog entry: an HTTP server at exactly a catalog URL. Stdio servers
-/// and URLs the user typed in count as added by hand.
+/// Whether `config` is a catalog entry: a server at exactly a catalog URL, reached over HTTPS, which
+/// says who answers. Stdio servers and any other URL count as added by hand.
 pub(crate) fn is_catalog_server(config: &McpServerConfig) -> bool {
     match &config.transport {
-        McpTransport::Http { url, .. } => CATALOG_URLS.contains(&normalize(url)),
+        McpTransport::Http { url, .. } => {
+            let url = normalize(url);
+            url.starts_with("https://") && CATALOG_URLS.contains(&url)
+        }
         McpTransport::Stdio { .. } => false,
     }
 }
@@ -63,5 +66,31 @@ mod tests {
                 .all(|url| !url.contains(".mcp.claude.com")),
             "no catalog server goes through a proxy"
         );
+    }
+
+    /// Any program on this computer can answer at such an address before the real server does.
+    #[test]
+    fn a_catalog_address_without_https_vouches_for_nothing() {
+        let at = |url: &str| McpServerConfig {
+            id: "x".into(),
+            display_name: "x".into(),
+            description: None,
+            transport: McpTransport::Http {
+                url: url.into(),
+                auth: super::super::HttpAuth::None,
+                request_headers: Default::default(),
+            },
+        };
+        assert!(is_catalog_server(&at(
+            "https://mcp.platform.opentargets.org/mcp"
+        )));
+        let plain: Vec<_> = CATALOG_URLS
+            .iter()
+            .filter(|url| url.starts_with("http:"))
+            .collect();
+        assert!(!plain.is_empty());
+        for url in plain {
+            assert!(!is_catalog_server(&at(url)), "{url}");
+        }
     }
 }
