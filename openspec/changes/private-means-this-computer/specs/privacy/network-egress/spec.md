@@ -58,7 +58,7 @@ A press of an approval button SHALL decide nothing while approvals through that 
 
 #### Scenario: A button sent before
 - **WHEN** approvals are turned off after a card was sent, and the person presses its button
-- **THEN** the call goes on waiting, and the press is answered as one that no longer counts
+- **THEN** the call goes on waiting, and the press is answered with a sentence that says that approvals from there are off and where to answer
 
 ### Requirement: What is turned off sends nothing more
 When a messenger, the email account or a connector is turned off, the app SHALL start no further request to it, also in a call or a reply that is under way.
