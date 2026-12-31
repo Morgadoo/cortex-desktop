@@ -26,12 +26,16 @@ mod relay {
     use std::os::unix::net::UnixStream;
     use std::os::unix::process::CommandExt as _;
     use std::process::{Command, ExitCode, Stdio};
+    use std::sync::{Arc, Condvar, Mutex, PoisonError};
     use std::thread;
     use std::time::Duration;
 
     /// In place of the command, when this program starts itself.
     const APART: &str = "--apart";
     const SERVE: &str = "--serve";
+    /// Connections passed on at a time, as many as the store takes from one command. The others
+    /// wait in the listener's queue.
+    const CONNECTIONS: usize = 64;
 
     pub fn main() -> ExitCode {
         let mut words = std::env::args_os().skip(1);
@@ -101,15 +105,40 @@ mod relay {
         Ok(command)
     }
 
+    /// One of the [`CONNECTIONS`], given back when it is dropped.
+    struct Place(Arc<(Mutex<usize>, Condvar)>);
+
+    impl Place {
+        fn wait(taken: &Arc<(Mutex<usize>, Condvar)>) -> Self {
+            let (number, freed) = &**taken;
+            let number = number.lock().unwrap_or_else(PoisonError::into_inner);
+            let free = freed.wait_while(number, |number| *number >= CONNECTIONS);
+            *free.unwrap_or_else(PoisonError::into_inner) += 1;
+            Self(taken.clone())
+        }
+    }
+
+    impl Drop for Place {
+        fn drop(&mut self) {
+            *self.0 .0.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+            self.0 .1.notify_one();
+        }
+    }
+
     /// Passes on every connection, until the isolation ends with all that is in it.
     fn serve(socket: &OsStr) -> io::Result<()> {
         let listener = TcpListener::from(io::stdin().as_fd().try_clone_to_owned()?);
+        let taken = Arc::default();
         loop {
+            let place = Place::wait(&taken);
             match listener.accept() {
                 Ok((tool, _)) => {
                     let socket = socket.to_owned();
                     // Without a thread for it, the connection closes and the tool tries again.
-                    let _ = thread::Builder::new().spawn(move || pass(tool, &socket));
+                    let _ = thread::Builder::new().spawn(move || {
+                        let _place = place;
+                        pass(tool, &socket)
+                    });
                 }
                 // Too many are open, for example.
                 Err(_) => thread::sleep(Duration::from_millis(50)),
@@ -120,7 +149,7 @@ mod relay {
     fn pass(tool: TcpStream, socket: &OsStr) -> io::Result<()> {
         let store = UnixStream::connect(socket)?;
         let (mut from_tool, mut to_store) = (tool.try_clone()?, store.try_clone()?);
-        thread::Builder::new().spawn(move || {
+        let sending = thread::Builder::new().spawn(move || {
             let _ = io::copy(&mut from_tool, &mut to_store);
             let _ = to_store.shutdown(Shutdown::Write);
         })?;
@@ -128,6 +157,8 @@ mod relay {
         let _ = io::copy(&mut from_store, &mut to_tool);
         // The store is done, so nothing more that the tool says is read.
         let _ = to_tool.shutdown(Shutdown::Both);
+        let _ = from_store.shutdown(Shutdown::Both);
+        let _ = sending.join();
         Ok(())
     }
 }

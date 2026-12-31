@@ -119,3 +119,48 @@ fn without_a_store_the_connection_closes_and_the_command_still_runs() {
         (&b"ran\n"[..], &b""[..])
     );
 }
+
+/// A command can open as many as it likes; each that is passed on takes two threads outside its
+/// own count.
+#[test]
+fn only_so_many_connections_are_open_and_the_others_wait() {
+    let folder = tempfile::tempdir().unwrap();
+    let socket = folder.path().join("socket");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (comes, came) = std::sync::mpsc::channel();
+    // It keeps each one open until the tool closes it, and says that it came.
+    std::thread::spawn(move || {
+        for mut tool in listener.incoming().flatten() {
+            let comes = comes.clone();
+            std::thread::spawn(move || {
+                let mut said = [0];
+                if tool.read(&mut said).unwrap_or(0) == 1 {
+                    let _ = comes.send(());
+                    let _ = tool.read(&mut said);
+                }
+            });
+        }
+    });
+    let left = Left(&socket);
+    let out = run(&socket, &["sh", "-c", "printf %s \"${HTTPS_PROXY##*:}\""]);
+    let port: u16 = String::from_utf8(out.stdout).unwrap().parse().unwrap();
+    let open = |_| {
+        let mut tool = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        tool.write_all(b"x").unwrap();
+        tool
+    };
+    let mut tools: Vec<_> = (0..100).map(open).collect();
+    let next = |limit| came.recv_timeout(Duration::from_millis(limit)).is_ok();
+    for at in 0..64 {
+        assert!(next(20_000), "{at}");
+    }
+    assert!(!next(500), "more than 64 at once");
+    let relay = &left.relays()[0];
+    let threads = std::fs::read_dir(format!("/proc/{relay}/task")).unwrap();
+    assert!(threads.count() <= 1 + 2 * 64);
+    // As one closes, one that waited goes on; at the end none was lost.
+    for at in 64..100 {
+        tools.remove(0);
+        assert!(next(20_000), "{at}");
+    }
+}
