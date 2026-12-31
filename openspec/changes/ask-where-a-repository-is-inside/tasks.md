@@ -8,4 +8,4 @@
 ## 2. Close
 
 - [x] 2.1 Try it in the app: a Code folder with two repositories, the card, and Decline
-- [ ] 2.2 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [x] 2.2 Run the checks listed in CONTRIBUTING.md under "Before you push"
