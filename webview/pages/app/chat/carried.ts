@@ -8,11 +8,15 @@ export interface Source {
   outside?: boolean;
 }
 
-/** What a message with `files` says of where they come from. A file of the person's says nothing. */
-export function sourcesOf(files: { from?: Source }[]): { fromChats: string[]; fromOutside: boolean } {
-  const from = files.flatMap((file) => file.from ?? []);
-  return { fromChats: [...new Set(from.flatMap((source) => source.chats ?? []))], fromOutside: from.some((source) => source.outside) };
+/** A text of a message with its source. The engine counts each text once, whatever is written around it. */
+export interface Carried {
+  text: string;
+  chats: string[];
+  outside: boolean;
 }
+
+/** The texts of a message with `files` that did not come from the person. A file of theirs says nothing. */
+export const carriedBy = (files: { text: string; from?: Source }[]): Carried[] => files.flatMap(({ text, from }) => (from ? [{ text, chats: from.chats ?? [], outside: from.outside ?? false }] : []));
 
 /** Where search results come from: a library can mirror a shared folder, and a knowledge page is the person's. */
 export const searchSource = (cards: { kind: string; target: string }[]): Source => ({

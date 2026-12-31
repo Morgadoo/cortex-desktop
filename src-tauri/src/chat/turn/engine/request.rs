@@ -111,6 +111,16 @@ pub enum Unwatched {
     Container,
 }
 
+/// A text that one of the app's own buttons put in a message: the chats it was taken from, and
+/// whether others wrote some of it, as on a web page.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Carried {
+    pub text: String,
+    pub chats: Vec<String>,
+    pub outside: bool,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRequest {
@@ -158,12 +168,9 @@ pub struct TurnRequest {
     /// folder picker (`chat_send` checks).
     #[serde(default)]
     pub folders: Vec<String>,
-    /// The chats that the app's own buttons took text of this message from, and whether some of it
-    /// was written by others, as a web page is.
+    /// The texts that the app's own buttons put in this message.
     #[serde(default)]
-    pub from_chats: Vec<String>,
-    #[serde(default)]
-    pub from_outside: bool,
+    pub carried: Vec<Carried>,
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,
@@ -246,19 +253,22 @@ impl TurnRequest {
         !self.images.is_empty() || !self.text.trim().is_empty()
     }
 
-    /// Counts for the chat what the message brings from outside, itself or through other chats.
+    /// Counts for the chat what the message brings from outside, itself or through other chats:
+    /// each text once, whatever the person writes around it.
     pub(super) fn note_sources(
         &self,
         registry: &crate::tools::registry::ToolRegistry,
         gate: &Gate,
     ) {
-        for chat in &self.from_chats {
-            gate.note_chat(chat, &self.text);
+        for carried in &self.carried {
+            for chat in &carried.chats {
+                gate.note_chat(chat, &carried.text);
+            }
+            if carried.outside {
+                registry.record_text(&self.conversation_id, &carried.text);
+            }
         }
         registry.record_passed_on(&self.conversation_id, gate.take_from_chats());
-        if self.from_outside {
-            registry.record_outside(&self.conversation_id, None);
-        }
     }
 
     /// Whether this turn leaves out the support `name`.

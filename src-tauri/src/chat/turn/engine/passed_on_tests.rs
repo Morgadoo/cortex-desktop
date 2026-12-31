@@ -155,21 +155,34 @@ async fn another_title_is_another_text() {
 }
 
 /// "Forward", "Ask in a new chat" and "Add the whole page" put text in a message with no reference
-/// to where it was.
+/// to where it was. The same text counts once, whatever the person asks about it.
 #[tokio::test]
 async fn what_the_apps_buttons_attach_keeps_the_mark() {
-    for (outside, chats, page, expected) in [
-        (true, vec!["sibling".to_string()], false, 1),
-        (false, vec!["sibling".to_string()], false, 0),
+    let sibling = || vec!["sibling".to_string()];
+    for (marked, chats, outside, expected) in [
+        (true, sibling(), false, 1),
+        (false, sibling(), false, 0),
         (true, Vec::new(), false, 0),
         (false, Vec::new(), true, 1),
     ] {
-        let host = siblings(outside, "Blue ones.");
-        let model = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
-        host.model(MODEL, model.erase());
-        let mut asked = request("What do they say?", ApprovalMode::Auto);
-        (asked.from_chats, asked.from_outside) = (chats, page);
-        run(&host, &asked).await.unwrap();
-        assert_eq!(host.registry.outside("chat-1").seen(), expected);
+        let host = siblings(marked, "Blue ones.");
+        for (question, text, times) in [
+            ("What do they say?", "Blue tiles", 1),
+            ("And the price?", "Blue tiles", 1),
+            ("And now?", "Green tiles", 2),
+        ] {
+            let model = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+            host.model(MODEL, model.erase());
+            let attached = crate::chat::storage::uploads::block("a", text);
+            let mut asked = request(&format!("{question}\n\n{attached}"), ApprovalMode::Auto);
+            asked.carried = vec![super::request::Carried {
+                text: text.into(),
+                chats: chats.clone(),
+                outside,
+            }];
+            run(&host, &asked).await.unwrap();
+            let seen = host.registry.outside("chat-1").seen();
+            assert_eq!(seen, expected * times, "{question}");
+        }
     }
 }

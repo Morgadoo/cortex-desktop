@@ -1,6 +1,6 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
 import { attachmentBlock, plainName } from '../attachment-block';
-import { type Source, sourcesOf } from '../carried';
+import { type Source, carriedBy } from '../carried';
 import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
@@ -555,7 +555,7 @@ export class Composer {
     this.renderChips();
     this.renderBar();
     let provisional: string | undefined;
-    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), sourcesOf(files));
+    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), carriedBy(files));
     if (!ok) {
       recoverDraft(key, unsent, unsentFiles, this, provisional);
       if (this.draftKey !== key) return;

@@ -444,6 +444,15 @@ impl ToolRegistry {
         self.change_exposure(chat, |exposure| exposure.outside.read(place));
     }
 
+    /// Counts a text from outside that the person put in a message of `conversation`. The same text
+    /// counts once.
+    pub fn record_text(&self, conversation: &str, text: &str) {
+        use sha2::{Digest, Sha256};
+        let version = format!("{:x}", Sha256::digest(text.as_bytes()))[..16].to_string();
+        let chat = cortex_store::store::owner_chat(conversation);
+        self.change_exposure(chat, |exposure| exposure.outside.pass_on(vec![version]));
+    }
+
     /// Counts what `conversation` got of other chats, each by its id and a hash of the text, where
     /// that chat had read content from outside. The same text counts once.
     pub fn record_passed_on(&self, conversation: &str, texts: Vec<(String, String)>) {
