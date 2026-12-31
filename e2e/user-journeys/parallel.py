@@ -149,9 +149,7 @@ def _():
     agent.update(id=role, name="Garden developer", title="Developer", model="openai/test-model", tools=["filesystem"])
     invoke("chat_save_agent", {"agent": agent})
     repo = task(ASKS)["repoId"]
-    other = world.REPO / "api"
-    world.git("clone", "-q", str(world.REPO), str(other))
-    api = invoke("chat_repo_add", {"path": str(other)})
+    api = invoke("chat_repo_add", {"path": str(world.REPO.parent / "api")})
     for resource in ({"repository": repo}, {"repository": api["id"]}, {"agent": role}):
         invoke("chat_project_assign", {"resource": resource, "to": pid})
     decision = invoke("chat_add_decision", {"projectId": pid, "text": title})["decisions"][0]

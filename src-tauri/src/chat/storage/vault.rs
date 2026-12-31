@@ -46,6 +46,7 @@ const RESERVED: &[&str] = &[
     "WINDIR",
     "COMSPEC",
     "PATHEXT",
+    "GIT_OPTIONAL_LOCKS",
 ];
 
 tokio::task_local! {
@@ -133,10 +134,11 @@ pub(crate) async fn delete(config_dir: &Path, name: &str) -> Result<Vec<Secret>,
 }
 
 /// The secrets a run may use: those the agent was given (`agent`, by name), and those marked
-/// everywhere.
+/// everywhere. One whose name was reserved since it was saved is not given.
 pub(crate) fn granted(all: &[Secret], agent: Option<&[String]>) -> Vec<Secret> {
     all.iter()
         .filter(|s| s.everywhere || agent.is_some_and(|names| names.contains(&s.name)))
+        .filter(|s| valid_name(&s.name).is_ok())
         .cloned()
         .collect()
 }
@@ -235,6 +237,7 @@ mod tests {
         assert!(valid_name("GITHUB_TOKEN").is_ok());
         assert!(valid_name("API_KEY_2").is_ok());
         for bad in [
+            "GIT_OPTIONAL_LOCKS",
             "",
             "github_token",
             "2FA",
@@ -254,6 +257,8 @@ mod tests {
             secret("A_TOKEN", false),
             secret("B_TOKEN", false),
             secret("SHARED", true),
+            // Saved before its name was reserved.
+            secret("GIT_OPTIONAL_LOCKS", true),
         ];
         let agent = vec!["B_TOKEN".to_string()];
         let names = |v: Vec<Secret>| v.into_iter().map(|s| s.name).collect::<Vec<_>>();
