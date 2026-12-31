@@ -409,11 +409,8 @@ impl Manager<'_> {
             return done(MachineState::Unavailable);
         }
         let controls = &self.machines.controls;
+        // The counter first: a stop asked for between the two is seen by one of them.
         let stops = controls.stops(agent);
-        // One change at a time: two starts must not both see one free place.
-        let _one = self.machines.changing.lock().await;
-        // Looked at now, not before the wait: what was waited for can be a removal, or a stop that
-        // the person asked for after this start and that is over already.
         let not_yours = || {
             let its_own = policy::agent_may_act(controls.control(agent));
             let refused = by_agent && !(its_own && controls.stops(agent) == stops);
@@ -421,6 +418,13 @@ impl Manager<'_> {
                 message: NOT_YOURS.into(),
             })
         };
+        // Looked at on arrival, where a stop can be under way that is over when the turn comes,
+        // and again then: a stop or a removal asked for since can be over too.
+        if let Some(refused) = not_yours() {
+            return done(refused);
+        }
+        // One change at a time: two starts must not both see one free place.
+        let _one = self.machines.changing.lock().await;
         if let Some(refused) = not_yours() {
             return done(refused);
         }

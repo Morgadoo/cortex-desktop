@@ -303,9 +303,14 @@ async fn a_start_that_waited_for_a_removal_makes_nothing() {
         let mut events = |_| {};
         let starting = start_as(dir, &m, "a1", &mut events, by_agent);
         tokio::pin!(starting);
-        assert!(futures::poll!(&mut starting).is_pending());
+        // The person's waits for its turn; the agent's is refused on arrival.
+        let early = futures::poll!(&mut starting);
+        assert_eq!(early.is_ready(), by_agent);
         drop(held);
-        let (removed, started) = tokio::join!(removing, starting);
+        let (removed, started) = match early {
+            std::task::Poll::Ready(started) => (removing.await, started),
+            std::task::Poll::Pending => tokio::join!(removing, starting),
+        };
         assert_eq!(removed.unwrap(), MachineState::None);
         let failed = matches!(
             started.unwrap(),
@@ -320,54 +325,62 @@ async fn a_start_that_waited_for_a_removal_makes_nothing() {
     }
 }
 
-/// The agent asked to start its machine while the person's stop was under way: the stop holds.
-/// What is asked after it is over starts the machine as always.
+/// The agent asks to start its machine before the person's stop, while it is under way, and after
+/// the start began to wait: the machine stays stopped. Asked for after the stop is over, it starts.
 #[tokio::test]
 async fn a_start_that_waited_for_a_stop_leaves_the_machine_stopped() {
     let s = Setup::new(Fake::new());
     let (dir, m) = (s.dir.path(), s.manager());
     add(dir, "a1", "Ana");
     create(dir, &m, "a1", &mut |_| {}).await.unwrap();
-    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
-    let held = s.machines.changing.lock().await;
-    let mut events = |_| {};
-    let starting = start_as(dir, &m, "a1", &mut events, true);
-    tokio::pin!(starting);
-    assert!(futures::poll!(&mut starting).is_pending());
-    let stopping = stop(dir, &m, "a1");
-    tokio::pin!(stopping);
-    assert!(futures::poll!(&mut stopping).is_pending());
-    drop(held);
-    let (started, stopped) = tokio::join!(starting, stopping);
-    let refused = |started: MachineStart| {
-        matches!(
-            started,
-            MachineStart::Done {
-                state: MachineState::Error { .. }
-            }
-        )
-    };
-    assert!(refused(started.unwrap()));
-    assert_eq!(stopped.unwrap(), MachineState::Stopped);
-
-    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
-    let starts = s.fake.calls_to("start").len();
-    let held = s.machines.changing.lock().await;
-    let stops = s.machines.controls.stops("a1");
-    let mut events = |_| {};
-    let starting = start_as(dir, &m, "a1", &mut events, true);
-    tokio::pin!(starting);
-    assert!(futures::poll!(&mut starting).is_pending());
-    // The whole stop ends before the start's turn comes.
-    s.machines.controls.ending("a1").done();
-    assert_eq!(s.machines.controls.stops("a1"), stops + 1);
-    drop(held);
-    assert!(refused(starting.await.unwrap()));
-    assert_eq!(s.fake.calls_to("start").len(), starts);
-
-    let again = start_as(dir, &m, "a1", &mut |_| {}, true).await.unwrap();
     let running = MachineStart::Done {
         state: MachineState::Running,
     };
-    assert_eq!(again, running);
+    for start_first in [true, false] {
+        // From stopped, each time after the first.
+        let begun = start_as(dir, &m, "a1", &mut |_| {}, true).await.unwrap();
+        assert_eq!(begun, running, "{start_first}");
+        let starts = s.fake.calls_to("start").len();
+        let held = s.machines.changing.lock().await;
+        let mut events = |_| {};
+        let starting = start_as(dir, &m, "a1", &mut events, true);
+        let stopping = stop(dir, &m, "a1");
+        tokio::pin!(starting, stopping);
+        let started = if start_first {
+            assert!(futures::poll!(&mut starting).is_pending());
+            assert!(futures::poll!(&mut stopping).is_pending());
+            drop(held);
+            let (started, stopped) = tokio::join!(starting, stopping);
+            assert_eq!(stopped.unwrap(), MachineState::Stopped);
+            started
+        } else {
+            assert!(futures::poll!(&mut stopping).is_pending());
+            let early = futures::poll!(&mut starting);
+            drop(held);
+            assert_eq!(stopping.await.unwrap(), MachineState::Stopped);
+            match early {
+                std::task::Poll::Ready(started) => started,
+                std::task::Poll::Pending => starting.await,
+            }
+        };
+        let refused = matches!(
+            started.unwrap(),
+            MachineStart::Done {
+                state: MachineState::Error { .. }
+            }
+        );
+        assert!(refused, "{start_first}");
+        assert_eq!(s.fake.calls_to("start").len(), starts, "{start_first}");
+        assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Stopped);
+    }
+    // A whole stop between the start's arrival and its turn.
+    let held = s.machines.changing.lock().await;
+    let mut events = |_| {};
+    let starting = start_as(dir, &m, "a1", &mut events, true);
+    tokio::pin!(starting);
+    assert!(futures::poll!(&mut starting).is_pending());
+    s.machines.controls.ending("a1").done();
+    drop(held);
+    assert_ne!(starting.await.unwrap(), running);
+    assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Stopped);
 }
