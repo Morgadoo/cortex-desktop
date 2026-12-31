@@ -138,7 +138,11 @@ A report of malicious code whose versions cannot be understood counts for every 
 
 One exact version in no order (`=v_05`) is the same as the same text. Any other text is not known: PyPI takes several spellings as one version, and an old name can have another form in its file. On 31 December 2026 one report of 238,573 had such a part, and none a range that could not be read. For a known vulnerability such a name says nothing of the other versions, as before, so the page does not fill with doubts. It does say when a report of malicious code could not be read, also beside another report.
 
-A known vulnerability does not block. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
+A known vulnerability does not block, also when it is already used in attacks. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
+
+**One function.** `rules::decide` gets what is known as facts, the time among them, and gives one answer: refused, allowed (and whether it is recent), a person is asked (and why), or left out for now. It reads no file, clock or network. Until the store is on, nothing of this is shown to a person.
+
+**When a package is new.** Its age is that of its oldest version with a known time, so one version without a time does not make an old package new. With no known time at all it counts as new.
 
 **Lockfiles.** Rule 3 reads the lockfile from the last commit of the main checkout, never from the task's working copy, which the assistant can edit. An entry that the assistant added is a new choice and follows the other rules. In the trial `npm ci` asked for the file directly, without its metadata, so for an unknown address the store looks up the metadata itself before deciding. For `cargo`, the versions of the lockfile are also listed.
 
@@ -187,6 +191,9 @@ Version ranges are compared with each ecosystem's own rules. A record that canno
 - *Words.* A malicious record has none, because all say the same. The others keep at most 160 characters. They are in English, from the report.
 - *One thing reported by two databases* names both, so the app shows it once.
 - *Withdrawn records* are left out. A later update may mark one with `W`.
+- *Already used in attacks.* The script fetches one public file of ENISA's EUVD, `/api/kev/dump`, which also has the entries of CISA's list, and joins it by CVE. A report then says which of the two lists has it. Only the CVE and the source are used. On 31 December 2026 the file had 1,920 entries, and 128 reports in 88 packages matched, by 43 CVEs: 40 only from CISA, 2 from both and 1 only from ENISA.
+- *Without that file* the list is made all the same, without the marks. Its first line and the script both say so. The file is fetched whole when a list is made, never for a project or a package.
+- *Layout 2* has these marks. No release carried layout 1, so nothing reads it any more.
 
 Measured on 31 December 2026, with the records of that day:
 
