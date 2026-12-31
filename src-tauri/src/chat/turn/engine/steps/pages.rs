@@ -116,7 +116,8 @@ fn whole_page(code: &str) -> bool {
     code.len() >= SMALLEST_APP
         && (starts("<!doctype html") || starts("<html"))
         && ends("</html>")
-        && code.contains("<script")
+        // Also one that only shows something: an invitation or the page of a shop has no script.
+        && (code.contains("<script") || code.contains("<style"))
 }
 
 /// Turns the page written in `message` into a `canvas` call that keeps it as an app.
@@ -224,6 +225,8 @@ mod tests {
             [&text[..block.start], &text[block.end..]].concat(),
             "Here it is:\nEnjoy."
         );
+        let shows = app.replace("script>", "style>");
+        assert_eq!(page_in(&format!("```html\n{shows}\n```")).unwrap().1, shows);
         // An example, a page the reply left open, a part of a page, and two of them stay as text.
         for text in [
             format!("```html\n{}\n```", page(10)),

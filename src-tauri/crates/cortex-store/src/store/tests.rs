@@ -513,6 +513,17 @@ fn a_notice_after_the_last_answer_closes_it() {
         .all(|t| t.parts.iter().all(|p| !matches!(p, Part::Notice { .. }))));
 }
 
+/// The receipt of an app that was tried as it was saved comes with a picture.
+#[test]
+fn a_picture_beside_a_result_leaves_its_words_as_they_are() {
+    use rig_core::completion::message::ToolResultContent;
+    let picture = || ToolResultContent::image_base64("AQID", None, None);
+    let receipt = r#"{"id":"a","version":1}"#;
+    let both = [ToolResultContent::text(receipt), picture()];
+    assert_eq!(rendering::result_text(&both), receipt);
+    assert_eq!(rendering::result_text(&[picture()]), "[non-text result]");
+}
+
 /// A note made while a tool ran stands at the tool's result, which is no turn of its own.
 #[test]
 fn a_notice_made_while_a_tool_ran_shows_in_that_reply() {

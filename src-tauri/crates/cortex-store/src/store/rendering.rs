@@ -4,16 +4,19 @@ use rig_core::completion::message::{DocumentSourceKind, MimeType};
 
 use super::*;
 
+/// What a result says. A picture beside words is for the model alone: named among them, it would
+/// spoil the receipt of a saved artifact, which the window reads.
 pub(super) fn result_text(content: &[ToolResultContent]) -> String {
-    content
-        .iter()
-        .map(|c| match c {
-            ToolResultContent::Text(t) => t.text.clone(),
-            ToolResultContent::Json { value, .. } => value.to_string(),
-            _ => "[non-text result]".to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let words = content.iter().filter_map(|c| match c {
+        ToolResultContent::Text(t) => Some(t.text.clone()),
+        ToolResultContent::Json { value, .. } => Some(value.to_string()),
+        _ => None,
+    });
+    let words: Vec<String> = words.collect();
+    match words.is_empty() && !content.is_empty() {
+        true => "[non-text result]".into(),
+        false => words.join("\n"),
+    }
 }
 
 /// What the engine writes for the person when Continue finds a reply that ended mid-way, so the

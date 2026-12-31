@@ -77,6 +77,10 @@ Where a canvas is too long to be shown whole to the assistant, the assistant SHA
 ### Requirement: A finished page opens in Cortex
 In an ordinary chat, a whole page that a turn would leave only in its reply, or only in the chat's work folder, SHALL become an app the person can open in the chat.
 
+#### Scenario: A page that only shows something
+- **WHEN** a reply leaves a whole page of at least 3,000 characters with its own style and no script
+- **THEN** the chat shows it as an app too
+
 #### Scenario: A page left in the work folder
 - **WHEN** a turn ends after writing `index.html` and the script it uses in the chat's work folder, with no canvas made
 - **THEN** the chat shows one app made of both files
