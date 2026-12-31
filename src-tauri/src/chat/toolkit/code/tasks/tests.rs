@@ -308,6 +308,22 @@ fn two_tasks_in_one_repository_have_their_own_branch_and_folder() {
     assert_eq!(load_task(&w.config, &login.id).unwrap(), login);
 }
 
+/// A save puts a copy beside the record for a moment, and a crash can leave it there.
+#[test]
+fn a_task_that_is_being_saved_is_listed_once() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let repo = w.add();
+    let task = w.task(&repo, "Add a login page");
+    let path = task_path(&w.config, &repo.id, &task.id).unwrap();
+    for copy in ["json.tmp", "tmp"] {
+        std::fs::copy(&path, path.with_extension(copy)).unwrap();
+    }
+    let listed = list_tasks(&w.config, None);
+    assert_eq!(listed, [task]);
+}
+
 #[test]
 fn task_worktrees_live_in_the_app_folder() {
     let Some(w) = World::new() else {
