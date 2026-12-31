@@ -816,5 +816,86 @@ def _():
     assert js("return !!document.querySelector('.versions')"), "the earlier version is not reachable"
 
 
+@j.step("a window that shows an older chat deletes and edits nothing, says so and shows it again")
+def _():
+    new_chat()
+    for text in ("First bird", "Second bird", "Third bird"):
+        send(text)
+        until(lambda: js("return [...document.querySelectorAll('.turn-user')].pop()?.textContent.includes(arguments[0])", text), text, 20)
+        reply(d, "Hello from the test model")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    turns = lambda: invoke(d, "chat_get_conversation", {"id": chat})["turns"]
+    sent = lambda: [t["parts"][0]["text"] for t in turns() if t["role"] == "user"]
+    drawn = lambda: js("return [...document.querySelectorAll('.turn-user .bubble-text')].map((e) => e.innerText.trim())")
+    old = turns()
+    says = "Nothing was done: this chat has changed. It is shown again."
+
+    def press(nth, title):
+        js("document.querySelectorAll('.turn-user')[arguments[0]].querySelector(`button[title='${arguments[1]}']`).click()", nth, title)
+
+    def delete(nth):
+        press(nth, "Delete this message and its reply")
+        until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+
+    main = d.current_window_handle
+    invoke(d, "chat_open_chat_window", {"id": chat})
+    until(lambda: len(d.window_handles) > 1, "the chat's own window")
+    second = [h for h in d.window_handles if h != main][-1]
+    d.switch_to.window(second)
+    try:
+        until(lambda: len(drawn()) == 3, "the chat in its own window", 30)
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Second bird", "Third bird"], "the first message to go", 10)
+        d.switch_to.window(second)
+        assert len(drawn()) == 3, "the second window does not show the older chat"
+        delete(1)
+        until(lambda: js("return document.querySelector('.toast')?.textContent.includes(arguments[0])", says), "the refusal", 10)
+        until(lambda: drawn() == ["Second bird", "Third bird"], "the chat to be shown again", 10)
+        screenshot(d, j.out / "older-window.png")
+        assert sent() == ["Second bird", "Third bird"], sent()
+        # The same for an edit: what was typed is not lost.
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Third bird"], "the second message to go", 10)
+        d.switch_to.window(second)
+        press(1, "Edit")
+        js("document.querySelector('.edit-area').value = 'Typed bird'")
+        click_text(d, "Send", ".edit-box")
+        until(lambda: js("return document.querySelector('textarea.composer-input').value") == "Typed bird", "what was typed in the message box", 10)
+        until(lambda: drawn() == ["Third bird"], "the chat to be shown again", 10)
+        assert not js("return !!document.querySelector('.send-btn.stop')"), "a reply started"
+        assert sent() == ["Third bird"], sent()
+        # Every command that takes a message refuses one from the older view.
+        shown = {"index": old[2]["index"], "time": old[2]["time"], "text": old[2]["parts"][0]["text"]}
+        request = {"conversationId": chat, "text": "No", "model": invoke(d, "chat_get_conversation", {"id": chat})["model"]}
+        accepted = []
+        for command, args in {
+            "chat_delete_exchange": {"shown": shown},
+            "chat_delete_exchanges": {"shown": [shown]},
+            "chat_rewrite_message": {"shown": shown, "text": "No"},
+            "chat_bookmark": {"shown": shown, "on": True},
+            "chat_rate_reason": {"shown": shown, "reason": "No"},
+            "chat_correct_route": {"shown": shown, "profile": "fast"},
+            "chat_fork_conversation": {"upto": shown},
+            "chat_set_conversation": {"update": {"id": chat, "rating": [shown, 1]}},
+            "chat_send": {"request": request, "edited": shown},
+        }.items():
+            try:
+                invoke(d, command, {"id": chat, **args})
+                accepted.append(command)
+            except AssertionError as e:
+                if says not in str(e):
+                    accepted.append(f"{command}: {e}")
+        assert not accepted, accepted
+        assert sent() == ["Third bird"], sent()
+    finally:
+        if second in d.window_handles:
+            d.switch_to.window(second)
+            d.close()
+        d.switch_to.window(main)
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)
