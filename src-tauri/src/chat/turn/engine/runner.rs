@@ -369,7 +369,6 @@ impl Runner<'_> {
         let opinions = self.opinions(&tool.name, input);
         let done = tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
         self.note_private(tool, input, &done);
-        self.count_watched_folder(tool, input, &done);
         done
     }
 

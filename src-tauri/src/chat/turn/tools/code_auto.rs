@@ -156,12 +156,6 @@ pub(super) fn locate(
     Location::Outside
 }
 
-/// Whether `path` is `folder` or in it, with links followed.
-pub(in crate::chat::turn) fn is_in(folder: &Path, path: &Path) -> bool {
-    let folder = resolved(folder);
-    folder.is_some_and(|folder| resolved(path).is_some_and(|path| path.starts_with(folder)))
-}
-
 /// The most names a pattern may stand for in a command that runs without a card.
 const MOST_NAMES: usize = 5_000;
 

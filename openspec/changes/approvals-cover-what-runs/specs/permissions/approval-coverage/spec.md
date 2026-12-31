@@ -68,11 +68,15 @@ An approval card and its record SHALL name the agent whose turn makes the call, 
 - **THEN** the routine waits for that card as for its own
 
 ### Requirement: What arrives in a watched folder is from outside
-The files that start a folder routine, and what a routine reads in the folder it watches, SHALL count as content from outside. The names of new files SHALL reach the model on one line each and without hidden characters.
+Every run of a routine that watches a folder SHALL count from its start as having read content from outside, whoever or whatever started it, and an agent that it sets to work SHALL count so too. The names of new files SHALL reach the model on one line each and without hidden characters.
 
 #### Scenario: A file that asks for a message
 - **WHEN** a new file starts a routine that may send by itself and refuses and continues, and it then wants to send
 - **THEN** nothing is sent and its result says that it had read content from outside
+
+#### Scenario: Started by hand
+- **WHEN** the person starts that routine with "Run now" and its first step is to send something
+- **THEN** it asks, or leaves the step out where nobody can answer
 
 ### Requirement: Text from outside keeps its mark in a project
 When a chat gets a card, a notebook section, a search result or a transcript that comes from a chat that read content from outside, it SHALL count as having read content from outside, once for each version of that text. The titles of subscribed feeds SHALL NOT be in a tool's description.

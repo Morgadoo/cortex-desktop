@@ -275,7 +275,8 @@ fn note_start(
 /// Counts what starts `task`'s run and others may have written as read from outside: it is in the
 /// run's first message. The new items of a feed, titles and links, are the web content that
 /// `feeds_read` would have returned. What a program sends through the local API can come from
-/// anyone too, and so can a file that arrives in a watched folder, whose name is there.
+/// anyone too. A file in a watched folder can be a download or an attachment, and there are many
+/// ways to read one, so every run of a routine that watches a folder counts from its start.
 pub(super) fn note_outside(
     registry: &ToolRegistry,
     task: &tasks::Task,
@@ -290,7 +291,7 @@ pub(super) fn note_outside(
             let items = tasks::new_items(task).map(Value::from);
             registry.record_exposure(CONNECTOR, FEEDS_READ, scope, items.as_ref());
         }
-        RunTrigger::Folder => {}
+        _ if matches!(task.frequency, tasks::Frequency::NewFiles { .. }) => {}
         RunTrigger::Api if task.has_input() => {}
         _ => return,
     }
