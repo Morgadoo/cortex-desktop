@@ -38,29 +38,29 @@ impl ArtifactStore {
     /// The blobs that the manifests here name themselves: each version's tree and the files kept
     /// from an import.
     pub fn first_needed(&self) -> Needed {
-        let mut needed = Needed::default();
-        for manifest in self.manifests() {
-            match read_manifest(&manifest) {
-                Ok(envelope) => {
-                    let trees = envelope.versions.iter().map(|v| v.content_hash.clone());
-                    needed.blobs.extend(trees);
-                    needed.blobs.extend(kept_sources(&envelope).cloned());
-                }
-                Err(e) => needed.leave(&manifest, &e),
-            }
-        }
-        needed
+        self.look(false)
     }
 
     /// Every blob that an artifact here needs, as far as the manifests and trees can be read.
     pub fn needed(&self) -> Needed {
-        let mut needed = self.first_needed();
+        self.look(true)
+    }
+
+    /// Reads each manifest once: one that failed only the second time would be left out unnoticed.
+    fn look(&self, into_trees: bool) -> Needed {
+        let mut needed = Needed::default();
         for manifest in self.manifests() {
-            // One that cannot be read is noted already.
-            let Ok(envelope) = read_manifest(&manifest) else {
-                continue;
+            let envelope = match read_manifest(&manifest) {
+                Ok(envelope) => envelope,
+                Err(e) => {
+                    needed.leave(&manifest, &e);
+                    continue;
+                }
             };
-            for version in &envelope.versions {
+            let trees = envelope.versions.iter().map(|v| v.content_hash.clone());
+            needed.blobs.extend(trees);
+            needed.blobs.extend(kept_sources(&envelope).cloned());
+            for version in envelope.versions.iter().filter(|_| into_trees) {
                 match self.tree(version) {
                     Ok(tree) => needed
                         .blobs

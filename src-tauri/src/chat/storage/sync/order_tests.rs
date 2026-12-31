@@ -480,6 +480,11 @@ fn a_chat_that_only_went_on_is_one_chat() {
         ),
         (one.replace("}", r#","tags":["home"]}"#), None),
         (one.replace("}", r#","cutThoughts":[[1,{}]]}"#), None),
+        // A reply was stopped while it thought, and the chat went on.
+        (
+            chat("Trip", &["hi", "more"]).replace("}", r#","cutThoughts":[[1,{}]]}"#),
+            Some(std::cmp::Ordering::Less),
+        ),
     ] {
         let found = kept::went_on(CHAT, one.as_bytes(), other.as_bytes());
         assert_eq!(found, order, "{other}");

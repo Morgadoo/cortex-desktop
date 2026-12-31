@@ -430,6 +430,24 @@ fn deleting_removes_the_folder_and_unshared_blobs() {
     assert_eq!(text_of(&store, kept.head_version().unwrap()), "shared");
 }
 
+/// Its file may be one that the deleted artifact had too.
+#[test]
+fn deleting_leaves_the_files_of_an_artifact_that_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let damaged = create(&store, "Damaged", "shared");
+    let gone = create(&store, "Gone", "shared");
+    let manifest = store.folder(&damaged.id).unwrap().join(MANIFEST);
+    let whole = std::fs::read(&manifest).unwrap();
+    std::fs::write(&manifest, b"{").unwrap();
+
+    store.delete(&gone.id).unwrap();
+
+    std::fs::write(&manifest, whole).unwrap();
+    let damaged = store.load(&damaged.id).unwrap();
+    assert_eq!(text_of(&store, damaged.head_version().unwrap()), "shared");
+}
+
 #[test]
 fn deleting_an_unknown_id_is_not_found() {
     let dir = tempfile::tempdir().unwrap();

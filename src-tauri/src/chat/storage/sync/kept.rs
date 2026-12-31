@@ -129,6 +129,8 @@ pub(super) fn went_on(path: &str, one: &[u8], other: &[u8]) -> Option<Ordering> 
         let (long, short) = (longer.get(part), shorter.get(part));
         match (long, short) {
             (Some(Value::Array(long)), Some(Value::Array(short))) => long.starts_with(short),
+            // Not saved while there is none: a chat with more messages only went on.
+            (_, None) if part == "cutThoughts" && order != Ordering::Equal => true,
             (_, None) => long.is_none_or(nothing),
             (_, Some(short)) => long == Some(short) || nothing(short) && long.is_none(),
         }

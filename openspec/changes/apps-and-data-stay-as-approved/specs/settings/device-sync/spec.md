@@ -51,7 +51,7 @@ Sync SHALL NOT delete a file that an artifact on this device still names, or a f
 
 #### Scenario: An artifact is damaged
 - **WHEN** an artifact on this device cannot be read and another one was deleted elsewhere
-- **THEN** the stored content stays, Settings names the damaged artifact, and the content goes once that artifact is repaired or removed
+- **THEN** the stored content stays, Settings names the damaged artifact, and the deletion is made at the first sync after that artifact is repaired or removed
 
 ### Requirement: Earlier versions stay in view on every device
 When two devices have a different index of which artifact has the versions of each agent, workflow, tool, page and memory list, sync SHALL join both by name, and the shared entry SHALL stay. After a sync the index SHALL name every such artifact in the store.

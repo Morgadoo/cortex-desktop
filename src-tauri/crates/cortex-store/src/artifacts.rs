@@ -561,25 +561,14 @@ impl ArtifactStore {
         unused.extend(kept_sources(&envelope).cloned());
         crate::at_rest::with_stored_bytes(&manifest, &[], |_| std::fs::remove_dir_all(&folder))
             .map_err(|e| StoreError::write(&folder, e))?;
-        for other in self.list() {
-            for hash in kept_sources(&other) {
-                unused.remove(hash);
+        let needed = self.needed();
+        // Any of them may be of an artifact that cannot be read.
+        if needed.unread.is_empty() {
+            for hash in unused.difference(&needed.blobs) {
+                blobs::remove(&self.root, hash);
             }
-            for version in &other.versions {
-                unused.remove(&version.content_hash);
-                match self.tree(version) {
-                    Ok(tree) => tree.files().iter().for_each(|f| {
-                        unused.remove(&f.hash);
-                    }),
-                    Err(e) => {
-                        log::warn!("blobs of a deleted artifact kept: {e}");
-                        return Ok(());
-                    }
-                }
-            }
-        }
-        for hash in &unused {
-            blobs::remove(&self.root, hash);
+        } else {
+            log::warn!("blobs of a deleted artifact kept");
         }
         drop(blob_lock);
         if let Err(e) = self.forget_opened(id) {
