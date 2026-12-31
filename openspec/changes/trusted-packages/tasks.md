@@ -29,7 +29,7 @@ Off in release builds until package 4 is merged.
 
 - [x] 3.1 Files by checksum: write, check, serve, and replace a damaged one
 - [x] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
-- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods
+- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5)
 - [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
 - [ ] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
 - [ ] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them

@@ -38,10 +38,22 @@ Package tools do not speak HTTP over a Unix socket. A small static helper, mount
 
 - **bubblewrap:** `--ro-bind` of the helper, `--bind` of the socket.
 - **Podman with SELinux:** a container could not connect until the socket was created with the `container_t` label (`/proc/thread-self/attr/sockcreate`) and its file relabelled. Then it worked with confinement on **[tried]**. For a person's own folder the container already runs with `label=disable`, which also works **[tried]**.
+- **The label:** `system_u:system_r:container_t:s0` on the socket when it is made and `container_file_t` on its file. With only the file relabelled the connection is reset **[tried]**.
 - **Path length:** a socket's path stops at 108 bytes, so it lives in the runtime folder, not under the project.
 - **Network on:** the tools still use the store. A direct connection is possible then, and the page says that such packages were not checked on entry.
 
 The keeper that ends a command also closes its socket.
+
+**The helper in the packages.** It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step builds it before the app, and it travels as `package-list.gz` does, as a resource named in `tauri.packages.conf.json`:
+
+| Package | Where the helper is |
+|---|---|
+| deb, rpm | `/usr/lib/cortex/` |
+| AppImage | the same folder inside its image |
+| Flatpak | taken from the deb. Nothing isolates commands there yet, so it waits for V1.3F |
+| macOS, Windows | none: commands are isolated on Linux only |
+
+The app copies it beside the socket of each command and mounts the copy, because an AppImage's own folder cannot be relabelled for SELinux. It has 1.5 MB, about 0.7 MB compressed (measured on a first version). The step fails when the helper is not static. A build from source without it runs commands as if the store were off.
 
 ### D3. The tools keep the official addresses
 
@@ -56,11 +68,11 @@ The alternative is to give each tool the store as its registry. It needs no cert
 
 ### D4. The store asks its own questions
 
-The command's request is never forwarded. The store reads an ecosystem, a name and a version from it, checks them against that registry's grammar, and makes a new `GET` with fixed headers. Queries, bodies, cookies, credentials and other methods are refused. A file is fetched only at an address that the registry's own metadata announced, and only from the listed hosts, also after a redirect.
+The command's request is never forwarded. The store reads an ecosystem, a name and a version from it, checks them against that registry's grammar, and makes a new `GET` with fixed headers. Queries, bodies, cookies, credentials and other methods are refused. So is `HEAD`, until the live check of 3.10 shows a tool that needs it. A file is fetched only at an address that the registry's own metadata announced, and only from the listed hosts, also after a redirect.
 
 Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits of size and time.
 
-`request::asked` reads a request and `request::Fetch` is what the store then asks for, made only from what was understood. npm's short metadata has no times, so the store always asks for the whole one. Old kinds of Python files (`.exe`, `.egg`) and versions that PEP 440 does not know are not served.
+`request::asked` reads a request and `request::Fetch` is what the store then asks for, made only from what was understood. npm's short metadata has no times, so the store always asks for the whole one. Old kinds of Python files (`.exe`, `.egg`) and versions that PEP 440 does not know are not served. A tool only says that it did not find such a version, so when a command fails its result names those versions and says why (`Answer::only_old_files`).
 
 ### D5. What is kept, and what is shared
 
@@ -74,6 +86,7 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 ```
 
 - **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served; a damaged one is dropped and fetched again.
+- **Registry answers are kept as they came**, in `meta/`, by the fetching part (3.3), with when they came. They are read and filtered again each time, so a new report also counts offline.
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key.
 - **Compiled output is never shared between projects.** It depends on features, flags, target and toolchain, and it is made by code that ran.
@@ -92,7 +105,7 @@ A download is kept once, but each project has its own unpacked copy. To save tha
 
 The store records its own sha256 at the first download. If a registry later announces other bytes for the same version, the store refuses them and shows an alert. A package that has only sha1 is accepted and marked in advanced options.
 
-A registry's entry with no checksum that is understood, or with an address the store does not serve, is left out of what the tools see. npm's `latest`, when its version is left out, goes back to the newest version before it that is no pre-release and that its author did not give up.
+A registry's entry with no checksum that is understood, or with an address the store does not serve, is left out of what the tools see. npm's `latest`, when its version is left out, goes back to the newest version before it that is no pre-release and not deprecated. If all of those are deprecated, it is the newest of them. If there is none, the answer has no `latest`. It never goes on to a later version, which its author did not choose as `latest`.
 
 A checksum shows that the file is what the registry announced. It says nothing about who published it. Signatures and provenance are later work.
 
@@ -107,7 +120,7 @@ In this order, for a project and a version:
 5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
 6. **Otherwise:** allowed.
 
-A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1. On 31 December 2026 the list had none.
+A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1, and the refusal says that the report could not be read. On 31 December 2026 the list had none.
 
 A known vulnerability does not block. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
 
