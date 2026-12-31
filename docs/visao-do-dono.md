@@ -446,4 +446,3 @@ Os jogos servem só para ensaio local, com imagens e sons próprios.
 - **As mais usadas já vêm na aplicação**, para os jogos e as aplicações feitas no chat funcionarem sem internet. O Three.js é a primeira.
 
 **Limites a dizer sempre.** Reduz o risco e não o elimina: um pacote malicioso que ninguém denunciou pode passar. Por isso o isolamento continua. O pedido de um pacote diz ao registo o que se procura, e um nome inventado pode levar dados para fora: contam-se os pedidos, limitam-se e ficam no registo de atividade. Com o Privado ligado só se usa o que já está guardado.
-
