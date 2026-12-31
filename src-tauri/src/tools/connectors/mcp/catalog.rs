@@ -36,10 +36,15 @@ static CATALOG_URLS: LazyLock<Vec<String>> = LazyLock::new(|| {
         .collect()
 });
 
-/// An address as it is compared: the case of its scheme and host says nothing, and a path or a
-/// query that is not the same can be another server's.
+/// An address as it is compared: the case of its scheme and host says nothing, nor does the usual
+/// port. The rest is taken as it is written, for another path can be another server's.
 fn normalize(url: &str) -> Option<String> {
-    url::Url::parse(url).ok().map(String::from)
+    let (scheme, rest) = url.split_once("://")?;
+    let (host, path) = rest.split_at(rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len()));
+    let (scheme, host) = (scheme.to_ascii_lowercase(), host.to_ascii_lowercase());
+    let usual = if scheme == "https" { ":443" } else { ":80" };
+    let host = host.strip_suffix(usual).unwrap_or(&host);
+    Some(format!("{scheme}://{host}{path}"))
 }
 
 /// Whether `config` is a catalog entry: a server at exactly a catalog URL, reached over HTTPS, which
@@ -93,6 +98,12 @@ mod tests {
         for url in [
             "https://mcp.platform.opentargets.org/MCP",
             "https://mcp.platform.opentargets.org/mcp/",
+            "https://mcp.platform.opentargets.org/a/../mcp",
+            "HTTPS://MCP.Platform.OpenTargets.org/./mcp",
+            "https://mcp.platform.opentargets.org/%2e/mcp",
+            "https://mcp.platform.opentargets.org\\mcp",
+            "https:/mcp.platform.opentargets.org/mcp",
+            "https:///mcp.platform.opentargets.org/mcp",
             "https://mcp.platform.opentargets.org/mcp?to=other",
             "https://mcp.platform.opentargets.org/mcp#x",
             "https://mcp.platform.opentargets.org:8443/mcp",
