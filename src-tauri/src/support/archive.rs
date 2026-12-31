@@ -153,9 +153,12 @@ impl<'a> Archive<'a> {
             return Err(over(entry.size()));
         }
         let compressed = entry.compressed_size().max(1);
-        let size = std::io::copy(&mut entry.take(most + 1), out).map_err(|_| Refusal::Damaged)?;
-        // Also when it is refused below: the work was done.
+        let mut entry = entry.take(most + 1);
+        let copied = std::io::copy(&mut entry, out);
+        // Also when it fails (a wrong checksum shows at the end) or is refused: the work was done.
+        let size = most + 1 - entry.limit();
         *left = left.saturating_sub(size);
+        copied.map_err(|_| Refusal::Damaged)?;
         if size > most {
             return Err(over(size));
         }
@@ -208,6 +211,18 @@ mod tests {
         assert_eq!(archive.read("b", &mut 1000).unwrap(), [9; 800]);
         assert_eq!(archive.read("none", &mut left), Err(Refusal::Damaged));
         assert_eq!(archive.check(), Err(Refusal::TooLarge));
+    }
+
+    #[test]
+    fn a_part_that_fails_at_its_end_counts_too() {
+        let mut bytes = zip_of(&[("a", &[7; 800])]);
+        let central = bytes.windows(4).rposition(|w| w == b"PK\x01\x02").unwrap();
+        bytes[central + 16] ^= 1; // Its checksum.
+        let mut left = SMALL.total;
+        let mut archive = Archive::open(&bytes, SMALL).unwrap();
+        assert_eq!(archive.read("a", &mut left), Err(Refusal::Damaged));
+        assert_eq!(left, 700);
+        assert_eq!(archive.read("a", &mut left), Err(Refusal::Full));
     }
 
     #[test]
