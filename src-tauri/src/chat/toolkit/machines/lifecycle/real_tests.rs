@@ -43,7 +43,7 @@ impl Runner for Breakable {
     async fn output(&self, args: &[OsString]) -> Result<String, ChatError> {
         let broken = self.broken.load(std::sync::atomic::Ordering::SeqCst);
         if broken && args[0] == "stop" {
-            let nobody = super::args(&["stop", "cortex-no-such-container"]);
+            let nobody = super::args(&["stop", &format!("cortex-none-{}", *RUN)]);
             return Podman.output(&nobody).await;
         }
         Podman.output(args).await
@@ -127,13 +127,14 @@ async fn build_image() {
     // Under the build folder, which the host's Podman sees at the same path from a toolbox.
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target")
-        .join("machine-lifecycle-test");
+        .join(format!("machine-lifecycle-test-{}", *RUN));
     std::fs::create_dir_all(&dir).unwrap();
     let recipe = "FROM registry.fedoraproject.org/fedora:44\n\
         LABEL cortex.machine.install=somebody-else\n\
         CMD [\"bash\", \"-c\", \"trap 'exit 0' TERM; while :; do sleep 0.2; done\"]\n";
     std::fs::write(dir.join("Containerfile"), recipe).unwrap();
     podman(&["build", "--tag", &IMAGE, dir.to_str().unwrap()]).await;
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 async fn follow(one: Arc<Installation>, two: Arc<Installation>) {

@@ -17,6 +17,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use cortex_machines::egress::MachineNetwork;
+use cortex_machines::policy::Control;
 use cortex_machines::snapshots::{self, Owner, AGENT_LABEL, INSTALL_LABEL};
 
 use super::control::Ending;
@@ -37,6 +38,9 @@ fn not_ours(what: &str, name: &str) -> ChatError {
         "A {what} named {name} exists that this copy of Cortex did not create, so it was left alone. If nothing else uses it, rename or remove it, then try again."
     ))
 }
+
+/// What the agent is told when it starts a machine that it does not hold.
+const PAUSED: &str = "The user paused this machine or asked to stop it. Do not try again until they let you go on from the agent's page.";
 
 /// How many machines may run at the same time (decision C11).
 pub(crate) const LIMIT: usize = 2;
@@ -370,14 +374,28 @@ impl Manager<'_> {
         }
     }
 
-    /// Starts the machine unless [`LIMIT`] others run (then `Refused` with their agents' ids).
-    /// A container that is missing, or was made with another network setting or image, is made
-    /// again first; the home volume stays.
+    /// [`start_as`](Self::start_as), asked by the person.
+    #[cfg(test)]
     pub(crate) async fn start(
         &self,
         agent: &str,
         config: &MachineConfig,
         on_event: OnEvent<'_>,
+    ) -> MachineStart {
+        self.start_as(agent, config, on_event, false).await
+    }
+
+    /// Starts the machine unless [`LIMIT`] others run (then `Refused` with their agents' ids).
+    /// A container that is missing, or was made with another network setting or image, is made
+    /// again first; the home volume stays. Asked by the agent itself (`by_agent`) or by the
+    /// person: an agent whose machine is paused cannot start it, as its stop or removal may have
+    /// failed.
+    pub(crate) async fn start_as(
+        &self,
+        agent: &str,
+        config: &MachineConfig,
+        on_event: OnEvent<'_>,
+        by_agent: bool,
     ) -> MachineStart {
         let done = |state| MachineStart::Done { state };
         if !crate::chat::store::valid_id(agent) {
@@ -390,6 +408,12 @@ impl Manager<'_> {
         }
         // One change at a time: two starts must not both see one free place.
         let _one = self.machines.changing.lock().await;
+        // Looked at now, not before the wait: what was waited for can be a removal that failed.
+        if by_agent && self.machines.controls.control(agent) == Control::Paused {
+            return done(MachineState::Error {
+                message: PAUSED.into(),
+            });
+        }
         let all = match self.list().await {
             Ok(all) => all,
             Err(e) => return done(error(e)),
@@ -478,9 +502,17 @@ impl Manager<'_> {
         self.runner.output(&stop).await.map(drop)
     }
 
+    /// [`remove`](Self::remove) with nothing left to do after it.
+    #[cfg(test)]
+    pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
+        self.remove(agent).await.map(Ending::done)
+    }
+
     /// Removes the agent's labelled containers and volumes: its home and its restore points
     /// (R6.13), which carry the same label.
-    pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
+    /// The caller ends the request with [`Ending::done`] once nothing says any more that the
+    /// agent has a machine.
+    pub(crate) async fn remove(&self, agent: &str) -> Result<Ending, ChatError> {
         let ending = self.let_nobody_act(agent);
         if !self.runner.reachable() {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
@@ -508,9 +540,7 @@ impl Manager<'_> {
                 ChatError::Internal(format!("Could not remove {}: {e}", net.display()))
             })?;
         }
-        // Only now: until everything is gone the agent could make it all again.
-        ending.done();
-        Ok(())
+        Ok(ending)
     }
 }
 

@@ -263,3 +263,26 @@ async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
     run(&manager, "a1", &screens, "c", &click).await.unwrap();
     assert!(started.elapsed() < Duration::from_secs(3));
 }
+
+/// An action takes a while after it is let in: a stop asked for then cuts it short.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_an_action_short() {
+    let setup = Setup::new(Fake::new());
+    setup.running("a1").await;
+    let screens = Screens::default();
+    let manager = setup.manager();
+    let input = serde_json::json!({ "action": "type", "text": "hello" });
+    let action = run(&manager, "a1", &screens, "c1", &input);
+    tokio::pin!(action);
+    assert!(futures::poll!(&mut action).is_pending());
+    let before = setup.fake.calls_to("exec").len();
+    let ending = manager.let_nobody_act("a1");
+    let ended = action.await.unwrap_err().to_string();
+    assert_eq!(ended, ENDED);
+    assert_eq!(
+        setup.fake.calls_to("exec").len(),
+        before,
+        "nothing more is sent"
+    );
+    drop(ending);
+}

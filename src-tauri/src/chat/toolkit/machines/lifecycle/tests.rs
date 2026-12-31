@@ -553,3 +553,31 @@ async fn a_machine_made_before_the_installations_label_gets_no_proxy() {
     let left = s.fake.container("cortex-agent-a1").unwrap();
     assert_eq!(left.state, "running");
 }
+
+/// The agent has a tool that starts its machine: it does not get round a removal that failed.
+#[tokio::test]
+async fn an_agent_that_is_paused_does_not_start_its_machine() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.start("a1", &OFF, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["volume"];
+    assert!(m.destroy("a1").await.is_err());
+    s.fake.broken.lock().unwrap().clear();
+    let started = m.start_as("a1", &OFF, &mut |_| {}, true).await;
+    let MachineStart::Done {
+        state: MachineState::Error { message },
+    } = started
+    else {
+        panic!("expected an error, got {started:?}");
+    };
+    assert_eq!(message, PAUSED);
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
+    // The person can, and once they let it go on the agent can too.
+    let running = MachineStart::Done {
+        state: MachineState::Running,
+    };
+    assert_eq!(m.start("a1", &OFF, &mut |_| {}).await, running);
+    s.machines.controls.apply("a1", Change::Resume);
+    let started = m.start_as("a1", &OFF, &mut |_| {}, true).await;
+    assert_eq!(started, running);
+}

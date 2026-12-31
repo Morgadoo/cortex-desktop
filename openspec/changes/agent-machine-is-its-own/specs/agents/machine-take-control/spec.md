@@ -17,7 +17,7 @@ Each agent's machine SHALL be held by the agent, by the person, or by nobody (pa
 
 #### Scenario: Stopping while the agent acts
 - **WHEN** the person stops the machine while the agent acts
-- **THEN** the agent's next action waits, and it gets the machine back when the machine has ended
+- **THEN** the action under way sends nothing more, the next one waits, and the agent gets the machine back when the machine has ended
 
 #### Scenario: Resume while a stop is not over
 - **WHEN** the person asks to stop the machine and presses "Resume" or "Take control" before it has ended

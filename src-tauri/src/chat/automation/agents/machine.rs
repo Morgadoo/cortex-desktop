@@ -80,24 +80,37 @@ pub(crate) async fn start(
     id: &str,
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
 ) -> Result<MachineStart, ChatError> {
+    start_as(config_dir, manager, id, on_event, false).await
+}
+
+/// [`start`], asked by the agent itself (`by_agent`) or by the person.
+pub(crate) async fn start_as(
+    config_dir: &Path,
+    manager: &Manager<'_>,
+    id: &str,
+    on_event: &mut (dyn FnMut(ImageEvent) + Send),
+    by_agent: bool,
+) -> Result<MachineStart, ChatError> {
     let Some(config) = agent(config_dir, id)?.machine else {
         return Err(ChatError::Invalid("This agent has no machine.".into()));
     };
-    Ok(match manager.start(id, &config, on_event).await {
-        MachineStart::Refused { running } => MachineStart::Refused {
-            running: names(config_dir, manager, &running),
-        },
-        done => {
-            if done
-                == (MachineStart::Done {
-                    state: MachineState::Running,
-                })
-            {
-                ensure_network(config_dir, manager, id, true);
+    Ok(
+        match manager.start_as(id, &config, on_event, by_agent).await {
+            MachineStart::Refused { running } => MachineStart::Refused {
+                running: names(config_dir, manager, &running),
+            },
+            done => {
+                if done
+                    == (MachineStart::Done {
+                        state: MachineState::Running,
+                    })
+                {
+                    ensure_network(config_dir, manager, id, true);
+                }
+                done
             }
-            done
-        }
-    })
+        },
+    )
 }
 
 /// The agents' names for these agent ids, in the same order.
@@ -129,8 +142,10 @@ pub(crate) async fn destroy(
     id: &str,
 ) -> Result<MachineState, ChatError> {
     agent(config_dir, id)?;
-    manager.destroy(id).await?;
+    let ending = manager.remove(id).await?;
     set_machine(config_dir, id, None)?;
+    // Only now: while the agent still had a machine on record, it could make it again.
+    ending.done();
     Ok(MachineState::None)
 }
 
@@ -294,16 +309,19 @@ pub(crate) async fn delete_with_machine(
     keep_tasks: bool,
 ) -> Result<Vec<Agent>, ChatError> {
     let has_machine = find(config_dir, id).is_some_and(|a| a.machine.is_some());
-    if has_machine && manager.runner.reachable() {
-        manager.destroy(id).await.map_err(|e| {
-            ChatError::Invalid(format!(
-                "Its machine could not be removed, so the agent was kept: {e}"
-            ))
-        })?;
+    if !has_machine || !manager.runner.reachable() {
+        // What runs where Podman cannot be reached has no way out through the app.
+        let _ending = manager.let_nobody_act(id);
+        return delete(config_dir, id, keep_tasks);
     }
-    // Also where Podman cannot be reached: what runs there has no way out through the app.
-    let _ending = manager.let_nobody_act(id);
-    delete(config_dir, id, keep_tasks)
+    let ending = manager.remove(id).await.map_err(|e| {
+        ChatError::Invalid(format!(
+            "Its machine could not be removed, so the agent was kept: {e}"
+        ))
+    })?;
+    let left = delete(config_dir, id, keep_tasks)?;
+    ending.done();
+    Ok(left)
 }
 
 #[cfg(test)]

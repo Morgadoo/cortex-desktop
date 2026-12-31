@@ -95,6 +95,10 @@ pub(crate) struct Snapshot {
     /// Stops and removals asked for and not over yet ([`Ending`]): until then nobody gets the
     /// machine, whatever is asked.
     ending: usize,
+    /// One of them failed.
+    failed: bool,
+    /// How many were asked for so far.
+    stops: u64,
     /// How many times somebody asked for a change of who holds the machine.
     asked: u64,
 }
@@ -154,7 +158,8 @@ impl Drop for Busy {
 
 /// A stop or removal of `agent`'s machine that was asked for and is not over. While one lives the
 /// machine is nobody's. [`Ending::done`] gives it back to the agent, for its next start, once the
-/// last one is over; dropped without it, the agent stays paused until the person says otherwise.
+/// last one is over and none failed; dropped without it, the agent stays paused until the person
+/// says otherwise.
 #[must_use = "the machine is given back when this is dropped"]
 pub(crate) struct Ending {
     controls: Controls,
@@ -171,14 +176,21 @@ impl Ending {
 
 impl Drop for Ending {
     fn drop(&mut self) {
-        self.controls.entry(&self.agent).send_if_modified(|s| {
-            s.ending = s.ending.saturating_sub(1);
-            false
-        });
-        if self.done {
-            // Nothing happens while another one is not over.
-            self.controls.apply(&self.agent, Change::MachineStopped);
-        }
+        let done = self.done;
+        self.controls
+            .moved(&self.agent, Change::MachineStopped, |s| {
+                s.ending = s.ending.saturating_sub(1);
+                s.failed |= !done;
+                if s.ending > 0 {
+                    return s.control;
+                }
+                // One of several that failed counts: a removal that failed is not made good by a
+                // stop that did not.
+                match std::mem::take(&mut s.failed) {
+                    true => s.control,
+                    false => policy::next(s.control, Change::MachineStopped, false),
+                }
+            });
     }
 }
 
@@ -212,6 +224,36 @@ impl Controls {
         self.change(agent, change, |_| true).0
     }
 
+    /// Gives the machine to whom `next` says, in the same write as what else `next` changes; who
+    /// holds it after.
+    fn moved(
+        &self,
+        agent: &str,
+        change: Change,
+        next: impl FnOnce(&mut Snapshot) -> Control,
+    ) -> Control {
+        let tx = self.entry(agent);
+        let (mut after, mut moved) = (Control::Agent, false);
+        tx.send_if_modified(|s| {
+            let ending = s.ending;
+            after = next(s);
+            moved = after != s.control;
+            if moved && after == Control::Person {
+                s.taken += 1;
+            }
+            s.control = after;
+            moved || s.ending != ending
+        });
+        if moved {
+            self.emit(ControlEvent::State {
+                agent: agent.to_string(),
+                control: after,
+                cause: cause(change),
+            });
+        }
+        after
+    }
+
     /// [`apply`](Self::apply) where `only_if` holds, looked at together with the change: the state
     /// after it, and how often a change had been asked for by then.
     fn change(
@@ -220,46 +262,31 @@ impl Controls {
         change: Change,
         only_if: impl FnOnce(&Snapshot) -> bool,
     ) -> (Control, u64) {
-        let tx = self.entry(agent);
-        let mut after = (Control::Agent, 0);
-        let moved = tx.send_if_modified(|s| {
-            let asked = matches!(
-                change,
-                Change::Take | Change::GiveBack | Change::Pause | Change::Resume | Change::Stopping
-            );
-            let next = if !only_if(s) || (s.ending > 0 && change != Change::Stopping) {
+        let mut count = 0;
+        let after = self.moved(agent, change, |s| {
+            let next = if !only_if(s) || s.ending > 0 {
                 s.control
             } else {
                 policy::next(s.control, change, s.acting())
             };
-            s.asked += u64::from(asked);
-            after = (next, s.asked);
-            if next == s.control {
-                return false;
-            }
-            if next == Control::Person {
-                s.taken += 1;
-            }
-            s.control = next;
-            true
+            s.asked += u64::from(matches!(
+                change,
+                Change::Take | Change::GiveBack | Change::Pause | Change::Resume
+            ));
+            count = s.asked;
+            next
         });
-        if moved {
-            self.emit(ControlEvent::State {
-                agent: agent.to_string(),
-                control: after.0,
-                cause: cause(change),
-            });
-        }
-        after
+        (after, count)
     }
 
     /// The person asked to stop or remove `agent`'s machine: nobody holds it until that is over.
     pub(crate) fn ending(&self, agent: &str) -> Ending {
-        self.entry(agent).send_if_modified(|s| {
+        self.moved(agent, Change::Stopping, |s| {
             s.ending += 1;
-            false
+            s.stops += 1;
+            s.asked += 1;
+            policy::next(s.control, Change::Stopping, false)
         });
-        self.apply(agent, Change::Stopping);
         Ending {
             controls: self.clone(),
             agent: agent.to_string(),
@@ -289,6 +316,21 @@ impl Controls {
         let entry = self.entry(agent);
         let now = entry.borrow();
         run(now.control == Control::Paused)
+    }
+
+    /// How many times a stop or removal of `agent`'s machine was asked for so far.
+    pub(crate) fn stops(&self, agent: &str) -> u64 {
+        self.entry(agent).borrow().stops
+    }
+
+    /// Waits for the first stop or removal of `agent`'s machine asked for after [`stops`](
+    /// Self::stops) gave `before`; at once when there was one.
+    pub(crate) async fn until_stop(&self, agent: &str, before: u64) {
+        let mut rx = self.entry(agent).subscribe();
+        let asked = rx.wait_for(|s| s.stops > before).await.is_ok();
+        if !asked {
+            std::future::pending::<()>().await;
+        }
     }
 
     /// Whether `agent` is acting on its machine now.

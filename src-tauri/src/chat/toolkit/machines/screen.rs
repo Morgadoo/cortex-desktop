@@ -54,6 +54,11 @@ pub(crate) const CANCELLED: &str = "The user cancelled this action before it ran
 const STOPPED: &str = "The user stopped you before this action ran; nothing was done. Take a \
     screenshot before you act again.";
 
+/// … when the person stopped the machine while the action ran.
+const ENDED: &str =
+    "The user asked to stop your machine, so this action was cut short; part of it \
+    may have been done. Do not go on until the user asks.";
+
 /// … appended when the person took the machine while the action ran.
 const TAKEN_DURING: &str = "The user took control of your machine while this ran: take a \
     screenshot before you act again.";
@@ -174,6 +179,7 @@ pub(crate) async fn run(
     input: &Value,
 ) -> Result<String, ChatError> {
     let controls = &manager.machines.controls;
+    let stops = controls.stops(agent);
     let (after, _busy) = controls.wait_turn(agent, policy::WAIT_LIMIT).await;
     match after {
         AfterWait::Run => {}
@@ -197,7 +203,13 @@ pub(crate) async fn run(
         }
     }
     let taken = controls.taken(agent);
-    let done = computer::run_on(&screen, screens, conversation_id, input).await?;
+    // An action that was let in ends when the person stops the machine: what is left of it is
+    // not sent.
+    let done = tokio::select! {
+        biased;
+        () = controls.until_stop(agent, stops) => return Err(ChatError::Invalid(ENDED.into())),
+        done = computer::run_on(&screen, screens, conversation_id, input) => done?,
+    };
     if controls.taken(agent) != taken {
         return Ok(format!("{done} {TAKEN_DURING}"));
     }

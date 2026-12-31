@@ -237,3 +237,35 @@ fn a_moments_pause_is_lifted_only_when_nothing_was_asked_meanwhile() {
     c.resume_after("a1", asked);
     assert_eq!(c.control("a1"), Control::Paused);
 }
+
+/// A removal that failed and a stop that did not, asked for at once: in whatever order they end,
+/// the agent waits for the person.
+#[test]
+fn one_failure_counts_among_several_endings() {
+    let c = Controls::default();
+    for failure_last in [false, true] {
+        let (removal, stop) = (c.ending("a1"), c.ending("a1"));
+        if failure_last {
+            stop.done();
+            drop(removal);
+        } else {
+            drop(removal);
+            stop.done();
+        }
+        assert_eq!(c.control("a1"), Control::Paused, "{failure_last}");
+        assert_eq!(c.request("a1", ControlRequest::Resume), Control::Agent);
+    }
+    // What failed before says nothing of the next one.
+    c.ending("a1").done();
+    assert_eq!(c.control("a1"), Control::Agent);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_is_seen_also_when_it_is_over_again() {
+    let c = Controls::default();
+    let before = c.stops("a1");
+    let early = tokio::time::timeout(LIMIT, c.until_stop("a1", before)).await;
+    assert!(early.is_err(), "nobody asked");
+    c.ending("a1").done();
+    c.until_stop("a1", before).await;
+}
