@@ -13,7 +13,7 @@ pub(in crate::chat) fn office_text(bytes: &[u8], ext: &str) -> Result<String, Ch
 }
 
 /// [`office_text`] that unpacks at most `left`, for a document inside an archive.
-fn office_text_within(bytes: &[u8], ext: &str, left: &mut u64) -> Result<String, ChatError> {
+pub fn office_text_within(bytes: &[u8], ext: &str, left: &mut u64) -> Result<String, ChatError> {
     let mut archive = Archive::open(bytes, SOME_PARTS)?;
     let names = archive.names();
     let mut parts: Vec<String> = match ext {

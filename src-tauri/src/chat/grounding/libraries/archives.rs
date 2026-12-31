@@ -101,7 +101,8 @@ pub(in crate::chat) fn import_archive(
     library_id: &str,
     bytes: &[u8],
 ) -> Result<ArchiveReport, ChatError> {
-    let files = archive_files(bytes, 0, &mut ARCHIVE.total.clone()).map_err(|e| match e {
+    let mut left = ARCHIVE.total;
+    let files = archive_files(bytes, 0, &mut left).map_err(|e| match e {
         Refusal::Full => ChatError::Invalid("That archive is too large to import.".into()),
         other => reading::not_opened(other),
     })?;
@@ -124,6 +125,9 @@ pub(in crate::chat) fn import_archive(
         // Read through a file, so every kind is read as when it is added from disk.
         let file = scratch.join(format!("{i}.{ext}"));
         let result = data.as_ref().map_err(|e| (*e).into()).and_then(|data| {
+            if OFFICE_EXTENSIONS.contains(&ext.as_str()) {
+                return reading::office_text_within(data, &ext, &mut left);
+            }
             crate::chat::at_rest::write(&file, data).map_err(ChatError::internal)?;
             read_text(&file)
         });

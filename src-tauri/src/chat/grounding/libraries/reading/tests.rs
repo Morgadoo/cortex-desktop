@@ -132,6 +132,22 @@ fn a_changed_document_keeps_its_old_text_until_the_new_one_is_there() {
 }
 
 #[test]
+fn the_documents_in_an_archive_import_share_its_limit() {
+    let config = tempfile::tempdir().unwrap();
+    let id = create(config.path(), "Wiki", "").unwrap().id;
+    // 110 MiB each, in parts too small for the ratio; the import may unpack 300.
+    let notes: Vec<String> = (0..110).map(|i| format!("word/footnotes{i}.xml")).collect();
+    let blank = vec![b'<'; 1024 * 1024];
+    let mut parts: Vec<(&str, &[u8])> = vec![("word/document.xml", TEXT)];
+    parts.extend(notes.iter().map(|n| (n.as_str(), &blank[..])));
+    let page = zip_of(&parts);
+    let export = zip_of(&[("a.docx", &page), ("b.docx", &page), ("c.docx", &page)]);
+    let report = import_archive(config.path(), &id, &export).unwrap();
+    assert_eq!(report.added, 2);
+    assert_eq!(report.skipped, [format!("c.docx: {TOO_LARGE}")]);
+}
+
+#[test]
 fn an_archive_import_names_what_it_refuses_and_counts_the_archives_inside() {
     let config = tempfile::tempdir().unwrap();
     let library = create(config.path(), "Wiki", "").unwrap();
