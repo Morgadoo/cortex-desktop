@@ -394,7 +394,7 @@ async fn traced_turn(
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
     let gate = Arc::new(Gate::for_turn(&config_dir, &request.model, &conversation)?);
-    request.note_sources(host.registry(), &gate);
+    request.note_sources(host.registry());
     scheduled::watch_gate(host, &gate);
     scheduled::capture_start(host, &conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;

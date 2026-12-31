@@ -188,3 +188,28 @@ async fn what_the_apps_buttons_attach_keeps_the_mark() {
         }
     }
 }
+
+/// One text is one reading, also as two attachments or when another place has it too.
+#[tokio::test]
+async fn a_text_from_two_places_counts_once() {
+    let host = siblings(true, "Blue ones.");
+    host.registry.record_outside("other", None);
+    let from = |chats: &[&str], outside| super::request::Carried {
+        text: "Blue tiles".into(),
+        chats: chats.iter().map(|chat| (*chat).to_string()).collect(),
+        outside,
+    };
+    for carried in [
+        vec![from(&["unmarked"], false), from(&["sibling"], false)],
+        vec![from(&["sibling"], false), from(&[], true)],
+        vec![from(&["other", "sibling"], false)],
+        vec![from(&["other"], false)],
+    ] {
+        let model = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+        host.model(MODEL, model.erase());
+        let mut asked = request("What do they say?", ApprovalMode::Auto);
+        asked.carried = carried;
+        run(&host, &asked).await.unwrap();
+        assert_eq!(host.registry.outside("chat-1").seen(), 1);
+    }
+}

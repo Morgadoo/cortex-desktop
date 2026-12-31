@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { type Source, carriedBy, searchSource } from './carried';
+import { type Source, attachOnce, carriedBy, searchSource } from './carried';
 
 test('a message says where each of its texts comes from, and nothing of the files of the person', () => {
   const file: { text: string; from?: Source } = { text: 'mine' };
@@ -10,6 +10,20 @@ test('a message says where each of its texts comes from, and nothing of the file
   assert.deepEqual(carriedBy([forwarded, file, page]), [
     { text: 'said', chats: ['c1'], outside: false },
     { text: 'page', chats: [], outside: true },
+  ]);
+});
+
+test('a text attached from two places is there once, with both names and sources', () => {
+  const list: { name: string; text: string; from?: Source }[] = [{ name: 'notes.txt', text: 'said' }];
+  attachOnce(list, { name: 'Chat: A', text: 'said', from: { chats: ['a'] } });
+  attachOnce(list, { name: 'Chat: B', text: 'said', from: { chats: ['b'] } });
+  attachOnce(list, { name: 'Page: C', text: 'said', from: { outside: true } });
+  attachOnce(list, { name: 'Chat: A', text: 'said', from: { chats: ['a'] } });
+  attachOnce(list, { name: 'Chat: A', text: 'more', from: { chats: ['a'] } });
+  assert.deepEqual(list, [
+    { name: 'notes.txt', text: 'said' },
+    { name: 'Chat: A · Chat: B · Page: C', text: 'said', from: { chats: ['a', 'b'], outside: true } },
+    { name: 'Chat: A', text: 'more', from: { chats: ['a'] } },
   ]);
 });
 

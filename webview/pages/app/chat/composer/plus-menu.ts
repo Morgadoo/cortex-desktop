@@ -230,9 +230,7 @@ const methods = {
                 entry('chat', c.title || 'Untitled', null, async () => {
                   try {
                     const text = await call<string>('chat_conversation_text', { id: c.id });
-                    this.attachments.push({ name: `Chat: ${c.title || 'Untitled'}`, text, from: { chats: [c.id] } });
-                    this.renderChips();
-                    this.renderBar();
+                    this.attachText(`Chat: ${c.title || 'Untitled'}`, text, { chats: [c.id] });
                   } catch {
                     // Already shown.
                   }

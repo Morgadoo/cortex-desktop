@@ -254,22 +254,15 @@ impl TurnRequest {
     }
 
     /// Counts for the chat what the message brings from outside, itself or through other chats:
-    /// each text once, whatever the person writes around it.
-    pub(super) fn note_sources(
-        &self,
-        registry: &crate::tools::registry::ToolRegistry,
-        gate: &Gate,
-    ) {
+    /// each text once, whatever the person writes around it and wherever else it is.
+    pub(super) fn note_sources(&self, registry: &crate::tools::registry::ToolRegistry) {
+        let own = store::owner_chat(&self.conversation_id);
+        let marked = |chat: &String| chat != own && registry.outside(chat).seen() > 0;
         for carried in &self.carried {
-            if carried.outside {
+            if carried.outside || carried.chats.iter().any(marked) {
                 registry.record_text(&self.conversation_id, &carried.text);
-                continue;
-            }
-            for chat in &carried.chats {
-                gate.note_chat(chat, &carried.text);
             }
         }
-        registry.record_passed_on(&self.conversation_id, gate.take_from_chats());
     }
 
     /// Whether this turn leaves out the support `name`.
