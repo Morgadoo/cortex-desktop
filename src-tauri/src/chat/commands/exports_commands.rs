@@ -140,21 +140,12 @@ pub async fn chat_export_canvas(app: AppHandle, id: String) -> Result<bool, Stri
     };
     let path = path.into_path().map_err(|e| e.to_string())?;
     if sheet {
-        let sheets = crate::chat::sheets::split_sheets(canvas.content(), &canvas.title);
-        let csv = sheets.first().map(|(_, c)| c.clone()).unwrap_or_default();
-        if path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("csv"))
-        {
-            crate::chat::at_rest::write(&path, csv).map_err(|e| e.to_string())?;
-        } else {
-            // Every sheet into one workbook; CSV holds the first only.
-            let rows: Vec<(String, Vec<Vec<String>>)> = sheets
-                .iter()
-                .map(|(n, c)| (n.clone(), crate::chat::sheets::parse_csv(c)))
-                .collect();
-            crate::chat::sheets::write_workbook(&path.with_extension("xlsx"), &rows)?;
-        }
+        // Its formulas are calculated first, which may take seconds.
+        tokio::task::spawn_blocking(move || {
+            crate::chat::sheets::export(canvas.content(), &canvas.title, &path)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         return Ok(true);
     }
     if multi_file {

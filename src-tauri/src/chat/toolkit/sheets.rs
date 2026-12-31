@@ -4,14 +4,15 @@
 //! anything heavy).
 
 use crate::chat::error::ChatError;
-use std::path::Path;
 
 mod cells;
 mod engine;
+mod files;
 mod kinds;
 mod process;
 mod rules;
 
+pub(in crate::chat) use files::{export, write_workbook};
 pub(crate) use process::maybe_run;
 
 /// Rows read from an uploaded workbook, per sheet.
@@ -103,6 +104,14 @@ pub(in crate::chat) fn split_sheets(content: &str, fallback_name: &str) -> Vec<(
         .collect()
 }
 
+/// The sheets of a sheet canvas with their cells.
+pub(in crate::chat) fn rows_of(content: &str, fallback_name: &str) -> Vec<engine::Rows> {
+    split_sheets(content, fallback_name)
+        .into_iter()
+        .map(|(name, csv)| (name, parse_csv(&csv)))
+        .collect()
+}
+
 /// The names of `sheets` in a workbook, one for each: at most 31 characters, without those that
 /// Excel refuses, and no two alike.
 fn workbook_names(sheets: &[engine::Rows]) -> Vec<String> {
@@ -123,65 +132,6 @@ fn workbook_names(sheets: &[engine::Rows]) -> Vec<String> {
         used.push(name.unwrap_or_default());
     }
     used
-}
-
-/// Writes sheets into one workbook, in order: numbers stay numbers, each first row is a bold header.
-pub(in crate::chat) fn write_workbook(
-    path: &Path,
-    sheets: &[(String, Vec<Vec<String>>)],
-) -> Result<(), ChatError> {
-    use rust_xlsxwriter::{Format, Workbook};
-    let mut workbook = Workbook::new();
-    let mut used: Vec<String> = Vec::new();
-    for (i, (sheet_name, rows)) in sheets.iter().enumerate() {
-        let sheet = workbook.add_worksheet();
-        let mut name: String = sheet_name
-            .chars()
-            .filter(|c| !"[]:*?/\\".contains(*c))
-            .take(31)
-            .collect::<String>()
-            .trim()
-            .to_string();
-        if name.is_empty() || used.iter().any(|u| u.eq_ignore_ascii_case(&name)) {
-            name = format!("Sheet{}", i + 1);
-        }
-        used.push(name.clone());
-        sheet.set_name(&name).map_err(ChatError::internal)?;
-        let bold = Format::new().set_bold();
-        for (r, row) in rows.iter().enumerate() {
-            for (c, value) in row.iter().enumerate() {
-                let (r, c) = (r as u32, c as u16);
-                let number = value
-                    .trim()
-                    .replace(' ', "")
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite());
-                match (r, number) {
-                    (0, _) => sheet
-                        .write_string_with_format(r, c, value, &bold)
-                        .map(|_| ()),
-                    (_, Some(n)) => sheet.write_number(r, c, n).map(|_| ()),
-                    _ => sheet.write_string(r, c, value).map(|_| ()),
-                }
-                .map_err(ChatError::internal)?;
-            }
-        }
-        if let Some(width) = rows.first().map(Vec::len) {
-            for c in 0..width {
-                let longest = rows
-                    .iter()
-                    .filter_map(|r| r.get(c))
-                    .map(|v| v.chars().count())
-                    .max()
-                    .unwrap_or(8);
-                sheet
-                    .set_column_width(c as u16, (longest.clamp(6, 50) + 2) as f64)
-                    .map_err(ChatError::internal)?;
-            }
-        }
-    }
-    workbook.save(path).map_err(ChatError::internal)
 }
 
 /// Reads a workbook (`.xlsx`, `.xls`, `.ods`) into CSV text per sheet, for the model.
