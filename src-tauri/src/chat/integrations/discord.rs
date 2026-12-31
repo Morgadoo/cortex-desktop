@@ -89,14 +89,19 @@ pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
     }
 }
 
+/// When something may be sent to Discord, once it is set up.
+pub(super) fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Discord", |dir| load(dir).enabled)
+}
+
 async fn call(
+    pass: &Pass,
     token: &str,
     method: reqwest::Method,
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, String> {
     let base = api_base();
-    let pass = Pass::app(Purpose::Messaging);
     pass.check(&base)?;
     let key = Key::new(token, &base).ok_or("There is no Discord token.")?;
     let client = pass.client(&base, Duration::from_secs(30))?;
@@ -132,7 +137,8 @@ async fn call(
 
 /// Checks the token; returns the bot's name.
 pub async fn check(token: &str) -> Result<String, String> {
-    let me = call(token, reqwest::Method::GET, "/users/@me", None).await?;
+    let pass = &Pass::app(Purpose::Messaging);
+    let me = call(pass, token, reqwest::Method::GET, "/users/@me", None).await?;
     if me.get("bot").and_then(Value::as_bool) != Some(true) {
         return Err("That is not a bot token (Developer Portal → your application → Bot).".into());
     }
@@ -242,14 +248,20 @@ impl platform::Connection for Discord {
 async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), String> {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
-    let gateway = call(token, reqwest::Method::GET, "/gateway/bot", None).await?;
+    let pass = pass(config_dir);
+    let gateway = call(&pass, token, reqwest::Method::GET, "/gateway/bot", None).await?;
     let url = gateway
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Discord gave no Gateway address.")?;
-    let pass = Pass::new(config_dir, Purpose::Messaging).when(crate::chat::egress::check_key);
+    let keyed = pass.when(crate::chat::egress::check_key);
     let address = format!("{url}/?v=10&encoding=json");
-    let ws = pass.socket(address.into_client_request().map_err(|e| e.to_string())?);
+    let ws = keyed.socket(
+        address
+            .as_str()
+            .into_client_request()
+            .map_err(|e| e.to_string())?,
+    );
     let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     let mut seq: Option<u64> = None;
@@ -266,10 +278,8 @@ async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), 
                 continue;
             }
             _ = checks.tick() => {
-                if !load(config_dir).enabled {
-                    let _ = tx.send(Ws::Close(None)).await;
-                    return Ok(());
-                }
+                // Nothing is sent any more: the connection need not stay either.
+                keyed.check(&address)?;
                 continue;
             }
         };
@@ -360,6 +370,7 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    let pass = pass(config_dir);
     let mut settings = load(config_dir);
     let reply = match decide(&settings, &message, bot_id) {
         Action::Ignore => return,
@@ -379,6 +390,7 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
         }
         Action::Ask(question) => {
             let _ = call(
+                &pass,
                 token,
                 reqwest::Method::POST,
                 &format!("/channels/{channel}/typing"),
@@ -418,6 +430,7 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
                 json!({ "message_id": message_id, "fail_if_not_exists": false });
         }
         if let Err(e) = call(
+            &pass,
             token,
             reqwest::Method::POST,
             &format!("/channels/{channel}/messages"),

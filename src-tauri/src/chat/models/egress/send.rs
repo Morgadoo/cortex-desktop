@@ -4,7 +4,7 @@
 //! with the key it carries, and under any other condition of its sender. It is asked right before
 //! each request starts, after whatever was waited for (the keychain, another answer), and again
 //! before a redirect is followed. The clients made from it ([`Pass::client`], [`Pass::rig`]) have no
-//! other way to send.
+//! other way to send. A connection that stays open ([`Pass::connect`]) asks before each write.
 //!
 //! A redirect leaves its origin only for a plain read: a GET or HEAD with no body, no query, no
 //! user name in the address and no headers of the sender's.
@@ -20,12 +20,14 @@ use rig_core::http_client::{self, Bytes, DynHttpClient, HttpClientExt, LazyBody}
 use rig_core::wasm_compat::WasmCompatSend;
 use rig_core::ProviderError;
 
-use super::{check, check_in, decide, on_this_computer, Key, Purpose};
+use super::{check, decide, on_this_computer, watching, Key, Purpose};
 use crate::chat::error::ChatError;
 use crate::support::http;
 
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+mod guarded;
+pub(crate) use guarded::Guarded;
+
+type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<Guarded>>;
 type Ask = Arc<dyn Fn(&str) -> Result<(), ChatError> + Send + Sync>;
 
 tokio::task_local! {
@@ -66,8 +68,8 @@ impl Pass {
 
     /// For `purpose`, by the settings in `config_dir`.
     pub(crate) fn new(config_dir: &Path, purpose: Purpose) -> Self {
-        let dir = config_dir.to_path_buf();
-        Self::of(move |url| Ok(check_in(&dir, purpose, url)?))
+        let check = watching(config_dir, purpose);
+        Self::of(move |url| Ok(check(url)?))
     }
 
     /// [`Self::new`] for code that has no folder at hand ([`check`]).
@@ -162,19 +164,44 @@ impl Pass {
         })
     }
 
-    /// Opens a WebSocket, when it may be opened now.
+    /// A connection to `host` for the service at `url`, when it may be opened now; it asks again
+    /// before each write.
+    pub(crate) async fn connect(
+        &self,
+        url: &str,
+        host: &str,
+        port: u16,
+    ) -> Result<Guarded, std::io::Error> {
+        let denied = |why| std::io::Error::new(std::io::ErrorKind::PermissionDenied, why);
+        self.check(url).map_err(denied)?;
+        Ok(self.over(url, http::connect(host, port).await?))
+    }
+
+    /// `stream`, open to the service at `url`, asking before each write.
+    pub(crate) fn over<S>(&self, url: &str, stream: S) -> Guarded<S> {
+        Guarded {
+            stream,
+            pass: self.clone(),
+            url: url.into(),
+            refused: None,
+        }
+    }
+
+    /// Opens a WebSocket, when it may be opened now. Each of its frames asks again.
     pub(crate) async fn socket(
         &self,
         request: tokio_tungstenite::tungstenite::handshake::client::Request,
     ) -> Result<Socket, ChatError> {
-        self.check(&request.uri().to_string())?;
-        let failed =
-            |e: &dyn std::fmt::Display| ChatError::Invalid(format!("could not connect ({e})"));
+        fn failed(e: &(dyn std::error::Error + 'static)) -> ChatError {
+            refused(e).unwrap_or_else(|| ChatError::Invalid(format!("could not connect ({e})")))
+        }
+        let url = request.uri().to_string();
         let secure = request.uri().scheme_str() == Some("wss");
         let port = request.uri().port_u16();
         let port = port.unwrap_or(if secure { 443 } else { 80 });
         let host = request.uri().host().unwrap_or_default();
-        let stream = http::connect(host, port).await.map_err(|e| failed(&e))?;
+        let stream = self.connect(&url, host, port).await;
+        let stream = stream.map_err(|e| failed(&e))?;
         let opened = tokio_tungstenite::client_async_tls(request, stream).await;
         opened.map(|(socket, _)| socket).map_err(|e| failed(&e))
     }
@@ -379,10 +406,15 @@ impl From<Failed> for String {
 }
 
 /// The refusal among the causes of `error`.
-fn refused(error: &(dyn std::error::Error + 'static)) -> Option<ChatError> {
+pub(crate) fn refused(error: &(dyn std::error::Error + 'static)) -> Option<ChatError> {
     let mut cause = Some(error);
     while let Some(error) = cause {
-        if let Some(why) = error.downcast_ref::<ChatError>() {
+        // An I/O error does not name what it holds among its causes.
+        let held = error
+            .downcast_ref::<std::io::Error>()
+            .and_then(|e| e.get_ref());
+        let held = held.and_then(|held| held.downcast_ref::<ChatError>());
+        if let Some(why) = held.or_else(|| error.downcast_ref()) {
             return Some(match why {
                 ChatError::Invalid(why) => ChatError::Invalid(why.clone()),
                 why => ChatError::Internal(why.to_string()),
@@ -472,4 +504,4 @@ pub(crate) fn rig_reason(error: &ProviderError) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -10,6 +10,9 @@ use std::time::Duration;
 
 use tauri::AppHandle;
 
+use crate::chat::egress::{Pass, Purpose};
+use crate::chat::error::ChatError;
+
 /// Allows one connection loop per platform. A platform is one account's bot, so the process holds
 /// at most one connection to it; starting again while one runs does nothing.
 pub struct OneAtATime(AtomicBool);
@@ -31,6 +34,20 @@ impl Drop for Claim {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
     }
+}
+
+/// When something may be sent to the platform `name`: by Private, and while `on` says that the user
+/// has it on.
+pub(in crate::chat::integrations) fn pass(
+    config_dir: &Path,
+    name: &'static str,
+    on: fn(&Path) -> bool,
+) -> Pass {
+    let dir = config_dir.to_path_buf();
+    Pass::new(config_dir, Purpose::Messaging).when(move |_| match on(&dir) {
+        true => Ok(()),
+        false => Err(ChatError::Invalid(format!("{name} is turned off."))),
+    })
 }
 
 /// A platform reached through a long-lived connection that it closes now and then.
@@ -146,6 +163,48 @@ mod tests {
             gate("/pair 7", "/pair", Some("7"), &[1_i64], &2),
             Gate::Pair
         );
+    }
+
+    /// The switch of each platform, also for what is said over a connection that is open.
+    #[tokio::test]
+    async fn a_platform_that_was_turned_off_is_sent_nothing_more() {
+        use crate::chat::egress::send::tests::{listener, open, say};
+        use crate::chat::integrations::{discord, slack};
+        type Turn = fn(&Path, bool);
+        let platforms: [(fn(&Path) -> Pass, Turn, &str); 2] = [
+            (
+                slack::pass,
+                |dir, enabled| {
+                    let settings = slack::Settings {
+                        enabled,
+                        ..Default::default()
+                    };
+                    slack::save(dir, &settings).unwrap()
+                },
+                "Slack is turned off.",
+            ),
+            (
+                discord::pass,
+                |dir, enabled| {
+                    let settings = discord::Settings {
+                        enabled,
+                        ..Default::default()
+                    };
+                    discord::save(dir, &settings).unwrap()
+                },
+                "Discord is turned off.",
+            ),
+        ];
+        for (pass, turn, off) in platforms {
+            let dir = tempfile::tempdir().unwrap();
+            let (port, got) = listener().await;
+            turn(dir.path(), true);
+            let mut socket = open(&pass(dir.path()), port).await;
+            say(&mut socket, "on").await.unwrap();
+            turn(dir.path(), false);
+            assert_eq!(say(&mut socket, "off").await, Err(off.to_string()));
+            assert_eq!(*got.lock().unwrap(), ["on"]);
+        }
     }
 
     #[test]

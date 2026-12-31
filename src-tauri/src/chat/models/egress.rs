@@ -25,7 +25,9 @@ pub(crate) mod receipt;
 pub(crate) mod send;
 
 pub(crate) use key::{check_key, Key};
-pub(crate) use send::{only_here, only_while, refusal, rig_reason, Client, Failed, Pass, Request};
+pub(crate) use send::{
+    only_here, only_while, refusal, refused, rig_reason, Client, Failed, Pass, Request,
+};
 
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,7 +194,19 @@ pub fn on_this_computer(url: &str) -> bool {
 /// that cannot be read count as Privado on (`providers::load`).
 pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     let profiles = crate::chat::providers::load(config_dir).profiles;
-    let result = decide(profiles.private, profiles.private_web_search, purpose, url);
+    decide_and_log(
+        (profiles.private, profiles.private_web_search),
+        purpose,
+        url,
+    )
+}
+
+fn decide_and_log(
+    (private, web_search): (bool, bool),
+    purpose: Purpose,
+    url: &str,
+) -> Result<(), Blocked> {
+    let result = decide(private, web_search, purpose, url);
     if result.is_err() {
         log::info!(
             "Privado kept a {} connection on this computer",
@@ -200,6 +214,31 @@ pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Bl
         );
     }
     result
+}
+
+/// [`check_in`] for one that asks often, as for each piece a relay passes on: the settings are read
+/// again when their file changed. Ones that could not be read are read each time.
+fn watching(
+    config_dir: &Path,
+    purpose: Purpose,
+) -> impl Fn(&str) -> Result<(), Blocked> + Send + Sync + 'static {
+    let dir = config_dir.to_path_buf();
+    let read = std::sync::Mutex::new(None);
+    move |url| {
+        let now = cortex_store::file_cache::stamp(&crate::chat::providers::file_path(&dir));
+        let mut read = read.lock().unwrap_or_else(|e| e.into_inner());
+        let switches = match *read {
+            Some((then, switches)) if now == Some(then) => switches,
+            _ => {
+                let profiles = crate::chat::providers::load(&dir).profiles;
+                let switches = (profiles.private, profiles.private_web_search);
+                let whole = now.filter(|_| !crate::chat::providers::unreadable(&dir));
+                *read = whole.map(|stamp| (stamp, switches));
+                switches
+            }
+        };
+        decide_and_log(switches, purpose, url)
+    }
 }
 
 /// Whether Privado is on, for code that hands the connection to another program.

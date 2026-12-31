@@ -91,9 +91,13 @@ pub(in crate::chat) async fn set_tokens(app_token: &str, bot_token: &str) -> Res
     Ok(())
 }
 
-async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
+/// When something may be sent to Slack, once it is set up.
+pub(super) fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Slack", |dir| load(dir).enabled)
+}
+
+async fn call(pass: &Pass, token: &str, method: &str, body: Value) -> Result<Value, String> {
     let base = api_base();
-    let pass = Pass::app(Purpose::Messaging);
     pass.check(&base)?;
     let key = Key::new(token, &base).ok_or("There is no Slack token.")?;
     let r = (pass.client(&base, Duration::from_secs(30))?)
@@ -123,8 +127,9 @@ pub async fn check(app_token: &str, bot_token: &str) -> Result<String, String> {
     if !bot_token.starts_with("xoxb-") {
         return Err("The bot token starts with xoxb- (OAuth & Permissions).".into());
     }
-    let who = call(bot_token, "auth.test", json!({})).await?;
-    call(app_token, "apps.connections.open", json!({})).await?;
+    let pass = &Pass::app(Purpose::Messaging);
+    let who = call(pass, bot_token, "auth.test", json!({})).await?;
+    call(pass, app_token, "apps.connections.open", json!({})).await?;
     Ok(who
         .get("team")
         .and_then(Value::as_str)
@@ -231,13 +236,14 @@ async fn session(
 ) -> Result<(), String> {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
-    let open = call(app_token, "apps.connections.open", json!({})).await?;
+    let pass = pass(config_dir);
+    let open = call(&pass, app_token, "apps.connections.open", json!({})).await?;
     let url = open
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Slack gave no connection address.")?;
-    let pass = Pass::new(config_dir, Purpose::Messaging).when(crate::chat::egress::check_key);
-    let ws = pass.socket(url.into_client_request().map_err(|e| e.to_string())?);
+    let keyed = pass.clone().when(crate::chat::egress::check_key);
+    let ws = keyed.socket(url.into_client_request().map_err(|e| e.to_string())?);
     let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     while let Some(frame) = rx.next().await {
@@ -326,7 +332,7 @@ async fn session(
         if let Some(ts) = &thread {
             body["thread_ts"] = json!(ts);
         }
-        if let Err(e) = call(bot_token, "chat.postMessage", body).await {
+        if let Err(e) = call(&pass, bot_token, "chat.postMessage", body).await {
             log::warn!("slack: could not reply: {e}");
         }
     }

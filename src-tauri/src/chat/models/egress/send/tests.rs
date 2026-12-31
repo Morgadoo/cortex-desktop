@@ -194,3 +194,89 @@ async fn a_server_of_this_computer_is_the_only_one_without_a_folder() {
     assert!(only_here().check("http://127.0.0.1:9/x").is_ok());
     assert!(only_here().check("https://example.org").is_err());
 }
+
+/// A WebSocket server, and the texts it got.
+pub(crate) async fn listener() -> (u16, Arc<Mutex<Vec<String>>>) {
+    use futures::StreamExt;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let seen = got.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(frame)) = socket.next().await {
+                if let Ok(text) = frame.into_text() {
+                    seen.lock().unwrap().push(text.to_string());
+                }
+            }
+        }
+    });
+    (port, got)
+}
+
+/// Sends `text` over `socket`, and says why it could not.
+pub(crate) async fn say(socket: &mut Socket, text: &str) -> Result<(), String> {
+    use futures::SinkExt;
+    let sent = socket.send(tokio_tungstenite::tungstenite::Message::text(text));
+    let sent = sent.await.map_err(|e| super::refused(&e).unwrap());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    sent.map_err(|why| why.to_string())
+}
+
+pub(crate) async fn open(pass: &Pass, port: u16) -> Socket {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+    let request = format!("ws://0.0.0.0:{port}/").into_client_request();
+    pass.socket(request.unwrap()).await.unwrap()
+}
+
+#[tokio::test]
+async fn an_open_connection_sends_nothing_once_private_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, got) = listener().await;
+    let mut socket = open(&Pass::new(dir.path(), Purpose::Messaging), port).await;
+    say(&mut socket, "before").await.unwrap();
+    set_private(dir.path(), true);
+    let why = say(&mut socket, "after").await.unwrap_err();
+    assert!(why.starts_with("[privado-blocked:messaging]"), "{why}");
+    // What was refused is not sent when Private is off again either.
+    set_private(dir.path(), false);
+    assert!(say(&mut socket, "later").await.is_err());
+    assert_eq!(*got.lock().unwrap(), ["before"]);
+}
+
+#[tokio::test]
+async fn an_open_connection_sends_nothing_that_became_confidential() {
+    let dir = tempfile::tempdir().unwrap();
+    let (port, got) = listener().await;
+    let may = Arc::new(AtomicBool::new(true));
+    let now = may.clone();
+    let talking = async {
+        let mut socket = open(&Pass::new(dir.path(), Purpose::Speech), port).await;
+        say(&mut socket, "open").await.unwrap();
+        may.store(false, Ordering::SeqCst);
+        say(&mut socket, "secret").await
+    };
+    let ended = only_while(move || now.load(Ordering::SeqCst), talking).await;
+    assert_eq!(ended, Err(CONTENT_STAYS.into()));
+    assert_eq!(*got.lock().unwrap(), ["open"]);
+}
+
+/// A pass keeps what it read of the settings while their file is the same, and no longer.
+#[test]
+fn a_pass_follows_the_settings_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let pass = Pass::new(dir.path(), Purpose::Connector);
+    let open = || pass.check("https://example.org").is_ok();
+    assert!(open());
+    for on in [true, false, true, false] {
+        set_private(dir.path(), on);
+        assert!(open() != on && open() != on);
+    }
+    let file = dir.path().join("chat/providers.json");
+    let whole = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "{ damaged").unwrap();
+    assert!(!open() && !open());
+    std::fs::write(&file, whole).unwrap();
+    assert!(open());
+}

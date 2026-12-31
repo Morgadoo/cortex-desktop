@@ -8,7 +8,7 @@
 //! The model is conversational, so the instructions insist on word-for-word reading, and the
 //! session must be accepted before the text is sent: a refused session makes it chat back.
 
-use crate::chat::egress::{Key, Pass};
+use crate::chat::egress::{refused, Key, Pass};
 use crate::chat::error::ChatError;
 use futures::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -133,6 +133,11 @@ fn failed(what: &str) -> ChatError {
     ChatError::Invalid(format!("The voice service: {what}"))
 }
 
+/// Why the connection broke: the refusal alone, when Private or the key's server stopped it.
+fn broken(error: tokio_tungstenite::tungstenite::Error) -> ChatError {
+    refused(&error).unwrap_or_else(|| failed(&error.to_string()))
+}
+
 fn error_message(event: &Value) -> String {
     let message = event
         .pointer("/error/message")
@@ -172,12 +177,12 @@ async fn session(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u
         },
     })))
     .await
-    .map_err(|e| failed(&e.to_string()))?;
+    .map_err(broken)?;
 
     let mut pcm = Vec::new();
     let mut sent = false;
     while let Some(frame) = rx.next().await {
-        let frame = frame.map_err(|e| failed(&e.to_string()))?;
+        let frame = frame.map_err(broken)?;
         let event: Value = match frame {
             Ws::Text(t) => serde_json::from_str(&t).unwrap_or(Value::Null),
             Ws::Ping(p) => {
@@ -202,9 +207,7 @@ async fn session(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u
                         "response": { "output_modalities": ["audio"], "instructions": reading.instructions },
                     }),
                 ] {
-                    tx.send(send(event))
-                        .await
-                        .map_err(|e| failed(&e.to_string()))?;
+                    tx.send(send(event)).await.map_err(broken)?;
                 }
             }
             "response.output_audio.delta" => {
@@ -338,6 +341,15 @@ mod tests {
     // The handshake callback's error type is tungstenite's, sized as it is.
     #[allow(clippy::result_large_err)]
     async fn fake_server(refuse: bool) -> (String, Arc<Mutex<Seen>>) {
+        fake_server_that(refuse, || {}).await
+    }
+
+    /// [`fake_server`], doing `first` before it accepts the session.
+    #[allow(clippy::result_large_err)]
+    async fn fake_server_that(
+        refuse: bool,
+        first: impl Fn() + Send + 'static,
+    ) -> (String, Arc<Mutex<Seen>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -369,6 +381,7 @@ mod tests {
                         let _ = tx.send(send(json!({ "type": "error", "error": { "message": "Invalid 'session.audio.output.speed'" } }))).await;
                     }
                     "session.update" => {
+                        first();
                         let _ = tx.send(send(json!({ "type": "session.updated" }))).await;
                     }
                     "response.create" => {
@@ -454,6 +467,26 @@ mod tests {
             seen.events[2]["response"]["instructions"],
             session["instructions"]
         );
+    }
+
+    /// Turned on while the service was accepting the session: the text was not sent yet.
+    #[tokio::test]
+    async fn the_text_stays_when_private_is_turned_on_during_the_session() {
+        use crate::chat::egress::{set_private, Purpose};
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_path_buf();
+        let (base, seen) = fake_server_that(false, move || set_private(&folder, true)).await;
+        // Counts as another machine.
+        let base = base.replace("127.0.0.1", "0.0.0.0");
+        let key = Key::new("unused", &base).unwrap();
+        let reading = Reading {
+            key: None,
+            ..reading(&base, &key, "x")
+        };
+        let pass = Pass::new(dir.path(), Purpose::Speech);
+        let why = speak(&pass, &reading, "Olá").await.unwrap_err().to_string();
+        assert!(why.starts_with("[privado-blocked:speech]"), "{why}");
+        assert_eq!(seen.lock().unwrap().events.len(), 1);
     }
 
     #[tokio::test]

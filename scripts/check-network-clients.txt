@@ -27,6 +27,7 @@ src-tauri/src/chat/grounding/reader.rs
 src-tauri/src/chat/grounding/search.rs
 src-tauri/src/chat/grounding/search/wikipedia.rs
 src-tauri/src/chat/integrations/discord.rs
+src-tauri/src/chat/integrations/platform.rs
 src-tauri/src/chat/integrations/share.rs | connects nowhere: a UDP "connect" that sends nothing finds the LAN address, and the person's share serves pages
 src-tauri/src/chat/integrations/slack.rs
 src-tauri/src/chat/integrations/telegram.rs
@@ -49,9 +50,9 @@ src-tauri/src/chat/multimedia/animation/hyperframes.rs
 src-tauri/src/chat/multimedia/audio.rs
 src-tauri/src/chat/multimedia/audio/hex_http.rs
 src-tauri/src/chat/multimedia/media.rs
-src-tauri/src/chat/multimedia/realtime_speech.rs | audio.rs and media.rs give it the pass it opens its WebSocket with
+src-tauri/src/chat/multimedia/realtime_speech.rs | audio.rs and media.rs give it the pass that its WebSocket asks before each frame
 src-tauri/src/chat/multimedia/videogen.rs
-src-tauri/src/chat/toolkit/machines/proxy.rs > the proxy of an agent's machine passes on connections of any kind: it asks the gate for each
+src-tauri/src/chat/toolkit/machines/proxy.rs > the proxy of an agent's machine passes on connections of any kind: its pass is asked for each one and before each piece it sends on
 src-tauri/src/chat/toolkit/machines/stream.rs | only this computer: a loopback listener for the window's viewer
 src-tauri/src/chat/toolkit/openapi.rs
 src-tauri/src/chat/toolkit/webpage.rs > a WebSocket to the browser it started on this computer; the gate is asked for the page
