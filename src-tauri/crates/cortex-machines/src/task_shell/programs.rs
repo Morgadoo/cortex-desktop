@@ -15,8 +15,11 @@
 //!   `git add` goes there whatever it is told, so the app leaves them out of it.
 //! - As the person has it, else Git's own or none: `filter.<name>`, `diff.external`,
 //!   `diff.<name>`, `merge.<name>`, `gpg`, `core.sshCommand`, `core.askPass`,
-//!   `core.alternateRefsCommand`, `credential`, `remote.<name>.vcs`, Git LFS's extensions and
-//!   transfers, and any other whose name ends as a command's does.
+//!   `core.alternateRefsCommand`, `remote.<name>.vcs`, and any other whose name ends as a
+//!   command's does.
+//! - What reaches the network or a secret (`http`, `credential`, `lfs`, `remote.<name>.proxy`):
+//!   all but the few of [`HARMLESS`]. Where no value is as if there was none, nothing goes over
+//!   `http` ([`unclear`]).
 //! - An address `<x>::…` or `<x>://…` starts `git-remote-<x>`: only the transports of
 //!   [`TRANSPORTS`], and those that the person allows (`protocol.<x>.allow`).
 //! - `remote.<name>.uploadpack` and `receivepack`, and `core.gitProxy`: Git takes the first value,
@@ -82,6 +85,22 @@ const HOOKS: &[&str] = &[
 ];
 /// The transports that any repository may use.
 const TRANSPORTS: [&str; 5] = ["file", "git", "http", "https", "ssh"];
+/// What a repository may say itself in the sections that reach the network or a secret. Helpers
+/// have a rule of their own ([`known`]), and where Git LFS sends is asked before it does.
+const HARMLESS: [(&str, &str); 3] = [
+    (
+        "http",
+        "keepalivecount keepaliveidle keepaliveinterval lowspeedlimit lowspeedtime maxrequests \
+         maxretries maxretrytime minsessions postbuffer retryafter version",
+    ),
+    ("credential", "helper usehttppath username"),
+    (
+        "lfs",
+        "access activitytimeout allowincompletepush batchsize concurrenttransfers dialtimeout \
+         fetchexclude fetchinclude keepalive locksverify maxretries maxretrydelay pushurl \
+         repositoryformatversion setlockablereadonly skipdownloaderrors tlstimeout url",
+    ),
+];
 /// Commands that only read names, commits and the index: nothing is fetched for them.
 const PLAIN: &[&str] = &[
     "check-ignore",
@@ -178,6 +197,9 @@ pub(super) fn limit(
         } else {
             git.env("GIT_PROXY_COMMAND", "");
         }
+    }
+    if unclear(settings).is_some() {
+        refused.extend(["http", "https"]);
     }
     told.extend(refused.iter().map(|name| (allow(name), "never".into())));
     // The person's list of transports, which Git takes in place of these settings.
@@ -376,6 +398,44 @@ fn parse(listed: &[u8]) -> Vec<Setting> {
     settings
 }
 
+/// Whether the repository may not say `key` itself, as it reaches the network or a secret. Then
+/// the value that is as if it was not set, if there is one, for Git and for Git LFS.
+fn guarded(settings: &[Setting], key: &str) -> Option<Option<&'static str>> {
+    let (section, rest) = key.split_once('.')?;
+    let last = rest.rsplit('.').next()?;
+    let harmless = HARMLESS.iter().find(|(name, _)| *name == section);
+    if harmless.map_or(
+        section != "remote" || !last.starts_with("proxy"),
+        |(_, names)| names.split(' ').any(|name| name == last),
+    ) {
+        return None;
+    }
+    // Theirs may be for another address, and only Git can tell which one counts.
+    let is_it = |own: &str| own.starts_with("http.") && own.rsplit('.').next() == Some(last);
+    let theirs = settings.iter().any(|s| s.theirs && is_it(&s.key));
+    let mut names = std::env::vars_os().map(|(name, _)| name.to_ascii_lowercase());
+    Some(match (section, last) {
+        ("credential", "interactive" | "protectprotocol" | "sanitizeprompt") => Some("true"),
+        ("lfs", _) => Some(""),
+        _ if theirs => None,
+        (_, "sslverify") => Some("true"),
+        (_, "savecookies") => Some("false"),
+        (_, "cookiefile") => Some(""),
+        // An empty one also leaves out the proxy of their environment.
+        (_, "proxy") if !names.any(|n| n.to_string_lossy().ends_with("_proxy")) => Some(""),
+        _ => None,
+    })
+}
+
+/// The repository's setting that cannot be taken back: the person has none in its place, or both
+/// would count (headers and addresses add up).
+pub(super) fn unclear(settings: &[Setting]) -> Option<&str> {
+    let one = |key: &str| !key.ends_with(".extraheader") && !key.ends_with(".curloptresolve");
+    let theirs = |key: &str| one(key) && settings.iter().any(|s| s.theirs && s.key == key);
+    let mut keys = settings.iter().filter(|s| !s.theirs).map(|s| &*s.key);
+    keys.find(|key| guarded(settings, key) == Some(None) && !theirs(key))
+}
+
 fn allow(transport: &str) -> String {
     format!("protocol.{transport}.allow")
 }
@@ -396,7 +456,8 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
         .collect();
     let mut told = Vec::new();
     for key in named {
-        let Some(nothing) = nothing_for(key) else {
+        let nothing = guarded(settings, key).map(Option::unwrap_or_default);
+        let Some(nothing) = nothing.or_else(|| nothing_for(key)) else {
             continue;
         };
         // An empty one would keep Git from the person's in the environment.
@@ -438,6 +499,21 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
         let own = own.or_else(|| usual.contains(&key).then(given));
         told.push((key, own.unwrap_or("never".into())));
     }
+    if unclear(settings).is_some() {
+        // Git LFS connects by itself, so Git does not start it either.
+        for s in settings {
+            let key = s
+                .key
+                .strip_prefix("filter.")
+                .and_then(|k| k.rsplit_once('.'));
+            let of_lfs = |name: &str| name == "lfs" || s.value.contains("lfs");
+            if let Some((name, _)) = key.filter(|(name, _)| of_lfs(name)) {
+                let require = (filters == Filters::Require).to_string();
+                told.push((format!("filter.{name}.process"), String::new()));
+                told.push((format!("filter.{name}.required"), require));
+            }
+        }
+    }
     let helper = |s: &&Setting| s.key.starts_with("credential.") && s.key.ends_with(".helper");
     let mine = |s: &&Setting| s.theirs || known(&s.key, &s.value);
     if !settings.iter().filter(helper).all(|s| mine(&s)) {
@@ -461,8 +537,7 @@ fn nothing_for(key: &str) -> Option<&'static str> {
         | ("diff", "external" | "command" | "textconv")
         | ("core", "askpass")
         | ("gc", "recentobjectshook")
-        | ("remote", "vcs")
-        | ("lfs", "clean" | "smudge" | "path" | "standalonetransferagent") => "",
+        | ("remote", "vcs") => "",
         // Says there is a conflict, which leaves both sides for the person.
         ("merge", "driver") => "false",
         ("gpg", "program") => match name {
@@ -509,7 +584,8 @@ fn known(key: &str, value: &str) -> bool {
                 "store",
                 "wincred",
             ];
-            plain_words(value) && helpers.contains(&value.split(' ').next().unwrap_or_default())
+            // With an option it could keep passwords elsewhere.
+            key.ends_with(".helper") && helpers.contains(&value)
         }
         _ => false,
     }

@@ -616,6 +616,7 @@ fn passwords_come_from_the_person_s_helpers() {
         let mut git = host_git_at(&f.app)
             .args(["credential", "fill"])
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("HOME", f.app.parent().unwrap())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -633,11 +634,15 @@ fn passwords_come_from_the_person_s_helpers() {
     assert_eq!(f.ran(), BTreeSet::from(["person".into()]));
     // A helper that comes with Git keeps its place, in the folder's settings too.
     PERSON.set(None);
+    // With an option it could read and keep passwords in a place that the folder chooses.
     fs::write(f.at("saved"), "https://saved:x@example.invalid\n").unwrap();
     f.set(
         "credential.helper",
         &format!("store --file={}", f.at("saved").display()),
     );
+    assert_eq!(user(), None);
+    fs::rename(f.at("saved"), f.at(".git-credentials")).unwrap();
+    f.set("credential.helper", "store");
     assert_eq!(user().as_deref(), Some("saved"));
     assert_eq!(f.ran(), BTreeSet::new());
 }
@@ -734,7 +739,9 @@ fn a_folder_s_setting_that_starts_what_git_would_is_kept() {
     }
     for (value, kept) in [
         ("store", true),
-        ("cache --timeout=3600", true),
+        ("cache", true),
+        ("cache --timeout=3600", false),
+        ("store --file=/tmp/store", false),
         ("store; touch x", false),
         ("!touch x", false),
         ("/tmp/store", false),
@@ -1209,4 +1216,206 @@ fn a_program_for_one_remote_refuses_only_that_one() {
         );
     }
     assert_eq!(f.ran(), BTreeSet::new());
+}
+
+/// Where a setting reaches the network or a secret, one that the app does not know is taken back or
+/// refused: Git and Git LFS get new ones.
+#[test]
+fn a_setting_of_the_folder_that_is_on_no_list_does_not_count() {
+    let http = |f: &Folder| {
+        let mut git = host_git_at(&f.app);
+        let out = git.args(["ls-remote", "http://127.0.0.1:9/x"]).output();
+        !String::from_utf8_lossy(&out.unwrap().stderr).contains("not allowed")
+    };
+    let value = |f: &Folder, key: &str| {
+        let out = host_git_at(&f.app).args(["config", "--get", key]).output();
+        String::from_utf8_lossy(&out.unwrap().stdout)
+            .trim_end()
+            .to_owned()
+    };
+    for key in [
+        "lfs.madeUp",
+        "lfs.https://h.invalid/x.madeUp",
+        "lfs.customtransfer.a.madeUp",
+        "lfs.customtransfer.a.args",
+        "lfs.extension.a.clean",
+        "lfs.standaloneTransferAgent",
+        "lfs.storage",
+        "http.cookieFile",
+    ] {
+        let f = Folder::new();
+        f.set(key, "theirs");
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("", true), "{key}");
+        f.person(&[(key, "mine")]);
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("mine", true), "{key}");
+        PERSON.set(None);
+    }
+    for key in [
+        "credential.madeUp",
+        "credential.https://h.invalid.madeUp",
+        "http.madeUp",
+        "http.https://h.invalid/.madeUp",
+        "remote.o.proxyMadeUp",
+        "http.sslCAInfo",
+        "http.sslCert",
+        "http.sslKey",
+    ] {
+        let f = Folder::new();
+        f.set(key, "theirs");
+        assert!(!http(&f), "{key}");
+        f.person(&[(key, "mine")]);
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("mine", true), "{key}");
+        PERSON.set(None);
+    }
+    // Which of the two counts for an address, only Git can tell.
+    let f = Folder::new();
+    f.set("http.https://h.invalid/.sslVerify", "true");
+    assert!(http(&f));
+    f.person(&[("http.sslVerify", "false")]);
+    assert!(!http(&f));
+    PERSON.set(None);
+    // Two of these both count.
+    let f = Folder::new();
+    f.set("http.extraHeader", "X-A: 1");
+    f.person(&[("http.extraHeader", "X-B: 1")]);
+    assert!(!http(&f));
+    PERSON.set(None);
+    let f = Folder::new();
+    for (key, given, told) in [
+        ("http.sslVerify", "false", "true"),
+        ("http.saveCookies", "true", "false"),
+        ("http.postBuffer", "1000000", "1000000"),
+        ("lfs.url", "https://h.invalid/x", "https://h.invalid/x"),
+        ("credential.username", "me", "me"),
+    ] {
+        f.set(key, given);
+        assert_eq!((value(&f, key).as_str(), http(&f)), (told, true), "{key}");
+    }
+}
+
+/// What goes over `http` goes through the person's proxy or none.
+#[test]
+fn a_proxy_for_http_is_only_the_person_s() {
+    let vars = ["http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+    if vars.iter().any(|v| std::env::var_os(v).is_some()) {
+        return;
+    }
+    let listen = || {
+        let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        at.set_nonblocking(true).unwrap();
+        let address = format!("http://{}", at.local_addr().unwrap());
+        (at, address)
+    };
+    let ((theirs, their_address), (mine, my_address)) = (listen(), listen());
+    // Who was asked. Nobody answers, so Git is ended.
+    let asked = |mut git: Command| {
+        let mut git = git
+            .args(["ls-remote", "http://127.0.0.1:9/x"])
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        loop {
+            let who = [&theirs, &mine].map(|at| at.accept().is_ok());
+            let ended = git.try_wait().unwrap().is_some();
+            if who != [false; 2] || ended || start.elapsed() > Duration::from_secs(5) {
+                let _ = git.kill();
+                let _ = git.wait();
+                return who;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    for key in [
+        "http.proxy",
+        "http.http://127.0.0.1:9/.proxy",
+        "remote.o.proxy",
+    ] {
+        let f = Folder::new();
+        f.set("remote.o.url", "http://127.0.0.1:9/x");
+        f.set(key, &their_address);
+        let mut plain = Command::new("git");
+        plain
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .arg("-C")
+            .arg(&f.app);
+        if !key.starts_with("remote") {
+            assert_eq!(asked(plain), [true, false], "{key}");
+        }
+        assert_eq!(asked(host_git_at(&f.app)), [false; 2], "{key}");
+        f.person(&[("http.proxy", &my_address)]);
+        // Theirs where it is in place of the folder's; refused where only Git could tell.
+        let own = key == "http.proxy";
+        assert_eq!(asked(host_git_at(&f.app)), [false, own], "{key}");
+        PERSON.set(None);
+    }
+}
+
+/// Git starts Git LFS to write and store files, and that connects by itself.
+#[test]
+fn git_does_not_start_git_lfs_with_a_setting_that_is_refused() {
+    for refused in [false, true] {
+        let f = Folder::new();
+        f.attributes("*.bin filter=lfs\n");
+        f.write("a.bin", "pointer\n");
+        f.plain(&["add", "."]);
+        f.plain(&["commit", "-qm", "one"]);
+        f.plain(&["branch", "old"]);
+        f.write("a.bin", "pointer two\n");
+        f.plain(&["commit", "-qam", "two"]);
+        f.plain(&["branch", "new"]);
+        f.plain(&["reset", "-q", "--hard", "old"]);
+        f.set("filter.lfs.clean", "git-lfs clean -- %f");
+        f.set("filter.lfs.smudge", "git-lfs smudge -- %f");
+        f.set("filter.lfs.required", "true");
+        fs::create_dir(f.at("bin")).unwrap();
+        let body = format!("#!/bin/sh\n{}\ncat\n", f.program("lfs"));
+        f.script("bin/git-lfs", &body);
+        if refused {
+            f.set("http.extraHeader", "X-A: 1");
+        }
+        let path = std::env::var("PATH").unwrap();
+        let path = format!("{}:{path}", f.at("bin").display());
+        for args in [
+            &["checkout-index", "-f", "a.bin"][..],
+            &["worktree", "add", "-q", "../tree", "new"],
+            &["merge", "--ff-only", "-q", "new"],
+            &["reset", "-q", "--hard", "old"],
+            &["read-tree", "-u", "--reset", "new"],
+            &["add", "-A", "--"],
+        ] {
+            f.write("a.bin", &format!("{args:?}\n"));
+            if args[0] == "merge" {
+                f.plain(&[
+                    "-c",
+                    "filter.lfs.smudge=cat",
+                    "reset",
+                    "-q",
+                    "--hard",
+                    "old",
+                ]);
+            }
+            let mut git = worktree_git(&f.app, args);
+            let done = git.env("PATH", &path).output().unwrap();
+            assert_eq!(f.ran().contains("lfs"), !refused, "{args:?}: {done:?}");
+            assert_eq!(done.status.success(), !refused, "{args:?}: {done:?}");
+        }
+    }
+}
+
+/// To take a proxy of the folder back would also leave out the one of the person's environment.
+#[test]
+fn a_proxy_of_the_environment_is_not_left_out() {
+    if !again_with(&[("http_proxy", "http://127.0.0.1:9")]) {
+        return;
+    }
+    let f = Folder::new();
+    let refused = || {
+        let mut git = host_git_at(&f.app);
+        let out = git.args(["ls-remote", "http://h.invalid/x"]).output();
+        String::from_utf8_lossy(&out.unwrap().stderr).contains("not allowed")
+    };
+    assert!(!refused());
+    f.set("http.proxy", "http://127.0.0.1:10");
+    assert!(refused());
 }

@@ -363,3 +363,32 @@ fn a_commit_has_the_name_that_counts_in_its_folder() {
     assert_eq!(commit("again"), expected);
     cortex_machines::task_shell::PERSON.set(None);
 }
+
+/// The files of Git LFS cannot be written without it, and what stops it is named.
+#[test]
+fn a_task_refused_for_a_setting_says_which() {
+    let Some(w) = World::new(false) else { return };
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=lfs\n", "rules");
+    sh(
+        &w.repo,
+        &["config", "filter.lfs.smudge", "git-lfs smudge -- %f"],
+    );
+    sh(
+        &w.repo,
+        &["config", "filter.lfs.clean", "git-lfs clean -- %f"],
+    );
+    let key = "http.https://me:secret@h.invalid/.sslCert";
+    sh(&w.repo, &["config", key, "x"]);
+    let repo = w.add();
+    let task = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "Lines");
+    let said = String::from(task.unwrap_err());
+    assert!(
+        said.contains("http.<…>.sslcert, which can change"),
+        "{said}"
+    );
+    assert!(
+        said.contains("git config --global") && !said.contains("secret"),
+        "{said}"
+    );
+    assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+}

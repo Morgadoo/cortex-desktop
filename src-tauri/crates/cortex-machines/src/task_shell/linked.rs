@@ -71,6 +71,15 @@ pub fn settings(dir: &Path) -> Option<Vec<Setting>> {
     programs::settings_of(unlimited(dir, &[]))
 }
 
+/// The setting of the repository in `dir` for which nothing goes over `http` there, without the
+/// address it can hold.
+pub fn unclear_setting(dir: &Path, places: Places) -> Option<String> {
+    let settings = programs::settings_of(unlimited(dir, places))?;
+    let (section, rest) = programs::unclear(&settings)?.split_once('.')?;
+    let address = if rest.contains('.') { "<…>." } else { "" };
+    Some(format!("{section}.{address}{}", rest.rsplit('.').next()?))
+}
+
 /// Git in `dir` before it is told which programs it may start: only to read the settings.
 fn unlimited(dir: &Path, places: Places) -> Command {
     let mut cmd = host_git();

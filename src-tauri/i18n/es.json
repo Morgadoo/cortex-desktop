@@ -5045,6 +5045,7 @@
  "You continued": "Continuaste",
  "{0} web searches did not work.": "{0, plural, one {# búsqueda web no funcionó.} many {# búsquedas web no funcionaron.} other {# búsquedas web no funcionaron.}}",
  "Cortex does not run the filter “{0}” that this project sets up for its files. If you trust it, add it to your own Git settings with “git config --global” and try again.": "Cortex no ejecuta el filtro «{0}» que este proyecto define para sus archivos. Si confías en él, añádelo a tu propia configuración de Git con «git config --global» e inténtalo de nuevo.",
+ "Cortex stopped here because this project’s own Git settings have {0}, which can change where your data goes or who can read it: if you trust it, move it to your own Git settings with “git config --global” and try again.": "Cortex se detuvo aquí porque los ajustes de Git de este proyecto tienen {0}, que puede cambiar adónde van tus datos o quién puede leerlos: si confías en él, pásalo a tus propios ajustes de Git con “git config --global” e inténtalo de nuevo.",
  "Read an artifact": "Leyó un artefacto",
  "Cortex asked for one more check before the end": "Cortex pidió una comprobación más antes de terminar",
  "This file is too large to save from an app.": "Este archivo es demasiado grande para guardarlo desde una aplicación.",

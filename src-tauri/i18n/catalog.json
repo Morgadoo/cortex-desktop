@@ -1458,6 +1458,7 @@
  "Cortex sends nothing about you or your use. Chats, files and keys stay on this computer; requests go only to the providers and services you set up.",
  "Cortex started fresh",
  "Cortex stopped before a payment on a website. Do that step yourself.",
+ "Cortex stopped here because this project’s own Git settings have {0}, which can change where your data goes or who can read it: if you trust it, move it to your own Git settings with “git config --global” and try again.",
  "Cortex stops writing to the folder. The files already there stay; delete them yourself if you no longer want them.",
  "Cortex suggested these from the project’s chats. They count as decided only once you accept them.",
  "Cortex suggested these tasks in a chat. They enter the list only when you accept them.",
