@@ -66,6 +66,18 @@ fn close_with_notes(out: &mut [Turn], conversation: &Conversation) {
     }
 }
 
+/// The notes at `index`, where a message that is not the assistant's stands, close the reply before
+/// it: they were made while its tools ran, or after its last words.
+fn add_notes(out: &mut [Turn], conversation: &Conversation, index: usize) {
+    let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") else {
+        return;
+    };
+    for (_, text) in conversation.notices.iter().filter(|(k, _)| *k == index) {
+        turn.parts.push(Part::Notice { text: text.clone() });
+        turn.at.push(index);
+    }
+}
+
 /// The thinking of a reply that was cut at `index` opens that reply; where nothing of the reply
 /// was left, it closes the one before, or stands alone after the person's message.
 fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usize) {
@@ -119,6 +131,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
         match message {
             Message::System { .. } => {}
             Message::User { content } => {
+                add_notes(&mut out, conversation, index);
                 let mut texts = Vec::new();
                 for item in content {
                     match item {

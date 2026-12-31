@@ -498,6 +498,12 @@ fn a_notice_after_the_last_answer_closes_it() {
         ]
     );
     assert!(matches!(shown[1].parts.last(), Some(Part::Notice { .. })));
+    // It stays there once the person writes again.
+    c.messages.push(Message::user("and the milk?"));
+    c.messages.push(Message::assistant("Aldi"));
+    let later = turns(&c);
+    assert_eq!((later[1].parts.len(), later.len()), (3, 4));
+    assert!(matches!(later[1].parts.last(), Some(Part::Notice { .. })));
     // While a turn runs (the last message is the user's), its note is left to the live turn.
     let mut running = Conversation::new("r".into(), None, None);
     running.messages = vec![Message::user("compare prices")];
@@ -505,6 +511,38 @@ fn a_notice_after_the_last_answer_closes_it() {
     assert!(turns(&running)
         .iter()
         .all(|t| t.parts.iter().all(|p| !matches!(p, Part::Notice { .. }))));
+}
+
+/// A note made while a tool ran stands at the tool's result, which is no turn of its own.
+#[test]
+fn a_notice_made_while_a_tool_ran_shows_in_that_reply() {
+    use rig_core::completion::message::{ToolCall, ToolFunction, ToolName, ToolResultContent};
+    let name = ToolName::new("bash__run").unwrap();
+    let call = ToolCall::from_wire("a", ToolFunction::new(name, serde_json::json!({})));
+    let result = call.result(vec![ToolResultContent::text("ok")]);
+    let mut c = Conversation::new("c".into(), None, None);
+    let mut asks = Message::assistant("One moment.");
+    if let Message::Assistant(reply) = &mut asks {
+        reply.content.push(AssistantContent::ToolCall(call));
+    }
+    c.messages = vec![
+        Message::user("run it"),
+        asks,
+        Message::tool_results(vec![result]),
+        Message::assistant("Done."),
+    ];
+    c.notices = vec![(2, "Allowed automatically: it only reads".into())];
+    let shown = turns(&c);
+    assert_eq!(shown.len(), 2);
+    let kinds = shown[1].parts.iter().map(|part| match part {
+        Part::Text { .. } => "text",
+        Part::Tool { .. } => "tool",
+        Part::Notice { .. } => "notice",
+        _ => "other",
+    });
+    let kinds: Vec<&str> = kinds.collect();
+    assert_eq!(kinds, ["text", "tool", "notice", "text"]);
+    assert_eq!(shown[1].at.len(), 4);
 }
 
 #[test]
