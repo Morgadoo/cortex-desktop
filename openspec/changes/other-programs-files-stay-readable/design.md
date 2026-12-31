@@ -22,7 +22,7 @@ What stays plain is not evidence of a key either, so a link that a program made 
 
 ### D2. What was encrypted comes back
 
-The first start with the key opens the encrypted files in those places and then records `programsOpened` in `encryption.json`. It runs with encryption on or off. Each file is written beside the old one and takes its place in one step, so a start that is cut short goes on at the next one. One that fails is said on standard error and tried again.
+The first start with the key opens the encrypted files in those places and then records `programsOpened` in `encryption.json`. It runs with encryption on or off. Looking at how 20,000 files start took about 1 s with nothing in memory, so a start with that mark looks only at `traces.db`: an earlier version that is used again encrypts it with the others. If it is encrypted, missing or cannot be read, the start looks at everything. Turning encryption on or off does too. The mark is withdrawn before the first file changes, so work that is cut short goes on at the next start. Each file is written beside the old one and takes its place in one step, so a start that is cut short goes on at the next one. One that fails is said on standard error and tried again.
 
 - A file that is not encrypted is newer and is left alone.
 - A database of SQLite and its logs (`-wal`, `-journal`) are one unit, because SQLite destroys one that is open without the other: it writes an open log over an encrypted database, and deletes an encrypted log. The new files of all of them are written first; if one fails, all stay encrypted. Then they take their places, the database last. If one of them cannot, the encrypted logs are put back.
@@ -47,6 +47,7 @@ The first start with the key opens the encrypted files in those places and then 
 - What a program did after its files were encrypted cannot be undone: a browser that made a new profile keeps the new files, and SQLite deletes the log of a database that it cannot read. The changes that were only in that log are lost.
 - A program that starts in another way than those D2 knows does not get its mark back, nor does one that was opened by turning encryption off in an earlier version. Installing it again does.
 - Reasons given with ratings before stay in the trace database.
+- A home or browser profile that is put back alone from an encrypted backup stays encrypted, because `traces.db` does not show it. Turning encryption off and on again opens it.
 - On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
 - On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.
 - On macOS and Windows a dialog before the data is open can be in English.

@@ -584,6 +584,7 @@ pub fn enable_with(config_dir: &Path, key: [u8; 32]) -> Result<usize, String> {
     KEYS.write().unwrap().install(config_dir, key);
     let done = seal_plain_files(config_dir, &key, true).map_err(|e| e.to_string())?;
     KEYS.write().unwrap().done.failed = done.failed.clone();
+    plain::open_again(config_dir, &key, true).map_err(|e| e.to_string())?;
     done.all()
 }
 
@@ -607,6 +608,7 @@ fn disable_mode(config_dir: &Path, keep_key: bool) -> Result<usize, String> {
     if marker(config_dir).enabled {
         save_marker(config_dir, true).map_err(|e| e.to_string())?;
     }
+    plain::open_again(config_dir, &key, true).map_err(|e| e.to_string())?;
     if keep_key {
         seal_plain_files(config_dir, &key, false)
             .map_err(|e| e.to_string())?
@@ -734,7 +736,7 @@ pub fn unlock(config_dir: PathBuf, key: Option<[u8; 32]>) {
     };
     if let Some(key) = key {
         KEYS.write().unwrap().install(&config_dir, key);
-        if let Err(e) = plain::open_again(&config_dir, &key) {
+        if let Err(e) = plain::open_again(&config_dir, &key, false) {
             eprintln!("cortex: the files of other programs are looked at again next time: {e}");
         }
         match seal_plain_files(&config_dir, &key, enabled) {

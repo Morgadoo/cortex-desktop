@@ -1,6 +1,6 @@
 //! What stays plain under the settings folder, because something other than this module reads it
 //! or holds it open. An earlier Cortex encrypted the files of other programs too, which could not
-//! read them after that: the first start opens those again.
+//! read them after that: those are opened again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::apart::is_gone;
 use super::replace::Beside;
-use super::{open, read_marker, save_mark, sealed_header, Marker};
+use super::{open, read_marker, save_mark, sealed_header};
 
 /// Never sealed.
 pub(super) const PLAIN: &[&str] = &[
@@ -49,11 +49,13 @@ pub(super) fn stays_plain(rel: &Path) -> bool {
     PLAIN.iter().chain(OF_PROGRAMS).any(|p| rel.starts_with(p))
 }
 
-/// With the mode lock held, opens the files of other programs that an earlier Cortex sealed. Once:
-/// when all of them are open, the mark says so. What fails is tried again at the next start.
-pub(super) fn open_again(root: &Path, key: &[u8; 32]) -> io::Result<()> {
-    let mark = read_marker(root)?.unwrap_or_default();
-    if mark.programs_opened {
+/// With the mode lock held, opens the files of other programs that an earlier Cortex sealed. When
+/// all are open the mark says so, and a start looks only at the trace database: that Cortex, used
+/// again, seals it too. `all` looks at every file. What fails is tried again at the next start.
+pub(super) fn open_again(root: &Path, key: &[u8; 32], all: bool) -> io::Result<()> {
+    let mut mark = read_marker(root)?.unwrap_or_default();
+    let traces = || sealed_header(&root.join("chat/traces.db"));
+    if !all && mark.programs_opened && matches!(traces(), Ok(false)) {
         return Ok(());
     }
     let (mut units, mut failed) = (BTreeMap::<_, BTreeSet<_>>::new(), Vec::new());
@@ -74,6 +76,10 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32]) -> io::Result<()> {
                 _ => {}
             }
         }
+    }
+    // Withdrawn before the first change: if this is cut short, the next start goes on.
+    if std::mem::take(&mut mark.programs_opened) && !units.is_empty() {
+        save_mark(root, &mark)?;
     }
     let mut units = units.into_iter().peekable();
     while units.peek().is_some() {
@@ -96,14 +102,8 @@ pub(super) fn open_again(root: &Path, key: &[u8; 32]) -> io::Result<()> {
     for e in &failed {
         eprintln!("cortex: a file of another program was not decrypted: {e}");
     }
-    let programs_opened = failed.is_empty();
-    save_mark(
-        root,
-        &Marker {
-            programs_opened,
-            ..mark
-        },
-    )
+    mark.programs_opened = failed.is_empty();
+    save_mark(root, &mark)
 }
 
 /// How many bytes are written before they take their places: the disk has both for that long.
@@ -353,11 +353,41 @@ mod tests {
         assert_eq!(rows(&root.join(DATABASE)), 3, "with what was in its log");
         assert_eq!(rows(&root.join("chat/browser-profiles/a1/History")), 1);
         assert!(read_marker(root).unwrap().unwrap().programs_opened);
-        // Turning encryption off and on keeps the mark, and no later start looks again.
-        disable_and_hold(root).unwrap();
-        enable_with(root, KEY).unwrap();
-        let later = put_sealed(root, "chat/agent-envs/a1/later", b"text");
+        // With the mark, a start looks only at the statistics.
+        let later = || put_sealed(root, "chat/agent-envs/a1/later", b"text");
+        let traces = root.join(DATABASE);
+        let plain = fs::read(&traces).unwrap();
         start(root);
+        assert!(is_sealed(&later()));
+        start(root);
+        assert!(is_sealed(&later()));
+        // An earlier version was used again and sealed both, or nothing can be known from them.
+        for state in ["sealed", "missing", "closed"] {
+            match state {
+                "sealed" => drop(put_sealed(root, DATABASE, &plain)),
+                "missing" => fs::remove_file(&traces).unwrap(),
+                _ => drop(put(root, DATABASE, &plain, 0o000)),
+            }
+            let later = later();
+            start(root);
+            assert_eq!(fs::read(&later).unwrap(), b"text", "{state}");
+        }
+        fs::set_permissions(&traces, fs::Permissions::from_mode(0o600)).unwrap();
+        start(root);
+        // Turning encryption off or on looks at all of them.
+        for on in [false, true] {
+            let later = later();
+            match on {
+                true => enable_with(root, KEY).unwrap(),
+                false => disable_and_hold(root).unwrap(),
+            };
+            assert_eq!(fs::read(&later).unwrap(), b"text", "on: {on}");
+        }
+        // The mark is withdrawn before the first change; when it cannot be, nothing changes.
+        let (later, chat) = (later(), root.join("chat"));
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o500)).unwrap();
+        assert!(open_again(root, &KEY, true).is_err());
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o700)).unwrap();
         assert!(is_sealed(&later));
     }
 
@@ -541,7 +571,7 @@ mod tests {
                     sealed,
                     "wal {wal}, stops {stops}"
                 );
-                open_again(root, &KEY).unwrap();
+                open_again(root, &KEY, false).unwrap();
                 assert_eq!(mode(), 0o600, "it can be written again");
                 assert_eq!(
                     sum(&database),

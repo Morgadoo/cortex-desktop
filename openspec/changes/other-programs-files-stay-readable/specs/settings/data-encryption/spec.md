@@ -8,11 +8,15 @@ Cortex SHALL NOT encrypt files in its folder that other programs read: browser p
 - **THEN** the program runs through both names, and the database goes on being read and written
 
 ### Requirement: What was encrypted by mistake comes back
-The first start with the key SHALL open the files of other programs that an earlier version encrypted. It SHALL NOT replace a newer file, nor put an old log beside a database that was made anew. If it is cut short, the next start SHALL go on.
+The first start with the key SHALL open the files of other programs that an earlier version encrypted. It SHALL NOT replace a newer file, nor put an old log beside a database that was made anew. If it is cut short, the next start SHALL go on. After that they SHALL come back when a start finds the trace database encrypted, missing or unreadable, and when the person turns encryption on or off.
 
 #### Scenario: The home of an agent was encrypted
 - **WHEN** a program in the home of an agent was encrypted and this version starts
 - **THEN** the program runs again
+
+#### Scenario: An earlier version was used again
+- **WHEN** it encrypted those files again and this version starts
+- **THEN** they are opened again
 
 #### Scenario: The browser made a new file
 - **WHEN** a browser made a file anew in the place of an encrypted one
