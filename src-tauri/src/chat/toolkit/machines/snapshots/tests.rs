@@ -433,3 +433,42 @@ fn a_chat_is_first_once_per_agent() {
     assert!(chats.first("a1", "c2"));
     assert!(chats.first("b2", "c1"));
 }
+
+/// The person stops the machine while a point of it is made: the end of the copy does not give
+/// the machine back to the agent.
+#[tokio::test]
+async fn a_stop_asked_during_a_point_holds_when_the_copy_ends() {
+    let s = Setup::with_machine(Fake::new(), true, "x").await;
+    let controls = &s.machines.controls;
+    let asked = controls.pause_for_a_moment("a1").unwrap();
+    let (m, held) = (s.manager(), s.machines.changing.lock().await);
+    let stop = m.stop("a1");
+    tokio::pin!(stop);
+    assert!(futures::poll!(&mut stop).is_pending(), "it waits its turn");
+    controls.resume_after("a1", asked);
+    assert_eq!(controls.control("a1"), Control::Paused);
+    drop(held);
+    assert_eq!(stop.await, MachineState::Stopped);
+    assert_eq!(controls.control("a1"), Control::Agent);
+}
+
+#[tokio::test]
+async fn going_back_leaves_who_did_not_hold_the_machine_waiting() {
+    let s = Setup::with_machine(Fake::new(), true, "x").await;
+    s.point("", PointTrigger::Manual).await;
+    let controls = &s.machines.controls;
+    controls.apply("a1", Change::Pause);
+    s.manager().restore("a1", 1).await.unwrap();
+    assert_eq!(controls.control("a1"), Control::Paused);
+    controls.apply("a1", Change::Resume);
+    // One that fails half way, too.
+    *s.fake.broken.lock().unwrap() = vec!["unshare"];
+    assert!(s.manager().restore("a1", 1).await.is_err());
+    assert_eq!(controls.control("a1"), Control::Agent, "nothing had begun");
+    s.fake.broken.lock().unwrap().clear();
+    let config = MachineConfig::default();
+    s.manager().start("a1", &config, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["rm"];
+    assert!(s.manager().restore("a1", 1).await.is_err());
+    assert_eq!(controls.control("a1"), Control::Paused);
+}

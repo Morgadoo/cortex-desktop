@@ -297,9 +297,11 @@ pub(super) fn context_dir(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("machines").join("image")
 }
 
-/// The machines' relay folders (R6.12), one per agent, each mounted into its machine.
+/// The machines' relay folders (R6.12), one per agent, each mounted into its machine. It was
+/// `net` while a machine did not say which installation made it: one of those has no folder that
+/// the app opens a proxy on.
 pub(super) fn net_root(config_dir: &Path) -> PathBuf {
-    chat_dir(config_dir).join("machines").join("net")
+    chat_dir(config_dir).join("machines").join("relay")
 }
 
 fn exists_args(tag: &str) -> Vec<OsString> {

@@ -167,11 +167,6 @@ pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str,
         net.close(id);
         return;
     };
-    // A machine that nobody may act on gets no new way out: its stop closed the last one, and may
-    // have failed. The agent's next action after the person lets it go on asks again.
-    if net.get(id).is_none() && (!start || manager.is_paused(id)) {
-        return;
-    }
     let policy = Policy {
         mode: config.network,
         domains: config.domains,
@@ -180,7 +175,12 @@ pub(crate) fn ensure_network(config_dir: &Path, manager: &Manager<'_>, id: &str,
     let world = Arc::new(Real {
         config_dir: config_dir.to_path_buf(),
     });
-    net.ensure(id, policy, net_dir(&manager.net_root, id), world);
+    let dir = net_dir(&manager.net_root, id);
+    // A machine that nobody may act on gets no new way out: its stop closed the last one, and may
+    // have failed. Known until the proxy is there, so a stop asked meanwhile closes this one too.
+    manager.machines.controls.while_known(id, |paused| {
+        net.update(id, policy, dir, world, start && !paused);
+    });
 }
 
 /// The machine's network as the page shows it.
@@ -302,7 +302,7 @@ pub(crate) async fn delete_with_machine(
         })?;
     }
     // Also where Podman cannot be reached: what runs there has no way out through the app.
-    manager.cut_off(id);
+    let _ending = manager.let_nobody_act(id);
     delete(config_dir, id, keep_tasks)
 }
 

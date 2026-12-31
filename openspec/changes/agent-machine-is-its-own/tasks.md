@@ -10,6 +10,9 @@
 - [x] 2.2 Open no proxy for a paused agent, with a test
 - [x] 2.3 Stop a frozen machine, with a test
 
+- [x] 2.4 Let nobody have the machine while a stop is not over, whatever is asked, with tests of the buttons, a restore point and the page's look at the state
+- [x] 2.5 Call a removal done only when everything is gone, with a test of each half
+
 ## 3. Close
 
 - [x] 3.1 Follow two installations and a failed stop with real Podman, in made-up containers

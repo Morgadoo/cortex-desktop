@@ -7,7 +7,11 @@ use super::*;
 use std::sync::Arc;
 
 const AGENT: &str = "made-up-agent";
-const IMAGE: &str = "localhost/cortex-machine-lifecycle-test:1";
+/// Of this run alone, as the installations are: two runs at once do not meet.
+static IMAGE: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("localhost/cortex-machine-lifecycle-test:{}", *RUN));
+static RUN: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| uuid::Uuid::new_v4().simple().to_string());
 const OFF: MachineConfig = MachineConfig {
     network: MachineNetwork::None,
     domains: Vec::new(),
@@ -67,7 +71,7 @@ impl Installation {
             runner: Breakable::default(),
             machines: Machines::default(),
             image: MachineImage::default(),
-            dir: Path::new("/made-up").join(name),
+            dir: Path::new("/made-up").join(&*RUN).join(name),
         }
     }
 
@@ -91,8 +95,8 @@ impl Installation {
         self.manager().status(AGENT, Some(&OFF)).await
     }
 
-    /// Removes what this test makes under the installation's names, whoever it belongs to.
-    async fn clean(&self) {
+    /// Removes what this run made under the installation's names; whether nothing is left.
+    async fn clean(&self) -> bool {
         let manager = self.manager();
         let owner = manager.owner(AGENT);
         let container = owner.container();
@@ -100,7 +104,13 @@ impl Installation {
         Podman.succeeds(&gone).await;
         let home = super::args(&["volume", "rm", "--force", &owner.home()]);
         Podman.succeeds(&home).await;
+        !there("container", &container).await && !there("volume", &owner.home()).await
     }
+}
+
+fn paused(one: &Installation) -> bool {
+    use cortex_machines::policy::Control;
+    one.machines.controls.control(AGENT) == Control::Paused
 }
 
 async fn podman(parts: &[&str]) -> String {
@@ -123,7 +133,7 @@ async fn build_image() {
         LABEL cortex.machine.install=somebody-else\n\
         CMD [\"bash\", \"-c\", \"trap 'exit 0' TERM; while :; do sleep 0.2; done\"]\n";
     std::fs::write(dir.join("Containerfile"), recipe).unwrap();
-    podman(&["build", "--tag", IMAGE, dir.to_str().unwrap()]).await;
+    podman(&["build", "--tag", &IMAGE, dir.to_str().unwrap()]).await;
 }
 
 async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
@@ -132,16 +142,16 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
     assert_ne!(a.install, b.install);
 
     // The same agent id in both: each makes, sees and stops only its own.
-    a.make(AGENT, &OFF, IMAGE).await.unwrap();
+    a.make(AGENT, &OFF, &IMAGE).await.unwrap();
     assert!(b.mine(AGENT).await.unwrap().is_none());
-    b.make(AGENT, &OFF, IMAGE).await.unwrap();
+    b.make(AGENT, &OFF, &IMAGE).await.unwrap();
     one.run().await;
     two.run().await;
     let (mine, theirs) = (a.list().await.unwrap(), b.list().await.unwrap());
     assert_eq!((mine.len(), theirs.len()), (1, 1));
     assert_ne!(mine[0].id, theirs[0].id);
     assert_eq!(a.stop(AGENT).await, MachineState::Stopped);
-    assert!(!a.is_paused(AGENT));
+    assert!(!paused(&one));
     assert_eq!(one.state().await, MachineState::Stopped);
     assert_eq!(two.state().await, MachineState::Running);
     println!("two installations: only the asked one stopped");
@@ -152,11 +162,11 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
     let refused = a.stop(AGENT).await;
     assert!(matches!(refused, MachineState::Error { .. }), "{refused:?}");
     assert_eq!(one.state().await, MachineState::Running);
-    assert!(a.is_paused(AGENT));
+    assert!(paused(&one));
     println!("a failed stop: still running, the agent is paused: {refused:?}");
     one.runner.set(false);
     assert_eq!(a.stop(AGENT).await, MachineState::Stopped);
-    assert!(!a.is_paused(AGENT));
+    assert!(!paused(&one));
 
     // A frozen one, as a copy that was cut short leaves it.
     one.run().await;
@@ -171,6 +181,9 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
     assert_eq!(one.state().await, MachineState::Stopped);
 
     // Deleting the agent here leaves the other installation's machine and home.
+    // Frozen again: a removal ends such a one too.
+    one.run().await;
+    podman(&["pause", &name]).await;
     let (home, other) = (a.owner(AGENT).home(), b.owner(AGENT).home());
     assert!(there("volume", &home).await && there("volume", &other).await);
     a.destroy(AGENT).await.unwrap();
@@ -181,7 +194,7 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
 
     // A volume of that name that the app did not make is nobody's home, and stays.
     podman(&["volume", "create", &home]).await;
-    let refused = a.make(AGENT, &OFF, IMAGE).await;
+    let refused = a.make(AGENT, &OFF, &IMAGE).await;
     assert!(refused.is_err());
     assert!(!there("container", &name).await);
     a.destroy(AGENT).await.unwrap();
@@ -197,12 +210,14 @@ async fn follow(one: Arc<Installation>, two: Arc<Installation>) {
 async fn two_installations_on_real_podman() {
     let one = Arc::new(Installation::new("one"));
     let two = Arc::new(Installation::new("two"));
-    one.clean().await;
-    two.clean().await;
-    // In a task of its own, so a failure is cleaned up after too.
+    // In a task of its own, which has ended here, so a failure is cleaned up after too.
     let ended = tokio::spawn(follow(one.clone(), two.clone())).await;
-    one.clean().await;
-    two.clean().await;
-    Podman.succeeds(&super::args(&["rmi", IMAGE])).await;
+    let clean = [one.clean().await, two.clean().await];
+    let image = Podman.succeeds(&super::args(&["rmi", &IMAGE])).await;
     ended.unwrap();
+    assert_eq!(
+        (clean, image),
+        ([true; 2], true),
+        "something is left behind"
+    );
 }

@@ -13,7 +13,7 @@ When the person stops a machine, it goes back to the agent before Podman has end
 - Stopping or destroying a machine pauses its agent at once. The agent gets the machine back only when Podman has confirmed that it ended. A failure leaves the agent paused, with the machine cut off from the network, until the person lets it go on.
 - A machine that a cut-short copy left frozen can be stopped.
 
-Machines made by earlier builds are not found by the new names. The app has no users yet, so they are not moved over.
+Machines made by earlier builds are not found by the new names. No published version makes machines, so they are not moved over, and the app opens no proxy for one that still runs.
 
 ## Capabilities
 

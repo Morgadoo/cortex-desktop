@@ -193,3 +193,47 @@ async fn taken_before_the_action_waited_still_means_look_again() {
     // The next action has looked again: it runs.
     assert_eq!(c.wait_turn("a1", LIMIT).await.0, AfterWait::Run);
 }
+
+/// Whatever is asked while a stop is not over, and however many there are.
+#[test]
+fn until_a_stop_is_over_the_machine_is_nobodys() {
+    use ControlRequest::*;
+    let c = Controls::default();
+    for held in [GiveBack, Take, Pause] {
+        c.request("a1", held);
+        let (one, two) = (c.ending("a1"), c.ending("a1"));
+        for asked in [Resume, Take, GiveBack, Resume] {
+            assert_eq!(c.request("a1", asked), Control::Paused, "{asked:?}");
+        }
+        one.done();
+        assert_eq!(c.control("a1"), Control::Paused, "the other is not over");
+        two.done();
+        assert_eq!(c.control("a1"), Control::Agent);
+    }
+    // One that failed leaves the agent paused, and only then can it go on.
+    let failed = c.ending("a1");
+    c.request("a1", Take);
+    drop(failed);
+    assert_eq!(c.control("a1"), Control::Paused);
+    assert_eq!(c.request("a1", Resume), Control::Agent);
+}
+
+#[test]
+fn a_moments_pause_is_lifted_only_when_nothing_was_asked_meanwhile() {
+    let c = Controls::default();
+    let asked = c.pause_for_a_moment("a1").unwrap();
+    c.resume_after("a1", asked);
+    assert_eq!(c.control("a1"), Control::Agent);
+    // The person pauses the agent themselves: it stays so.
+    let asked = c.pause_for_a_moment("a1").unwrap();
+    c.request("a1", ControlRequest::Pause);
+    c.resume_after("a1", asked);
+    assert_eq!(c.control("a1"), Control::Paused);
+    assert!(c.pause_for_a_moment("a1").is_none());
+    c.request("a1", ControlRequest::Resume);
+    // A stop that came and failed meanwhile.
+    let asked = c.pause_for_a_moment("a1").unwrap();
+    drop(c.ending("a1"));
+    c.resume_after("a1", asked);
+    assert_eq!(c.control("a1"), Control::Paused);
+}

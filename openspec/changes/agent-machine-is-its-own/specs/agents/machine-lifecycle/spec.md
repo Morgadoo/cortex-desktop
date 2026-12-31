@@ -38,6 +38,10 @@ The app SHALL start, stop and destroy an agent's machine on request. Destroying 
 - **WHEN** the person stops a running machine and Podman fails
 - **THEN** the page says that it failed, the agent stays paused, and the machine gets no network when its state is asked for again
 
+#### Scenario: A removal that fails half way
+- **WHEN** the container is removed and Podman then fails to remove the home
+- **THEN** the page says that it failed and the agent stays paused
+
 #### Scenario: A frozen machine
 - **WHEN** a copy was cut short and left the machine frozen, and the person stops it
 - **THEN** it is stopped

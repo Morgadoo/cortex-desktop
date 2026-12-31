@@ -2,13 +2,13 @@
 //! back to one, listing, deleting and pruning them, through the same Podman command line as the
 //! rest of the machine's life.
 //!
-//! The disk is the machine's home volume; a point is a volume `cortex-agent-<id>-snap-<n>` with
-//! the agent's label, filled by `podman unshare cp -a --reflink=always`, which shares blocks
+//! The disk is the machine's home volume; a point is a volume `cortex-agent-<installation>-<id>-snap-<n>`
+//! with the machine's labels, filled by `podman unshare cp -a --reflink=always`, which shares blocks
 //! with the home on btrfs and XFS (a copy of 350 MB took 0.6 s and no space on this project's
 //! development computer) and is tried again as a plain copy where the filesystem refuses. The
 //! rules (names, labels, retention, space) are `cortex_machines::snapshots`; nothing is
-//! remembered here: every call reads Podman's labelled list, and a volume without the agent's
-//! label is never read, written or removed.
+//! remembered here: every call reads Podman's labelled list, and a volume without those
+//! labels is never read, written or removed.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -18,6 +18,7 @@ use cortex_machines::policy::{Change, Control};
 use cortex_machines::snapshots::{self as rules, CopyKind, Disk, PointTrigger, RestorePoint};
 use serde::Serialize;
 
+use super::control::Ending;
 use super::lifecycle::{args, Manager};
 use super::MachineState;
 use crate::chat::error::ChatError;
@@ -253,12 +254,12 @@ impl Manager<'_> {
         self.reachable()?;
         let _one = self.machines.changing.lock().await;
         let controls = &self.machines.controls;
-        let paused = trigger == PointTrigger::Manual
-            && controls.control(agent) == Control::Agent
-            && controls.apply(agent, Change::Pause) == Control::Paused;
+        let paused = (trigger == PointTrigger::Manual)
+            .then(|| controls.pause_for_a_moment(agent))
+            .flatten();
         let made = self.make_point(agent, name, trigger).await;
-        if paused {
-            controls.apply(agent, Change::Resume);
+        if let Some(asked) = paused {
+            controls.resume_after(agent, asked);
         }
         Ok(match made? {
             Ok((point, _)) => PointOutcome::Done { point },
@@ -269,7 +270,7 @@ impl Manager<'_> {
     /// Goes back to `agent`'s point `number`: stops the machine, saves the home as it is, and
     /// replaces it with the point's copy. The container is removed too, so the next start makes
     /// a fresh one around the restored home. The agent's next action looks again, and an agent
-    /// that was acting is left paused.
+    /// that was acting, or did not hold the machine, is left paused, as it is after a failure.
     pub(crate) async fn restore(&self, agent: &str, number: u32) -> Result<WentBack, ChatError> {
         self.reachable()?;
         let _one = self.machines.changing.lock().await;
@@ -298,27 +299,36 @@ impl Manager<'_> {
         let machines = self.list().await?;
         let mine = machines.iter().filter(|m| m.agent == agent);
         let was_running = mine.clone().any(|m| m.state == MachineState::Running);
-        let was_acting = self.machines.controls.acting(agent);
+        let controls = &self.machines.controls;
+        let stays = controls.acting(agent) || controls.control(agent) != Control::Agent;
+        let ending = self.let_nobody_act(agent);
         if was_running {
             // Podman refuses to stop a frozen container.
             for machine in mine.clone() {
                 self.runner.succeeds(&args(&["unpause", &machine.id])).await;
             }
         }
-        if let MachineState::Error { message } = self.stop_held(agent).await {
-            return Err(ChatError::Invalid(message));
+        if let Err(e) = self.stop_held(agent).await {
+            return Err(ChatError::Invalid(e.to_string()));
         }
-        let low = |(free, needed)| WentBack::LowSpace {
-            free,
-            needed,
-            was_running,
+        // Refused with the disk as it was: the machine goes back to who held it.
+        let low = |ending: Ending, (free, needed)| {
+            ending.done();
+            if stays {
+                controls.apply(agent, Change::Pause);
+            }
+            WentBack::LowSpace {
+                free,
+                needed,
+                was_running,
+            }
         };
         let (undo, kind) = match self
             .make_point(agent, "", PointTrigger::BeforeRestore)
             .await?
         {
             Ok(made) => made,
-            Err(space) => return Ok(low(space)),
+            Err(space) => return Ok(low(ending, space)),
         };
         let saved = format!(
             "The state from before is saved as restore point {}.",
@@ -328,7 +338,7 @@ impl Manager<'_> {
             let (_, free) = self.measure(&from.mountpoint).await?;
             let needed = rules::space_needed(point.bytes, kind);
             if free < needed {
-                return Ok(low((free, needed)));
+                return Ok(low(ending, (free, needed)));
             }
         }
         let swap = async {
@@ -346,7 +356,8 @@ impl Manager<'_> {
         };
         swap.await
             .map_err(|e| ChatError::Invalid(format!("Going back did not finish: {e}\n{saved}")))?;
-        self.machines.controls.disk_restored(agent, was_acting);
+        ending.done();
+        controls.disk_restored(agent, stays);
         Ok(WentBack::Done {
             point,
             undo,

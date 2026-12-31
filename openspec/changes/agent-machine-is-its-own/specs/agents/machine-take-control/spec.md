@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: One holder of the agent's machine at a time
-Each agent's machine SHALL be held by the agent, by the person, or by nobody (paused), as a state kept in the backend. The person SHALL be able to take the machine ("Take control"), give it back ("Give back"), pause the agent without taking the machine ("Pause") and let it continue ("Resume"). A request to stop or destroy the machine SHALL pause it, and SHALL give it back to the agent only once it has ended.
+Each agent's machine SHALL be held by the agent, by the person, or by nobody (paused), as a state kept in the backend. The person SHALL be able to take the machine ("Take control"), give it back ("Give back"), pause the agent without taking the machine ("Pause") and let it continue ("Resume"). A request to stop or destroy the machine SHALL pause it, and SHALL give it back to the agent only once it has ended; until then no other request changes who holds it.
 
 #### Scenario: Taking and giving back
 - **WHEN** the person takes control and later gives it back
@@ -18,3 +18,7 @@ Each agent's machine SHALL be held by the agent, by the person, or by nobody (pa
 #### Scenario: Stopping while the agent acts
 - **WHEN** the person stops the machine while the agent acts
 - **THEN** the agent's next action waits, and it gets the machine back when the machine has ended
+
+#### Scenario: Resume while a stop is not over
+- **WHEN** the person asks to stop the machine and presses "Resume" or "Take control" before it has ended
+- **THEN** nobody gets the machine and no network opens, until it has ended or the stop has failed

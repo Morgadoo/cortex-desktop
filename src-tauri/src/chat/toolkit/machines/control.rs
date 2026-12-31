@@ -92,6 +92,11 @@ pub(crate) struct Snapshot {
     /// Actions of the agent waiting or counting down now, and when the last one ended.
     busy: usize,
     last_action: Option<Instant>,
+    /// Stops and removals asked for and not over yet ([`Ending`]): until then nobody gets the
+    /// machine, whatever is asked.
+    ending: usize,
+    /// How many times somebody asked for a change of who holds the machine.
+    asked: u64,
 }
 
 impl Snapshot {
@@ -147,6 +152,36 @@ impl Drop for Busy {
     }
 }
 
+/// A stop or removal of `agent`'s machine that was asked for and is not over. While one lives the
+/// machine is nobody's. [`Ending::done`] gives it back to the agent, for its next start, once the
+/// last one is over; dropped without it, the agent stays paused until the person says otherwise.
+#[must_use = "the machine is given back when this is dropped"]
+pub(crate) struct Ending {
+    controls: Controls,
+    agent: String,
+    done: bool,
+}
+
+impl Ending {
+    /// Podman confirmed that the machine ended, and nothing of the request is left to do.
+    pub(crate) fn done(mut self) {
+        self.done = true;
+    }
+}
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.controls.entry(&self.agent).send_if_modified(|s| {
+            s.ending = s.ending.saturating_sub(1);
+            false
+        });
+        if self.done {
+            // Nothing happens while another one is not over.
+            self.controls.apply(&self.agent, Change::MachineStopped);
+        }
+    }
+}
+
 impl Controls {
     fn entry(&self, agent: &str) -> Arc<watch::Sender<Snapshot>> {
         let mut agents = self.agents.lock().unwrap_or_else(|e| e.into_inner());
@@ -174,11 +209,31 @@ impl Controls {
 
     /// Applies `change` to `agent`'s machine; the state after it.
     pub(crate) fn apply(&self, agent: &str, change: Change) -> Control {
+        self.change(agent, change, |_| true).0
+    }
+
+    /// [`apply`](Self::apply) where `only_if` holds, looked at together with the change: the state
+    /// after it, and how often a change had been asked for by then.
+    fn change(
+        &self,
+        agent: &str,
+        change: Change,
+        only_if: impl FnOnce(&Snapshot) -> bool,
+    ) -> (Control, u64) {
         let tx = self.entry(agent);
-        let mut after = Control::Agent;
+        let mut after = (Control::Agent, 0);
         let moved = tx.send_if_modified(|s| {
-            let next = policy::next(s.control, change, s.acting());
-            after = next;
+            let asked = matches!(
+                change,
+                Change::Take | Change::GiveBack | Change::Pause | Change::Resume | Change::Stopping
+            );
+            let next = if !only_if(s) || (s.ending > 0 && change != Change::Stopping) {
+                s.control
+            } else {
+                policy::next(s.control, change, s.acting())
+            };
+            s.asked += u64::from(asked);
+            after = (next, s.asked);
             if next == s.control {
                 return false;
             }
@@ -191,11 +246,49 @@ impl Controls {
         if moved {
             self.emit(ControlEvent::State {
                 agent: agent.to_string(),
-                control: after,
+                control: after.0,
                 cause: cause(change),
             });
         }
         after
+    }
+
+    /// The person asked to stop or remove `agent`'s machine: nobody holds it until that is over.
+    pub(crate) fn ending(&self, agent: &str) -> Ending {
+        self.entry(agent).send_if_modified(|s| {
+            s.ending += 1;
+            false
+        });
+        self.apply(agent, Change::Stopping);
+        Ending {
+            controls: self.clone(),
+            agent: agent.to_string(),
+            done: false,
+        }
+    }
+
+    /// Pauses an agent that holds its machine, for the app's own work on it. What it returns is
+    /// for [`resume_after`](Self::resume_after); `None` when the agent did not hold it.
+    pub(crate) fn pause_for_a_moment(&self, agent: &str) -> Option<u64> {
+        let mut held = false;
+        let (after, asked) = self.change(agent, Change::Pause, |s| {
+            held = s.control == Control::Agent;
+            held
+        });
+        (held && after == Control::Paused).then_some(asked)
+    }
+
+    /// Lets the agent go on, unless something was asked about its machine meanwhile.
+    pub(crate) fn resume_after(&self, agent: &str, asked: u64) {
+        self.change(agent, Change::Resume, |s| s.asked == asked);
+    }
+
+    /// Calls `run` with whether `agent`'s machine is paused, and lets nobody change that until
+    /// `run` ends. It must not ask for a change itself.
+    pub(crate) fn while_known<T>(&self, agent: &str, run: impl FnOnce(bool) -> T) -> T {
+        let entry = self.entry(agent);
+        let now = entry.borrow();
+        run(now.control == Control::Paused)
     }
 
     /// Whether `agent` is acting on its machine now.
@@ -205,13 +298,14 @@ impl Controls {
 
     /// The person went back to a restore point of `agent`'s machine (R6.13): what the agent saw
     /// is gone, so its next action looks again, as after the person held the machine; and an
-    /// agent that was acting stays paused until the person resumes it.
-    pub(crate) fn disk_restored(&self, agent: &str, was_acting: bool) {
+    /// agent that was acting, or did not hold the machine (`stays`), waits until the person
+    /// resumes it.
+    pub(crate) fn disk_restored(&self, agent: &str, stays: bool) {
         let tx = self.entry(agent);
         let mut paused = false;
         tx.send_modify(|s| {
             s.taken += 1;
-            if was_acting && s.control == Control::Agent {
+            if stays && s.control == Control::Agent {
                 s.control = Control::Paused;
                 paused = true;
             }

@@ -17,9 +17,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use cortex_machines::egress::MachineNetwork;
-use cortex_machines::policy::{Change, Control};
 use cortex_machines::snapshots::{self, Owner, AGENT_LABEL, INSTALL_LABEL};
 
+use super::control::Ending;
 use super::image::{self, ImageEvent, ImageStatus, MachineImage, Runner};
 use super::{MachineConfig, MachineStart, MachineState, Machines};
 use crate::chat::error::ChatError;
@@ -34,7 +34,7 @@ fn error(e: ChatError) -> MachineState {
 /// Something of the machine's name that does not carry its labels.
 fn not_ours(what: &str, name: &str) -> ChatError {
     ChatError::Invalid(format!(
-        "A {what} named {name} exists that Cortex did not create. Rename or remove it, then try again."
+        "A {what} named {name} exists that this copy of Cortex did not create, so it was left alone. If nothing else uses it, rename or remove it, then try again."
     ))
 }
 
@@ -435,47 +435,36 @@ impl Manager<'_> {
     /// Stops the machine, giving its screen ten seconds to close.
     pub(crate) async fn stop(&self, agent: &str) -> MachineState {
         // At once, also while another change of a machine is waited for.
-        self.let_nobody_act(agent);
+        let ending = self.let_nobody_act(agent);
         if !self.runner.reachable() {
             return MachineState::Unavailable;
         }
         let _one = self.machines.changing.lock().await;
-        self.stop_held(agent).await
-    }
-
-    /// Ends the machine's live screen and its proxy, and pauses the agent, before Podman is asked
-    /// to end the machine: that can fail, and then the person's stop still holds for the agent.
-    fn let_nobody_act(&self, agent: &str) {
-        self.cut_off(agent);
-        self.machines.controls.apply(agent, Change::Stopping);
-    }
-
-    /// Ends what reaches the machine through the app: its live screen and its proxy.
-    pub(crate) fn cut_off(&self, agent: &str) {
-        self.machines.streams.end_agent(agent);
-        self.machines.net.close(agent);
-    }
-
-    /// Whether nobody may act on the machine now.
-    pub(crate) fn is_paused(&self, agent: &str) -> bool {
-        self.machines.controls.control(agent) == Control::Paused
-    }
-
-    /// [`stop`](Self::stop) for a caller that already holds the one-change-at-a-time lock. The
-    /// machine goes back to the agent, for its next start, only once Podman says that it ended.
-    pub(super) async fn stop_held(&self, agent: &str) -> MachineState {
-        self.let_nobody_act(agent);
-        let ended = match self.mine(agent).await {
-            Ok(Some(found)) if found.state != MachineState::Stopped => self.end(&found.id).await,
-            Ok(_) => Ok(()),
-            Err(e) => Err(e),
-        };
-        match ended {
+        match self.stop_held(agent).await {
             Ok(()) => {
-                self.machines.controls.apply(agent, Change::MachineStopped);
+                ending.done();
                 MachineState::Stopped
             }
             Err(e) => error(e),
+        }
+    }
+
+    /// Pauses the agent and ends the machine's live screen and its proxy, before Podman is asked
+    /// to end the machine: that can fail, and then the person's stop still holds for the agent.
+    /// Paused first, so that no proxy opens after this one closed.
+    pub(crate) fn let_nobody_act(&self, agent: &str) -> Ending {
+        let ending = self.machines.controls.ending(agent);
+        self.machines.streams.end_agent(agent);
+        self.machines.net.close(agent);
+        ending
+    }
+
+    /// Has Podman end the machine, for a caller that let nobody act on it and holds the
+    /// one-change-at-a-time lock.
+    pub(super) async fn stop_held(&self, agent: &str) -> Result<(), ChatError> {
+        match self.mine(agent).await? {
+            Some(found) if found.state != MachineState::Stopped => self.end(&found.id).await,
+            _ => Ok(()),
         }
     }
 
@@ -492,18 +481,16 @@ impl Manager<'_> {
     /// Removes the agent's labelled containers and volumes: its home and its restore points
     /// (R6.13), which carry the same label.
     pub(crate) async fn destroy(&self, agent: &str) -> Result<(), ChatError> {
-        self.let_nobody_act(agent);
+        let ending = self.let_nobody_act(agent);
         if !self.runner.reachable() {
             return Err(ChatError::Invalid("Podman cannot be reached.".into()));
         }
         let _one = self.machines.changing.lock().await;
-        self.let_nobody_act(agent);
         if let Some(found) = self.mine(agent).await? {
             self.runner
                 .output(&args(&["rm", "--force", "--time", "5", &found.id]))
                 .await?;
         }
-        self.machines.controls.apply(agent, Change::MachineStopped);
         let owner = self.owner(agent);
         let volumes = self
             .runner
@@ -521,6 +508,8 @@ impl Manager<'_> {
                 ChatError::Internal(format!("Could not remove {}: {e}", net.display()))
             })?;
         }
+        // Only now: until everything is gone the agent could make it all again.
+        ending.done();
         Ok(())
     }
 }

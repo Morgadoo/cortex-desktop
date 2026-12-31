@@ -4,6 +4,7 @@
 
 use super::fake::Fake;
 use super::*;
+use cortex_machines::policy::{Change, Control};
 
 struct Setup {
     fake: Fake,
@@ -507,4 +508,48 @@ async fn a_frozen_machine_can_be_stopped() {
         s.fake.container("cortex-agent-test-a1").unwrap().state,
         "exited"
     );
+}
+
+/// Until everything is gone, the agent could make its machine again behind a failed removal.
+#[tokio::test]
+async fn a_removal_that_fails_half_way_leaves_the_agent_paused() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    m.start("a1", &OFF, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["volume"];
+    assert!(m.destroy("a1").await.is_err());
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
+    assert_eq!(s.machines.controls.control("a1"), Control::Paused);
+    s.fake.broken.lock().unwrap().clear();
+    m.destroy("a1").await.unwrap();
+    assert_eq!(s.machines.controls.control("a1"), Control::Agent);
+}
+
+/// A machine from before the installation's label is not the app's: it is not touched, and the
+/// folder its relay waits in is not one the app opens a proxy on.
+#[tokio::test]
+async fn a_machine_made_before_the_installations_label_gets_no_proxy() {
+    let s = Setup::new(Fake::new());
+    let m = s.manager();
+    let old = net_dir(&s.dir.path().join("chat/machines/net"), "a1");
+    let now = net_dir(&image::net_root(s.dir.path()), "a1");
+    assert_ne!(old, now);
+    let made = [
+        "create",
+        "--name",
+        "cortex-agent-a1",
+        "--label",
+        "cortex.machine.agent=a1",
+        "x",
+    ];
+    s.fake.output(&args(&made)).await.unwrap();
+    s.fake
+        .output(&args(&["start", "cortex-agent-a1"]))
+        .await
+        .unwrap();
+    assert!(m.list().await.unwrap().is_empty());
+    m.start("a1", &OFF, &mut |_| {}).await;
+    m.destroy("a1").await.unwrap();
+    let left = s.fake.container("cortex-agent-a1").unwrap();
+    assert_eq!(left.state, "running");
 }

@@ -3,9 +3,9 @@
 //! makes a point by itself, which points retention removes, and how much free space a copy
 //! needs. The app runs the commands (`toolkit/machines/snapshots.rs`).
 //!
-//! The disk is the machine's home volume. A point is another volume with the same agent label,
-//! so whatever finds and removes a machine's volumes finds its points too, and a volume without
-//! that label is never one.
+//! The disk is the machine's home volume. A point is another volume with the labels of the
+//! same [`Owner`], so whatever finds and removes a machine's volumes finds its points too, and a
+//! volume without them is never one.
 
 use serde::{Deserialize, Serialize};
 

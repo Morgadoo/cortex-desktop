@@ -263,3 +263,27 @@ async fn a_machine_whose_stop_failed_gets_no_new_proxy() {
     ensure_network(dir, &m, "a1", true);
     assert!(s.machines.net.get("a1").is_some());
 }
+
+/// While a stop waits its turn, neither a button nor the page's look at the state opens a way
+/// out for the machine that still runs.
+#[tokio::test]
+async fn a_machine_that_is_being_stopped_gets_no_new_proxy() {
+    use crate::chat::machines::control::{self, ControlRequest::*};
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    let held = s.machines.changing.lock().await;
+    let stopping = stop(dir, &m, "a1");
+    tokio::pin!(stopping);
+    assert!(futures::poll!(&mut stopping).is_pending());
+    for asked in [Resume, Take, GiveBack] {
+        control::request(&s.machines, "a1", Some(asked));
+        assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Running);
+        ensure_network(dir, &m, "a1", true);
+        assert!(s.machines.net.get("a1").is_none(), "{asked:?}");
+    }
+    drop(held);
+    assert_eq!(stopping.await.unwrap(), MachineState::Stopped);
+}
