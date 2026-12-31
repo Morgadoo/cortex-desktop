@@ -2474,7 +2474,7 @@ files: Array<string>, };
 /**
  * What an import did.
  */
-export type SkillImport = { "kind": "imported", name: string, } | { "kind": "exists", name: string, 
+export type SkillImport = { "kind": "imported", name: string, } | { "kind": "exists", id: string, name: string, 
 /**
  * The name the person's own skill gets; `None` when only a built-in one has the name.
  */

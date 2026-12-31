@@ -443,17 +443,21 @@ pub(crate) async fn chat_import_skill(
     Ok(Some(waiting_skill(&app).add(&config_dir(&app)?, found)?))
 }
 
-/// The imported skill that waits for the person's yes to take the place of another.
+/// The imported skills that wait for the person's answer.
 fn waiting_skill(app: &AppHandle) -> std::sync::Arc<crate::chat::skills::Waiting> {
     app.state::<ChatState>().part()
 }
 
-/// Puts the imported skill that waits in the place of the one with its name, after the person said
-/// yes; returns the name. Their own skill stays under another one, turned off.
+/// The person's answer to question `id` about an imported skill whose name is taken; returns the
+/// name when the skill took it. Their own skill then stays under another one, turned off.
 #[tauri::command]
-pub(crate) fn chat_replace_skill(app: AppHandle, name: String) -> Result<String, String> {
+pub(crate) fn chat_replace_skill(
+    app: AppHandle,
+    id: String,
+    yes: bool,
+) -> Result<Option<String>, String> {
     waiting_skill(&app)
-        .replace(&config_dir(&app)?, &name)
+        .answer(&config_dir(&app)?, &id, yes)
         .map_err(String::from)
 }
 

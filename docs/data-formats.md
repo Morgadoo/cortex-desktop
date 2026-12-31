@@ -86,6 +86,10 @@ version inside the files themselves, which must equal the manifest's.
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
 | `packages` | `chat/packages/state.json` (choices for a version in one repository, when the list was last updated), `list.gz` (the list of reported packages, when newer than the app's own) | `toolkit/packages/` | 1 | `state.json`: `formatVersion` (1); `list.gz`: the second word of its first line (1), then the date of its newest record. A list that cannot be read is not used: the app's own is. The packages of a repository are read from its lockfiles each time and not kept |
 
+The question before an imported skill takes a name waits in memory for an hour at most, and not over
+a restart. A replacement that fails is undone; one cut short by the end of Cortex is not, and the
+earlier skill is then in `skills/<name>-old/`.
+
 Also in the data folder, and not formats of their own:
 
 | Path | What | Why it has no version |

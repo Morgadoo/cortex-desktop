@@ -5808,5 +5808,7 @@
  "Replace this skill?": "Remplacer cette compétence ?",
  "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Vous avez déjà une compétence nommée « {0} ». Elle reste dans vos compétences sous le nom « {1} », désactivée, avec ses fichiers et ses versions précédentes.",
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex inclut déjà une compétence nommée « {0} ». Celle importée prend sa place jusqu’à ce que vous la supprimiez.",
- "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Tant que l’une des listes contient une règle, rien n’est fait dans une fenêtre dont Cortex ne peut pas lire le titre, ce qui est courant sous Linux avec Wayland."
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Tant que l’une des listes contient une règle, rien n’est fait dans une fenêtre dont Cortex ne peut pas lire le titre, ce qui est courant sous Linux avec Wayland.",
+ "Nothing was imported, so import the skill again.": "Rien n’a été importé : importez de nouveau la compétence.",
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "La compétence n’a pas été importée, et la vôtre, « {0} », n’a pas pu être remise comme elle était. Elle est dans le dossier {1}"
 }

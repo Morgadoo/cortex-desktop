@@ -1,7 +1,9 @@
 //! Skills that come from a file or a link. One whose name is taken waits for the person's yes, and
 //! then the skill that had the name stays under another one, turned off.
 
-use std::sync::{Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use super::*;
 
@@ -17,8 +19,9 @@ pub(crate) enum SkillImport {
     Imported {
         name: String,
     },
-    /// The name is taken: nothing was written, and [`Waiting::replace`] goes on after a yes.
+    /// The name is taken: nothing was written, and [`Waiting::answer`] goes on after a yes.
     Exists {
+        id: String,
         name: String,
         /// The name the person's own skill gets; `None` when only a built-in one has the name.
         kept_as: Option<String>,
@@ -34,40 +37,62 @@ pub(crate) struct Found {
     files: Vec<(String, Vec<u8>)>,
 }
 
-/// The skill whose name is taken, for as long as the person is asked about it. What they say yes
-/// to is what was read, not what the file or the link holds by then.
+/// How long a question waits: the window that asked may be gone, and then nobody answers it.
+const WAITS: Duration = Duration::from_secs(60 * 60);
+
+/// The skills whose name is taken, by the id of the question about each, with the name it gives the
+/// person's own skill. A yes is to what was read and said then.
 #[derive(Default)]
-pub(crate) struct Waiting(Mutex<Option<Found>>);
+pub(crate) struct Waiting(Mutex<HashMap<String, (Option<String>, Found)>>);
 
 impl Waiting {
     /// Adds a skill, or keeps it waiting when another one has its name.
-    pub(crate) fn add(&self, config_dir: &Path, found: Found) -> Result<SkillImport, ChatError> {
+    pub(crate) fn add(
+        self: &Arc<Self>,
+        config_dir: &Path,
+        found: Found,
+    ) -> Result<SkillImport, ChatError> {
+        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let name = found.name.clone();
-        let own = folder_of(config_dir, &name).is_some();
-        if !own && find(config_dir, &name).is_none() {
+        let kept_as = name_aside(config_dir, &name);
+        if kept_as.is_none() && find(config_dir, &name).is_none() {
             write(config_dir, found)?;
             return Ok(SkillImport::Imported { name });
         }
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
-        Ok(SkillImport::Exists {
-            kept_as: own.then(|| free_name(config_dir, &name)),
-            name,
-        })
+        let id = uuid::Uuid::new_v4().to_string();
+        tauri::async_runtime::spawn(self.clone().forget_in_time(id.clone()));
+        asked.insert(id.clone(), (kept_as.clone(), found));
+        Ok(SkillImport::Exists { id, name, kept_as })
     }
 
-    /// Puts the waiting skill in the place of the one with its name, once the person said yes.
-    pub(crate) fn replace(&self, config_dir: &Path, name: &str) -> Result<String, ChatError> {
-        let found = self
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take_if(|found| found.name == name)
-            .ok_or_else(|| ChatError::Invalid("Import the skill again.".into()))?;
-        set_aside(config_dir, name)?;
-        write(config_dir, found)?;
-        // The one that had the name may have been off.
-        set_enabled(config_dir, name, true)?;
-        Ok(name.to_string())
+    async fn forget_in_time(self: Arc<Self>, id: String) {
+        tokio::time::sleep(WAITS).await;
+        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.remove(&id);
+    }
+
+    /// The answer to question `id`, which is over with it. After a yes its skill takes the name,
+    /// which is returned, unless what the question said is no longer so.
+    pub(crate) fn answer(
+        &self,
+        config_dir: &Path,
+        id: &str,
+        yes: bool,
+    ) -> Result<Option<String>, ChatError> {
+        let mut asked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let said = asked.remove(id);
+        if !yes {
+            return Ok(None);
+        }
+        let (kept_as, found) = said
+            .filter(|(kept_as, found)| *kept_as == name_aside(config_dir, &found.name))
+            .ok_or_else(|| {
+                let ui_text = crate::chat::ui_language::shown_text(config_dir);
+                ChatError::Invalid(ui_text("Nothing was imported, so import the skill again."))
+            })?;
+        let name = found.name.clone();
+        replace(config_dir, found, kept_as)?;
+        Ok(Some(name))
     }
 }
 
@@ -104,6 +129,11 @@ fn folder_of(config_dir: &Path, name: &str) -> Option<PathBuf> {
     })
 }
 
+/// The name that the person's own skill `name` would get, when they have one.
+fn name_aside(config_dir: &Path, name: &str) -> Option<String> {
+    folder_of(config_dir, name).map(|_| free_name(config_dir, name))
+}
+
 /// A name nothing has, for the skill that had `name`: `<name>-old`, `<name>-old-2`…
 fn free_name(config_dir: &Path, name: &str) -> String {
     let mut n = 1;
@@ -121,32 +151,55 @@ fn free_name(config_dir: &Path, name: &str) -> String {
     }
 }
 
-/// Gives the person's skill `name` a free name, with its files, earlier versions, origin and
-/// classification, and turns it off. Whatever fails, it stays as it was.
-fn set_aside(config_dir: &Path, name: &str) -> Result<(), ChatError> {
-    let Some(dir) = folder_of(config_dir, name) else {
-        return Ok(());
+/// Saves a skill under a name that is taken. The person's own skill of that name goes on as
+/// `kept_as`, turned off. If anything fails it is put back; only the app ending halfway is not undone.
+fn replace(config_dir: &Path, found: Found, kept_as: Option<String>) -> Result<(), ChatError> {
+    let name = found.name.clone();
+    let save = |kept_as: Option<&str>| {
+        // The one that had the name may have been off, and another one may have had the new name.
+        let done = write(config_dir, found)
+            .and_then(|()| kept_as.map_or(Ok(()), |old| set_enabled(config_dir, old, false)))
+            .and_then(|()| set_enabled(config_dir, &name, true));
+        done.inspect_err(|_| drop(delete(config_dir, &name)))
+    };
+    let (Some(dir), Some(kept_as)) = (folder_of(config_dir, &name), kept_as) else {
+        return save(None);
     };
     let text = match crate::chat::at_rest::read_to_string(dir.join("SKILL.md")) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         other => Some(other.map_err(ChatError::internal)?),
     };
-    let kept_as = free_name(config_dir, name);
+    let new_text = text.as_ref().map(|text| renamed(text, &kept_as));
     let aside = skills_dir(config_dir).join(&kept_as);
-    // Off before it has the name, so it is never offered beside the new one.
-    set_enabled(config_dir, &kept_as, false)?;
-    std::fs::rename(&dir, &aside).map_err(ChatError::internal)?;
-    let Some(text) = text else { return Ok(()) };
-    let next = renamed(&text, &kept_as);
-    let file = aside.join("SKILL.md");
-    let done = crate::chat::at_rest::write(&file, &next)
-        .map_err(ChatError::internal)
-        .and_then(|()| crate::chat::skill_manifest::rename(config_dir, name, &kept_as, &next));
-    if done.is_err() {
-        let _ = crate::chat::at_rest::write(&file, &text);
-        let _ = std::fs::rename(&aside, &dir);
+    let done = rename(config_dir, (&dir, &name), (&aside, &kept_as), new_text)
+        .and_then(|()| save(Some(&kept_as)));
+    if done.is_err() && aside.exists() {
+        rename(config_dir, (&aside, &kept_as), (&dir, &name), text).map_err(|e| {
+            log::error!("skill {name} not put back: {e}");
+            let place = if aside.exists() { &aside } else { &dir }.display().to_string();
+            let ui_text = crate::chat::ui_language::shown_text(config_dir);
+            let said = ui_text("The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}");
+            ChatError::Invalid(said.replace("{0}", &name).replace("{1}", &place))
+        })?;
     }
     done
+}
+
+/// Moves a skill to another folder and name, with the `SKILL.md` that goes with it, and its files,
+/// earlier versions, origin and classification.
+fn rename(
+    config_dir: &Path,
+    (dir, name): (&Path, &str),
+    (to_dir, to): (&Path, &str),
+    text: Option<String>,
+) -> Result<(), ChatError> {
+    std::fs::rename(dir, to_dir).map_err(ChatError::internal)?;
+    let Some(text) = text else { return Ok(()) };
+    let new = to_dir.join(".SKILL.md.new");
+    crate::chat::at_rest::write(&new, &text)
+        .and_then(|()| std::fs::rename(&new, to_dir.join("SKILL.md")))
+        .map_err(ChatError::internal)?;
+    crate::chat::skill_manifest::rename(config_dir, name, to, &text)
 }
 
 /// A `SKILL.md` with another name in its front matter, and the rest as it was.
@@ -282,7 +335,7 @@ pub(in crate::chat) async fn from_link(config_dir: &Path, link: &str) -> Result<
 /// Imports a skill whose name is free.
 #[cfg(test)]
 pub(super) fn import(config_dir: &Path, source: &Path) -> Result<String, ChatError> {
-    match Waiting::default().add(config_dir, from_path(source)?)? {
+    match Arc::<Waiting>::default().add(config_dir, from_path(source)?)? {
         SkillImport::Imported { name } => Ok(name),
         SkillImport::Exists { name, .. } => panic!("{name} is taken"),
     }
@@ -309,11 +362,20 @@ mod tests {
         source
     }
 
-    fn taken(kept_as: Option<&str>, name: &str) -> SkillImport {
-        SkillImport::Exists {
-            name: name.into(),
-            kept_as: kept_as.map(String::from),
+    /// Adds the skill in `source`: the question's id, and the name it gives the person's own.
+    fn asked(w: &Arc<Waiting>, d: &Path, source: &tempfile::TempDir) -> (String, Option<String>) {
+        match w.add(d, from_path(source.path()).unwrap()).unwrap() {
+            SkillImport::Exists { id, kept_as, .. } => (id, kept_as),
+            other => panic!("it did not ask: {other:?}"),
         }
+    }
+
+    fn body(d: &Path, name: &str) -> String {
+        find(d, name).unwrap().body
+    }
+
+    fn text(d: &Path, name: &str) -> String {
+        std::fs::read_to_string(skills_dir(d).join(name).join("SKILL.md")).unwrap()
     }
 
     #[test]
@@ -330,16 +392,16 @@ mod tests {
         let before = find(d, NAME).unwrap();
 
         let source = skill_folder(NAME, "Theirs.", &["template.md"]);
-        let waiting = Waiting::default();
-        let said = waiting.add(d, from_path(source.path()).unwrap()).unwrap();
-        assert_eq!(said, taken(Some("weekly-report-old"), NAME));
+        let waiting = Arc::<Waiting>::default();
+        let (id, kept_as) = asked(&waiting, d, &source);
+        assert_eq!(kept_as.as_deref(), Some("weekly-report-old"));
         assert_eq!(find(d, NAME).unwrap(), before, "nothing before the yes");
         assert_eq!(read_file(d, NAME, "template.md").unwrap(), "mine");
-        assert!(waiting.replace(d, "another").is_err());
+        assert!(waiting.answer(d, NAME, true).is_err());
 
         // What the person said yes to is what was read then.
         std::fs::write(source.path().join("template.md"), "changed since").unwrap();
-        assert_eq!(waiting.replace(d, NAME).unwrap(), NAME);
+        assert_eq!(waiting.answer(d, &id, true).unwrap().unwrap(), NAME);
         let new = find(d, NAME).unwrap();
         assert_eq!((new.body.as_str(), new.enabled), ("Theirs.", true));
         assert_eq!(new.files, ["template.md"], "none of the old one's");
@@ -358,23 +420,26 @@ mod tests {
         assert_eq!(kept.classification, private);
 
         assert!(
-            waiting.replace(d, NAME).is_err(),
+            waiting.answer(d, &id, true).is_err(),
             "one yes is for one import"
         );
-        let said = waiting.add(d, from_path(source.path()).unwrap()).unwrap();
-        assert_eq!(said, taken(Some("weekly-report-old-2"), NAME));
+        let (id, kept_as) = asked(&waiting, d, &source);
+        assert_eq!(kept_as.as_deref(), Some("weekly-report-old-2"));
+        set_enabled(d, &old.name, true).unwrap();
+        waiting.answer(d, &id, true).unwrap();
+        assert!(find(d, &old.name).unwrap().enabled, "another one's choice");
     }
 
     #[test]
     fn a_built_in_name_asks_too_and_a_free_one_does_not() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        let waiting = Waiting::default();
+        let waiting = Arc::<Waiting>::default();
         let source = skill_folder("write-email", "Theirs.", &[]);
-        let said = waiting.add(d, from_path(source.path()).unwrap()).unwrap();
-        assert_eq!(said, taken(None, "write-email"));
+        let (id, kept_as) = asked(&waiting, d, &source);
+        assert_eq!(kept_as, None);
         assert_eq!(find(d, "write-email").unwrap().origin, "builtin");
-        waiting.replace(d, "write-email").unwrap();
+        waiting.answer(d, &id, true).unwrap();
         assert_eq!(find(d, "write-email").unwrap().body, "Theirs.");
         assert_eq!(
             import(d, skill_folder("new", "B", &[]).path()).unwrap(),
@@ -391,14 +456,119 @@ mod tests {
         std::fs::create_dir_all(&by_hand).unwrap();
         let text = "---\nname: weekly-report\nlicense: MIT\ndescription: Mine.\n---\nname: kept\n";
         std::fs::write(by_hand.join("SKILL.md"), text).unwrap();
-        let waiting = Waiting::default();
+        let waiting = Arc::<Waiting>::default();
         let source = skill_folder(NAME, "Theirs.", &[]);
-        waiting.add(d, from_path(source.path()).unwrap()).unwrap();
-        waiting.replace(d, NAME).unwrap();
+        let (id, _) = asked(&waiting, d, &source);
+        waiting.answer(d, &id, true).unwrap();
         assert_eq!(find(d, NAME).unwrap().body, "Theirs.");
         let old = skills_dir(d).join("weekly-report-old/SKILL.md");
         let kept = text.replacen("weekly-report", "weekly-report-old", 1);
         assert_eq!(std::fs::read_to_string(old).unwrap(), kept);
+    }
+
+    #[test]
+    fn a_yes_installs_what_its_own_question_was_about() {
+        let file = skill_folder(NAME, "From the file.", &[]);
+        let link = skill_folder(NAME, "From the link.", &[]);
+        for no_first in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let d = dir.path();
+            save(d, NAME, "Use for mine.", "Mine.").unwrap();
+            let waiting = Arc::<Waiting>::default();
+            let (yes, _) = asked(&waiting, d, &file);
+            let (no, _) = asked(&waiting, d, &link);
+            for answer in [no_first, !no_first] {
+                let (id, name) = if answer {
+                    (&no, None)
+                } else {
+                    (&yes, Some(NAME.into()))
+                };
+                assert_eq!(waiting.answer(d, id, !answer).unwrap(), name);
+            }
+            assert_eq!(body(d, NAME), "From the file.");
+            assert_eq!(body(d, "weekly-report-old"), "Mine.");
+            assert!(waiting.answer(d, &no, true).is_err(), "Cancel is final");
+            assert!(waiting.0.lock().unwrap().is_empty());
+        }
+        // The first yes takes the place that the second question named.
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        save(d, NAME, "Use for mine.", "Mine.").unwrap();
+        let waiting = Arc::<Waiting>::default();
+        let (first, _) = asked(&waiting, d, &file);
+        let (second, _) = asked(&waiting, d, &link);
+        waiting.answer(d, &second, true).unwrap();
+        let said = waiting.answer(d, &first, true).unwrap_err().to_string();
+        assert!(said.contains("import the skill again"), "{said}");
+        assert_eq!(body(d, NAME), "From the link.");
+        assert_eq!(body(d, "weekly-report-old"), "Mine.");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_answer_installs_nothing_and_says_to_import_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        save(d, NAME, "Use for mine.", "Mine.").unwrap();
+        let before = text(d, NAME);
+        let source = skill_folder(NAME, "Theirs.", &[]);
+        let waiting = Arc::<Waiting>::default();
+        let (id, _) = asked(&waiting, d, &source);
+        let (other, _) = asked(&waiting, d, &source);
+        waiting.clone().forget_in_time(id.clone()).await;
+        assert!(waiting.0.lock().unwrap().contains_key(&other));
+        // After the hour, and for a Cortex that was started again since.
+        for waiting in [waiting, Arc::default()] {
+            let said = waiting.answer(d, &id, true).unwrap_err().to_string();
+            assert_eq!(said, "Nothing was imported, so import the skill again.");
+            assert_eq!(waiting.answer(d, &id, false).unwrap(), None);
+        }
+        assert_eq!(text(d, NAME), before);
+        assert_eq!(std::fs::read_dir(skills_dir(d)).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_replacement_that_fails_leaves_the_skill_as_it_was() {
+        for on in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let d = dir.path();
+            save(d, NAME, "Use for mine.", "Mine.").unwrap();
+            add_file(d, NAME, "template.md", b"mine").unwrap();
+            set_enabled(d, NAME, on).unwrap();
+            let now = || {
+                (
+                    find(d, NAME).unwrap(),
+                    origin(d, NAME).unwrap(),
+                    text(d, NAME),
+                )
+            };
+            let before = now();
+            let mut found = from_path(skill_folder(NAME, "Theirs.", &[]).path()).unwrap();
+            // The second one needs a folder where the first one is a file.
+            found.files = vec![("a".into(), vec![1]), ("a/b".into(), vec![1])];
+            let waiting = Arc::<Waiting>::default();
+            let SkillImport::Exists { id, .. } = waiting.add(d, found).unwrap() else {
+                panic!("it did not ask");
+            };
+            assert!(waiting.answer(d, &id, true).is_err());
+            assert_eq!(now(), before);
+            assert_eq!(std::fs::read_dir(skills_dir(d)).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_skill_that_cannot_be_put_back_is_said_to_be_where_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        save(d, NAME, "Use for mine.", "Mine.").unwrap();
+        // Nothing can be written in its place, there and back.
+        let own = skills_dir(d).join(NAME);
+        std::fs::create_dir(own.join(".SKILL.md.new")).unwrap();
+        let waiting = Arc::<Waiting>::default();
+        let (id, _) = asked(&waiting, d, &skill_folder(NAME, "Theirs.", &[]));
+        let said = waiting.answer(d, &id, true).unwrap_err().to_string();
+        assert!(said.contains(NAME), "{said}");
+        assert!(said.ends_with(&own.display().to_string()), "{said}");
+        assert_eq!(body(d, NAME), "Mine.");
     }
 
     #[test]
