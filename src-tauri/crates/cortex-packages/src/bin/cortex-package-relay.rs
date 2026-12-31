@@ -1,0 +1,124 @@
+//! `cortex-package-relay <socket> <command> [<argument>]…`: the way to the package store from
+//! inside the isolation of a command (design D2 of `trusted-packages`).
+//!
+//! Package tools do not speak to a Unix socket. This listens on the isolation's own loopback,
+//! passes bytes to the socket and names itself to the tools as their proxy. It decides nothing:
+//! the store at the other end does. It is linked statically, as it runs in any image, and uses
+//! nothing but the standard library.
+
+#[cfg(unix)]
+fn main() -> std::process::ExitCode {
+    relay::main()
+}
+
+/// Commands are isolated on Linux only.
+#[cfg(not(unix))]
+fn main() -> std::process::ExitCode {
+    std::process::ExitCode::FAILURE
+}
+
+#[cfg(unix)]
+mod relay {
+    use std::ffi::{OsStr, OsString};
+    use std::io;
+    use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
+    use std::os::fd::{AsFd as _, OwnedFd};
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt as _;
+    use std::process::{Command, ExitCode, Stdio};
+    use std::thread;
+    use std::time::Duration;
+
+    /// In place of the command, when this program starts itself.
+    const APART: &str = "--apart";
+    const SERVE: &str = "--serve";
+
+    pub fn main() -> ExitCode {
+        let mut words = std::env::args_os().skip(1);
+        let (Some(socket), Some(program)) = (words.next(), words.next()) else {
+            eprintln!("usage: cortex-package-relay <socket> <command> [<argument>]...");
+            return ExitCode::from(2);
+        };
+        if program == APART {
+            return match itself(&socket, SERVE, Stdio::inherit()).and_then(|mut c| c.spawn()) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(_) => ExitCode::FAILURE,
+            };
+        }
+        if program == SERVE {
+            let _ = serve(&socket);
+            return ExitCode::FAILURE;
+        }
+        let mut command = Command::new(&program);
+        command.args(words);
+        match start(&socket) {
+            Ok(port) => {
+                let proxy = format!("http://127.0.0.1:{port}");
+                command.env("HTTPS_PROXY", &proxy).env("https_proxy", proxy);
+            }
+            // The command may need no package.
+            Err(why) => eprintln!("Cortex: packages cannot be fetched in this command: {why}"),
+        }
+        // It becomes the command, which so has its own number, signals and exit code.
+        let why = command.exec();
+        eprintln!("{}: {why}", program.to_string_lossy());
+        ExitCode::from(match why.kind() {
+            io::ErrorKind::NotFound => 127,
+            _ => 126,
+        })
+    }
+
+    /// Starts the relay and gives its port. It is no child of the command, which could wait for it,
+    /// and holds nothing of the command's output, which would seem not to have ended.
+    fn start(socket: &OsStr) -> io::Result<u16> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = listener.local_addr()?.port();
+        let status = itself(socket, APART, OwnedFd::from(listener).into())?.status()?;
+        match status.success() {
+            true => Ok(port),
+            false => Err(io::Error::other("the relay did not start")),
+        }
+    }
+
+    fn itself(socket: &OsStr, word: &str, listener: Stdio) -> io::Result<Command> {
+        let mut command = Command::new(std::env::current_exe()?);
+        command
+            .args([socket.to_owned(), OsString::from(word)])
+            .stdin(listener)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            // What is typed or sent to stop the command is not for the relay.
+            .process_group(0);
+        Ok(command)
+    }
+
+    /// Passes on every connection, until the isolation ends with all that is in it.
+    fn serve(socket: &OsStr) -> io::Result<()> {
+        let listener = TcpListener::from(io::stdin().as_fd().try_clone_to_owned()?);
+        loop {
+            match listener.accept() {
+                Ok((tool, _)) => {
+                    let socket = socket.to_owned();
+                    // Without a thread for it, the connection closes and the tool tries again.
+                    let _ = thread::Builder::new().spawn(move || pass(tool, &socket));
+                }
+                // Too many are open, for example.
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    fn pass(tool: TcpStream, socket: &OsStr) -> io::Result<()> {
+        let store = UnixStream::connect(socket)?;
+        let (mut from_tool, mut to_store) = (tool.try_clone()?, store.try_clone()?);
+        thread::Builder::new().spawn(move || {
+            let _ = io::copy(&mut from_tool, &mut to_store);
+            let _ = to_store.shutdown(Shutdown::Write);
+        })?;
+        let (mut from_store, mut to_tool) = (store, tool);
+        let _ = io::copy(&mut from_store, &mut to_tool);
+        // The store is done, so nothing more that the tool says is read.
+        let _ = to_tool.shutdown(Shutdown::Both);
+        Ok(())
+    }
+}
