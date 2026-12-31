@@ -3,6 +3,7 @@
 use super::limits::{note, note_warnings, stopped_unpaid};
 use super::*;
 use crate::chat::error::ChatError;
+mod aside;
 mod call;
 use call::{
     count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
@@ -10,6 +11,7 @@ use call::{
 };
 mod loops;
 mod pages;
+mod proof;
 mod request;
 use loops::{guard_call, stopped_stuck};
 pub(super) use request::{carried, remind, with_summary};
@@ -269,10 +271,11 @@ impl TurnSteps<'_> {
         };
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
-        let mut sequential = Vec::with_capacity(calls.len());
+        let mut waits = Vec::with_capacity(calls.len());
         for call in calls {
-            sequential.push(runner.waits_on_user(call).await);
+            waits.push(runner.waits_on_user(call).await);
         }
+        let sequential = super::runner::after_the_rest(calls, &waits);
         let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);

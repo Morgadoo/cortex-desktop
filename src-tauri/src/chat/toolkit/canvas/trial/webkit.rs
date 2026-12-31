@@ -770,10 +770,60 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             "it is scrolled out of its box"
         );
         assert!(of(3).is_none() && of(4).is_none() && of(7).is_none());
-        assert_eq!(of(5).unwrap()["lands"], json!([0.5, 0.5]));
-        assert_eq!(of(6).unwrap()["to"], json!([0.75, 0.5]));
+        // The mouse is still where the first click left it, and stops at the edge of the page.
+        let near = |at: &Value, x: f64, y: f64| {
+            let [atx, aty] = [0, 1].map(|i| at[i].as_f64().unwrap());
+            assert!((atx - x).abs() < 0.002 && (aty - y).abs() < 0.002, "{at}");
+        };
+        near(&of(5).unwrap()["lands"], x, y);
+        near(&of(6).unwrap()["lands"], x, y);
+        near(&of(6).unwrap()["to"], 1.0, y);
         let last = told.last().unwrap();
         assert!(last["step"].is_null() && last["before"][0] == 8, "{last}");
+    }
+
+    const PAGE_FOR_THE_MOUSE: &str = r#"<!doctype html><html><body style="margin:0"><canvas id="map" width="1000" height="600"></canvas><script>
+const hits = [], down = new Set(); let most = 0;
+map.onclick = (e) => hits.push([e.clientX, e.clientY]);
+addEventListener('keydown', (e) => { down.add(e.key); most = Math.max(most, down.size); });
+addEventListener('keyup', (e) => down.delete(e.key));
+</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored the_mouse_presses`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn the_mouse_presses_where_it_is_and_keys_are_held_together() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Map"),
+            PAGE_FOR_THE_MOUSE,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "press": "left", "at": [120, 80] }),
+            json!({ "move": [200, 40] }),
+            json!({ "press": "left" }),
+            json!({ "press": "left", "at": [5000, 80] }),
+            json!({ "run": "return hits" }),
+            json!({ "keys": ["w", "Space"], "seconds": 0.3 }),
+            json!({ "run": "return [most, down.size]" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        assert!(text.contains("gave [[120,80],[320,120]]"), "{text}");
+        assert!(
+            text.contains("failed: the point is outside the app"),
+            "{text}"
+        );
+        assert!(text.contains("gave [2,0]"), "{text}");
     }
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`

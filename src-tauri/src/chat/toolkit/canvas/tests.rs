@@ -106,7 +106,7 @@ fn the_diagram_page_loads_libraries_from_the_app() {
     // Every bundled library but the editor's and the mini apps' is the diagram frame's.
     for name in LIBRARIES
         .iter()
-        .filter(|name| !matches!(**name, "editor.js" | "chart.js" | "d3.js"))
+        .filter(|name| !matches!(**name, "editor.js" | "chart.js" | "d3.js" | "three.js"))
     {
         assert!(DIAGRAM_HTML.contains(&format!("library('{name}'")));
         assert!(DIAGRAM_HTML.contains(&format!("'{LIB_PREFIX}' + file")));

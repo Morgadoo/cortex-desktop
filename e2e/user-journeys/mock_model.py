@@ -34,6 +34,10 @@ What it answers, decided by markers in the conversation so a journey can ask for
 - `[mock:save]` in the last user message: a `canvas` call with an app that counts in
   `localStorage` (with `[mock:other]`, a second app under another title), then a one-line reply;
   `[mock:change-save]` saves a new version of the last one;
+- `[mock:sheet]` in the last user message: a `canvas` call with a budget whose total is a function
+  that does not exist, one that corrects the cell when the result names it, and a one-line reply;
+- `[mock:figures]` in the last user message: an answer with a wrong total. When the app has it checked,
+  a program that adds it up, and then the correction that the program's words show;
 - `[mock:diagram]` in the last user message: a reply with a two-step Mermaid diagram;
 - `[mock:library]` in the last user message: a `search_library` call asking for that message, or for
   WORDS with `[mock:library WORDS]`, then, once the tool's result comes back, a one-line reply;
@@ -169,6 +173,23 @@ LONG_REPLY = "The list of songs is ready."
 SCRIPT_LINES = 300
 SCRIPT_REPLY = "Run it from the folder of the songs."
 SCRIPT_TEXT = "Here is the script:\n\n```python\n" + "\n".join(f"play({n})  # song {n}" for n in range(1, SCRIPT_LINES + 1)) + f"\n```\n\n{SCRIPT_REPLY}"
+# How the app begins when it has an answer checked (`steps/proof/question.txt`).
+CHECK = "Before the answer below is handed over, question it."
+FIGURES_WRONG = "The week cost 345 euros"
+FIGURES_RIGHT = "The week cost 355 euros"
+FIGURES_PRINTED = "all the days together: 355 euros"
+FIGURES_REPLY = f"""| Day | Cost |
+|---|---|
+| Monday | 42 |
+| Tuesday | 58 |
+| Wednesday | 37 |
+| Thursday | 61 |
+| Friday | 49 |
+| Saturday | 73 |
+| Sunday | 35 |
+
+{FIGURES_WRONG}."""
+FIGURES_PROGRAM = "print('all the days together:', sum([42, 58, 37, 61, 49, 73, 35]), 'euros')"
 PAGE_TITLE = "Trip costs"
 # A small app of the size a person gets when a model writes it as text to copy.
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Trip costs</title><style>
@@ -219,6 +240,8 @@ button.addEventListener('click', save)
 window.focus(); button.focus(); setTimeout(save, 300); setTimeout(save, 1500)
 </script></body></html>"""
 EXPORTER_REPLY = "The expenses app is ready."
+SHEET = "Item,Cost\nTiles,€1200\nPaint,350\nTotal,=SOMA(B2:B3)\nBudget,\"=IF(B4>1500,\"\"Over\"\",\"\"Within\"\")\""
+SHEET_REPLY = "The budget is ready."
 COMMAND_REPLY = "The command ran."
 RUN_REPLY = "I changed the files as asked."
 ON_COMPUTER = "on-computer: "
@@ -481,8 +504,23 @@ def text_of_user(message):
     return text_of(message.get("content")) if isinstance(message, dict) and message.get("role") == "user" else ""
 
 
+def checked(body):
+    """What to answer when the app has an answer checked (`steps/proof.rs`): the request it quotes is
+    not asked again."""
+    if "[mock:figures]" not in last_user(body):
+        return "text", '{"changes":[]}'
+    if not tool_answered(body):
+        return "tool", ("run_code", {"language": "python", "code": FIGURES_PROGRAM})
+    change = {"find": FIGURES_WRONG, "with": FIGURES_RIGHT, "evidence": FIGURES_PRINTED}
+    return "text", json.dumps({"changes": [change]})
+
+
 def decide(body, raw):
     """What to answer: ("fail", None), ("tool", (name, args)) or ("text", reply)."""
+    if last_user(body).startswith(CHECK):
+        return checked(body)
+    if "[mock:figures]" in last_user(body) and body.get("stream"):
+        return "text", FIGURES_REPLY
     if body.get("stream") and "[mock:image]" in last_user(body):
         if tool_answered(body):
             if "[mock:reword]" in last_user(body):
@@ -638,6 +676,14 @@ def decide(body, raw):
             return "text", SAVER_REPLY
         saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"]))
         return "tool", ("canvas", {"id": saved[-1], "content": SAVER.replace("Add one", "Add 1")})
+    if "[mock:sheet]" in last_user(body) and body.get("stream"):
+        if not tool_answered(body):
+            return "tool", ("canvas", {"kind": "sheet", "title": "Kitchen budget", "content": SHEET})
+        results = json.dumps([m for m in body.get("messages") or body.get("input") or [] if m.get("role") == "tool" or m.get("type") == "function_call_output"])
+        if answers(body) == 1 and "errors" in results:
+            saved = re.findall(r'\\?"id\\?":\s*\\?"([0-9a-f-]{36})', results)
+            return "tool", ("canvas", {"id": saved[-1], "edits": [{"op": "set_cells", "range": "B4", "values": [["=SUM(B2:B3)"]]}]})
+        return "text", SHEET_REPLY
     if "[mock:diagram]" in last_user(body) and body.get("stream"):
         return "text", DIAGRAM
     if "[mock:export]" in last_user(body) and body.get("stream"):

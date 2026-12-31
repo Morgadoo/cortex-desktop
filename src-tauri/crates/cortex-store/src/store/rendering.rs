@@ -1,19 +1,22 @@
 //! Turning rig's message history into the turns and view the window shows, and a project's digest.
 
-use rig_core::completion::message::{DocumentSourceKind, MimeType};
+use rig_core::completion::message::{AssistantMessage, DocumentSourceKind, MimeType};
 
 use super::*;
 
+/// What a result says. A picture beside words is for the model alone: named among them, it would
+/// spoil the receipt of a saved artifact, which the window reads.
 pub(super) fn result_text(content: &[ToolResultContent]) -> String {
-    content
-        .iter()
-        .map(|c| match c {
-            ToolResultContent::Text(t) => t.text.clone(),
-            ToolResultContent::Json { value, .. } => value.to_string(),
-            _ => "[non-text result]".to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let words = content.iter().filter_map(|c| match c {
+        ToolResultContent::Text(t) => Some(t.text.clone()),
+        ToolResultContent::Json { value, .. } => Some(value.to_string()),
+        _ => None,
+    });
+    let words: Vec<String> = words.collect();
+    match words.is_empty() && !content.is_empty() {
+        true => "[non-text result]".into(),
+        false => words.join("\n"),
+    }
 }
 
 /// What the engine writes for the person when Continue finds a reply that ended mid-way, so the
@@ -66,6 +69,18 @@ fn close_with_notes(out: &mut [Turn], conversation: &Conversation) {
     }
 }
 
+/// The notes at `index`, where a message that is not the assistant's stands, close the reply before
+/// it: they were made while its tools ran, or after its last words.
+fn add_notes(out: &mut [Turn], conversation: &Conversation, index: usize) {
+    let Some(turn) = out.last_mut().filter(|t| t.role == "assistant") else {
+        return;
+    };
+    for (_, text) in conversation.notices.iter().filter(|(k, _)| *k == index) {
+        turn.parts.push(Part::Notice { text: text.clone() });
+        turn.at.push(index);
+    }
+}
+
 /// The thinking of a reply that was cut at `index` opens that reply; where nothing of the reply
 /// was left, it closes the one before, or stands alone after the person's message.
 fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usize) {
@@ -96,6 +111,86 @@ fn add_cut_thoughts(out: &mut Vec<Turn>, conversation: &Conversation, index: usi
     }
 }
 
+/// Bytes of a reply that stays in the chat whatever followed it.
+const SHORT: usize = 200;
+
+/// Whether the reply at `index` is an earlier version of the answer: the engine went on after it,
+/// and the same turn then ended with an answer of its own. One that is much shorter ("It works
+/// now.") does not take its place, and a turn that stopped before it answered again has only this.
+/// Neither is a few words one: they take no room, and nothing tells a last word from an answer.
+fn is_draft(conversation: &Conversation, index: usize) -> bool {
+    let marked = |at: usize| conversation.drafts.iter().any(|(i, _)| *i == at);
+    let said = |reply: &AssistantMessage| -> usize {
+        let texts = reply.content.iter().filter_map(|c| match c {
+            AssistantContent::Text(t) => Some(t.text.trim().len()),
+            _ => None,
+        });
+        texts.sum()
+    };
+    let Some(Message::Assistant(draft)) =
+        conversation.messages.get(index).filter(|_| marked(index))
+    else {
+        return false;
+    };
+    if said(draft) < SHORT {
+        return false;
+    }
+    let later = conversation.messages.iter().enumerate().skip(index + 1);
+    later
+        .take_while(|(_, message)| !super::editing::is_prompt(message))
+        .any(|(at, message)| match message {
+            Message::Assistant(reply) => {
+                let calls = |c: &AssistantContent| matches!(c, AssistantContent::ToolCall(_));
+                !marked(at) && !reply.content.iter().any(calls) && said(reply) * 2 >= said(draft)
+            }
+            _ => false,
+        })
+}
+
+/// The reply at `index` as its parts, after the notes made just before it.
+fn reply_parts(
+    conversation: &Conversation,
+    index: usize,
+    assistant: &AssistantMessage,
+) -> Vec<Part> {
+    let draft = is_draft(conversation, index);
+    let parts = assistant.content.iter().filter_map(|c| match c {
+        AssistantContent::Text(t) if draft && !t.text.is_empty() => Some(Part::Draft {
+            text: t.text.clone(),
+        }),
+        AssistantContent::Text(t) if !t.text.is_empty() => Some(Part::Text {
+            text: t.text.clone(),
+        }),
+        AssistantContent::Reasoning(r) if !r.text.is_empty() => Some(Part::Reasoning {
+            text: r.text.clone(),
+            ms: conversation
+                .thought
+                .iter()
+                .find(|(k, _)| *k == index)
+                .map(|(_, ms)| *ms),
+        }),
+        AssistantContent::ToolCall(call) => Some(Part::Tool {
+            call_id: call.id.to_string(),
+            name: call.function.name.to_string(),
+            arguments: Value::Object(call.function.arguments.clone()),
+            output: None,
+            is_error: false,
+            widget: conversation
+                .widgets
+                .iter()
+                .find(|w| w.call_id == call.id.to_string())
+                .cloned(),
+        }),
+        _ => None,
+    });
+    let notices = conversation
+        .notices
+        .iter()
+        .filter(|(k, _)| *k == index)
+        .map(|(_, text)| Part::Notice { text: text.clone() });
+    notices.chain(parts).collect()
+}
+
 /// Flattens rig's history into turns. Tool results, which rig carries as user messages, fold into
 /// the assistant turn that made the call, so a turn reads: thought, tool, tool, answer.
 pub fn turns(conversation: &Conversation) -> Vec<Turn> {
@@ -119,6 +214,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
         match message {
             Message::System { .. } => {}
             Message::User { content } => {
+                add_notes(&mut out, conversation, index);
                 let mut texts = Vec::new();
                 for item in content {
                     match item {
@@ -177,38 +273,7 @@ pub fn turns(conversation: &Conversation) -> Vec<Turn> {
                 }
             }
             Message::Assistant(assistant) => {
-                let parts = assistant.content.iter().filter_map(|c| match c {
-                    AssistantContent::Text(t) if !t.text.is_empty() => Some(Part::Text {
-                        text: t.text.clone(),
-                    }),
-                    AssistantContent::Reasoning(r) if !r.text.is_empty() => Some(Part::Reasoning {
-                        text: r.text.clone(),
-                        ms: conversation
-                            .thought
-                            .iter()
-                            .find(|(k, _)| *k == index)
-                            .map(|(_, ms)| *ms),
-                    }),
-                    AssistantContent::ToolCall(call) => Some(Part::Tool {
-                        call_id: call.id.to_string(),
-                        name: call.function.name.to_string(),
-                        arguments: Value::Object(call.function.arguments.clone()),
-                        output: None,
-                        is_error: false,
-                        widget: conversation
-                            .widgets
-                            .iter()
-                            .find(|w| w.call_id == call.id.to_string())
-                            .cloned(),
-                    }),
-                    _ => None,
-                });
-                let notices = conversation
-                    .notices
-                    .iter()
-                    .filter(|(k, _)| *k == index)
-                    .map(|(_, text)| Part::Notice { text: text.clone() });
-                let parts: Vec<Part> = notices.chain(parts).collect();
+                let parts = reply_parts(conversation, index, assistant);
                 let at = vec![index; parts.len()];
                 let route = conversation
                     .routes

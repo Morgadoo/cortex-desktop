@@ -55,6 +55,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             conversation.times.retain(|(i, _)| *i <= index);
             conversation.ratings.retain(|(i, _)| *i <= index);
             conversation.cut_thoughts.retain(|(i, _)| *i <= index);
+            conversation.drafts.retain(|(i, _)| *i <= index);
             true
         }
         None => false,
@@ -821,6 +822,8 @@ mod presence_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
+mod proof_tests;
+#[cfg(test)]
 mod read_ahead_tests;
 #[cfg(test)]
 mod restore_point_tests;
@@ -830,6 +833,8 @@ mod saving_tests;
 mod sending_after_reading_tests;
 #[cfg(test)]
 mod sending_tests;
+#[cfg(test)]
+mod sheet_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

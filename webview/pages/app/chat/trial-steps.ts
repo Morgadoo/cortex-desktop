@@ -47,7 +47,7 @@ export function stepsOf(value: unknown): Step[] {
 }
 
 /** What a step is made with, in the order the trial looks for it (`trial/probe.js`). */
-const KINDS = ['run', 'click', 'key', 'wait', 'type', 'press', 'move'] as const;
+const KINDS = ['run', 'click', 'keys', 'key', 'wait', 'type', 'press', 'move'] as const;
 
 export function kindOf(step: Step): (typeof KINDS)[number] | null {
   return KINDS.find((kind) => step[kind] !== undefined && step[kind] !== null) ?? null;
@@ -78,6 +78,10 @@ function button(step: Step): 'left' | 'right' | null {
 /** What a step holds down, and for how long: written on the picture. */
 export function held(step: Step): { key: string; seconds: string } | null {
   const kind = kindOf(step);
+  if (kind === 'keys') {
+    const names = Array.isArray(step.keys) ? step.keys : [step.keys];
+    return { key: names.slice(0, 5).map(keyName).join(' + '), seconds: lasts(step.seconds) };
+  }
   if (kind !== 'key' && !(kind === 'press' && !button(step))) return null;
   return { key: keyName(step[kind]), seconds: lasts(step.seconds) };
 }

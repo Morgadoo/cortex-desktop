@@ -37,6 +37,7 @@
 #   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
 #               starts later, and stay as they are while the key is missing
 #   app-downloads a click in an app opens the save dialog for its file, and nothing else does
+#   sheet-formulas  a sheet calculates, is edited by keyboard and leaves as Excel with its formulas
 #
 # The same, by name only, as CI builds without the optional feature it needs:
 #   animation-card  the approval of an animation's code, Decline and Private's refusal; a build
@@ -117,7 +118,7 @@ which="${1:-all}"
 # check_shards holds to, so a new one cannot be forgotten. A journey runs in the order of its block
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
-    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads"
+    "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
     "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders folder-points first-use"
     "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
@@ -149,7 +150,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -514,6 +515,13 @@ if wants app-downloads; then
     start_driver
     python3 "$here/app_downloads.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver app-downloads
+fi
+if wants sheet-formulas; then
+    start_mock
+    profile mock-local
+    start_driver
+    python3 "$here/sheet_formulas.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver sheet-formulas
 fi
 if [ "$which" = animation-card ]; then
     start_mock

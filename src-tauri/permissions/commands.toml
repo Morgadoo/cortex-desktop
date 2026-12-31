@@ -87,6 +87,7 @@ commands.allow = [
   "chat_app_window_open",
   "chat_app_window_settled",
   "chat_artifact_opened",
+  "chat_calculate_sheet",
   "chat_create_from_template",
   "chat_delete_artifact",
   "chat_gallery",

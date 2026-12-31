@@ -481,6 +481,8 @@ fn conversation_markdown(
                 store::Part::Image { .. } => text.push_str("_[image]_\n\n"),
                 store::Part::Reasoning { .. } => {}
                 store::Part::Notice { text: t } => text.push_str(&format!("> {t}\n\n")),
+                // The answer that follows it says it whole.
+                store::Part::Draft { .. } => {}
             }
         }
     }

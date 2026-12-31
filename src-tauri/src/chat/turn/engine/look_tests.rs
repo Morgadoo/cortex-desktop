@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use rig_core::completion::message::{ToolFunction, ToolName};
 use rig_core::test_utils::{MockCompletionModel, MockStreamEvent};
 use serde_json::json;
 
@@ -69,18 +70,26 @@ fn made(host: &TestHost) -> String {
     crate::chat::outputs::all(host.dir.path())[0].id.clone()
 }
 
+const FIRST: &str = "The clock shows the hour in large figures and the date below it, and it changes by itself every \
+    second. I have not opened it, so look at it once before you put it on the wall of the kitchen. It keeps the \
+    choice of 12 or 24 hours.";
+const LAST: &str =
+    "The clock shows the hour in large figures and the date below it. It changes by itself every \
+    second and keeps the choice of 12 or 24 hours.";
+
 #[tokio::test]
 async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends() {
     let look = Look {
         pictures: vec![vec![1, 2, 3]],
         ..broken("tick is not defined")
     };
-    let turns = vec![clock(), says("Here is it."), says("The clock is ready.")];
+    let turns = vec![clock(), says(FIRST), says(LAST)];
     let (host, model) = host(vec![look], turns);
     let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
     assert_eq!(*host.tried.lock().unwrap(), vec![Vec::<Value>::new()]);
-    assert_eq!(model.requests().len(), 3, "one more reply, once");
+    // The last request is the reading against the request, which finds no model here.
+    assert_eq!(model.requests().len(), 4, "one more reply, once");
     let last = seen(&model, 2);
     assert!(last.contains("tick is not defined (line 3)"), "{last}");
     assert!(last.contains(COMPARE), "{last}");
@@ -91,6 +100,12 @@ async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends()
     );
     assert!(last.contains("AQID"), "the picture goes with the result");
     assert!(host.approvals.lock().unwrap().is_empty(), "nobody is asked");
+    // Both replies say what was made: the chat shows the last one, with the first among the steps.
+    let c = store::load_conversation(host.dir.path(), &ask.conversation_id).unwrap();
+    let said: Vec<_> = store::turns(&c).pop().unwrap().parts;
+    let has = |part: store::Part| said.contains(&part);
+    assert!(has(store::Part::Draft { text: FIRST.into() }));
+    assert!(has(store::Part::Text { text: LAST.into() }));
 }
 
 /// A turn that changes the chat's app once for every one of `looks`, which say how it opens after
@@ -167,7 +182,7 @@ async fn the_question_is_still_there_after_the_model_used_the_app() {
     let (host, model) = host(vec![Look::default()], turns);
     let ask = request("Make me a clock.", ApprovalMode::Auto);
     run(&host, &ask).await.unwrap();
-    assert_eq!(model.requests().len(), 5);
+    assert_eq!(model.requests().len(), 6);
     for request in 2..5 {
         let sent = seen(&model, request);
         assert_eq!(
@@ -264,7 +279,268 @@ async fn a_check_that_had_its_share_is_told_to_finish_and_then_gets_no_tools() {
 #[tokio::test(start_paused = true)]
 async fn a_check_has_five_minutes_before_it_is_told_anything() {
     let (_, model) = a_long_check(4).await;
-    assert_eq!(model.requests().len(), 6);
+    assert_eq!(model.requests().len(), 7);
     assert!(!seen(&model, 5).contains(FINISH));
     assert!(!model.requests()[5].tools.is_empty());
+}
+
+const READER: &str = "You review work that an assistant is about to hand over";
+const NOT_DONE: &str = "You are not done yet.";
+const NOT_SHOWN: &str = "The request says itself when the work is ready";
+
+/// A turn that makes an app, answers, and then goes on with `more`.
+async fn read(more: Vec<Vec<MockStreamEvent>>) -> (Arc<TestHost>, MockCompletionModel) {
+    let mut turns = vec![
+        clock(),
+        says("Here is it."),
+        says("One room; two are missing."),
+    ];
+    turns.extend(more);
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    (host, model)
+}
+
+fn notices(host: &TestHost) -> Vec<String> {
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    saved.notices.into_iter().map(|(_, text)| text).collect()
+}
+
+#[tokio::test]
+async fn a_part_the_answer_says_is_missing_is_built_before_the_turn_ends() {
+    let missing = r#"{"missing":["rooms 2 and 3"],"unproven":["finishing all three"]}"#;
+    let more = vec![
+        says(missing),
+        clock(),
+        says("Three rooms."),
+        says("{\"missing\":[]}"),
+    ];
+    let (host, model) = read(more).await;
+    let asked = seen(&model, 3);
+    for part in [
+        READER,
+        "Make a game with three rooms.",
+        "One room; two are missing.",
+    ] {
+        assert!(asked.contains(part), "{part}: {asked}");
+    }
+    assert!(model.requests()[3].tools.is_empty());
+    assert_eq!(
+        model.requests()[3].chat_history.len(),
+        1,
+        "none of the work"
+    );
+    let told = seen(&model, 4);
+    assert!(
+        told.contains(NOT_DONE) && told.contains("- rooms 2 and 3"),
+        "{told}"
+    );
+    assert!(!told.contains(READER) && !told.contains("finishing all three"));
+    assert!(seen(&model, 5).contains(NOT_DONE), "until the turn ends");
+    assert!(
+        notices(&host).contains(&"Still missing: rooms 2 and 3. Cortex goes on with it.".into())
+    );
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let saved = serde_json::to_string(&saved.messages).unwrap();
+    assert!(!saved.contains(NOT_DONE) && !saved.contains(READER) && saved.contains("Three rooms."));
+}
+
+#[tokio::test]
+async fn a_condition_no_trial_has_shown_is_tried_once_and_an_unchanged_app_is_not_read_again() {
+    let unproven = r#"{"missing":[],"unproven":["finishing all three"],"untested":["sound"]}"#;
+    let (host, model) = read(vec![says(unproven), says("It can be finished.")]).await;
+    assert_eq!(model.requests().len(), 5);
+    let told = seen(&model, 4);
+    assert!(
+        told.contains(NOT_SHOWN) && told.contains("- finishing all three"),
+        "{told}"
+    );
+    assert!(!told.contains("sound"));
+    assert_eq!(
+        notices(&host),
+        ["Not tried yet: finishing all three. Cortex tries it now."]
+    );
+}
+
+#[tokio::test]
+async fn an_app_with_nothing_missing_ends_the_turn() {
+    for reply in [
+        r#"{"missing":[],"unproven":[],"untested":["sound"]}"#,
+        "It looks fine.",
+    ] {
+        let (host, model) = read(vec![says(reply)]).await;
+        assert_eq!(model.requests().len(), 4);
+        assert!(notices(&host).is_empty());
+    }
+}
+
+/// A measured run answered beside its last call and then said nothing, and nobody read the answer.
+#[tokio::test]
+async fn an_answer_given_beside_the_last_call_is_read_too() {
+    let mut answer = says("One room; two are missing.");
+    answer.pop();
+    answer.extend(calls("get_datetime", json!({})));
+    let missing = r#"{"missing":["rooms 2 and 3"]}"#;
+    let turns = vec![
+        clock(),
+        says("Here is it."),
+        answer,
+        says(""),
+        says(missing),
+        says("I cannot."),
+    ];
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let asked = seen(&model, 4);
+    assert!(
+        asked.contains(READER) && asked.contains("One room; two are missing."),
+        "{asked}"
+    );
+    assert!(seen(&model, 5).contains(NOT_DONE));
+}
+
+#[tokio::test]
+async fn a_plain_question_is_not_read_against_anything() {
+    let (host, model) = host(vec![Look::default()], vec![says("Canberra.")]);
+    let ask = request("What is the capital of Australia?", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 1);
+    assert!(notices(&host).is_empty());
+}
+
+/// A turn that shows `plan`, answers without an app, and then goes on with `more`.
+async fn planned(
+    status: &str,
+    mode: ApprovalMode,
+    more: Vec<Vec<MockStreamEvent>>,
+) -> MockCompletionModel {
+    let steps =
+        json!([{ "text": "Rules", "status": "done" }, { "text": "Screens", "status": status }]);
+    let mut turns = vec![
+        calls(builtins::UPDATE_PLAN, json!({ "steps": steps })),
+        says("The rules work. Shall I go on with the screens?"),
+    ];
+    turns.extend(more);
+    let (host, model) = host((0..6).map(|_| Look::default()).collect(), turns);
+    let ask = request("Make a game with three rooms.", mode);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    model
+}
+
+#[tokio::test]
+async fn a_turn_that_leaves_its_plan_open_goes_on_until_there_is_an_app() {
+    let missing = r#"{"missing":["the screens"],"unproven":["finishing all three"]}"#;
+    let nothing = r#"{"missing":[]}"#;
+    let more = vec![
+        says(missing),
+        clock(),
+        says("Made."),
+        says("Ready."),
+        says(nothing),
+    ];
+    let model = planned("pending", ApprovalMode::Auto, more).await;
+    assert_eq!(model.requests().len(), 7);
+    assert!(seen(&model, 2).contains(READER));
+    let told = seen(&model, 3);
+    assert!(
+        told.contains("your plan has open steps") && told.contains("- the screens"),
+        "{told}"
+    );
+    assert!(
+        seen(&model, 5).contains(COMPARE),
+        "the app is looked at like any other"
+    );
+    assert!(
+        seen(&model, 6).contains(READER),
+        "and read against the request"
+    );
+}
+
+#[tokio::test]
+async fn a_plan_that_is_done_or_only_asked_for_and_a_turn_that_stays_idle_end() {
+    let done = planned("done", ApprovalMode::Auto, Vec::new()).await;
+    assert_eq!(done.requests().len(), 2);
+    let plan = planned("pending", ApprovalMode::Plan, Vec::new()).await;
+    assert_eq!(plan.requests().len(), 2);
+    let missing = r#"{"missing":["the screens"]}"#;
+    let idle = planned(
+        "pending",
+        ApprovalMode::Auto,
+        vec![says(missing), says("I need your logo.")],
+    )
+    .await;
+    assert_eq!(idle.requests().len(), 4, "asked once, and not again");
+}
+
+/// A program that writes a page, the call that opens the page as an app and a try of it, all in
+/// one step: each finds what the one before it left.
+#[tokio::test]
+async fn the_calls_of_a_step_that_make_something_run_in_their_order() {
+    if crate::chat::sandbox::bubblewrap().is_none() {
+        return;
+    }
+    let write = "sleep 0.5; echo '<html><b>new</b></html>' > page.html";
+    let step = vec![
+        MockStreamEvent::tool_call(
+            "write",
+            crate::chat::sandbox::RUN_CODE,
+            json!({ "language": "bash", "code": write }),
+        ),
+        MockStreamEvent::tool_call(
+            "open",
+            builtins::CANVAS,
+            json!({ "kind": "app", "title": "Clock", "page": "page.html" }),
+        ),
+        super::turn_tests::end(),
+    ];
+    let turns = vec![step, says("Here it is."), says("Ready.")];
+    let (host, model) = host(vec![Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let app = canvas::load(host.dir.path(), &made(&host)).unwrap();
+    assert!(app.content().contains("new"), "{}", seen(&model, 1));
+}
+
+/// A model that saves the app and sends steps for it in one call gets both answers.
+#[tokio::test]
+async fn an_app_saved_with_steps_is_tried_at_once() {
+    let steps = json!([{ "wait": 1 }]);
+    let page = json!({ "kind": "app", "title": "Clock", "content": "<b>12</b>", "try": steps });
+    let turns = vec![
+        calls(builtins::CANVAS, page),
+        says("Here it is."),
+        says("Ready."),
+    ];
+    let (host, model) = host(vec![broken("late is null"), Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(
+        *host.tried.lock().unwrap(),
+        vec![vec![json!({ "wait": 1 })], vec![]]
+    );
+    let told = seen(&model, 1);
+    assert!(
+        told.contains("late is null") && told.contains(&made(&host)),
+        "{told}"
+    );
+}
+
+#[test]
+fn what_follows_a_call_that_waits_on_the_person_waits_too() {
+    let call = |name: &str| {
+        let name = ToolName::new(name).unwrap();
+        ToolCall::from_wire("id", ToolFunction::new(name, json!({})))
+    };
+    let step = [
+        call(builtins::WEB_SEARCH),
+        call(builtins::CANVAS),
+        call(crate::chat::sandbox::RUN_CODE),
+        call(builtins::CANVAS),
+        call(builtins::WEB_SEARCH),
+    ];
+    let waits = [false, false, true, false, false];
+    let after = runner::after_the_rest(&step, &waits);
+    assert_eq!(after, [false, false, true, true, false]);
 }

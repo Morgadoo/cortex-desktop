@@ -364,6 +364,7 @@ pub(super) fn apply_request(
         conversation.times.retain(|(i, _)| *i < index);
         conversation.ratings.retain(|(i, _)| *i < index);
         conversation.cut_thoughts.retain(|(i, _)| *i <= index);
+        conversation.drafts.retain(|(i, _)| *i < index);
         if conversation
             .summary
             .as_ref()

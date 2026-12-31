@@ -74,6 +74,7 @@ export type Command =
   | 'chat_audit_view'
   | 'chat_backup_model'
   | 'chat_bookmark'
+  | 'chat_calculate_sheet'
   | 'chat_calendar_refresh'
   | 'chat_calendar_sources'
   | 'chat_calendar_today'

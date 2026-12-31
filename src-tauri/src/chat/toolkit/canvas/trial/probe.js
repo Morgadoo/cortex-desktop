@@ -92,7 +92,13 @@
     },
     true
   );
-  const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  const under = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  // Where the pointer is: the middle until a step takes it elsewhere, and the middle for an app that
+  // captured the mouse, which has no pointer.
+  let pointer = null;
+  const inside = (v, most) => Math.min(most - 1, Math.max(0, v));
+  const place = (x, y) => [inside(x, innerWidth), inside(y, innerHeight)];
+  const here = () => (captured || !pointer ? [innerWidth / 2, innerHeight / 2] : place(...pointer));
   // Says where step `n` lands before it is made, as shares of the frame, for the pointer that the
   // chat draws over the picture. The page itself gets no pointer.
   const lands = (n, at, to) => {
@@ -118,7 +124,9 @@
       if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
       const el = find(name);
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
-      lands(n, spot(el));
+      const seen = spot(el);
+      lands(n, seen);
+      if (seen) pointer = seen;
       el.click();
     },
     async key(name, step, before) {
@@ -127,6 +135,16 @@
       await hold(step.seconds, 0.1);
       const during = came(before);
       key('keyup', k);
+      return during;
+    },
+    // Several keys down at the same time, as in running and jumping.
+    async keys(names, step, before) {
+      const all = (Array.isArray(names) ? names : [names]).slice(0, 5).map(named);
+      if (!all.length) throw new Error('`keys` names no key');
+      for (const k of all) key('keydown', k);
+      await hold(step.seconds, 0.1);
+      const during = came(before);
+      for (const k of all.reverse()) key('keyup', k);
       return during;
     },
     wait: (seconds) => hold(seconds, 0),
@@ -140,11 +158,18 @@
       Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, text);
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
     },
-    // The middle of the page, where a canvas app is used with the mouse.
+    // Where the pointer is, or at the point the step gives.
     async press(button, step, before, at) {
       if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step, before);
-      const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = middle(x, y);
+      if (Array.isArray(step?.at) && !captured) {
+        const [toX, toY] = step.at.map(Number);
+        if (!(toX >= 0 && toY >= 0 && toX < innerWidth && toY < innerHeight)) throw new Error(`the point is outside the app, which is ${innerWidth} x ${innerHeight} here`);
+        pointer = [toX, toY];
+        const over = under(toX, toY);
+        for (const type of ['pointermove', 'mousemove']) mouse(type, over, toX, toY, 0);
+      }
+      const [x, y] = here();
+      const el = under(x, y);
       const n = /right/i.test(button) ? 2 : 0;
       lands(at, [x, y]);
       for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
@@ -155,13 +180,16 @@
     // Points across and down, a little at a time, as a hand does.
     async move(by, _, __, n) {
       const [dx, dy] = [Number(by?.[0]) || 0, Number(by?.[1]) || 0];
-      const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = middle(x, y);
-      lands(n, [x, y], [x + dx, y + dy]);
+      const [x, y] = here();
+      const to = captured ? [x + dx, y + dy] : place(x + dx, y + dy);
+      lands(n, [x, y], to);
       for (let i = 1; i <= 10; i++) {
-        for (const type of ['pointermove', 'mousemove']) mouse(type, el, x + (dx * i) / 10, y + (dy * i) / 10, 0, [dx / 10, dy / 10]);
+        const [atX, atY] = [x + ((to[0] - x) * i) / 10, y + ((to[1] - y) * i) / 10];
+        const el = under(atX, atY);
+        for (const type of ['pointermove', 'mousemove']) mouse(type, el, atX, atY, 0, [dx / 10, dy / 10]);
         await wait(16);
       }
+      if (!captured) pointer = to;
     },
   };
 

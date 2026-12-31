@@ -9,13 +9,15 @@
 //! It ends when the model has nothing left to mend, and has an end of its own: after five minutes
 //! or half of what the app had cost, whichever comes later, the model is told to begin nothing new
 //! and to finish the mend whose cause it knows. A few replies or three minutes later it gets no
-//! more tools.
+//! more tools. Its answer is then held against the request once more ([`asked`]).
 
 use std::time::Duration;
 
 use tokio::time::Instant;
 
 use super::*;
+
+mod asked;
 
 /// What follows the first look at an app the turn made. It names no kind of app: the request does.
 const COMPARE: &str = "Before you finish: above is how your app opens for the user, who has it already. Nothing in it \
@@ -65,6 +67,7 @@ pub(in crate::chat::turn::engine) struct Looks {
     /// Times the model was shown it.
     rounds: usize,
     check: Option<Check>,
+    readings: asked::Readings,
 }
 
 /// The check of an app, from the moment the model was first shown it.
@@ -109,6 +112,10 @@ enum Next {
 }
 
 impl Looks {
+    pub(super) fn has_app(&self) -> bool {
+        self.app.is_some()
+    }
+
     /// A call saved an app: `saved` is its result.
     pub(super) fn saved(&mut self, saved: &Value) {
         let app = saved["id"].as_str().map(str::to_string);
@@ -118,6 +125,7 @@ impl Looks {
                 app,
                 rounds: self.rounds,
                 check: self.check,
+                readings: std::mem::take(&mut self.readings),
                 ..Self::default()
             };
         }
@@ -128,6 +136,7 @@ impl Looks {
     /// The model opened the app with `steps`, and `report` is what it reads of it. What goes wrong
     /// in the steps says nothing about how the app opens.
     pub(super) fn tried(&mut self, steps: &Value, report: &str) {
+        self.readings.trial(report);
         if steps.as_array().is_some_and(Vec::is_empty) {
             self.opened_with(canvas::trial::faults_in(report));
         }
@@ -228,6 +237,7 @@ impl TurnSteps<'_> {
             return None;
         };
         reply.content.push(AssistantContent::ToolCall(call.clone()));
+        self.answers_again();
         self.pages.looks.rounds += 1;
         let cost = self.conversation.usage.charged();
         let (took, spent) = self.budget.so_far(cost);
@@ -276,9 +286,14 @@ impl TurnSteps<'_> {
     /// The person wrote meanwhile: what they ask for now is no part of the check, and has its time.
     fn new_guidance(&mut self) {
         if self.pages.looks.check.take().is_some() {
-            let tasks = &mut self.pages.tasks;
-            tasks.retain(|(_, told)| !told.contains(FINISH));
+            self.drop_finish();
         }
+    }
+
+    /// Takes back that the check had its time: there is new work to do.
+    fn drop_finish(&mut self) {
+        let tasks = &mut self.pages.tasks;
+        tasks.retain(|(_, told)| !told.contains(FINISH));
     }
 
     /// What the last request of the turn tells the model when it is the check that ends it.

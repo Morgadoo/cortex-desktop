@@ -26,6 +26,8 @@ test('each kind of step is said in plain words, and code is never shown as somet
 test('only a key is written on the picture', () => {
   assert.deepEqual(held({ key: 'shiftleft', seconds: 2 }), { key: 'Shift', seconds: '2' });
   assert.deepEqual(held({ press: 'e' }), { key: 'E', seconds: '' });
+  assert.deepEqual(held({ keys: ['w', 'Space'], seconds: 1 }), { key: 'W + Space', seconds: '1' });
+  assert.equal(line({ keys: ['w', 'Space'], seconds: 1 }), 'Hold W + Space for 1 s');
   assert.equal(held({ press: 'left', seconds: 2 }), null);
 });
 
