@@ -50,7 +50,7 @@ The first start with the key opens the encrypted files in those places and then 
 - What a program did after its files were encrypted cannot be undone: a browser that made a new profile keeps the new files, and SQLite deletes the log of a database that it cannot read. The changes that were only in that log are lost.
 - A program that starts in another way than those D2 knows does not get its mark back, nor does one that was opened by turning encryption off in an earlier version. Installing it again does.
 - With encryption off, the reasons given in a temporary chat stay in the trace database after the chat is gone, and so do those of a deleted chat when the database was busy. Those that an earlier version left for deleted chats stay until encryption is turned on.
-- A home or browser profile that is put back alone from an encrypted backup stays encrypted, because `traces.db` does not show it. Turning encryption off and on again opens it.
+- `traces.db` can look fine while other files are encrypted: a home or browser profile was put back alone from an encrypted backup, or an earlier version was closed midway or stopped at a file it could not read. Those stay encrypted. Turning encryption off and on again opens them. No single file shows this, because the earlier version follows the order of the disk, and looking at all of them takes about 1 s.
 - On Windows, a database can be damaged when a start is cut short between it and its log and a program uses it before the next start (D2).
 - On macOS and Windows a power cut during that start can leave an empty file in the place of one that is not a database.
 - On Linux, a folder of agents that is mounted from another disk is not forced to that disk before its files take their places.
