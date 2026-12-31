@@ -19,6 +19,7 @@
 - [x] 7.7 A button on the phone counts under the settings of the moment, with a test
 - [x] 7.8 What a third reading found: approvals without a pin, programs that run another, an agent changed while its card waits, texts counted once, with tests
 - [x] 7.9 A line that the shell changes is not interpreted, a text with two sources counts once, and the agent of a card is compared with the one the card showed, with tests
+- [x] 7.10 A long line is read in little time, and one text from several places is one attachment and counts once, with tests
 - [x] 8.1 The five translations
 - [ ] 8.2 In the running app: message another agent in Automatic, and see one card that names both
 - [ ] 8.3 Run the checks listed in CONTRIBUTING.md under "Before you push"
