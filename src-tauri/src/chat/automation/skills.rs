@@ -239,9 +239,19 @@ pub(in crate::chat::automation) fn render(name: &str, description: &str, body: &
     )
 }
 
+const STARTS_OFF: &str = "enabled: false\n";
+
+/// Whether a `SKILL.md` says that the skill starts off. This goes with the skill to every computer;
+/// what the person chose on one (`chat/skills.json`, not synced) wins there.
+fn starts_off(text: &str) -> bool {
+    let front = text.trim_start().split("\n---").next().unwrap_or_default();
+    let mut keys = front.lines().filter_map(|line| line.split_once(':'));
+    keys.any(|(key, value)| key.trim_end() == "enabled" && value.trim() == "false")
+}
+
 pub fn list(config_dir: &Path) -> Vec<Skill> {
     let state = load_state(config_dir);
-    let enabled = |name: &str| state.enabled.get(name).copied().unwrap_or(true);
+    let enabled = |name: &str, off: bool| state.enabled.get(name).copied().unwrap_or(!off);
     let mut skills: Vec<Skill> = Vec::new();
     if let Ok(entries) = std::fs::read_dir(skills_dir(config_dir)) {
         for entry in entries.filter_map(Result::ok) {
@@ -257,7 +267,7 @@ pub fn list(config_dir: &Path) -> Vec<Skill> {
             }
             let files = supporting_files(&entry.path());
             skills.push(Skill {
-                enabled: enabled(&name),
+                enabled: enabled(&name, starts_off(&text)),
                 name,
                 description,
                 body,
@@ -272,7 +282,7 @@ pub fn list(config_dir: &Path) -> Vec<Skill> {
             // A user skill of the same name replaces the built-in one.
             if !skills.iter().any(|s| s.name == name) {
                 skills.push(Skill {
-                    enabled: enabled(&name),
+                    enabled: enabled(&name, false),
                     name,
                     description,
                     body,
@@ -326,9 +336,12 @@ pub(crate) fn save_from(
     check(name, description)?;
     let dir = skills_dir(config_dir).join(name);
     std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    let next = render(name, description, body);
+    let mut next = render(name, description, body);
     // The version being replaced is kept, so any earlier one can come back.
     if let Ok(previous) = crate::chat::at_rest::read_to_string(dir.join("SKILL.md")) {
+        if starts_off(&previous) {
+            next = next.replacen("---\n", &format!("---\n{STARTS_OFF}"), 1);
+        }
         if previous != next {
             let history = dir.join("history");
             std::fs::create_dir_all(&history).map_err(ChatError::internal)?;

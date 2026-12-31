@@ -202,13 +202,14 @@ fn rename(
     crate::chat::skill_manifest::rename(config_dir, name, to, &text)
 }
 
-/// A `SKILL.md` with another name in its front matter, and the rest as it was.
+/// A `SKILL.md` with another name in its front matter, off until turned on, and the rest as it was.
 fn renamed(text: &str, name: &str) -> String {
-    let line = format!("name: {name}");
+    let off = if starts_off(text) { "" } else { STARTS_OFF };
+    let line = format!("name: {name}\n{off}");
     let mut lines: Vec<&str> = text.lines().collect();
     let key = |l: &str| l.split_once(':').map(|(key, _)| key.trim_end().to_string());
     if let Some(at) = lines.iter().position(|l| key(l).as_deref() == Some("name")) {
-        lines[at] = &line;
+        lines[at] = line.trim_end();
     }
     lines.join("\n") + "\n"
 }
@@ -462,7 +463,7 @@ mod tests {
         waiting.answer(d, &id, true).unwrap();
         assert_eq!(find(d, NAME).unwrap().body, "Theirs.");
         let old = skills_dir(d).join("weekly-report-old/SKILL.md");
-        let kept = text.replacen("weekly-report", "weekly-report-old", 1);
+        let kept = text.replacen("weekly-report", "weekly-report-old\nenabled: false", 1);
         assert_eq!(std::fs::read_to_string(old).unwrap(), kept);
     }
 
@@ -569,6 +570,80 @@ mod tests {
         assert!(said.contains(NAME), "{said}");
         assert!(said.ends_with(&own.display().to_string()), "{said}");
         assert_eq!(body(d, NAME), "Mine.");
+    }
+
+    /// On or off is chosen on each computer; that the kept skill starts off goes with its file.
+    #[test]
+    fn the_kept_skill_starts_off_on_every_computer_and_stays_on_once_turned_on() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (a.path(), b.path());
+        let shared = tempfile::tempdir().unwrap();
+        let key = crate::chat::sync::unlock(shared.path(), "synthetic sync fixture").unwrap();
+        let sync = || {
+            for d in [a, b, a] {
+                let report = crate::chat::sync::sync_once(d, shared.path(), &key);
+                assert!(report.errors.is_empty(), "{report:?}");
+            }
+        };
+        let old = "weekly-report-old";
+        let on = |d: &Path, name: &str| find(d, name).unwrap().enabled;
+        save(a, NAME, "Use for mine.", "Mine.").unwrap();
+        let shown = loaded(&find(a, NAME).unwrap());
+        sync();
+        assert!(on(b, NAME), "a skill that says nothing is on");
+        let waiting = Arc::<Waiting>::default();
+        let (id, _) = asked(&waiting, a, &skill_folder(NAME, "Theirs.", &[]));
+        waiting.answer(a, &id, true).unwrap();
+        sync();
+        assert_eq!((on(a, NAME), on(b, NAME)), (true, true));
+        assert_eq!((on(a, old), on(b, old)), (false, false));
+        assert_eq!(loaded(&find(b, old).unwrap()), shown.replace(NAME, old));
+        // An edit on the first computer keeps it off on one where nobody chose yet.
+        save(a, old, "Use for mine.", "Changed.").unwrap();
+        sync();
+        assert_eq!((body(b, old).as_str(), on(b, old)), ("Changed.", false));
+        // The person's choice wins where it was made, after a sync and an edit elsewhere too. It
+        // is read from the disk each time, as after a restart.
+        set_enabled(b, old, true).unwrap();
+        sync();
+        assert_eq!((on(a, old), on(b, old)), (false, true));
+        save(a, old, "Use for mine.", "Edited.").unwrap();
+        sync();
+        assert_eq!(body(b, old), "Edited.");
+        assert_eq!((on(a, old), on(b, old)), (false, true));
+        set_enabled(a, old, true).unwrap();
+        save(a, old, "Use for mine.", "Again.").unwrap();
+        sync();
+        assert_eq!((on(a, old), on(b, old)), (true, true));
+    }
+
+    #[test]
+    fn a_skill_from_elsewhere_that_says_it_starts_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let says = "---\nname: theirs\ndescription: Use it.\nenabled: false\n---\nenabled: false\n";
+        // Imported, it is on: the person just asked for it.
+        let source = tempfile::tempdir().unwrap();
+        std::fs::write(source.path().join("SKILL.md"), says).unwrap();
+        import(d, source.path()).unwrap();
+        let skill = find(d, "theirs").unwrap();
+        assert_eq!(
+            (skill.enabled, skill.body.as_str()),
+            (true, "enabled: false")
+        );
+        // Put in the folder by hand, it is off until it is turned on.
+        let by_hand = skills_dir(d).join("by-hand");
+        std::fs::create_dir_all(&by_hand).unwrap();
+        std::fs::write(by_hand.join("SKILL.md"), says.replace("theirs", "by-hand")).unwrap();
+        assert!(!find(d, "by-hand").unwrap().enabled);
+        set_enabled(d, "by-hand", true).unwrap();
+        assert!(find(d, "by-hand").unwrap().enabled);
+        // Only a key of the front matter itself counts.
+        for other in ["enabled: true", "metadata:\n  enabled: false"] {
+            assert!(!starts_off(&format!(
+                "---\nname: x\n{other}\n---\nenabled: false\n"
+            )));
+        }
     }
 
     #[test]
