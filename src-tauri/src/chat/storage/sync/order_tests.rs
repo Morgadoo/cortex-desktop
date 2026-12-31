@@ -375,3 +375,106 @@ fn a_copied_data_folder_counts_as_another_device() {
         "[\"laptop\"]"
     );
 }
+
+fn chat(title: &str, messages: &[&str]) -> String {
+    let said = serde_json::to_string(messages).unwrap();
+    format!(r#"{{"id":"c1","title":"{title}","messages":{said}}}"#)
+}
+
+/// Puts the state of `dir` as an earlier Cortex kept it: a hash for each file.
+fn earlier_state(dir: &tempfile::TempDir) {
+    let path = state_path(dir.path());
+    let read = std::fs::read_to_string(&path).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&read).unwrap();
+    let synced: BTreeMap<&String, &serde_json::Value> = state["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, version)| version["hash"].is_string())
+        .map(|(path, version)| (path, &version["hash"]))
+        .collect();
+    let earlier = serde_json::json!({ "store": state["store"], "synced": synced });
+    std::fs::write(path, earlier.to_string()).unwrap();
+}
+
+/// Takes the counts out of the item of `rel`, as an earlier Cortex writes it.
+fn without_counts(shared: &Shared, rel: &str) {
+    shared.edit(rel, |item| {
+        item.as_object_mut().unwrap().remove("counts");
+    });
+}
+
+#[test]
+fn the_first_sync_after_updating_makes_no_second_chat() {
+    let other = "chat/conversations/c2.json";
+    let gone = "chat/conversations/c3.json";
+    let shared = Shared::new();
+    let start = chat("Trip", &["hi"]);
+    let (a, b) = (
+        device(&[(CHAT, &start), (other, &start), (gone, &start)]),
+        device(&[]),
+    );
+    shared.sync(&a);
+    shared.sync(&b);
+    // B goes on with one chat; A, meanwhile, with another, and deletes the third.
+    write(&b, CHAT, &chat("Trip", &["hi", "from b"]));
+    shared.sync(&b);
+    write(&a, other, &chat("Trip", &["hi", "from a"]));
+    delete(&a, gone);
+    for dir in [&a, &b] {
+        earlier_state(dir);
+    }
+    for rel in [CHAT, other, gone] {
+        without_counts(&shared, rel);
+    }
+    for dir in [&a, &b, &a, &b] {
+        let report = shared.sync(dir);
+        assert!(report.kept.is_empty(), "{report:?}");
+    }
+    for dir in [&a, &b] {
+        assert_eq!(all(dir, "chat/conversations").len(), 2);
+        let read = |rel| text(dir.path(), rel).unwrap();
+        assert_eq!(read(CHAT), chat("Trip", &["hi", "from b"]));
+        assert_eq!(read(other), chat("Trip", &["hi", "from a"]));
+    }
+}
+
+#[test]
+fn a_chat_that_only_went_on_is_one_chat() {
+    let shared = Shared::new();
+    let a = device(&[(CHAT, &chat("Trip", &["hi"]))]);
+    shared.sync(&a);
+    // An earlier Cortex on another device goes on with it, more than once.
+    for messages in [&["hi", "1"][..], &["hi", "1", "2"]] {
+        let longer = chat("Trip", messages);
+        shared.edit(CHAT, |item| {
+            item.as_object_mut().unwrap().remove("counts");
+            item["modified"] = 1.into();
+            item["hash"] = sha256(longer.as_bytes()).into();
+            item["content"] = base64::engine::general_purpose::STANDARD
+                .encode(&longer)
+                .into();
+        });
+        assert!(shared.sync(&a).kept.is_empty());
+        assert_eq!(text(a.path(), CHAT).unwrap(), longer);
+    }
+    // What the person changed besides, or other words, is not lost.
+    let one = chat("Trip", &["hi"]);
+    for (other, order) in [
+        (
+            chat("Trip", &["hi", "more"]),
+            Some(std::cmp::Ordering::Less),
+        ),
+        (chat("Trip", &["other", "more"]), None),
+        (chat("Another name", &["hi", "more"]), None),
+        (
+            one.replace("}", r#","unread":true}"#),
+            Some(std::cmp::Ordering::Equal),
+        ),
+        (one.replace("}", r#","tags":["home"]}"#), None),
+    ] {
+        let found = kept::went_on(CHAT, one.as_bytes(), other.as_bytes());
+        assert_eq!(found, order, "{other}");
+    }
+    assert!(kept::went_on(MEMORIES, one.as_bytes(), one.as_bytes()).is_none());
+}

@@ -1,6 +1,6 @@
 //! Reconcile each local snapshot with the remote item and the last synced version.
 
-use super::kept::{joined, keep};
+use super::kept::{joined, keep, went_on};
 use super::versions::{step, Step, Version};
 use super::whole;
 use super::{
@@ -11,6 +11,7 @@ use super::{
 use crate::support::folder::is_link;
 use base64::Engine as _;
 use cortex_store::artifacts::ArtifactStore;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
@@ -295,6 +296,23 @@ impl Files<'_> {
                     };
                     self.take(&one, report)?;
                     return Ok(taken(there.hash));
+                }
+                match went_on(path, &local.bytes, &remote) {
+                    Some(Ordering::Greater) => {
+                        return self.send(path, all.next(&self.id), report).map(Some)
+                    }
+                    Some(Ordering::Less) => {
+                        self.take(item, report)?;
+                        return Ok(taken(there.hash));
+                    }
+                    Some(Ordering::Equal) if theirs => {
+                        self.take(item, report)?;
+                        return Ok(taken(there.hash));
+                    }
+                    Some(Ordering::Equal) => {
+                        return self.send(path, all.next(&self.id), report).map(Some)
+                    }
+                    None => {}
                 }
                 let (stays, other) = match theirs {
                     true => (&remote, &local.bytes),

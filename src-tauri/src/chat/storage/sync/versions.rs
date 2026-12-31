@@ -72,6 +72,9 @@ pub(super) struct State {
     /// The version last synced, by path; a deleted file keeps its own.
     #[serde(default)]
     pub files: BTreeMap<String, Version>,
+    /// What an earlier Cortex last synced: the hash of each file, without counts.
+    #[serde(default, skip_serializing)]
+    synced: BTreeMap<String, String>,
 }
 
 impl State {
@@ -82,12 +85,26 @@ impl State {
         let same = |s: &Self| !s.device.is_empty() && s.folder == folder;
         match previous {
             Some(state) if same(&state) => state,
-            other => Self {
-                store,
-                device: uuid::Uuid::new_v4().simple().to_string(),
-                folder,
-                files: other.map(|s| s.files).unwrap_or_default(),
-            },
+            other => {
+                let Self { files, synced, .. } = other.unwrap_or_default();
+                let earlier = synced.into_iter().map(|(path, hash)| {
+                    let hash = Some(hash);
+                    (
+                        path,
+                        Version {
+                            hash,
+                            ..Version::default()
+                        },
+                    )
+                });
+                Self {
+                    store,
+                    device: uuid::Uuid::new_v4().simple().to_string(),
+                    folder,
+                    files: earlier.chain(files).collect(),
+                    synced: BTreeMap::new(),
+                }
+            }
         }
     }
 }

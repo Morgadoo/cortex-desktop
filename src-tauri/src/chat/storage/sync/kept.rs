@@ -2,17 +2,36 @@
 //! becomes a chat of its own, and any other file goes to `chat/sync-kept`, under its own path.
 //! The list of when each artifact was opened is joined instead: it changes on every device.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use cortex_artifacts::Timestamp;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::{named, sha256, Place, StoreError};
 
 /// Never synced, cleared or read by the app; "Export all data" takes it along.
 const FOLDER: &str = "chat/sync-kept";
 const CHATS: &str = "chat/conversations/";
+/// What a chat says and what a person sets on it, but for its title. The rest follows from them.
+const OF_THE_PERSON: &[&str] = &[
+    "messages",
+    "branches",
+    "versions",
+    "ratings",
+    "ratingReasons",
+    "bookmarks",
+    "widgets",
+    "tags",
+    "folders",
+    "params",
+    "projectId",
+    "shareWithProject",
+    "pinned",
+    "archived",
+    "confidential",
+];
 const OPENED: &str = "chat/artifact-store/opened.json";
 
 /// Both versions of `path` as one, for the file that can be joined without losing anything: the
@@ -30,6 +49,44 @@ pub(super) fn joined(path: &str, one: &[u8], other: &[u8]) -> Option<Vec<u8>> {
         }
     }
     serde_json::to_vec(&times).ok()
+}
+
+/// Which of two versions of the chat at `path` has all that the other one says, when it only went
+/// on from there: `Greater` for `one`. Nothing is set aside then. A chat whose person changed
+/// something else about it, as its tags, did more than go on.
+pub(super) fn went_on(path: &str, one: &[u8], other: &[u8]) -> Option<Ordering> {
+    if !path.starts_with(CHATS) {
+        return None;
+    }
+    let read = |bytes| serde_json::from_slice::<Map<String, Value>>(bytes).ok();
+    let (one, other) = (read(one)?, read(other)?);
+    let said = |chat: &Map<String, Value>| Some(chat.get("messages")?.as_array()?.len());
+    let order = said(&one)?.cmp(&said(&other)?);
+    let (longer, shorter) = match order {
+        Ordering::Less => (&other, &one),
+        _ => (&one, &other),
+    };
+    let nothing = |value: &Value| match value {
+        Value::Null | Value::Bool(false) => true,
+        Value::Array(items) => items.is_empty(),
+        Value::Object(fields) => fields.is_empty(),
+        Value::String(text) => text.is_empty(),
+        _ => false,
+    };
+    let has = |part: &str| {
+        let (long, short) = (longer.get(part), shorter.get(part));
+        match (long, short) {
+            (Some(Value::Array(long)), Some(Value::Array(short))) => long.starts_with(short),
+            (_, None) => long.is_none_or(nothing),
+            (_, Some(short)) => long == Some(short) || nothing(short) && long.is_none(),
+        }
+    };
+    // A title that stood in for one is replaced as the chat goes on.
+    let stood_in = ["standInTitle", "greetingTitle"]
+        .iter()
+        .any(|part| shorter.get(*part) == Some(&Value::Bool(true)));
+    let whole = OF_THE_PERSON.iter().all(|part| has(part)) && (stood_in || has("title"));
+    whole.then_some(order)
 }
 
 /// Keeps `bytes`, the version of `path` that `stays` is chosen over, and says under which name the
