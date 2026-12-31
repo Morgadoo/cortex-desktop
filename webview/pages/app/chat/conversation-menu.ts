@@ -13,7 +13,7 @@ import { call, reported, shown } from '../core/call';
 import { openChatSettings } from './chat-settings';
 import { composer } from './composer/current';
 import { viewCache } from './views';
-import { CHAT_CHANGED, onShown, storedFor } from './shown';
+import { CHAT_CHANGED, onDeleted, storedFor } from './shown';
 import { showAdvanced } from '../core/prefs';
 import { conversationGroups, type EntryId, visible } from './simple-mode';
 import { plural } from '../core/plural';
@@ -383,7 +383,7 @@ export async function selectMessages(conversationId: string) {
         const ticked = chosen().map((t) => Number(t.dataset.index));
         if (!(await confirmDialog(plural(ticked.length, { one: 'Delete this message?', other: 'Delete {0} messages?' }), 'Each message goes with the question or answer it belongs to, and any other versions of them.', 'Delete'))) return;
         try {
-          const n = await onShown(call<number>('chat_delete_exchanges', { id: conversationId, shown: storedFor(stored, ticked) }));
+          const n = await onDeleted(call<number>('chat_delete_exchanges', { id: conversationId, shown: storedFor(stored, ticked) }), conversationId);
           exit();
           await reported(viewCache.chat?.refresh(false));
           toast(plural(n, { one: 'Deleted {0} exchange.', other: 'Deleted {0} exchanges.' }));

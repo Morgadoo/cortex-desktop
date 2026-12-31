@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Turn } from '../core/generated/ipc';
 import { settledTurns } from './live-overlap';
-import { asShown, CHAT_CHANGED, onShown, storedFor } from './shown';
+import { applyEvent, state } from '../core/state';
+import { asShown, CHAT_CHANGED, onDeleted, onShown, storedFor } from './shown';
 import { setComposer } from './composer/current';
 import { viewCache } from './views';
 
@@ -53,4 +54,16 @@ test('a part drawn above a reply that failed twice stands for the stored reply, 
   assert.deepEqual(storedFor(stored, drawn), stored.map(asShown));
   assert.deepEqual(storedFor(stored, [1, 3]), [asShown(stored[1]!)]);
   assert.deepEqual(storedFor(stored, [4]), []);
+});
+
+test('a failed reply leaves the screen once a message of its chat was deleted, and only then', async () => {
+  for (const conversationId of ['failed', 'other', 'running']) applyEvent({ type: 'text', conversationId, text: 'Half' });
+  for (const conversationId of ['failed', 'other']) applyEvent({ type: 'error', conversationId, message: 'The connection broke off' });
+  await onDeleted(Promise.reject(CHAT_CHANGED), 'failed').catch(() => {});
+  assert.ok(state.live.has('failed'), 'the deletion was refused');
+  assert.equal(await onDeleted(Promise.resolve(2), 'failed'), 2);
+  assert.ok(!state.live.has('failed'));
+  await onDeleted(Promise.resolve(), 'running');
+  assert.deepEqual([...state.live.keys()], ['other', 'running']);
+  state.live.clear();
 });

@@ -19,7 +19,7 @@ import { call, callQuiet, reported } from '../core/call';
 import { numberLibraryCitations, openSourcesPanel } from './side-panels';
 import { readyModel } from './ready-model';
 import { viewCache } from './views';
-import { asShown, CHAT_CHANGED, onShown } from './shown';
+import { asShown, CHAT_CHANGED, onDeleted, onShown } from './shown';
 import { COST_UNKNOWN, replyCost } from './usage';
 import { showContext } from './chat-settings';
 import { refreshConversations, regenerate, modelLabel } from './send';
@@ -320,7 +320,7 @@ export function deleteExchangeButton(turn: Turn, conversationId: string): HTMLEl
         click: async () => {
           if (!(await confirmDialog('Delete this message?', 'The message and the reply to it are removed from the chat.'))) return;
           try {
-            await onShown(call('chat_delete_exchange', { id: conversationId, shown: asShown(turn) }));
+            await onDeleted(call('chat_delete_exchange', { id: conversationId, shown: asShown(turn) }), conversationId);
             await reported(viewCache.chat?.refresh(false));
           } catch {
             // Already shown.

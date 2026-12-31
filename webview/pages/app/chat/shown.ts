@@ -1,5 +1,6 @@
 /** Which message an action is about: a sync or another window can have changed the chat since it was drawn. */
 import type { Shown, Turn } from '../core/generated/ipc';
+import { state } from '../core/state';
 import { composer } from './composer/current';
 import { viewCache } from './views';
 
@@ -17,3 +18,10 @@ export const onShown = <T>(pending: Promise<T>, id = '', typed = ''): Promise<T>
     if (e === CHAT_CHANGED) await viewCache.chat?.refresh(false);
     throw e;
   });
+
+/** `onShown` for a deletion in chat `id`. A failed reply stays on screen from memory: once something was deleted, the saved chat says what is left of it. */
+export const onDeleted = async <T>(pending: Promise<T>, id: string): Promise<T> => {
+  const done = await onShown(pending);
+  if (state.live.get(id)?.error) state.live.delete(id);
+  return done;
+};
