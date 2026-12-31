@@ -77,3 +77,82 @@ async fn no_errand_on_a_chat_that_refers_to_confidential_content_is_asked_elsewh
         "{typed:?}"
     );
 }
+
+/// The window says which results by id. What it adds to them is not read, a confidential one stays,
+/// and a question that refers to one is asked of nobody elsewhere.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_from_results_takes_no_text_from_the_window() {
+    use crate::chat::libraries;
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let (url, got) = elsewhere("On Monday [1].").await;
+    far_server(&host, url);
+    let secret = about_a_secret(&host);
+    for (name, text) in [
+        ("Handbook", "The rota changes on Monday."),
+        ("Pay", "Rota bonus"),
+    ] {
+        let library = libraries::create(dir, name, "").unwrap();
+        libraries::add_text(dir, &library.id, "doc", text).unwrap();
+        if name == "Pay" {
+            let class = cortex_artifacts::Classification::Confidential;
+            libraries::set_classification(dir, &library.id, class).unwrap();
+        }
+    }
+    let (app, window) = window(
+        dir,
+        tauri::generate_handler![
+            super::chat_search_everything,
+            super::chat_answer_from_results
+        ],
+    );
+    app.manage(ChatState::default());
+    let search = |query: &str| {
+        let asked = json!({ "query": query, "web": true });
+        call(&window, "chat_search_everything", asked).unwrap()
+    };
+    // The engine is a server of this test, which answers: no real one is asked in its place.
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let engine = axum::Router::new().fallback(move || async move {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let hit = json!({ "title": "A page", "url": "https://example.org/a", "content": "Text" });
+        axum::Json(json!({ "results": [hit] }))
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, engine).await.unwrap() });
+    let settings = crate::chat::search::SearchSettings {
+        engine: "searxng".into(),
+        base_url,
+        has_key: false,
+    };
+    crate::chat::search::save_settings(dir, &settings).unwrap();
+    let times = || asked.load(std::sync::atomic::Ordering::SeqCst);
+    search("dinners");
+    assert_eq!(times(), 1);
+    let private = search(&secret);
+    assert_eq!(times(), 1, "{private}");
+    let note = private["notes"].to_string();
+    assert!(note.contains("The web was not searched"), "{private}");
+    let found = json!({ "query": "rota", "web": false });
+    let found = call(&window, "chat_search_everything", found).unwrap();
+    let mut cards = found["cards"].as_array().unwrap().clone();
+    assert_eq!(cards.len(), 2, "{found}");
+    for card in &mut cards {
+        card["snippet"] = json!("FORGED");
+    }
+    let answer = |query: &str, cards: &[Value]| {
+        let asked = json!({ "model": FAR, "query": query, "cards": cards });
+        call(&window, "chat_answer_from_results", asked)
+    };
+    answer("When does the rota change?", &cards).unwrap();
+    let sent = got.lock().unwrap()[0].to_string();
+    assert!(sent.contains("Monday"), "{sent}");
+    assert!(
+        !sent.contains("bonus") && !sent.contains("FORGED"),
+        "{sent}"
+    );
+    assert!(answer(&secret, &cards).is_err());
+    assert_eq!(got.lock().unwrap().len(), 1);
+}

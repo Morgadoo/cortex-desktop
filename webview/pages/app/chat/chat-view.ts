@@ -292,7 +292,7 @@ export class ChatView {
         }
         const text = textOf(t.parts)
           .replace(/<attachment[\s\S]*?<\/attachment>/g, '')
-          .replace(/<(?:artifact|chat) id="[^"]*"(?: title="[^"]*")?\s*\/>/g, '')
+          .replace(/<(?:artifact|chat) id="[^"]*"(?: title="[^"]*")?\s*\/>|<document library="[^"]*" id="[^"]*" title="[^"]*"\/>/g, '')
           .replace(/\s+/g, ' ')
           .trim();
         items.push(

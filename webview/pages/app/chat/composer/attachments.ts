@@ -471,7 +471,11 @@ const methods = {
 
   /** Attaches a block of text (forwarded messages and the like) to the next message. */
   attachText(this: Composer, name: string, text: string) {
-    this.attachments.push({ name, text });
+    this.addAttachments([{ name, text }]);
+  },
+
+  addAttachments(this: Composer, files: Attachment[]) {
+    this.attachments.push(...files);
     this.renderChips();
     this.renderBar();
   },

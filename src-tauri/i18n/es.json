@@ -5750,5 +5750,8 @@
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "La clave guardada era para la otra dirección, así que se ha eliminado. Si esta necesita una clave, introdúcela aquí.",
  "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "El buscador que has elegido envía las búsquedas a otro servidor. Introduce la dirección de ese servidor si confías en él.",
  "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "No enviado: este chat o mensaje hace referencia a algo confidencial, o a algo que no se puede leer, así que se queda en este ordenador, pero aquí no hay ningún modelo que pueda responder. Configura uno en Ajustes → Modelo o empieza un chat nuevo sin ello.",
- "Not sent: what this would send is confidential now, and stays on this computer.": "No enviado: lo que esto enviaría ahora es confidencial y se queda en este ordenador."
+ "Not sent: what this would send is confidential now, and stays on this computer.": "No enviado: lo que esto enviaría ahora es confidencial y se queda en este ordenador.",
+ "The web was not searched: this search refers to something confidential, which stays on this computer.": "No se ha buscado en la web: esta búsqueda hace referencia a algo confidencial, que se queda en este ordenador.",
+ "One of these results is no longer there or cannot be read. Search again.": "Uno de estos resultados ya no existe o no se puede leer. Vuelve a buscar.",
+ "A library document, read as its library allows": "Un documento de la biblioteca, leído según lo que esta permite"
 }

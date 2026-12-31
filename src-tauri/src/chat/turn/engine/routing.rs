@@ -508,7 +508,7 @@ fn holds(
 }
 
 /// Whether `text` refers to an artifact, a library or a chat that stays here.
-pub(in crate::chat) fn refers(dir: &std::path::Path, text: &str) -> bool {
+pub(crate) fn refers(dir: &std::path::Path, text: &str) -> bool {
     use super::mentions;
     let artifacts = cortex_store::artifacts::ArtifactStore::local(dir);
     // An id of another kind names no artifact.

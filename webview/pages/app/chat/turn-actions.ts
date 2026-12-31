@@ -339,7 +339,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     if (!el) return;
     const area = h('textarea', { class: 'input textarea edit-area', rows: 3 });
     // Attached files stay attached; only the message itself is edited.
-    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>)/g;
+    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>|<document library="[^"]*" id="[^"]*" title="[^"]*"\/>)/g;
     const attached = (text.match(attachedPattern) ?? []).join('');
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;

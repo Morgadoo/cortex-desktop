@@ -29,6 +29,14 @@ export function attachedFiles(text: string): { rest: string; files: HTMLElement[
       return '';
     })
     .trim();
+  // A library document, by reference too.
+  rest = rest
+    .replace(/\n*<document library="[^"]*" id="[^"]*" title="([^"]*)"\/>/g, (_, title: string) => {
+      const why = 'A library document, read as its library allows';
+      files.push(h('div', { class: 'bubble-file app-text', title: why }, icon('file', 14), h('span', { class: 'no-translate' }, title)));
+      return '';
+    })
+    .trim();
   // Files kept in the Uploads library to be searched: chips too, without the note to the model.
   rest = rest
     .replace(/\n*\(Attached and kept in the "Uploads" library: ((?:"[^"]*"(?: \[[^\]]*\])?(?:, )?)*)\. Search it with search_library[^)]*\)/g, (_, list: string) => {

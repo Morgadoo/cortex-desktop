@@ -5750,5 +5750,8 @@
  "The saved key was for the other address, so it was removed. If this one needs a key, enter it here.": "كان المفتاح المحفوظ للعنوان الآخر، لذلك أُزيل. إذا كان هذا العنوان يحتاج إلى مفتاح، فأدخله هنا.",
  "The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.": "يحوّل محرك البحث الذي اخترته عمليات البحث إلى خادم آخر. أدخل عنوان ذلك الخادم إذا كنت تثق به.",
  "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.": "لم يُرسل: تشير هذه المحادثة أو الرسالة إلى محتوى سري أو إلى محتوى تتعذر قراءته، لذلك تبقى على هذا الكمبيوتر، ولكن لا يوجد هنا نموذج للرد عليها. أعد نموذجًا من الإعدادات ← النموذج، أو ابدأ محادثة جديدة من دونه.",
- "Not sent: what this would send is confidential now, and stays on this computer.": "لم يُرسل: أصبح هذا المحتوى سريًا الآن ويبقى على هذا الكمبيوتر."
+ "Not sent: what this would send is confidential now, and stays on this computer.": "لم يُرسل: أصبح هذا المحتوى سريًا الآن ويبقى على هذا الكمبيوتر.",
+ "The web was not searched: this search refers to something confidential, which stays on this computer.": "لم يُبحث في الويب: يشير هذا البحث إلى محتوى سري يبقى على هذا الكمبيوتر.",
+ "One of these results is no longer there or cannot be read. Search again.": "إحدى هذه النتائج لم تعد موجودة أو تتعذر قراءتها. ابحث مرة أخرى.",
+ "A library document, read as its library allows": "مستند من المكتبة، يُقرأ بحسب ما تسمح به المكتبة"
 }
