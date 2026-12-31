@@ -39,8 +39,8 @@ fn clip(text: &str, n: usize) -> String {
             .map_or("", |end| &rest[start + end + 1..]);
     }
     plain.push_str(rest);
-    let plain = plain
-        .replace("</attachment>", " ")
+    let plain = plain.replace("</attachment>", " ");
+    let plain = crate::chat::storage::uploads::unquoted(&plain)
         .replace("**", "")
         .replace("__", "")
         .replace('`', "");

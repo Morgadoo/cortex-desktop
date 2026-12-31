@@ -1,4 +1,5 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
+import { attachmentBlock, plainName } from '../attachment-block';
 import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
@@ -76,7 +77,7 @@ export enum RefTag {
 
 /** The reference to `id` that a sent message carries: `<artifact id="…" title="…"/>`. */
 export function reference(tag: RefTag, id: string, title: string): string {
-  return `<${tag} id="${id}" title="${title.replace(/"/g, '')}"/>`;
+  return `<${tag} id="${id}" title="${plainName(title)}"/>`;
 }
 
 export function userParts(text: string, images: { mediaType: string; data: string }[]): Part[] {
@@ -515,7 +516,7 @@ export class Composer {
     for (const file of files.filter((a) => !a.image)) {
       if (!current()) return;
       if (file.document) {
-        text += `\n\n<document library="${file.document.libraryId}" id="${file.document.documentId}" title="${file.name.replace(/["<>]/g, '')}"/>`;
+        text += `\n\n<document library="${file.document.libraryId}" id="${file.document.documentId}" title="${plainName(file.name)}"/>`;
         continue;
       }
       if (file.ref) {
@@ -525,13 +526,13 @@ export class Composer {
       if (searchInstead(file.text.length)) {
         try {
           const id = await invoke<string>('chat_upload_to_library', { name: file.name, text: file.text });
-          searched.push(`"${file.name.replace(/"/g, "'")}" [${id}]`);
+          searched.push(`"${plainName(file.name)}" [${id}]`);
           continue;
         } catch (e) {
           toast(`${file.name} goes in full: ${String(e)}`, 'error');
         }
       }
-      text += `\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
+      text += `\n\n${attachmentBlock(file.name, file.text)}`;
     }
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;

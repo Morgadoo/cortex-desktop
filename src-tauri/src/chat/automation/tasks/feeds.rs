@@ -664,7 +664,9 @@ pub(in crate::chat) async fn take_new_feed_items(config_dir: &Path) -> Vec<Task>
         let mut list = Value::String(list.join("\n"));
         cortex_tools::hidden_text::strip_smuggled(&mut list);
         run.prompt.push_str(&items_heading(&task.frequency));
-        run.prompt.push_str(list.as_str().unwrap_or_default());
+        let list = list.as_str().unwrap_or_default();
+        run.prompt
+            .push_str(&crate::chat::storage::uploads::quoted(list));
         started.push(run);
     }
     if let Err(e) = store(config_dir, &tasks) {

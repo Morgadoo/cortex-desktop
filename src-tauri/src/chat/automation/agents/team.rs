@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::chat::storage::uploads;
 
 /// The agents another agent (or the assistant) can hand tasks to.
 pub(in crate::chat) fn team_prompt(agents: &[Agent], except: Option<&str>) -> Option<String> {
@@ -42,12 +43,15 @@ pub(in crate::chat) fn message_text(
     message: &str,
     files: &[(String, String)],
 ) -> String {
-    let mut out = format!("Message from {from}:\n\n{}", message.trim());
+    let from = uploads::plain_name(from);
+    let mut out = format!(
+        "Message from {from}:\n\n{}",
+        uploads::quoted(message.trim())
+    );
     for (name, text) in files {
         let text: String = crate::support::text::clip(text, SHARED_FILE_CHARS);
-        out.push_str(&format!(
-            "\n\n<attachment name=\"{name}\">\n{text}\n</attachment>"
-        ));
+        out.push_str("\n\n");
+        out.push_str(&uploads::block(name, &text));
     }
     out.push_str("\n\nReply to them directly; your reply is passed back.");
     out

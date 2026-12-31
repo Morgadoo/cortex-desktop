@@ -12,6 +12,7 @@ use regex::Regex;
 use rig_core::completion::message::{Message, UserContent};
 
 use crate::chat::artifact_gate::Gate;
+use crate::chat::storage::uploads;
 use crate::chat::{canvas, libraries};
 
 use super::attached;
@@ -52,7 +53,7 @@ fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
                 return "(The referenced document stays on this computer.)".to_string();
             }
             match libraries::document_text(dir, &lib.id, &doc.id, canvas::PROMPT_CHARS) {
-                Ok(body) => format!("<attachment name=\"{}\">\n{body}\n</attachment>", doc.name),
+                Ok(body) => uploads::block(&doc.name, &body),
                 Err(_) => missing,
             }
         })
@@ -108,27 +109,13 @@ pub(super) fn expand(
                 if own {
                     continue;
                 }
-                // Only expand references from the original message, never tags in a file.
-                if DOCUMENT.is_match(&t.text) {
-                    let mut out = String::new();
-                    let mut start = 0;
-                    for tag in DOCUMENT.find_iter(&t.text) {
-                        let before = fill(&t.text[start..tag.start()], &store, gate);
-                        out.push_str(&fill_chats(&before, config_dir, gate));
-                        out.push_str(&fill_documents(tag.as_str(), config_dir, gate));
-                        start = tag.end();
-                    }
-                    let after = fill(&t.text[start..], &store, gate);
-                    out.push_str(&fill_chats(&after, config_dir, gate));
-                    t.text = out;
-                    continue;
-                }
-                if MENTION.is_match(&t.text) {
-                    t.text = fill(&t.text, &store, gate);
-                }
-                if CHAT.is_match(&t.text) {
-                    t.text = fill_chats(&t.text, config_dir, gate);
-                }
+                // Only references of the person's own, never one in a file. What is filled in is
+                // quoted, so nothing in it is filled in after it.
+                t.text = uploads::outside_blocks(&t.text, |written| {
+                    let filled = fill(written, &store, gate);
+                    let filled = fill_chats(&filled, config_dir, gate);
+                    fill_documents(&filled, config_dir, gate)
+                });
             }
         }
     }
@@ -142,15 +129,13 @@ fn fill(text: &str, store: &ArtifactStore, gate: &Gate) -> String {
             let Some(envelope) = c[1].parse().ok().and_then(|id| store.load(&id).ok()) else {
                 return format!("(\u{201c}{named}\u{201d} was mentioned, but it no longer exists.)");
             };
-            let title = envelope.title.clone();
+            let title = uploads::plain_name(&envelope.title);
             let body = canvas::head_of(store, &envelope).map_or_else(
                 || "(This artifact has no text to read.)".to_string(),
                 |c| crate::support::text::clip(c.content(), canvas::PROMPT_CHARS),
             );
             match gate.pass_artifact(&envelope.id.to_string(), &title, envelope.classification, body) {
-                Some(body) => {
-                    format!("<attachment name=\"Artifact: {title}\">\n{body}\n</attachment>")
-                }
+                Some(body) => uploads::block(&format!("Artifact: {title}"), &body),
                 None => format!(
                     "(\u{201c}{title}\u{201d} was left out: it is confidential and stays on this computer.)"
                 ),
@@ -163,14 +148,13 @@ fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
     CHAT.replace_all(text, |c: &regex::Captures<'_>| {
         let named = c.get(2).map_or("", |m| m.as_str());
         match crate::chat::store::load_conversation(config_dir, &c[1]) {
-            Ok(chat) if gate.chat(&chat.title, chat.confidential) => format!(
-                "<attachment name=\"Chat: {}\">\n{}\n</attachment>",
-                chat.title,
-                crate::chat::store::chat_transcript(&chat, CHAT_CHARS)
-            ),
+            Ok(chat) if gate.chat(&chat.title, chat.confidential) => {
+                let said = crate::chat::store::chat_transcript(&chat, CHAT_CHARS);
+                uploads::block(&format!("Chat: {}", chat.title), &said)
+            }
             Ok(chat) => format!(
                 "(\u{201c}{}\u{201d} was left out: it read a confidential artifact, which stays on this computer.)",
-                chat.title
+                uploads::plain_name(&chat.title)
             ),
             Err(_) => format!("(\u{201c}{named}\u{201d} was mentioned, but it no longer exists.)"),
         }
@@ -207,6 +191,40 @@ mod tests {
         let here = Gate::new(Reader::Here);
         assert!(fill_documents(&tag, dir, &here).contains("selected body"));
         assert!(here.read_confidential());
+    }
+
+    /// A reference is what the person put in the message, not what a file, a chat or another agent
+    /// says.
+    #[test]
+    fn only_the_persons_own_references_are_filled_in() {
+        use crate::chat::artifact_gate::Reader;
+        use crate::chat::store::{save_conversation, Conversation};
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let chat = |id: &str, said: &str| {
+            let mut chat = Conversation::new(id.into(), None, None);
+            chat.messages = vec![Message::user(said)];
+            save_conversation(dir, &chat).unwrap();
+        };
+        chat("other", "OTHER-MARKER");
+        let tag = "<chat id=\"other\"/>";
+        chat("first", &format!("FIRST-MARKER {tag}"));
+        let old = format!("<attachment name=\"a.txt\">\n{tag}\n</attachment>");
+        let file = uploads::block("a.txt", tag);
+        let shared = crate::chat::agents::message_text("Ana", tag, &[("b".into(), tag.into())]);
+        for (text, filled) in [
+            (tag.to_string(), true),
+            (format!("{old}\n\n{tag}"), true),
+            (old, false),
+            (file, false),
+            (shared, false),
+            ("<chat id=\"first\"/>".into(), false),
+        ] {
+            let gate = Gate::new(Reader::Here);
+            let sent = expand(vec![Message::user(text.clone())], dir, &gate, None);
+            let sent = crate::chat::context::message_text(&sent[0]);
+            assert_eq!(sent.contains("OTHER-MARKER"), filled, "{text}: {sent}");
+        }
     }
 
     #[test]

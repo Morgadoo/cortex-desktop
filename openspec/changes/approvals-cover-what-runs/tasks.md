@@ -10,7 +10,7 @@
 - [x] 5.3 A catalogue server without HTTPS is not trusted by its address, with a test
 - [ ] 6.1 Cards, notebooks and other chats keep the mark of what came from outside, with tests
 - [ ] 6.2 No feed title in a tool's description, with a test
-- [ ] 7.1 Attachments cannot end their block, in the window and in the backend, with tests
+- [x] 7.1 Attachments cannot end their block, in the window and in the backend, with tests
 - [x] 7.2 The messenger has buttons only for what its message shows, with tests
 - [ ] 8.1 The five translations
 - [ ] 8.2 In the running app: message another agent in Automatic, and see one card that names both
