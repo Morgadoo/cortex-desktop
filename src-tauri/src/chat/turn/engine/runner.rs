@@ -510,6 +510,7 @@ impl Runner<'_> {
             target,
             restore_point: self.restore_point,
             unsaved: None,
+            repository: false,
             isolated: false,
             quiet: self.quiet,
             confidential: self.gate.read_confidential(),

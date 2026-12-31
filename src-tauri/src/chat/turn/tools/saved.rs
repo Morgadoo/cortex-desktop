@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Raised, Reason, Verdict};
+use cortex_kernel::approval::decide::{decide, Effect, NoPoint, Place, Raised, Reason, Verdict};
 
 use super::admit::read;
 use super::code_auto::resolved;
@@ -15,14 +15,47 @@ use super::ApprovalMode;
 use crate::chat::folder_points::holds_repository;
 use crate::chat::turn::scope::current::Current;
 use crate::tools::allowed_folder::AllowedFolder;
-use crate::tools::connectors::bash::added_folder;
+use crate::tools::connectors::bash::{added_folder, changed_folder};
 use crate::tools::session_scope::{RootOrigin, Saving, SessionScope, Unsaved};
 
 type Folders = Vec<(AllowedFolder, Arc<dyn Saving>)>;
 
+/// `call` with what could be saved for it, and whether its command could change a repository that
+/// is inside the folder.
+pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
+    let call = saved(call, turn).await;
+    Call {
+        repository: could_change_a_repository(&call, turn).await,
+        ..call
+    }
+}
+
+/// Whether the command of `call` could change a repository that is inside the folder now. Looked at
+/// again after a card, which may have waited while one was made there.
+pub(super) async fn could_change_a_repository(call: &Call<'_>, turn: &SessionScope) -> bool {
+    if call.repository || !facts::runs_command(call.tool) {
+        return call.repository;
+    }
+    let (now, facts) = read(call, turn, None).await;
+    // One left running does not count as reading elsewhere, but it changes nothing either.
+    let line = call.input["command"].as_str().unwrap_or_default();
+    let only_reads = call.input.get("script").is_none()
+        && cortex_kernel::read_only::reads_only(line)
+        && facts.place != Place::Host;
+    let refused = matches!(decide(&facts), Verdict::Refuse(_));
+    if refused || only_reads || matches!(facts.effect, Effect::Read | Effect::Note) {
+        return false;
+    }
+    // On this computer a command reaches every repository, and the card for that says so. The yes
+    // to change a folder added to the chat was given for isolated commands only.
+    let added = added_folder(&now.scope);
+    let folder = changed_folder(&now.scope).filter(|_| facts.place != Place::Host);
+    repository_in(added.or(folder)).await
+}
+
 /// `call` with what could be saved for it. Only what would otherwise run is saved here: a card
 /// may wait for hours, and what the person changes meanwhile is theirs.
-pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
+async fn saved<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a> {
     let call = &Call {
         restore_point: call.restore_point && in_worktree(call, turn),
         ..*call
@@ -54,12 +87,9 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
                 return *call;
             }
             let unsaved = all(folders).await.err();
-            let repository = unsaved.is_none() && repository_in(added).await;
             Call {
-                restore_point: unsaved.is_none() && !repository,
-                unsaved: unsaved
-                    .and_then(no_point)
-                    .or(repository.then_some(NoPoint::Repository)),
+                restore_point: unsaved.is_none(),
+                unsaved: unsaved.and_then(no_point),
                 ..*call
             }
         }
@@ -73,10 +103,7 @@ pub(super) async fn before<'a>(call: &Call<'a>, turn: &SessionScope) -> Call<'a>
         }
         // Also the app's own, which is then refused.
         Effect::Code if facts::runs_command(call.tool) && added.is_some() => {
-            let unsaved = match all(folders).await {
-                Err(why) => no_point(why),
-                Ok(()) => (repository_in(added).await).then_some(NoPoint::Repository),
-            };
+            let unsaved = all(folders).await.err().and_then(no_point);
             Call { unsaved, ..*call }
         }
         Effect::Change { undo: false }
@@ -127,11 +154,11 @@ fn folders_of(folders: &Folders) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether a repository is inside the folder that the person let the chat change. Only its own
+/// Whether a repository is inside the folder that a command can change. Only the folder's own
 /// `.git` is kept from the commands: any other can be moved out of the way with the folder it is
 /// in, and what is written there runs at the person's next commit, outside the isolation.
-async fn repository_in(added: Option<&Path>) -> bool {
-    let Some(folder) = added.map(Path::to_path_buf) else {
+async fn repository_in(folder: Option<&Path>) -> bool {
+    let Some(folder) = folder.map(Path::to_path_buf) else {
         return false;
     };
     let looked = tokio::task::spawn_blocking(move || holds_repository(&folder)).await;
@@ -205,3 +232,6 @@ fn no_point(why: Unsaved) -> Option<NoPoint> {
         Unsaved::Stopped => return None,
     })
 }
+
+#[cfg(test)]
+mod tests;
