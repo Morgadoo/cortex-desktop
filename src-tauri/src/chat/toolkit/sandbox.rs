@@ -398,6 +398,33 @@ pub(in crate::chat) fn reset_agent_env(config_dir: &Path, id: &str) -> Result<()
     }
 }
 
+/// Runs a code block the person pressed Run on. `None`, with nothing run, where nothing isolates it
+/// and they have not said yes to this computer (`on_computer`).
+pub(in crate::chat) async fn run_snippet(
+    bench: &Bench,
+    config_dir: &Path,
+    args: &Value,
+    on_computer: bool,
+) -> Option<Outcome> {
+    // Looked at first, so that `isolated` counts it.
+    crate::chat::workbench::ready(bench, config_dir).await;
+    if !on_computer && !isolated(bench, config_dir) {
+        return None;
+    }
+    let attached = Attachments::default();
+    let run = run_in(
+        bench,
+        config_dir,
+        "snippets",
+        args,
+        None,
+        !on_computer,
+        &attached,
+    );
+    Some(run.await)
+}
+
+#[cfg(test)]
 pub async fn run(bench: &Bench, config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
     let attached = Attachments::default();
     run_in(
@@ -679,6 +706,39 @@ mod tests {
         let slow = run(&Bench::default(), dir.path(), "conv", &json!({ "language": "python", "code": "import time\ntime.sleep(5)", "timeout_seconds": 1 })).await;
         assert!(slow.is_error && slow.text.contains("\"timed_out\": true"));
         assert_eq!(programs_left(dir.path()), 0);
+    }
+
+    /// "Run" on a code block: where nothing isolates it, only a yes to this computer runs it.
+    #[tokio::test]
+    async fn a_code_block_runs_on_this_computer_only_after_a_yes() {
+        if !languages().contains(&"bash") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let bench = Bench::default();
+        let code = json!({ "language": "bash", "code": "echo ran > ran.txt" });
+        let ran = workspace(dir.path(), "snippets").unwrap().join("ran.txt");
+        let mark = |on: bool| {
+            let mut without = unsandboxed_for_test().lock().unwrap();
+            without.retain(|d| d != dir.path());
+            if on {
+                without.push(dir.path().to_path_buf());
+            }
+        };
+        mark(true);
+        let asked = run_snippet(&bench, dir.path(), &code, false).await;
+        assert!(asked.is_none() && !ran.exists(), "it ran without a yes");
+        let outcome = run_snippet(&bench, dir.path(), &code, true).await.unwrap();
+        assert!(!outcome.is_error && ran.exists(), "{}", outcome.text);
+        mark(false);
+        if cfg!(target_os = "linux") && here_for_test() {
+            let outcome = run_snippet(&bench, dir.path(), &code, false).await.unwrap();
+            assert!(
+                outcome.text.contains("\"isolated\": true"),
+                "{}",
+                outcome.text
+            );
+        }
     }
 
     /// How many program files the chat's workspace holds.

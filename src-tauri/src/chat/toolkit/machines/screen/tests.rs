@@ -284,3 +284,47 @@ async fn a_stop_cuts_an_action_short() {
     assert_eq!(after[0][2..], ["pkill", "-KILL", "-x", "xdotool|import"]);
     drop(ending);
 }
+
+/// With an app rule, an agent whose machine has no window open can still open its browser again.
+/// Each action asks anew, and what is not certain stays refused.
+#[tokio::test(start_paused = true)]
+async fn an_app_rule_leaves_an_empty_machine_usable() {
+    let setup = Setup::new(Fake::new());
+    setup.running("a1").await;
+    let manager = setup.manager();
+    let screen = screen_for(&manager, "a1").await.unwrap();
+    let screens = Screens::default();
+    let click = json!({ "action": "right_click", "x": 100, "y": 50 });
+    let blocked = computer::ComputerSettings {
+        blocked_apps: vec!["Bank".into()],
+        ..Default::default()
+    };
+    let only = computer::ComputerSettings {
+        only_apps: vec!["Chromium".into()],
+        ..Default::default()
+    };
+    for rules in [&blocked, &only] {
+        for (windows, allowed) in [
+            (Some(vec![]), true),
+            (Some(vec!["Bank"]), false),
+            (Some(vec!["Search - Chromium"]), true),
+            // Every window minimised: none is in front.
+            (Some(vec!["", "Bank"]), false),
+            (Some(vec![]), true),
+            (None, false),
+        ] {
+            *setup.fake.windows.lock().unwrap() = windows.clone();
+            let before = setup.fake.calls().len();
+            let done = computer::run_under(rules, &screen, &screens, "c", &click).await;
+            assert_eq!(done.is_ok(), allowed, "{windows:?} {done:?}");
+            let calls = setup.fake.calls().split_off(before);
+            let act = calls
+                .iter()
+                .position(|c| c.iter().any(|a| a == "mousemove"));
+            assert_eq!(act.is_some(), allowed, "{calls:?}");
+            if let (Some(act), Some([])) = (act, windows.as_deref()) {
+                assert!(calls[act - 1].ends_with(&["wmctrl".into(), "-l".into()]));
+            }
+        }
+    }
+}

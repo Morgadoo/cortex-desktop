@@ -5803,5 +5803,13 @@
  "Update {0} from {1} to {2} and check that the project still works": "Atualiza {0} de {1} para {2} e confirma que o projeto continua a funcionar",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "Retira {0} {1} do projeto, porque esta versão é prejudicial, e usa outra coisa em vez dele",
  "{0} packages to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}",
- "One package to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}"
+ "One package to know about, with nothing to decide": "{0, plural, one {Um pacote que é bom conhecer, sem nada a decidir} many {# de pacotes que é bom conhecer, sem nada a decidir} other {# pacotes que é bom conhecer, sem nada a decidir}}",
+ "Run this code on this computer?": "Executar este código neste computador?",
+ "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.": "O Cortex não consegue isolar este código aqui. O código pode ler e alterar os teus ficheiros e usar a internet, como qualquer programa que abras.",
+ "Replace this skill?": "Substituir esta competência?",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Já tens uma competência chamada “{0}”. Fica nas tuas competências como “{1}”, desligada, com os ficheiros e as versões anteriores.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "O Cortex já traz uma competência chamada “{0}”. A importada fica no lugar dela até a eliminares.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Enquanto uma das listas tiver uma regra, nada é feito numa janela cujo título o Cortex não consegue ler, o que é habitual em Linux com Wayland.",
+ "Nothing was imported, so import the skill again.": "Nada foi importado, por isso importa a competência de novo.",
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "A competência não foi importada, e não foi possível repor a tua, “{0}”, como estava. Está na pasta {1}"
 }

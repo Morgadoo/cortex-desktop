@@ -66,8 +66,8 @@ export const codeBlocks: {
   /** The sandbox's installed languages; a block in one of them gets a Run button. */
   languages: string[];
   preview?: (html: string) => void;
-  /** Runs a snippet; resolves to the sandbox's JSON report, rejects with an error to show. */
-  run: (language: string, code: string) => Promise<string>;
+  /** Runs a snippet; resolves to the sandbox's JSON report, or to null when the person chose not to run it. Rejects with an error to show. */
+  run: (language: string, code: string) => Promise<string | null>;
   /** Offers the block as a file. */
   save: (name: string, blob: Blob) => void;
 } = { languages: [], run: () => Promise.resolve(''), save: () => undefined };
@@ -209,7 +209,9 @@ export function markdown(text: string, options: { breaks?: boolean; openFence?: 
           output.classList.toggle('failed', failed);
         };
         try {
-          show(await codeBlocks.run(runLang, code?.textContent ?? ''), false);
+          const report = await codeBlocks.run(runLang, code?.textContent ?? '');
+          if (report === null) output.remove();
+          else show(report, false);
         } catch (e) {
           show(String(e), true);
         } finally {

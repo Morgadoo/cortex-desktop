@@ -5803,5 +5803,13 @@
  "Update {0} from {1} to {2} and check that the project still works": "Mets à jour {0} de {1} vers {2} et vérifie que le projet fonctionne toujours",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "Retire {0} {1} du projet, car cette version est nuisible, et utilise autre chose à la place",
  "{0} packages to know about, with nothing to decide": "{0, plural, one {# paquet à connaître, sans rien à décider} many {# de paquets à connaître, sans rien à décider} other {# paquets à connaître, sans rien à décider}}",
- "One package to know about, with nothing to decide": "{0, plural, one {# paquet à connaître, sans rien à décider} many {# de paquets à connaître, sans rien à décider} other {# paquets à connaître, sans rien à décider}}"
+ "One package to know about, with nothing to decide": "{0, plural, one {# paquet à connaître, sans rien à décider} many {# de paquets à connaître, sans rien à décider} other {# paquets à connaître, sans rien à décider}}",
+ "Run this code on this computer?": "Exécuter ce code sur cet ordinateur ?",
+ "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.": "Cortex ne peut pas isoler ce code ici. Le code peut lire et modifier vos fichiers et utiliser internet, comme tout programme que vous lancez vous-même.",
+ "Replace this skill?": "Remplacer cette compétence ?",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Vous avez déjà une compétence nommée « {0} ». Elle reste dans vos compétences sous le nom « {1} », désactivée, avec ses fichiers et ses versions précédentes.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex inclut déjà une compétence nommée « {0} ». Celle importée prend sa place jusqu’à ce que vous la supprimiez.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Tant que l’une des listes contient une règle, rien n’est fait dans une fenêtre dont Cortex ne peut pas lire le titre, ce qui est courant sous Linux avec Wayland.",
+ "Nothing was imported, so import the skill again.": "Rien n’a été importé : importez de nouveau la compétence.",
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "La compétence n’a pas été importée, et la vôtre, « {0} », n’a pas pu être remise comme elle était. Elle est dans le dossier {1}"
 }

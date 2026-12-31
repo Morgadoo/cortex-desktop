@@ -10,6 +10,7 @@ because its instructions carry `[mock:fail]`, which the test model refuses; the 
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
 import os
+import pathlib
 import re
 import shutil
 import sys
@@ -817,6 +818,42 @@ if shutil.which("xdotool"):
         kept = invoke(d, "chat_get_conversation", {"id": chat}).get("folders", [])
         assert not kept, f"the reply saved the folder again: {kept}"
         return f"added: {added} / taken off: {taken}"
+
+
+    @j.step("an imported skill takes the place of another only after a yes, and the other stays whole")
+    def _():
+        mine, theirs = "Ask for the numbers first.", "Use the numbers of last week."
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="skill-"))
+        file = folder / "SKILL.md"
+        file.write_text(f"---\nname: weekly-report\ndescription: Use for the weekly report.\n---\n{theirs}\n")
+        invoke(d, "chat_save_skill", {"name": "weekly-report", "description": "Use for my weekly report.", "body": mine})
+        invoke(d, "chat_skill_write_file", {"name": "weekly-report", "path": "template.md", "text": "My template"})
+        skills = lambda: {s["name"]: s for s in invoke(d, "chat_list_skills") if s["origin"] == "user"}
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
+        time.sleep(1)
+        d.switch_to.active_element.send_keys("Skills", Keys.RETURN)
+        until(lambda: "weekly-report" in text_of(d, ".skill-list"), "the Skills page", 15)
+
+        def bring_in():
+            click_text(d, "Import")
+            click_text(d, "From a file…", ".menu")
+            pick(file, "Import a skill")
+            return until(lambda: "Replace this skill?" in text_of(d, ".modal") and text_of(d, ".modal"), "the question", 15)
+
+        said = bring_in()
+        assert "weekly-report-old" in said and list(skills()) == ["weekly-report"], (said, list(skills()))
+        assert skills()["weekly-report"]["body"] == mine, "it was replaced before the answer"
+        screenshot(d, j.out / "replace-skill.png")
+        click_text(d, "Cancel", ".modal")
+        until(lambda: not js("return !!document.querySelector('.modal-backdrop')"), "the question to close", 10)
+        assert skills()["weekly-report"]["body"] == mine and list(skills()) == ["weekly-report"], skills()
+        bring_in()
+        click_text(d, "Replace", ".modal")
+        until(lambda: "weekly-report-old" in text_of(d, ".skill-list"), "both skills in the list", 15)
+        new, old = skills()["weekly-report"], skills()["weekly-report-old"]
+        assert (new["body"], new["files"], new["enabled"]) == (theirs, [], True), new
+        assert (old["body"], old["files"], old["enabled"]) == (mine, ["template.md"], False), old
+        return "Cancel changed nothing; after Replace the first one is there, turned off, with its file"
 
 
 @j.step("an edited message replaces the old one and its answer at once")

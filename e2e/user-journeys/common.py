@@ -297,12 +297,12 @@ class Keyring:
         return "boolean true" in subprocess.run(ask, capture_output=True, text=True, check=False).stdout
 
 
-def pick(path):
-    """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
+def pick(path, title="Choose a folder"):
+    """Chooses `path` in the system's picker named `title`: the display has no window manager to focus it."""
     def x(*args):
         return subprocess.run(["xdotool", *args], check=False, capture_output=True, text=True).stdout.split()
-    picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
-    x("windowfocus", until(picker, "the folder picker", 15)[-1])
+    picker = lambda: x("search", "--onlyvisible", "--name", title)
+    x("windowfocus", until(picker, f"the picker {title!r}", 15)[-1])
     time.sleep(0.5)
     # The first character opens the field for a path, and what is typed meanwhile is lost.
     x("type", "/")

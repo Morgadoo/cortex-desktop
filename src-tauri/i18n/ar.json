@@ -5803,5 +5803,13 @@
  "Update {0} from {1} to {2} and check that the project still works": "حدّث {0} من {1} إلى {2} وتأكد من أن المشروع ما زال يعمل",
  "Remove {0} {1} from the project, because this version is harmful, and use something else in its place": "أزل {0} {1} من المشروع لأن هذا الإصدار ضار، واستخدم شيئًا آخر بدلًا منه",
  "{0} packages to know about, with nothing to decide": "{0, plural, zero {لا حزم للعلم} one {حزمة واحدة للعلم، دون قرار مطلوب} two {حزمتان للعلم، دون قرار مطلوب} few {# حزم للعلم، دون قرار مطلوب} many {# حزمة للعلم، دون قرار مطلوب} other {# حزمة للعلم، دون قرار مطلوب}}",
- "One package to know about, with nothing to decide": "{0, plural, zero {لا حزم للعلم} one {حزمة واحدة للعلم، دون قرار مطلوب} two {حزمتان للعلم، دون قرار مطلوب} few {# حزم للعلم، دون قرار مطلوب} many {# حزمة للعلم، دون قرار مطلوب} other {# حزمة للعلم، دون قرار مطلوب}}"
+ "One package to know about, with nothing to decide": "{0, plural, zero {لا حزم للعلم} one {حزمة واحدة للعلم، دون قرار مطلوب} two {حزمتان للعلم، دون قرار مطلوب} few {# حزم للعلم، دون قرار مطلوب} many {# حزمة للعلم، دون قرار مطلوب} other {# حزمة للعلم، دون قرار مطلوب}}",
+ "Run this code on this computer?": "هل تريد تشغيل هذه الشيفرة على هذا الحاسوب؟",
+ "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.": "لا يستطيع Cortex عزل هذه الشيفرة هنا. يمكن للشيفرة قراءة ملفاتك وتغييرها واستخدام الإنترنت، مثل أي برنامج تشغّله بنفسك.",
+ "Replace this skill?": "هل تريد استبدال هذه المهارة؟",
+ "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "لديك بالفعل مهارة باسم «{0}». ستبقى ضمن مهاراتك باسم «{1}»، متوقفة، مع ملفاتها وإصداراتها السابقة.",
+ "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "يأتي Cortex بمهارة باسم «{0}». تحل المهارة المستوردة محلها إلى أن تحذفها.",
+ "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "ما دامت إحدى القائمتين تحتوي على قاعدة، لا يُنفَّذ شيء في نافذة لا يستطيع Cortex قراءة عنوانها، وهو أمر معتاد في Linux مع Wayland.",
+ "Nothing was imported, so import the skill again.": "لم يُستورد شيء، لذا استورد المهارة مرة أخرى.",
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "لم تُستورد المهارة، وتعذّرت إعادة مهارتك «{0}» كما كانت. وهي في المجلد {1}"
 }
