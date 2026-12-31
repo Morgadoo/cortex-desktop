@@ -85,7 +85,9 @@ impl Lfs {
         let to = out(&self.tree, &all);
         let to = to.lines().map(super::super::tasks::without_credentials);
         // And to where the files go, so that what comes after the question is seen.
-        let files = super::apart(&self.tree, &self.task.branch).ok().flatten();
+        let files = super::apart(&self.tree, &self.task.branch, &str::to_string)
+            .ok()
+            .flatten();
         let to = to.chain(files.map(|at| format!("\t{at}")));
         push(&self.w.config, &self.task.id, to.collect())
             .map(drop)
@@ -254,7 +256,9 @@ fn only_a_plain_host_goes_into_a_command() {
 fn elsewhere(dir: &Path) -> Option<(String, bool)> {
     let nowhere = tempfile::tempdir().unwrap();
     let nowhere = nowhere.path();
-    super::destination(&super::Lfs { dir, nowhere }).unwrap().1
+    super::destination(&super::Lfs { dir, nowhere }, &str::to_string)
+        .unwrap()
+        .1
 }
 
 #[test]
@@ -486,11 +490,17 @@ fn a_folder_is_the_server_of_the_push_only_when_it_is_the_same() {
     let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
         return;
     };
+    // A folder with that name does not make one of it.
+    std::fs::create_dir(lfs.tree.join("ext::sh -c x")).unwrap();
     for (push, files, same) in [
         ("/srv/a", "/srv/a", true),
         ("/srv/a", "/srv/b", false),
         ("file:///srv/a", "file:///srv/a", true),
+        // With no such folder, Git LFS takes this for a server.
         ("h.invalid/x:a", "h.invalid/x:a", false),
+        ("ext::sh -c x", "ext::sh -c x", false),
+        ("ext::sh -c /x", "ext::sh -c /x", false),
+        ("https://%68.invalid/a", "https://%68.invalid/a", false),
     ] {
         sh(&lfs.tree, &["config", "remote.origin.url", push]);
         sh(&lfs.tree, &["config", "lfs.url", files]);
@@ -533,7 +543,7 @@ fn servers_are_those_that_git_lfs_names() {
             "short:a",
         ] {
             set(key, url);
-            let ours = rewritten(&at, url.into()).unwrap().0;
+            let ours = rewritten(&at, url.into(), &str::to_string).unwrap().0;
             let mut ours = server(&ours).unwrap();
             let said = at.command().unwrap().arg("env").output().unwrap();
             let said = String::from_utf8(said.stdout).unwrap();
@@ -553,7 +563,11 @@ fn servers_are_those_that_git_lfs_names() {
                 continue;
             }
             let named = key.contains("lfs");
-            let asked = endpoint(&rewritten(&at, url.into()).unwrap().0, "https", named);
+            let asked = endpoint(
+                &rewritten(&at, url.into(), &str::to_string).unwrap().0,
+                "https",
+                named,
+            );
             let theirs = field("Endpoint=").unwrap().replace("u:p@H", "h");
             assert_eq!(asked, theirs, "{key} {url}: {said}");
         }
@@ -772,7 +786,7 @@ fn files_that_go_elsewhere_have_a_line_of_their_own() {
         return;
     };
     let set = |key, value| sh(&lfs.tree, &["config", key, value]);
-    let line = || super::apart(&lfs.tree, &lfs.task.branch).unwrap();
+    let line = || super::apart(&lfs.tree, &lfs.task.branch, &str::to_string).unwrap();
     set("remote.origin.url", "https://me:secret@h.invalid/team/app");
     set("lfs.url", "https://me:secret@h.invalid/other/app");
     // Only when there are such files to send.
@@ -780,7 +794,10 @@ fn files_that_go_elsewhere_have_a_line_of_their_own() {
     lfs.add("one.bin", "one\n", false);
     let other = Some("https://h.invalid/other/app".to_string());
     assert_eq!(line(), other);
-    assert_eq!(super::apart(&lfs.tree, "HEAD").unwrap(), other);
+    assert_eq!(
+        super::apart(&lfs.tree, "HEAD", &str::to_string).unwrap(),
+        other
+    );
     // Also one that the person chose, as it is not where the branch goes.
     for (push, files, apart) in [
         (
@@ -816,7 +833,28 @@ fn files_that_go_elsewhere_have_a_line_of_their_own() {
         (
             "https://h.invalid/a",
             "git@h.invalid:b",
-            Some("https://h.invalid/b"),
+            Some("h.invalid:b"),
+        ),
+        // By SSH, the address that it connects to: the port, and no user name or password.
+        (
+            "ssh://git@h.invalid:2222/a.git",
+            "ssh://me:secret@h.invalid:2222/b.git",
+            Some("ssh://h.invalid:2222/b.git"),
+        ),
+        (
+            "ssh://h.invalid:2222/a.git",
+            "ssh://h.invalid:2223/a.git",
+            Some("ssh://h.invalid:2223/a.git"),
+        ),
+        (
+            "git@h.invalid:a.git",
+            "git+ssh://git@h.invalid:22/b.git",
+            Some("ssh://h.invalid/b.git"),
+        ),
+        (
+            "ssh://h.invalid:2222/a.git",
+            "ssh://git@h.invalid:2222/a.git",
+            None,
         ),
         ("/srv/a", "/srv/b", Some("/srv/b")),
         ("/srv/a", "/srv/a", None),
@@ -827,7 +865,14 @@ fn files_that_go_elsewhere_have_a_line_of_their_own() {
     }
     // With none of their own, they go where the last push address says.
     sh(&lfs.tree, &["config", "--unset", "lfs.url"]);
-    assert_eq!(line(), None);
+    for push in [
+        "/srv/a",
+        "git@h.invalid:a.git",
+        "ssh://git@h.invalid:2222/a",
+    ] {
+        set("remote.origin.url", push);
+        assert_eq!(line(), None, "{push}");
+    }
 }
 
 #[test]
@@ -870,8 +915,135 @@ fn the_question_covers_files_that_an_earlier_push_left() {
     for (branch, again) in [("ai/one", true), ("cortex/one", true), ("own", false)] {
         sh(&lfs.tree, &["switch", "-q", "-c", branch]);
         sh(&lfs.tree, &["push", "-q", "origin", branch]);
-        let apart = super::apart(&lfs.tree, "HEAD").unwrap();
+        let apart = super::apart(&lfs.tree, "HEAD", &str::to_string).unwrap();
         assert_eq!(apart.is_some(), again, "{branch}");
         sh(&lfs.tree, &["push", "-q", "origin", "--delete", branch]);
+    }
+}
+
+/// A `:` after a `/` is part of a folder's name, as Git takes it.
+#[test]
+fn files_go_to_a_folder_with_a_colon_in_its_name() {
+    for program in programs() {
+        for name in ["absolute", "./a:b", "dir/a:b"] {
+            let Some(lfs) = Lfs::new(&program, true) else {
+                return;
+            };
+            let whole = lfs.w.base.path().join("srv/a:b").display().to_string();
+            let at = if name == "absolute" { &whole } else { name };
+            sh(&lfs.tree, &["init", "-q", "--bare", at]);
+            sh(&lfs.tree, &["config", "remote.origin.url", at]);
+            lfs.add("one.bin", "one\n", false);
+            send(&lfs.tree, &lfs.task.branch, Range::Push, &str::to_string).unwrap();
+            let there = lfs.tree.join(at).join("lfs/objects").join(place("one\n").0);
+            assert!(there.is_file(), "{program:?} {at}");
+            assert_eq!(
+                super::apart(&lfs.tree, "HEAD", &str::to_string).unwrap(),
+                None
+            );
+        }
+    }
+}
+
+/// The address in the question is the one that `git-lfs` gives to the person's SSH program.
+#[test]
+fn files_by_ssh_go_to_the_address_in_the_question() {
+    let Some(program) = programs().into_iter().nth(1) else {
+        return;
+    };
+    let Some(lfs) = Lfs::new(&program, true) else {
+        return;
+    };
+    let log = lfs.w.base.path().join("log");
+    let ssh = lfs.w.script(
+        "ssh",
+        &format!("echo \"$*\" >> '{}'\nexit 1", log.display()),
+    );
+    let program = format!("GIT_SSH_COMMAND='{}' exec git-lfs \"$@\"", ssh.display());
+    PROGRAM.set(Some(lfs.w.script("git-lfs", &program)));
+    lfs.add("one.bin", "one\n", false);
+    let set = |key, value| sh(&lfs.tree, &["config", key, value]);
+    set("remote.origin.url", "ssh://git@h.invalid:2222/a.git");
+    set("lfs.url", "ssh://git@h.invalid:2222/other.git");
+    let line = super::apart(&lfs.tree, "HEAD", &str::to_string).unwrap();
+    let sent = send(&lfs.tree, &lfs.task.branch, Range::Push, &str::to_string);
+    assert_eq!(line.unwrap(), "ssh://h.invalid:2222/other.git");
+    sent.unwrap_err();
+    let log = std::fs::read_to_string(log).unwrap();
+    assert!(log.lines().count() > 0);
+    for asked in log.lines() {
+        assert!(asked.contains("-p 2222 git@h.invalid git-lfs-"), "{asked}");
+        assert!(asked.ends_with(" /other.git upload"), "{asked}");
+    }
+}
+
+/// What a rule makes of an address, against what `git-lfs` asks a server of this computer for.
+#[test]
+fn a_rule_with_a_space_leads_where_git_lfs_goes() {
+    let Some(program) = programs().into_iter().nth(1) else {
+        return;
+    };
+    for rule in ["insteadOf", "pushInsteadOf"] {
+        let Some(lfs) = Lfs::new(&program, true) else {
+            return;
+        };
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let (told, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut client in server.incoming().flatten() {
+                let mut start = [0; 2048];
+                let read = client.read(&mut start).unwrap_or_default();
+                let _ = told.send(String::from_utf8_lossy(&start[..read]).into_owned());
+                let _ = client.write_all(
+                    b"HTTP/1.1 501 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        lfs.add("one.bin", "one\n", false);
+        let base = format!("url.http://127.0.0.1:{port}/A space.{rule}");
+        sh(&lfs.tree, &["config", &base, "short:"]);
+        sh(&lfs.tree, &["config", "remote.origin.url", "short:a"]);
+        let nowhere = tempfile::tempdir().unwrap();
+        let at = super::Lfs {
+            dir: &lfs.tree,
+            nowhere: nowhere.path(),
+        };
+        let (url, _) = rewritten(&at, "short:a".into(), &str::to_string).unwrap();
+        let ours = endpoint(&url, "https", false);
+        send(&lfs.tree, &lfs.task.branch, Range::Push, &str::to_string).unwrap_err();
+        let asked = asked
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .unwrap();
+        let path = ours.split_once(&port.to_string()).unwrap().1;
+        assert!(path.starts_with("/A%20spacea.git"), "{rule}: {ours}");
+        let start = format!("POST {path}/objects/batch ");
+        assert!(asked.starts_with(&start), "{rule}: {asked}");
+    }
+}
+
+/// Git LFS takes any of two rules for the same beginning, not always the same one.
+#[test]
+fn two_rules_for_the_same_beginning_send_nothing() {
+    for rule in ["insteadOf", "pushInsteadOf"] {
+        let Some(lfs) = Lfs::new(Path::new("/nonexistent/git-lfs"), true) else {
+            return;
+        };
+        lfs.add("one.bin", "one\n", false);
+        let add = |base: &str, prefix: &str| {
+            let key = format!("url.{base}.{rule}");
+            sh(&lfs.tree, &["config", "--add", &key, prefix]);
+        };
+        sh(&lfs.tree, &["config", "lfs.url", "short:a"]);
+        add("https://one.invalid/", "short:");
+        add("https://one.invalid/", "short:");
+        // A shorter one does not count, and neither does one said twice.
+        add("https://two.invalid/", "short");
+        let line = || super::apart(&lfs.tree, "HEAD", &str::to_string);
+        assert_eq!(line().unwrap().unwrap(), "https://one.invalid/a");
+        add("https://two.invalid/", "short:");
+        assert!(String::from(line().unwrap_err()).contains("cannot tell where"));
+        let said = send(&lfs.tree, &lfs.task.branch, Range::Push, &str::to_string);
+        assert!(String::from(said.unwrap_err()).contains("cannot tell where"));
     }
 }

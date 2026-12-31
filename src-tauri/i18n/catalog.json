@@ -5303,6 +5303,7 @@
  "Turned on",
  "Turning off Private in a refused message also sends it",
  "turnOff",
+ "Two insteadOf or pushInsteadOf rules in the Git settings lead the Git LFS files of this push to different addresses, so Cortex cannot tell where they would go and nothing was pushed. Remove one of them and try again.",
  "Two last things, and you can start.",
  "Type",
  "Type / for quick access",

@@ -5133,6 +5133,7 @@
  "Cortex cannot commit a Git repository that is inside this one: {0}. Move it or ignore it, and try again.": "لا يستطيع Cortex إيداع مستودع Git موجود داخل هذا المستودع: {0}. انقله أو تجاهله ثم حاول مرة أخرى.",
  "Cortex cannot commit the change to {0}. Commit it with Git. Nothing was changed.": "لا يستطيع Cortex إيداع التغيير في {0}. أودعه باستخدام Git. لم يتغيّر شيء.",
  "Another Git command is at work in this folder. Try again when it has finished.": "هناك أمر Git آخر يعمل في هذا المجلد. حاول مرة أخرى عند انتهائه.",
+ "Two insteadOf or pushInsteadOf rules in the Git settings lead the Git LFS files of this push to different addresses, so Cortex cannot tell where they would go and nothing was pushed. Remove one of them and try again.": "تقود قاعدتان من insteadOf أو pushInsteadOf في إعدادات Git ملفات Git LFS في عملية الدفع هذه إلى عناوين مختلفة. لا يستطيع Cortex معرفة وجهتها، لذلك لم يُدفع أي شيء. أزل إحداهما وحاول مرة أخرى.",
  "This project sends its Git LFS files to “{0}”, which is not the server of the push and is not an ordinary address, so nothing was pushed.": "يرسل هذا المشروع ملفات Git LFS إلى «{0}»، وهو ليس خادم الدفع ولا عنوانًا عاديًا، لذلك لم يُدفع أي شيء.",
  "{0} is ready. Choose Built-in under Settings → Voice → Dictation.": "{0} جاهز. اختر \"مدمج\" في الإعدادات ← الصوت ← الإملاء.",
  "Allow microphone access or choose another microphone in Settings → Voice.": "اسمح بالوصول إلى الميكروفون أو اختر غيره في الإعدادات ← الصوت.",

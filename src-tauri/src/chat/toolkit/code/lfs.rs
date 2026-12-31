@@ -64,7 +64,7 @@ pub(super) fn send(
     if !set_up(&lfs)? {
         return refuse(ui_text("This push holds files kept by Git LFS, which is not set up for you, so nothing was pushed. Run “git lfs install” and try again."));
     }
-    if let Some((to, plain)) = destination(&lfs)?.1 {
+    if let Some((to, plain)) = destination(&lfs, ui_text)?.1 {
         // The project chose this text: it goes into a command only when it is a plain host.
         let note = if plain {
             ui_text("This project sends its Git LFS files to {0}, which is not the server of the push, so nothing was pushed. If you trust it, run “git config --global --add cortex.lfsHost {0}” and try again.")
@@ -297,21 +297,22 @@ fn set_up(lfs: &Lfs) -> Result<bool, ChatError> {
 }
 
 /// Where the LFS files of a push of `branch` go, when Git LFS makes that of no push address.
-pub(super) fn apart(dir: &Path, branch: &str) -> Result<Option<String>, ChatError> {
+pub(super) fn apart(dir: &Path, branch: &str, ui_text: Say) -> Result<Option<String>, ChatError> {
     // As in [`send`], those that an earlier push of the app's own branches left behind too.
     if pointers(dir, branch, Range::Made(Some("--exclude=origin/ai/*")))?.is_empty() {
         return Ok(None);
     }
     let nowhere = tempfile::tempdir().map_err(ChatError::internal)?;
     let nowhere = nowhere.path();
-    Ok(destination(&Lfs { dir, nowhere })?.0)
+    Ok(destination(&Lfs { dir, nowhere }, ui_text)?.0)
 }
 
+type Say<'a> = &'a dyn Fn(&str) -> String;
 type Destination = (Option<String>, Option<(String, bool)>);
 
 /// The address for LFS files alone, for [`apart`]. Then the server and whether it is a plain host,
 /// when it is not the push's and the person's `lfs.url` or `cortex.lfsHost` does not allow it.
-fn destination(lfs: &Lfs) -> Result<Destination, ChatError> {
+fn destination(lfs: &Lfs, ui_text: Say) -> Result<Destination, ChatError> {
     // As Git LFS takes them: the first of these that is set, else the remote's own address.
     let keys = [
         "lfs.pushurl",
@@ -346,19 +347,22 @@ fn destination(lfs: &Lfs) -> Result<Destination, ChatError> {
     let Some((url, own, named)) = found else {
         return Ok((None, None));
     };
-    let (url, own_rule) = rewritten(lfs, url)?;
+    let (url, own_rule) = rewritten(lfs, url, ui_text)?;
     // The push itself goes from the checkout.
     let pushes = ["remote", "get-url", "--push", "--all", "origin"];
     let pushes = read(lfs.dir, &pushes, Vec::new())?;
     let pushes = String::from_utf8_lossy(&pushes);
     let git = ask(lfs, &["config", "--get", "lfs.gitprotocol"])?.unwrap_or_default();
-    let at = endpoint(&url, &git, named);
-    let mut made = pushes.lines().map(|push| endpoint(push, &git, false));
-    let apart = (!made.any(|made| made == at)).then(|| super::without_credentials(&at));
+    let at = by_ssh(&url, &git).unwrap_or_else(|| endpoint(&url, &git, named));
+    let made = |push| endpoint(push, &git, false) == at || by_ssh(push, &git).as_ref() == Some(&at);
+    let apart = (!pushes.lines().any(made)).then(|| super::without_credentials(&at));
     let to = server(&url, &git);
+    // Git takes `a/b:c` for a folder. So does Git LFS, but only for one that is there.
+    let start = url.split(':').next().unwrap_or_default();
+    let folder = start == url || start.contains('/') && lfs.dir.join(&url).is_dir();
     let same = pushes.lines().any(|push| match (&to, server(push, &git)) {
         (Some(to), Some(push)) => is_that_of(to, &push),
-        _ => url == push && (url.starts_with("file://") || !url.contains(':')),
+        _ => url == push && (url.starts_with("file://") || folder),
     });
     if same || own && own_rule {
         return Ok((apart, None));
@@ -385,21 +389,24 @@ fn theirs(scope: &str) -> bool {
 /// `url` as Git LFS rewrites an address it uploads to: by the longest `url.*.pushInsteadOf`
 /// prefix, else the longest `insteadOf` one. With it, whether the rule is the person's own,
 /// true when there is none.
-fn rewritten(lfs: &Lfs, url: String) -> Result<(String, bool), ChatError> {
+fn rewritten(lfs: &Lfs, url: String, ui_text: Say) -> Result<(String, bool), ChatError> {
     let pattern = r"^url\..*\.(push)?insteadof$";
-    let args = ["config", "--show-scope", "--get-regexp", pattern];
+    let args = ["config", "-z", "--show-scope", "--get-regexp", pattern];
     let rules = ask(lfs, &args)?.unwrap_or_default();
     for suffix in [".pushinsteadof", ".insteadof"] {
-        let best = rules
-            .lines()
-            .filter_map(|line| {
-                let (scope, rule) = line.split_once('\t')?;
-                let (key, prefix) = rule.split_once(' ')?;
+        let mut parts = rules.split('\0');
+        let fitting = std::iter::from_fn(|| Some((parts.next()?, parts.next()?)))
+            .filter_map(|(scope, rule)| {
+                let (key, prefix) = rule.split_once('\n')?;
                 let base = key.strip_prefix("url.")?.strip_suffix(suffix)?;
                 (!prefix.is_empty() && url.starts_with(prefix)).then_some((prefix, base, scope))
             })
-            .max_by_key(|(prefix, ..)| prefix.len());
-        if let Some((prefix, base, scope)) = best {
+            .collect::<Vec<_>>();
+        if let Some(&(prefix, base, scope)) = fitting.iter().max_by_key(|rule| rule.0.len()) {
+            // Git LFS takes any one of these, not always the same.
+            if fitting.iter().any(|it| it.0 == prefix && it.1 != base) {
+                return Err(ChatError::Invalid(ui_text("Two insteadOf or pushInsteadOf rules in the Git settings lead the Git LFS files of this push to different addresses, so Cortex cannot tell where they would go and nothing was pushed. Remove one of them and try again.")));
+            }
             return Ok((format!("{base}{}", &url[prefix.len()..]), theirs(scope)));
         }
     }
@@ -423,6 +430,14 @@ fn endpoint(url: &str, git: &str, named: bool) -> String {
     format!("{by}://{}/{path}", host.to_lowercase())
 }
 
+/// `url` without its user name where Git LFS goes there by SSH, with the port unless it is 22.
+fn by_ssh(url: &str, git: &str) -> Option<String> {
+    let mut at = parsed(url, git).filter(|at| at.scheme() == "ssh")?;
+    let _ = at.set_port(at.port().filter(|port| *port != 22));
+    let whole = url.contains("://").then(|| at.as_str());
+    Some(super::without_credentials(whole.unwrap_or(url)))
+}
+
 /// Where Git LFS goes for `url`, with `git` in place of `git://`; `None` for a folder, and where
 /// it could read another host than Git or goes there in no usual way.
 fn parsed(url: &str, git: &str) -> Option<url::Url> {
@@ -430,6 +445,7 @@ fn parsed(url: &str, git: &str) -> Option<url::Url> {
         Some(("git", rest)) => (git, rest.into()),
         Some(("git+ssh" | "ssh+git", rest)) => ("ssh", rest.into()),
         Some((by, rest)) => (by, rest.to_string()),
+        None if url.split(':').nth(1) == Some("") => return None, // For Git, a program's name.
         // `user@host:path`
         None => ("ssh", url.replacen(':', "/", 1)),
     };
