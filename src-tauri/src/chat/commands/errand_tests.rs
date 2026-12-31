@@ -156,3 +156,34 @@ async fn an_answer_from_results_takes_no_text_from_the_window() {
     assert!(answer(&secret, &cards).is_err());
     assert_eq!(got.lock().unwrap().len(), 1);
 }
+
+/// The library page's test box and the search of everything ask with what was typed there.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_search_that_refers_to_confidential_content_is_asked_elsewhere() {
+    use crate::chat::embeddings::reach_tests::far_embeddings;
+    let name = "no_search_that_refers_to_confidential_content_is_asked_elsewhere";
+    if !crate::chat::audit::isolated(name) {
+        return;
+    }
+    let host = Arc::new(TestHost::new());
+    let given = far_embeddings(host.dir.path()).await;
+    let secret = format!("acordo {}", about_a_secret(&host));
+    let (app, window) = window(
+        host.dir.path(),
+        tauri::generate_handler![super::chat_search_libraries, super::chat_search_everything],
+    );
+    app.manage(ChatState::default());
+    let ask = |query: &str| {
+        given.lock().unwrap().clear();
+        let one = call(&window, "chat_search_libraries", json!({ "query": query }));
+        let first = given.lock().unwrap().len();
+        let all = json!({ "query": query, "web": false });
+        let all = call(&window, "chat_search_everything", all);
+        assert!(one.unwrap().to_string().contains("denunciar"));
+        assert!(all.unwrap().to_string().contains("denunciar"));
+        (first, given.lock().unwrap().len() - first)
+    };
+    assert_eq!(ask(&secret), (0, 0));
+    let (one, all) = ask("acordo");
+    assert!(one > 0 && all > 0);
+}

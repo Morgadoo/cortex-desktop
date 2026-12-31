@@ -755,6 +755,48 @@ pub(in crate::chat) fn far_server(host: &TestHost, url: String) {
     providers::save(host.dir.path(), &file).unwrap();
 }
 
+/// A chat that was never marked, and refers to what is confidential, is read as confidential by
+/// everything that takes other chats as a source.
+#[tokio::test]
+async fn a_source_chat_counts_for_what_it_refers_to() {
+    use crate::chat::artifact_gate::{Gate, Reader};
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let project = project(&host);
+    let plan = canvas::write(dir, "x", None, Some("Pay"), SECRET, "user").unwrap();
+    let said = format!(
+        "The dinners of <artifact id=\"{}\" title=\"Pay\"/>",
+        plan.id
+    );
+    let mut other = project_chat(&host, "other", CLOUD, &[&said, "Dinners at eight."]);
+    other.card = crate::chat::chat_cards::extract(&other);
+    store::save_conversation(dir, &other).unwrap();
+    let cache = TurnStateCache::default();
+    let read = || async {
+        let gate = Gate::new(Reader::Cloud);
+        let ask = |tool, args| builtins::run_gated(dir, tool, args, &gate);
+        let query = json!({ "query": "dinners", "_project": PROJECT, "_conversation": "me" });
+        let mut found = vec![
+            ask(builtins::READ_CHAT, &json!({ "id": "other" }))
+                .await
+                .text,
+            ask(builtins::SEARCH_CHATS, &json!({ "query": "dinners" }))
+                .await
+                .text,
+            ask(builtins::SEARCH_PROJECT, &query).await.text,
+        ];
+        let named = vec![Message::user("See <chat id=\"other\" title=\"Other\"/>")];
+        found.push(format!("{:?}", mentions::expand(named, dir, &gate, None)));
+        let around = super::notebook::project_context(&cache.at(dir), &project, "me", CLOUD, &gate);
+        found.push(around.cards.unwrap_or_default());
+        let has = |text: &String| text.contains("at eight");
+        found.iter().map(has).collect::<Vec<_>>()
+    };
+    assert_eq!(read().await, [true; 5]);
+    classify(&host, &plan.id, Classification::Confidential);
+    assert_eq!(read().await, [false; 5]);
+}
+
 /// A message that refers to a confidential canvas of another chat.
 pub(in crate::chat) fn about_a_secret(host: &TestHost) -> String {
     let c = canvas::write(host.dir.path(), "x", None, Some("Pay"), SECRET, "user").unwrap();

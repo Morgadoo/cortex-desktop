@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::chat::artifact_gate::{Gate, Given};
+use crate::chat::artifact_gate::{Ask, Gate, Given};
 use crate::chat::error::ChatError;
 use crate::chat::libraries::{self, Document, Library, Passage};
 use crate::chat::{index, store};
@@ -122,7 +122,7 @@ pub(crate) async fn search(
     config_dir: &Path,
     query: &str,
     web: bool,
-    stays: bool,
+    stays: &Ask,
     kept: &WebFound,
 ) -> Results {
     let results = search_kept(config_dir, query, web, stays).await;
@@ -132,7 +132,7 @@ pub(crate) async fn search(
     results
 }
 
-async fn search_kept(config_dir: &Path, query: &str, web: bool, stays: bool) -> Results {
+async fn search_kept(config_dir: &Path, query: &str, web: bool, stays: &Ask) -> Results {
     let mut out = Results::default();
     let query = query.trim();
     if query.is_empty() {
@@ -183,10 +183,11 @@ async fn search_kept(config_dir: &Path, query: &str, web: bool, stays: bool) -> 
             snippet: clip(&hit.snippet, SNIPPET),
         });
     }
-    if web && stays {
+    if web && stays.stays() {
         out.notes.push(QUESTION_STAYS.into());
     } else if web {
-        match crate::chat::search::search_with(config_dir, query, 6, None).await {
+        let asked = crate::chat::search::search_with(config_dir, query, 6, None);
+        match crate::chat::egress::only_while(stays.open(), asked).await {
             Ok(found) => {
                 // Each card names its site, so one from Wikipedia says so.
                 for h in found.hits {
@@ -206,6 +207,7 @@ async fn search_kept(config_dir: &Path, query: &str, web: bool, stays: bool) -> 
                     });
                 }
             }
+            Err(_) if stays.stays() => out.notes.push(QUESTION_STAYS.into()),
             Err(e) => out.notes.push(format!(
                 "The web could not be searched: {}",
                 e.to_string()
@@ -253,10 +255,9 @@ pub(crate) fn found_again(
             }
             Source::Chat { id } => {
                 let chat = store::find_conversation(config_dir, id)?.ok_or_else(gone)?;
-                if !gate.chat(&chat.title, chat.confidential) {
+                if !gate.source_chat(config_dir, id, &chat.title) {
                     continue;
                 }
-                gate.gave(Given::Chat(id.clone()));
                 let hits = index::search_chats_in(config_dir, query, &|s| s.id == *id);
                 let said = hits.into_iter().next().map(|hit| hit.snippet);
                 let date = chat.updated_at.format("%Y-%m-%d").to_string();
@@ -343,6 +344,88 @@ mod tests {
         assert!(here.read_confidential());
     }
 
+    /// A chat that refers to a confidential artifact, without having been marked for it.
+    #[test]
+    fn a_chat_that_refers_to_what_stays_is_answered_from_by_a_model_here_only() {
+        use crate::chat::artifact_gate::Reader;
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let plan = crate::chat::canvas::write(dir, "x", None, Some("Plan"), "secret", "user");
+        let plan = plan.unwrap().id;
+        let mut chat = store::Conversation::new("c-1".into(), None, None);
+        chat.title = "Pay".into();
+        let text = format!(r#"The salaries of <artifact id="{plan}" title="Plan"/>"#);
+        chat.messages = vec![rig_core::completion::Message::user(text)];
+        store::save_conversation(dir, &chat).unwrap();
+        let again = |gate: &Gate| {
+            let (cards, kept) = (vec![Source::Chat { id: "c-1".into() }], WebFound::default());
+            found_again(dir, cards, "salaries", gate, &kept).unwrap()
+        };
+        let cloud = Gate::new(Reader::Cloud);
+        assert_eq!(again(&cloud).len(), 1);
+        assert!(cloud.given().may_leave(dir));
+        let class = cortex_artifacts::Classification::Confidential;
+        let artifacts = cortex_store::artifacts::ArtifactStore::local(dir);
+        artifacts
+            .set_classification(&plan.parse().unwrap(), class)
+            .unwrap();
+        assert!(
+            !cloud.given().may_leave(dir),
+            "asked again before it is sent"
+        );
+        let cloud = Gate::new(Reader::Cloud);
+        assert!(again(&cloud).is_empty() && cloud.sentence().unwrap().contains("Pay"));
+        let here = Gate::new(Reader::Here);
+        assert!(again(&here).len() == 1 && here.read_confidential());
+    }
+
+    /// The question became confidential while the libraries were searched.
+    #[tokio::test]
+    async fn the_web_is_not_asked_a_question_that_came_to_stay() {
+        use crate::chat::embeddings::{self, retrieval_tests};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        card_of(dir, "Handbook", "The rota changes every Monday.");
+        let model = retrieval_tests::Fake::start(false).await;
+        retrieval_tests::harrier(dir, "");
+        let mut settings = embeddings::load(dir);
+        settings.base_url = model.url.clone();
+        embeddings::save(dir, &settings).unwrap();
+        let asked = Arc::new(AtomicUsize::new(0));
+        let seen = asked.clone();
+        let web = axum::Router::new().fallback(move || async move {
+            seen.fetch_add(1, Ordering::SeqCst);
+            // With nothing found, other engines would be asked.
+            r#"{"results":[{"url":"https://example.org/rota","title":"Rota","content":"rota"}]}"#
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, web).await.unwrap() });
+        let engine = crate::chat::search::SearchSettings {
+            engine: "searxng".into(),
+            // This computer, counted as another machine.
+            base_url: format!("http://0.0.0.0:{port}"),
+            ..Default::default()
+        };
+        crate::chat::search::save_settings(dir, &engine).unwrap();
+        let inputs = model.inputs.clone();
+        let stays = Ask::new(move || !inputs.lock().unwrap().is_empty());
+        let kept = WebFound::default();
+        let found = search(dir, "rota", true, &stays, &kept).await;
+        assert!(!model.inputs.lock().unwrap().is_empty() && !found.cards.is_empty());
+        assert!(found.notes.contains(&QUESTION_STAYS.to_string()));
+        // Or after the search of the web began.
+        let times = Arc::new(AtomicUsize::new(0));
+        let later = Ask::new(move || times.fetch_add(1, Ordering::SeqCst) > 0);
+        let found = search(dir, "rota", true, &later, &kept).await;
+        assert!(found.notes.contains(&QUESTION_STAYS.to_string()));
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        search(dir, "rota", true, &Ask::new(|| false), &kept).await;
+        assert!(asked.load(Ordering::SeqCst) > 0);
+    }
+
     /// Nothing is answered from a result whose class cannot be known.
     #[test]
     fn a_result_that_is_gone_or_cannot_be_read_is_refused() {
@@ -392,8 +475,8 @@ mod tests {
             &[],
         )
         .unwrap();
-        let kept = WebFound::default();
-        let results = search(&dir, "on-call rotation", false, false, &kept).await;
+        let (kept, open) = (WebFound::default(), Ask::new(|| false));
+        let results = search(&dir, "on-call rotation", false, &open, &kept).await;
         let sources: Vec<&Source> = results.cards.iter().map(|c| &c.source).collect();
         let page = |s: &&Source| matches!(s, Source::Knowledge { .. });
         assert!(sources.iter().any(page), "{sources:?}");
@@ -403,7 +486,7 @@ mod tests {
         let of = |s: &Source| matches!(s, Source::Library { library, document, passage: 0 } if *library == lib.id && *document == handbook);
         assert!(of(sources[0]), "{sources:?}");
         assert_eq!(results.cards[0].title, "handbook.md");
-        assert!(search(&dir, "   ", true, false, &kept)
+        assert!(search(&dir, "   ", true, &open, &kept)
             .await
             .cards
             .is_empty());

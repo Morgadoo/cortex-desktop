@@ -400,7 +400,7 @@ async fn a_question_that_stays_goes_to_no_service_elsewhere() {
     let (_, closed) = setup(dir, &url);
     let query = "acordo salário Marta";
     // The model is here, and the Qdrant is not.
-    let (hits, _) = search_kept(&model, dir, &[], (query, true), 4).await;
+    let (hits, _) = search_kept(&model, dir, &[], (query, &Ask::new(|| true)), 4).await;
     assert!(!hits.is_empty() && !model.inputs.lock().unwrap().is_empty());
     assert!(
         !received(&seen).contains("/points/search"),
@@ -416,12 +416,12 @@ async fn a_question_that_stays_goes_to_no_service_elsewhere() {
     model.inputs.lock().unwrap().clear();
     let only = [closed];
     for (only, stays) in [(&[][..], true), (&only[..], false)] {
-        let (hits, _) = search_kept(&model, dir, only, (query, stays), 4).await;
+        let (hits, _) = search_kept(&model, dir, only, (query, &Ask::new(move || stays)), 4).await;
         assert!(!hits.is_empty(), "found by its words");
         assert!(model.inputs.lock().unwrap().is_empty());
         assert!(model.reranks.lock().unwrap().is_empty());
     }
-    search_kept(&model, dir, &[], (query, false), 4).await;
+    search_kept(&model, dir, &[], (query, &Ask::new(|| false)), 4).await;
     assert!(!model.inputs.lock().unwrap().is_empty());
 }
 
@@ -503,4 +503,81 @@ async fn a_library_made_confidential_during_indexing_sends_no_more() {
     space::settle(&dir, "m", 3).unwrap();
     assert_eq!(index(&dir, &settings, &[]).await.unwrap(), 0);
     assert_eq!(*asked.lock().unwrap(), 1);
+}
+
+/// Search over the library "Contratos" with an embedding model elsewhere; what the model is given.
+/// For a test that runs alone (`audit::isolated`).
+pub(in crate::chat) async fn far_embeddings(dir: &Path) -> Arc<Mutex<Vec<String>>> {
+    crate::chat::at_rest::hold(dir, crate::chat::at_rest::new_key());
+    let model = Fake::start(false).await;
+    setup(dir, "");
+    let mut settings = load(dir);
+    settings.base_url = elsewhere(&model);
+    save(dir, &settings).unwrap();
+    model.inputs
+}
+
+/// The question became confidential, or its library did, while something else was waited for.
+#[tokio::test]
+async fn a_question_that_comes_to_stay_during_a_search_goes_no_further() {
+    if !crate::chat::audit::isolated(
+        "a_question_that_comes_to_stay_during_a_search_goes_no_further",
+    ) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    crate::chat::at_rest::hold(dir, crate::chat::at_rest::new_key());
+    let model = Fake::start(true).await;
+    let (url, seen) = fake_qdrant().await;
+    let (open, _) = setup(dir, &url);
+    libraries::add_text(dir, &open, "b.txt", "O acordo e o salário base.").unwrap();
+    let mut settings = load(dir);
+    settings.base_url = elsewhere(&model);
+    settings.rerank_url = elsewhere(&model);
+    settings.rerank_model = "fake".into();
+    save(dir, &settings).unwrap();
+    let query = "acordo salário Marta";
+    let searched = || received(&seen).contains("/points/search");
+
+    // Open when the search began, and not when the model would be asked.
+    let times = Arc::new(Mutex::new(0));
+    let second = Ask::new(move || {
+        let mut times = times.lock().unwrap();
+        *times += 1;
+        *times > 2
+    });
+    let (hits, _) = search_kept(&model, dir, &[], (query, &second), 4).await;
+    assert!(!hits.is_empty(), "found by its words");
+    assert!(model.inputs.lock().unwrap().is_empty());
+
+    // While the model answered.
+    let inputs = model.inputs.clone();
+    let asked = Ask::new(move || !inputs.lock().unwrap().is_empty());
+    let (hits, _) = search_kept(&model, dir, &[], (query, &asked), 4).await;
+    assert!(!hits.is_empty() && !model.inputs.lock().unwrap().is_empty());
+    assert!(model.reranks.lock().unwrap().is_empty() && !searched());
+
+    // The library, while the key of the Qdrant was waited for.
+    model.inputs.lock().unwrap().clear();
+    let (at, id, inputs) = (dir.to_path_buf(), open.clone(), model.inputs.clone());
+    let times = Arc::new(Mutex::new(0));
+    let turns = Ask::new(move || {
+        let mut times = times.lock().unwrap();
+        *times += usize::from(!inputs.lock().unwrap().is_empty());
+        // First whether the Qdrant is asked at all, then right before it is.
+        if *times == 2 {
+            let class = cortex_artifacts::Classification::Confidential;
+            libraries::set_classification(&at, &id, class).unwrap();
+        }
+        false
+    });
+    let (hits, _) = search_kept(&model, dir, &[], (query, &turns), 4).await;
+    assert!(libraries::stays(dir, &open), "{}", received(&seen));
+    assert!(!hits.is_empty() && !searched(), "{}", received(&seen));
+
+    // All of it goes when nothing stays, so the silence above was the rule.
+    libraries::set_classification(dir, &open, Default::default()).unwrap();
+    search_kept(&model, dir, &[], (query, &Ask::new(|| false)), 4).await;
+    assert!(searched() && !model.reranks.lock().unwrap().is_empty());
 }

@@ -170,8 +170,9 @@ pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &s
         let missing = "There is no library by that name that can be read. Give another name, or none to search them all.";
         return tool_text(missing, true);
     }
+    let stays = crate::chat::references::asking(config_dir, query);
     let (mut passages, note) =
-        crate::chat::embeddings::search(config_dir, &only, query, 8, false).await;
+        crate::chat::embeddings::search(config_dir, &only, query, 8, &stays).await;
     let before = passages.len();
     if !load(config_dir).confidential_libraries {
         passages.retain(|p| !crate::chat::libraries::stays_here(&libraries, p));
@@ -373,5 +374,25 @@ mod tests {
             allowed.contains("Marta") && !allowed.contains("left out"),
             "{allowed}"
         );
+    }
+
+    /// A program that searches by the local API may ask about something confidential too.
+    #[tokio::test]
+    async fn a_program_s_search_that_refers_to_what_stays_is_not_asked_elsewhere() {
+        use crate::chat::embeddings::reach_tests::far_embeddings;
+        let name = "a_program_s_search_that_refers_to_what_stays_is_not_asked_elsewhere";
+        if !crate::chat::audit::isolated(name) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let given = far_embeddings(dir.path()).await;
+        let mut chat = crate::chat::store::Conversation::new("c-1".into(), None, None);
+        chat.confidential = true;
+        crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+        let asked = r#"acordo de <chat id="c-1" title="Pay"/>"#;
+        let found = search_libraries(dir.path(), asked, "").await.to_string();
+        assert!(found.contains("denunciar") && given.lock().unwrap().is_empty());
+        search_libraries(dir.path(), "acordo", "").await;
+        assert!(!given.lock().unwrap().is_empty());
     }
 }

@@ -26,6 +26,7 @@
 //! An embedding model or a reranker elsewhere gets no passage of a confidential library either:
 //! such a library is found by its words (and by vectors made here before), and keeps that order.
 
+use crate::chat::artifact_gate::Ask;
 use crate::chat::egress::{only_while, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
@@ -543,14 +544,11 @@ async fn semantic(
     config_dir: &Path,
     settings: &EmbeddingSettings,
     only: &[String],
-    (query, stays): (&str, bool),
+    (query, stays): (&str, &Ask),
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
-    let (dir, asked) = (config_dir.to_path_buf(), only.to_vec());
-    let question = only_while(
-        move || !libraries::all_stay(&dir, &asked),
-        embed_query_via(config_dir, local, settings, query),
-    );
+    let asked = embed_query_via(config_dir, local, settings, query);
+    let question = only_while(stays.open(), asked);
     let question = question.await?;
     let dimension = question.len();
     space::settle(config_dir, &settings.model, dimension)?;
@@ -563,7 +561,7 @@ async fn semantic(
         ));
     }
     let reach = Reach::now(config_dir, settings);
-    if !reach.uses_qdrant() || (stays && reach != Reach::LocalQdrant) {
+    if !reach.uses_qdrant() || (reach != Reach::LocalQdrant && stays.stays()) {
         return nearest_here(config_dir, settings, only, &question, k);
     }
     // Libraries Qdrant holds are searched there; the ones kept here (confidential, with a
@@ -575,7 +573,16 @@ async fn semantic(
     let ids = |ls: Vec<libraries::Library>| ls.into_iter().map(|l| l.id).collect::<Vec<_>>();
     let mut hits = Vec::new();
     if !there.is_empty() {
-        hits = qdrant::search(config_dir, settings, &ids(there), &question, k).await?;
+        let there = ids(there);
+        let (open, asked) = (libraries::open_now(config_dir, there.clone()), stays.open());
+        let search = qdrant::search(config_dir, settings, &there, &question, k);
+        hits = match only_while(move || asked() && open(), search).await {
+            // The question or a library became confidential while the key was waited for.
+            Err(_) if stays.stays() || !libraries::open_now(config_dir, there)() => {
+                return nearest_here(config_dir, settings, only, &question, k);
+            }
+            found => found?,
+        };
     }
     if !here.is_empty() {
         hits.extend(nearest_here(
@@ -675,19 +682,20 @@ pub(in crate::chat::grounding) fn pool(k: usize, reranked: bool) -> usize {
 
 /// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
 /// reranked when a reranker can run. The note says when semantic search or reranking was
-/// wanted but could not run. A query that `stays` on this computer, for the chat it comes from,
-/// goes to no embedding or reranking service elsewhere, and neither does one asked only of
-/// confidential libraries.
+/// wanted but could not run. A query that `stays` on this computer, for the chat it comes from or
+/// for what it refers to, goes to no embedding or reranking service elsewhere, and neither does one
+/// asked only of confidential libraries: asked right before each request.
 pub(crate) async fn search(
     config_dir: &Path,
     only: &[String],
     query: &str,
     k: usize,
-    stays: bool,
+    stays: &Ask,
 ) -> (Vec<Passage>, Option<String>) {
     search_kept(&Sidecars, config_dir, only, (query, stays), k).await
 }
 
+#[cfg(test)]
 pub(in crate::chat::grounding) async fn search_via(
     local: &dyn LocalServer,
     config_dir: &Path,
@@ -695,19 +703,20 @@ pub(in crate::chat::grounding) async fn search_via(
     query: &str,
     k: usize,
 ) -> (Vec<Passage>, Option<String>) {
-    search_kept(local, config_dir, only, (query, false), k).await
+    search_kept(local, config_dir, only, (query, &Ask::new(|| false)), k).await
 }
 
-async fn search_kept(
+pub(in crate::chat::grounding) async fn search_kept(
     local: &dyn LocalServer,
     config_dir: &Path,
     only: &[String],
-    (query, stays): (&str, bool),
+    (query, stays): (&str, &Ask),
     k: usize,
 ) -> (Vec<Passage>, Option<String>) {
     let settings = load(config_dir);
     let mut note = None;
-    let stays = stays || libraries::all_stay(config_dir, only);
+    let (dir, asked, of) = (config_dir.to_path_buf(), only.to_vec(), stays.clone());
+    let stays = &Ask::new(move || of.stays() || libraries::all_stay(&dir, &asked));
     let reranker = rerank::resolve(local, &settings).await.unwrap_or_else(|e| {
         log::warn!("the reranker could not start: {e}");
         note = Some(format!(
@@ -715,11 +724,11 @@ async fn search_kept(
         ));
         None
     });
-    let reranker = reranker.filter(|r| !stays || r.here());
+    let reranker = reranker.filter(|r| r.here() || !stays.stays());
     let pool = pool(k, reranker.is_some());
     let keyword = libraries::search(config_dir, only, query, pool * WIDE);
     let mut skip_rerank = false;
-    let asks = ready(&settings) && (!stays || local::on_this_computer(&settings.base_url));
+    let asks = ready(&settings) && (local::on_this_computer(&settings.base_url) || !stays.stays());
     let candidates = if !asks {
         keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
@@ -759,8 +768,8 @@ async fn search_kept(
         vec![false; candidates.len()]
     } else {
         let libraries = libraries::list(config_dir);
-        let stays = |p| libraries::stays_here(&libraries, p);
-        candidates.iter().map(stays).collect()
+        let kept = |p| libraries::stays_here(&libraries, p);
+        candidates.iter().map(kept).collect()
     };
     let sent = |i: &usize| !kept[*i];
     let open: Vec<usize> = (0..candidates.len()).filter(sent).collect();
@@ -768,11 +777,11 @@ async fn search_kept(
         return (candidates.into_iter().take(k).collect(), note);
     }
     let texts: Vec<&str> = open.iter().map(|&i| candidates[i].text.as_str()).collect();
-    let dir = config_dir.to_path_buf();
+    let (dir, asked) = (config_dir.to_path_buf(), stays.open());
     let sent: Vec<Passage> = open.iter().map(|&i| candidates[i].clone()).collect();
     let still_open = move || {
         let libraries = libraries::list(&dir);
-        !sent.iter().any(|p| libraries::stays_here(&libraries, p))
+        asked() && !sent.iter().any(|p| libraries::stays_here(&libraries, p))
     };
     let ordered = rerank::order(Some(config_dir), &reranker, query, &texts, k);
     match only_while(still_open, ordered).await {
@@ -796,7 +805,7 @@ pub(in crate::chat::grounding) use rerank::{
 pub mod qdrant;
 
 #[cfg(test)]
-mod reach_tests;
+pub(in crate::chat) mod reach_tests;
 #[cfg(test)]
 pub(in crate::chat::grounding) mod retrieval_tests;
 
@@ -1033,8 +1042,14 @@ mod tests {
             "limited to the libraries asked"
         );
         // Through the app's search: semantic and keyword fused.
-        let (fused, note) =
-            search(dir.path(), &[], "How can I cancel the contract?", 2, false).await;
+        let (fused, note) = search_via(
+            &Sidecars,
+            dir.path(),
+            &[],
+            "How can I cancel the contract?",
+            2,
+        )
+        .await;
         assert!(note.is_none(), "{note:?}");
         assert_eq!(fused[0].document, "lease.txt");
         // Removing a document removes its passages from Qdrant.

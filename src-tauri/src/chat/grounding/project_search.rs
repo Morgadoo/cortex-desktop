@@ -14,6 +14,7 @@
 //! reranker elsewhere.
 
 use crate::chat::artifact_gate::{Gate, Given, GivenSoFar};
+use crate::chat::references;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -183,7 +184,8 @@ fn chat_docs(
     let mut docs = Vec::new();
     for (summary, card) in crate::chat::index::project_chats(config_dir, &project.id, except) {
         // A chat that read confidential content, only for a model here (R5.10).
-        if !gate.chat(&summary.title, summary.confidential) {
+        let stays = references::saved_chat_stays(config_dir, &summary.id);
+        if !gate.chat(&summary.title, stays) {
             continue;
         }
         let (chat, title, date) = (
@@ -418,7 +420,7 @@ fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> V
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
         // A confidential chat stays here whatever model it was last set to (R5.10).
         .filter(|s| {
-            s.confidential
+            references::saved_chat_stays(config_dir, &s.id)
                 || s.model
                     .as_deref()
                     .is_some_and(|m| crate::chat::profiles::runs_here(&file, m))
@@ -569,7 +571,8 @@ async fn search_via(
                 None,
             )
         } else {
-            embeddings::search_via(local, config_dir, only, query, LIBRARY_RESULTS).await
+            let asked = (query, &gate.question());
+            embeddings::search_kept(local, config_dir, only, asked, LIBRARY_RESULTS).await
         };
         note = note.or(library_note);
         // The project's library may be confidential (R5.10).

@@ -15,17 +15,16 @@ pub async fn chat_search(
 }
 
 #[tauri::command]
-pub async fn chat_search_libraries(
-    app: AppHandle,
+pub async fn chat_search_libraries<R: tauri::Runtime>(
+    app: AppHandle<R>,
     query: String,
     library_id: Option<String>,
 ) -> Result<Vec<crate::chat::libraries::Passage>, String> {
     let only: Vec<String> = library_id.into_iter().collect();
-    Ok(
-        crate::chat::embeddings::search(&config_dir(&app)?, &only, &query, 8, false)
-            .await
-            .0,
-    )
+    let dir = config_dir(&app)?;
+    let stays = crate::chat::references::asking(&dir, &query);
+    let found = crate::chat::embeddings::search(&dir, &only, &query, 8, &stays);
+    Ok(found.await.0)
 }
 
 /// Search mode: one query over libraries, knowledge pages, chats and (when asked) the web.
@@ -37,8 +36,8 @@ pub async fn chat_search_everything<R: tauri::Runtime>(
     web: bool,
 ) -> Result<crate::chat::search_all::Results, String> {
     let dir = config_dir(&app)?;
-    let stays = engine::refers(&dir, &query);
-    Ok(crate::chat::search_all::search(&dir, &query, web, stays, &state.part()).await)
+    let stays = crate::chat::references::asking(&dir, &query);
+    Ok(crate::chat::search_all::search(&dir, &query, web, &stays, &state.part()).await)
 }
 
 /// A short answer from search results, citing them by number: `cards` says which, by id.

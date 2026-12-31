@@ -12,10 +12,11 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use cortex_artifacts::Classification;
 
+use crate::chat::references;
 use crate::support::error::StoreError;
 
 /// Who reads the content.
@@ -49,6 +50,12 @@ impl Ask {
     pub(crate) fn stays(&self) -> bool {
         (self.0)()
     }
+
+    /// Asks, when called, whether it may leave.
+    pub(crate) fn open(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let ask = self.clone();
+        move || !ask.stays()
+    }
 }
 
 impl std::fmt::Debug for Ask {
@@ -80,14 +87,7 @@ impl Given {
                 Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
                 Err(_) => true,
             },
-            Given::Chat(id) => {
-                let listed = crate::chat::index::list(config_dir);
-                match listed.iter().find(|s| s.id == *id) {
-                    Some(chat) => chat.confidential,
-                    None => crate::chat::store::find_conversation(config_dir, id)
-                        .map_or(true, |chat| chat.is_some_and(|c| c.confidential)),
-                }
-            }
+            Given::Chat(id) => references::saved_chat_stays(config_dir, id),
         }
     }
 }
@@ -127,9 +127,9 @@ pub(crate) struct Gate {
     withheld: Mutex<Vec<String>>,
     /// How many of `withheld` [`Self::news`] already said.
     said: Mutex<usize>,
-    read_confidential: AtomicBool,
+    read_confidential: Arc<AtomicBool>,
     /// What the chat holds or refers to is confidential, or cannot be read.
-    question_stays: AtomicBool,
+    question_stays: Arc<AtomicBool>,
     /// The ids of the artifacts let through, for the activity log's record of what left
     /// (R6.11).
     passed: Mutex<Vec<String>>,
@@ -142,8 +142,8 @@ impl Gate {
             reader,
             withheld: Mutex::new(Vec::new()),
             said: Mutex::new(0),
-            read_confidential: AtomicBool::new(false),
-            question_stays: AtomicBool::new(false),
+            read_confidential: Arc::default(),
+            question_stays: Arc::default(),
             passed: Mutex::new(Vec::new()),
             given: GivenSoFar::default(),
         }
@@ -242,6 +242,16 @@ impl Gate {
         self.pass(title, class, ()).is_some()
     }
 
+    /// [`Self::chat`] for the chat `id` as it is saved, read as a source: by its flag and by what it
+    /// refers to. Remembered when let through.
+    pub(crate) fn source_chat(&self, config_dir: &Path, id: &str, title: &str) -> bool {
+        let read = self.chat(title, references::saved_chat_stays(config_dir, id));
+        if read {
+            self.gave(Given::Chat(id.to_string()));
+        }
+        read
+    }
+
     fn withhold(&self, title: &str) {
         let mut withheld = self.withheld.lock().unwrap_or_else(|e| e.into_inner());
         let title = if title.trim().is_empty() {
@@ -271,6 +281,12 @@ impl Gate {
     /// Whether what is searched for goes to no embedding or reranking service elsewhere.
     pub(crate) fn keeps_question(&self) -> bool {
         self.question_stays.load(Ordering::Relaxed) || self.read_confidential()
+    }
+
+    /// [`Self::keeps_question`], to be asked again right before the question is sent.
+    pub(crate) fn question(&self) -> Ask {
+        let either = [self.question_stays.clone(), self.read_confidential.clone()];
+        Ask::new(move || either.iter().any(|stays| stays.load(Ordering::Relaxed)))
     }
 
     /// What was kept back, by title.

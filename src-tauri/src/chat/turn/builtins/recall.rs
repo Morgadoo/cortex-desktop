@@ -193,6 +193,8 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -
     let hits: Vec<_> = crate::chat::index::search_chats_in(config_dir, &query, &in_scope)
         .into_iter()
         .filter(|h| !kept_out.contains(&h.id))
+        // It may refer to such content without the mark.
+        .filter(|h| gate.source_chat(config_dir, &h.id, &h.title))
         .collect();
     if hits.is_empty() {
         let note = if project.is_some() {
@@ -201,9 +203,6 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -
             "No earlier conversation matched; try other words."
         };
         return ok(json!({ "query": query, "conversations": [], "note": note }).to_string());
-    }
-    for hit in &hits {
-        gate.gave(crate::chat::artifact_gate::Given::Chat(hit.id.clone()));
     }
     let rows: Vec<Value> = hits
             .iter()

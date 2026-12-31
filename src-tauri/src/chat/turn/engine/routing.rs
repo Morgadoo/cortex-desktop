@@ -2,10 +2,10 @@
 
 use super::*;
 use crate::chat::error::ChatError;
-use crate::support::error::StoreError;
 
 use crate::chat::agents::standalone_team;
 use crate::chat::artifact_gate::Ask;
+use crate::chat::references;
 
 #[test]
 fn implicit_routes_and_messages_exclude_project_roles() {
@@ -408,20 +408,7 @@ pub(super) fn chat_stays(
 /// that stays here. What the turn itself makes is no reason to stop it: its model wrote it.
 pub(super) fn messages_stay(dir: &std::path::Path, id: &str) -> Ask {
     let (dir, id) = (dir.to_path_buf(), id.to_string());
-    Ask::new(move || match store::find_conversation(&dir, &id) {
-        Ok(chat) => chat.is_some_and(|chat| chat.confidential || written(&dir, &chat)),
-        Err(_) => true,
-    })
-}
-
-/// Whether a message of the person in `chat` refers to something that stays here.
-fn written(dir: &std::path::Path, chat: &Conversation) -> bool {
-    let own = chat
-        .messages
-        .iter()
-        .filter(|m| matches!(m, Message::User { .. }));
-    own.map(crate::chat::context::message_text)
-        .any(|text| refers(dir, &text))
+    Ask::new(move || references::saved_chat_stays(&dir, &id))
 }
 
 /// Keeps the turn's searches here when its chat stays here.
@@ -466,11 +453,11 @@ pub(super) fn needs(
     new_in: Option<&str>,
     text: &str,
 ) -> Needs {
-    if conversation.is_some_and(|c| c.confidential) || holds(state, conversation, id) {
-        return Needs::StayHere;
-    }
     let dir = state.dir();
-    if refers(dir, text) || conversation.is_some_and(|chat| written(dir, chat)) {
+    if conversation.is_some_and(|chat| references::chat_stays(dir, chat))
+        || references::text_stays(dir, text)
+        || holds(state, conversation, id)
+    {
         return Needs::StayHere;
     }
     let project = conversation.and_then(|c| c.project_id.as_deref());
@@ -505,32 +492,6 @@ fn holds(
     // Whose they are cannot be read either: the chat that made one names it.
     let messages = conversation.map(|c| serde_json::to_string(&c.messages).unwrap_or_default());
     messages.is_some_and(|m| unread.iter().any(|u| m.contains(&u.id)))
-}
-
-/// Whether `text` refers to an artifact, a library or a chat that stays here.
-pub(crate) fn refers(dir: &std::path::Path, text: &str) -> bool {
-    use super::mentions;
-    let artifacts = cortex_store::artifacts::ArtifactStore::local(dir);
-    // An id of another kind names no artifact.
-    let mentioned = mentions::ids(text)
-        .into_iter()
-        .filter_map(|id| id.parse().ok());
-    let artifact = mentioned.into_iter().any(|id| match artifacts.load(&id) {
-        Ok(envelope) => envelope.classification.stays_here(),
-        Err(StoreError::NotFound { .. }) => false,
-        Err(_) => true,
-    });
-    let library = |id: &str| match crate::chat::libraries::find(dir, id) {
-        Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
-        Err(_) => true,
-    };
-    let chat = |id: &String| match store::find_conversation(dir, id) {
-        Ok(chat) => chat.is_some_and(|c| c.confidential),
-        Err(_) => true,
-    };
-    artifact
-        || mentions::library_ids(text).any(library)
-        || mentions::chat_ids(text).iter().any(chat)
 }
 
 /// R5.10, after the model is concrete: a turn on a cloud model that would read confidential

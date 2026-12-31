@@ -442,9 +442,10 @@ pub fn chat_rewrite_message(
 /// A conversation as plain text, to add to another one as context.
 #[tauri::command]
 pub fn chat_conversation_text(app: AppHandle, id: String) -> Result<String, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &id)?;
+    let dir = config_dir(&app)?;
+    let conversation = store::load_conversation(&dir, &id)?;
     // Its text would leave by whatever model the other chat uses; it goes by reference (R5.10).
-    if conversation.confidential {
+    if crate::chat::references::chat_stays(&dir, &conversation) {
         return Err(crate::chat::artifact_gate::CHAT_STAYS.into());
     }
     Ok(crate::chat::store::chat_transcript(&conversation, 60_000))

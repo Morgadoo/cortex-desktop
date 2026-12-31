@@ -150,7 +150,8 @@ pub(super) async fn notebook_reader(
 /// What the project gives a chat's prompt besides its instructions (its active decisions, the
 /// notebook and the other chats' cards without what was retracted, within one budget), and the
 /// record of it for the chat's "Using:" line. The decisions and the notebook come through the
-/// turn's state cache and the cards from the conversation index, so no sibling's file is opened.
+/// turn's state cache and the cards from the conversation index; a sibling's file is read once, for what
+/// it refers to.
 pub(crate) fn project_context(
     state: &TurnState,
     project: &Project,
@@ -184,10 +185,8 @@ pub(crate) fn project_context(
         notebook.as_mut().map(Arc::make_mut),
         &rows,
     );
-    let rows = hidden.cards(rows);
-    for (chat, _) in &rows {
-        gate.gave(Given::Chat(chat.id.clone()));
-    }
+    let mut rows = hidden.cards(rows);
+    rows.retain(|(chat, _)| gate.source_chat(state.dir(), &chat.id, &chat.title));
     crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
@@ -275,7 +274,9 @@ where
             .max(lock(&jobs.last).get(project_id).copied()),
     };
     // Only chats that share with the project: `project_cards` leaves out the others.
-    let rows = retracted.cards(all_rows);
+    let mut rows = retracted.cards(all_rows);
+    // One that stays here since its card was written gives the notebook nothing more.
+    rows.retain(|(chat, _)| !crate::chat::references::saved_chat_stays(dir, &chat.id));
     let cards = project_notebook::cards_since(rows, since);
     let reference = if cards.is_empty() {
         None
