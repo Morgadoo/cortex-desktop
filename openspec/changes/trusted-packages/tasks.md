@@ -18,7 +18,7 @@ Merged with PR #347 on 31 December 2026, before the rest of this proposal. In th
 - [x] 2.2 Read `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `poetry.lock`, `requirements.txt` and `Cargo.lock`; an unknown layout gives "not known"; tests with real and damaged files
 - [ ] 2.3 A script that makes the compact list from OSV's files, with sources and licences in `THIRD-PARTY-NOTICES.md`; include the list in the packages and record its size. The script, the notices and the sizes are done (design D10); including the list waits for the owner's choice of how a release gets it
 - [x] 2.4 Match versions with reports: exact versions, ranges, whole packages and withdrawn reports; compare a sample with OSV's own answers
-- [ ] 2.5 Format `packages` in `cortex_store::data_folder` and `docs/data-formats.md`
+- [x] 2.5 Format `packages` in `cortex_store::data_folder` and `docs/data-formats.md`
 - [ ] 2.6 The simple page with the states of design D14, its entry in Código and a line in the project page
 - [ ] 2.7 Test that opening the page makes no connection
 - [ ] 2.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
