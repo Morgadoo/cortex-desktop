@@ -19,7 +19,7 @@ pub(in crate::chat) use files::export;
 pub(in crate::chat) use files::write_workbook;
 pub(in crate::chat) use process::calculate;
 pub(crate) use process::maybe_run;
-pub(in crate::chat) use report::{errors, values, SheetValues};
+pub(in crate::chat) use report::{errors, values, with_values, SheetValues};
 
 /// Rows read from an uploaded workbook, per sheet.
 const MAX_ROWS: usize = 5_000;

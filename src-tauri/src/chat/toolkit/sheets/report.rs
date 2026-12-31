@@ -5,8 +5,8 @@ use serde::Serialize;
 
 use super::engine::{Rows, Value};
 use super::process::{calculate, NotCalculated};
-use super::rows_of;
 use super::rules::FormulaIssue;
+use super::{rows_of, to_csv};
 
 /// Cells named to the assistant at most; the rest are counted.
 const NAMED: usize = 10;
@@ -60,6 +60,18 @@ pub(in crate::chat) fn values(sheets: &[Rows]) -> SheetValues {
             problem: Some(problem),
         },
     }
+}
+
+/// The first sheet of the canvas `content` as CSV with the value of each formula, to be shown;
+/// `None` when it has none or cannot be calculated.
+pub(in crate::chat) fn with_values(content: &str) -> Option<String> {
+    let mut sheets = rows_of(content);
+    let formulas = calculate(&sheets).ok().filter(|f| !f.is_empty())?;
+    let rows = &mut sheets.first_mut()?.1;
+    for f in formulas.iter().filter(|f| f.sheet == 0) {
+        rows[f.row][f.column] = f.value.text();
+    }
+    Some(to_csv(rows))
 }
 
 /// `B4`, from places that count from 0.
