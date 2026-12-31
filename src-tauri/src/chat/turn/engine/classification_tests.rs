@@ -346,14 +346,14 @@ async fn errands_outside_turns_ask_the_gate() {
     let c = canvas::write(&dir, "chat-1", None, Some("Salaries"), SECRET, "user").unwrap();
 
     // Improve with AI: a cloud model for an internal artifact, refused for a confidential one.
-    let (model, _) = artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()))
+    let (model, _) = artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), false)
         .await
         .unwrap();
     assert_eq!(model, CLOUD);
     classify(&host, &c.id, Classification::Confidential);
     // Whatever this machine has installed, the cloud model never gets it: the nearest model here
     // or the sentence.
-    match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone())).await {
+    match artifact_gate::for_errand(&dir, CLOUD, Some(c.id.clone()), false).await {
         Ok((model, _)) => assert!(
             model != CLOUD && crate::chat::profiles::runs_here(&providers::load(&dir), &model)
         ),
@@ -366,7 +366,7 @@ async fn errands_outside_turns_ask_the_gate() {
     assert_eq!(none, None);
     let here = artifact_gate::model_on(&Here(Some(HERE)), Some(CLOUD.into()), confidential, fast);
     assert_eq!(here.await.as_deref(), Some(HERE));
-    let (model, _) = artifact_gate::for_errand(&dir, HERE, Some(c.id.clone()))
+    let (model, _) = artifact_gate::for_errand(&dir, HERE, Some(c.id.clone()), false)
         .await
         .unwrap();
     assert_eq!(model, HERE);
@@ -771,4 +771,140 @@ async fn no_title_is_asked_elsewhere_for_a_chat_that_refers_to_confidential_cont
         name_conversation(host.clone(), FAR.into(), None, chat).await;
         assert_eq!(got.lock().unwrap().len(), asked);
     }
+}
+
+/// What is there and cannot be read counts as confidential; what is not there does not.
+#[test]
+fn what_a_message_refers_to_and_cannot_be_read_stays_here() {
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let artifact = canvas::write(dir, "other", None, Some("Pay"), "x", "user").unwrap();
+    let library = crate::chat::libraries::create(dir, "Pay", "").unwrap();
+    let chat = Conversation::new("c-9".into(), None, None);
+    store::save_conversation(dir, &chat).unwrap();
+    let texts = [
+        format!("<artifact id=\"{}\" title=\"Pay\"/>", artifact.id),
+        format!(
+            "<document library=\"{0}\" id=\"{0}\" title=\"a\"/>",
+            library.id
+        ),
+        "<chat id=\"c-9\" title=\"a\"/>".to_string(),
+    ];
+    let stays = |id: Option<&str>, text: &str| text_stays(&host.state, dir, id, text);
+    for text in &texts {
+        assert!(!stays(None, text), "{text}");
+    }
+    let named = ["artifact.json", "library.json", "c-9.json"];
+    let files = |wanted: &str| {
+        let all = walkdir::WalkDir::new(dir).into_iter().flatten();
+        let mut all = all.filter(|e| e.file_name().to_str() == Some(wanted));
+        all.next().unwrap().into_path()
+    };
+    let files = named.map(files);
+    for (file, text) in files.iter().zip(&texts) {
+        std::fs::write(file, "{ broken").unwrap();
+        assert!(stays(None, text), "{text}");
+    }
+    // So does what is typed in a chat that cannot be read, or in one that made such an artifact.
+    assert!(stays(Some("c-9"), "hello") && !stays(Some("c-10"), "hello"));
+    let mut maker = Conversation::new("c-11".into(), None, None);
+    store::save_conversation(dir, &maker).unwrap();
+    assert!(!stays(Some("c-11"), "hello"));
+    maker.messages = vec![Message::assistant(format!("Made {}.", artifact.id))];
+    store::save_conversation(dir, &maker).unwrap();
+    assert!(stays(Some("c-11"), "hello"));
+    for (file, text) in files.iter().zip(&texts) {
+        std::fs::remove_file(file).unwrap();
+        assert!(!stays(None, text), "{text}");
+    }
+}
+
+/// A chat that is there and cannot be read is no new chat: nothing is sent, nor written over it.
+#[tokio::test]
+async fn a_chat_that_cannot_be_read_is_not_answered_as_a_new_one() {
+    let host = Arc::new(TestHost::new());
+    let model = MockCompletionModel::from_stream_turns(vec![says("Hello.")]);
+    host.model(CLOUD, model.clone().erase());
+    let chat = Conversation::new("chat-1".into(), None, None);
+    store::save_conversation(host.dir.path(), &chat).unwrap();
+    let file = walkdir::WalkDir::new(host.dir.path())
+        .into_iter()
+        .flatten()
+        .find(|e| e.file_name() == "chat-1.json")
+        .unwrap();
+    std::fs::write(file.path(), "{ broken").unwrap();
+    assert!(run(&host, &request("Hi", ApprovalMode::Auto))
+        .await
+        .is_err());
+    assert!(model.requests().is_empty());
+    let kept = std::fs::read_to_string(file.path()).unwrap();
+    assert_eq!(kept, "{ broken");
+}
+
+/// What the app asks on the side goes by the same reading as the turn: what is typed, translated
+/// or improved, and the next questions, in a chat that refers to confidential content.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_errand_on_a_chat_that_refers_to_confidential_content_is_asked_elsewhere() {
+    use crate::chat::commands::testing::{call, window};
+    use tauri::Manager;
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let (url, got) = elsewhere("Something else entirely").await;
+    far_server(&host, url);
+    let secret = about_a_secret(&host);
+    for (id, text) in [("open", "Plan the dinners"), ("closed", secret.as_str())] {
+        let mut chat = Conversation::new(id.into(), None, Some(FAR.into()));
+        chat.messages = vec![Message::user(text), Message::assistant("Done, here it is.")];
+        store::save_conversation(dir, &chat).unwrap();
+    }
+    let (app, window) = window(
+        dir,
+        tauri::generate_handler![
+            crate::chat::commands::chat_complete_prompt,
+            crate::chat::commands::chat_follow_ups,
+            crate::chat::commands::chat_translate,
+            crate::chat::commands::chat_improve_text
+        ],
+    );
+    app.manage(crate::chat::ChatState::default());
+    let ask = |id: &str, text: &str| {
+        let common = |more: Value| {
+            let mut all = json!({ "model": FAR, "text": text, "id": id, "conversationId": id });
+            all.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            all
+        };
+        [
+            ("chat_complete_prompt", common(json!({}))),
+            ("chat_follow_ups", common(json!({}))),
+            ("chat_translate", common(json!({ "language": "French" }))),
+            ("chat_improve_text", common(json!({ "instruction": "" }))),
+        ]
+        .map(|(name, arguments)| {
+            got.lock().unwrap().clear();
+            let _ = call(&window, name, arguments);
+            let asked = got.lock().unwrap().len();
+            (name, asked)
+        })
+    };
+    let plain = "a sentence to work on";
+    assert!(
+        ask("open", plain).iter().all(|(_, n)| *n > 0),
+        "{:?}",
+        ask("open", plain)
+    );
+    assert!(
+        ask("closed", plain).iter().all(|(_, n)| *n == 0),
+        "{:?}",
+        ask("closed", plain)
+    );
+    // By what the text itself refers to, in a chat that refers to nothing.
+    let typed = ask("open", &secret);
+    assert!(
+        typed
+            .iter()
+            .all(|(name, n)| *n == 0 || *name == "chat_follow_ups"),
+        "{typed:?}"
+    );
 }

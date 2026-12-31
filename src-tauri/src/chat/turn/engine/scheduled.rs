@@ -599,11 +599,14 @@ fn record_not_started(
 /// one under the task's agent; marked unread. `None` when it cannot be saved.
 fn run_chat(config_dir: &std::path::Path, task: &tasks::Task, model: &str) -> Option<String> {
     // A follow-up continues the chat it was asked in, while that chat still exists.
-    let follow_up = task
-        .reply_in
-        .as_ref()
-        .and_then(|id| store::load_conversation(config_dir, id).ok())
-        .filter(|c| !c.archived);
+    let asked_in = (task.reply_in.as_ref()).map(|id| store::find_conversation(config_dir, id));
+    let follow_up = match asked_in.transpose() {
+        Ok(chat) => chat.flatten().filter(|c| !c.archived),
+        Err(e) => {
+            warn!("could not read the chat {} continues: {e}", task.title);
+            return None;
+        }
+    };
     match follow_up {
         Some(mut conversation) => {
             conversation.unread = true;

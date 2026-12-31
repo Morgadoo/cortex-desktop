@@ -325,6 +325,25 @@ impl TurnState<'_> {
         list
     }
 
+    /// The title and classification of each artifact made in `conversation`, and the ids of the
+    /// artifacts, made anywhere, whose manifest cannot be read.
+    pub(crate) fn chat_classes(&self, conversation: &str) -> (Vec<Class>, Vec<String>) {
+        let store = ArtifactStore::local(self.dir);
+        let read = self.envelopes(&store);
+        let of_chat = (read.iter())
+            .filter(|(_, e)| canvas::of_chat(e, conversation))
+            .map(|(_, e)| (e.title.clone(), e.classification))
+            .collect();
+        let known: std::collections::HashSet<&PathBuf> = read.iter().map(|(m, _)| m).collect();
+        let unread = (store.manifests().into_iter())
+            .filter(|manifest| !known.contains(manifest))
+            // The cache may hold a failure that has passed.
+            .filter(|manifest| store.envelope_at(manifest).is_err())
+            .filter_map(|m| Some(m.parent()?.file_name()?.to_string_lossy().into_owned()))
+            .collect();
+        (of_chat, unread)
+    }
+
     /// Every artifact's envelope, each read once and kept by itself (the same entries
     /// [`Self::canvases_for`] keeps), with its manifest.
     fn envelopes(&self, store: &ArtifactStore) -> Vec<(PathBuf, cortex_artifacts::Envelope)> {

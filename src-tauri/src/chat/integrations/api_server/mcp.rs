@@ -165,7 +165,8 @@ pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &s
             .map(|x| x.id.clone())
             .collect(),
     };
-    let (mut passages, note) = crate::chat::embeddings::search(config_dir, &only, query, 8).await;
+    let (mut passages, note) =
+        crate::chat::embeddings::search(config_dir, &only, query, 8, false).await;
     let before = passages.len();
     if !load(config_dir).confidential_libraries {
         passages.retain(|p| !crate::chat::libraries::stays_here(&libraries, p));

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::support::error::StoreError;
 
 use crate::chat::agents::standalone_team;
 
@@ -180,7 +181,8 @@ pub(super) async fn message_agent(
 pub(super) fn teams(dir: &std::path::Path, request: &TurnRequest) -> Vec<agents::Agent> {
     let chosen = request.agent_id.is_some()
         || request.workdir.is_some()
-        || store::load_conversation(dir, &request.conversation_id).is_ok();
+        // One that cannot be read is no new chat.
+        || !matches!(store::find_conversation(dir, &request.conversation_id), Ok(None));
     if chosen || request.text.trim().is_empty() || !agents::routing_enabled(dir) {
         return Vec::new();
     }
@@ -239,7 +241,7 @@ pub(super) async fn auto_route(
         return Ok(request);
     }
     let dir = host.config_dir()?;
-    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
+    let conversation = store::find_conversation(&dir, &request.conversation_id)?;
     // Regenerating: the message being answered again decides.
     let text = if !request.has_prompt() {
         conversation
@@ -319,7 +321,7 @@ fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
 /// or restricted artifacts among the chat's canvases, the project's notebook and decision log
 /// and the artifacts its messages mention, and whether the chat's history holds such content (a
 /// confidential canvas of the chat, whose tool calls are in the history, or a chat already
-/// marked confidential).
+/// marked confidential). What is there and cannot be read counts as confidential.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Needs {
     pub(super) titles: Vec<String>,
@@ -366,6 +368,26 @@ pub(super) fn chat_needs(
     needs(&state, Some(conversation), &conversation.id, None, "")
 }
 
+/// Whether an errand on `text`, written in or taken from the chat `id`, stays on this computer: by
+/// what the chat holds and refers to, and what the text itself refers to ([`needs`]).
+pub(crate) fn text_stays(
+    chats: &crate::chat::ChatState,
+    dir: &std::path::Path,
+    id: Option<&str>,
+    text: &str,
+) -> bool {
+    let chat = match id.map(|id| store::find_conversation(dir, id)).transpose() {
+        Ok(chat) => chat.flatten(),
+        Err(e) => {
+            warn!("a chat that cannot be read counts as confidential: {e}");
+            return true;
+        }
+    };
+    let cache = chats.part::<TurnStateCache>();
+    let state = cache.at(dir);
+    needs(&state, chat.as_ref(), id.unwrap_or_default(), None, text).stay_here()
+}
+
 pub(super) fn needs(
     state: &crate::chat::turn::state_cache::TurnState,
     conversation: Option<&Conversation>,
@@ -382,9 +404,21 @@ pub(super) fn needs(
             needs.titles.push(title.to_string());
         }
     };
-    for c in state.canvases_for(id) {
-        add(&c.title, c.classification);
-        needs.in_history |= c.classification.stays_here();
+    const UNREAD: cortex_artifacts::Classification = cortex_artifacts::Classification::Confidential;
+    let (made_here, unread) = state.chat_classes(id);
+    for (title, class) in made_here {
+        add(&title, class);
+        needs.in_history |= class.stays_here();
+    }
+    if !unread.is_empty() {
+        // Whose it is cannot be read either: the chat that made it names it.
+        let messages = conversation.map(|c| serde_json::to_string(&c.messages).unwrap_or_default());
+        for id in unread {
+            if messages.as_ref().is_some_and(|m| m.contains(&id)) {
+                add(&id, UNREAD);
+                needs.in_history = true;
+            }
+        }
     }
     if let Some(project) = project {
         let (notebook, decisions) = state.project_classes(project);
@@ -403,21 +437,27 @@ pub(super) fn needs(
     }
     let mentioned: Vec<String> = said.iter().flat_map(|t| super::mentions::ids(t)).collect();
     for id in said.iter().flat_map(|t| super::mentions::library_ids(t)) {
-        if let Ok(lib) = crate::chat::libraries::load(state.dir(), id) {
-            add(&lib.name, lib.classification);
+        match crate::chat::libraries::find(state.dir(), id) {
+            Ok(Some(lib)) => add(&lib.name, lib.classification),
+            Ok(None) => {}
+            Err(_) => add(id, UNREAD),
         }
     }
     for chat in said.iter().flat_map(|t| super::mentions::chat_ids(t)) {
-        if let Ok(c) = store::load_conversation(state.dir(), &chat) {
-            if c.confidential {
-                add(&c.title, cortex_artifacts::Classification::Confidential);
-            }
+        match store::find_conversation(state.dir(), &chat) {
+            Ok(Some(c)) if c.confidential => add(&c.title, UNREAD),
+            Ok(_) => {}
+            Err(_) => add(&chat, UNREAD),
         }
     }
     let store = cortex_store::artifacts::ArtifactStore::local(state.dir());
     for id in mentioned {
-        if let Some(e) = id.parse().ok().and_then(|id| store.load(&id).ok()) {
-            add(&e.title, e.classification);
+        // An id of another kind names no artifact.
+        let Ok(artifact) = id.parse() else { continue };
+        match store.load(&artifact) {
+            Ok(e) => add(&e.title, e.classification),
+            Err(StoreError::NotFound { .. }) => {}
+            Err(_) => add(&id, UNREAD),
         }
     }
     needs
@@ -452,7 +492,7 @@ pub(super) async fn classification_route_on(
     if crate::chat::external_turn::External::find(&dir, &request.model).is_some() {
         return Ok(request);
     }
-    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
+    let conversation = store::find_conversation(&dir, &request.conversation_id)?;
     let needs = needs_of(host, &dir, &request, conversation.as_ref());
     if !needs.stay_here() {
         return Ok(request);

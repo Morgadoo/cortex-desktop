@@ -326,6 +326,24 @@ fn cache_path(doc_dir: &Path, document_id: &str, model: &str) -> PathBuf {
     doc_dir.join(format!("{document_id}.{tag}.vec.json"))
 }
 
+/// Deletes the vectors of library `id` that a model elsewhere may have made, once the library is
+/// confidential: with the model set up now on this computer they stay.
+pub(in crate::chat::grounding) fn forget_vectors_from_elsewhere(
+    config_dir: &Path,
+    id: &str,
+) -> Result<(), ChatError> {
+    if local::on_this_computer(&load(config_dir).base_url) {
+        return Ok(());
+    }
+    let docs = libraries::docs_dir(config_dir, id)?;
+    for entry in std::fs::read_dir(docs).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().ends_with(".vec.json") {
+            std::fs::remove_file(entry.path()).map_err(ChatError::internal)?;
+        }
+    }
+    Ok(())
+}
+
 /// A document's cached vectors, when they are `model`'s, `dimension` wide, one per passage.
 pub(in crate::chat::grounding) fn read_cache(
     doc_dir: &Path,
@@ -482,7 +500,7 @@ async fn index_at(
             .filter(|l| here || !l.classification.stays_here())
         {
             let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
-            for document in &library.documents {
+            'documents: for document in &library.documents {
                 let Ok(text) = crate::chat::at_rest::read_to_string(
                     doc_dir.join(format!("{}.txt", document.id)),
                 ) else {
@@ -501,8 +519,18 @@ async fn index_at(
                 {
                     continue;
                 }
-                let vectors =
-                    embed_via(Some(config_dir), local, settings, passages.clone()).await?;
+                let mut vectors = Vec::with_capacity(passages.len());
+                for batch in passages.chunks(BATCH) {
+                    // Before each batch: it may have become confidential since the last one.
+                    if !here && libraries::stays(config_dir, &library.id) {
+                        break 'documents;
+                    }
+                    let batch = batch.to_vec();
+                    vectors.extend(embed_via(Some(config_dir), local, settings, batch).await?);
+                }
+                if !here && libraries::stays(config_dir, &library.id) {
+                    break 'documents;
+                }
                 let width = space::width(&vectors)?;
                 if width != dimension {
                     if attempt > 0 {
@@ -534,12 +562,13 @@ async fn index_at(
 
 /// The passages closest in meaning to `query`, best first. The query is embedded first: its
 /// width settles the index (rebuilt when the model or the width changed) before any cache is read.
+/// The vector of a query that `stays` goes to no Qdrant elsewhere.
 async fn semantic(
     local: &dyn LocalServer,
     config_dir: &Path,
     settings: &EmbeddingSettings,
     only: &[String],
-    query: &str,
+    (query, stays): (&str, bool),
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
     let question = embed_query_via(config_dir, local, settings, query).await?;
@@ -554,7 +583,7 @@ async fn semantic(
         ));
     }
     let reach = Reach::now(config_dir, settings);
-    if !reach.uses_qdrant() {
+    if !reach.uses_qdrant() || (stays && reach != Reach::LocalQdrant) {
         return nearest_here(config_dir, settings, only, &question, k);
     }
     // Libraries Qdrant holds are searched there; the ones kept here (confidential, with a
@@ -666,14 +695,17 @@ pub(in crate::chat::grounding) fn pool(k: usize, reranked: bool) -> usize {
 
 /// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
 /// reranked when a reranker can run. The note says when semantic search or reranking was
-/// wanted but could not run.
+/// wanted but could not run. A query that `stays` on this computer, for the chat it comes from,
+/// goes to no embedding or reranking service elsewhere, and neither does one asked only of
+/// confidential libraries.
 pub(crate) async fn search(
     config_dir: &Path,
     only: &[String],
     query: &str,
     k: usize,
+    stays: bool,
 ) -> (Vec<Passage>, Option<String>) {
-    search_via(&Sidecars, config_dir, only, query, k).await
+    search_kept(&Sidecars, config_dir, only, (query, stays), k).await
 }
 
 pub(in crate::chat::grounding) async fn search_via(
@@ -683,8 +715,23 @@ pub(in crate::chat::grounding) async fn search_via(
     query: &str,
     k: usize,
 ) -> (Vec<Passage>, Option<String>) {
+    search_kept(local, config_dir, only, (query, false), k).await
+}
+
+async fn search_kept(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    only: &[String],
+    (query, stays): (&str, bool),
+    k: usize,
+) -> (Vec<Passage>, Option<String>) {
     let settings = load(config_dir);
     let mut note = None;
+    let stays = stays
+        || libraries::list(config_dir)
+            .iter()
+            .filter(|l| only.is_empty() || only.contains(&l.id))
+            .all(|l| l.classification.stays_here());
     let reranker = rerank::resolve(local, &settings).await.unwrap_or_else(|e| {
         log::warn!("the reranker could not start: {e}");
         note = Some(format!(
@@ -692,13 +739,24 @@ pub(in crate::chat::grounding) async fn search_via(
         ));
         None
     });
+    let reranker = reranker.filter(|r| !stays || r.here());
     let pool = pool(k, reranker.is_some());
     let keyword = libraries::search(config_dir, only, query, pool * WIDE);
     let mut skip_rerank = false;
-    let candidates = if !ready(&settings) {
+    let asks = ready(&settings) && (!stays || local::on_this_computer(&settings.base_url));
+    let candidates = if !asks {
         keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
-        match semantic(local, config_dir, &settings, only, query, pool * WIDE).await {
+        match semantic(
+            local,
+            config_dir,
+            &settings,
+            only,
+            (query, stays),
+            pool * WIDE,
+        )
+        .await
+        {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
             Ok(meaning) => {
@@ -992,7 +1050,8 @@ mod tests {
             "limited to the libraries asked"
         );
         // Through the app's search: semantic and keyword fused.
-        let (fused, note) = search(dir.path(), &[], "How can I cancel the contract?", 2).await;
+        let (fused, note) =
+            search(dir.path(), &[], "How can I cancel the contract?", 2, false).await;
         assert!(note.is_none(), "{note:?}");
         assert_eq!(fused[0].document, "lease.txt");
         // Removing a document removes its passages from Qdrant.

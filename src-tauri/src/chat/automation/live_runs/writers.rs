@@ -61,8 +61,11 @@ pub(super) fn close_window_run(recorder: Option<Recorder>, finish: Finish) -> Op
 /// The record of a window turn: its conversation's title, unless the chat is confidential
 /// (R5.10), and a code turn when it works in a folder.
 fn window_recorder(dir: &Path, request: &TurnRequest, origin: Origin) -> Option<Recorder> {
-    let conversation = crate::chat::store::load_conversation(dir, &request.conversation_id).ok();
-    let confidential = conversation.as_ref().is_some_and(|c| c.confidential);
+    let found = crate::chat::store::find_conversation(dir, &request.conversation_id);
+    // One that cannot be read counts as confidential.
+    let unread = found.is_err();
+    let conversation = found.ok().flatten();
+    let confidential = unread || conversation.as_ref().is_some_and(|c| c.confidential);
     let title = match &conversation {
         _ if confidential => String::new(),
         Some(c) if !c.title.is_empty() => c.title.clone(),

@@ -376,7 +376,7 @@ async fn without_a_reranker_the_search_order_stands_and_nothing_is_said() {
     assert_eq!(docs(&found), docs(&plain));
     assert!(fake.reranks.lock().unwrap().is_empty());
     // Through the app's own seam, with no models folder: the same.
-    let (found, note) = search(dir.path(), &[], "contrato", 3).await;
+    let (found, note) = search(dir.path(), &[], "contrato", 3, false).await;
     assert_eq!((docs(&found), note), (docs(&plain), None));
 }
 

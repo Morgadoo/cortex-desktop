@@ -459,12 +459,20 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
 }
 
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
-    let chat: Conversation =
-        read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
-            kind: "conversation",
-            id: id.to_string(),
-        })?;
-    seen::saw(&chat);
+    find_conversation(config_dir, id)?.ok_or_else(|| StoreError::NotFound {
+        kind: "conversation",
+        id: id.to_string(),
+    })
+}
+
+/// The conversation `id`; `None` only when there is none. One that cannot be read is an error: it
+/// may be confidential.
+pub fn find_conversation(config_dir: &Path, id: &str) -> Result<Option<Conversation>, StoreError> {
+    let path = conversation_path(config_dir, id)?;
+    let chat: Option<Conversation> = settings_file::read_json(&path, Storage::Sealed)?;
+    if let Some(chat) = &chat {
+        seen::saw(chat);
+    }
     Ok(chat)
 }
 

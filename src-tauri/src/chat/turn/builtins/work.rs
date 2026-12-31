@@ -143,6 +143,7 @@ pub(super) async fn search_library(
         &only,
         &query,
         if since.is_some() { 30 } else { 6 },
+        gate.keeps_question(),
     )
     .await;
     let hits: Vec<_> = match since {

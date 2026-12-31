@@ -22,7 +22,7 @@ pub async fn chat_search_libraries(
 ) -> Result<Vec<crate::chat::libraries::Passage>, String> {
     let only: Vec<String> = library_id.into_iter().collect();
     Ok(
-        crate::chat::embeddings::search(&config_dir(&app)?, &only, &query, 8)
+        crate::chat::embeddings::search(&config_dir(&app)?, &only, &query, 8, false)
             .await
             .0,
     )

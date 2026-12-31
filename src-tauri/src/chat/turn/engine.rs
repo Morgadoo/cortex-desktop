@@ -444,6 +444,9 @@ async fn traced_turn(
     let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
+            if routing::chat_needs(host.as_ref(), &config_dir, &conversation).stay_here() {
+                gate.keep_question();
+            }
             let scope = saving::scope(host, &state, request, &conversation, &agent, &cancel);
             let (mut offered, defer, note_source) = tools_for_turn(
                 host.registry(),
@@ -543,7 +546,7 @@ async fn prepare_conversation(
 ) -> Result<(Conversation, bool, Option<agents::Agent>), ChatError> {
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
-    let mut conversation = open_conversation(&config_dir, request);
+    let mut conversation = open_conversation(&config_dir, request)?;
     // Before anything is read or run there, the person's own hooks included.
     if let Some(dir) = conversation.workdir.as_deref() {
         let cache = host.chat_state().part::<TurnStateCache>();
@@ -614,17 +617,21 @@ async fn prepare_conversation(
     Ok((conversation, named, agent))
 }
 
-/// The conversation the request continues, or a new one set up as the request describes.
-fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Conversation {
+/// The conversation the request continues, or, when there is none, a new one set up as the request
+/// describes. One that cannot be read is neither continued nor written over.
+fn open_conversation(
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+) -> Result<Conversation, ChatError> {
     let id = request.conversation_id.as_str();
-    match store::load_conversation(config_dir, id) {
-        Ok(c) => {
+    Ok(match store::find_conversation(config_dir, id)? {
+        Some(c) => {
             if c.temporary {
                 crate::chat::audit::mark_temporary(config_dir, id);
             }
             c
         }
-        Err(_) => {
+        None => {
             let mut c = Conversation::new(id.to_string(), request.project_id.clone(), None);
             crate::chat::code::set_workdir(config_dir, &mut c, request.workdir.as_deref());
             c.folders = request.folders.clone();
@@ -632,7 +639,7 @@ fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Con
             c.temporary = request.temporary;
             c
         }
-    }
+    })
 }
 
 /// What the user did says something about the last answer, rated or not: an edit, a resume or
@@ -744,6 +751,7 @@ use reflection::*;
 pub use request::*;
 use results::*;
 use retry::{gave_up, units, FailedCalls, FailedModels, Next, RetryNotice};
+pub(crate) use routing::text_stays;
 use routing::*;
 use runner::*;
 pub(in crate::chat) use scheduled::*;

@@ -66,7 +66,7 @@ pub(crate) async fn search(config_dir: &Path, query: &str, web: bool) -> Results
     if query.is_empty() {
         return out;
     }
-    let (passages, note) = crate::chat::embeddings::search(config_dir, &[], query, 6).await;
+    let (passages, note) = crate::chat::embeddings::search(config_dir, &[], query, 6, false).await;
     if let Some(note) = note {
         out.notes.push(note);
     }

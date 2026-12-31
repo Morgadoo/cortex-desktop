@@ -290,7 +290,17 @@ pub(in crate::chat::grounding) async fn sync(
         )
         .await?;
     }
+    // One may become confidential while the others are sent.
+    let turned = |id: &str| reach == Reach::RemoteQdrant && libraries::stays(config_dir, id);
     for batch in pending.chunks(UPSERT_BATCH) {
+        let library = |point: &Value| point["payload"]["library_id"].as_str().map(str::to_string);
+        let of: BTreeSet<String> = batch.iter().filter_map(library).collect();
+        let out: BTreeSet<String> = of.into_iter().filter(|id| turned(id)).collect();
+        let sent = |point: &&Value| library(point).is_some_and(|id| !out.contains(&id));
+        let batch: Vec<&Value> = batch.iter().filter(sent).collect();
+        if batch.is_empty() {
+            continue;
+        }
         let (status, body) = call(
             settings,
             reqwest::Method::PUT,
@@ -301,6 +311,17 @@ pub(in crate::chat::grounding) async fn sync(
         if status != 200 {
             return Err(ChatError::Invalid(failed("store passages", status, &body)));
         }
+    }
+    for (library, document) in changed_docs.iter().filter(|(library, _)| turned(library)) {
+        delete(
+            settings,
+            &name,
+            library,
+            document,
+            "remove a confidential document",
+        )
+        .await?;
+        now.retain(|stamp| !stamp.starts_with(&format!("{library}/")));
     }
     // Documents and libraries that are gone.
     let gone: BTreeSet<(String, String)> = known

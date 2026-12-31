@@ -560,7 +560,7 @@ async fn search_via(
     let settings = embeddings::load(config_dir);
     // A follow-up query can paraphrase a confidential read. Keep keyword search
     // available without giving that query to embedding or ranking services.
-    let keywords_only = gate.read_confidential();
+    let keywords_only = gate.keeps_question();
     let chats = if !keywords_only && embeddings::ready(&settings) && !docs.is_empty() {
         match chat_semantic(local, config_dir, &settings, project, &docs, query).await {
             // Meaning first, as in the libraries: it settles ties of common words.

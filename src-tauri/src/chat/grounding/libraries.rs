@@ -95,10 +95,20 @@ pub fn list(config_dir: &Path) -> Vec<Library> {
 }
 
 pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Library, ChatError> {
-    let text = crate::chat::at_rest::read_to_string(lib_dir(config_dir, id)?.join("library.json"))
-        .map_err(|_| "No such library.".to_string())
-        .map_err(ChatError::Invalid)?;
-    serde_json::from_str(&text).map_err(ChatError::internal)
+    find(config_dir, id)?.ok_or_else(|| ChatError::Invalid("No such library.".into()))
+}
+
+/// The library `id`; `None` only when there is none. One that cannot be read is an error: it may be
+/// confidential.
+pub(crate) fn find(config_dir: &Path, id: &str) -> Result<Option<Library>, ChatError> {
+    use crate::support::settings_file::{read_json, Storage};
+    let path = lib_dir(config_dir, id)?.join("library.json");
+    Ok(read_json(&path, Storage::Sealed)?)
+}
+
+/// Whether the library `id` stays on this computer now: confidential, gone or unreadable.
+pub(in crate::chat) fn stays(config_dir: &Path, id: &str) -> bool {
+    !matches!(find(config_dir, id), Ok(Some(library)) if !library.classification.stays_here())
 }
 
 fn save(config_dir: &Path, library: &Library) -> Result<(), ChatError> {
@@ -145,15 +155,20 @@ pub(in crate::chat) fn set_classification(
     let mut library = load(config_dir, id)?;
     library.classification = classification;
     save(config_dir, &library)?;
+    if classification.stays_here() {
+        super::embeddings::forget_vectors_from_elsewhere(config_dir, id)?;
+    }
     Ok(library)
 }
 
 /// Whether `passage` is of a library that stays on this computer. Passages name their library; two
-/// libraries of one name count as the stricter.
+/// libraries of one name count as the stricter, and one that is not in `libraries` stays.
 pub(in crate::chat) fn stays_here(libraries: &[Library], passage: &Passage) -> bool {
-    libraries
-        .iter()
-        .any(|l| l.name == passage.library && l.classification.stays_here())
+    let mut named = libraries.iter().filter(|l| l.name == passage.library);
+    let Some(first) = named.next() else {
+        return true;
+    };
+    first.classification.stays_here() || named.any(|l| l.classification.stays_here())
 }
 
 /// The passages `gate`'s reader may read: a confidential library's go to a model on this computer

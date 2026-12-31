@@ -92,6 +92,7 @@ pub(super) fn on_find_tools<'a>(
             r.config_dir,
             r.offered,
             query,
+            r.gate.keeps_question(),
         )
         .await;
         tools::Outcome::ok(deferred::find_with(r.offered, &arguments, semantic).0)

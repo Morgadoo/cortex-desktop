@@ -109,9 +109,10 @@ async fn add_files(
     id: &str,
     paths: Vec<std::path::PathBuf>,
 ) -> Result<Vec<String>, String> {
-    let class = crate::chat::libraries::load(dir, id)?.classification;
     let mut errors: Vec<String> = Vec::new();
     for path in paths {
+        // For each file: a long list may outlast a change of the classification.
+        let class = crate::chat::libraries::load(dir, id)?.classification;
         // Photos and scans of documents: a model that can see reads their text, here when Privado
         // or the classification asks (`image_reader`).
         if let Some(media_type) = crate::chat::libraries::is_image(&path) {
@@ -465,7 +466,8 @@ fn project_library(
         .find(|p| p.id == project_id)
         .ok_or("No such project.")?;
     if let Some(id) = &project.library_id {
-        if let Ok(library) = crate::chat::libraries::load(dir, id) {
+        // One that cannot be read is not replaced: its files may be confidential.
+        if let Some(library) = crate::chat::libraries::find(dir, id)? {
             return Ok(library);
         }
     }

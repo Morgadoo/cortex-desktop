@@ -16,6 +16,8 @@ use std::sync::Mutex;
 
 use cortex_artifacts::Classification;
 
+use crate::support::error::StoreError;
+
 /// Who reads the content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reader {
@@ -33,6 +35,8 @@ pub(crate) struct Gate {
     /// How many of `withheld` [`Self::news`] already said.
     said: Mutex<usize>,
     read_confidential: AtomicBool,
+    /// What the chat holds or refers to is confidential, or cannot be read.
+    question_stays: AtomicBool,
     /// The ids of the artifacts let through, for the activity log's record of what left
     /// (R6.11).
     passed: Mutex<Vec<String>>,
@@ -45,6 +49,7 @@ impl Gate {
             withheld: Mutex::new(Vec::new()),
             said: Mutex::new(0),
             read_confidential: AtomicBool::new(false),
+            question_stays: AtomicBool::new(false),
             passed: Mutex::new(Vec::new()),
         }
     }
@@ -145,6 +150,20 @@ impl Gate {
         self.read_confidential.load(Ordering::Relaxed)
     }
 
+    /// Keeps what the chat asks from the services elsewhere that a search uses. For a reader here,
+    /// which the turn was kept on, the chat counts as one that read confidential content.
+    pub(crate) fn keep_question(&self) {
+        self.question_stays.store(true, Ordering::Relaxed);
+        if self.reader == Reader::Here {
+            self.read_confidential.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether what is searched for goes to no embedding or reranking service elsewhere.
+    pub(crate) fn keeps_question(&self) -> bool {
+        self.question_stays.load(Ordering::Relaxed) || self.read_confidential()
+    }
+
     /// What was kept back, by title.
     pub(crate) fn withheld(&self) -> Vec<String> {
         self.withheld
@@ -182,7 +201,11 @@ impl Gate {
     ) {
         let reader = reader_of(config_dir, reference);
         if self.reader != reader {
-            *self = std::sync::Arc::new(Self::new(reader));
+            let next = Self::new(reader);
+            if self.question_stays.load(Ordering::Relaxed) {
+                next.keep_question();
+            }
+            *self = std::sync::Arc::new(next);
         }
     }
 }
@@ -230,33 +253,35 @@ pub(crate) async fn model_on(
 }
 
 /// The model and its gate for an errand on the text of artifact `artifact_id` ("Improve with
-/// AI"), asked for on `reference`: that model when it may read the artifact, else the nearest
-/// model here; an error with the one sentence when there is none.
+/// AI") or on one that `stays` here for what it refers to or the chat it is written in, asked for
+/// on `reference`: that model when it may read the text, else the nearest model here; an error with
+/// the one sentence when there is none.
 pub(crate) async fn for_errand(
     config_dir: &Path,
     reference: &str,
     artifact_id: Option<String>,
+    stays: bool,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
-    let Some(envelope) = artifact_id.and_then(|id| id.parse().ok()).and_then(|id| {
-        cortex_store::artifacts::ArtifactStore::local(config_dir)
-            .load(&id)
-            .ok()
-    }) else {
-        let gate = Gate::for_model(config_dir, &concrete);
-        return Ok((concrete, gate));
+    let (title, class) = match artifact_id.and_then(|id| id.parse().ok()) {
+        Some(id) => match cortex_store::artifacts::ArtifactStore::local(config_dir).load(&id) {
+            Ok(envelope) => (envelope.title, envelope.classification),
+            Err(StoreError::NotFound { .. }) => Default::default(),
+            // It is there, and what it is cannot be read.
+            Err(_) => (id.to_string(), Classification::Confidential),
+        },
+        None => Default::default(),
     };
-    let class = envelope.classification;
-    let model = model_for(
-        config_dir,
-        Some(concrete),
-        class,
-        crate::chat::profiles::Profile::Fast,
-    )
-    .await;
+    let class = match stays && !class.stays_here() {
+        true => Classification::Confidential,
+        false => class,
+    };
+    let fast = crate::chat::profiles::Profile::Fast;
+    let model = model_for(config_dir, Some(concrete), class, fast).await;
     let gate = Gate::for_model(config_dir, model.as_deref().unwrap_or_default());
-    match (gate.pass(&envelope.title, class, ()), model) {
+    match (gate.pass(&title, class, ()), model) {
         (Some(()), Some(model)) => Ok((model, gate)),
+        _ if title.is_empty() => Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into())),
         _ => Err(crate::chat::error::ChatError::Invalid(
             gate.sentence()
                 .unwrap_or_else(|| crate::chat::profiles::NO_LOCAL.into()),

@@ -50,6 +50,10 @@ pub(super) async fn refresh_card(host: &dyn Host, id: &str) -> Option<String> {
     if !keeps_card(&dir, &conversation) {
         return None;
     }
+    // Nor is one that refers to such content summarised.
+    if routing::chat_needs(host, &dir, &conversation).stay_here() {
+        return None;
+    }
     let reference = card_model(&dir, &conversation).await;
     refresh_with(host, &dir, &conversation, reference)
         .await
