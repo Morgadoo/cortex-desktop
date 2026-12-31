@@ -192,6 +192,37 @@ fn read_marker(config_dir: &Path) -> Marker {
     crate::chat::store::read_json(&marker_path(config_dir)).unwrap_or_default()
 }
 
+/// Adds the `pending` points in batches; before each one, `turned` says of a library in it whether
+/// it stays here now.
+async fn send(
+    settings: &EmbeddingSettings,
+    name: &str,
+    pending: &[Value],
+    turned: impl Fn(&str) -> bool,
+) -> Result<(), ChatError> {
+    let library = |point: &Value| point["payload"]["library_id"].as_str().map(str::to_string);
+    for batch in pending.chunks(UPSERT_BATCH) {
+        let of: BTreeSet<String> = batch.iter().filter_map(library).collect();
+        let out: BTreeSet<String> = of.into_iter().filter(|id| turned(id)).collect();
+        let sent = |point: &&Value| library(point).is_some_and(|id| !out.contains(&id));
+        let batch: Vec<&Value> = batch.iter().filter(sent).collect();
+        if batch.is_empty() {
+            continue;
+        }
+        let (status, body) = call(
+            settings,
+            reqwest::Method::PUT,
+            &format!("/collections/{name}/points?wait=true"),
+            Some(json!({ "points": batch })),
+        )
+        .await?;
+        if status != 200 {
+            return Err(ChatError::Invalid(failed("store passages", status, &body)));
+        }
+    }
+    Ok(())
+}
+
 /// Brings the collection in line with the libraries `reach` sends: new and changed documents are
 /// added, removed ones (and removed libraries, and libraries it no longer sends, such as one made
 /// confidential) are deleted. Only documents already embedded are sent; the vectors come from the
@@ -292,26 +323,7 @@ pub(in crate::chat::grounding) async fn sync(
     }
     // One may become confidential while the others are sent.
     let turned = |id: &str| reach == Reach::RemoteQdrant && libraries::stays(config_dir, id);
-    for batch in pending.chunks(UPSERT_BATCH) {
-        let library = |point: &Value| point["payload"]["library_id"].as_str().map(str::to_string);
-        let of: BTreeSet<String> = batch.iter().filter_map(library).collect();
-        let out: BTreeSet<String> = of.into_iter().filter(|id| turned(id)).collect();
-        let sent = |point: &&Value| library(point).is_some_and(|id| !out.contains(&id));
-        let batch: Vec<&Value> = batch.iter().filter(sent).collect();
-        if batch.is_empty() {
-            continue;
-        }
-        let (status, body) = call(
-            settings,
-            reqwest::Method::PUT,
-            &format!("/collections/{name}/points?wait=true"),
-            Some(json!({ "points": batch })),
-        )
-        .await?;
-        if status != 200 {
-            return Err(ChatError::Invalid(failed("store passages", status, &body)));
-        }
-    }
+    send(settings, &name, &pending, turned).await?;
     for (library, document) in changed_docs.iter().filter(|(library, _)| turned(library)) {
         delete(
             settings,

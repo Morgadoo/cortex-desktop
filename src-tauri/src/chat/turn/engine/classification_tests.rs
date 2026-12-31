@@ -668,7 +668,9 @@ async fn confidential_outputs_skip_hooks_from_the_first_result_through_resume() 
 
 /// A fake model server that counts as another machine: Linux reaches `0.0.0.0` on this computer,
 /// and the app's test of "here" takes it for elsewhere. Every body it gets is kept.
-pub(super) async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
+pub(in crate::chat) async fn elsewhere(
+    reply: &'static str,
+) -> (String, Arc<std::sync::Mutex<Vec<Value>>>) {
     use axum::{routing::post, Json, Router};
     let got = Arc::new(std::sync::Mutex::new(Vec::new()));
     let kept = got.clone();
@@ -688,9 +690,9 @@ pub(super) async fn elsewhere(reply: &'static str) -> (String, Arc<std::sync::Mu
     (format!("http://0.0.0.0:{port}/v1"), got)
 }
 
-pub(super) const FAR: &str = "llamacpp/small";
+pub(in crate::chat) const FAR: &str = "llamacpp/small";
 
-pub(super) fn far_server(host: &TestHost, url: String) {
+pub(in crate::chat) fn far_server(host: &TestHost, url: String) {
     let mut file = providers::load(host.dir.path());
     file.set_provider_address("llamacpp", Some(url));
     file.providers.get_mut("llamacpp").unwrap().enabled = true;
@@ -699,7 +701,7 @@ pub(super) fn far_server(host: &TestHost, url: String) {
 }
 
 /// A message that refers to a confidential canvas of another chat.
-fn about_a_secret(host: &TestHost) -> String {
+pub(in crate::chat) fn about_a_secret(host: &TestHost) -> String {
     let c = canvas::write(host.dir.path(), "x", None, Some("Pay"), SECRET, "user").unwrap();
     classify(host, &c.id, Classification::Confidential);
     format!("What does <artifact id=\"{}\" title=\"Pay\"/> say?", c.id)
@@ -839,72 +841,4 @@ async fn a_chat_that_cannot_be_read_is_not_answered_as_a_new_one() {
     assert!(model.requests().is_empty());
     let kept = std::fs::read_to_string(file.path()).unwrap();
     assert_eq!(kept, "{ broken");
-}
-
-/// What the app asks on the side goes by the same reading as the turn: what is typed, translated
-/// or improved, and the next questions, in a chat that refers to confidential content.
-#[tokio::test(flavor = "multi_thread")]
-async fn no_errand_on_a_chat_that_refers_to_confidential_content_is_asked_elsewhere() {
-    use crate::chat::commands::testing::{call, window};
-    use tauri::Manager;
-    let host = Arc::new(TestHost::new());
-    let dir = host.dir.path();
-    let (url, got) = elsewhere("Something else entirely").await;
-    far_server(&host, url);
-    let secret = about_a_secret(&host);
-    for (id, text) in [("open", "Plan the dinners"), ("closed", secret.as_str())] {
-        let mut chat = Conversation::new(id.into(), None, Some(FAR.into()));
-        chat.messages = vec![Message::user(text), Message::assistant("Done, here it is.")];
-        store::save_conversation(dir, &chat).unwrap();
-    }
-    let (app, window) = window(
-        dir,
-        tauri::generate_handler![
-            crate::chat::commands::chat_complete_prompt,
-            crate::chat::commands::chat_follow_ups,
-            crate::chat::commands::chat_translate,
-            crate::chat::commands::chat_improve_text
-        ],
-    );
-    app.manage(crate::chat::ChatState::default());
-    let ask = |id: &str, text: &str| {
-        let common = |more: Value| {
-            let mut all = json!({ "model": FAR, "text": text, "id": id, "conversationId": id });
-            all.as_object_mut()
-                .unwrap()
-                .extend(more.as_object().unwrap().clone());
-            all
-        };
-        [
-            ("chat_complete_prompt", common(json!({}))),
-            ("chat_follow_ups", common(json!({}))),
-            ("chat_translate", common(json!({ "language": "French" }))),
-            ("chat_improve_text", common(json!({ "instruction": "" }))),
-        ]
-        .map(|(name, arguments)| {
-            got.lock().unwrap().clear();
-            let _ = call(&window, name, arguments);
-            let asked = got.lock().unwrap().len();
-            (name, asked)
-        })
-    };
-    let plain = "a sentence to work on";
-    assert!(
-        ask("open", plain).iter().all(|(_, n)| *n > 0),
-        "{:?}",
-        ask("open", plain)
-    );
-    assert!(
-        ask("closed", plain).iter().all(|(_, n)| *n == 0),
-        "{:?}",
-        ask("closed", plain)
-    );
-    // By what the text itself refers to, in a chat that refers to nothing.
-    let typed = ask("open", &secret);
-    assert!(
-        typed
-            .iter()
-            .all(|(name, n)| *n == 0 || *name == "chat_follow_ups"),
-        "{typed:?}"
-    );
 }

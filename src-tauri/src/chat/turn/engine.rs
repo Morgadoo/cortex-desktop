@@ -379,6 +379,20 @@ fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
     }
 }
 
+/// The client of the request's model, and whether the personal-data filter applies to the turn.
+async fn connect_filtered(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    fallback: Option<&str>,
+) -> Result<(DynModel<Completion>, bool), ChatError> {
+    let filter = || privacy::applies(config_dir, &request.model, fallback);
+    // Asked on both sides of making the client, which may read other settings than either.
+    let before = filter();
+    let model = host.connect_model(&request.model).await?;
+    Ok((model, before || filter()))
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -422,11 +436,7 @@ async fn traced_turn(
     }
 
     let fallback = turn_fallback(&config_dir, request, agent.as_ref());
-    let filter = || privacy::applies(&config_dir, &request.model, fallback.as_deref());
-    // Asked on both sides of making the client, which may read other settings than either.
-    let filter_before = filter();
-    let model = host.connect_model(&request.model).await?;
-    let filter = filter_before || filter();
+    let (model, filter) = connect_filtered(host, &config_dir, request, fallback.as_deref()).await?;
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
         record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
@@ -444,9 +454,7 @@ async fn traced_turn(
     let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
-            if routing::chat_needs(host.as_ref(), &config_dir, &conversation).stay_here() {
-                gate.keep_question();
-            }
+            routing::settle_question(host.as_ref(), &config_dir, &conversation, &gate);
             let scope = saving::scope(host, &state, request, &conversation, &agent, &cancel);
             let (mut offered, defer, note_source) = tools_for_turn(
                 host.registry(),
@@ -775,7 +783,7 @@ mod cache_tests;
 #[cfg(test)]
 mod change_folder_tests;
 #[cfg(test)]
-mod classification_tests;
+pub(in crate::chat) mod classification_tests;
 #[cfg(test)]
 mod cut_thought_tests;
 #[cfg(test)]

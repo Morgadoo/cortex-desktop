@@ -529,17 +529,9 @@ pub(in crate::chat) async fn run_in(
         timeout
     };
     let (exit_code, stdout, stderr, timed_out) =
-        match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
-            Ok(Ok(out)) => (
-                out.status.code(),
-                tail(&out.stdout),
-                tail(&out.stderr),
-                // `timeout` exits with 124 when it stopped the program.
-                bench.is_some() && out.status.code() == Some(124),
-            ),
-            Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; an isolated one is ended below.
-            Err(_) => (None, String::new(), String::new(), true),
+        match output_of(child, limit, bench.is_some()).await {
+            Ok(ended) => ended,
+            Err(e) => return err(format!("The run failed: {e}")),
         };
     end_run(keeper, timed_out).await;
     let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
@@ -567,6 +559,25 @@ pub(in crate::chat) async fn run_in(
     Outcome {
         text,
         is_error: failed,
+    }
+}
+
+/// The exit code, output and errors of a run that has at most `limit` seconds, and whether it was
+/// stopped for its time.
+async fn output_of(
+    child: tokio::process::Child,
+    limit: u64,
+    in_workbench: bool,
+) -> std::io::Result<(Option<i32>, String, String, bool)> {
+    match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
+        Ok(out) => out.map(|out| {
+            let code = out.status.code();
+            // `timeout` exits with 124 when it stopped the program.
+            let stopped = in_workbench && code == Some(124);
+            (code, tail(&out.stdout), tail(&out.stderr), stopped)
+        }),
+        // Dropping the future kills the process; an isolated one is ended by the caller.
+        Err(_) => Ok((None, String::new(), String::new(), true)),
     }
 }
 

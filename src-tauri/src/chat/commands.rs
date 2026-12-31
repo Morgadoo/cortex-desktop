@@ -582,6 +582,8 @@ pub(crate) fn setup(app: &tauri::App) {
 }
 
 #[cfg(test)]
+mod errand_tests;
+#[cfg(test)]
 pub(crate) mod testing;
 #[cfg(test)]
 mod tests {

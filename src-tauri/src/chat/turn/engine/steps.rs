@@ -293,6 +293,69 @@ pub(super) fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
     }
 }
 
+/// An error, with what a failed call had said taken back, once Privado keeps the model out.
+fn still_open(
+    config_dir: &std::path::Path,
+    conversation: &mut Conversation,
+    model_ref: &str,
+    notice: &mut RetryNotice<'_>,
+) -> Result<(), String> {
+    if crate::chat::connect::may_take_over(config_dir, model_ref) {
+        return Ok(());
+    }
+    notice.end();
+    let id = conversation.id.clone();
+    keep_streamed(config_dir, &id, conversation, StreamRead::default())?;
+    Err(crate::chat::connect::PRIVATE_CHAT.into())
+}
+
+impl TurnSteps<'_> {
+    /// Adds what a call used to the chat's count and tells the window; the budget's warnings go to
+    /// the step that follows, when one does.
+    async fn count_usage(
+        &mut self,
+        usage: &rig_core::completion::Usage,
+        estimate: f64,
+        next_step: Option<usize>,
+    ) {
+        let (host, dir) = (self.host, self.config_dir.as_path());
+        let conversation = &mut self.conversation;
+        conversation.usage.add(usage);
+        conversation.usage.estimated_cost += estimate;
+        self.window = window_after(host, dir, &self.model_ref, conversation, self.window).await;
+        if next_step.is_some() {
+            note_warnings(
+                &mut self.budget,
+                host,
+                self.id,
+                conversation,
+                dir,
+                next_step,
+            );
+        }
+        tell_usage(host, conversation, self.window);
+    }
+
+    /// Ends the step with an answer: checked, saved, and nothing partial left of it.
+    async fn answered(
+        &mut self,
+        step: usize,
+        last: bool,
+        cut: bool,
+        replied: bool,
+    ) -> Result<Reply, String> {
+        let answered = self.conversation.messages.len() - 1;
+        self.conversation.times.push((answered, Utc::now()));
+        let reply = self.answer(last, cut, replied);
+        if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
+            self.judge_and_review(last, replied).await;
+        }
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        crate::chat::partials::clear(&self.config_dir, self.id);
+        Ok(self.checked(reply, step, last).await)
+    }
+}
+
 #[async_trait::async_trait]
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
@@ -335,11 +398,7 @@ impl Steps for TurnSteps<'_> {
         let mut estimate: f64;
         let response = loop {
             // Or during the wait before another try; what the failed one had said is taken back.
-            if !crate::chat::connect::may_take_over(config_dir, model_ref) {
-                notice.end();
-                keep_streamed(config_dir, id, conversation, StreamRead::default())?;
-                return Err(crate::chat::connect::PRIVATE_CHAT.into());
-            }
+            still_open(config_dir, conversation, model_ref, &mut notice)?;
             sent_out(config_dir, id, run, model_ref, &call, gate);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
@@ -430,31 +489,16 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
         };
-        conversation.usage.add(&response.usage);
-        conversation.usage.estimated_cost += estimate;
-        let window = window_after(host, config_dir, model_ref, conversation, window).await;
-        *known_window = window;
-        if !last {
-            let after = Some(step + 1);
-            note_warnings(&mut self.budget, host, id, conversation, config_dir, after);
-        }
-        tell_usage(host, conversation, window);
         let (message, calls) = reply_of(&response, filter, redactions);
-        super::widget_gate::prepare_calls(conversation, &calls);
-        let replied = keep_reply(conversation, message, thought_ms);
+        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
+            .await;
+        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
+        let replied = keep_reply(&mut self.conversation, message, thought_ms);
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
         let calls = self.or_keep_page(calls, !last && replied, cut).await;
         if calls.is_empty() {
-            let answered = self.conversation.messages.len() - 1;
-            self.conversation.times.push((answered, Utc::now()));
-            let reply = self.answer(last, cut, replied);
-            if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
-                self.judge_and_review(last, replied).await;
-            }
-            store::save_conversation(&self.config_dir, &self.conversation)?;
-            crate::chat::partials::clear(&self.config_dir, self.id);
-            return Ok(self.checked(reply, step, last).await);
+            return self.answered(step, last, cut, replied).await;
         }
         store::save_conversation(&self.config_dir, &self.conversation)?;
         crate::chat::partials::clear(&self.config_dir, self.id);

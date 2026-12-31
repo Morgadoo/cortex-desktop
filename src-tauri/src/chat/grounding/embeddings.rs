@@ -326,24 +326,6 @@ fn cache_path(doc_dir: &Path, document_id: &str, model: &str) -> PathBuf {
     doc_dir.join(format!("{document_id}.{tag}.vec.json"))
 }
 
-/// Deletes the vectors of library `id` that a model elsewhere may have made, once the library is
-/// confidential: with the model set up now on this computer they stay.
-pub(in crate::chat::grounding) fn forget_vectors_from_elsewhere(
-    config_dir: &Path,
-    id: &str,
-) -> Result<(), ChatError> {
-    if local::on_this_computer(&load(config_dir).base_url) {
-        return Ok(());
-    }
-    let docs = libraries::docs_dir(config_dir, id)?;
-    for entry in std::fs::read_dir(docs).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().ends_with(".vec.json") {
-            std::fs::remove_file(entry.path()).map_err(ChatError::internal)?;
-        }
-    }
-    Ok(())
-}
-
 /// A document's cached vectors, when they are `model`'s, `dimension` wide, one per passage.
 pub(in crate::chat::grounding) fn read_cache(
     doc_dir: &Path,

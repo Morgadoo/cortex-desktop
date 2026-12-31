@@ -156,7 +156,7 @@ pub(in crate::chat) fn set_classification(
     library.classification = classification;
     save(config_dir, &library)?;
     if classification.stays_here() {
-        super::embeddings::forget_vectors_from_elsewhere(config_dir, id)?;
+        super::embeddings::reach::forget_vectors_from_elsewhere(config_dir, id)?;
     }
     Ok(library)
 }

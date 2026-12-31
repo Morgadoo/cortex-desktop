@@ -368,6 +368,18 @@ pub(super) fn chat_needs(
     needs(&state, Some(conversation), &conversation.id, None, "")
 }
 
+/// Keeps the turn's searches here when its chat stays here.
+pub(super) fn settle_question(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+    gate: &crate::chat::artifact_gate::Gate,
+) {
+    if chat_needs(host, dir, conversation).stay_here() {
+        gate.keep_question();
+    }
+}
+
 /// Whether an errand on `text`, written in or taken from the chat `id`, stays on this computer: by
 /// what the chat holds and refers to, and what the text itself refers to ([`needs`]).
 pub(crate) fn text_stays(
