@@ -3,13 +3,13 @@
 //! says which files are not to be deleted because the whole stays.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cortex_artifacts::{BlobKey, ContentHash, Envelope};
 use cortex_store::artifacts::ArtifactStore;
 
 use super::versions::{step, State, Step, Version};
-use super::{Item, Snapshot};
+use super::{named, Item, Snapshot};
 
 const STORE: &str = "chat/artifact-store/";
 const MANIFEST: &str = "artifact.json";
@@ -22,6 +22,26 @@ pub(super) fn is_blob(path: &str) -> bool {
 pub(super) fn blob_paths(hashes: BTreeSet<ContentHash>) -> BTreeSet<String> {
     let path = |hash| format!("{STORE}{}", BlobKey::of(&hash).as_str());
     hashes.into_iter().map(path).collect()
+}
+
+/// `folders` as the report names them.
+pub(super) fn from_here(config_dir: &Path, folders: &[PathBuf]) -> Vec<String> {
+    let inside = |folder: &PathBuf| named(folder.strip_prefix(config_dir).unwrap_or(folder));
+    folders.iter().map(inside).collect()
+}
+
+/// What the artifact in `folder` is called, or the folder when its manifest does not say. Asked
+/// when it is shown: titles are encrypted, and the settings of the sync may not be.
+pub(super) fn title_of(config_dir: &Path, folder: &str) -> String {
+    let title = || {
+        let manifest = config_dir.join(folder).join(MANIFEST);
+        let text = crate::chat::at_rest::read_to_string(manifest).ok()?;
+        let manifest: serde_json::Value = serde_json::from_str(&text).ok()?;
+        Some(manifest.get("title")?.as_str()?.trim().to_string())
+    };
+    title()
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| folder.into())
 }
 
 /// Whether `path` is a file in an artifact's folder that the manifest there names, or may name

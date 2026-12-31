@@ -65,6 +65,8 @@ pub struct Settings {
     pub last_kept: Vec<String>,
     /// Files in the sync folder that are not Cortex's: left alone.
     pub last_extra: Vec<String>,
+    /// Folders of the artifacts that could not be read whole, when deletions wait for them.
+    pub last_unread: Vec<String>,
     /// Why something did not sync the last time.
     pub last_errors: Vec<String>,
 }
@@ -119,6 +121,15 @@ pub(in crate::chat) fn kept_folder(config_dir: &Path) -> PathBuf {
 
 pub fn settings(config_dir: &Path) -> Settings {
     read(&settings_path(config_dir)).unwrap_or_default()
+}
+
+/// The settings for the window, with the titles of the artifacts that they name.
+pub(in crate::chat) fn shown_settings(config_dir: &Path) -> Settings {
+    let mut s = settings(config_dir);
+    for artifact in &mut s.last_unread {
+        *artifact = whole::title_of(config_dir, artifact);
+    }
+    s
 }
 
 pub(in crate::chat) fn save_settings(config_dir: &Path, s: &Settings) -> Result<(), StoreError> {
@@ -697,6 +708,7 @@ pub(crate) async fn run(
     s.last_report = report.summary();
     s.last_links = report.links.clone();
     s.last_extra = report.extra.clone();
+    s.last_unread = report.unread.clone();
     s.last_errors = report.errors.clone();
     if !report.kept.is_empty() {
         s.last_kept = report.kept.clone();

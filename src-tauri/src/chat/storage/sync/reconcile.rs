@@ -92,20 +92,27 @@ pub(super) fn apply(
     let store = ArtifactStore::local(config_dir);
     store.with_blobs(|| {
         // The trees come first: they name the others.
-        let Ok(first) = store.first_needed().map(whole::blob_paths) else {
-            return log::warn!("sync: an artifact cannot be read, so no file of one was deleted");
-        };
+        let first = whole::blob_paths(store.first_needed().blobs);
         let (trees, rest): (Vec<_>, Vec<_>) = blobs.into_iter().partition(|b| first.contains(b));
         for path in trees {
             let remote = remote_items.get(&path);
             files.settle(path, true, remote, state, report);
         }
-        let Ok(needed) = store.needed().map(whole::blob_paths) else {
-            return log::warn!("sync: an artifact is not complete, so no file of one was deleted");
-        };
+        let needed = store.needed();
+        let named = whole::blob_paths(needed.blobs);
+        let (named, rest): (Vec<_>, Vec<_>) = rest.into_iter().partition(|b| named.contains(b));
+        for path in named {
+            let remote = remote_items.get(&path);
+            files.settle(path, true, remote, state, report);
+        }
+        // These may be of an artifact that cannot be read: their deletion waits.
+        if !rest.is_empty() && !needed.unread.is_empty() {
+            report.unread = whole::from_here(config_dir, &needed.unread);
+            return;
+        }
         for path in rest {
             let remote = remote_items.get(&path);
-            files.settle(path.clone(), needed.contains(&path), remote, state, report);
+            files.settle(path, false, remote, state, report);
         }
     });
 }

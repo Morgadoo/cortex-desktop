@@ -21,6 +21,9 @@ pub struct Report {
     pub links: Vec<String>,
     /// Files among the items that Cortex did not name, by their names: left alone.
     pub extra: Vec<String>,
+    /// The folders of artifacts that could not be read whole, while deletions of stored content
+    /// wait for them.
+    pub unread: Vec<String>,
 }
 
 impl Report {

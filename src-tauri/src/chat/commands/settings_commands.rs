@@ -263,7 +263,7 @@ pub async fn chat_set_encryption(app: AppHandle, on: bool) -> Result<usize, Stri
 
 #[tauri::command]
 pub async fn chat_sync_settings(app: AppHandle) -> Result<SyncView, String> {
-    let settings = crate::chat::sync::settings(&config_dir(&app)?);
+    let settings = crate::chat::sync::shown_settings(&config_dir(&app)?);
     Ok(SyncView {
         settings,
         has_passphrase: crate::chat::sync::passphrase()

@@ -380,8 +380,8 @@ const firstNames = (names: string[]): string => names.slice(0, 5).join(', ') + (
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 export function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastErrors: string[]; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastErrors: [], hasPassphrase: false };
+  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastUnread: string[]; lastErrors: string[]; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -479,6 +479,20 @@ export function syncCard(): HTMLElement {
             { class: 'hint' },
             h('p', {}, 'Some things did not sync:'),
             view.lastErrors.slice(0, 5).map((why) => h('p', { class: 'no-translate', dir: 'auto' }, why))
+          )
+        : null,
+      view.lastUnread.length
+        ? h(
+            'p',
+            { class: 'hint' },
+            plural(
+              view.lastUnread.length,
+              {
+                one: 'Cortex could not read all of {0} artifact: {1}. Until it can, the contents of artifacts that you delete can stay in the sync folder and on your devices, encrypted.',
+                other: 'Cortex could not read all of {0} artifacts: {1}. Until it can, the contents of artifacts that you delete can stay in the sync folder and on your devices, encrypted.',
+              },
+              firstNames(view.lastUnread)
+            )
           )
         : null,
       view.lastExtra.length

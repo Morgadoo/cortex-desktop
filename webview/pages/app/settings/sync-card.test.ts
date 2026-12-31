@@ -4,7 +4,7 @@ import test from 'node:test';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 
 installFakeDom();
-const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastErrors: [], hasPassphrase: true };
+const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: true };
 let view: object = quiet;
 const asked: string[] = [];
 const invoke = async (name: string) => {
@@ -37,4 +37,10 @@ test('what did not sync and other files say why', async () => {
   assert.match(card.textContent!, /Some things did not sync:.*disk full/);
   assert.match(card.textContent!, /1 file in the sync folder is not one of Cortex’s.*x \(copy\)\.cortex/);
   assert.ok(!/did not sync|not one of/.test((await drawn({})).textContent!));
+});
+
+test('an artifact that holds back deletions is named', async () => {
+  const card = await drawn({ lastUnread: ['Plan'] });
+  assert.match(card.textContent!, /could not read all of 1 artifact: Plan\. Until it can/);
+  assert.ok(!/could not read all of/.test((await drawn({})).textContent!));
 });

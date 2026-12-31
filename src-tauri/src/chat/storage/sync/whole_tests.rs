@@ -151,8 +151,59 @@ fn an_artifact_that_cannot_be_read_keeps_every_file() {
     std::fs::write(other.join("artifact.json"), "{ damaged").unwrap();
     store(&a).delete(&id).unwrap();
     shared.sync(&a);
-    shared.sync(&b);
+    let report = shared.sync(&b);
     assert_eq!(all(&b, "chat/artifact-store/blobs").len(), before);
+    // It is named, as long as the deletions wait for it.
+    let folder = named(other.strip_prefix(b.path()).unwrap());
+    assert_eq!(report.unread, [folder.as_str()]);
+    assert_eq!(shared.sync(&b).unread, [folder.as_str()]);
+    std::fs::remove_dir_all(&other).unwrap();
+    assert!(shared.sync(&b).unread.is_empty());
+    assert!(all(&b, "chat/artifact-store/blobs").is_empty());
+}
+
+#[test]
+fn an_artifact_that_cannot_be_read_does_not_break_another() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let (id, damaged) = (create(&a, "one"), create(&a, "damaged"));
+    shared.sync(&a);
+    shared.sync(&b);
+    // The tree of one is gone on B, which goes on with the other.
+    let tree = &store(&b).load(&damaged).unwrap().versions[0].content_hash;
+    let tree = cortex_artifacts::BlobKey::of(tree);
+    std::fs::remove_file(store(&b).root().join(tree.as_str())).unwrap();
+    save(&b, &id, "two");
+    store(&a).delete(&id).unwrap();
+    store(&a).delete(&damaged).unwrap();
+    // The same artifact is still in use on B.
+    let manifest = store(&b).manifests();
+    let of_damaged = manifest
+        .iter()
+        .find(|m| m.to_string_lossy().contains(&damaged.to_string()));
+    let rel = named(of_damaged.unwrap().strip_prefix(b.path()).unwrap());
+    write(&b, &rel, &format!("{}\n", text(b.path(), &rel).unwrap()));
+    shared.sync(&a);
+    let report = shared.sync(&b);
+    assert_eq!(report.unread.len(), 1, "{report:?}");
+    shared.sync(&a);
+    let opened = |dir: &tempfile::TempDir| {
+        let store = store(dir);
+        let envelope = store.load(&id).unwrap();
+        let read = |v| store.files(v).unwrap().len();
+        envelope.versions.iter().map(read).collect::<Vec<_>>()
+    };
+    assert_eq!(opened(&a), [2, 2], "all of it came back");
+    assert_eq!(opened(&b), [2, 2]);
+    // The window gives its title, which the settings do not hold.
+    let settings = Settings {
+        last_unread: vec![report.unread[0].clone(), "chat/gone".into()],
+        ..Settings::default()
+    };
+    save_settings(b.path(), &settings).unwrap();
+    let saved = text(b.path(), "chat/sync.json").unwrap();
+    assert!(!saved.contains("Plan"));
+    assert_eq!(shown_settings(b.path()).last_unread, ["Plan", "chat/gone"]);
 }
 
 #[test]
