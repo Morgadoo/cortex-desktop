@@ -32,15 +32,18 @@ Either program would still need the rules, the questions, the list and the page,
 
 ### D2. One socket is the only way out
 
-The network namespace stays empty. The app listens on a Unix socket made for that one command and mounts it at `/run/cortex-packages.sock`. Because each command has its own, the store knows which project asks without trusting anything the command says.
+The network namespace stays empty. The app listens on a Unix socket made for that one command and mounts it, with the helper and the certificate, in `/run/cortex-packages/`. Because each command has its own, the store knows which project asks without trusting anything the command says.
 
 Package tools do not speak HTTP over a Unix socket. A small static helper, mounted read-only, starts inside the isolation, listens on `127.0.0.1` in that namespace, passes bytes to the socket and then runs the command. **[tried]** with a script in its place, for npm, pip, uv and cargo. The command can stop the helper, which only takes the store away from itself.
 
 - **bubblewrap:** `--ro-bind` of the helper, `--bind` of the socket.
 - **Podman with SELinux:** a container could not connect until the socket was created with the `container_t` label (`/proc/thread-self/attr/sockcreate`) and its file relabelled. Then it worked with confinement on **[tried]**. For a person's own folder the container already runs with `label=disable`, which also works **[tried]**.
-- **The label:** `system_u:system_r:container_t:s0` on the socket when it is made and `container_file_t` on its file. With only the file relabelled the connection is reset **[tried]**.
+- **The label:** `system_u:system_r:container_t:s0` on the socket when it is made and `container_file_t` on its file. With only the file relabelled the connection is reset **[tried]**. From a toolbox a container connects without it too, so a test reads the label itself.
 - **Path length:** a socket's path stops at 108 bytes, so it lives in the runtime folder, not under the project.
-- **Network on:** the tools still use the store. A direct connection is possible then, and the page says that such packages were not checked on entry.
+- **Network on:** a container with a network is given no way to the store. The store as its proxy would close every other site to it, and its tools reach the registries by themselves. The page says that such packages were not checked on entry.
+- **The names go at once.** The helper connects before the command starts, and the app then deletes the socket's folder. The mount stays, so the command goes on using it, and nobody else finds it, also when the app is killed. A folder whose app was killed before that is removed when the next command starts.
+- **No way:** when the socket cannot be made, or the helper does not come to it, the command runs all the same, and the assistant is told once in that folder that packages cannot be fetched.
+- **One command, many requests:** each request on a connection is judged by itself. A host other than the one connected to, a body or a second `Host` is refused, and after a body the connection closes. A command has 64 connections, and limits of time and size; its slow or silent ones hold up no other command.
 
 The keeper that ends a command also closes its socket.
 
