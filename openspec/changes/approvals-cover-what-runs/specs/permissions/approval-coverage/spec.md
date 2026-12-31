@@ -5,7 +5,7 @@ What the facts behind an approval have to cover, so that a card, or its absence,
 ## ADDED Requirements
 
 ### Requirement: Uploading with curl is sending
-A command that uploads or posts with `curl` or `wget` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped, cut short or with the value glued on. What cannot be told SHALL count as sending.
+A command that uploads or posts with `curl` or `wget` to another computer SHALL count as sending, whatever way its options are written: short, long, grouped, cut short or with the value glued on. This helps with the ordinary case and is not a barrier: a script, another program or a name built at run time can send without it, and the permission for the network and isolation hold then.
 
 #### Scenario: Short options
 - **WHEN** Automatic runs `curl -F file=@notes.txt`, `curl -Tnotes.txt` or `curl -sXPOST` to an address elsewhere
@@ -16,7 +16,7 @@ A command that uploads or posts with `curl` or `wget` to another computer SHALL 
 - **THEN** it counts as a command and not as sending
 
 ### Requirement: Only a program that can start counts, with its options as it reads them
-`curl` and `wget` SHALL count where a command starts or where another program may run them, and not where they are only text that a command prints or searches for. Only a program that has no way to run another one SHALL count as printing or searching. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one.
+In a line whose text is what the shell runs, `curl` and `wget` SHALL count where a command starts or where another program may run them, and not where they are only text that a command prints or searches for. Only a program that has no way to run another one SHALL count as printing or searching. The value of an option SHALL NOT be read as an option or as another program, and an option that the app does not know SHALL NOT hide a later one.
 
 #### Scenario: The value of an option
 - **WHEN** it runs `curl --output wget -Ffile=@notes.txt` with an address elsewhere
@@ -28,6 +28,17 @@ A command that uploads or posts with `curl` or `wget` to another computer SHALL 
 
 #### Scenario: A command that is only named
 - **WHEN** it runs `echo curl -Ffile=@notes.txt`
+- **THEN** it does not count as sending
+
+### Requirement: A line that the shell changes is not interpreted
+In a line with an expansion, a text for a shell, a function or a here-document that names `curl` or `wget`, an option that sends SHALL count wherever it stands before the pipe that follows the last of the two. An expansion among the program's arguments that can be more than one word SHALL count too. One in double quotes that stands for one operand SHALL NOT count by itself.
+
+#### Scenario: Options from a variable
+- **WHEN** it runs `env curl $OPTS` with an address elsewhere
+- **THEN** a card asks, saying that it sends something
+
+#### Scenario: A download with a variable
+- **WHEN** it runs `curl -fsSL "$URL" | grep -F total`
 - **THEN** it does not count as sending
 
 ### Requirement: A reading command stays in the folder
