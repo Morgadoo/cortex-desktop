@@ -82,6 +82,15 @@ pub async fn call(
     .await
 }
 
+/// Whether a running tool may ask a host now, by the settings in `config_dir`.
+fn gate(config_dir: &Path) -> sandbox::HostGate {
+    let dir = config_dir.to_path_buf();
+    std::sync::Arc::new(move |url: &str| {
+        let purpose = crate::chat::egress::Purpose::Connector;
+        Ok(crate::chat::egress::check_in(&dir, purpose, url)?)
+    })
+}
+
 pub(super) fn call_at(
     config_dir: PathBuf,
     name: String,
@@ -173,7 +182,7 @@ pub(super) fn call_at(
             Limits::default(),
             workspace,
             Some(caller),
-            secrets,
+            (secrets, Some(gate(&config_dir))),
         )
         .await;
         // Its run, ok or not, in the trace: what the lifecycle and the monitor judge it by. A call
