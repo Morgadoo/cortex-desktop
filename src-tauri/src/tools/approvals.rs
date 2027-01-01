@@ -45,7 +45,7 @@ impl PendingApprovals {
     }
 
     /// A new request's id, and where its answer arrives. `conversation` is the conversation whose
-    /// turn asks, if any.
+    /// turn asks, if any; a worker's request is for the chat it works for, which has the view.
     pub fn register(
         &self,
         conversation: Option<&str>,
@@ -59,7 +59,7 @@ impl PendingApprovals {
             id.clone(),
             Waiter {
                 tx,
-                conversation: conversation.map(str::to_string),
+                conversation: conversation.map(|id| crate::chat::store::owner_chat(id).into()),
             },
         );
         (id, rx)
@@ -124,8 +124,11 @@ impl ApprovalGate for InteractiveApprovalGate {
         conversation: Option<&str>,
     ) -> ApprovalDecision {
         let approvals = self.app_handle.state::<PendingApprovals>();
-        let (request_id, rx) = approvals.register(conversation);
         let config_dir = crate::settings::get_config_dir(&self.app_handle).ok();
+        // A worker's conversation has no view, so its card is in the chat it works for.
+        let agent = (config_dir.as_deref()).and_then(|dir| agent_of(dir, conversation));
+        let conversation = conversation.map(crate::chat::store::owner_chat);
+        let (request_id, rx) = approvals.register(conversation);
         let tool = chat_tool(connector_id, tool_name);
         let why = crate::chat::approval::Why {
             reasons: bash::on_this_computer(connector_id, tool_name, input)
@@ -134,9 +137,7 @@ impl ApprovalGate for InteractiveApprovalGate {
                 .collect(),
             untrusted: reason.cloned(),
             gate: reason.is_some(),
-            agent: config_dir
-                .as_deref()
-                .and_then(|dir| agent_of(dir, conversation)),
+            agent,
             ..Default::default()
         };
         if self
@@ -304,6 +305,21 @@ mod tests {
             Answer::Delivered
         );
         assert_eq!(rx.blocking_recv(), Ok(ApprovalDecision::Deny));
+    }
+
+    #[test]
+    fn the_request_of_a_worker_is_answered_in_the_chat_it_works_for() {
+        let approvals = PendingApprovals::default();
+        let (request_id, rx) = approvals.register(Some("task-a-worker-00c0ffee"));
+        assert_eq!(
+            approvals.respond(&request_id, Some("task-b"), ApprovalDecision::Once),
+            Answer::WrongConversation
+        );
+        assert_eq!(
+            approvals.respond(&request_id, Some("task-a"), ApprovalDecision::Once),
+            Answer::Delivered
+        );
+        assert_eq!(rx.blocking_recv(), Ok(ApprovalDecision::Once));
     }
 
     #[test]
