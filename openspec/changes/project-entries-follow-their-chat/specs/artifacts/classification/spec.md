@@ -15,8 +15,20 @@ A section of a project's notebook, a decision and a task SHALL count as confiden
 - **WHEN** the person puts a new heading in the middle of a section that came from a confidential chat
 - **THEN** both sections are confidential
 
+#### Scenario: The chat is open again
+- **WHEN** a chat that was confidential for something it refers to is open again, also after it was deleted and put back
+- **THEN** what came from it is open again
+
+#### Scenario: Two sections with the same few words
+- **WHEN** an open section and a confidential one both say "Nothing yet", and the person saves the notebook
+- **THEN** the open section stays open
+
 ### Requirement: A chat deleted for good leaves its id
-When a confidential chat is deleted for good, what came from it SHALL stay confidential, also in an earlier version that is put back. When this cannot be saved, the chat SHALL NOT be deleted.
+When a confidential chat is deleted for good, in whatever way, what came from it SHALL stay confidential, also in an earlier version that is put back and on the person's other devices. When this cannot be saved, the chat SHALL NOT be deleted for good.
+
+#### Scenario: Deleted on another device
+- **WHEN** a confidential chat is deleted on one device, and another device that had an older, open copy of it syncs
+- **THEN** what came from that chat is confidential on both
 
 #### Scenario: Deleted, then an earlier version
 - **WHEN** a confidential chat is deleted from "Recently deleted" and the person restores an earlier version of the notebook
@@ -26,7 +38,7 @@ When a confidential chat is deleted for good, what came from it SHALL stay confi
 A model on another machine SHALL get no word, title or id of a confidential section, decision or task: not with the prompt, from a tool, in a delegated task or in an update of the notebook. An answer SHALL NOT say that there is one.
 
 #### Scenario: Every way there is
-- **WHEN** a model elsewhere searches the project, lists or changes tasks, proposes the same decision, checks the rules or reads the notes
+- **WHEN** a model elsewhere searches the project, lists tasks, changes one by its id, or proposes the same decision or task
 - **THEN** the answers are those of a project without the confidential entries
 
 #### Scenario: Updating the notebook
@@ -39,17 +51,3 @@ In a chat that is not confidential, a model on this computer SHALL be told how m
 #### Scenario: An ordinary question
 - **WHEN** the person asks a model here something that needs no confidential entry
 - **THEN** the chat does not become confidential
-
-### Requirement: Notes do not go around the classification
-The notes tools and the search of a project's notes SHALL give a model elsewhere no note that holds a confidential section or decision, and SHALL NOT change one for it, also when the file has another name or place in the folder. What is in the folder SHALL stay there.
-
-#### Scenario: A page that was renamed
-- **WHEN** the person renames the file of a confidential section in the connected folder, and a model elsewhere searches, reads or edits the notes
-- **THEN** it is answered as if the file were not there
-
-### Requirement: The notebook, decisions and tasks are classified in the window
-The person SHALL be able to classify a project's notebook, decisions and tasks, and their own task list, with the same control as an artifact's. The control SHALL say what the mark does, that a chat which read a confidential task list changes no more tasks, and that what is in a connected folder stays there. An entry that is confidential because of its chat SHALL be marked.
-
-#### Scenario: Marking the tasks
-- **WHEN** the person opens the control of a task list
-- **THEN** it says that a chat which read the list becomes confidential and changes no more tasks
