@@ -13,6 +13,7 @@ mod loops;
 mod pages;
 mod proof;
 mod request;
+mod written_call;
 use loops::{guard_call, stopped_stuck};
 pub(super) use request::{carried, remind, with_summary};
 
@@ -96,6 +97,13 @@ impl TurnSteps<'_> {
         }
         self.limit = stopped_unpaid(&self.budget, &self.config_dir, &mut self.conversation)?;
         Ok(true)
+    }
+
+    /// Keeps the chat as the step leaves it.
+    fn save(&self) -> Result<(), String> {
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        crate::chat::partials::clear(&self.config_dir, self.id);
+        Ok(())
     }
 
     /// The built-in model moved to the processor for lack of card memory: said once.
@@ -430,6 +438,9 @@ impl Steps for TurnSteps<'_> {
         let replied = keep_reply(conversation, message, thought_ms);
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
+        if calls.is_empty() && replied && self.takes_back_call(last, cut, &call).await {
+            return self.save().map(|()| Reply::Answered);
+        }
         let calls = self.or_keep_page(calls, !last && replied, cut).await;
         if calls.is_empty() {
             let answered = self.conversation.messages.len() - 1;
@@ -438,15 +449,12 @@ impl Steps for TurnSteps<'_> {
             if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
                 self.judge_and_review(last, replied).await;
             }
-            store::save_conversation(&self.config_dir, &self.conversation)?;
-            crate::chat::partials::clear(&self.config_dir, self.id);
+            self.save()?;
             return Ok(self.checked(reply, step, last).await);
         }
-        store::save_conversation(&self.config_dir, &self.conversation)?;
-        crate::chat::partials::clear(&self.config_dir, self.id);
         info!("chat step {step}: {} tool call(s)", calls.len());
         self.calls = calls;
-        Ok(Reply::CalledTools)
+        self.save().map(|()| Reply::CalledTools)
     }
 
     async fn run_calls(&mut self, _step: usize) -> Result<bool, String> {
@@ -555,6 +563,7 @@ impl Steps for TurnSteps<'_> {
             host.emit(end);
         }
         self.finish.worked();
+        self.evidence.asked_again = false;
         if let Some(nudge) = nudge {
             self.tell(nudge);
         }

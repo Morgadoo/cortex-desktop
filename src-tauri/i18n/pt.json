@@ -5821,5 +5821,11 @@
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "O Cortex já traz uma competência chamada “{0}”. A importada fica no lugar dela até a eliminares.",
  "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Enquanto uma das listas tiver uma regra, nada é feito numa janela cujo título o Cortex não consegue ler, o que é habitual em Linux com Wayland.",
  "Nothing was imported, so import the skill again.": "Nada foi importado, por isso importa a competência de novo.",
- "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "A competência não foi importada, e não foi possível repor a tua, “{0}”, como estava. Está na pasta {1}"
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "A competência não foi importada, e não foi possível repor a tua, “{0}”, como estava. Está na pasta {1}",
+ "The final summary is missing, but this is saved in the chat: {0}.": "Falta o resumo final, mas isto ficou guardado no chat: {0}.",
+ "The final summary is missing, but what the steps above did is kept.": "Falta o resumo final, mas o que os passos acima fizeram ficou guardado.",
+ "This is the last answer, written before the last changes:": "Esta é a última resposta, escrita antes das últimas alterações:",
+ "The click was lost: the app replaced the button while it was pressed": "O clique perdeu-se: a app substituiu o botão enquanto estava premido",
+ "The field stopped taking letters while the text was written": "O campo deixou de aceitar letras enquanto o texto era escrito",
+ "Something is drawn over it, so it cannot be clicked": "Há algo por cima, por isso não se pode clicar"
 }

@@ -850,6 +850,62 @@ addEventListener('keyup', (e) => down.delete(e.key));
         assert!(text.contains("gave [2,0]"), "{text}");
     }
 
+    /// A panel drawn again ten times a second, as in an app that shows a changing amount, a name box
+    /// that the app draws again at each letter, and one of each that stays.
+    const PAGE_DRAWN_AGAIN: &str = r#"<!doctype html><html><body><div id="panel"></div><div id="box"></div>
+<button onclick="stayed++">Pause</button><button onmousedown="this.remove(); went++">Close</button>
+<label>City <input id="city" value="Faro" onkeydown="keys.push(event.key)"></label><label>Day <input id="day" type="date"></label>
+<label>Seats <input id="seats" type="number" value="4"></label>
+<div style="position:relative;width:200px;height:40px"><button onclick="hid++">Under</button><p style="position:absolute;inset:0;margin:0;background:#eee">Wait</p></div>
+<script>let sold = 0, stayed = 0, went = 0, hid = 0, name = ''; const keys = [];
+const draw = () => { panel.innerHTML = '<button>Sell</button>'; panel.firstChild.onclick = () => sold++; };
+draw(); setInterval(draw, 50);
+const names = () => { box.innerHTML = `<label>Name <input value="${name}"></label>`; box.querySelector('input').oninput = (e) => { name = e.target.value; names(); }; };
+names();</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored a_trial_presses_and_writes`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_trial_presses_and_writes_as_a_person_does() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Panel"),
+            PAGE_DRAWN_AGAIN,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Sell" }),
+            json!({ "click": "Pause" }),
+            json!({ "click": "Close" }),
+            json!({ "click": "Under" }),
+            json!({ "type": "Ana Sousa", "into": "Name" }),
+            json!({ "type": "Évora", "into": "City" }),
+            json!({ "type": "2027-01-11", "into": "Day" }),
+            json!({ "type": 12.5, "into": "Seats" }),
+            json!({ "run": "return [sold, stayed, went, hid, name, city.value, day.value, seats.value, keys.join('')]" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        for part in [
+            "Step 1: {\"click\":\"Sell\"}: failed: the click was lost",
+            "Step 2: {\"click\":\"Pause\"}: done",
+            "Step 3: {\"click\":\"Close\"}: done",
+            "Step 4: {\"click\":\"Under\"}: failed: <p> is drawn over",
+            "failed: the field lost the focus after \"A\"",
+            "gave [0,1,1,0,\"A\",\"Évora\",\"2027-01-11\",\"12.5\",\"Évora\"]",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
     /// Both fit the trial's own window. Only the first is wider than its card in the chat.
     #[test]
     #[ignore = "opens a real page, which needs a display"]
@@ -950,7 +1006,7 @@ addEventListener('keyup', (e) => down.delete(e.key));
             "gave \"BODY\"",
             "Step 15: {\"click\":\"Add\"}: failed: the app has the mouse captured",
             // What is drawn in the middle takes no press from the element that has the mouse.
-            "gave [\"BODY\"]",
+            "gave [\"BUTTON\",\"BODY\"]",
             "gave null",
             "the app gave the file \"list.csv\" (15 bytes), which the user saves where they choose; it begins \"Date;Amount 1;2\"",
             "gave \"kept\"",

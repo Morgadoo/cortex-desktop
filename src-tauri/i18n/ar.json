@@ -5821,5 +5821,11 @@
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "يأتي Cortex بمهارة باسم «{0}». تحل المهارة المستوردة محلها إلى أن تحذفها.",
  "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "ما دامت إحدى القائمتين تحتوي على قاعدة، لا يُنفَّذ شيء في نافذة لا يستطيع Cortex قراءة عنوانها، وهو أمر معتاد في Linux مع Wayland.",
  "Nothing was imported, so import the skill again.": "لم يُستورد شيء، لذا استورد المهارة مرة أخرى.",
- "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "لم تُستورد المهارة، وتعذّرت إعادة مهارتك «{0}» كما كانت. وهي في المجلد {1}"
+ "The skill was not imported, and yours, “{0}”, could not be put back as it was. It is in the folder {1}": "لم تُستورد المهارة، وتعذّرت إعادة مهارتك «{0}» كما كانت. وهي في المجلد {1}",
+ "The final summary is missing, but this is saved in the chat: {0}.": "الملخص النهائي مفقود، لكن هذا محفوظ في المحادثة: {0}.",
+ "The final summary is missing, but what the steps above did is kept.": "الملخص النهائي مفقود، لكن ما أنجزته الخطوات أعلاه محفوظ.",
+ "This is the last answer, written before the last changes:": "هذه آخر إجابة، كُتبت قبل التغييرات الأخيرة:",
+ "The click was lost: the app replaced the button while it was pressed": "ضاعت النقرة: استبدل التطبيق الزر أثناء الضغط عليه",
+ "The field stopped taking letters while the text was written": "توقف الحقل عن قبول الأحرف أثناء كتابة النص",
+ "Something is drawn over it, so it cannot be clicked": "يوجد شيء فوقه، لذلك لا يمكن النقر عليه"
 }
