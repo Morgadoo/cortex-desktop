@@ -12,6 +12,7 @@ import { openAbout } from './about';
 import { openUsageBreakdown } from './usage';
 import { monthCost, spendLine } from '../core/spend';
 import { userAvatar } from '../ui/user-avatar';
+import { pressed } from '../ui/kept-row';
 import { activity } from '../ui/activity';
 import { money } from '../core/locale';
 import { plural } from '../core/plural';
@@ -73,7 +74,7 @@ export function renderFooter(): HTMLElement {
   // ("Agent programs", "Profiles") told the user nothing.
   const spend = spendLine(monthCost(state.conversations));
   const user = h('button', { class: 'user-btn' }, avatar(), h('span', { class: 'user-text' }, h('strong', {}, name), spend ? h('small', {}, spend) : null));
-  user.addEventListener('click', () => {
+  user.onclick = (e) => {
     const theme = storedTheme();
     // This month's usage across every conversation, as Vibe's footer gauge.
     const usage = h(
@@ -116,7 +117,7 @@ export function renderFooter(): HTMLElement {
         icon(ic, 17)
       );
     const close = popover(
-      user,
+      pressed(e),
       h(
         'div',
         { class: 'menu user-menu' },
@@ -199,6 +200,6 @@ export function renderFooter(): HTMLElement {
       ),
       'above'
     );
-  });
+  };
   return h('div', { class: 'sidebar-footer' }, user);
 }

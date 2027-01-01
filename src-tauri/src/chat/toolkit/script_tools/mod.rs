@@ -71,6 +71,9 @@ pub struct ScriptTool {
     /// The latest test run, waiting to become a check.
     #[serde(default)]
     pub pending_check: Option<Check>,
+    /// Earlier checks that no signature vouches for now: they only hold back, and never let through.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unchecked: Vec<Check>,
     /// When the granted capabilities lapse; never when absent.
     #[serde(default)]
     pub granted_until: Option<DateTime<Utc>>,
@@ -147,6 +150,11 @@ pub(in crate::chat::toolkit) fn active_grants(
         tools: keep("tool", &tool.granted.tools),
         credentials: keep("cred", &tool.granted.credentials),
     }
+}
+
+/// All that a tool is held to, vouched for or not.
+fn all_checks(tool: &ScriptTool) -> Vec<Check> {
+    [tool.checks.as_slice(), &tool.unchecked].concat()
 }
 
 /// When the last of what `access` holds ends; `None` when some of it has no end.

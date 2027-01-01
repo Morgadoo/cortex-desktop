@@ -8,6 +8,10 @@ export class FakeNode {
   parentNode: FakeElement | null = null;
   childNodes: FakeNode[] = [];
   nodeType = 1;
+  nodeValue: string | null = null;
+  get nodeName(): string {
+    return this instanceof FakeElement ? this.tagName : '#text';
+  }
   get isConnected(): boolean {
     return false;
   }
@@ -33,6 +37,26 @@ export class FakeNode {
   get parentElement(): FakeElement | null {
     return this.parentNode;
   }
+  get firstChild(): FakeNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get nextSibling(): FakeNode | null {
+    const all = this.parentNode?.childNodes ?? [];
+    return all[all.indexOf(this) + 1] ?? null;
+  }
+  insertBefore(node: FakeNode, before: FakeNode | null) {
+    if (node === before) return;
+    this.append(node);
+    if (!before) return;
+    this.childNodes.pop();
+    this.childNodes.splice(this.childNodes.indexOf(before), 0, node);
+  }
+  contains(other: unknown): boolean {
+    return other === this || this.childNodes.some((c) => c.contains(other));
+  }
+  cloneNode(_deep: boolean): FakeNode {
+    return new FakeNode();
+  }
 }
 
 export class FakeText extends FakeNode {
@@ -45,6 +69,10 @@ export class FakeText extends FakeNode {
   }
   constructor(public data: string) {
     super();
+    Object.defineProperty(this, 'nodeValue', { get: () => this.data, set: (v: string) => (this.data = v) });
+  }
+  override cloneNode() {
+    return new FakeText(this.data);
   }
   override get textContent(): string {
     return this.data;
@@ -64,8 +92,22 @@ export class FakeElement extends FakeNode {
       this.props.set(k, v);
     },
   };
+  onclick: ((event?: unknown) => void) | null = null;
   constructor(readonly tagName: string) {
     super();
+  }
+  get ownerDocument() {
+    return document;
+  }
+  /** Like the browser's: the attributes and the children, never the listeners. */
+  override cloneNode(deep: boolean): FakeElement {
+    const copy = new FakeElement(this.tagName);
+    for (const [k, v] of this.attributes) copy.attributes.set(k, v);
+    if (deep) copy.append(...this.childNodes.map((c) => c.cloneNode(true)));
+    return copy;
+  }
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
   }
   get className(): string {
     return this.attributes.get('class') ?? '';

@@ -8,7 +8,7 @@ import type { RiskLevel } from '../core/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cwd } from 'node:process';
-import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE, READ_SINCE, READ_THEN_ACTS, TASK_SANDBOX, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
+import { GUARD_REASON, HIDDEN_TEXT, KERNEL_REASONS, READ_BEFORE, READ_ELSEWHERE, READ_SINCE, READ_THEN_ACTS, TASK_SANDBOX, UNCLEAR_PUSH, WITHOUT_ISOLATION, askedAgain, decisorSentence, reasonLines } from './approval-reasons';
 
 const decisor = (level: RiskLevel) => ({ kind: 'decisor', sources: [], level, detail: 'english from the backend' });
 
@@ -183,4 +183,9 @@ test('a command on this computer says so whatever else the card says', () => {
     ['This asks even in the current mode: it runs as administrator.', `Also: ${computer}.`, READ_BEFORE.web]
   );
   assert.deepEqual(reasonLines({ reason: null, also: [computer] }), [{ style: 'risk', text: `Also: ${computer}.` }]);
+});
+
+test('a push whose address is not certain says so, and no other card does', () => {
+  const says = (pushes?: string[] | null) => reasonLines({ reason: { kind: 'risky', sources: [], detail: 'x' }, pushes }).some((l) => l.text === UNCLEAR_PUSH);
+  assert.deepEqual([says([]), says(['/srv/a.git']), says(null), says()], [true, false, false, false]);
 });

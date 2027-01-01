@@ -680,10 +680,6 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
     }
 }
 
-fn cancelled_outcome() -> tools::Outcome {
-    tools::Outcome::err("Cancelled by the user.")
-}
-
 /// Attribution: what this run had in front of it: the skills listed, the tools offered, the
 /// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
 /// opened are marked used as they happen, so a good or bad run can be traced to what it had and
@@ -752,6 +748,7 @@ pub(in crate::chat) use saving::go_without;
 mod scheduled;
 mod set_to_work;
 mod steps;
+pub(in crate::chat) mod stopped;
 mod time;
 mod titles;
 mod tool_output;
@@ -855,6 +852,8 @@ mod sending_after_reading_tests;
 mod sending_tests;
 #[cfg(test)]
 mod sheet_tests;
+#[cfg(test)]
+mod stopped_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

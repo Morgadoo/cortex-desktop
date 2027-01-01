@@ -94,6 +94,9 @@ matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill
 aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
 Cortex from before this line ignores it.
 
+A tool in `chat/script-tools/` may have `unchecked`: earlier tests that no signature vouches for. A file
+without it has none, so it needs no step.
+
 `chat/canvases/confidential-memories.json` and `confidential-knowledge.json` hold the memories and
 the knowledge pages that are confidential, each as a list of the same records as `memories.json`
 (its `items`) and `knowledge.json`. They are encrypted and synced as those are. An entry is in one
