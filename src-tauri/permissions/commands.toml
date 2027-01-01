@@ -199,7 +199,6 @@ commands.allow = [
   "chat_assign_project",
   "chat_bookmark",
   "chat_cancel",
-  "chat_complete_prompt",
   "chat_context_breakdown",
   "chat_conversation_text",
   "chat_correct_route",
@@ -631,6 +630,7 @@ commands.allow = [
 identifier = "allow-chat-commands-writing-commands"
 description = "Writing help (src/chat/commands/writing_commands.rs)"
 commands.allow = [
+  "chat_complete_prompt",
   "chat_improve_text",
   "chat_system_clock",
   "chat_tick",
