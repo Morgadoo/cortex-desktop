@@ -446,7 +446,7 @@ impl Store {
                 file.take(LARGE as u64).read_to_end(&mut text)?;
                 file.rewind()?;
                 let needed = required(&String::from_utf8_lossy(&text));
-                store.names_of(&project, |names| names.bring(Ecosystem::PyPi, needed));
+                store.names_of(&project, |names| names.bring(Ecosystem::PyPi, &needed));
             }
             Ok::<_, io::Error>(kept)
         });

@@ -129,6 +129,8 @@ export interface ApprovalRequest {
   chat?: boolean;
   /** The websites that "Always allow" would let the chat use (`Why::sites`). */
   sites?: string[];
+  /** Where the command pushes to; empty where Cortex cannot tell, null for what does not push (`Why::pushes`). */
+  pushes?: string[] | null;
   /** The agent whose turn makes the call, by name (`Why::agent`): not always the chat's own. */
   agent?: string | null;
 }

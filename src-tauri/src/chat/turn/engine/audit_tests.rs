@@ -322,3 +322,60 @@ async fn a_commands_error_reaches_the_model_and_the_log_without_the_pages_mark()
     assert_eq!(outcome.text, "fatal: locked");
     assert_eq!(logged(dir.path())[0].detail, "fatal: locked");
 }
+
+/// A worker's own chat is always temporary. The chat it works for is only when the person made it so.
+#[tokio::test]
+async fn a_chat_keeps_its_words_in_the_log_after_it_delegates() {
+    for temporary in [false, true] {
+        let host = Arc::new(TestHost::new());
+        let brief = json!({ "tasks": [{ "title": "Date", "instructions": "Look it up." }] });
+        let uses = |words: &str| calls(builtins::USE_SKILL, json!({ "name": words }));
+        let turns = vec![
+            uses("words-before"),
+            calls(builtins::DELEGATE, brief),
+            uses("words-of-the-worker"),
+            says("The release is planned for March, according to the project's own roadmap page."),
+            uses("words-after"),
+            says("It ships in March."),
+        ];
+        host.model(HERE, MockCompletionModel::from_stream_turns(turns).erase());
+        let mut turn = request("When is it out?", ApprovalMode::Auto);
+        (turn.model, turn.temporary) = (HERE.into(), temporary);
+        let cancel = host.state.begin("chat-1").unwrap();
+        run_turn_on(host.clone(), turn, cancel).await;
+        let dir = host.dir.path();
+        let log = logged(dir);
+        let used = log.iter().filter(|e| e.tool == builtins::USE_SKILL);
+        assert_eq!(used.clone().count(), 3);
+        for (entry, words) in used.zip(["words-before", "words-of-the-worker", "words-after"]) {
+            let said = entry.arguments.contains(words);
+            assert_eq!((said, entry.temporary), (!temporary, temporary), "{words}");
+        }
+        assert_eq!(log_text(dir).contains("words-"), !temporary);
+        assert_eq!(crate::chat::audit::is_temporary(dir, "chat-1"), temporary);
+    }
+}
+
+/// The words of a confidential chat's worker stay out by its class, not by a mark.
+#[tokio::test]
+async fn a_worker_of_a_confidential_chat_leaves_no_words_in_the_log() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let mut chat = Conversation::new("chat-1".into(), None, Some(HERE.into()));
+    chat.confidential = true;
+    store::save_conversation(dir, &chat).unwrap();
+    let brief = json!({ "tasks": [{ "title": "Study", "instructions": SECRET }] });
+    let turns = vec![
+        calls(builtins::DELEGATE, brief),
+        calls(builtins::USE_SKILL, json!({ "name": SECRET })),
+        says("I have completed the analysis entirely on this computer."),
+        says("Done here."),
+    ];
+    host.model(HERE, MockCompletionModel::from_stream_turns(turns).erase());
+    let mut turn = request("Delegate it", ApprovalMode::Auto);
+    turn.model = HERE.into();
+    run(&host, &turn).await.unwrap();
+    assert!(logged(dir).iter().any(|e| e.conversation != "chat-1"));
+    assert!(!log_text(dir).contains(SECRET));
+    assert!(!crate::chat::audit::is_temporary(dir, "chat-1"));
+}

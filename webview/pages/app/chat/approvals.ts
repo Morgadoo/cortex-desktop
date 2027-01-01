@@ -13,6 +13,7 @@ import { toolLabel } from './tool-labels';
 import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, namedFiles, domainsOf, askerOf } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { askedAgain, reasonLines } from './approval-reasons';
+import { addressLines } from './push-to';
 
 /** The living card of each question: a new drawing takes it, with what is typed in it. */
 const questions = new WeakMap<object, HTMLElement>();
@@ -128,6 +129,7 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
     { class: 'approval-card', 'data-conversation': request.conversation_id ?? '', 'data-request': request.request_id },
     h('div', { class: 'approval-head' }, icon(tool.icon, 18), h('strong', {}, asking), target ? h('span', { class: 'muted' }, target) : null),
     ...reasons,
+    ...addressLines(request.pushes ?? [], 'This push goes to: {0}').map((line) => h('p', { class: 'approval-push' }, ...line)),
     folder ? h('code', { class: 'no-translate' }, folder.path) : null,
     folder
       ? h(
