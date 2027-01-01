@@ -289,6 +289,57 @@ async fn a_tool_written_in_one_chat_is_approved_and_used_in_another() {
     assert_eq!(ends.last().unwrap(), &(r#"{"words":4}"#.to_string(), false));
 }
 
+/// Once approved, a tool is there for the rest of the reply and for the chat's next message, and
+/// its calls ask as they do anywhere. What the chat's Tools menu turned off stays off.
+#[tokio::test]
+async fn an_approved_tool_is_used_in_the_same_reply() {
+    use crate::chat::script_tools::{CREATE_TOOL, PROMOTE_TOOL};
+    let turns = || {
+        vec![
+            calls(
+                CREATE_TOOL,
+                json!({ "name": "four", "description": "Gives four.", "script": "function main() { return 4; }" }),
+            ),
+            calls(PROMOTE_TOOL, json!({ "name": "four" })),
+            calls("script__four", json!({})),
+            says("Four."),
+            calls("script__four", json!({})),
+            says("Four again."),
+        ]
+    };
+    let (host, model) = host_with(turns());
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let asked = || host.approvals.lock().unwrap().split_off(0);
+    run(&host, &request("Make a tool and use it", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let same_reply = asked();
+    run(&host, &request("Use it again", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let ends = tool_ends(&host);
+    assert_eq!(ends[2..], vec![("4".to_string(), false); 2], "{ends:?}");
+    assert_eq!(same_reply[0], PROMOTE_TOOL);
+    assert_eq!(same_reply[1..], asked(), "asked in the next message alone");
+    let sent = |i: usize| {
+        model.requests()[i]
+            .tools
+            .iter()
+            .any(|t| t.name.as_str() == "script__four")
+    };
+    assert!(
+        !sent(0) && sent(model.requests().len() - 3),
+        "its definition goes with the next step"
+    );
+
+    let (host, _) = host_with(turns());
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let mut off = request("Make a tool and use it", ApprovalMode::Ask);
+    off.tools_off = vec!["script".into()];
+    run(&host, &off).await.unwrap();
+    assert!(tool_ends(&host)[2].1, "turned off in this chat");
+}
+
 /// Declined, the tool stays a candidate and is never offered.
 #[tokio::test]
 async fn a_declined_tool_is_never_offered() {

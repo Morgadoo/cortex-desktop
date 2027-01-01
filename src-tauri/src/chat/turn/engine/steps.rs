@@ -560,6 +560,10 @@ impl Steps for TurnSteps<'_> {
         if calls.iter().any(|call| call.function.name == asked) {
             self.take_in_grants();
         }
+        let approved = crate::chat::script_tools::PROMOTE_TOOL;
+        if calls.iter().any(|call| call.function.name == approved) {
+            self.take_in_tools();
+        }
         let TurnSteps {
             host,
             cancel,
