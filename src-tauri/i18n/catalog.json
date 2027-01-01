@@ -3329,6 +3329,7 @@
  "Nothing was cleaned up: {0} commits on {1} are not merged. Merge them, or archive the task instead.",
  "Nothing was cleaned up: one commit on {1} is not merged. Merge it, or archive the task instead.",
  "Nothing was deleted. Your chats are still on this computer, but Cortex cannot open them now.",
+ "Nothing was done: this chat has changed. It is shown again.",
  "Nothing was imported, so import the skill again.",
  "Nothing was sent to {0}: Private is on, or the address is not valid.",
  "Nothing was sent to the server on this computer: Private is on, or the address is not valid.",
