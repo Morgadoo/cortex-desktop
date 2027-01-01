@@ -360,7 +360,7 @@ fn the_app_s_git_starts_no_program_that_only_the_folder_names() {
         asked(&f, &|args| {
             // A program that starts Git, as `gh` does.
             let mut other = Command::new("env");
-            limit_programs(&mut other, &f.app);
+            limit_programs(&mut other, &f.app, &[]);
             other
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_CONFIG_NOSYSTEM", "1");
@@ -397,7 +397,7 @@ fn the_git_of_other_programs_stays_out_of_submodules() {
     let ran = f.ran();
     assert!(ran.contains("sub-filter"), "{ran:?}");
     let mut other = Command::new("env");
-    limit_programs(&mut other, &f.app);
+    limit_programs(&mut other, &f.app, &[]);
     let done = other
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -616,6 +616,7 @@ fn passwords_come_from_the_person_s_helpers() {
         let mut git = host_git_at(&f.app)
             .args(["credential", "fill"])
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("HOME", f.app.parent().unwrap())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -633,11 +634,15 @@ fn passwords_come_from_the_person_s_helpers() {
     assert_eq!(f.ran(), BTreeSet::from(["person".into()]));
     // A helper that comes with Git keeps its place, in the folder's settings too.
     PERSON.set(None);
+    // With an option it could read and keep passwords in a place that the folder chooses.
     fs::write(f.at("saved"), "https://saved:x@example.invalid\n").unwrap();
     f.set(
         "credential.helper",
         &format!("store --file={}", f.at("saved").display()),
     );
+    assert_eq!(user(), None);
+    fs::rename(f.at("saved"), f.at(".git-credentials")).unwrap();
+    f.set("credential.helper", "store");
     assert_eq!(user().as_deref(), Some("saved"));
     assert_eq!(f.ran(), BTreeSet::new());
 }
@@ -734,7 +739,9 @@ fn a_folder_s_setting_that_starts_what_git_would_is_kept() {
     }
     for (value, kept) in [
         ("store", true),
-        ("cache --timeout=3600", true),
+        ("cache", true),
+        ("cache --timeout=3600", false),
+        ("store --file=/tmp/store", false),
         ("store; touch x", false),
         ("!touch x", false),
         ("/tmp/store", false),
@@ -763,4 +770,685 @@ fn a_filter_is_named_only_when_it_did_not_run() {
     let ran = "error: external filter 'false' failed 1\nfatal: a.txt: clean filter 'own' failed";
     assert_eq!(missing_filter(ran), None);
     assert_eq!(missing_filter("fatal: not a git repository"), None);
+}
+
+/// The person's choice of a program comes before one of the folder's that Git could start anyway.
+#[test]
+fn the_person_s_program_comes_before_a_known_one_of_the_folder() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
+    let (ssh, gpg) = (script("my-ssh"), script("my-gpg"));
+    f.person(&[("core.sshCommand", &ssh), ("gpg.program", &gpg)]);
+    f.set("core.sshCommand", "ssh -i ~/.ssh/work");
+    let run = |args: &[&str]| {
+        host_git_at(&f.app).args(args).output().unwrap();
+        f.ran()
+    };
+    let fetch = ["ls-remote", "ssh://h.invalid/x"];
+    assert_eq!(run(&fetch), BTreeSet::from(["my-ssh".into()]));
+    // Two names of one setting for Git.
+    let sign = ["commit", "-q", "-S", "--allow-empty", "-m", "a"];
+    for name in ["gpg.program", "gpg.openpgp.program"] {
+        f.set(name, "gpg");
+        assert_eq!(run(&sign), BTreeSet::from(["my-gpg".into()]), "{name}");
+        // Each by itself.
+        f.plain(&["config", "--unset", name]);
+    }
+    PERSON.set(None);
+}
+
+/// Git takes the first rule that fits the host, and the person's can be for another one.
+#[test]
+fn a_proxy_for_git_is_only_the_person_s() {
+    // Comes before any setting.
+    if !again_with(&[("GIT_ALLOW_PROTOCOL", "git:https")]) {
+        return;
+    }
+    let f = Folder::new();
+    let script = |name: &str| f.script(name, &format!("#!/bin/sh\n{}\n", f.program(name)));
+    let (mine, theirs) = (script("mine"), script("theirs"));
+    let ask = |host: &str| {
+        let mut git = host_git_at(&f.app);
+        // As a caller may do afterwards.
+        git.env("GIT_CONFIG_GLOBAL", f.at("person"));
+        let address = format!("git://{host}/x");
+        let out = git.args(["ls-remote", &address]).output().unwrap();
+        let refused = String::from_utf8_lossy(&out.stderr).contains("not allowed");
+        (f.ran(), refused)
+    };
+    let own = BTreeSet::from(["mine".to_string()]);
+    let none = BTreeSet::new();
+    let for_one = format!("{mine} for a.invalid");
+    f.person(&[("core.gitProxy", &for_one)]);
+    assert_eq!(ask("a.invalid"), (own.clone(), false));
+    f.set("core.gitProxy", &theirs);
+    f.plain(&["ls-remote", "git://b.invalid/x"]);
+    assert_eq!(f.ran(), BTreeSet::from(["theirs".into()]));
+    // It cannot be told which host Git will ask, so none is.
+    assert_eq!(ask("a.invalid"), (none.clone(), true));
+    assert_eq!(ask("b.invalid"), (none.clone(), true));
+    // After one of the person's for every host, the folder's is never reached.
+    f.person(&[("core.gitProxy", &mine)]);
+    assert_eq!(ask("b.invalid"), (own, false));
+    fs::remove_file(f.at("person")).unwrap();
+    PERSON.set(None);
+    assert_eq!(ask("b.invalid"), (none, false));
+}
+
+/// A pipe that nobody writes to. Who waits for it is let go when the test ends, and also when the
+/// test program is stopped.
+struct Pipe {
+    at: PathBuf,
+    watch: std::process::Child,
+}
+
+impl Pipe {
+    fn new(at: PathBuf) -> Self {
+        assert!(Command::new("mkfifo").arg(&at).status().unwrap().success());
+        let watch = "while kill -0 $PPID; do sleep 0.2; done 2>/dev/null; : <>\"$0\"";
+        let watch = Command::new("sh").args(["-c", watch]).arg(&at).spawn();
+        let watch = watch.unwrap();
+        Self { at, watch }
+    }
+}
+
+impl Drop for Pipe {
+    fn drop(&mut self) {
+        let _ = self.watch.kill();
+        let _ = self.watch.wait();
+        // Whoever waits for the other side finds it, and then the end.
+        let _ = fs::File::options().read(true).write(true).open(&self.at);
+    }
+}
+
+/// Git would wait for ever for a pipe that the settings include, whatever it is asked.
+#[test]
+fn settings_that_never_end_stop_the_run() {
+    let f = Folder::new();
+    let _pipe = Pipe::new(f.app.join("pipe"));
+    f.set("include.path", "../pipe");
+    let (said, heard) = std::sync::mpsc::channel();
+    let start = Instant::now();
+    for args in [&["rev-parse", "HEAD"][..], &["status"]] {
+        let (said, app) = (said.clone(), f.app.clone());
+        std::thread::spawn(move || {
+            let out = worktree_git(&app, args).output().unwrap();
+            said.send(String::from_utf8_lossy(&out.stderr).into_owned())
+        });
+    }
+    for _ in 0..2 {
+        let said = heard.recv_timeout(LISTING + Duration::from_secs(5));
+        assert!(said.unwrap().contains("could not be read in time"));
+    }
+    // Read once for each.
+    assert!(start.elapsed() < LISTING + Duration::from_secs(5));
+    assert!(!lists_in(&f.app));
+}
+
+/// Whether Git still lists the settings of `app`, after a moment to end.
+fn lists_in(app: &Path) -> bool {
+    let app = app.to_str().unwrap();
+    let start = Instant::now();
+    loop {
+        let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+        let runs = all
+            .filter_map(|process| fs::read(process.path().join("cmdline")).ok())
+            .map(|line| String::from_utf8_lossy(&line).into_owned())
+            .any(|line| line.contains(app) && line.contains("--list"));
+        if !runs || start.elapsed() > Duration::from_secs(3) {
+            return runs;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The app can end, or be ended, while Git waits for the settings: then nobody is left to end it.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_listing_ends_also_when_the_program_that_asked_is_gone() {
+    const NAME: &str = "CORTEX_TEST_LISTS_IN";
+    if let Some(app) = std::env::var_os(NAME) {
+        let app = PathBuf::from(app);
+        let of_it = app.clone();
+        std::thread::spawn(move || worktree_git(&of_it, &["status"]).output());
+        std::thread::sleep(Duration::from_secs(1));
+        // It had started.
+        std::process::exit(if lists_in(&app) { 0 } else { 1 });
+    }
+    let f = Folder::new();
+    let _pipe = Pipe::new(f.app.join("pipe"));
+    f.set("include.path", "../pipe");
+    let own = std::thread::current().name().unwrap().to_owned();
+    let asked = Command::new(std::env::current_exe().unwrap())
+        .args([own.as_str(), "--exact"])
+        .env(NAME, &f.app)
+        .stdout(Stdio::null())
+        .status();
+    assert!(asked.unwrap().success());
+    std::thread::sleep(LISTING);
+    assert!(!lists_in(&f.app), "it was left behind");
+}
+
+/// What is told comes from the settings of the repository that Git then uses.
+#[test]
+fn a_git_folder_is_told_from_its_own_settings() {
+    let (f, other) = (Folder::new(), Folder::new());
+    other.set("filter.late.clean", "cat");
+    let told = |git: Command| {
+        let mut values = git.get_envs().filter_map(|(_, value)| value);
+        values.any(|value| value == "filter.late.clean")
+    };
+    assert!(told(super::super::git_of(
+        &other.app.join(".git"),
+        "rev-parse"
+    )));
+    assert!(!told(super::super::git_of(
+        &f.app.join(".git"),
+        "rev-parse"
+    )));
+}
+
+/// Runs this test again as a program of its own with these variables, which count for the whole
+/// program. `true` in that one, where the test goes on.
+fn again_with(vars: &[(&str, &str)]) -> bool {
+    const AGAIN: &str = "CORTEX_TEST_AGAIN";
+    if std::env::var_os(AGAIN).is_some() {
+        return true;
+    }
+    let own = std::thread::current().name().unwrap().to_owned();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([own.as_str(), "--exact"])
+        .env_remove("GIT_ASKPASS")
+        .envs(vars.iter().copied())
+        .env(AGAIN, "1")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    false
+}
+
+/// Git in `f` with a helper `git-remote-x`, asked for the branches at `address`.
+fn asks_helper(f: &Folder, address: &str) -> BTreeSet<String> {
+    let _ = fs::create_dir(f.at("bin"));
+    f.script(
+        "bin/git-remote-x",
+        &format!("#!/bin/sh\n{}\nexit 1\n", f.program("helper")),
+    );
+    let path = std::env::var("PATH").unwrap();
+    let mut git = host_git_at(&f.app);
+    git.env("PATH", format!("{}:{path}", f.at("bin").display()));
+    git.args(["ls-remote", address]).output().unwrap();
+    f.ran()
+}
+
+/// An address can name any program `git-remote-<x>`.
+#[test]
+fn an_address_starts_only_a_helper_that_the_person_allows() {
+    let f = Folder::new();
+    let ran = BTreeSet::from(["helper".to_string()]);
+    f.set("remote.named.url", "y");
+    f.set("remote.named.vcs", "x");
+    for key in ["user.name", "protocol.allow", "protocol.x.allow"] {
+        f.set(key, "always");
+        for address in ["x::a", "x://a/b", "named"] {
+            let ran = asks_helper(&f, address);
+            assert_eq!(ran, BTreeSet::new(), "{key} {address}");
+        }
+    }
+    for key in ["protocol.x.allow", "protocol.allow"] {
+        f.person(&[(key, "always")]);
+        assert_eq!(asks_helper(&f, "x::a"), ran, "{key}");
+        fs::remove_file(f.at("person")).unwrap();
+    }
+    PERSON.set(None);
+}
+
+#[test]
+fn transports_are_as_the_person_has_them() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    let allowed = |address: &str| {
+        let mut git = host_git_at(&f.app);
+        // In place of a connection.
+        git.env("GIT_SSH_COMMAND", "false")
+            .env("GIT_PROXY_COMMAND", "false")
+            .env("http_proxy", "http://127.0.0.1:9")
+            .env("https_proxy", "http://127.0.0.1:9");
+        let out = git.args(["ls-remote", address]).output().unwrap();
+        !String::from_utf8_lossy(&out.stderr).contains("not allowed")
+    };
+    let usual = [
+        "../other",
+        "git://h.invalid/x",
+        "http://h.invalid/x",
+        "https://h.invalid/x",
+        "ssh://h.invalid/x",
+        "h.invalid:x",
+    ];
+    for address in usual {
+        assert!(allowed(address), "{address}");
+    }
+    assert!(!allowed("ext::true"));
+    // What the person refuses stays so, whatever the folder says.
+    f.person(&[("protocol.http.allow", "never")]);
+    f.set("protocol.http.allow", "always");
+    assert!(!allowed("http://h.invalid/x") && allowed("https://h.invalid/x"));
+    f.person(&[
+        ("protocol.allow", "never"),
+        ("protocol.ssh.allow", "always"),
+    ]);
+    assert!(!allowed("https://h.invalid/x") && allowed("h.invalid:x"));
+    fs::remove_file(f.at("person")).unwrap();
+    // The folder may refuse one too.
+    f.set("protocol.git.allow", "never");
+    assert!(!allowed("git://h.invalid/x"));
+    PERSON.set(None);
+}
+
+/// Git takes the first value: the person's when it is in their settings, but not when it came
+/// with the command.
+#[test]
+fn the_other_side_of_a_remote_here_is_never_the_folder_s() {
+    // Comes before any setting.
+    if !again_with(&[("GIT_ALLOW_PROTOCOL", "file:https")]) {
+        return;
+    }
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    let ask = |named: bool| {
+        let make = || {
+            let mut git = Command::new("git");
+            git.env("GIT_CONFIG_GLOBAL", f.at("person"))
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .arg("-C")
+                .arg(&f.app);
+            if named {
+                let mine = f.program("mine") + "; git-upload-pack";
+                git.args(["-c", &format!("remote.o.uploadpack={mine}")]);
+            }
+            git
+        };
+        let mut git = make();
+        limit(&mut git, None, &f.app, None, make);
+        let done = git.args(["ls-remote", "o"]).output().unwrap();
+        (done.status.success(), f.ran())
+    };
+    assert_eq!(ask(false), (true, BTreeSet::new()));
+    assert_eq!(ask(true), (true, BTreeSet::from(["mine".into()])));
+    let theirs = f.program("theirs") + "; git-upload-pack";
+    f.set("remote.o.uploadpack", &theirs);
+    assert_eq!(ask(false), (false, BTreeSet::new()));
+    assert_eq!(ask(true), (false, BTreeSet::new()));
+    let mine = f.program("mine") + "; git-upload-pack";
+    f.person(&[("remote.o.uploadpack", &mine)]);
+    assert_eq!(ask(false), (true, BTreeSet::from(["mine".into()])));
+    PERSON.set(None);
+}
+
+/// Without a setting, Git asks the program of `SSH_ASKPASS`.
+#[test]
+fn the_person_s_program_for_passwords_goes_on_working() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mine = tmp.path().join("mine");
+    crate::testing::program(&mine, "#!/bin/sh\necho mine\n");
+    if !again_with(&[("SSH_ASKPASS", mine.to_str().unwrap())]) {
+        return;
+    }
+    let f = Folder::new();
+    f.set("core.askPass", &f.program("theirs"));
+    let mut git = host_git_at(&f.app)
+        .args(["credential", "fill"])
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let asked = b"protocol=https\nhost=h.invalid\nusername=u\n\n";
+    git.stdin.take().unwrap().write_all(asked).unwrap();
+    let out = git.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("password=mine"));
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+/// Where there is Git and nothing else.
+#[test]
+fn git_needs_no_other_program() {
+    let bin = tempfile::tempdir().unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let git = std::env::split_paths(&path).map(|dir| dir.join("git"));
+    let git = git.into_iter().find(|file| file.exists()).unwrap();
+    std::os::unix::fs::symlink(git, bin.path().join("git")).unwrap();
+    let pipe = bin.path().join("pipe");
+    let again = std::env::var_os("CORTEX_TEST_PIPE").is_some();
+    let _pipe = (!again).then(|| Pipe::new(pipe.clone()));
+    let vars = [
+        ("PATH", bin.path().to_str().unwrap()),
+        ("CORTEX_TEST_PIPE", pipe.to_str().unwrap()),
+    ];
+    if !again_with(&vars) {
+        return;
+    }
+    let f = Folder::new();
+    f.git(&["rev-parse", "--show-toplevel"]);
+    f.git(&["status"]);
+    f.set("include.path", &std::env::var("CORTEX_TEST_PIPE").unwrap());
+    let out = worktree_git(&f.app, &["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("could not be read in time"));
+    assert!(!lists_in(&f.app));
+}
+
+/// Not every setting of that section says which transports may be used.
+#[test]
+fn the_folder_s_version_of_the_protocol_is_kept() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    f.set("protocol.version", "2");
+    f.git(&["fetch", "o"]);
+    assert_eq!(f.git(&["config", "protocol.version"]), "2");
+}
+
+/// Over `ssh` that program runs on the other computer, with the person's key.
+#[test]
+fn the_other_side_over_ssh_is_never_the_folder_s() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    let ssh = f.script(
+        "ssh",
+        &format!(
+            "#!/bin/sh\necho \"$*\" >> {}\nexit 1\n",
+            f.at("asked").display()
+        ),
+    );
+    f.set("remote.o.url", "h.invalid:x");
+    let ask = |args: &[&str]| {
+        let mut git = worktree_git(&f.app, args);
+        git.env("GIT_SSH_COMMAND", &ssh).output().unwrap();
+        let asked = fs::read_to_string(f.at("asked")).unwrap_or_default();
+        let _ = fs::remove_file(f.at("asked"));
+        asked
+    };
+    let (fetch, push) = (["fetch", "o"], ["push", "o", "work"]);
+    f.set("remote.o.uploadpack", "git-upload-pack");
+    f.set("remote.o.receivepack", "other");
+    // What it gets matters only to a push.
+    assert!(ask(&fetch).contains("git-upload-pack"));
+    assert_eq!(ask(&push), "");
+    f.plain(&["config", "remote.o.receivepack", "git-receive-pack"]);
+    assert!(ask(&push).contains("git-receive-pack"));
+    f.plain(&["config", "remote.o.uploadpack", "other"]);
+    assert_eq!(ask(&fetch), "");
+    // The person's own place for it comes first.
+    f.person(&[("remote.o.uploadpack", "/opt/git-upload-pack")]);
+    assert!(ask(&fetch).contains("/opt/git-upload-pack"));
+    PERSON.set(None);
+}
+
+/// One remote's program stops no other remote.
+#[test]
+fn a_program_for_one_remote_refuses_only_that_one() {
+    let f = Folder::new();
+    f.plain(&["commit", "-q", "--allow-empty", "-m", "a"]);
+    f.plain(&["clone", "-q", "--bare", ".", "../other"]);
+    f.set("remote.o.url", "../other");
+    f.set("remote.named.url", "../other");
+    f.set("remote.named.uploadpack", &f.program("upload"));
+    f.set("remote.named.receivepack", &f.program("receive"));
+    f.git(&["fetch", "o"]);
+    f.git(&["fetch", "../other"]);
+    f.git(&["push", "o", "HEAD:refs/heads/new"]);
+    for args in [&["fetch", "named"][..], &["push", "named", "work"]] {
+        let out = worktree_git(&f.app, args).output().unwrap();
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(NO_SIDE),
+            "{out:?}"
+        );
+    }
+    assert_eq!(f.ran(), BTreeSet::new());
+}
+
+/// Where a setting reaches the network or a secret, one that the app does not know is taken back or
+/// refused: Git and Git LFS get new ones.
+#[test]
+fn a_setting_of_the_folder_that_is_on_no_list_does_not_count() {
+    let http = |f: &Folder| {
+        let mut git = host_git_at(&f.app);
+        let out = git.args(["ls-remote", "http://127.0.0.1:9/x"]).output();
+        !String::from_utf8_lossy(&out.unwrap().stderr).contains("not allowed")
+    };
+    let value = |f: &Folder, key: &str| {
+        let out = host_git_at(&f.app).args(["config", "--get", key]).output();
+        String::from_utf8_lossy(&out.unwrap().stdout)
+            .trim_end()
+            .to_owned()
+    };
+    for key in [
+        "lfs.madeUp",
+        "lfs.https://h.invalid/x.madeUp",
+        "lfs.customtransfer.a.madeUp",
+        "lfs.customtransfer.a.args",
+        "lfs.extension.a.clean",
+        "lfs.standaloneTransferAgent",
+        "lfs.storage",
+        "http.cookieFile",
+    ] {
+        let f = Folder::new();
+        f.set(key, "theirs");
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("", true), "{key}");
+        f.person(&[(key, "mine")]);
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("mine", true), "{key}");
+        PERSON.set(None);
+    }
+    for key in [
+        "credential.madeUp",
+        "credential.https://h.invalid.madeUp",
+        "http.madeUp",
+        "http.https://h.invalid/.madeUp",
+        "remote.o.proxyMadeUp",
+        "http.sslCAInfo",
+        "http.sslCert",
+        "http.sslKey",
+    ] {
+        let f = Folder::new();
+        f.set(key, "theirs");
+        assert!(!http(&f), "{key}");
+        f.person(&[(key, "mine")]);
+        assert_eq!((value(&f, key).as_str(), http(&f)), ("mine", true), "{key}");
+        PERSON.set(None);
+    }
+    // Which of the two counts for an address, only Git can tell.
+    let f = Folder::new();
+    f.set("http.https://h.invalid/.sslVerify", "true");
+    assert!(http(&f));
+    f.person(&[("http.sslVerify", "false")]);
+    assert!(!http(&f));
+    PERSON.set(None);
+    // Two of these both count.
+    let f = Folder::new();
+    f.set("http.extraHeader", "X-A: 1");
+    f.person(&[("http.extraHeader", "X-B: 1")]);
+    assert!(!http(&f));
+    PERSON.set(None);
+    let f = Folder::new();
+    for (key, given, told) in [
+        ("http.sslVerify", "false", "true"),
+        ("http.saveCookies", "true", "false"),
+        ("http.postBuffer", "1000000", "1000000"),
+        ("lfs.url", "https://h.invalid/x", "https://h.invalid/x"),
+        ("credential.username", "me", "me"),
+    ] {
+        f.set(key, given);
+        assert_eq!((value(&f, key).as_str(), http(&f)), (told, true), "{key}");
+    }
+}
+
+/// What goes over `http` goes through the person's proxy or none.
+#[test]
+fn a_proxy_for_http_is_only_the_person_s() {
+    let vars = ["http_proxy", "https_proxy", "all_proxy", "no_proxy"];
+    if vars.iter().any(|v| std::env::var_os(v).is_some()) {
+        return;
+    }
+    let listen = || {
+        let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        at.set_nonblocking(true).unwrap();
+        let address = format!("http://{}", at.local_addr().unwrap());
+        (at, address)
+    };
+    let ((theirs, their_address), (mine, my_address)) = (listen(), listen());
+    // Who was asked. Nobody answers, so Git is ended.
+    let asked = |mut git: Command| {
+        let mut git = git
+            .args(["ls-remote", "http://127.0.0.1:9/x"])
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        loop {
+            let who = [&theirs, &mine].map(|at| at.accept().is_ok());
+            let ended = git.try_wait().unwrap().is_some();
+            if who != [false; 2] || ended || start.elapsed() > Duration::from_secs(5) {
+                let _ = git.kill();
+                let _ = git.wait();
+                return who;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    for key in [
+        "http.proxy",
+        "http.http://127.0.0.1:9/.proxy",
+        "remote.o.proxy",
+    ] {
+        let f = Folder::new();
+        f.set("remote.o.url", "http://127.0.0.1:9/x");
+        f.set(key, &their_address);
+        let mut plain = Command::new("git");
+        plain
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .arg("-C")
+            .arg(&f.app);
+        if !key.starts_with("remote") {
+            assert_eq!(asked(plain), [true, false], "{key}");
+        }
+        assert_eq!(asked(host_git_at(&f.app)), [false; 2], "{key}");
+        f.person(&[("http.proxy", &my_address)]);
+        // Theirs where it is in place of the folder's; refused where only Git could tell.
+        let own = key == "http.proxy";
+        assert_eq!(asked(host_git_at(&f.app)), [false, own], "{key}");
+        PERSON.set(None);
+    }
+}
+
+/// Git starts Git LFS to write and store files, and that connects by itself.
+#[test]
+fn git_does_not_start_git_lfs_with_a_setting_that_is_refused() {
+    for refused in [false, true] {
+        let f = Folder::new();
+        f.attributes("*.bin filter=lfs\n");
+        f.write("a.bin", "pointer\n");
+        f.plain(&["add", "."]);
+        f.plain(&["commit", "-qm", "one"]);
+        f.plain(&["branch", "old"]);
+        f.write("a.bin", "pointer two\n");
+        f.plain(&["commit", "-qam", "two"]);
+        f.plain(&["branch", "new"]);
+        f.plain(&["reset", "-q", "--hard", "old"]);
+        f.set("filter.lfs.clean", "git-lfs clean -- %f");
+        f.set("filter.lfs.smudge", "git-lfs smudge -- %f");
+        f.set("filter.lfs.required", "true");
+        fs::create_dir(f.at("bin")).unwrap();
+        let body = format!("#!/bin/sh\n{}\ncat\n", f.program("lfs"));
+        f.script("bin/git-lfs", &body);
+        if refused {
+            f.set("http.extraHeader", "X-A: 1");
+        }
+        let path = std::env::var("PATH").unwrap();
+        let path = format!("{}:{path}", f.at("bin").display());
+        for args in [
+            &["checkout-index", "-f", "a.bin"][..],
+            &["worktree", "add", "-q", "../tree", "new"],
+            &["merge", "--ff-only", "-q", "new"],
+            &["reset", "-q", "--hard", "old"],
+            &["read-tree", "-u", "--reset", "new"],
+            &["add", "-A", "--"],
+        ] {
+            f.write("a.bin", &format!("{args:?}\n"));
+            if args[0] == "merge" {
+                f.plain(&[
+                    "-c",
+                    "filter.lfs.smudge=cat",
+                    "reset",
+                    "-q",
+                    "--hard",
+                    "old",
+                ]);
+            }
+            let mut git = worktree_git(&f.app, args);
+            let done = git.env("PATH", &path).output().unwrap();
+            assert_eq!(f.ran().contains("lfs"), !refused, "{args:?}: {done:?}");
+            assert_eq!(done.status.success(), !refused, "{args:?}: {done:?}");
+        }
+    }
+}
+
+/// To take a proxy of the folder back would also leave out the one of the person's environment.
+#[test]
+fn a_proxy_of_the_environment_is_not_left_out() {
+    if !again_with(&[("http_proxy", "http://127.0.0.1:9")]) {
+        return;
+    }
+    let f = Folder::new();
+    let refused = || {
+        let mut git = host_git_at(&f.app);
+        let out = git.args(["ls-remote", "http://h.invalid/x"]).output();
+        String::from_utf8_lossy(&out.unwrap().stderr).contains("not allowed")
+    };
+    assert!(!refused());
+    f.set("http.proxy", "http://127.0.0.1:10");
+    assert!(refused());
+}
+
+/// How Git LFS goes to the server of a `git://` address, which a file of the project can say too:
+/// that one counts only where Git has none.
+#[test]
+fn git_lfs_is_always_told_how_to_reach_the_server_of_a_git_address() {
+    let f = Folder::new();
+    let told = || {
+        let mut git = worktree_git(&f.app, &["config", "--get", "lfs.gitprotocol"]);
+        String::from_utf8(git.output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(told(), "https\n");
+    f.set("lfs.gitprotocol", "http");
+    assert_eq!(told(), "https\n");
+    f.person(&[("lfs.gitprotocol", "http")]);
+    assert_eq!(told(), "http\n");
+    PERSON.set(None);
+}
+
+/// The person's wish to check signatures comes after the repository's, which cannot take it back.
+#[test]
+fn a_repository_does_not_take_back_the_check_of_signatures() {
+    let f = Folder::new();
+    let told = || {
+        let ask = ["config", "--get", "merge.verifySignatures"];
+        let out = worktree_git(&f.app, &ask).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    f.set("merge.verifySignatures", "false");
+    assert_eq!(told(), "false\n");
+    f.person(&[("merge.verifySignatures", "true")]);
+    assert_eq!(told(), "true\n");
+    PERSON.set(None);
 }

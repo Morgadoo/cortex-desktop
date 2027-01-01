@@ -225,9 +225,12 @@ pub(in crate::chat) fn task_of(config_dir: &Path, conversation: &Conversation) -
 /// `url` without a user name or password, which a remote's address can carry.
 pub(super) fn without_credentials(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
+        // `user@host:path`
+        let named = url.split_once(':').filter(|(host, _)| !host.contains('/'));
+        let user = named.and_then(|(host, _)| host.rfind('@'));
+        return url[user.map_or(0, |at| at + 1)..].into();
     };
-    let host_end = rest.find('/').unwrap_or(rest.len());
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     match rest[..host_end].rfind('@') {
         Some(at) => format!("{scheme}://{}", &rest[at + 1..]),
         None => url.to_string(),

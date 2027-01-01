@@ -78,15 +78,23 @@ pub async fn chat_set_image_server(
 
 /// Reads an uploaded workbook (base64) into CSV text per sheet.
 #[tauri::command]
-pub fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, String> {
+pub async fn chat_read_spreadsheet(
+    state: State<'_, ChatState>,
+    data: String,
+) -> Result<Vec<(String, String, Option<String>)>, String> {
     use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data.as_bytes())
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > 30 * 1024 * 1024 {
-        return Err("That workbook is too large.".into());
-    }
-    crate::chat::sheets::read_workbook(&bytes).map_err(String::from)
+    let readers = state.part();
+    tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 30 * 1024 * 1024 {
+            return Err("That workbook is too large.".into());
+        }
+        crate::chat::sheets::read_workbook(&readers, &bytes).map_err(String::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The value of every formula of a sheet, as the window shows it now (name and rows of each of
@@ -626,19 +634,21 @@ pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), Stri
 #[tauri::command]
 pub(crate) async fn chat_import_office(
     app: AppHandle,
+    state: State<'_, ChatState>,
     name: String,
     data: String,
     chat_id: Option<String>,
     project_id: Option<String>,
 ) -> Result<crate::chat::office_import::ImportOutcome, String> {
     use base64::Engine as _;
+    let readers = state.part();
     let dir = config_dir(&app)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || {
         let owner = crate::chat::canvas::Owner::of(chat_id.as_deref(), project_id.as_deref());
-        crate::chat::office_import::import(&dir, &name, bytes, owner)
+        crate::chat::office_import::import(&readers, &dir, &name, bytes, owner)
     })
     .await
     .map_err(|e| e.to_string())?

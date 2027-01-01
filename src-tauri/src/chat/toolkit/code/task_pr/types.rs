@@ -119,8 +119,6 @@ pub struct PrDraft {
     /// The branch the PR goes into.
     pub base: String,
     pub route: PrRoute,
-    /// `origin`'s address, without credentials.
-    pub remote: Option<String>,
     /// Commits on the branch since its base.
     pub commits: u32,
     /// Files with uncommitted changes, which the PR leaves out.

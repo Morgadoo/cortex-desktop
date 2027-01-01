@@ -152,6 +152,7 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
                 .args(mounts)
                 .args(ISOLATION)
                 .args(["--", "true"])
+                .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status()

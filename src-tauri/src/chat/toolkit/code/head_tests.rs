@@ -148,7 +148,7 @@ fn cleaning_up_keeps_the_commits_of_a_detached_head() {
     sh(&folder, &["checkout", "-q", "--detach"]);
     w.commit(&folder, "c.txt", "c", "work on no branch");
     let commit = out(&folder, &["rev-parse", "HEAD"]);
-    let asked = cleanup_task(&w.config, &task.id, false).unwrap();
+    let asked = cleanup_task(&w.config, &task.id, false, w.to()).unwrap();
     let Cleanup::AtRisk {
         lost,
         loose,
@@ -159,7 +159,7 @@ fn cleaning_up_keeps_the_commits_of_a_detached_head() {
     };
     assert!(lost.is_empty());
     assert_eq!((branch.as_str(), loose), ("cortex/a-task-kept", 1));
-    let done = cleanup_task(&w.config, &task.id, true).unwrap();
+    let done = cleanup_task(&w.config, &task.id, true, w.to()).unwrap();
     assert!(matches!(
         done,
         Cleanup::Cleaned {
