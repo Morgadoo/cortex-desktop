@@ -257,8 +257,7 @@ pub(in crate::chat::turn) async fn execute(
         return Outcome::err("This tool is handled by the app.");
     };
     // Before anything else is read of the tool: what changes after this is not what is let through.
-    let pin = (call.pin.map(str::to_string))
-        .or_else(|| (call.host.registry()).pin(connector_id, &call.tool.tool_name));
+    let pin = (call.pin.map(str::to_string)).or_else(|| facts::pin(call));
     let fresh = with_fresh_effects(call.host, call.tool);
     let call = &Call {
         tool: &fresh,

@@ -59,8 +59,8 @@ pub(crate) struct Grant {
     /// modes that ask about each command wait for "Always allow".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
-    /// What the tool of a connected server was when the person allowed it
-    /// ([`pin`](crate::tools::registry::ToolRegistry::pin)): the grant is for that and no other.
+    /// What the tool of a connected server ([`pin`](crate::tools::registry::ToolRegistry::pin)), or
+    /// one that the assistant wrote, was when the person allowed it: the grant is for that alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,
     /// The folder of [`CHANGE_FOLDER`], as it was when the person allowed it.

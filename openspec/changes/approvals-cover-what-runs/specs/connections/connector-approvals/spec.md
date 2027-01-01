@@ -1,6 +1,6 @@
 ## Purpose
 
-What an approval of a connected server's tool stays tied to.
+What an approval of a tool that can change stays tied to: a connected server's, or one that the assistant wrote.
 
 ## ADDED Requirements
 
@@ -22,6 +22,25 @@ An approval of an MCP server's tool, for every chat, for one chat or for a mini 
 #### Scenario: Approved before this rule
 - **WHEN** a tool was set to run without asking by a version that did not keep what it was for
 - **THEN** its next call asks once
+
+### Requirement: An approval of a written tool is for one version
+"Always allow" for a tool that the assistant wrote, and that can use the network or write files, SHALL count only for the version it was given to. After the tool changes, or an earlier version is brought back, its next call SHALL ask, also when the person approved the new version itself. A tool that cannot be read or checked SHALL have no such approval, and one that does not say what version it was for SHALL ask once more.
+
+#### Scenario: The same version
+- **WHEN** the person chose "Always allow" for a written tool and the chat uses it again
+- **THEN** that choice covers the call
+
+#### Scenario: A new version
+- **WHEN** the assistant writes the tool again, the person approves the new version, and the chat uses it
+- **THEN** its next call asks
+
+#### Scenario: An earlier version
+- **WHEN** an earlier version is brought back from the history
+- **THEN** its next call asks
+
+#### Scenario: Allowed before this rule
+- **WHEN** the choice was kept without the version it was for
+- **THEN** the next call asks once
 
 ### Requirement: A call that may have arrived is not repeated
 When the connection is lost after a call was sent, breaks while it is being sent, or gives no answer in time, the app SHALL repeat it only if the tool says that it only reads. Otherwise the assistant SHALL be told that it may have taken effect.

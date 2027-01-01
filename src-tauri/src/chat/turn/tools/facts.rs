@@ -688,9 +688,13 @@ fn kept(call: &Call<'_>, now: &Current, place: Place) -> bool {
     has_pin(call, &pin) && now.granted_as(&grant_key(call, now, place), pin.as_deref(), true)
 }
 
-/// What a yes to the call's tool is for, when it is a connected server's, which can change it.
+/// What a yes to the call's tool is for, when it is one that can change: a connected server's, or
+/// one that the assistant wrote.
 pub(super) fn pin(call: &Call<'_>) -> Option<String> {
     let connector = call.tool.connector_id.as_deref()?;
+    if connector == script_tools::CONNECTOR {
+        return script_tools::pin(call.dir, &call.tool.tool_name);
+    }
     let registry = call.host.registry();
     registry.pin(connector, &call.tool.tool_name)
 }
@@ -717,10 +721,11 @@ fn handover_to(call: &Call<'_>) -> Option<agents::Agent> {
     agents::by_name(&team, named).cloned()
 }
 
-/// Whether anything says what such a tool is: one that its server does not list has no yes.
+/// Whether anything says what such a tool is: one that its server does not list, or a written one
+/// that cannot be checked, has no yes.
 fn has_pin(call: &Call<'_>, pin: &Option<String>) -> bool {
     let connector = call.tool.connector_id.as_deref().unwrap_or_default();
-    pin.is_some() || !connector.starts_with("mcp-")
+    pin.is_some() || !(connector.starts_with("mcp-") || connector == script_tools::CONNECTOR)
 }
 
 /// What "Always allow" on the call's card is kept under. A yes to set an agent to work is for that
