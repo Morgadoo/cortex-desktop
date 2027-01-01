@@ -4,13 +4,14 @@ The owner asked for the store before version 1. The open questions of the design
 
 ## Order until version 1
 
-Packages 3 and 4, with 6.3, in five pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
+Packages 3 and 4, with 6.3, in six pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
 
 | | What | Tasks | Needs | Rust | Window |
 |---|---|---|---|---|---|
 | A | Fetching, and stored packages only | 3.3, 3.8 | 3.1–3.7 | 800 at most | none |
-| B | The rules applied in the store; limits on names, work and disk | 4.3b, 4.4 | A: the times and the project with each request | 300 | none |
-| C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B: the cases in which a person is asked | 350 | 250 |
+| B1 | The rules applied in the store, and the questions as values | 4.3b | A: the times and the project with each request | 450 at most | none |
+| B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 350 at most | none |
+| C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B1 and B2: the cases in which a person is asked | 350 | 250 |
 | D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
 | E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D merged, the owner's reading, and a person's yes | 40 | none |
 
@@ -59,7 +60,7 @@ Off in release builds until package 4 is merged.
 - [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
 - [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
-- [ ] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Until then the store refuses only what is reported or does not match its checksum
+- [ ] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Reading that lockfile makes Git fetch nothing. Until then the store refuses only what is reported or does not match its checksum
 - [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run
