@@ -38,7 +38,7 @@ Object.assign(FakeElement.prototype, {
   matches: () => false,
   querySelector: () => null,
   querySelectorAll(this: FakeElement, selector: string) {
-    return selector.startsWith('summary') ? all(this).filter((el) => el.tagName === 'button') : [];
+    return selector.startsWith('summary') ? all(this).filter((el) => ['button', 'summary'].includes(el.tagName)) : [];
   },
   getClientRects: () => [1],
   getBoundingClientRect: () => ({ top: 400, bottom: 430, left: 0 }),
@@ -46,6 +46,11 @@ Object.assign(FakeElement.prototype, {
     return all(this).includes(other);
   },
   hasAttribute: () => false,
+  closest(this: FakeElement, selector: string) {
+    const folded = (el: FakeElement) => el.parentNode?.tagName === 'details' && !el.parentNode.attributes.has('open') && el.tagName !== 'summary';
+    for (let el: FakeElement | null = this; el; el = el.parentNode) if (selector.startsWith('details') ? folded(el) || el.attributes.has('inert') : el.classList.contains(selector.slice(1))) return el;
+    return null;
+  },
   focus(this: FakeElement) {
     (document as unknown as { activeElement: unknown }).activeElement = this;
   },
@@ -64,9 +69,10 @@ const button = (name: string) => {
 };
 const room = () => (document.documentElement as unknown as FakeElement).style.props.get('--notice');
 const focused = () => (document.activeElement as unknown as FakeElement).textContent;
-const tab = (shiftKey = false) => {
+/** As GTK sends it: Shift+Tab has no name there, only its code. */
+const tab = (shiftKey = false, key = shiftKey ? 'Unidentified' : 'Tab') => {
   let taken = false;
-  for (const fn of keys) fn({ key: 'Tab', shiftKey, preventDefault: () => (taken = true) });
+  for (const fn of keys) fn({ key, code: 'Tab', shiftKey, preventDefault: () => (taken = true) });
   return taken;
 };
 
@@ -112,6 +118,68 @@ test('Tab goes from a dialog to the notice and back, and round the dialog where 
   }
   middle.focus();
   assert.ok(!tab(), "between two controls the page's own order holds");
+});
+
+/** A window on top of the others, with what is given in it. */
+const over = (...parts: FakeElement[]) => {
+  shown('toast')[0]?.remove();
+  void modal(() => {
+    const box = new FakeElement('div');
+    box.append(...parts);
+    return box as unknown as HTMLElement;
+  });
+};
+
+test('what a folded section hides is no control of the window, until it is open', () => {
+  const [first, hidden] = [button('first'), button('hidden')];
+  const [section, line, inner] = ['details', 'summary', 'div'].map((tag) => new FakeElement(tag)) as [FakeElement, FakeElement, FakeElement];
+  line.textContent = 'Advanced';
+  inner.append(hidden);
+  section.append(line, inner);
+  over(first, section);
+  (line as FakeElement & HTMLElement).focus();
+  assert.ok(tab());
+  assert.equal(focused(), 'first');
+  assert.ok(tab(true));
+  assert.equal(focused(), 'Advanced');
+  section.setAttribute('open', '');
+  assert.ok(!tab(), 'the page goes on to what is shown now');
+  first.focus();
+  assert.ok(tab(true));
+  assert.equal(focused(), 'hidden');
+  inner.setAttribute('inert', '');
+  first.focus();
+  assert.ok(tab(true));
+  assert.equal(focused(), 'Advanced', 'nor is what waits for an answer');
+});
+
+test('a window over a window keeps the keyboard, by either name of Shift+Tab', () => {
+  const [first, last] = [button('upper first'), button('upper last')];
+  over(first, last);
+  for (const key of ['Unidentified', 'Tab']) {
+    first.focus();
+    assert.ok(tab(true, key));
+    assert.equal(focused(), 'upper last');
+  }
+  assert.ok(tab());
+  assert.equal(focused(), 'upper first');
+});
+
+test('in a menu over a window Tab goes through the menu, and from its ends to the window', () => {
+  over(button('window first'), button('window last'));
+  const menu = new FakeElement('div');
+  const entries = [button('one'), button('two')] as const;
+  menu.append(...entries);
+  popover(button('opener'), menu as unknown as HTMLElement);
+  entries[0].focus();
+  assert.ok(!tab());
+  entries[1].focus();
+  assert.ok(!tab(true));
+  assert.ok(tab());
+  assert.equal(focused(), 'window first');
+  entries[0].focus();
+  assert.ok(tab(true));
+  assert.equal(focused(), 'window last');
 });
 
 test('nothing in the window is as high as the window itself, so that it ends above a notice', () => {
