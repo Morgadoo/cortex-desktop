@@ -189,6 +189,7 @@ impl TurnSteps<'_> {
             &notes,
             programs,
         );
+        stopped::close(&mut carried, host.registry());
         // All that other chats gave this one, in the instructions, a result or a message, is in
         // this request for the first time.
         host.registry().record_passed_on(id, gate.take_from_chats());
@@ -263,7 +264,7 @@ impl TurnSteps<'_> {
         &mut self,
         calls: &[ToolCall],
         quiet: bool,
-    ) -> Vec<Option<tools::Outcome>> {
+    ) -> Vec<tools::Outcome> {
         // What the request itself was given is not in the chat's history; what the tools read is.
         self.gate.newly_given(&mut Default::default());
         let agent = self.agent.as_ref();
@@ -573,7 +574,6 @@ impl Steps for TurnSteps<'_> {
         }
         let TurnSteps {
             host,
-            cancel,
             conversation,
             offered,
             config_dir,
@@ -596,12 +596,7 @@ impl Steps for TurnSteps<'_> {
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let (outcome, widget) = super::widget_gate::shown_widget(
-                conversation,
-                call,
-                outcome.unwrap_or_else(cancelled_outcome),
-                *cancel.borrow(),
-            );
+            let (outcome, widget) = super::widget_gate::shown_widget(conversation, call, outcome);
             self.evidence.observe(call, &outcome.text);
             let name = call.function.name.as_str();
             self.pages.observe(call, &outcome);

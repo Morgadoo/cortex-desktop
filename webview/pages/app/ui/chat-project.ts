@@ -29,11 +29,9 @@ export function projectBadge(id: Scope) {
     {
       class: 'tag chat-project conv-title',
       title: projectName(id),
-      on: {
-        click: (e) => {
-          e.stopPropagation();
-          openProject(id);
-        },
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        openProject(id);
       },
     },
     projectName(id)
@@ -113,7 +111,7 @@ export function projectPicker(scope: Scope, pick: (value: Scope) => void) {
   return h(
     'div',
     { class: 'chat-scope' },
-    h('button', { class: 'chat-scope-pick', title: 'Show the chats of one project', on: { click: () => chooseProject('Projects', pick, true, scope) } }, h('span', { class: scope ? 'conv-title' : '' }, projectName(scope))),
-    scope !== undefined ? h('button', { class: 'link-btn', on: { click: () => pick(undefined) } }, 'Clear') : null
+    h('button', { class: 'chat-scope-pick', title: 'Show the chats of one project', onclick: () => chooseProject('Projects', pick, true, scope) }, h('span', { class: scope ? 'conv-title' : '' }, projectName(scope))),
+    scope !== undefined ? h('button', { class: 'link-btn', onclick: () => pick(undefined) }, 'Clear') : null
   );
 }

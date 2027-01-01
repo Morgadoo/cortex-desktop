@@ -34,9 +34,9 @@ def there(css):
 
 
 def draw():
-    """One drawing of the whole page, as when a reply ends: the sidebar is made anew with it."""
-    js("document.querySelector('.sidebar-top').dataset.before = '1'; window.dispatchEvent(new Event('chat:conversations-changed'))")
-    until(lambda: not there(".sidebar-top[data-before]"), "a drawing", 10)
+    """One drawing of the whole page, as when a reply ends. What the bar's first button does is new each time."""
+    js("document.querySelector('.composer .bar-left .icon-btn').onclick.before = true; window.dispatchEvent(new Event('chat:conversations-changed'))")
+    until(lambda: js("return !document.querySelector('.composer .bar-left .icon-btn').onclick.before"), "a drawing", 10)
 
 
 def press(css, between=draw):

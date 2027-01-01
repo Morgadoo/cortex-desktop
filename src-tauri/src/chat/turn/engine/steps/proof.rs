@@ -222,7 +222,7 @@ impl TurnSteps<'_> {
             programs.push('\n');
             arguments.insert("timeout_seconds".into(), PROGRAM_SECS.into());
             let ran = self.run_batch(std::slice::from_ref(&call), true);
-            let outcome = tokio::time::timeout_at(until, ran).await.ok()?.pop()??;
+            let outcome = tokio::time::timeout_at(until, ran).await.ok()?.pop()?;
             let text = clip(report(&outcome.text)?, PRINTED);
             printed.push_str(&text);
             printed.push('\n');

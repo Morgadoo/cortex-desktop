@@ -75,7 +75,9 @@ pub(super) async fn compact_if_needed(
     host.emit(ChatEvent::Compacting {
         conversation_id: id.clone(),
     });
-    let transcript = context::transcript(&conversation.messages[covered..point]);
+    let mut older = conversation.messages[covered..point].to_vec();
+    stopped::close(&mut older, host.registry());
+    let transcript = context::transcript(&older);
     let previous = conversation.summary.as_ref().map(|s| s.text.as_str());
     let (prompt, most, wait) = match &notes {
         // A thinking model spends part of this on its thinking before it writes the note.
