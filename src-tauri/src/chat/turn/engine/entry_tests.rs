@@ -439,3 +439,25 @@ fn a_change_of_its_chat_leaves_the_class_of_an_entry() {
         }
     }
 }
+
+/// A model elsewhere that saves the very text of a confidential fact is not told that there is one.
+#[tokio::test]
+async fn saving_what_is_confidential_already_tells_nothing() {
+    let mut said = Vec::new();
+    for known in [true, false] {
+        let host = Arc::new(TestHost::new());
+        if known {
+            salary(&host, Confidential);
+        }
+        let fact = json!({ "fact": format!("The salary is {SECRET}") });
+        let turns = vec![calls(builtins::REMEMBER, fact), says("Done.")];
+        asked(&host, CLOUD, turns).await;
+        let items = memory::load(host.dir.path()).items;
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].class.now() == Confidential, known);
+        let chat = serde_json::to_string(&saved(&host).messages).unwrap();
+        assert!(!chat.contains(&items[0].id[..8]), "{known}");
+        said.push(chat.contains("Saved."));
+    }
+    assert_eq!(said, [true; 2]);
+}

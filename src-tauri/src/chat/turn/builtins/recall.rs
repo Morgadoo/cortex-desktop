@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat::artifact_gate::Gate;
 use crate::chat::kept_here;
+use cortex_artifacts::Classification;
 
 fn visible(m: &memory::Memory, args: &Value, gate: &Gate) -> bool {
     gate.admits(m.class.now())
@@ -65,7 +66,11 @@ pub(super) async fn remember(config_dir: &Path, args: &Value, gate: &Gate) -> Ou
         None => memory::add_filed(memories, &fact, "assistant", filing),
     });
     match saved {
-        Ok((_, m)) => ok(format!("Saved as {:.8}.", m.id)),
+        // The id would tell a model elsewhere that this was known, and is confidential.
+        Ok((_, m)) if gate.admits(Classification::Confidential) => {
+            ok(format!("Saved as {:.8}.", m.id))
+        }
+        Ok(_) => ok("Saved."),
         Err(e) => err(e),
     }
 }
