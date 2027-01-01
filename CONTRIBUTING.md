@@ -35,6 +35,10 @@ python3 scripts/measure-plan.py --check
 python3 scripts/generate-commands.py --check
 ```
 
+A test that needs something this computer does not have (bubblewrap, Podman with its image, npm, uv)
+says `SKIP:` and why in the run's output. The one with pip needs its wheel in `CORTEX_TEST_PIP`. CI
+sets `CORTEX_REQUIRE_BWRAP=1`, with which only Podman, SELinux and OpenSSL may be missing.
+
 A change to the app's code also runs the user journeys in CI: the debug build, driven like a
 person on a virtual display, against a stand-in model on this computer (no key, no network). Run
 them before you push a change people will see:
