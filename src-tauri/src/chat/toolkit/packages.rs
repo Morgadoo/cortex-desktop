@@ -21,7 +21,11 @@ use crate::support::folder::Folder;
 
 #[cfg(target_os = "linux")]
 mod authority;
+#[cfg(target_os = "linux")]
+mod choice;
 mod committed;
+#[cfg(target_os = "linux")]
+mod fetch;
 mod find;
 mod kept;
 #[cfg(target_os = "linux")]
@@ -34,10 +38,10 @@ mod socket {
     use std::path::Path;
 
     pub(crate) enum Shop {}
-    pub(crate) use Shop as Words;
+    pub(crate) use {Shop as Way, Shop as Words};
 
     impl Shop {
-        pub(crate) fn way(&self, _folder: &Path) -> (Option<Self>, Self) {
+        pub(crate) fn way(&self, _folder: &Path, _project: String) -> (Option<Self>, Self) {
             match *self {}
         }
 
@@ -54,18 +58,50 @@ mod socket {
 pub(crate) mod stand_in;
 #[cfg(test)]
 mod tests;
+#[cfg(target_os = "linux")]
+mod trial;
 
 use find::{Found, Is};
-pub(crate) use socket::{Shop, Words};
+pub(crate) use socket::{Shop, Way, Words};
 
-/// The store that this app gives its isolated commands: none, until task 3.3 brings what fetches.
+/// The store that this app gives its isolated commands: none, until the rules of V1.10 are in. A
+/// developer can try it in a debug build ([`trial`]).
 pub(crate) fn shop() -> Option<Arc<Shop>> {
-    for_build(cfg!(debug_assertions), None)
+    #[cfg(target_os = "linux")]
+    {
+        // One for the whole app: its certificate is made when it starts.
+        static SHOP: std::sync::OnceLock<Option<Arc<Shop>>> = std::sync::OnceLock::new();
+        let helper = trial::helper()?;
+        let start = || match start(helper) {
+            Ok(shop) => Some(shop),
+            Err(why) => {
+                log::warn!("the package store was not started: {why}");
+                None
+            }
+        };
+        SHOP.get_or_init(start).clone()
+    }
+    #[cfg(not(target_os = "linux"))]
+    None
 }
 
-/// Off in a release build, whatever there is, until the rules of V1.10 are in.
-fn for_build(debug: bool, shop: Option<Arc<Shop>>) -> Option<Arc<Shop>> {
-    shop.filter(|_| debug)
+#[cfg(target_os = "linux")]
+fn start(relay: std::path::PathBuf) -> Result<Arc<Shop>, crate::chat::error::ChatError> {
+    use crate::chat::error::ChatError;
+    let none = |what: &str| ChatError::Invalid(format!("there is no {what}"));
+    let config_dir = crate::reporting::early_config_dir().ok_or_else(|| none("data folder"))?;
+    let cache = dirs::cache_dir().ok_or_else(|| none("cache folder"))?;
+    let cache = cache.join(crate::settings::APP_ID).join("packages");
+    let list = newest_list(&config_dir, None).map_err(|_| none("list of reports"))?;
+    let files = cortex_packages::files::Files::new(cache);
+    Ok(Arc::new(Shop {
+        store: serve::Store::new(files, list, Box::new(fetch::Registries::new()?)),
+        authority: authority::Authority::new(Utc::now())?,
+        relay,
+        runtime: dirs::runtime_dir().ok_or_else(|| none("runtime folder"))?,
+        unreached: Arc::default(),
+        config_dir,
+    }))
 }
 
 /// Different packages kept for one repository, and reports for all.

@@ -21,6 +21,8 @@ import { interfaceLanguage } from '../core/i18n';
 import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
 import { dateTime, formatWhen } from '../core/locale';
+import { syncTotals } from '../core/sync-totals';
+import type { SyncTotals } from '../core/generated/ipc';
 
 /** All of them, since the person accepts all of them. */
 const fileNames = (names: string[]): HTMLElement => h('pre', { class: 'step-pre no-translate', dir: 'ltr' }, names.join('\n'));
@@ -398,8 +400,9 @@ function thing(path: string): HTMLElement {
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 export function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastUnread: string[]; lastErrors: string[]; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
+  type Lists = Record<'lastLinks' | 'lastKept' | 'lastExtra' | 'lastUnread' | 'lastErrors', string[]>;
+  type View = Lists & { folder: string | null; everyMinutes: number; lastSync: string | null; lastTotals: SyncTotals | null; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -435,7 +438,8 @@ export function syncCard(): HTMLElement {
         [60, 'Every hour'],
       ].map(([v, label]) => h('option', { value: String(v), selected: view.everyMinutes === v }, String(label)))
     );
-    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${dateTime(view.lastSync)}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
+    const last = view.lastSync && (view.lastTotals ? `Last sync ${dateTime(view.lastSync)}: ${syncTotals(view.lastTotals)}` : `Last sync ${dateTime(view.lastSync)}`);
+    const status = h('p', { class: 'muted small' }, last || (view.folder ? 'Not synced yet.' : ''));
     const save = async () => {
       if (!folder) return toast('Choose the folder your sync service mirrors.', 'error');
       try {
@@ -449,8 +453,7 @@ export function syncCard(): HTMLElement {
     const syncNow = async () => {
       clear(status, activity('loading'), ' Syncing…');
       try {
-        const summary = await call<string>('chat_sync_now');
-        toast(summary);
+        toast(syncTotals(await call<SyncTotals>('chat_sync_now')));
         window.dispatchEvent(new Event('chat:conversations-changed'));
       } catch {
         // Already shown.

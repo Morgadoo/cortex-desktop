@@ -18,6 +18,8 @@ use crate::chat::packages::stand_in::{relay, StandIn};
 use crate::chat::packages::Shop;
 use crate::chat::sandbox::bubblewrap;
 
+mod tools_tests;
+
 /// The start of what is told when there is no way.
 const UNREACHED: &str = "Packages cannot be fetched";
 const FILE: &str = "https://registry.npmjs.org/left/-/left-1.0.0.tgz";
@@ -84,14 +86,10 @@ fn registry() -> StandIn {
 
 /// The backends that are here, by name.
 fn backends() -> Vec<(&'static str, Backends)> {
+    crate::chat::sandbox::here_for_test();
     let bwrap = bubblewrap().map(|bwrap| ("bubblewrap", only(bwrap.clone())));
     let podman = podman_here().map(|podman| ("container", podman));
-    let found: Vec<_> = bwrap.into_iter().chain(podman).collect();
-    eprintln!(
-        "backends: {:?}",
-        found.iter().map(|b| b.0).collect::<Vec<_>>()
-    );
-    found
+    bwrap.into_iter().chain(podman).collect()
 }
 
 fn notice(out: &Value) -> &str {
@@ -133,41 +131,6 @@ async fn a_command_fetches_by_its_own_way_and_reaches_nothing_else() {
         // And nobody listens for a command that has ended.
         assert!(soon(|| sockets(app.base.path()).is_empty()).await, "{name}");
     }
-}
-
-/// npm itself, when it is among this computer's programs.
-#[tokio::test(flavor = "multi_thread")]
-async fn npm_installs_a_package_through_the_store() {
-    let (Some(relay), Some(bwrap)) = (relay(), bubblewrap()) else {
-        return;
-    };
-    let backends = only(bwrap.clone());
-    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(
-        Vec::new(),
-        flate2::Compression::fast(),
-    ));
-    let manifest = br#"{"name": "left", "version": "1.0.0"}"#;
-    let mut header = tar::Header::new_gnu();
-    header.set_size(manifest.len() as u64);
-    header.set_mode(0o644);
-    tar.append_data(&mut header, "package/package.json", &manifest[..])
-        .unwrap();
-    let bytes = tar.into_inner().unwrap().finish().unwrap();
-    let registry = registry();
-    registry.npm("left", &[("1.0.0", &bytes), ("1.1.0", b"bad")]);
-    let app = app(|base| Some(registry.shop(base, relay)));
-    let out = app
-        .run(&backends, "command -v npm && npm install left")
-        .await;
-    if out["stdout"] == "" {
-        eprintln!("SKIP: no npm");
-        return;
-    }
-    // The newest is malicious: npm takes the one before, and nobody needs to be told.
-    assert_eq!(out["exit_code"], 0, "{out}");
-    let lock = std::fs::read_to_string(app.tree.path().join("package-lock.json")).unwrap();
-    assert!(lock.contains(FILE) && !lock.contains("127.0.0.1"), "{lock}");
-    assert!(!notice(&out).contains("MAL-"), "{out}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -446,7 +409,9 @@ async fn a_killed_app_leaves_nothing_that_listens_and_no_way_for_another() {
             assert_eq!(left(&tag).await, [], "{name}, {came}");
             assert_eq!(sockets(&base), [""; 0], "{name}, {came}");
             // What it left before its command came goes when the next command starts.
-            let (_next, _) = registry().shop(&base, base.join("helper")).way(&tree);
+            let (_next, _) = registry()
+                .shop(&base, base.join("helper"))
+                .way(&tree, "p".into());
             assert_eq!(folders(), 1);
             for dir in [base, tree] {
                 std::fs::remove_dir_all(dir).unwrap();
@@ -570,7 +535,7 @@ async fn with_the_store_off_a_command_starts_as_it_always_did() {
                 let own = format!("{own} {} /cache --chdir {t}", own_cache("bubblewrap"));
                 let own = own.split(' ').map(OsString::from).collect();
                 cortex_machines::task_shell::add_mounts(&mut mounts, own);
-                let tools = cortex_machines::task_shell::development_tools(&tree);
+                let tools = cortex_machines::task_shell::development_tools(&tree, false);
                 cortex_machines::task_shell::add_mounts(&mut mounts, tools);
                 let mounts: Vec<_> = mounts.iter().map(|w| w.to_string_lossy()).collect();
                 let expected = format!(

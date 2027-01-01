@@ -5,6 +5,7 @@
 //! <root>/files/sha256/<hash>   a file as published, mode 0444; its time is when it was last used
 //! <root>/first/<hash of what it is>.json   the SHA-256 it had the first time
 //! <root>/incoming/             files on their way in; one left by a crash goes after a day
+//! <root>/meta/                 what registries answered ([`meta`])
 //! ```
 //!
 //! A file is hashed each time it is served, from the opening that is then read. Several processes
@@ -22,6 +23,8 @@ use tempfile::NamedTempFile;
 use crate::checksum::{hex, Checksum, Hashing};
 use crate::name::Ecosystem;
 use crate::request::AskedFile;
+
+mod meta;
 
 /// The largest file taken in. The largest packages of PyPI come close to it.
 pub const LARGEST: u64 = 2 << 30;
@@ -94,12 +97,17 @@ pub enum NotKept {
 
 pub struct Files {
     root: PathBuf,
+    /// Bytes that the registries' answers may take; the oldest go first.
+    most_answers: u64,
 }
 
 impl Files {
     /// The store in `root`, which is made when the first file comes.
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self {
+            root,
+            most_answers: 1 << 30,
+        }
     }
 
     /// Takes in a file as its bytes come: `checksum` is what the registry announced for it.
@@ -163,6 +171,15 @@ impl Files {
         // Only what goes first when space is short depends on it.
         let _ = file.set_modified(now.into());
         Ok(Kept::Whole { file, size })
+    }
+
+    /// Whether a file was kept under `key` and is there. What it holds is checked when it is opened.
+    pub fn has(&self, key: &FileKey) -> bool {
+        let folder = |parts: &[&str]| self.folder(parts).ok();
+        let first = folder(&["first"]).map(|first| first.join(key.hashed() + ".json"));
+        let first = first.and_then(|first| read_first(&first, key).ok().flatten());
+        let file = first.and_then(|first| Some(folder(&["files", "sha256"])?.join(first.sha256)));
+        file.is_some_and(|file| fs::symlink_metadata(file).is_ok_and(|found| found.is_file()))
     }
 
     /// The folder at `parts` under the root, made where it is missing and only for this person: it
@@ -235,12 +252,21 @@ fn make_folder(path: &Path, with_parents: bool) -> io::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
         _ => {}
     }
-    match fs::symlink_metadata(path)?.is_dir() {
-        true => Ok(()),
-        false => Err(io::Error::other(
+    let found = fs::symlink_metadata(path)?;
+    if !found.is_dir() {
+        return Err(io::Error::other(
             "something else is in the place of a folder of the store",
-        )),
+        ));
     }
+    // One that others can read says what this person uses. Another's cannot be corrected.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if found.permissions().mode() & 0o077 != 0 {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    Ok(())
 }
 
 /// The SHA-256 the file `key` had the first time, which is `own` when this is it.

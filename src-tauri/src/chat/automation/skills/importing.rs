@@ -25,6 +25,8 @@ pub(crate) enum SkillImport {
         name: String,
         /// The name the person's own skill gets; `None` when only a built-in one has the name.
         kept_as: Option<String>,
+        /// The file or the address the new one was read from, with hidden characters made visible.
+        from: String,
     },
 }
 
@@ -34,6 +36,8 @@ pub(crate) struct Found {
     description: String,
     body: String,
     from: SkillSource,
+    /// The whole path or address, for the question only: what is saved has a file's name.
+    place: String,
     files: Vec<(String, Vec<u8>)>,
 }
 
@@ -61,8 +65,15 @@ impl Waiting {
         }
         let id = uuid::Uuid::new_v4().to_string();
         tauri::async_runtime::spawn(self.clone().forget_in_time(id.clone()));
+        let from = cortex_tools::hidden_text::reveal(&found.place.as_str().into());
+        let from = from.as_str().unwrap_or_default().to_string();
         asked.insert(id.clone(), (kept_as.clone(), found));
-        Ok(SkillImport::Exists { id, name, kept_as })
+        Ok(SkillImport::Exists {
+            id,
+            name,
+            kept_as,
+            from,
+        })
     }
 
     async fn forget_in_time(self: Arc<Self>, id: String) {
@@ -103,6 +114,7 @@ fn write(config_dir: &Path, found: Found) -> Result<(), ChatError> {
         body,
         from,
         files,
+        ..
     } = found;
     save_from(config_dir, &name, &description, &body, &from)?;
     for (rel, bytes) in files {
@@ -215,7 +227,7 @@ fn renamed(text: &str, name: &str) -> String {
 }
 
 /// The skill in the text of a `SKILL.md`, once all that saving it needs is there.
-fn read(text: &str, from: SkillSource) -> Result<Found, ChatError> {
+fn read(text: &str, from: SkillSource, place: String) -> Result<Found, ChatError> {
     let (name, description, body) = parse(text).ok_or_else(|| {
         ChatError::Invalid(
             "That file has no `---` front matter with a name and description.".into(),
@@ -227,6 +239,7 @@ fn read(text: &str, from: SkillSource) -> Result<Found, ChatError> {
         description,
         body,
         from,
+        place,
         files: Vec::new(),
     })
 }
@@ -241,7 +254,11 @@ pub(crate) fn from_path(source: &Path) -> Result<Found, ChatError> {
     let text = crate::chat::at_rest::read_to_string(&file)
         .map_err(|e| ChatError::Invalid(format!("could not read {file:?}: {e}")))?;
     let from = source.file_name().unwrap_or_default().to_string_lossy();
-    let mut found = read(&text, SkillSource::File(from.into_owned()))?;
+    let mut found = read(
+        &text,
+        SkillSource::File(from.into_owned()),
+        source.display().to_string(),
+    )?;
     if source.is_dir() {
         for rel in supporting_files(source) {
             if let Ok(bytes) = std::fs::read(source.join(&rel)) {
@@ -331,7 +348,8 @@ pub(in crate::chat) async fn from_link(config_dir: &Path, link: &str) -> Result<
             ));
         }
         let text = String::from_utf8_lossy(&bytes);
-        return read(&text, SkillSource::Link(link.to_string()));
+        let link = link.to_string();
+        return read(&text, SkillSource::Link(link.clone()), link);
     }
     Err(ChatError::Invalid(last))
 }
@@ -432,6 +450,28 @@ mod tests {
         set_enabled(d, &old.name, true).unwrap();
         waiting.answer(d, &id, true).unwrap();
         assert!(find(d, &old.name).unwrap().enabled, "another one's choice");
+    }
+
+    /// What is saved keeps a file's name alone; the question has to tell two files apart.
+    #[test]
+    fn the_question_says_where_the_new_skill_comes_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        save(d, NAME, "Use for mine.", "Mine.").unwrap();
+        let waiting = Arc::<Waiting>::default();
+        let from = |found| match waiting.add(d, found).unwrap() {
+            SkillImport::Exists { from, .. } => from,
+            other => panic!("it did not ask: {other:?}"),
+        };
+        for source in [skill_folder(NAME, "A", &[]), skill_folder(NAME, "B", &[])] {
+            let file = source.path().join("SKILL.md");
+            let said = from(from_path(&file).unwrap());
+            assert_eq!(said, file.display().to_string());
+        }
+        let text = render(NAME, "Use it.", "C");
+        let link = "https://example.org/\u{202e}dm.LLIKS".to_string();
+        let found = read(&text, SkillSource::Link(link.clone()), link).unwrap();
+        assert_eq!(from(found), "https://example.org/[U+202E]dm.LLIKS");
     }
 
     #[test]
