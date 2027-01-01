@@ -50,6 +50,12 @@ fn readable(path: &Path) -> Option<Conversation> {
     serde_json::from_str(&at_rest::read_to_string(path).ok()?).ok()
 }
 
+/// The conversation `id` in the trash: `None` when it is not there, an error when it cannot be read.
+pub fn deleted(config_dir: &Path, id: &str) -> Option<Result<Conversation, StoreError>> {
+    let path = trash_dir(config_dir).join(format!("{id}.json"));
+    crate::settings_file::read_json(&path, crate::settings_file::Storage::Sealed).transpose()
+}
+
 /// Deletions need the same mode lock and write permission check as saves.
 fn under_mode<T>(path: &Path, change: impl FnOnce() -> io::Result<T>) -> Result<T, StoreError> {
     at_rest::with_stored_bytes(path, &[], |_| change()).map_err(|e| StoreError::write(path, e))

@@ -455,6 +455,8 @@ pub(super) fn system_prompt(
             .items
             .retain(|m| !request.facts_off.contains(&m.id));
     }
+    let facts = &mut Arc::make_mut(&mut memories).items;
+    let facts_apart = crate::chat::kept_here::set_apart(config_dir, gate, facts);
     let all_pages = state.pages();
     let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
@@ -483,7 +485,7 @@ pub(super) fn system_prompt(
         state
             .memory_index(project_id, agent_id)
             .for_value(&all_memories)
-            .filter(|_| request.facts_off.is_empty())
+            .filter(|_| request.facts_off.is_empty() && facts_apart.is_empty())
             .unwrap_or_else(|| Arc::new(memory::index(&memories, project_id, agent_id)))
     });
     let recalled = if !memories.enabled {
@@ -552,6 +554,12 @@ pub(super) fn system_prompt(
         .clone()
         .unwrap_or_else(|| (*state.ui_language()).clone());
     use crate::chat::prompt::ESSENTIAL;
+    let apply = |m: &&memory::Memory| memory::applies(m, project_id, agent_id);
+    let apart = facts_apart.iter().filter(apply).count();
+    if apart > 0 && memories.enabled && gate.admits(cortex_artifacts::Classification::Confidential)
+    {
+        prompt.push("memories", ESSENTIAL, format!("\n\n({apart} more saved facts are confidential and not shown. Only when the user's question needs them, find them with `recall`: the chat then stays on this computer.)"));
+    }
     prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
     // An agent on its machine narrates between actions: in the interface's language.
     if agent.as_ref().is_some_and(|a| a.machine.is_some()) {

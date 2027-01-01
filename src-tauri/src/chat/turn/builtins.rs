@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
+use crate::chat::error::ChatError;
 use crate::chat::tools::{ChatTool, Outcome};
 use crate::chat::{memory, search, skills};
 
@@ -74,8 +75,8 @@ pub(crate) async fn run_gated(
     }
     match name {
         WEB_SEARCH => web_search(config_dir, args).await,
-        REMEMBER => remember(config_dir, args).await,
-        FORGET => forget(config_dir, args).await,
+        REMEMBER => remember(config_dir, args, gate).await,
+        FORGET => forget(config_dir, args, gate).await,
         SCHEDULE_TASK => schedule(config_dir, args),
         KNOWLEDGE_WRITE => knowledge_write(config_dir, args).await,
         KNOWLEDGE_READ => knowledge_read(config_dir, args).await,
@@ -85,7 +86,7 @@ pub(crate) async fn run_gated(
         LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {
             todos::todo(config_dir, name, args, gate)
         }
-        MEMORY_SEARCH | RECALL => memory_search(config_dir, args).await,
+        MEMORY_SEARCH | RECALL => memory_search(config_dir, args, gate).await,
         QUERY_TRACES => query_traces(config_dir, args).await,
         GET_RUN => get_run(config_dir, args).await,
         USAGE_STATS if !str_arg("artifact").is_empty() => {

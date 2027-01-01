@@ -579,6 +579,8 @@ pub(crate) fn setup(app: &tauri::App) {
         crate::chat::live_runs::clean(&dir, chrono::Utc::now());
         // Off the startup path: copying state files and pruning old backups can touch many files.
         std::thread::spawn(move || {
+            // It removes old chats from the trash.
+            crate::chat::kept_here::settle_or_log(&dir);
             crate::chat::backup::daily(&dir);
             let gone = |chat: &str| store::is_gone(&dir, chat);
             crate::chat::folder_points::sweep(&dir, &gone);

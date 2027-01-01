@@ -23,6 +23,7 @@ pub fn start(app: AppHandle) {
             // Reminders first (R4.9): one that is due must not wait for a library to sync.
             if let Ok(config_dir) = crate::settings::get_config_dir(&app) {
                 show_reminders(&app, &config_dir);
+                crate::chat::kept_here::settle_or_log(&config_dir);
             }
             // Mirrored library folders: at start, then every 10 minutes.
             if ticks.is_multiple_of(20) {

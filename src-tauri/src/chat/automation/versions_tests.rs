@@ -141,3 +141,49 @@ fn agents_and_workflows_are_listed_and_restored_from_the_store() {
         .all(|e| e.artifact_type.group() == cortex_artifacts::TypeGroup::Internal));
     assert!(!d.join("chat").join("versions").exists());
 }
+
+/// A version from before a memory was marked brings its text back, and not who could read it.
+#[test]
+fn an_earlier_version_opens_no_confidential_memory() {
+    use crate::chat::memory::{self, Memories};
+    use crate::chat::{history, kept_here};
+    use cortex_artifacts::Classification::{Confidential, Internal};
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    let add = |fact: &str| {
+        let add = |m: &mut Memories| memory::add(m, fact, "user");
+        kept_here::change(dir, add).unwrap().1.id
+    };
+    let id = add("Earns MARKER");
+    add("Likes tea");
+    let newest = || list(dir, "memories", "all").unwrap().remove(0).id;
+    let open = newest();
+    kept_here::classify::<Memories>(dir, &id, Confidential).unwrap();
+    history::restore(dir, "memories", "all", &open).unwrap();
+    let only = || {
+        let found = memory::load(dir).items.into_iter().find(|m| m.id == id);
+        found.unwrap().class.now()
+    };
+    assert_eq!(memory::load(dir).items.len(), 1);
+    assert_eq!(only(), Confidential);
+    // Deleted since, it comes back as it was then.
+    let clear = |m: &mut Memories| {
+        m.items.clear();
+        Ok(())
+    };
+    kept_here::change(dir, clear).unwrap();
+    let mut settings = crate::chat::privacy::load(dir);
+    settings.default_classification = Confidential;
+    crate::chat::privacy::save(dir, &settings).unwrap();
+    history::restore(dir, "memories", "all", &newest()).unwrap();
+    assert_eq!(only(), Confidential);
+    // It is not new content.
+    history::restore(dir, "memories", "all", &open).unwrap();
+    kept_here::change(dir, clear).unwrap();
+    kept_here::change(dir, |m: &mut Memories| memory::add(m, "Likes tea", "user")).unwrap();
+    let id = memory::load(dir).items[0].id.clone();
+    kept_here::classify::<Memories>(dir, &id, Internal).unwrap();
+    kept_here::change(dir, clear).unwrap();
+    history::restore(dir, "memories", "all", &newest()).unwrap();
+    assert_eq!(memory::load(dir).items[0].class.now(), Internal);
+}

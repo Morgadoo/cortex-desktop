@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::chat::artifacts::ArtifactStore;
+use crate::chat::error::ChatError;
+use crate::chat::memory::Memories;
 use crate::chat::project_notebook::stored as notebook;
 
 /// What the assistant made for itself and how it is used: the artifact registry.
@@ -119,6 +121,28 @@ pub(crate) fn chat_delete_knowledge_page(
     id: String,
 ) -> Result<Vec<crate::chat::knowledge::Page>, String> {
     crate::chat::knowledge::delete(&config_dir(&app)?, &id).map_err(String::from)
+}
+
+/// The person chooses who may read the memory `id` (R5.10).
+#[tauri::command]
+pub(crate) fn chat_classify_entry(
+    app: AppHandle,
+    id: String,
+    classification: cortex_artifacts::Classification,
+) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    match crate::chat::kept_here::classify::<Memories>(&dir, &id, classification)? {
+        true => Ok(()),
+        false => Err("No such memory.".into()),
+    }
+}
+
+/// Changes the memories and gives them as they are then.
+fn change_memories(
+    app: &AppHandle,
+    edit: impl FnOnce(&mut Memories) -> Result<(), ChatError>,
+) -> Result<Memories, String> {
+    Ok(crate::chat::kept_here::change(&config_dir(app)?, edit)?.0)
 }
 
 /// Shows another answer to the last prompt.
@@ -282,11 +306,9 @@ pub(crate) fn chat_add_memory(
     text: String,
     project_id: Option<String>,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    crate::chat::memory::add_in_project(&mut memories, &text, project_id.as_deref())?;
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        crate::chat::memory::add_in_project(memories, &text, project_id.as_deref()).map(drop)
+    })
 }
 
 #[tauri::command]
@@ -295,11 +317,9 @@ pub(crate) fn chat_set_memory(
     id: String,
     text: String,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    crate::chat::memory::replace(&mut memories, &id, &text, "user", None, false)?;
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        crate::chat::memory::replace(memories, &id, &text, "user", None, false).map(drop)
+    })
 }
 
 /// Files a memory: its category, importance (1–3) and whether the user confirmed it.
@@ -311,25 +331,24 @@ pub(crate) fn chat_file_memory(
     importance: u8,
     confirmed: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    let memory = memories
-        .items
-        .iter_mut()
-        .find(|m| m.id == id)
-        .ok_or("No such memory.")?;
-    let category = category.trim().to_lowercase();
-    memory.category = if crate::chat::memory::CATEGORIES.contains(&category.as_str()) {
-        category
-    } else {
-        String::new()
-    };
-    memory.importance = importance.clamp(1, 3);
-    if confirmed {
-        memory.confidence = "stated".into();
-    }
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        let memory = memories
+            .items
+            .iter_mut()
+            .find(|m| m.id == id)
+            .ok_or_else(|| ChatError::Invalid("No such memory.".into()))?;
+        let category = category.trim().to_lowercase();
+        memory.category = if crate::chat::memory::CATEGORIES.contains(&category.as_str()) {
+            category
+        } else {
+            String::new()
+        };
+        memory.importance = importance.clamp(1, 3);
+        if confirmed {
+            memory.confidence = "stated".into();
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -337,16 +356,13 @@ pub(crate) fn chat_delete_memory(
     app: AppHandle,
     id: Option<String>,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    match id {
-        Some(id) => {
-            crate::chat::memory::remove(&mut memories, &id);
+    change_memories(&app, |memories| {
+        match id {
+            Some(id) => drop(crate::chat::memory::remove(memories, &id)),
+            None => memories.items.clear(),
         }
-        None => memories.items.clear(),
-    }
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+        Ok(())
+    })
 }
 
 /// Whether the assistant may save and change memories and knowledge pages (Onyx's "update").
@@ -355,11 +371,10 @@ pub(crate) fn chat_set_memory_update(
     app: AppHandle,
     update: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    memories.update = update;
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        memories.update = update;
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -367,11 +382,10 @@ pub(crate) fn chat_set_memory_enabled(
     app: AppHandle,
     enabled: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    memories.enabled = enabled;
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        memories.enabled = enabled;
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -592,11 +606,10 @@ pub(crate) fn chat_set_keep_sensitive_out(
     app: AppHandle,
     on: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
-    let dir = config_dir(&app)?;
-    let mut memories = crate::chat::memory::load(&dir);
-    memories.keep_sensitive_out = on;
-    crate::chat::memory::save(&dir, &memories)?;
-    Ok(memories)
+    change_memories(&app, |memories| {
+        memories.keep_sensitive_out = on;
+        Ok(())
+    })
 }
 
 /// Turns the finished recording into a skill draft for review; the screenshots are dropped then.

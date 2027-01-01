@@ -5901,5 +5901,9 @@
  "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "بقي على هذا الحاسوب، لكنه لم يُحوَّل إلى نص. تحقق من نموذج الكلام في الإعدادات ← الصوت.",
  "Private is on and there is no speech model here. Get one in Settings → Model.": "الوضع الخاص مفعّل ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
  "This is confidential and there is no speech model here. Get one in Settings → Model.": "هذا سري ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
- "What you say here stays on this computer, so a speech model here has to turn it into text.": "ما تقوله هنا يبقى على هذا الحاسوب، لذلك يجب أن يحوّله إلى نص نموذج كلام موجود هنا."
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "ما تقوله هنا يبقى على هذا الحاسوب، لذلك يجب أن يحوّله إلى نص نموذج كلام موجود هنا.",
+ "This chat looked up something confidential, so it stays on this computer from now on.": "اطّلعت هذه المحادثة على شيء سري، لذلك ستبقى على هذا الحاسوب من الآن فصاعدًا.",
+ "Confidential and Restricted stay on this computer: only a model here reads them.": "يبقى ما هو سري أو مقيد على هذا الحاسوب: لا يقرؤه إلا نموذج يعمل هنا.",
+ "Who may read it": "من يمكنه قراءته",
+ "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "سري بسبب المحادثة التي جاء منها. ما دامت تلك المحادثة سرية، يبقى هذا سريًا مهما كان اختيارك."
 }

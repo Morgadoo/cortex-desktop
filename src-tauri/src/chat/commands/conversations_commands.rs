@@ -705,7 +705,8 @@ pub fn chat_delete_exchanges(
 /// Deletes one conversation from the trash for good, or empties it.
 #[tauri::command]
 pub fn chat_delete_forever(app: AppHandle, id: Option<String>) -> Result<(), String> {
-    crate::chat::backup::delete_forever(&config_dir(&app)?, id.as_deref()).map_err(String::from)
+    let dir = config_dir(&app)?;
+    crate::chat::kept_here::delete_chats_forever(&dir, id.as_deref()).map_err(String::from)
 }
 
 /// A continuation for the message being typed (Open WebUI's autocomplete): a few words, or

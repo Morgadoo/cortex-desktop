@@ -294,6 +294,7 @@ description = "What the assistant knows and how it works (src/chat/commands/know
 commands.allow = [
   "chat_add_memory",
   "chat_artifacts",
+  "chat_classify_entry",
   "chat_delete_eval_case",
   "chat_delete_knowledge_page",
   "chat_delete_memory",

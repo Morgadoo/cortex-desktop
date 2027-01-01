@@ -66,6 +66,15 @@ pub(crate) fn saved_chat_stays(dir: &Path, id: &str) -> bool {
     saved(dir, id, &mut HashSet::from([id.to_string()]))
 }
 
+/// [`saved_chat_stays`], also for a chat in the trash; `None` when it is not there either.
+pub(crate) fn chat_or_deleted_stays(dir: &Path, id: &str) -> Option<bool> {
+    if !store::is_gone(dir, id) {
+        return Some(saved_chat_stays(dir, id));
+    }
+    let chat = cortex_store::backup::deleted(dir, id)?;
+    Some(chat.map_or(true, |chat| chat_stays(dir, &chat)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

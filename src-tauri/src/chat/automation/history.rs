@@ -81,9 +81,10 @@ pub(crate) fn restore(
             .map_err(|e| ChatError::Invalid(format!("That version can no longer be read: {e}")))
     }
     match (kind, id) {
-        ("memories", "all") => crate::chat::memory::save(config_dir, &parse(value)?)
-            .map_err(String::from)
-            .map_err(ChatError::Invalid),
+        ("memories", "all") => crate::chat::kept_here::restore::<crate::chat::memory::Memories>(
+            config_dir,
+            parse(value)?,
+        ),
         ("knowledge", "pages") => crate::chat::knowledge::save_all(
             config_dir,
             &parse::<Vec<crate::chat::knowledge::Page>>(value)?,

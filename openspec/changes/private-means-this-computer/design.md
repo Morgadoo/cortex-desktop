@@ -66,7 +66,7 @@ Each says what can still happen, and when.
 - **A damaged decision log takes back nothing.** While a project's log cannot be read, what was withdrawn in it is not removed from the project's notebook, cards and searches, so another chat of the project can be given it. Cortex does not write the notebook again until the log can be read.
 - **Following a pull request can stop when Privado is turned off** in the instant after a look at it was refused, once the wait between looks is the longest one. It starts again when Cortex starts, or when the person refreshes or pushes it.
 - **A chat that read a confidential task list changes no more tasks.** It counts as a chat that read confidential content, which saves nothing where other chats read it, so a model here that looked at the list cannot then complete one of its tasks. The person can, in the list.
-- **A page saved from the web, a memory and a knowledge page have no classification** and are not covered.
+- **A page saved from the web has no classification** and is not covered. A memory and a knowledge page have one since the change `memories-and-pages-have-a-class`.
 - **Another program's change to the filter counts from the next request**, as every other setting does: a request already sent keeps what it had.
 - **The budget is read before a request and counted after it.** Requests sent side by side to one agent through the local API, or beside a chat of the agent, can each pass the check and together go over it by what they cost. When the disk fails after a request was recorded as started, its cost can be missing from the month.
 - **Recording is tried, not guaranteed.** When the activity log cannot be written, a request without a budget is still made; Settings says that the log could not record.

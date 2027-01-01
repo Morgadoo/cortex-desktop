@@ -14,6 +14,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, emptyState, iconButton } from '../ui/ui';
 import { memoryChat, memoryOrigin, memoryText } from './memory-origin';
+import { entryClassification } from '../canvas/classification';
 
 /** What a tab's content is: its element, and what it does when the app's state changes or it closes. */
 export interface ProjectPanel {
@@ -150,7 +151,16 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
       },
     });
     const remove = iconButton({ icon: 'trash', title: 'Delete', size: 'sm', onClick: () => void api.deleteMemory(item.id).then(set).catch(shown) });
-    return h('div', { class: 'memory-row' }, memoryOrigin(item), text, memoryChat(item.conversation), edit, remove);
+    return h(
+      'div',
+      { class: 'memory-row' },
+      memoryOrigin(item),
+      text,
+      memoryChat(item.conversation),
+      entryClassification(item, () => void api.memories().then(set)),
+      edit,
+      remove
+    );
   };
 
   function render() {

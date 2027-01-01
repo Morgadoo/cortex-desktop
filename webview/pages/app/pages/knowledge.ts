@@ -3,6 +3,7 @@
  * and the longer pages the model and the user write, each with its editor. In a project scope
  * (R4.8) Memories lists only the facts that apply in that project.
  */
+import { entryClassification } from '../canvas/classification';
 import { api, type Memories } from '../core/api';
 import { translate } from '../core/i18n';
 import { clear, h } from '../ui/h';
@@ -361,6 +362,7 @@ export class KnowledgePage {
               importance,
               h('span', { class: 'muted memory-date' }, shortDate(item.createdAt)),
               memoryChat(item.conversation),
+              entryClassification(item, () => void api.memories().then((all) => this.set(all))),
               edit,
               h('button', { class: 'icon-btn small', title: 'Delete', on: { click: async () => this.set(await api.deleteMemory(item.id)) } }, icon('trash', 15))
             );

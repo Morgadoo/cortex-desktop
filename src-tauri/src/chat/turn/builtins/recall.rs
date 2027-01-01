@@ -2,18 +2,32 @@
 
 use super::*;
 use crate::chat::artifact_gate::Gate;
+use crate::chat::kept_here;
 
-fn visible(m: &memory::Memory, args: &Value) -> bool {
-    memory::applies(m, args["_project"].as_str(), args["_agent"].as_str())
+fn visible(m: &memory::Memory, args: &Value, gate: &Gate) -> bool {
+    gate.admits(m.class.now())
+        && memory::applies(m, args["_project"].as_str(), args["_agent"].as_str())
         && !args["_facts_off"]
             .as_array()
             .is_some_and(|ids| ids.iter().any(|id| id == &m.id))
 }
 
+/// The id of the fact that `key` names, when the reader of `gate` may see it.
+fn named(
+    memories: &memory::Memories,
+    key: &str,
+    args: &Value,
+    gate: &Gate,
+) -> Result<String, ChatError> {
+    memory::resolve(memories, key)
+        .filter(|m| visible(m, args, gate))
+        .map(|m| m.id.clone())
+        .ok_or_else(|| ChatError::Invalid("No saved fact has that id.".into()))
+}
+
 /// `REMEMBER`.
-pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn remember(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let mut memories = memory::load(config_dir);
     let filing = memory::Filing {
         category: str_arg("category"),
         importance: match str_arg("importance").as_str() {
@@ -38,49 +52,33 @@ pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
         _ => None,
     };
     let filing = memory::Filing { scope, ..filing };
-    if let Some(reason) = memory::refuse_sensitive(&memories, &str_arg("fact")) {
+    if let Some(reason) = memory::refuse_sensitive(&memory::load(config_dir), &str_arg("fact")) {
         return err(reason);
     }
-    let result = if let Some(target) = args.get("replaces") {
-        let Some(id) = memory::resolve(&memories, target.as_str().unwrap_or_default())
-            .filter(|m| visible(m, args))
-            .map(|m| m.id.clone())
-        else {
-            return err("No saved fact has that id.");
-        };
-        memory::replace(
-            &mut memories,
-            &id,
-            &str_arg("fact"),
-            "assistant",
-            filing.conversation,
-            filing.inferred,
-        )
-    } else {
-        memory::add_filed(&mut memories, &str_arg("fact"), "assistant", filing)
-    };
-    match result {
-        Ok(m) => match memory::save(config_dir, &memories) {
-            Ok(()) => ok(format!("Saved as {:.8}.", m.id)),
-            Err(e) => err(e),
-        },
+    let fact = str_arg("fact");
+    let saved = kept_here::change(config_dir, |memories| match args.get("replaces") {
+        Some(target) => {
+            let id = named(memories, target.as_str().unwrap_or_default(), args, gate)?;
+            let (chat, inferred) = (filing.conversation, filing.inferred);
+            memory::replace(memories, &id, &fact, "assistant", chat, inferred)
+        }
+        None => memory::add_filed(memories, &fact, "assistant", filing),
+    });
+    match saved {
+        Ok((_, m)) => ok(format!("Saved as {:.8}.", m.id)),
         Err(e) => err(e),
     }
 }
 
 /// `FORGET`.
-pub(super) async fn forget(config_dir: &Path, args: &Value) -> Outcome {
-    let str_arg = |key: &str| text_arg(args, key);
-    let mut memories = memory::load(config_dir);
-    let Some(id) = memory::resolve(&memories, &str_arg("id"))
-        .filter(|m| visible(m, args))
-        .map(|m| m.id.clone())
-    else {
-        return err("No saved fact has that id.");
-    };
-    memory::remove(&mut memories, &id);
-    match memory::save(config_dir, &memories) {
-        Ok(()) => ok("Forgotten."),
+pub(super) async fn forget(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
+    let forgotten = kept_here::change(config_dir, |memories| {
+        let id = named(memories, &text_arg(args, "id"), args, gate)?;
+        memory::remove(memories, &id);
+        Ok(())
+    });
+    match forgotten {
+        Ok(_) => ok("Forgotten."),
         Err(e) => err(e),
     }
 }
@@ -310,10 +308,10 @@ pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
 }
 
 /// `RECALL` and its original name `MEMORY_SEARCH`.
-pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn memory_search(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let mut memories = memory::load(config_dir);
-    memories.items.retain(|m| visible(m, args));
+    memories.items.retain(|m| visible(m, args, gate));
     let project = Some(str_arg("_project")).filter(|p| !p.is_empty());
     let agent = Some(str_arg("_agent")).filter(|a| !a.is_empty());
     let found: Vec<String> = memory::search(
@@ -324,6 +322,7 @@ pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
     )
     .into_iter()
     .take(15)
+    .inspect(|m| kept_here::gave(gate, *m))
     .map(|m| {
         format!(
             "- {:.8}: {} [{}; {}; {}]",

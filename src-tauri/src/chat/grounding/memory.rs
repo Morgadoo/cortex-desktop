@@ -3,6 +3,7 @@
 //! The prompt and `recall` use only current facts. The Knowledge page can inspect earlier versions.
 
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::{self, Entry, EntryClass, List};
 use crate::support::settings_file::SettingsFile;
 use std::path::Path;
 
@@ -36,6 +37,28 @@ pub struct Memory {
     pub scope: Option<String>,
     #[serde(default)]
     pub previous: Vec<MemoryRevision>,
+    #[serde(flatten)]
+    pub class: EntryClass,
+}
+
+impl Entry for Memory {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn class(&self) -> &EntryClass {
+        &self.class
+    }
+    fn class_mut(&mut self) -> &mut EntryClass {
+        &mut self.class
+    }
+    /// Those of its earlier texts too: a correction does not open it.
+    fn chats(&self) -> Vec<&str> {
+        let earlier = self.previous.iter().map(|p| &p.conversation);
+        let all = earlier.chain([&self.conversation]).flatten();
+        all.map(String::as_str)
+            .filter(|id| !id.is_empty())
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
@@ -108,19 +131,28 @@ pub const MAX_MEMORIES: usize = 1000;
 /// A memory is a fact, not a document.
 pub const MAX_LENGTH: usize = 500;
 
-const MEMORIES_FILE: SettingsFile<Memories> = SettingsFile::sealed("chat/memories.json");
-
-pub(crate) fn load(config_dir: &Path) -> Memories {
-    MEMORIES_FILE.load(config_dir)
+impl List for Memories {
+    type Item = Memory;
+    const OPEN: SettingsFile<Self> = SettingsFile::sealed("chat/memories.json");
+    const KEPT: SettingsFile<Vec<Memory>> =
+        SettingsFile::sealed("chat/canvases/confidential-memories.json");
+    const VERSIONS: (&'static str, &'static str) = ("memories", "all");
+    fn items(&mut self) -> &mut Vec<Memory> {
+        &mut self.items
+    }
 }
 
+pub(crate) fn load(config_dir: &Path) -> Memories {
+    kept_here::load(config_dir)
+}
+
+#[cfg(test)]
 pub(crate) fn save(config_dir: &Path, memories: &Memories) -> Result<(), ChatError> {
-    // The memories as they were stay restorable.
-    crate::chat::versions::keep(config_dir, "memories", "all", &load(config_dir), memories)?;
-    MEMORIES_FILE
-        .save(config_dir, memories)
-        .map_err(String::from)
-        .map_err(ChatError::Invalid)
+    let put = |now: &mut Memories| {
+        *now = memories.clone();
+        Ok(())
+    };
+    kept_here::change(config_dir, put).map(drop)
 }
 
 /// Adds a memory, or returns the existing one when the same fact is already known. The app adds
@@ -203,6 +235,7 @@ pub(in crate::chat) fn add_filed(
         conversation: filing.conversation,
         scope: filing.scope,
         previous: Vec::new(),
+        class: EntryClass::default(),
     };
     memories.items.push(memory.clone());
     Ok(memory)
@@ -489,7 +522,11 @@ pub(in crate::chat) fn consolidate(
     config_dir: &std::path::Path,
     scope: Option<&str>,
 ) -> Result<usize, ChatError> {
-    let mut memories = load(config_dir);
+    kept_here::change(config_dir, |memories| Ok(merge(memories, scope))).map(|(_, merged)| merged)
+}
+
+#[cfg(any(test, feature = "self-improvement"))]
+fn merge(memories: &mut Memories, scope: Option<&str>) -> usize {
     let facts: Vec<cortex_kernel::lifecycle::Fact> = memories
         .items
         .iter()
@@ -510,17 +547,14 @@ pub(in crate::chat) fn consolidate(
         .filter(|m| m.source == "user")
         .map(|m| &m.id)
         .collect();
-    let gone: std::collections::HashSet<&String> = groups
+    let gone: std::collections::HashSet<String> = groups
         .iter()
         .flat_map(|(_, d)| d)
         .filter(|id| !by_user.contains(id))
+        .cloned()
         .collect();
-    if gone.is_empty() {
-        return Ok(0);
-    }
     memories.items.retain(|m| !gone.contains(&m.id));
-    save(config_dir, &memories)?;
-    Ok(gone.len())
+    gone.len()
 }
 
 /// Finds a memory by its full id or the short id shown in the prompt.

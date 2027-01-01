@@ -89,6 +89,7 @@ export type Command =
   | 'chat_checkpoint_restore'
   | 'chat_checkpoint_settings'
   | 'chat_choose_project_folder'
+  | 'chat_classify_entry'
   | 'chat_clear_audit'
   | 'chat_code_changes'
   | 'chat_code_commit'

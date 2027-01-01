@@ -5901,5 +5901,9 @@
  "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Auf diesem Computer geblieben, aber nicht in Text umgewandelt. Prüfe das Sprachmodell unter Einstellungen → Stimme.",
  "Private is on and there is no speech model here. Get one in Settings → Model.": "Privat ist an und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
  "This is confidential and there is no speech model here. Get one in Settings → Model.": "Das ist vertraulich und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
- "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln."
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln.",
+ "This chat looked up something confidential, so it stays on this computer from now on.": "Dieser Chat hat etwas Vertrauliches nachgeschlagen und bleibt daher ab jetzt auf diesem Computer.",
+ "Confidential and Restricted stay on this computer: only a model here reads them.": "Vertrauliches und Eingeschränktes bleibt auf diesem Computer: Nur ein Modell hier liest es.",
+ "Who may read it": "Wer es lesen darf",
+ "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "Vertraulich wegen des Chats, aus dem es stammt. Solange dieser Chat vertraulich ist, bleibt es dabei, egal was du wählst."
 }
