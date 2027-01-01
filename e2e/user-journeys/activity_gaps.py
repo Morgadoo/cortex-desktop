@@ -5,7 +5,7 @@ between which times activity is missing.
 
     python3 activity_gaps.py OUT
 
-run.sh gives it a session bus of its own with nothing on it, as for canvas_recovery.py."""
+run.sh stops the run's keychain first, as for canvas_recovery.py."""
 import os
 import sys
 import time

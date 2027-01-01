@@ -99,20 +99,28 @@ pub(in crate::chat) fn filter(
 ) -> Redactions {
     let mut redactions = Redactions::default();
     if before || applies(config_dir, model, None) {
-        let messages: Vec<Message> = request
-            .chat_history
-            .iter()
-            .map(|m| match m.as_ref() {
-                Message::System { content } => Message::system(redactions.redact(content)),
-                other => other.clone(),
-            })
-            .collect();
-        request.chat_history = redact_messages(&messages, &mut redactions)
-            .into_iter()
-            .map(Arc::new)
-            .collect();
+        redact_request(request, &mut redactions);
     }
     redactions
+}
+
+/// Puts `request` through the filter, system text included. What went through it before stays.
+pub(in crate::chat) fn redact_request(
+    request: &mut CompletionRequest,
+    redactions: &mut Redactions,
+) {
+    let messages: Vec<Message> = request
+        .chat_history
+        .iter()
+        .map(|m| match m.as_ref() {
+            Message::System { content } => Message::system(redactions.redact(content)),
+            other => other.clone(),
+        })
+        .collect();
+    request.chat_history = redact_messages(&messages, redactions)
+        .into_iter()
+        .map(Arc::new)
+        .collect();
 }
 
 /// Restores placeholders in streamed text. A placeholder can arrive split across chunks, so an

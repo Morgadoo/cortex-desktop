@@ -6,6 +6,10 @@ reports of malicious code and known vulnerabilities. Withdrawn records are left 
 always give the same list, byte for byte. Sources and licences are in THIRD-PARTY-NOTICES.md, the
 reasons for the format in openspec/changes/trusted-packages/design.md (D10).
 
+What is already used in attacks comes from one public file of ENISA, the European Union's agency for
+cybersecurity, which also has the entries of CISA's list. When it cannot be fetched or read, the list
+is made without these marks and says so.
+
     python3 scripts/build-package-list.py --download --out package-list.gz
     python3 scripts/build-package-list.py --out package-list.gz    # from what is already here
     python3 scripts/build-package-list.py --sizes                  # with and without vulnerabilities
@@ -16,13 +20,14 @@ copy that pip carries.
 
 The list is UTF-8 text, one line for each package, sorted by its bytes, then compressed with gzip:
 
-    cortex-package-list <layout> <date of the newest record> <packages> <reports>
+    cortex-package-list <layout> <date of the newest record> <packages> <reports> <attacks or no-attacks>
     <n, p or c><name> <report> <report>…            separated by tabs
 
 A report is `kind|id|versions|aliases|summary`, without the empty fields at its end:
 
     kind       M malicious, V vulnerability, U unsound, A abandoned, N notice; a vulnerability may
-               add its severity: l, m, h or c
+               add its severity: l, m, h or c; then, when it is already used in attacks, `!` and
+               who lists it: e ENISA, c CISA
     versions   separated by spaces: `*` every version, `=1.2.3` that one, `>=1<2` a range with the
                version that corrects it, `>=1<=2` one without, `>=1` or `<2` one with an open side,
                and `?` something reported that this script could not turn into any of these
@@ -46,8 +51,12 @@ try:
 except ImportError:
     from pip._vendor.packaging.version import InvalidVersion, Version
 
-LAYOUT = 1
+LAYOUT = 2
 SOURCE = "https://osv-vulnerabilities.storage.googleapis.com/{}/all.zip"
+ATTACKS = "https://euvdservices.enisa.europa.eu/api/kev/dump"
+LISTED_BY = {"eukev_kev": "e", "cisa_kev": "c"}
+# On 31 December 2026 it had 1,920 entries. Far fewer are not the whole list.
+LEAST_ATTACKS = 1000
 CACHE = pathlib.Path.home() / ".cache/cortex-agents/osv"
 ECOSYSTEMS = {"npm": "n", "PyPI": "p", "crates.io": "c"}
 SEVERITIES = {"LOW": "l", "MODERATE": "m", "MEDIUM": "m", "HIGH": "h", "CRITICAL": "c"}
@@ -226,8 +235,29 @@ def records(folder, ecosystem):
             yield json.loads(files.read(name))
 
 
-def build(sources, vulnerabilities=True):
-    """The list's text, from (ecosystem, records of it)."""
+def attacks(text, least=LEAST_ATTACKS):
+    """The CVEs already used in attacks, each with the letters of who lists it."""
+    found = {}
+    for entry in json.loads(text):
+        by = "".join(letter for source, letter in LISTED_BY.items() if source in entry["sources"])
+        if re.fullmatch(r"CVE-\d{4}-\d{4,}", entry["cveId"]) and by:
+            found[entry["cveId"]] = by
+    if len(found) < least:
+        raise ValueError(f"only {len(found)} entries")
+    return found
+
+
+def kept_attacks(folder):
+    """The same from the file fetched before, or None, which is said."""
+    try:
+        return attacks((folder / "attacks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError) as why:
+        print(f"no marks of what is used in attacks: {type(why).__name__}: {why}", file=sys.stderr)
+        return None
+
+
+def build(sources, vulnerabilities=True, used=None):
+    """The list's text, from (ecosystem, records of it) and what `attacks` gives."""
     packages, newest = {}, ""
     for ecosystem, given in sources:
         for record in given:
@@ -241,6 +271,9 @@ def build(sources, vulnerabilities=True):
                 what = kind(record, affected)
                 if what != "M" and not vulnerabilities:
                     continue
+                by = {letter for i in [record["id"], *(record.get("aliases") or [])] for letter in (used or {}).get(i, "")}
+                if by and what != "M":
+                    what += "!" + "".join(letter for letter in LISTED_BY.values() if letter in by)
                 name = normal_name(ecosystem, package["name"])
                 if not NAME.match(name):
                     print(f"left out, no package can have this name: {record['id']} {name!r}", file=sys.stderr)
@@ -264,11 +297,24 @@ def build(sources, vulnerabilities=True):
     lines.sort(key=lambda line: line.split("\t", 1)[0].encode())
     date = datetime.datetime.fromisoformat(newest).astimezone(datetime.timezone.utc)
     head = ["cortex-package-list", str(LAYOUT), date.strftime("%Y-%m-%dT%H:%M:%SZ"), str(len(lines)), str(len(reports))]
+    head.append("no-attacks" if used is None else "attacks")
     return "\n".join(["\t".join(head), *lines]) + "\n"
 
 
 def compressed(text):
     return gzip.compress(text.encode(), 9, mtime=0)
+
+
+def download_attacks(folder):
+    """Fetches ENISA's file. Without it there is none, not an old one, and the list says so."""
+    target = folder / "attacks.json"
+    target.unlink(missing_ok=True)
+    try:
+        with urllib.request.urlopen(ATTACKS, timeout=60) as answer:
+            target.write_bytes(answer.read(16 << 20))
+        print(f"attacks: {target.stat().st_size:,} bytes")
+    except OSError as why:
+        print(f"what is used in attacks could not be fetched: {why}", file=sys.stderr)
 
 
 def download(folder):
@@ -292,11 +338,13 @@ def main():
     args = args.parse_args()
     if args.download:
         download(args.folder)
+        download_attacks(args.folder)
+    used = kept_attacks(args.folder)
     loaded = lambda: ((e, records(args.folder, e)) for e in ECOSYSTEMS)
     for name, with_all in (("whole list", True), ("malicious only", False)):
         if not (args.sizes or (with_all and args.out)):
             continue
-        text = build(loaded(), with_all)
+        text = build(loaded(), with_all, used)
         packed = compressed(text)
         head = text.split("\n", 1)[0].split("\t")
         print(f"{name}: {head[3]} packages, {head[4]} reports to {head[2]}; {len(text.encode()):,} bytes, {len(packed):,} compressed")

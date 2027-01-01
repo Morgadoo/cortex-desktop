@@ -206,6 +206,170 @@ async fn an_answer_is_asked_for_once_more_by_what_counts_then() {
     }
 }
 
+const MAIL: &str = "ana@example.org";
+
+fn filter_on(host: &TestHost) {
+    let mut settings = privacy::load(host.dir.path());
+    settings.enabled = true;
+    privacy::save(host.dir.path(), &settings).unwrap();
+}
+
+fn private_on(host: &TestHost) {
+    crate::chat::egress::set_private(host.dir.path(), true);
+}
+
+/// Whether `event` comes right before the first request beside the chat.
+fn before_the_first(event: &ChatEvent) -> bool {
+    matches!(event, ChatEvent::ToolPending { name, .. }
+        if name == "answer_check" || name == "canvas_review")
+}
+
+/// Whether `event` comes between the first request beside the chat and the second.
+fn after_the_first(host: &TestHost, event: &ChatEvent) -> bool {
+    matches!(event, ChatEvent::Usage { .. }) && host.events().iter().any(before_the_first)
+}
+
+type OnEmit = fn(&TestHost, &ChatEvent);
+
+/// A turn that says `text`, whose model makes `turns`, with `meanwhile` done on the way. What the
+/// model was sent, and how many requests the activity log has.
+async fn sent_while(
+    text: &str,
+    turns: Vec<Vec<rig_core::test_utils::MockStreamEvent>>,
+    meanwhile: OnEmit,
+) -> (Arc<TestHost>, Vec<String>, usize) {
+    let mut host = Arc::new(TestHost::new());
+    Arc::get_mut(&mut host).unwrap().on_emit = Some(meanwhile);
+    *host.looks.lock().unwrap() = (0..3).map(|_| Default::default()).collect();
+    let model = rig_core::test_utils::MockCompletionModel::from_stream_turns(turns);
+    host.model("mock/main", model.clone().erase());
+    let ask = request(text, ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    let sent = model.requests();
+    let sent = sent.iter().map(|r| format!("{:?}", r.chat_history));
+    let log = crate::chat::audit::entries(host.dir.path(), None);
+    let left = log
+        .iter()
+        .filter(|e| e.kind == crate::chat::audit::Kind::Egress);
+    let left = left.count();
+    (host, sent.collect(), left)
+}
+
+/// The check of an answer goes by what counts at each of its requests, also for what it gathered
+/// before: the question, the program and what that printed.
+#[tokio::test]
+async fn an_answer_is_checked_by_what_counts_then() {
+    let here = TestHost::new();
+    if !sandbox::isolated(&Default::default(), here.dir.path()) {
+        eprintln!("not checked here: nothing isolates code on this computer");
+        return;
+    }
+    let cases: [(OnEmit, usize, usize); 4] = [
+        (
+            |host, e| {
+                if before_the_first(e) {
+                    filter_on(host)
+                }
+            },
+            4,
+            1,
+        ),
+        (
+            |host, e| {
+                if after_the_first(host, e) {
+                    filter_on(host)
+                }
+            },
+            4,
+            2,
+        ),
+        (
+            |host, e| {
+                if before_the_first(e) {
+                    private_on(host)
+                }
+            },
+            1,
+            1,
+        ),
+        (
+            |host, e| {
+                if after_the_first(host, e) {
+                    private_on(host)
+                }
+            },
+            2,
+            2,
+        ),
+    ];
+    for (case, (meanwhile, requests, open)) in cases.into_iter().enumerate() {
+        let answer = format!(
+            "For {MAIL}, the total is 104: 10, 20, 30 and 45. Shares: 9.5, 19, 28.6, 42.9."
+        );
+        let adds = || {
+            let code =
+                format!("echo \"{MAIL}: total = $((10 + 20 + 30 + 45)) -> the answer says 104\"");
+            let input = serde_json::json!({ "language": "bash", "code": code });
+            super::turn_tests::calls(sandbox::RUN_CODE, input)
+        };
+        let change = serde_json::json!({ "changes": [{
+            "find": "total is 104", "with": "total is 105", "evidence": "total = 105 -> the answer",
+        }] });
+        let turns = vec![says(&answer), adds(), adds(), says(&change.to_string())];
+        let text = format!("Write to {MAIL}: sales were 10, 20, 30 and 45. Total and shares?");
+        let (host, sent, left) = sent_while(&text, turns, meanwhile).await;
+        assert_eq!((sent.len(), left), (requests, requests), "{case}: {sent:?}");
+        for (at, sent) in sent.iter().enumerate() {
+            assert_eq!(
+                sent.contains(MAIL),
+                at < open,
+                "{case}, request {at}: {sent}"
+            );
+        }
+        let last = context::message_text(saved(&host).messages.last().unwrap());
+        let corrected = answer.replace("104", "105");
+        assert_eq!(last == corrected, requests == 4, "{case}: {last}");
+    }
+}
+
+/// The reading of an app against the request goes by what counts right before it.
+#[tokio::test]
+async fn an_app_is_read_by_what_counts_then() {
+    let cases: [(OnEmit, usize); 2] = [
+        (
+            |host, e| {
+                if before_the_first(e) {
+                    filter_on(host)
+                }
+            },
+            4,
+        ),
+        (
+            |host, e| {
+                if before_the_first(e) {
+                    private_on(host)
+                }
+            },
+            3,
+        ),
+    ];
+    for (meanwhile, requests) in cases {
+        let app = serde_json::json!({ "kind": "app", "title": "Clock", "content": "<b>12</b>" });
+        let turns = vec![
+            super::turn_tests::calls(builtins::CANVAS, app),
+            says("Here is it."),
+            says("It is ready."),
+            says(r#"{"missing":[]}"#),
+        ];
+        let text = format!("Make a clock for {MAIL}.");
+        let (_, sent, left) = sent_while(&text, turns, meanwhile).await;
+        assert_eq!((sent.len(), left), (requests, requests), "{sent:?}");
+        for (at, sent) in sent.iter().enumerate() {
+            assert_eq!(sent.contains(MAIL), at < 3, "request {at}: {sent}");
+        }
+    }
+}
+
 /// On a model here that read what is confidential, that answer leaves the chat here as any other.
 #[tokio::test]
 async fn an_answer_asked_for_once_more_counts_for_what_was_read() {

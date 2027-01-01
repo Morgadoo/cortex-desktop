@@ -2,9 +2,12 @@
 //! `Cargo.toml`). They hold no exact versions, so one that no lockfile goes with means that the
 //! project's versions are not known.
 
-use crate::lockfile::{Members, LARGEST};
+use crate::lockfile::{Members, Unread};
 use crate::name::Ecosystem;
 use crate::tree::{self, Node};
+
+/// The largest manifest read. The largest found in public projects has 1.1 MB.
+const LARGEST: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ManifestKind {
@@ -21,6 +24,8 @@ pub struct Manifest {
     name: Option<String>,
     /// Whether it says that other folders belong to it (`workspaces` of `package.json`).
     has_members: bool,
+    /// The limit that stopped the reading, if one did.
+    pub over: Option<Unread>,
 }
 
 impl ManifestKind {
@@ -50,18 +55,27 @@ impl Manifest {
             asks: true,
             name: None,
             has_members: false,
+            over: None,
         }
     }
 
     pub fn read(kind: ManifestKind, bytes: &[u8]) -> Self {
-        let text = std::str::from_utf8(bytes).ok();
-        let text = text.filter(|text| text.len() <= LARGEST);
+        let text = std::str::from_utf8(bytes).map_err(|_| Unread::Damaged);
         let file = text.and_then(|text| match kind {
-            ManifestKind::Npm => tree::json(text.trim_start_matches('\u{feff}')).ok(),
-            ManifestKind::Python | ManifestKind::Cargo => tree::toml(text).ok(),
+            _ if text.len() > LARGEST => Err(Unread::TooLarge),
+            ManifestKind::Npm => tree::json(text.trim_start_matches('\u{feff}')),
+            ManifestKind::Python | ManifestKind::Cargo => tree::toml(text),
         });
-        let Some(file) = file else {
-            return Self::unread();
+        let file = match file {
+            Ok(file) => file,
+            Err(why) => {
+                let over =
+                    Some(why).filter(|why| matches!(why, Unread::TooLarge | Unread::TooMany));
+                return Self {
+                    over,
+                    ..Self::unread()
+                };
+            }
         };
         let (asks, name) = match kind {
             ManifestKind::Npm => (npm(&file), None),
@@ -71,10 +85,13 @@ impl Manifest {
                 file.get("package").and_then(|p| p.text("name")),
             ),
         };
+        // Only one that a package can have is kept.
+        let name = name.filter(|name| kind.ecosystem().normal(name).is_some());
         Self {
             asks,
             name: name.map(str::to_owned),
             has_members: file.get("workspaces").is_some(),
+            over: None,
         }
     }
 
@@ -177,6 +194,11 @@ mod tests {
         assert!(!is_in("a", &Members::NotSaid));
         let root = Manifest::read(ManifestKind::Npm, br#"{"workspaces": ["*"]}"#);
         assert!(manifest.is_in("a", &Members::NotSaid, Some(&root)));
+        let long = format!("[package]\nname = \"{}\"\n", "a".repeat(300));
+        assert_eq!(
+            Manifest::read(ManifestKind::Cargo, long.as_bytes()).name,
+            None
+        );
         let unread = Manifest::read(ManifestKind::Cargo, b"[package");
         assert!(!unread.is_in("a", &Members::Names(vec!["cart".into()]), None));
     }

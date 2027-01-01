@@ -55,23 +55,26 @@ impl Version {
     }
 }
 
+/// The text of a version, and what was read of it.
+pub type Written<'a> = (&'a str, Option<Version>);
+
 /// Some versions a report is about, as the list writes them (`scripts/build-package-list.py`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum Versions<'a> {
     Every,
-    Exact(&'a str),
+    Exact(Written<'a>),
     Range {
-        from: Option<&'a str>,
+        from: Option<Written<'a>>,
         end: Option<End<'a>>,
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum End<'a> {
     /// The first version that is good again.
-    Corrected(&'a str),
+    Corrected(Written<'a>),
     /// The last version known to be affected.
-    Last(&'a str),
+    Last(Written<'a>),
 }
 
 /// Whether a report is about a version.
@@ -82,15 +85,19 @@ pub enum Affects<'a> {
     Yes(Option<&'a str>),
     /// One of the two versions cannot be read.
     NotKnown,
+    /// It names one version, and this text is another. One of them is in no order, so they could
+    /// still be one version in two spellings, as PyPI takes them.
+    OtherText,
 }
 
 impl<'a> Versions<'a> {
     /// `None` when `word` is not one of the list's.
-    pub fn read(word: &'a str) -> Option<Self> {
+    pub fn read(ecosystem: Ecosystem, word: &'a str) -> Option<Self> {
         if word == "*" {
             return Some(Self::Every);
         }
-        let some = |text: &'a str| (!text.is_empty()).then_some(text);
+        let some =
+            |text: &'a str| (!text.is_empty()).then(|| (text, Version::read(ecosystem, text)));
         if let Some(exact) = word.strip_prefix('=') {
             return some(exact).map(Self::Exact);
         }
@@ -113,26 +120,28 @@ impl<'a> Versions<'a> {
     }
 
     /// Whether `version` is one of them; `None` for a version that is not known.
-    pub fn affect(&self, ecosystem: Ecosystem, version: Option<&str>) -> Affects<'a> {
-        if *self == Self::Every {
+    pub fn affect(&self, version: Option<&Written>) -> Affects<'a> {
+        if matches!(self, Self::Every) {
             return Affects::Yes(None);
         }
-        let Some(text) = version else {
+        let Some((text, known)) = version else {
             return Affects::NotKnown;
         };
-        let known = Version::read(ecosystem, text);
-        match *self {
+        match self {
             Self::Every => Affects::Yes(None),
             // Some old versions are in no order and are still names: the same text is the same one.
-            Self::Exact(exact) if exact == text => Affects::Yes(None),
-            Self::Exact(exact) => match (known, Version::read(ecosystem, exact)) {
-                (Some(this), Some(exact)) if this.beside(&exact) == Some(Ordering::Equal) => {
-                    Affects::Yes(None)
-                }
-                _ => Affects::No,
+            Self::Exact((exact, _)) if exact == text => Affects::Yes(None),
+            Self::Exact((_, exact)) => match (known, exact) {
+                (Some(this), Some(exact)) => match this.beside(exact) {
+                    Some(Ordering::Equal) => Affects::Yes(None),
+                    _ => Affects::No,
+                },
+                _ => Affects::OtherText,
             },
             Self::Range { from, end } => match known {
-                Some(this) => within(ecosystem, &this, from, end).unwrap_or(Affects::NotKnown),
+                Some(this) => {
+                    within(this, from.as_ref(), end.as_ref()).unwrap_or(Affects::NotKnown)
+                }
                 None => Affects::NotKnown,
             },
         }
@@ -141,18 +150,17 @@ impl<'a> Versions<'a> {
 
 /// `None` when an end of the range cannot be read.
 fn within<'a>(
-    ecosystem: Ecosystem,
     this: &Version,
-    from: Option<&str>,
-    end: Option<End<'a>>,
+    from: Option<&Written>,
+    end: Option<&End<'a>>,
 ) -> Option<Affects<'a>> {
-    let beside = |text: &str| this.beside(&Version::read(ecosystem, text)?);
+    let beside = |end: &Written| this.beside(end.1.as_ref()?);
     let after_start = match from {
         Some(from) => beside(from)? != Ordering::Less,
         None => true,
     };
     let (before_end, corrected) = match end {
-        Some(End::Corrected(end)) => (beside(end)? == Ordering::Less, Some(end)),
+        Some(End::Corrected(end)) => (beside(end)? == Ordering::Less, Some(end.0)),
         Some(End::Last(end)) => (beside(end)? != Ordering::Greater, None),
         None => (true, None),
     };
@@ -168,9 +176,9 @@ mod tests {
     use Ecosystem::{CratesIo, Npm, PyPi};
 
     fn affects<'a>(ecosystem: Ecosystem, word: &'a str, version: &str) -> Affects<'a> {
-        Versions::read(word)
-            .unwrap()
-            .affect(ecosystem, Some(version))
+        let version = (version, Version::read(ecosystem, version));
+        let versions = Versions::read(ecosystem, word).unwrap();
+        versions.affect(Some(&version))
     }
 
     fn in_order(ecosystem: Ecosystem, versions: &[&str]) {
@@ -247,7 +255,10 @@ mod tests {
             affects(PyPi, "=2013-09-11T19-27-10", odd),
             Affects::Yes(None)
         );
-        assert_eq!(affects(PyPi, "=2013-09-11T19-27-10", "1.0"), Affects::No);
+        // One version can be written in several ways, so of a text in no order it is not known.
+        for (exact, version) in [("=2013-09-11T19-27-10", "1.0"), ("=1.0", odd)] {
+            assert_eq!(affects(PyPi, exact, version), Affects::OtherText);
+        }
     }
 
     #[test]
@@ -261,13 +272,13 @@ mod tests {
     fn what_cannot_be_compared_is_not_known() {
         assert_eq!(affects(Npm, "<1.0.0", "main"), Affects::NotKnown);
         assert_eq!(affects(Npm, "<1.0", "1.0.0"), Affects::NotKnown);
-        let every = Versions::read("*").unwrap();
-        assert_eq!(every.affect(Npm, None), Affects::Yes(None));
+        let every = Versions::read(Npm, "*").unwrap();
+        assert_eq!(every.affect(None), Affects::Yes(None));
         assert_eq!(affects(Npm, "*", "main"), Affects::Yes(None));
-        let range = Versions::read("<1.0.0").unwrap();
-        assert_eq!(range.affect(Npm, None), Affects::NotKnown);
+        let range = Versions::read(Npm, "<1.0.0").unwrap();
+        assert_eq!(range.affect(None), Affects::NotKnown);
         for word in ["", "?", "1.0.0", "=", ">=", "<", "<=", ">1.0.0", ">=<1.0.0"] {
-            assert_eq!(Versions::read(word), None, "{word:?}");
+            assert!(Versions::read(Npm, word).is_none(), "{word:?}");
         }
     }
 }

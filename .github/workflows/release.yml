@@ -138,6 +138,9 @@ jobs:
         with:
           name: package-list
           path: src-tauri
+      - name: The helper of the package store
+        if: runner.os == 'Linux'
+        run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
       # The repository's release settings on top of tauri.conf.json: update packages on, its own
       # update signing key, and no code-signing identity of the original project's.
       # A pre-release on Windows makes only the NSIS installer (which the updater uses): an MSI's
@@ -166,7 +169,7 @@ jobs:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
         with:
           releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 

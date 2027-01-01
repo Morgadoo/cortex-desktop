@@ -114,6 +114,7 @@
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
+- Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
 - A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
@@ -143,6 +144,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - With encryption on, a file that is not encrypted is not used until you say so in Settings → Privacy, for example after you put back an old backup. If it holds your model or privacy settings, Private and the privacy filter are on meanwhile.
 - A tool you approved waits for your approval again when your system’s keychain does not give the key that shows it is as you approved it.
 - A library no longer follows links that lead out of its folder. If a link is in the place of the folder itself, the library’s page asks you to choose the folder again.
+- Each project has its own package caches for the isolated commands of Code, so what a command of one project leaves there no longer reaches another. The first build of each project downloads its packages again, and takes more space on the disk. The cache of a project that no command used for 90 days is removed when Cortex starts, and so is the old one that all projects shared.
 - In a folder of Code that has another Git repository inside, Cortex asks before each command that could change files, and says why. Only the folder’s own repository is protected from commands. Commands that only read do not ask.
 - A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
