@@ -1,6 +1,8 @@
 //! The checksum a registry announces for a file, and a file's own (design D6 of
 //! `trusted-packages`).
 
+use std::fmt;
+
 use base64::prelude::{Engine as _, BASE64_STANDARD};
 use sha2::{Digest as _, Sha256, Sha384, Sha512};
 
@@ -102,6 +104,21 @@ impl Checksum {
     }
 }
 
+/// As npm writes it, whatever registry it is from.
+impl fmt::Display for Checksum {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let kind = match self.algorithm {
+            Algorithm::Sha1 => "sha1",
+            Algorithm::Sha256 => "sha256",
+            Algorithm::Sha384 => "sha384",
+            Algorithm::Sha512 => "sha512",
+        };
+        let each = |bytes: &Vec<u8>| format!("{kind}-{}", BASE64_STANDARD.encode(bytes));
+        let all: Vec<String> = self.any_of.iter().map(each).collect();
+        f.write_str(&all.join(" "))
+    }
+}
+
 /// Reads a file's bytes as they pass: its own SHA-256, and whether it is the one announced.
 pub(crate) struct Hashing {
     own: Sha256,
@@ -194,6 +211,10 @@ mod tests {
             Checksum::integrity(&format!("{ABC_512}?x")),
         ] {
             let checksum = checksum.unwrap();
+            assert_eq!(
+                Checksum::written(&checksum.to_string()),
+                Some(checksum.clone())
+            );
             assert!(is_abc(&checksum, b"abc"));
             assert!(!is_abc(&checksum, b"abd"));
             assert!(!is_abc(&checksum, b""));
