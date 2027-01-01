@@ -78,7 +78,7 @@ fn look<T: Entry>(dir: &Path, items: &mut [T]) {
     }
 }
 
-/// What `file` holds. Why it cannot be read may quote a memory, so the log only says that.
+/// What `file` holds. Why it cannot be read may quote an entry, so the log only says that.
 fn read<V: Default + Serialize + DeserializeOwned>(file: &SettingsFile<V>, dir: &Path) -> V {
     file.try_load(dir).unwrap_or_else(|_| {
         log::warn!("{} could not be read", file.path(dir).display());
@@ -150,17 +150,19 @@ fn write<L: List>(dir: &Path, before: &L, mut list: L) -> Result<L, ChatError> {
     Ok(list)
 }
 
-/// Puts the memories where the classification of their chats says now.
+/// Puts the memories and pages where the classification of their chats says now.
 pub(crate) fn settle(dir: &Path) -> Result<(), ChatError> {
-    change::<super::memory::Memories, _>(dir, |_| Ok(())).map(drop)
+    let memories = change::<super::memory::Memories, _>(dir, |_| Ok(())).map(drop);
+    let pages = change::<Vec<super::knowledge::Page>, _>(dir, |_| Ok(())).map(drop);
+    memories.and(pages)
 }
 
-/// [`settle`] now and then; whether it was done. What went wrong may quote a memory, so it is not
+/// [`settle`] now and then; whether it was done. What went wrong may quote one, so it is not
 /// logged.
 pub(crate) fn settle_or_log(dir: &Path) -> bool {
     let done = settle(dir).is_ok();
     if !done {
-        log::warn!("the classification of the memories could not be settled; it is tried again");
+        log::warn!("the classes of memories and pages are not settled; it is tried again");
     }
     done
 }

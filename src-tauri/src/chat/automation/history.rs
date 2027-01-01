@@ -85,12 +85,9 @@ pub(crate) fn restore(
             config_dir,
             parse(value)?,
         ),
-        ("knowledge", "pages") => crate::chat::knowledge::save_all(
-            config_dir,
-            &parse::<Vec<crate::chat::knowledge::Page>>(value)?,
-        )
-        .map_err(String::from)
-        .map_err(ChatError::Invalid),
+        ("knowledge", "pages") => crate::chat::kept_here::restore::<
+            Vec<crate::chat::knowledge::Page>,
+        >(config_dir, parse(value)?),
         ("instructions", "user") => {
             crate::chat::store::save_instructions(config_dir, &parse(value)?)
                 .map_err(String::from)

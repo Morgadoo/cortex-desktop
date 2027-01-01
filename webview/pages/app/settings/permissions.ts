@@ -312,7 +312,7 @@ async function newArtifactsClassificationRow(): Promise<HTMLElement> {
     void savePrivacy({ defaultClassification: c }).then((done) => done && toast('Saved.'));
   });
   if (saved.unreadable) return row('Classification of new artifacts', PRIVACY_UNREADABLE, select);
-  return row('Classification of new artifacts', 'Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.', select);
+  return row('Classification of new artifacts', 'Also for new memories and pages. What is Confidential or Restricted stays on this computer: only a model here reads it. You can change the classification of each in its own menu.', select);
 }
 
 /**

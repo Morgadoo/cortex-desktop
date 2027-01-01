@@ -3134,7 +3134,6 @@
  "classification confidential internal public restricted artifacts canvas cloud local private model": "classification confidentiel interne public restreint artefacts canevas cloud local privé modèle",
  "Classification of new artifacts": "Classification des nouveaux artefacts",
  "Confidential": "Confidentiel",
- "Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.": "Les artefacts Confidentiels et Restreints restent sur cet ordinateur : seul un modèle ici les lit. Vous pouvez changer la classification d'un artefact depuis son menu.",
  "Don’t allow": "Ne pas autoriser",
  "Internal": "Interne",
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "Laissé de côté : « {0} » est confidentiel et reste sur cet ordinateur, et aucun modèle ici ne peut le lire.",
@@ -5905,5 +5904,8 @@
  "This chat looked up something confidential, so it stays on this computer from now on.": "Ce chat a consulté un contenu confidentiel : il reste donc désormais sur cet ordinateur.",
  "Confidential and Restricted stay on this computer: only a model here reads them.": "Ce qui est Confidentiel ou Restreint reste sur cet ordinateur : seul un modèle d’ici le lit.",
  "Who may read it": "Qui peut le lire",
- "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "Confidentiel en raison du chat dont il provient. Tant que ce chat est confidentiel, ceci le reste, quel que soit votre choix."
+ "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "Confidentiel en raison du chat dont il provient. Tant que ce chat est confidentiel, ceci le reste, quel que soit votre choix.",
+ "Also for new memories and pages. What is Confidential or Restricted stays on this computer: only a model here reads it. You can change the classification of each in its own menu.": "Aussi pour les nouveaux souvenirs et pages. Ce qui est Confidentiel ou Restreint reste sur cet ordinateur : seul un modèle d’ici le lit. Vous pouvez changer la classification de chacun dans son menu.",
+ "Confidential page": "Page confidentielle",
+ "It is no longer there.": "Ce n’est plus là."
 }

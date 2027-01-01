@@ -93,6 +93,12 @@ export function entryNow(entry: EntryClass): Classification {
   return entry.byChat && !staysHere(own) ? 'confidential' : own;
 }
 
+/** What a message gets of a knowledge page: its text, or for a confidential one where a model here looks it up. */
+export function pageAttachment(p: EntryClass & { id: string; title: string; body: string }): { name: string; text: string } {
+  if (staysHere(entryNow(p))) return { name: 'Confidential page', text: `Read the knowledge page ${p.id.slice(0, 8)} with knowledge_read.` };
+  return { name: `Page: ${p.title || 'Untitled'}`, text: `# ${p.title}\n\n${p.body}` };
+}
+
 /** The menu that changes who may read a memory or a knowledge page, and what the choice does. */
 export function entryMenu(entry: EntryClass & { id: string }, close: () => void, changed: () => void): HTMLElement {
   const now = entryNow(entry);
@@ -109,10 +115,8 @@ export function entryClassification(entry: EntryClass & { id: string }, changed:
   if (!classifies(now)) return null;
   const open = (e: MouseEvent) => {
     e.stopPropagation();
-    const close = popover(
-      button,
-      entryMenu(entry, () => close(), changed)
-    );
+    const menu = entryMenu(entry, () => close(), changed);
+    const close = popover(button, menu);
   };
   const button = iconButton({ icon: 'shield', title: 'Who may read it', size: 'sm', onClick: open });
   return h('span', { class: 'entry-classification' }, classificationBadge(now), button);

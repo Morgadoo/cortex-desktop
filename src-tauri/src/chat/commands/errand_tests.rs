@@ -78,6 +78,31 @@ async fn no_errand_on_a_chat_that_refers_to_confidential_content_is_asked_elsewh
     );
 }
 
+/// "Improve" on a knowledge page, whose text is asked with the page's id, in no chat.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_confidential_page_is_not_improved_elsewhere() {
+    use crate::chat::{kept_here, knowledge};
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let (url, got) = elsewhere("Something else entirely").await;
+    far_server(&host, url);
+    let page = knowledge::write(dir, None, "Pay", "The salary", "user", &[]).unwrap();
+    let (app, window) = window(dir, tauri::generate_handler![super::chat_improve_text]);
+    app.manage(ChatState::default());
+    let asked = || {
+        got.lock().unwrap().clear();
+        let asked =
+            json!({ "model": FAR, "text": "The salary", "instruction": "", "artifactId": page.id });
+        let _ = call(&window, "chat_improve_text", asked);
+        let asked = got.lock().unwrap().len();
+        asked
+    };
+    assert!(asked() > 0);
+    let class = cortex_artifacts::Classification::Confidential;
+    kept_here::classify::<Vec<knowledge::Page>>(dir, &page.id, class).unwrap();
+    assert_eq!(asked(), 0);
+}
+
 /// The window says which results by id. What it adds to them is not read, a confidential one stays,
 /// and a question that refers to one is asked of nobody elsewhere.
 #[tokio::test(flavor = "multi_thread")]

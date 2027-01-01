@@ -3134,7 +3134,6 @@
  "classification confidential internal public restricted artifacts canvas cloud local private model": "تصنيف سري داخلي عام مقيد العناصر المنشأة لوحة سحابة محلي خاص نموذج",
  "Classification of new artifacts": "تصنيف العناصر المنشأة الجديدة",
  "Confidential": "سري",
- "Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.": "تبقى العناصر المنشأة السرية والمقيدة على هذا الحاسوب: لا يقرؤها إلا نموذج هنا. يمكنك تغيير تصنيف أي عنصر من قائمته.",
  "Don’t allow": "عدم السماح",
  "Internal": "داخلي",
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "تُرك جانبًا: «{0}» سري ويبقى على هذا الحاسوب، ولا يوجد هنا نموذج لقراءته.",
@@ -5905,5 +5904,8 @@
  "This chat looked up something confidential, so it stays on this computer from now on.": "اطّلعت هذه المحادثة على شيء سري، لذلك ستبقى على هذا الحاسوب من الآن فصاعدًا.",
  "Confidential and Restricted stay on this computer: only a model here reads them.": "يبقى ما هو سري أو مقيد على هذا الحاسوب: لا يقرؤه إلا نموذج يعمل هنا.",
  "Who may read it": "من يمكنه قراءته",
- "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "سري بسبب المحادثة التي جاء منها. ما دامت تلك المحادثة سرية، يبقى هذا سريًا مهما كان اختيارك."
+ "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "سري بسبب المحادثة التي جاء منها. ما دامت تلك المحادثة سرية، يبقى هذا سريًا مهما كان اختيارك.",
+ "Also for new memories and pages. What is Confidential or Restricted stays on this computer: only a model here reads it. You can change the classification of each in its own menu.": "ينطبق أيضًا على الذكريات والصفحات الجديدة. يبقى ما هو سري أو مقيد على هذا الحاسوب: لا يقرؤه إلا نموذج يعمل هنا. يمكنك تغيير تصنيف كل منها من قائمته.",
+ "Confidential page": "صفحة سرية",
+ "It is no longer there.": "لم يعد موجودًا."
 }

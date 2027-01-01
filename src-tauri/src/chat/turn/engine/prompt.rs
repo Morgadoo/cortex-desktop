@@ -460,6 +460,7 @@ pub(super) fn system_prompt(
     let all_pages = state.pages();
     let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
+    let pages_apart = crate::chat::kept_here::set_apart(config_dir, gate, &mut pages);
     let mut skill_list = state.skills_readable_by(gate);
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
         skill_list.retain(|s| agent.skills.contains(&s.name));
@@ -494,7 +495,7 @@ pub(super) fn system_prompt(
         match state
             .page_index()
             .for_value(&all_pages)
-            .filter(|_| request.pages_off.is_empty())
+            .filter(|_| request.pages_off.is_empty() && pages_apart.is_empty())
         {
             Some(index) => knowledge::recalled_in(&pages, &index, &latest_prompt),
             None => knowledge::recalled(&pages, &latest_prompt),
@@ -555,10 +556,10 @@ pub(super) fn system_prompt(
         .unwrap_or_else(|| (*state.ui_language()).clone());
     use crate::chat::prompt::ESSENTIAL;
     let apply = |m: &&memory::Memory| memory::applies(m, project_id, agent_id);
-    let apart = facts_apart.iter().filter(apply).count();
+    let apart = facts_apart.iter().filter(apply).count() + pages_apart.len();
     if apart > 0 && memories.enabled && gate.admits(cortex_artifacts::Classification::Confidential)
     {
-        prompt.push("memories", ESSENTIAL, format!("\n\n({apart} more saved facts are confidential and not shown. Only when the user's question needs them, find them with `recall`: the chat then stays on this computer.)"));
+        prompt.push("memories", ESSENTIAL, format!("\n\n({apart} more saved facts or pages are confidential and not shown. Only when the user's question needs them, find them with `recall` or `knowledge_search`: the chat then stays on this computer.)"));
     }
     prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
     // An agent on its machine narrates between actions: in the interface's language.

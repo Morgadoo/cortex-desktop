@@ -123,7 +123,7 @@ pub(crate) fn chat_delete_knowledge_page(
     crate::chat::knowledge::delete(&config_dir(&app)?, &id).map_err(String::from)
 }
 
-/// The person chooses who may read the memory `id` (R5.10).
+/// The person chooses who may read the memory or knowledge page `id` (R5.10).
 #[tauri::command]
 pub(crate) fn chat_classify_entry(
     app: AppHandle,
@@ -131,9 +131,12 @@ pub(crate) fn chat_classify_entry(
     classification: cortex_artifacts::Classification,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    match crate::chat::kept_here::classify::<Memories>(&dir, &id, classification)? {
+    use crate::chat::{kept_here::classify, knowledge::Page};
+    match classify::<Memories>(&dir, &id, classification)?
+        || classify::<Vec<Page>>(&dir, &id, classification)?
+    {
         true => Ok(()),
-        false => Err("No such memory.".into()),
+        false => Err("It is no longer there.".into()),
     }
 }
 
@@ -332,23 +335,33 @@ pub(crate) fn chat_file_memory(
     confirmed: bool,
 ) -> Result<crate::chat::memory::Memories, String> {
     change_memories(&app, |memories| {
-        let memory = memories
-            .items
-            .iter_mut()
-            .find(|m| m.id == id)
-            .ok_or_else(|| ChatError::Invalid("No such memory.".into()))?;
-        let category = category.trim().to_lowercase();
-        memory.category = if crate::chat::memory::CATEGORIES.contains(&category.as_str()) {
-            category
-        } else {
-            String::new()
-        };
-        memory.importance = importance.clamp(1, 3);
-        if confirmed {
-            memory.confidence = "stated".into();
-        }
-        Ok(())
+        file_memory(memories, &id, &category, importance, confirmed)
     })
+}
+
+fn file_memory(
+    memories: &mut Memories,
+    id: &str,
+    category: &str,
+    importance: u8,
+    confirmed: bool,
+) -> Result<(), ChatError> {
+    let memory = memories
+        .items
+        .iter_mut()
+        .find(|m| m.id == id)
+        .ok_or_else(|| ChatError::Invalid("No such memory.".into()))?;
+    let category = category.trim().to_lowercase();
+    memory.category = if crate::chat::memory::CATEGORIES.contains(&category.as_str()) {
+        category
+    } else {
+        String::new()
+    };
+    memory.importance = importance.clamp(1, 3);
+    if confirmed {
+        memory.confidence = "stated".into();
+    }
+    Ok(())
 }
 
 #[tauri::command]

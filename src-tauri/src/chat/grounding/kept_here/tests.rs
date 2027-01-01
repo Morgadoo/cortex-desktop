@@ -113,6 +113,25 @@ fn a_deleted_chat_leaves_its_class() {
     assert_eq!(now(dir, &id), Internal);
 }
 
+/// The same for a page: its chat is not deleted for good while the page's class cannot be kept.
+#[test]
+fn a_deleted_chat_waits_for_its_pages_too() {
+    use crate::chat::knowledge;
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    chat(dir, "one", false);
+    let from = ["<chat id=\"one\"/>".to_string()];
+    knowledge::write(dir, None, "Pay", "MARKER", "assistant", &from).unwrap();
+    chat(dir, "one", true);
+    store::delete_conversation(dir, "one").unwrap();
+    let kept = dir.join("chat/canvases/confidential-knowledge.json");
+    std::fs::create_dir_all(&kept).unwrap();
+    assert!(delete_chats_forever(dir, None).is_err());
+    std::fs::remove_dir(&kept).unwrap();
+    delete_chats_forever(dir, None).unwrap();
+    assert!(knowledge::load(dir)[0].stays());
+}
+
 /// The clean-up at start leaves old deleted chats while a memory would lose its class with them.
 #[test]
 fn an_old_deleted_chat_waits_for_its_memories() {

@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::chat::artifact_gate::{Ask, Gate, Given};
 use crate::chat::error::ChatError;
+use crate::chat::kept_here;
 use crate::chat::libraries::{self, Document, Library, Passage};
 use crate::chat::{index, store};
 
@@ -266,6 +267,10 @@ pub(crate) fn found_again(
             Source::Knowledge { id } => {
                 let pages = crate::chat::knowledge::load(config_dir);
                 let page = pages.into_iter().find(|p| p.id == *id).ok_or_else(gone)?;
+                if gate.pass(&page.title, page.class.now(), ()).is_none() {
+                    continue;
+                }
+                kept_here::gave(gate, &page);
                 (page.title, "page".into(), page.body)
             }
             Source::Web { .. } => {
@@ -380,6 +385,41 @@ mod tests {
     }
 
     /// The question became confidential while the libraries were searched.
+    #[test]
+    fn a_confidential_page_is_answered_from_by_a_model_here_only() {
+        use crate::chat::artifact_gate::Reader;
+        use crate::chat::knowledge;
+        use cortex_artifacts::Classification::Confidential;
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let id = knowledge::write(dir, None, "Pay", "MARKER", "user", &[])
+            .unwrap()
+            .id;
+        let found = |reader| {
+            let (gate, kept) = (Gate::new(reader), WebFound::default());
+            let page = vec![Source::Knowledge { id: id.clone() }];
+            let cards = found_again(dir, page, "pay", &gate, &kept).unwrap();
+            (cards.len(), gate.read_confidential())
+        };
+        assert_eq!(found(Reader::Cloud), (1, false));
+        kept_here::classify::<Vec<knowledge::Page>>(dir, &id, Confidential).unwrap();
+        assert_eq!(found(Reader::Cloud), (0, false));
+        assert_eq!(found(Reader::Here), (1, true));
+        // An answer made from an open one stays once the chat that the page came from does.
+        let from = ["<chat id=\"one\"/>".to_string()];
+        let id = knowledge::write(dir, None, "Plan", "x", "user", &from)
+            .unwrap()
+            .id;
+        let mut chat = store::Conversation::new("one".into(), None, None);
+        store::save_conversation(dir, &chat).unwrap();
+        let (gate, kept) = (Gate::new(Reader::Cloud), WebFound::default());
+        found_again(dir, vec![Source::Knowledge { id }], "x", &gate, &kept).unwrap();
+        assert!(!gate.stays(dir));
+        chat.confidential = true;
+        store::save_conversation(dir, &chat).unwrap();
+        assert!(gate.stays(dir));
+    }
+
     #[tokio::test]
     async fn the_web_is_not_asked_a_question_that_came_to_stay() {
         use crate::chat::embeddings::{self, retrieval_tests};

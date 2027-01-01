@@ -78,9 +78,9 @@ pub(crate) async fn run_gated(
         REMEMBER => remember(config_dir, args, gate).await,
         FORGET => forget(config_dir, args, gate).await,
         SCHEDULE_TASK => schedule(config_dir, args),
-        KNOWLEDGE_WRITE => knowledge_write(config_dir, args).await,
-        KNOWLEDGE_READ => knowledge_read(config_dir, args).await,
-        KNOWLEDGE_SEARCH => knowledge_search(config_dir, args).await,
+        KNOWLEDGE_WRITE => knowledge_write(config_dir, args, gate).await,
+        KNOWLEDGE_READ => knowledge_read(config_dir, args, gate).await,
+        KNOWLEDGE_SEARCH => knowledge_search(config_dir, args, gate).await,
         READ_DOCUMENT => read_document(config_dir, args, gate).await,
         PROPOSE_DECISION => propose_decision(config_dir, args),
         LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {

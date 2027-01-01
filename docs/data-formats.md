@@ -97,7 +97,8 @@ the knowledge pages that are confidential, each as a list of the same records as
 (its `items`) and `knowledge.json`. They are encrypted and synced as those are. An entry is in one
 of the two places; one that is in both, after a stop between two writes, counts as confidential. A
 record has `classification` (`null` is Internal; one that is not known counts as confidential) and
-`byChat`, true while a chat it came from is confidential or was when it was last there. The files are
+`byChat`, true while a chat it came from is confidential or was when it was last there. A page names
+those chats among its `sources`, as `<chat id="…"/>`. The files are
 in this folder because an earlier Cortex syncs it and takes nothing from them: there the person does
 not see these entries, and they are not lost.
 

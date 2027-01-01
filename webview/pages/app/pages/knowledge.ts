@@ -5,6 +5,7 @@
  */
 import { entryClassification } from '../canvas/classification';
 import { api, type Memories } from '../core/api';
+import type { EntryClass } from '../core/generated/ipc';
 import { translate } from '../core/i18n';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -20,7 +21,7 @@ import { plural } from '../core/plural';
 import { memoryProject } from '../core/library';
 import { shortDate } from '../core/locale';
 
-export interface KnowledgePageData {
+export interface KnowledgePageData extends EntryClass {
   id: string;
   title: string;
   body: string;
@@ -34,6 +35,9 @@ export const knowledgeApi = {
   save: (id: string | null, title: string, body: string) => invoke<KnowledgePageData[]>('chat_save_knowledge_page', { id, title, body }),
   remove: (id: string) => invoke<KnowledgePageData[]>('chat_delete_knowledge_page', { id }),
 };
+
+/** What a page names as its sources; the chats it came from are references, which only count for who may read it. */
+const named = (page: KnowledgePageData) => page.sources.filter((s) => !s.startsWith('<chat id='));
 
 const MEMORY_CATEGORIES: [string, string][] = [
   ['preference', 'Preference'],
@@ -62,13 +66,13 @@ function editKnowledgePage(page: KnowledgePageData | null, onSaved: (pages: Know
         // Already shown.
       }
     };
-    const improve = improveButton(area, renderPreview);
+    const improve = improveButton(area, renderPreview, page?.id);
     return h(
       'div',
       { class: 'canvas-modal' },
       modalHeader(title, close),
       h('div', { class: 'canvas-split' }, area, preview),
-      page?.sources.length ? h('p', { class: 'muted knowledge-sources' }, `Sources: ${page.sources.join(' · ')}`) : null,
+      page && named(page).length ? h('p', { class: 'muted knowledge-sources' }, `Sources: ${named(page).join(' · ')}`) : null,
       h(
         'div',
         { class: 'dialog-actions canvas-actions' },
@@ -161,6 +165,7 @@ export class KnowledgePage {
             icon('book', 16),
             h('strong', {}, p.title),
             h('span', { class: 'spacer' }),
+            entryClassification(p, () => void knowledgeApi.pages().then((all) => this.setPages(all))),
             iconButton({
               icon: 'trash',
               title: 'Delete page',
@@ -177,7 +182,7 @@ export class KnowledgePage {
             { class: 'knowledge-meta' },
             h('span', {}, p.author === 'assistant' ? 'Written by the assistant' : 'Written by you'),
             h('span', {}, shortDate(p.updatedAt)),
-            p.sources.length ? h('span', {}, plural(p.sources.length, { one: '{0} source', other: '{0} sources' })) : null
+            named(p).length ? h('span', {}, plural(named(p).length, { one: '{0} source', other: '{0} sources' })) : null
           )
         )
       )

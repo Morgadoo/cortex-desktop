@@ -151,16 +151,8 @@ export function memoriesPanel(ctx: PanelContext): ProjectPanel {
       },
     });
     const remove = iconButton({ icon: 'trash', title: 'Delete', size: 'sm', onClick: () => void api.deleteMemory(item.id).then(set).catch(shown) });
-    return h(
-      'div',
-      { class: 'memory-row' },
-      memoryOrigin(item),
-      text,
-      memoryChat(item.conversation),
-      entryClassification(item, () => void api.memories().then(set)),
-      edit,
-      remove
-    );
+    const who = entryClassification(item, () => void api.memories().then(set));
+    return h('div', { class: 'memory-row' }, memoryOrigin(item), text, memoryChat(item.conversation), who, edit, remove);
   };
 
   function render() {

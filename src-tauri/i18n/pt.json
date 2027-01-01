@@ -3132,7 +3132,6 @@
  "classification confidential internal public restricted artifacts canvas cloud local private model": "classificação confidencial interno público restrito artefactos tela nuvem local privado modelo",
  "Classification of new artifacts": "Classificação dos novos artefactos",
  "Confidential": "Confidencial",
- "Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.": "Os artefactos Confidenciais e Restritos ficam neste computador: só um modelo aqui os lê. Podes mudar a classificação de um artefacto no menu dele.",
  "Don’t allow": "Não permitir",
  "Internal": "Interno",
  "Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.": "Deixado de fora: “{0}” é confidencial e fica neste computador, e não há aqui nenhum modelo para o ler.",
@@ -5905,5 +5904,8 @@
  "This chat looked up something confidential, so it stays on this computer from now on.": "Este chat consultou algo confidencial, por isso passa a ficar neste computador.",
  "Confidential and Restricted stay on this computer: only a model here reads them.": "O que é Confidencial ou Restrito fica neste computador: só um modelo aqui o lê.",
  "Who may read it": "Quem o pode ler",
- "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "Confidencial por causa do chat de onde veio. Enquanto esse chat for confidencial, isto continua a sê-lo, escolhas o que escolheres."
+ "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "Confidencial por causa do chat de onde veio. Enquanto esse chat for confidencial, isto continua a sê-lo, escolhas o que escolheres.",
+ "Also for new memories and pages. What is Confidential or Restricted stays on this computer: only a model here reads it. You can change the classification of each in its own menu.": "Também para memórias e páginas novas. O que é Confidencial ou Restrito fica neste computador: só um modelo aqui o lê. Podes mudar a classificação de cada um no menu dele.",
+ "Confidential page": "Página confidencial",
+ "It is no longer there.": "Já não está lá."
 }

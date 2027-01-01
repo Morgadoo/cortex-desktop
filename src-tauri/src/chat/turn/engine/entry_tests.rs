@@ -13,6 +13,7 @@ use super::turn_tests::{calls, request, run, saved, says};
 use super::*;
 use crate::chat::host::testing::TestHost;
 use crate::chat::kept_here;
+use crate::chat::knowledge::{self, Page};
 use crate::chat::memory::{self, Memories};
 
 const TOLD: &str = "more saved facts";
@@ -182,4 +183,103 @@ fn a_trial_copy_opens_nothing() {
     store::save_conversation(dir, &from).unwrap();
     let trial = crate::chat::evals::trial_folder(dir).unwrap();
     assert!(!format!("{:?}", memory::load(&trial.dir)).contains(SECRET));
+}
+
+const TITLE: &str = "Payroll-TITLE";
+
+fn page(host: &TestHost, class: Classification) -> String {
+    let dir = host.dir.path();
+    let body = format!("The salary is {SECRET}.");
+    let id = knowledge::write(dir, None, TITLE, &body, "user", &[])
+        .unwrap()
+        .id;
+    kept_here::classify::<Vec<Page>>(dir, &id, class).unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_model_elsewhere_gets_no_word_of_a_confidential_page() {
+    for class in [Internal, Confidential] {
+        let host = Arc::new(TestHost::new());
+        let id = page(&host, class);
+        let open = class == Internal;
+        let turns = vec![
+            calls(builtins::KNOWLEDGE_SEARCH, json!({ "query": "salary" })),
+            calls(builtins::KNOWLEDGE_READ, json!({ "page": id })),
+            says("Done."),
+        ];
+        let all = asked(&host, CLOUD, turns).await;
+        // An open one goes by its title, and its text once it is found or read.
+        assert!(all.iter().all(|request| request.contains(TITLE) == open));
+        let text: Vec<bool> = all.iter().map(|request| request.contains(SECRET)).collect();
+        assert_eq!(text, [false, open, open]);
+        // Nor does it write over it.
+        let write = json!({ "title": "New", "content": "Nothing", "id": id });
+        let turns = vec![calls(builtins::KNOWLEDGE_WRITE, write), says("Done.")];
+        asked(&host, CLOUD, turns).await;
+        let pages = knowledge::load(host.dir.path());
+        assert_eq!(pages[0].body.contains(SECRET), !open);
+    }
+}
+
+#[tokio::test]
+async fn a_model_here_looks_a_page_up_and_the_chat_says_so() {
+    for tool in [builtins::KNOWLEDGE_SEARCH, builtins::KNOWLEDGE_READ] {
+        let host = Arc::new(TestHost::new());
+        let args = json!({ "query": "salary", "page": page(&host, Confidential) });
+        let all = asked(&host, HERE, vec![calls(tool, args), says("Done.")]).await;
+        assert!(all[0].contains(TOLD) && !all[0].contains(SECRET) && !all[0].contains(TITLE));
+        assert!(all[1].contains(SECRET), "{tool}");
+        let chat = saved(&host);
+        assert!(chat.confidential);
+        assert!(chat
+            .notices
+            .iter()
+            .any(|(_, said)| said == READ_CONFIDENTIAL));
+    }
+}
+
+/// A page the assistant writes names its chat, in a way that an earlier Cortex keeps, and follows it.
+#[tokio::test]
+async fn a_page_follows_the_chat_that_wrote_it() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path().to_path_buf();
+    let write = json!({ "title": TITLE, "content": SECRET, "sources": ["A letter"] });
+    asked(
+        &host,
+        CLOUD,
+        vec![calls(builtins::KNOWLEDGE_WRITE, write), says("Done.")],
+    )
+    .await;
+    let written = knowledge::load(&dir).remove(0);
+    assert_eq!(written.named_sources(), ["A letter"]);
+    assert_eq!(written.class.now(), Internal);
+    let mut chat = saved(&host);
+    chat.confidential = true;
+    store::save_conversation(&dir, &chat).unwrap();
+    assert_eq!(knowledge::load(&dir)[0].class.now(), Confidential);
+    kept_here::settle(&dir).unwrap();
+    let open = crate::chat::at_rest::read_to_string(dir.join("chat/knowledge.json")).unwrap();
+    assert!(!open.contains(SECRET));
+}
+
+/// With more pages than are recalled, the search is over those that the model may read, also when
+/// one in the middle of the list is left out.
+#[tokio::test]
+async fn leaving_a_page_out_does_not_mix_up_the_others() {
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    let mut other = project_chat(&host, "other", CLOUD, &["Hello", "Hi"]);
+    for (title, body, from) in [
+        (TITLE, SECRET, vec!["<chat id=\"other\"/>".to_string()]),
+        ("Garden", "Tomatoes in April.", vec![]),
+        ("Bonus", "On top of the salary, a ZEBRA.", vec![]),
+        ("Boat", "Paint it in May.", vec![]),
+    ] {
+        knowledge::write(dir, None, title, body, "user", &from).unwrap();
+    }
+    other.confidential = true;
+    store::save_conversation(dir, &other).unwrap();
+    let all = asked(&host, CLOUD, vec![says("Done.")]).await;
+    assert!(all[0].contains("ZEBRA") && !all[0].contains(SECRET) && !all[0].contains(TITLE));
 }

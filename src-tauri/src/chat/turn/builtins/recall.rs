@@ -84,9 +84,9 @@ pub(super) async fn forget(config_dir: &Path, args: &Value, gate: &Gate) -> Outc
 }
 
 /// `KNOWLEDGE_WRITE`.
-pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_write(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let sources: Vec<String> = args
+    let mut sources: Vec<String> = args
         .get("sources")
         .and_then(Value::as_array)
         .map(|a| {
@@ -96,7 +96,17 @@ pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome 
                 .collect()
         })
         .unwrap_or_default();
+    let chat = str_arg("conversation");
+    if !chat.is_empty() {
+        sources.push(format!("<chat id=\"{chat}\"/>"));
+    }
     let id = str_arg("id");
+    let pages = crate::chat::knowledge::load(config_dir);
+    let named = [id.clone(), str_arg("title")];
+    let mut named = (named.iter()).filter_map(|key| crate::chat::knowledge::find(&pages, key));
+    if named.any(|page| !gate.admits(page.class.now())) {
+        return err("That page cannot be changed from here. Use another title.");
+    }
     if let Some(reason) = memory::refuse_sensitive(
         &memory::load(config_dir),
         &format!("{}\n{}", str_arg("title"), str_arg("content")),
@@ -117,31 +127,35 @@ pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome 
 }
 
 /// `KNOWLEDGE_READ`.
-pub(super) async fn knowledge_read(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_read(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let pages = crate::chat::knowledge::load(config_dir);
+    let mut pages = crate::chat::knowledge::load(config_dir);
+    pages.retain(|p| gate.admits(p.class.now()));
     match crate::chat::knowledge::find(&pages, &str_arg("page")) {
-        Some(page) => ok(format!(
-            "# {}\n\n{}\n\nSources: {}",
-            page.title,
-            page.body,
-            if page.sources.is_empty() {
-                "none".into()
-            } else {
-                page.sources.join("; ")
-            }
-        )),
+        Some(page) => {
+            kept_here::gave(gate, page);
+            let sources = match page.named_sources() {
+                none if none.is_empty() => "none".into(),
+                some => some.join("; "),
+            };
+            ok(format!(
+                "# {}\n\n{}\n\nSources: {sources}",
+                page.title, page.body
+            ))
+        }
         None => err("There is no knowledge page with that id or title."),
     }
 }
 
 /// `KNOWLEDGE_SEARCH`.
-pub(super) async fn knowledge_search(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_search(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let pages = crate::chat::knowledge::load(config_dir);
+    let mut pages = crate::chat::knowledge::load(config_dir);
+    pages.retain(|p| gate.admits(p.class.now()));
     let hits: Vec<Value> = crate::chat::knowledge::rank(&pages, &str_arg("query"))
             .into_iter()
             .take(5)
+            .inspect(|(p, _)| kept_here::gave(gate, *p))
             .map(|(p, _)| json!({ "id": &p.id[..8], "title": p.title, "excerpt": crate::support::text::clip(&p.body, 400) }))
             .collect();
     if hits.is_empty() {
