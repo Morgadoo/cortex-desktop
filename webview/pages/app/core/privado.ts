@@ -41,6 +41,11 @@ export function blockedSentence(error: unknown): string | null {
   return SENTENCES[kind] ?? GENERAL;
 }
 
+/** Why speech that stays on this computer did not become text (`chat_transcribe`), or null for any other error. */
+export function staysSentence(error: unknown): string | null {
+  return /\[speech-stays\] (.*)/s.exec(String(error))?.[1] ?? null;
+}
+
 /** Shows `sentence` with a link to the setting. */
 export function showBlocked(sentence: string): void {
   actionToast(sentence, 'Private settings', () => window.dispatchEvent(new Event(OPEN_PRIVATE_SETTING)), 8000);
