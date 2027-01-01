@@ -173,7 +173,7 @@ impl Looks {
 
     /// What the model is told of a fault its last trial showed. It has the replies for a mend
     /// again, also where the check had its share.
-    fn to_mend(&mut self) -> Option<String> {
+    fn take_mend(&mut self) -> Option<String> {
         if self.known.is_empty() || std::mem::replace(&mut self.told, true) {
             return None;
         }
@@ -296,13 +296,13 @@ impl TurnSteps<'_> {
             self.pages.task = Some(FINISH.into());
         }
         if self.pages.looks.over() && !self.budget.spent(cost) {
-            self.pages.task = self.pages.looks.to_mend().or(self.pages.task.take());
+            self.pages.task = self.pages.looks.take_mend().or(self.pages.task.take());
         }
     }
 
     /// Before the turn ends with an answer: has the model mend a fault its last trial showed.
     pub(super) fn mends_what_it_knows(&mut self) -> bool {
-        let Some(task) = self.pages.looks.to_mend() else {
+        let Some(task) = self.pages.looks.take_mend() else {
             return false;
         };
         info!("chat turn: the last trial of the app showed a fault");
