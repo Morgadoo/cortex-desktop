@@ -10,6 +10,18 @@ use std::sync::Mutex;
 
 const WAIT: Duration = Duration::from_secs(5);
 
+#[cfg(target_os = "linux")]
+impl Client {
+    /// Over connections that the test made, without redirects, until it is given a pass.
+    pub(crate) fn for_test(http: reqwest::Client) -> Self {
+        Client {
+            http,
+            pass: Pass::new(Path::new("/nonexistent"), Purpose::Packages),
+            direct: true,
+        }
+    }
+}
+
 /// The requests a server got: the path with its query, and the headers.
 type Got = Arc<Mutex<Vec<(String, axum::http::HeaderMap)>>>;
 

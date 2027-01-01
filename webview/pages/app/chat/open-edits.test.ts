@@ -5,6 +5,7 @@ import type { Turn } from '../core/api';
 import { FakeElement } from '../../../testing/fake-dom';
 import { setComposer } from './composer/current';
 import { followEdits, editedRow, edits } from './open-edits';
+import { asShown } from './shown';
 
 const turn = (index: number, text: string, time: string | null = `t${text}`) => ({ role: index % 2 ? 'assistant' : 'user', index, time, rating: 0, parts: [{ kind: 'text', text }] }) as unknown as Turn;
 const back: string[] = [];
@@ -46,6 +47,9 @@ test('where another version took the time away, the place counts', () => {
   const el = open(turn(4, 'mine'), 'typed');
   assert.equal(editedRow('c', turn(2, 'mine', null)), undefined);
   assert.equal(editedRow('c', turn(4, 'mine', null)), el);
+  // It is then saved under the message as the program has it now.
+  followEdits({ id: 'c', turns: [turn(4, 'mine', null)] });
+  assert.deepEqual(asShown([...edits][0]!.turn), { index: 4, time: null, text: 'mine' });
 });
 
 test('what was typed for a message that is gone goes to the message box, once', () => {

@@ -68,6 +68,10 @@ pub struct Settings {
     pub last_extra: Vec<String>,
     /// Folders of the artifacts that could not be read whole, when deletions wait for them.
     pub last_unread: Vec<String>,
+    /// Damaged files here that the last sync left as they are and did not send.
+    pub last_damaged: Vec<String>,
+    /// Where damaged files were set aside, the last time a good copy took the place of any.
+    pub last_mended: Vec<String>,
     /// Why something did not sync the last time.
     pub last_errors: Vec<String>,
 }
@@ -451,6 +455,9 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
     let opened = Place::open(remote).and_then(|place| {
         let entries = place.folder().hold(Path::new(ITEMS))?.list()?;
+        // By name: what is left out or fails is shown, and each disk has an order of its own.
+        let mut entries: Vec<_> = entries.collect();
+        entries.sort_by_key(|entry| entry.as_ref().ok().map(|e| e.file_name()));
         Ok((place, entries))
     });
     let (place, entries) = match opened {
@@ -547,14 +554,19 @@ impl Snapshot {
     }
 }
 
-/// The files that sync on this device, and each one's hash and contents.
+/// The files that sync on this device, each one's hash and contents, and those that are damaged.
 fn read_local(
     config_dir: &Path,
     place: &Place,
+    state: &State,
     report: &mut Report,
-) -> (BTreeSet<String>, BTreeMap<String, Snapshot>) {
+) -> (
+    BTreeSet<String>,
+    BTreeMap<String, Snapshot>,
+    BTreeMap<String, Snapshot>,
+) {
     let local = local_files(place, report);
-    let mut local_hashes = BTreeMap::new();
+    let (mut local_hashes, mut damaged) = (BTreeMap::new(), BTreeMap::new());
     for rel in &local {
         match Snapshot::read(config_dir, &config_dir.join(rel)) {
             Ok(snapshot) => {
@@ -569,8 +581,16 @@ fn read_local(
                     report.unread.push(folder.into());
                     continue;
                 }
-                if whole::is_blob(rel) && snapshot.bytes.is_empty() {
-                    report.errors.push(format!("{rel}: it is damaged"));
+                // Opening every stored file of the artifacts takes long: only what is new here.
+                let known = state.files.get(rel).and_then(|v| v.hash.as_ref());
+                let passes = whole::is_blob(rel)
+                    && known == Some(&snapshot.hash)
+                    && !snapshot.bytes.is_empty();
+                if !passes && whole::is_damaged(rel, &snapshot.bytes) {
+                    match whole::is_blob(rel) {
+                        true => report.errors.push(format!("{rel}: it is damaged")),
+                        false => drop(damaged.insert(rel.clone(), snapshot)),
+                    }
                     continue;
                 }
                 local_hashes.insert(rel.clone(), snapshot);
@@ -578,7 +598,7 @@ fn read_local(
             Err(e) => report.errors.push(format!("{rel}: {e}")),
         }
     }
-    (local, local_hashes)
+    (local, local_hashes, damaged)
 }
 
 /// What the file in `item` holds, after checking its hash.
@@ -636,7 +656,8 @@ fn remove_local_file(config_dir: &Path, rel: &str, expected: &str) -> Result<(),
             // The trash is not to be a link either.
             place.folder().make_folders(Path::new("chat/trash"))?;
             place.check(rel, Some(expected))
-        });
+        })
+        .inspect(|()| crate::chat::traces::clear_reasons(config_dir, Some(id)));
     }
     crate::chat::at_rest::with_stored_bytes(&path, &[], |_| {
         place.check(rel, Some(expected))?;
@@ -719,6 +740,10 @@ pub(crate) async fn run(
     s.last_extra = report.extra.clone();
     s.last_unread = report.unread.clone();
     s.last_errors = report.errors.clone();
+    s.last_damaged = report.damaged.clone();
+    if !report.mended.is_empty() {
+        s.last_mended = report.mended.clone();
+    }
     if !report.kept.is_empty() {
         s.last_kept = report.kept.clone();
     }
@@ -726,6 +751,9 @@ pub(crate) async fn run(
     info!("sync: {}", report.summary());
     for e in &report.errors {
         warn!("sync: {e}");
+    }
+    for path in report.damaged.iter().chain(&report.mended) {
+        warn!("sync: {path} is damaged");
     }
     Ok(report)
 }
@@ -760,6 +788,8 @@ pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
 }
 
 #[cfg(test)]
+mod damaged_tests;
+#[cfg(test)]
 mod order_tests;
 #[cfg(test)]
 mod whole_tests;
@@ -780,6 +810,52 @@ mod tests {
 
     pub(super) fn text(dir: &Path, rel: &str) -> Option<String> {
         crate::chat::at_rest::read_to_string(dir.join(rel)).ok()
+    }
+
+    #[test]
+    fn a_message_that_sync_moved_is_not_taken_for_the_one_shown() {
+        use crate::chat::store;
+        use base64::Engine as _;
+        use rig_core::completion::message::Message;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut chat = store::Conversation::new("c1".into(), None, None);
+        for (i, text) in ["a", "b", "c"].iter().enumerate() {
+            chat.messages.push(Message::user(*text));
+            chat.messages.push(Message::assistant(*text));
+            let at = chrono::Utc::now() + chrono::Duration::seconds(i as i64);
+            chat.times.push((2 * i, at));
+        }
+        store::save_conversation(root, &chat).unwrap();
+        // The window shows b, at 2.
+        let turn = store::view(&chat).turns.swap_remove(2);
+        let shown = store::Shown {
+            index: turn.index,
+            time: turn.time,
+            text: "b".into(),
+        };
+        // Another device deleted a.
+        store::delete_exchange(&mut chat, 0).unwrap();
+        let rel = "chat/conversations/c1.json";
+        let bytes = serde_json::to_vec(&chat).unwrap();
+        let item = Item {
+            path: rel.into(),
+            hash: sha256(&bytes),
+            modified: now_ms(),
+            device: "remote".into(),
+            deleted: false,
+            counts: Counts::default(),
+            content: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        };
+        let here = Snapshot::read(root, &root.join(rel)).unwrap();
+        write_item(root, &item, Some(&here.stored_hash)).unwrap();
+        let refused: Result<(), StoreError> = store::edit_conversation(root, "c1", |chat| {
+            store::check_shown(chat, &[&shown])?;
+            store::delete_exchange(chat, 2)
+        });
+        assert_eq!(refused.unwrap_err().to_string(), store::CHAT_CHANGED);
+        let now = store::load_conversation(root, "c1").unwrap();
+        assert_eq!(now.messages, chat.messages);
     }
 
     #[test]
@@ -806,8 +882,14 @@ mod tests {
             assert_eq!(text(root, rel).as_deref(), Some("[3]"));
             assert!(!root.join("chat/trash/c1.json").exists());
             let current = Snapshot::read(root, &path).unwrap();
+            let since = chrono::Utc::now() - chrono::Duration::hours(1);
+            let reasons = || crate::chat::traces::rating_reasons(root, since).len();
+            crate::chat::traces::feedback(root, "c1", 1, -1, None, None);
+            crate::chat::traces::feedback_reason(root, "c1", 1, "wrong year");
+            assert_eq!(reasons(), 1);
             remove_local_file(root, rel, &current.stored_hash).unwrap();
             if rel.contains("conversations/") {
+                assert_eq!(reasons(), 0, "they go with the chat");
                 assert_eq!(text(root, "chat/trash/c1.json").as_deref(), Some("[3]"));
             }
             assert!(write_item(root, &item, Some(&current.stored_hash)).is_err());

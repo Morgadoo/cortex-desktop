@@ -141,3 +141,76 @@ fn agents_and_workflows_are_listed_and_restored_from_the_store() {
         .all(|e| e.artifact_type.group() == cortex_artifacts::TypeGroup::Internal));
     assert!(!d.join("chat").join("versions").exists());
 }
+
+/// A version from before a memory was marked brings its text back, and not who could read it.
+#[test]
+fn an_earlier_version_opens_no_confidential_memory() {
+    use crate::chat::memory::{self, Memories};
+    use crate::chat::{history, kept_here};
+    use cortex_artifacts::Classification::{Confidential, Internal};
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    let add = |fact: &str| {
+        let add = |m: &mut Memories| memory::add(m, fact, "user");
+        kept_here::change(dir, add).unwrap().1.id
+    };
+    let id = add("Earns MARKER");
+    add("Likes tea");
+    let newest = || list(dir, "memories", "all").unwrap().remove(0).id;
+    let open = newest();
+    kept_here::classify::<Memories>(dir, &id, Confidential).unwrap();
+    history::restore(dir, "memories", "all", &open).unwrap();
+    let only = || {
+        let found = memory::load(dir).items.into_iter().find(|m| m.id == id);
+        found.unwrap().class.now()
+    };
+    assert_eq!(memory::load(dir).items.len(), 1);
+    assert_eq!(only(), Confidential);
+    // Deleted since, it comes back as it was then.
+    let clear = |m: &mut Memories| {
+        m.items.clear();
+        Ok(())
+    };
+    kept_here::change(dir, clear).unwrap();
+    let mut settings = crate::chat::privacy::load(dir);
+    settings.default_classification = Confidential;
+    crate::chat::privacy::save(dir, &settings).unwrap();
+    history::restore(dir, "memories", "all", &newest()).unwrap();
+    assert_eq!(only(), Confidential);
+    // It is not new content.
+    history::restore(dir, "memories", "all", &open).unwrap();
+    kept_here::change(dir, clear).unwrap();
+    kept_here::change(dir, |m: &mut Memories| memory::add(m, "Likes tea", "user")).unwrap();
+    let id = memory::load(dir).items[0].id.clone();
+    kept_here::classify::<Memories>(dir, &id, Internal).unwrap();
+    kept_here::change(dir, clear).unwrap();
+    history::restore(dir, "memories", "all", &newest()).unwrap();
+    assert_eq!(memory::load(dir).items[0].class.now(), Internal);
+}
+
+/// With the confidential list damaged, nothing says what is confidential now: a version from before the
+/// mark is not put back, and neither file is written.
+#[test]
+fn no_version_is_put_back_while_the_confidential_list_cannot_be_read() {
+    use crate::chat::memory::{self, Memories};
+    use crate::chat::{history, kept_here};
+    for damage in ["", "[{\"id\""] {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let add = |fact: &str| {
+            let add = |m: &mut Memories| memory::add(m, fact, "user");
+            kept_here::change(dir, add).unwrap().1.id
+        };
+        let id = add("Earns MARKER");
+        add("Likes tea");
+        let before = list(dir, "memories", "all").unwrap().remove(0).id;
+        let class = cortex_artifacts::Classification::Confidential;
+        kept_here::classify::<Memories>(dir, &id, class).unwrap();
+        let kept = dir.join("chat/canvases/confidential-memories.json");
+        std::fs::write(&kept, damage).unwrap();
+        let open = std::fs::read(dir.join("chat/memories.json")).unwrap();
+        assert!(history::restore(dir, "memories", "all", &before).is_err());
+        assert_eq!(std::fs::read(dir.join("chat/memories.json")).unwrap(), open);
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), damage);
+    }
+}

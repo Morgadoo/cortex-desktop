@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::chat::engine::{self, TurnRequest};
 use crate::chat::providers::{self, ModelView, ProviderView};
+use crate::chat::store::Shown;
 use crate::chat::store::{self, ConversationSummary, ConversationView, Instructions, Project};
 use crate::chat::ChatState;
 
@@ -159,9 +160,9 @@ pub struct UpdateConversation {
     pub archived: Option<bool>,
     #[serde(default)]
     pub tags: Option<Vec<String>>,
-    /// `(turn index, -1 | 0 | 1)`.
+    /// `(turn, -1 | 0 | 1)`.
     #[serde(default)]
-    pub rating: Option<(usize, i8)>,
+    pub rating: Option<(Shown, i8)>,
     /// Whether the project's other chats may see this one.
     #[serde(default)]
     pub share_with_project: Option<bool>,
@@ -584,7 +585,7 @@ pub(crate) fn setup(app: &tauri::App) {
         crate::chat::live_runs::clean(&dir, chrono::Utc::now());
         // Off the startup path: copying state files and pruning old backups can touch many files.
         std::thread::spawn(move || {
-            crate::chat::backup::daily(&dir);
+            crate::chat::kept_here::daily(&dir);
             let gone = |chat: &str| store::is_gone(&dir, chat);
             crate::chat::folder_points::sweep(&dir, &gone);
         });

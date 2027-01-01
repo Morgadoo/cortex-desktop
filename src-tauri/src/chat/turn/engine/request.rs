@@ -145,8 +145,8 @@ pub struct TurnRequest {
     /// Images sent with the message, for models that can see.
     #[serde(default)]
     pub images: Vec<ImageInput>,
-    /// Replace the prompt at this message index with `text` and answer again from there.
-    #[serde(default)]
+    /// Answer again from the prompt at this index, with `text` in its place. `chat_send` sets it.
+    #[serde(skip)]
     pub edit_index: Option<usize>,
     /// Keep the conversation out of the history; it is deleted on the next start.
     #[serde(default)]

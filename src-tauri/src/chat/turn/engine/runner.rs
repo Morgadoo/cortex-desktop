@@ -9,6 +9,7 @@ mod background;
 mod outside;
 mod private;
 use private::PRIVATE_NOTES;
+pub(super) use private::READ_CONFIDENTIAL;
 #[cfg(test)]
 pub(super) use private::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
 
@@ -337,7 +338,8 @@ impl Runner<'_> {
             return tools::Outcome::err(crate::chat::machines::HOST_TOOLS_UNAVAILABLE);
         }
         let arguments = Value::Object(call.function.arguments.clone());
-        guarded_call(
+        let open = !self.gate.read_confidential();
+        let outcome = guarded_call(
             self.config_dir,
             self.id,
             Some(self.run),
@@ -348,7 +350,11 @@ impl Runner<'_> {
             self.gate,
             self.run_inner(call),
         )
-        .await
+        .await;
+        if open && self.gate.read_confidential() {
+            self.note(READ_CONFIDENTIAL);
+        }
+        outcome
     }
 
     /// `manage_agents`: a manager agent changes its organization, then the page's agent list

@@ -122,12 +122,31 @@ fn known(text: &str) -> Option<pep440_rs::Version> {
     }
 }
 
+/// A file's entry that says nothing of separate metadata, which the store would not serve.
+fn without_metadata(entry: &str) -> String {
+    let said = |key: &str| matches!(key, "core-metadata" | "data-dist-info-metadata");
+    match Object::read(entry) {
+        Ok(whole) => {
+            let kept = whole.entries().map(|(key, value)| (key, value.get()));
+            written(kept.filter(|(key, value)| !said(key) || *value == "false"))
+        }
+        // Never written by a registry: a key twice.
+        Err(_) => "{}".to_owned(),
+    }
+}
+
 impl Project<'_> {
     pub fn showing(&self, files: &[Announced], shown: &[bool]) -> String {
         let of_shown = files.iter().zip(shown).filter(|(_, shown)| **shown);
         let with_file: HashSet<_> = of_shown.filter_map(|(f, _)| known(&f.version)).collect();
-        let entries = self.entries.iter().zip(shown);
-        let entries = list(entries.filter(|(_, s)| **s).map(|(entry, _)| entry.get()));
+        let entries = self.entries.iter().zip(files).zip(shown);
+        let entries = entries.filter(|(_, shown)| **shown);
+        let entries = entries.map(|((entry, file), _)| match file.metadata_checksum {
+            Some(_) => entry.get().to_owned(),
+            None => without_metadata(entry.get()),
+        });
+        let entries: Vec<String> = entries.collect();
+        let entries = list(entries.iter().map(String::as_str));
         let versions = self.versions.iter();
         let versions = versions.filter(|version| {
             let version = as_text(version).and_then(|text| known(&text));

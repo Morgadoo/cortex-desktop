@@ -6,6 +6,8 @@
 //! [`without`](Answer::without) gives what the tools are shown. What stays, stays as the registry
 //! wrote it.
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, Utc};
 
 use crate::checksum::Checksum;
@@ -127,9 +129,25 @@ impl<'a> Answer<'a> {
         &self.only_old_files
     }
 
+    /// The names of the packages that the files that are `shown` need. PyPI's answers say none: they
+    /// are in each file's metadata ([`required`]).
+    pub fn needed(&self, shown: &[bool]) -> HashSet<String> {
+        match &self.body {
+            Body::Npm(packument) => packument.needed(shown),
+            Body::PyPi(_) => HashSet::new(),
+            Body::Crates(index) => index.needed(shown),
+        }
+    }
+
     /// The file a command asked for, when the registry announced it.
     pub fn file(&self, asked: &AskedFile) -> Option<&Announced> {
         self.files.iter().find(|f| f.file == asked.file)
+    }
+
+    /// Announces no separate metadata for the files that `has` does not accept.
+    pub fn only_metadata_of(&mut self, has: impl Fn(&Announced) -> bool) {
+        let without = self.files.iter_mut().filter(|file| !has(file));
+        without.for_each(|file| file.metadata_checksum = None);
     }
 
     /// The answer with only the files that `let_in` accepts, and what follows from it: versions
@@ -184,6 +202,15 @@ impl Found<'_> {
         }
         usable
     }
+}
+
+/// The names that the separate metadata of a Python file says it needs.
+pub fn required(metadata: &str) -> HashSet<String> {
+    let head = metadata.lines().take_while(|line| !line.is_empty());
+    let needs = head.filter_map(|line| line.strip_prefix("Requires-Dist:"));
+    let of_name = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+    let name = |need: &str| need.trim().split(|c| !of_name(c)).next().map(str::to_owned);
+    needs.filter_map(name).collect()
 }
 
 fn time(text: &str) -> Option<DateTime<Utc>> {

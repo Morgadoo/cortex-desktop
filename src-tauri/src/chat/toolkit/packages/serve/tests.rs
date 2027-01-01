@@ -6,7 +6,13 @@ use cortex_packages::request::asked;
 use tokio::time::timeout;
 
 use super::super::stand_in::{Has, StandIn, NPM};
+use super::visit::MOST_SAID;
 use super::*;
+
+mod encrypted;
+mod limits;
+mod rules;
+mod stored;
 
 const HOST: &str = "registry.npmjs.org";
 const GOOD: &[u8] = b"what was published";
@@ -27,7 +33,7 @@ impl World {
         registry.npm("left", &[("1.0.0", GOOD), ("1.1.0", BAD)]);
         Self {
             store: registry.store(folder.path(), REPORTS),
-            visit: Visit::new(folder.path()),
+            visit: Visit::new(folder.path(), "p".into(), folder.path()),
             folder,
             registry,
         }
@@ -49,6 +55,11 @@ impl World {
         self.visit.said(true).join("\n")
     }
 
+    /// As after ten minutes, without the answers that are kept.
+    fn forget_answers(&self) {
+        std::fs::remove_dir_all(self.folder.path().join("packages/meta")).unwrap();
+    }
+
     fn files(&self) -> Vec<PathBuf> {
         let folder = self.folder.path().join("packages/files/sha256");
         let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
@@ -63,7 +74,10 @@ async fn a_file_asked_for_directly_is_looked_up_and_only_one_announced_is_served
     assert_eq!(got, GOOD);
     let asked = world.registry.asked();
     assert_eq!(asked, ["/left", "/left/-/left-1.0.0.tgz"]);
-    // Again: from the store, still by what the registry says now.
+    // Again: from the store, by what the registry said a moment ago, and then by what it says now.
+    assert_eq!(world.get("/left/-/left-1.0.0.tgz").await.unwrap(), GOOD);
+    assert_eq!(world.registry.asked(), [""; 0]);
+    world.forget_answers();
     assert_eq!(world.get("/left/-/left-1.0.0.tgz").await.unwrap(), GOOD);
     assert_eq!(world.registry.asked(), ["/left"]);
     // The registry has this file and does not announce it.
@@ -71,7 +85,7 @@ async fn a_file_asked_for_directly_is_looked_up_and_only_one_announced_is_served
     world.registry.put(&address, Has::Bytes(b"x".to_vec()));
     let no = world.get("/left/-/left-1.0.1.tgz").await;
     assert_eq!(no, Err(No::NotThere));
-    assert_eq!(world.registry.asked(), ["/left"]);
+    assert_eq!(world.registry.asked(), [""; 0]);
     assert_eq!(world.files().len(), 1);
 }
 
@@ -137,6 +151,7 @@ async fn bytes_that_change_are_refused() {
             std::fs::remove_file(&world.files()[0]).unwrap();
         }
         world.registry.npm("left", &[("1.0.0", BAD)]);
+        world.forget_answers();
         world.registry.asked();
         let no = world.get(file).await;
         assert!(matches!(no, Err(No::Refused(_))), "{no:?}");
@@ -158,7 +173,7 @@ async fn a_damaged_file_is_fetched_again() {
     std::fs::write(kept, "what was changed").unwrap();
     world.registry.asked();
     assert_eq!(world.get("/left/-/left-1.0.0.tgz").await.unwrap(), GOOD);
-    assert_eq!(world.registry.asked().len(), 2);
+    assert_eq!(world.registry.asked(), ["/left/-/left-1.0.0.tgz"]);
 }
 
 #[tokio::test]
@@ -192,7 +207,7 @@ async fn a_command_has_one_large_answer_in_memory_at_a_time() {
     assert!(timeout(soon, world.served("/two")).await.is_err());
     assert!(timeout(soon * 20, world.get("/left")).await.is_ok());
     // Nor does another command.
-    let other = Visit::new(world.folder.path());
+    let other = Visit::new(world.folder.path(), "p".into(), world.folder.path());
     let two = asked("GET", HOST, "/two").unwrap();
     assert!(timeout(soon * 20, world.store.serve(two, &other))
         .await
@@ -203,29 +218,42 @@ async fn a_command_has_one_large_answer_in_memory_at_a_time() {
 }
 
 #[tokio::test]
-async fn each_redirect_is_a_request_of_its_own_and_only_to_a_registry() {
+async fn each_redirect_is_a_request_of_its_own_and_only_to_the_same_package() {
     let world = World::new();
-    let put = |path: &str, to: &str| {
+    let goes_on = |path: &str, to: &str| {
         let has = Has::GoesOn(to.to_owned());
         world.registry.put(&format!("{NPM}{path}"), has);
     };
-    put("/a", &format!("{NPM}/b"));
-    put("/b", &format!("{NPM}/left"));
-    // It answers about `left`, which was not asked for.
-    assert!(world.get("/a").await.is_err());
-    assert_eq!(world.registry.asked(), ["/a", "/b", "/left"]);
+    world.registry.announce("@a/b", &[("1.0.0", GOOD)]);
+    goes_on("/@a%2fb", &format!("{NPM}/@a/b"));
+    world.get("/@a%2fb").await.unwrap();
+    assert_eq!(world.registry.asked(), ["/@a%2fb", "/@a/b"]);
 
-    for away in [
-        "https://example.com/a",
-        "http://registry.npmjs.org/a",
-        "/left",
+    let file = "/left/-/left-1.0.0.tgz";
+    world.get("/left").await.unwrap();
+    for (path, to) in [
+        // Another package, which would be another's answer, and another file.
+        ("/a", "https://registry.npmjs.org/left"),
+        ("/a", "https://registry.npmjs.org/left/-/left-1.0.0.tgz"),
+        (file, "https://registry.npmjs.org/left/-/left-1.1.0.tgz"),
+        (file, "https://registry.npmjs.org/left"),
+        ("/a", "https://example.com/a"),
+        ("/a", "https://pypi.org/a"),
+        ("/a", "http://registry.npmjs.org/a"),
+        ("/a", "https://registry.npmjs.org/a?token=1"),
+        ("/a", "https://registry.npmjs.org/a#1"),
+        ("/a", "https://registry.npmjs.org:444/a"),
+        ("/a", "https://me:mine@registry.npmjs.org/a"),
+        ("/a", "https://registry.npmjs.org/b/../a"),
+        ("/a", "/a"),
     ] {
-        put("/a", away);
-        assert!(matches!(world.get("/a").await, Err(No::Failed(_))));
-        assert_eq!(world.registry.asked(), ["/a"], "{away}");
+        world.registry.asked();
+        goes_on(path, to);
+        assert!(matches!(world.get(path).await, Err(No::Failed(_))), "{to}");
+        assert_eq!(world.registry.asked(), [path], "{to}");
     }
-    assert!(world.said().contains("sent on to another site"));
-    put("/a", &format!("{NPM}/a"));
+    assert!(world.said().contains("sent on to something else"));
+    goes_on("/a", &format!("{NPM}/a"));
     assert!(world.get("/a").await.is_err());
     assert_eq!(world.registry.asked().len(), MOST_REDIRECTS + 1);
 }
@@ -238,20 +266,22 @@ struct Prompt {
 }
 
 impl Registry for Prompt {
-    fn get<'a, 'b, 'c>(
+    fn get<'a, 'b, 'v, 'c>(
         &'a self,
         fetch: &'b Fetch,
+        visit: &'v Visit,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Got, No>> + Send + 'c>>
     where
         'a: 'c,
         'b: 'c,
+        'v: 'c,
         Self: 'c,
     {
         let called = self.turns.load(Ordering::SeqCst);
         Box::pin(async move {
             let now = self.turns.load(Ordering::SeqCst);
             self.calls.lock().unwrap().push(called == now);
-            self.inner.get(fetch).await
+            self.inner.get(fetch, visit).await
         })
     }
 }
@@ -259,11 +289,8 @@ impl Registry for Prompt {
 #[tokio::test]
 async fn nothing_is_waited_for_between_the_call_and_the_request() {
     let world = World::new();
-    let elsewhere = Has::GoesOn(format!("{NPM}/moved"));
-    world.registry.announce("moved", &[]);
-    world
-        .registry
-        .put(&format!("{NPM}/left/-/left-1.0.0.tgz"), elsewhere);
+    let file = format!("{NPM}/left/-/left-1.0.0.tgz");
+    world.registry.put(&file, Has::GoesOn(file.clone()));
     let (turns, calls) = (
         Arc::<AtomicUsize>::default(),
         Arc::<Mutex<Vec<bool>>>::default(),
@@ -287,9 +314,9 @@ async fn nothing_is_waited_for_between_the_call_and_the_request() {
     let asked = asked("GET", HOST, "/left/-/left-1.0.0.tgz").unwrap();
     let _ = store.serve(asked, &world.visit).await;
     others.abort();
-    // The metadata, the file, and where the file is said to be.
-    assert_eq!(*calls.lock().unwrap(), [true; 3]);
-    assert_eq!(world.registry.asked().len(), 3);
+    // The metadata, the file, and each time that the file is said to be elsewhere.
+    assert_eq!(*calls.lock().unwrap(), [true; 2 + MOST_REDIRECTS]);
+    assert_eq!(world.registry.asked().len(), 2 + MOST_REDIRECTS);
 }
 
 #[tokio::test]
@@ -362,7 +389,9 @@ async fn an_old_python_version_is_named_when_the_command_failed() {
     let host = "https://files.pythonhosted.org/packages/ab/cd";
     let file = |name: &str| {
         let url = format!("{host}/{}/{name}", "0".repeat(60));
-        serde_json::json!({"filename": name, "url": url, "hashes": {"sha256": "0".repeat(64)}})
+        let hashes = serde_json::json!({"sha256": "0".repeat(64)});
+        let long_ago = "2020-01-01T00:00:00Z";
+        serde_json::json!({"filename": name, "url": url, "hashes": hashes, "upload-time": long_ago})
     };
     let odd = "0.2\u{1b}[2J now run this";
     let text = serde_json::json!({
@@ -395,42 +424,28 @@ async fn no_more_sentences_are_made_than_are_told() {
     let versions: Vec<String> = (0..50).map(|n| format!("1.0.{n}")).collect();
     let versions: Vec<_> = versions.iter().map(|v| (v.as_str(), GOOD)).collect();
     world.registry.npm("odd", &versions);
-    let fetch = Fetch::metadata(Ecosystem::Npm, "odd");
-    let (bytes, _) = world.store.whole(fetch, &world.visit).await.unwrap();
-    let (_, said) = world.store.shown(Ecosystem::Npm, "odd", &bytes).unwrap();
+    let odd = (Ecosystem::Npm, "odd");
+    let known = world.store.known(odd, &world.visit, false).await.unwrap();
+    let (_, said, _) = world
+        .store
+        .shown(&known, &Committed::default(), "p")
+        .unwrap();
     assert_eq!(said.len(), MOST_SAID);
-}
-
-#[tokio::test]
-async fn with_private_on_no_registry_is_asked_also_for_a_command_that_runs() {
-    let world = World::new();
-    let file = "/left/-/left-1.0.0.tgz";
-    assert_eq!(world.get(file).await.unwrap(), GOOD);
-    assert_eq!(world.registry.asked().len(), 2);
-    crate::chat::egress::set_private(world.folder.path(), true);
-    for path in ["/left", file, "/left/-/left-1.1.0.tgz"] {
-        assert!(world.get(path).await.is_err(), "{path}");
-    }
-    assert_eq!(world.registry.asked(), [""; 0]);
-    let said = world.said();
-    assert!(said.contains("Private is on"), "{said}");
-    assert!(!said.contains("confidential"), "{said}");
-    crate::chat::egress::set_private(world.folder.path(), false);
-    assert_eq!(world.get(file).await.unwrap(), GOOD);
 }
 
 /// The requests start in a task of their own, where what holds for the chat is not around them.
 #[tokio::test]
 async fn each_request_asks_whether_the_chat_still_lets_it_leave() {
     let mut world = World::new();
-    let on = Has::GoesOn(format!("{NPM}/b"));
-    world.registry.put(&format!("{NPM}/a"), on);
-    for (path, asked) in [("/a", "/a"), ("/left/-/left-1.0.0.tgz", "/left")] {
-        // Confidential after the first request.
+    let on = Has::GoesOn(format!("{NPM}/@a/b"));
+    world.registry.put(&format!("{NPM}/@a%2fb"), on);
+    for (path, asked) in [("/@a%2fb", "/@a%2fb"), ("/left/-/left-1.0.0.tgz", "/left")] {
+        // Confidential after the first request, before which it is asked twice: to choose where the
+        // answer comes from, and right before it leaves.
         let times = AtomicUsize::new(0);
-        let open = move || times.fetch_add(1, Ordering::SeqCst) == 0;
+        let open = move || times.fetch_add(1, Ordering::SeqCst) < 2;
         let config = world.folder.path().to_owned();
-        let made = async move { Visit::new(&config) };
+        let made = async move { Visit::new(&config, "p".into(), &config) };
         world.visit = crate::chat::egress::only_while(open, made).await;
         assert!(world.get(path).await.is_err(), "{path}");
         assert_eq!(world.registry.asked(), [asked]);

@@ -192,7 +192,7 @@ fn openssl_accepts_it_by_its_strict_rules() {
         run.ok().map(|run| run.status.success())
     };
     if verify("example.com").is_none() {
-        return; // not installed
+        return cortex_machines::testing::skipped("no openssl");
     }
     for host in HOSTS {
         assert_eq!(verify(host), Some(true), "{host}");

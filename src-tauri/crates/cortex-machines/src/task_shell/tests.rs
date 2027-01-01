@@ -521,7 +521,7 @@ fn check_probe(output: &str, tree: &Path, home: &Path) {
 
 pub(super) fn unavailable(required: Option<&str>) {
     assert_ne!(required, Some("1"), "Bubblewrap required but unavailable");
-    eprintln!("SKIP: bubblewrap unavailable");
+    crate::testing::skipped("bubblewrap unavailable");
 }
 
 #[test]
@@ -673,7 +673,7 @@ fn offline_cargo_builds_in_the_task_cache() {
     let cache = tempfile::tempdir().unwrap();
     let spec = shell(tree, tree, false, "cargo test --offline");
     let mut args = bwrap_args(&spec, None, cache.path(), system_mounts(&host_entry));
-    add_mounts(&mut args, development_tools(tree));
+    add_mounts(&mut args, development_tools(tree, false));
     let out = Command::new("bwrap")
         .env_clear()
         .envs(environment(tree))
@@ -701,14 +701,14 @@ pub(super) fn podman_here() -> Option<Vec<OsString>> {
             .into_iter()
             .find(|p| crate::detect::answers(p));
     let Some(prefix) = prefix else {
-        eprintln!("no Podman here; skipped");
+        crate::testing::skipped("no Podman here");
         return None;
     };
     if !PrefixRunner(&prefix)
         .podman(&["image", "exists", DEFAULT_IMAGE], EXISTS_LIMIT)
         .is_ok_and(|f| f.ok)
     {
-        eprintln!("{DEFAULT_IMAGE} is not on this computer; skipped");
+        crate::testing::skipped("no Podman with the plain image");
         return None;
     }
     Some(prefix)

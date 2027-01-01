@@ -6,11 +6,6 @@
 //! certificate is, in the folder the caller names, to be mounted in the isolation. It can only
 //! speak for the registries' hosts, so trusting it by mistake would open no other site.
 
-#![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "no command is given a way to the store yet")
-)]
-
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -5,10 +5,12 @@
  * one call that changes it (`chat_set_artifact_classification`, no new version).
  */
 import { call } from '../core/call';
-import type { Classification } from '../core/generated/ipc';
+import type { Classification, EntryClass } from '../core/generated/ipc';
 import { showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { popover } from '../ui/overlay';
+import { iconButton } from '../ui/ui';
 
 /** The levels, from the most open to the most closed. */
 export const CLASSIFICATIONS: readonly Classification[] = ['public', 'internal', 'confidential', 'restricted'];
@@ -83,4 +85,39 @@ export function classificationItems(current: Classification | undefined, close: 
       );
     }),
   ];
+}
+
+/** The classification of a memory or a knowledge page as it counts now: its own, or its chat's. */
+export function entryNow(entry: EntryClass): Classification {
+  const own = entry.classification ?? 'internal';
+  return entry.byChat && !staysHere(own) ? 'confidential' : own;
+}
+
+/** What a message gets of a knowledge page: its text, or for a confidential one where a model here looks it up. */
+export function pageAttachment(p: EntryClass & { id: string; title: string; body: string }): { name: string; text: string } {
+  if (staysHere(entryNow(p))) return { name: 'Confidential page', text: `Read the knowledge page ${p.id.slice(0, 8)} with knowledge_read.` };
+  return { name: `Page: ${p.title || 'Untitled'}`, text: `# ${p.title}\n\n${p.body}` };
+}
+
+/** The menu that changes who may read a memory or a knowledge page, and what the choice does. */
+export function entryMenu(entry: EntryClass & { id: string }, close: () => void, changed: () => void): HTMLElement {
+  const now = entryNow(entry);
+  // Raised by its chat, no level is the chosen one: each can be chosen, also after that chat is gone.
+  const own = now === (entry.classification ?? 'internal') ? now : undefined;
+  const choose = (c: Classification) => void call('chat_classify_entry', { id: entry.id, classification: c }).then(changed, () => undefined);
+  const said = own ? 'Confidential and Restricted stay on this computer: only a model here reads them.' : 'Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.';
+  return h('div', { class: 'menu' }, classificationItems(own, close, choose), h('p', { class: 'hint' }, said));
+}
+
+/** The badge of a memory or a knowledge page and the button that changes who may read it. */
+export function entryClassification(entry: EntryClass & { id: string }, changed: () => void): HTMLElement | null {
+  const now = entryNow(entry);
+  if (!classifies(now)) return null;
+  const open = (e: MouseEvent) => {
+    e.stopPropagation();
+    const menu = entryMenu(entry, () => close(), changed);
+    const close = popover(button, menu);
+  };
+  const button = iconButton({ icon: 'shield', title: 'Who may read it', size: 'sm', onClick: open });
+  return h('span', { class: 'entry-classification' }, classificationBadge(now), button);
 }

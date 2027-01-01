@@ -16,6 +16,7 @@ import { Composer, RefTag } from './composer';
 import { slashCommands, slashSkills } from './slash-commands';
 import { call, invoke, shown } from '../../core/call';
 import { avatar } from '../../ui/agent-avatar';
+import { pageAttachment } from '../../canvas/classification';
 
 const methods = {
   /**
@@ -419,11 +420,11 @@ const methods = {
     if (name.startsWith('page:')) {
       const id = name.slice(5);
       this.dropHashWord();
-      void invoke<{ id: string; title: string; body: string }[]>('chat_knowledge_pages')
+      void invoke<Parameters<typeof pageAttachment>[0][]>('chat_knowledge_pages')
         .then((pages) => {
           const p = pages.find((x) => x.id === id);
           if (!p) throw new Error('That page is gone.');
-          this.attachments.push({ name: `Page: ${p.title || 'Untitled'}`, text: `# ${p.title}\n\n${p.body}` });
+          this.attachments.push(pageAttachment(p));
           this.renderChips();
           this.renderBar();
         })

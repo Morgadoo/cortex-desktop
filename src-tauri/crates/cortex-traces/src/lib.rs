@@ -137,18 +137,26 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
     let conn = Connection::open(&path)
         .map_err(|e| log::warn!("could not open the trace database: {e}"))
         .ok()?;
+    // The start waits for this, and somebody else may hold the file.
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
     // A newer file is left alone: this session's statistics are kept in memory instead, and the
-    // warning is logged once.
-    let conn = match known_version(&conn) {
-        true => conn,
-        false => Connection::open_in_memory().ok()?,
+    // warning is logged once. While somebody else holds the file, each call tries to open it again.
+    let known = known_version(&conn)
+        .inspect_err(|e| log::warn!("could not read or mark the trace database's version: {e}"));
+    let conn = match known {
+        Ok(true) => conn,
+        Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => return None,
+        _ => Connection::open_in_memory().ok()?,
     };
-    conn.execute_batch(&format!("PRAGMA journal_mode=WAL; {SCHEMA}"))
-        .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
-        .ok()?;
+    conn.execute_batch(&format!(
+        "PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; {SCHEMA}"
+    ))
+    .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
+    .ok()?;
     // Added after the first release: why the user rated an answer as they did. Fails harmlessly
     // when the column is already there.
     let _ = conn.execute("ALTER TABLE feedback ADD COLUMN reason TEXT", []);
+    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     let conn: &'static Mutex<Connection> = Box::leak(Box::new(Mutex::new(conn)));
     open.push((path, conn));
     Some(conn)
@@ -159,24 +167,17 @@ pub const DB_VERSION: i64 = 1;
 
 /// Marks a new database with [`DB_VERSION`]; false for a newer one, which an older app must not
 /// write to.
-fn known_version(conn: &Connection) -> bool {
-    let found: i64 = match conn.query_row("PRAGMA user_version", [], |r| r.get(0)) {
-        Ok(v) => v,
-        Err(e) => {
-            log::warn!("could not read the trace database's version: {e}");
-            return false;
-        }
-    };
+fn known_version(conn: &Connection) -> rusqlite::Result<bool> {
+    let found: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if found > DB_VERSION {
         log::warn!("the trace database is at version {found}, newer than {DB_VERSION}; not used");
-        return false;
+        return Ok(false);
     }
     // Version 0 is every database from before v1 and a new one: the tables are the same.
-    found == DB_VERSION
-        || conn
-            .execute_batch(&format!("PRAGMA user_version = {DB_VERSION}"))
-            .map_err(|e| log::warn!("could not mark the trace database's version: {e}"))
-            .is_ok()
+    if found != DB_VERSION {
+        conn.execute_batch(&format!("PRAGMA user_version = {DB_VERSION}"))?;
+    }
+    Ok(true)
 }
 
 /// Runs `f` on the database; failures are logged and swallowed, since statistics must never stop
@@ -310,6 +311,103 @@ mod tests {
                 "It cited the wrong year.".to_string()
             )]
         );
+    }
+
+    #[test]
+    fn cleared_reasons_are_gone_from_the_files_and_the_ratings_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let since = Utc::now() - chrono::Duration::days(1);
+        let holds = |text: &str| {
+            ["", "-wal"].iter().any(|end| {
+                let file = std::fs::read(chat_dir(d).join(format!("traces.db{end}")));
+                file.is_ok_and(|b| b.windows(text.len()).any(|w| w == text.as_bytes()))
+            })
+        };
+        // An earlier version left the words of a rating that was withdrawn, in pages of their own.
+        let withdrawn = "withdrawn words ".repeat(1000);
+        with(d, |c| c.execute_batch("PRAGMA secure_delete=OFF"));
+        for (chat, message, reason) in [
+            ("a", 1, withdrawn.as_str()),
+            ("a", 3, "words of a"),
+            ("b", 1, "words of b"),
+        ] {
+            feedback(d, chat, message, -1, Some("m"), None);
+            feedback_reason(d, chat, message, reason);
+        }
+        feedback(d, "a", 1, 0, Some("m"), None);
+        with(d, |c| c.query_row("PRAGMA wal_checkpoint", [], |_| Ok(())));
+        assert!(holds("withdrawn words") && holds("words of a"));
+        // This version opens it.
+        forget(d);
+
+        // Somebody reads the database: the start goes on, and the next one clears it.
+        let path = chat_dir(d).join("traces.db");
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .execute_batch("BEGIN; SELECT * FROM feedback;")
+            .unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let before = std::time::Instant::now();
+        clear_reasons(d, None);
+        assert!(before.elapsed().as_secs() < 3);
+        assert_eq!(rating_reasons(d, since).len(), 2);
+        drop(writer);
+        clear_reasons(d, Some("a"));
+        assert_eq!(rating_reasons(d, since).len(), 1);
+        assert!(holds("words of a"), "the reader still holds the log");
+        drop(reader);
+
+        clear_reasons(d, Some("a"));
+        assert!(!holds("words of a") && !holds("withdrawn words"));
+        assert!(holds("words of b"));
+        clear_reasons(d, None);
+        assert!(!holds("words of b"));
+        assert_eq!(ratings(d, since), vec![("m".to_string(), 0, 2)]);
+        // A rating withdrawn from now on takes its words with it.
+        feedback(d, "c", 1, -1, Some("m"), None);
+        feedback_reason(d, "c", 1, "words of c");
+        with(d, |c| c.query_row("PRAGMA wal_checkpoint", [], |_| Ok(())));
+        assert!(holds("words of c"));
+        feedback(d, "c", 1, 0, Some("m"), None);
+        clear_reasons(d, None);
+        assert!(!holds("words of c"));
+
+        // A damaged one stops nothing.
+        let damaged = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(chat_dir(damaged.path())).unwrap();
+        let file = chat_dir(damaged.path()).join("traces.db");
+        std::fs::write(
+            &file,
+            "not a database, and longer than its header".repeat(9),
+        )
+        .unwrap();
+        clear_reasons(damaged.path(), None);
+        assert!(file.exists());
+    }
+
+    #[test]
+    fn a_database_that_somebody_holds_does_not_keep_the_start_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        feedback(d, "a", 1, -1, Some("m"), None);
+        let waits = with(d, |c| c.query_row("PRAGMA busy_timeout", [], |r| r.get(0)));
+        assert_eq!(waits, Some(5000), "a turn waits longer than the start");
+        forget(d);
+        let holder = Connection::open(chat_dir(d).join("traces.db")).unwrap();
+        holder
+            .execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;")
+            .unwrap();
+        let before = std::time::Instant::now();
+        clear_reasons(d, None);
+        assert!(before.elapsed().as_secs() < 3);
+        // Once it is free, the same session goes on writing to the file.
+        drop(holder);
+        feedback(d, "b", 1, -1, Some("m"), None);
+        let file = Connection::open(chat_dir(d).join("traces.db")).unwrap();
+        let rows = file.query_row("SELECT count(*) FROM feedback", [], |r| r.get::<_, i64>(0));
+        assert_eq!(rows, Ok(2));
     }
 
     #[test]

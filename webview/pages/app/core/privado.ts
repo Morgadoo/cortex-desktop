@@ -32,7 +32,11 @@ const SENTENCES: Record<string, string> = {
 const GENERAL = 'Blocked by Private: this would leave this computer.';
 
 /** What the engine says in a chat when Privado kept its code offline (`turn/engine/runner.rs`), listed so that it is translated. */
-export const CODE_NOTICES = ['Private is on, so this code ran without the internet.', 'Private is on, so the container image for this code was not downloaded.'] as const;
+export const CODE_NOTICES = [
+  'Private is on, so this code ran without the internet.',
+  'Private is on, so the container image for this code was not downloaded.',
+  'This chat looked up something confidential, so it stays on this computer from now on.',
+] as const;
 
 /** The sentence for an error the gate gave, or null for any other error. */
 export function blockedSentence(error: unknown): string | null {

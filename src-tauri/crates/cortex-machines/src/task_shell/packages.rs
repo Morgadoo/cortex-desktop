@@ -27,6 +27,14 @@ pub fn variables() -> impl Iterator<Item = (String, String)> {
     .map(|name| (name.to_owned(), format!("{INSIDE}/{CERTIFICATE}")))
 }
 
+/// For bubblewrap, after this computer's own programs: Cargo is then offline and reads the person's
+/// own registry folder, which it may not write. With the store it uses the project's cache.
+pub(super) fn over_own_tools() -> impl Iterator<Item = OsString> {
+    let home = ["--setenv", "CARGO_HOME", "/cache/cargo"];
+    let online = ["--setenv", "CARGO_NET_OFFLINE", "false"];
+    home.into_iter().chain(online).map(OsString::from)
+}
+
 /// What goes before the command, for the helper to start it.
 pub(super) fn before_the_command() -> [OsString; 2] {
     [RELAY, SOCKET].map(|file| format!("{INSIDE}/{file}").into())

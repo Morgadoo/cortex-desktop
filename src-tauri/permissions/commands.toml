@@ -199,7 +199,6 @@ commands.allow = [
   "chat_assign_project",
   "chat_bookmark",
   "chat_cancel",
-  "chat_complete_prompt",
   "chat_context_breakdown",
   "chat_conversation_text",
   "chat_correct_route",
@@ -294,6 +293,7 @@ description = "What the assistant knows and how it works (src/chat/commands/know
 commands.allow = [
   "chat_add_memory",
   "chat_artifacts",
+  "chat_classify_entry",
   "chat_delete_eval_case",
   "chat_delete_knowledge_page",
   "chat_delete_memory",
@@ -631,6 +631,7 @@ commands.allow = [
 identifier = "allow-chat-commands-writing-commands"
 description = "Writing help (src/chat/commands/writing_commands.rs)"
 commands.allow = [
+  "chat_complete_prompt",
   "chat_improve_text",
   "chat_system_clock",
   "chat_tick",

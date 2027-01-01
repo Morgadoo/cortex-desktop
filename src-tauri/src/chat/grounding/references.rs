@@ -66,6 +66,17 @@ pub(crate) fn saved_chat_stays(dir: &Path, id: &str) -> bool {
     saved(dir, id, &mut HashSet::from([id.to_string()]))
 }
 
+/// Whether what was saved from the chat `id` stays: as [`saved_chat_stays`], also by what it referred
+/// to in messages that are gone, and for a chat in the trash; `None` when it is not there either.
+pub(crate) fn saved_from_stays(dir: &Path, id: &str) -> Option<bool> {
+    let refers = match store::is_gone(dir, id) {
+        false => index::references(dir, id).map(Option::unwrap_or_default),
+        true => cortex_store::backup::deleted(dir, id)?.map(|chat| References::of(&chat)),
+    };
+    let mut seen = HashSet::from([id.to_string()]);
+    Some(refers.map_or(true, |refers| stay(&refers.and_earlier(), dir, &mut seen)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

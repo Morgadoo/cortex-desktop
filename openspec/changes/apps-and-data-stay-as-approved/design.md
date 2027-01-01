@@ -65,7 +65,7 @@ An eval runs on a copy of the data folder, without the files that wait. Its priv
 
 An empty `.lock` file only keeps two writers apart. It is neither encrypted nor counted: encrypting puts another file in its place, and a writer that holds the old one would no longer keep the others out.
 
-Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database), empty files and leftovers of a save that was cut short are treated as before.
+Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database) stay plain (change `other-programs-files-stay-readable`). Empty files and leftovers of a save that was cut short are treated as before.
 
 ## Layers
 

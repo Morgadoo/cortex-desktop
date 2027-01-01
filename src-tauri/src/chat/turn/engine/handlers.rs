@@ -169,8 +169,11 @@ fn set_hidden_arguments(r: &Runner<'_>, name: &str, arguments: &mut Value) {
             map.insert("reply_in".into(), Value::String(r.id.to_string()));
         }
     }
-    // A saved fact or skill keeps a link to the chat it came from.
-    if name == builtins::REMEMBER || name == builtins::SAVE_SKILL {
+    // A saved fact, page or skill keeps a link to the chat it came from.
+    if matches!(
+        name,
+        builtins::REMEMBER | builtins::KNOWLEDGE_WRITE | builtins::SAVE_SKILL
+    ) {
         if let Some(map) = arguments.as_object_mut() {
             map.insert("conversation".into(), Value::String(r.id.to_string()));
         }
