@@ -49,6 +49,13 @@ function append(el: Element, children: (Child | Child[])[]) {
   }
 }
 
+/** Draws `el` again with `children` in place: one that was there never leaves the page, or a field in it would lose the keyboard. */
+export function arrange(el: Element, children: (Element | null)[]) {
+  const next = children.filter((c) => c !== null);
+  for (const old of [...el.children]) if (!next.includes(old)) old.remove();
+  next.forEach((c, i) => el.children[i] !== c && el.insertBefore(c, el.children[i] ?? null));
+}
+
 export function clear(el: Element, ...children: (Child | Child[])[]) {
   el.replaceChildren();
   append(el, children);

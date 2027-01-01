@@ -36,7 +36,7 @@ mod whole;
 
 use answering::Answering;
 use place::{local_files, named, Place};
-pub use report::Report;
+pub use report::{Report, Totals};
 use versions::{Counts, State};
 
 /// The folder Cortex makes inside the chosen one.
@@ -58,7 +58,8 @@ pub struct Settings {
     /// Minutes between automatic syncs; 0 syncs only when asked.
     pub every_minutes: u32,
     pub last_sync: Option<chrono::DateTime<chrono::Utc>>,
-    pub last_report: String,
+    /// How much the last sync did; `None` also after a Cortex that kept it as a sentence.
+    pub last_totals: Option<Totals>,
     /// What the last sync left out because it is a link, for the card in Settings.
     pub last_links: Vec<String>,
     /// What was kept of the files that two devices changed, the last time there were any.
@@ -713,7 +714,7 @@ pub(crate) async fn run(
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))??;
     s.last_sync = Some(chrono::Utc::now());
-    s.last_report = report.summary();
+    s.last_totals = Some(report.totals());
     s.last_links = report.links.clone();
     s.last_extra = report.extra.clone();
     s.last_unread = report.unread.clone();
@@ -722,7 +723,7 @@ pub(crate) async fn run(
         s.last_kept = report.kept.clone();
     }
     save_settings(config_dir, &s)?;
-    info!("sync: {}", s.last_report);
+    info!("sync: {}", report.summary());
     for e in &report.errors {
         warn!("sync: {e}");
     }
@@ -744,7 +745,7 @@ pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
                 match run(&app, &config_dir, elsewhere).await {
                     Ok(report) => {
                         if report.received + report.deleted + report.kept.len() > 0 {
-                            let _ = app.emit("chat://synced", report.summary());
+                            let _ = app.emit("chat://synced", report.totals());
                         }
                         if !report.kept.is_empty() {
                             let _ = app.emit("chat://sync-kept", report.kept.len());

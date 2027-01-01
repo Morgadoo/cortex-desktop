@@ -12,6 +12,8 @@ import { watchViewTools } from '../canvas/mcp-view';
 import { watchMachineControl } from '../pages/machine-control';
 import { watchEscToStop } from '../chat/stop-on-esc';
 import { listen } from '../../../shared/tauri';
+import { syncTotals } from '../core/sync-totals';
+import type { SyncTotals } from '../core/generated/ipc';
 import { recordStepTimes } from '../chat/transcript';
 import { submissions } from '../chat/submissions';
 import { refreshConversations } from '../chat/send';
@@ -588,9 +590,9 @@ async function start() {
     // A task recording was stopped from its pill: turn it into a skill.
     void listen<{ seconds: number; steps: number }>('chat://recorded', (status) => reviewRecording(status));
     // Background sync brought changes from another device.
-    void listen<string>('chat://synced', (summary) => {
+    void listen<SyncTotals>('chat://synced', (did) => {
       window.dispatchEvent(new Event('chat:conversations-changed'));
-      toast(`Synced from your other devices: ${summary}`);
+      toast(`Synced from your other devices: ${syncTotals(did)}`);
     });
     void listen<number>('chat://sync-kept', () => noticeKeptVersions());
     void listen<string>('chat://quick-ask', (query) => {

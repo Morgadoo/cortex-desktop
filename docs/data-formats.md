@@ -102,6 +102,10 @@ those chats among its `sources`, as `<chat id="…"/>`. The files are
 in this folder because an earlier Cortex syncs it and takes nothing from them: there the person does
 not see these entries, and they are not lost.
 
+`chat/sync.json` has how much the last sync did as counts, `lastTotals`. A file from before has a
+sentence in English instead, `lastReport`: it opens, and the window shows the time alone until the next
+sync. No step is needed.
+
 The question before an imported skill takes a name waits in memory for an hour at most, and not over
 a restart. A replacement that fails is undone; one cut short by the end of Cortex is not, and the
 earlier skill is then in `skills/<name>-old/`.
