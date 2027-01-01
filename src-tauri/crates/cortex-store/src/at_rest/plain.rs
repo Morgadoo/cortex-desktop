@@ -444,6 +444,52 @@ mod tests {
         assert_eq!(names.count(), 1, "nothing is left beside it");
     }
 
+    /// An earlier Cortex stopped halfway: some of each kind is encrypted and some is not.
+    #[test]
+    fn both_kinds_are_finished_after_turning_on_was_cut_short() {
+        let name = "both_kinds_are_finished_after_turning_on_was_cut_short";
+        if !alone_in("plain", name) {
+            return;
+        }
+        for statistics_sealed in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            let notes = put(root, NOTES, b"ours", 0o600);
+            let chat = put_sealed(root, "chat/conversations/c.json", b"a chat");
+            let tool = put_sealed(root, TOOL, b"#!/bin/sh\necho runs\n");
+            let cookies = put(root, COOKIES, b"theirs", 0o600);
+            let mut in_use = None;
+            for (end, bytes) in killed_database() {
+                let rel = format!("{DATABASE}{end}");
+                match statistics_sealed {
+                    true => put_sealed(root, &rel, &bytes),
+                    false => put(root, &rel, &bytes, 0o600),
+                };
+            }
+            if !statistics_sealed {
+                in_use = Some(Connection::open(root.join(DATABASE)).unwrap());
+                assert_eq!(rows(&root.join(DATABASE)), 3);
+            }
+            let mark = br#"{"enabled":true,"finished":false}"#;
+            put(root, "chat/encryption.json", mark, 0o600);
+            start(root);
+            assert!(is_sealed(&notes) && is_sealed(&chat));
+            assert_eq!(read(&notes).unwrap(), b"ours");
+            assert_eq!(read(&chat).unwrap(), b"a chat");
+            assert_eq!(says(&tool), "runs\n");
+            assert_eq!(fs::read(&cookies).unwrap(), b"theirs");
+            if let Some(open) = in_use {
+                open.execute("INSERT INTO t VALUES (4)", []).unwrap();
+            }
+            let more = i64::from(!statistics_sealed);
+            assert_eq!(rows(&root.join(DATABASE)), 3 + more);
+            let mark = read_marker(root).unwrap().unwrap();
+            assert!(mark.enabled && mark.finished && mark.programs_opened);
+            let now = status(root);
+            assert!(now.waiting.is_empty() && now.failed.is_empty());
+        }
+    }
+
     #[test]
     fn a_log_comes_before_its_database() {
         let wal = Path::new("/p/History-wal");
