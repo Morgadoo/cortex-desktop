@@ -53,6 +53,21 @@ impl Version {
             _ => one,
         }
     }
+
+    /// The newest of `texts`: a pre-release, or one that cannot be read, only when there is no other.
+    pub fn newest<'a>(
+        ecosystem: Ecosystem,
+        texts: impl Iterator<Item = &'a str> + Clone,
+    ) -> Option<&'a str> {
+        let is_final = |text: &&str| match Self::read(ecosystem, text) {
+            Some(Self::Semantic(version)) => version.pre.is_empty(),
+            Some(Self::Python(version)) => !version.any_prerelease(),
+            None => false,
+        };
+        let later = |one, other| Self::later(ecosystem, one, other);
+        let newest = texts.clone().filter(is_final).reduce(later);
+        newest.or_else(|| texts.reduce(later))
+    }
 }
 
 /// The text of a version, and what was read of it.
@@ -179,6 +194,25 @@ mod tests {
         let version = (version, Version::read(ecosystem, version));
         let versions = Versions::read(ecosystem, word).unwrap();
         versions.affect(Some(&version))
+    }
+
+    #[test]
+    fn the_newest_is_a_pre_release_only_when_there_is_no_other() {
+        for (ecosystem, texts, newest) in [
+            (
+                Npm,
+                &["1.2.0", "1.10.0", "1.9.0", "2.0.0-beta"][..],
+                Some("1.10.0"),
+            ),
+            (Npm, &["1.0.0-a", "1.0.0-b"], Some("1.0.0-b")),
+            (Npm, &["what", "1.0.0"], Some("1.0.0")),
+            (PyPi, &["1.9", "1.10", "2.0rc1", "2.0.dev1"], Some("1.10")),
+            (CratesIo, &["0.1.0"], Some("0.1.0")),
+            (Npm, &["what"], Some("what")),
+            (Npm, &[], None),
+        ] {
+            assert_eq!(Version::newest(ecosystem, texts.iter().copied()), newest);
+        }
     }
 
     fn in_order(ecosystem: Ecosystem, versions: &[&str]) {

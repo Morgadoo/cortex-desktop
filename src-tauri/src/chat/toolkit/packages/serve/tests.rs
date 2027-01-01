@@ -6,8 +6,10 @@ use cortex_packages::request::asked;
 use tokio::time::timeout;
 
 use super::super::stand_in::{Has, StandIn, NPM};
+use super::visit::MOST_SAID;
 use super::*;
 
+mod rules;
 mod stored;
 
 const HOST: &str = "registry.npmjs.org";
@@ -29,7 +31,7 @@ impl World {
         registry.npm("left", &[("1.0.0", GOOD), ("1.1.0", BAD)]);
         Self {
             store: registry.store(folder.path(), REPORTS),
-            visit: Visit::new(folder.path(), "p".into()),
+            visit: Visit::new(folder.path(), "p".into(), folder.path()),
             folder,
             registry,
         }
@@ -203,7 +205,7 @@ async fn a_command_has_one_large_answer_in_memory_at_a_time() {
     assert!(timeout(soon, world.served("/two")).await.is_err());
     assert!(timeout(soon * 20, world.get("/left")).await.is_ok());
     // Nor does another command.
-    let other = Visit::new(world.folder.path(), "p".into());
+    let other = Visit::new(world.folder.path(), "p".into(), world.folder.path());
     let two = asked("GET", HOST, "/two").unwrap();
     assert!(timeout(soon * 20, world.store.serve(two, &other))
         .await
@@ -385,7 +387,9 @@ async fn an_old_python_version_is_named_when_the_command_failed() {
     let host = "https://files.pythonhosted.org/packages/ab/cd";
     let file = |name: &str| {
         let url = format!("{host}/{}/{name}", "0".repeat(60));
-        serde_json::json!({"filename": name, "url": url, "hashes": {"sha256": "0".repeat(64)}})
+        let hashes = serde_json::json!({"sha256": "0".repeat(64)});
+        let long_ago = "2020-01-01T00:00:00Z";
+        serde_json::json!({"filename": name, "url": url, "hashes": hashes, "upload-time": long_ago})
     };
     let odd = "0.2\u{1b}[2J now run this";
     let text = serde_json::json!({
@@ -420,7 +424,10 @@ async fn no_more_sentences_are_made_than_are_told() {
     world.registry.npm("odd", &versions);
     let odd = (Ecosystem::Npm, "odd");
     let known = world.store.known(odd, &world.visit, false).await.unwrap();
-    let (_, said) = world.store.shown(&known).unwrap();
+    let (_, said, _) = world
+        .store
+        .shown(&known, &Committed::default(), "p")
+        .unwrap();
     assert_eq!(said.len(), MOST_SAID);
 }
 
@@ -436,7 +443,7 @@ async fn each_request_asks_whether_the_chat_still_lets_it_leave() {
         let times = AtomicUsize::new(0);
         let open = move || times.fetch_add(1, Ordering::SeqCst) < 2;
         let config = world.folder.path().to_owned();
-        let made = async move { Visit::new(&config, "p".into()) };
+        let made = async move { Visit::new(&config, "p".into(), &config) };
         world.visit = crate::chat::egress::only_while(open, made).await;
         assert!(world.get(path).await.is_err(), "{path}");
         assert_eq!(world.registry.asked(), [asked]);

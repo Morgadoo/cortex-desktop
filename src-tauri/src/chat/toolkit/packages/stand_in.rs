@@ -55,8 +55,20 @@ impl StandIn {
         }
     }
 
-    /// Only what the registry says of them.
+    /// Only what the registry says of them, all published long ago.
     pub(crate) fn announce(&self, name: &str, versions: &[(&str, &[u8])]) {
+        let aged = versions.iter().map(|(v, bytes)| (*v, *bytes, Some(400)));
+        self.announce_aged(name, &aged.collect::<Vec<_>>());
+    }
+
+    /// The same with the days since each was published; `None`: the registry does not say.
+    pub(crate) fn announce_aged(&self, name: &str, aged: &[(&str, &[u8], Option<i64>)]) {
+        let time = aged.iter().filter_map(|(version, _, days)| {
+            let at = chrono::Utc::now() - chrono::TimeDelta::days((*days)?);
+            Some((version.to_string(), at.to_rfc3339().into()))
+        });
+        let time: serde_json::Map<String, serde_json::Value> = time.collect();
+        let versions: Vec<_> = aged.iter().map(|(v, bytes, _)| (*v, *bytes)).collect();
         let entry = |(version, bytes): &(&str, &[u8])| {
             let sum = BASE64_STANDARD.encode(Sha256::digest(bytes));
             let entry = serde_json::json!({"name": name, "version": version, "dist": {
@@ -68,7 +80,7 @@ impl StandIn {
         let latest = versions.last().map(|(version, _)| version);
         let versions: serde_json::Map<_, _> = versions.iter().map(entry).collect();
         let whole = serde_json::json!({
-            "name": name, "dist-tags": {"latest": latest}, "versions": versions,
+            "name": name, "dist-tags": {"latest": latest}, "versions": versions, "time": time,
         });
         let address = format!("{NPM}/{name}");
         self.put(&address, Has::Bytes(whole.to_string().into_bytes()));
