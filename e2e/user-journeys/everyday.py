@@ -21,7 +21,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
+from common import Journey, click_css, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -383,6 +383,7 @@ def _():
         invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True, "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": models}})
 
     card = ".turn-assistant .error-card"
+    other = ".model-menu button[title='test-model-2']"
 
     def open_picker():
         js("[...document.querySelectorAll(arguments[0] + ' button')].find((b) => b.textContent.includes('Usar outro modelo')).click()", card)
@@ -390,7 +391,7 @@ def _():
         until(lambda: "Responder com outro modelo" in (js("return document.querySelector('.model-menu .menu-heading')?.textContent") or ""), "the picker", 10)
         if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
             click_text(d, "Mais modelos", ".model-menu")
-        return until(lambda: d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model-2']"), "the second model", 10)
+        until(lambda: text_of(d, other), "the second model", 10)
 
     default = invoke(d, "chat_list_models")["defaultModel"]
     stored = js("return localStorage.getItem('theme')")
@@ -405,16 +406,16 @@ def _():
             choose_theme(theme)
             until(lambda: "Usar outro modelo" in text_of(d, card), "the card", 10)
             screenshot(d, j.out / f"another-model-card-pt-{theme}.png")
-            other = open_picker()
-            failed = d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model']")
-            assert not failed.is_enabled() and "Acabou de falhar" in failed.get_attribute("textContent"), failed.text
+            open_picker()
+            failed = js("const b = document.querySelector(\".model-menu button[title='test-model']\"); return [b.disabled, b.textContent]")
+            assert failed[0] and "Acabou de falhar" in failed[1], failed
             time.sleep(0.5)
             screenshot(d, j.out / f"another-model-pt-{theme}.png")
             if theme == "light":
                 d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
                 until(lambda: not js("return !!document.querySelector('.model-menu')"), "the picker closed", 10)
         assert len(model_calls()) == before, "something was sent before the person chose"
-        other.click()
+        click_css(d, other)
         until(lambda: not js("return !!document.querySelector(arguments[0])", card), "the failed card to go", 30)
         reply(d, "Hello from the test model")
         asked = [c for c in model_calls()[before:] if "[mock:spent" in c["user"] and c["stream"]]
@@ -982,6 +983,12 @@ def chat_of(text):
     return found[0]
 
 
+def as_shown(chat, index):
+    """What a window that shows the chat as it is saved sends for the message at `index`."""
+    t = next(t for t in invoke(d, "chat_get_conversation", {"id": chat})["turns"] if t["index"] == index)
+    return {"index": index, "time": t["time"], "text": " ".join(p["text"] for p in t["parts"] if p["kind"] == "text")}
+
+
 def messages(chat):
     """What is saved, by message: its index and its text."""
     return {t["index"]: " ".join(p.get("text", "") for p in t["parts"]) for t in invoke(d, "chat_get_conversation", {"id": chat})["turns"]}
@@ -1045,7 +1052,7 @@ def _():
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
     until(lambda: typed() == both, "both editors again", 10)
     # As another window would: the first message goes with its answer, whose editor is open.
-    invoke(d, "chat_delete_exchange", {"id": chat, "index": 0})
+    invoke(d, "chat_delete_exchange", {"id": chat, "shown": as_shown(chat, 0)})
     click_text(d, "Save without reply", ".transcript .edit-box")
     until(lambda: messages(chat).get(0, "").endswith("Please"), "the edit saved in its message", 10)
     # What was written for the answer that is gone is not lost.
@@ -1061,7 +1068,7 @@ def _():
     composer().send_keys(Keys.DELETE)
     box = edit("EDIT-B")
     box.send_keys(" MINE")
-    invoke(d, "chat_rewrite_message", {"id": chat, "index": 0, "text": "Written elsewhere"})
+    invoke(d, "chat_rewrite_message", {"id": chat, "shown": as_shown(chat, 0), "text": "Written elsewhere"})
     # The chat is read again, here when the next reply ends.
     send("And a stone")
     until(lambda: composer().get_attribute("value").endswith(" MINE"), "the text in the message box", 10)
@@ -1092,6 +1099,119 @@ def _():
     assert messages(chat) == before, messages(chat)
     js("[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent === 'Cancel').click()")
     until(lambda: not typed(), "the editor to close", 10)
+
+
+@j.step("a window that shows an older chat deletes and edits nothing, says so and shows it again")
+def _():
+    new_chat()
+    for text in ("First bird", "Second bird", "Third bird"):
+        send(text)
+        until(lambda: js("return [...document.querySelectorAll('.turn-user')].pop()?.textContent.includes(arguments[0])", text), text, 20)
+        reply(d, "Hello from the test model")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    turns = lambda: invoke(d, "chat_get_conversation", {"id": chat})["turns"]
+    sent = lambda: [t["parts"][0]["text"] for t in turns() if t["role"] == "user"]
+    drawn = lambda: js("return [...document.querySelectorAll('.turn-user .bubble-text')].map((e) => e.innerText.trim())")
+    old = turns()
+    says = "Nothing was done: this chat has changed. It is shown again."
+
+    def press(nth, title):
+        js("document.querySelectorAll('.turn-user')[arguments[0]].querySelector(`button[title='${arguments[1]}']`).click()", nth, title)
+
+    def delete(nth):
+        press(nth, "Delete this message and its reply")
+        until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+
+    main = d.current_window_handle
+    invoke(d, "chat_open_chat_window", {"id": chat})
+    until(lambda: len(d.window_handles) > 1, "the chat's own window")
+    second = [h for h in d.window_handles if h != main][-1]
+    d.switch_to.window(second)
+    try:
+        until(lambda: len(drawn()) == 3, "the chat in its own window", 30)
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Second bird", "Third bird"], "the first message to go", 10)
+        d.switch_to.window(second)
+        assert len(drawn()) == 3, "the second window does not show the older chat"
+        delete(1)
+        until(lambda: js("return document.querySelector('.toast')?.textContent.includes(arguments[0])", says), "the refusal", 10)
+        until(lambda: drawn() == ["Second bird", "Third bird"], "the chat to be shown again", 10)
+        screenshot(d, j.out / "older-window.png")
+        assert sent() == ["Second bird", "Third bird"], sent()
+        # The same for an edit: what was typed is not lost.
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Third bird"], "the second message to go", 10)
+        d.switch_to.window(second)
+        press(0, "Edit")
+        js("document.querySelector('.edit-area').value = 'Typed bird'")
+        click_text(d, "Send", ".edit-box")
+        until(lambda: js("return document.querySelector('textarea.composer-input').value") == "Typed bird", "what was typed in the message box", 10)
+        until(lambda: drawn() == ["Third bird"], "the chat to be shown again", 10)
+        assert not js("return !!document.querySelector('.send-btn.stop')"), "a reply started"
+        assert sent() == ["Third bird"], sent()
+        # Every command that takes a message refuses one from the older view.
+        shown = {"index": old[2]["index"], "time": old[2]["time"], "text": old[2]["parts"][0]["text"]}
+        request = {"conversationId": chat, "text": "No", "model": invoke(d, "chat_get_conversation", {"id": chat})["model"]}
+        accepted = []
+        for command, args in {
+            "chat_delete_exchange": {"shown": shown},
+            "chat_delete_exchanges": {"shown": [shown]},
+            "chat_rewrite_message": {"shown": shown, "text": "No"},
+            "chat_bookmark": {"shown": shown, "on": True},
+            "chat_rate_reason": {"shown": shown, "reason": "No"},
+            "chat_correct_route": {"shown": shown, "profile": "fast"},
+            "chat_fork_conversation": {"upto": shown},
+            "chat_set_conversation": {"update": {"id": chat, "rating": [shown, 1]}},
+            "chat_send": {"request": request, "edited": shown},
+        }.items():
+            try:
+                invoke(d, command, {"id": chat, **args})
+                accepted.append(command)
+            except AssertionError as e:
+                if says not in str(e):
+                    accepted.append(f"{command}: {e}")
+        assert not accepted, accepted
+        assert sent() == ["Third bird"], sent()
+    finally:
+        if second in d.window_handles:
+            d.switch_to.window(second)
+            d.close()
+        d.switch_to.window(main)
+
+
+@j.step("a failed reply leaves the screen with its question, by the button and by selecting messages")
+def _():
+    def fails(text):
+        new_chat()
+        until(lambda: not js("return !!document.querySelector('.turn')"), "a new chat", 10)
+        send(f"{text} [mock:cut 3]")
+        until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+
+    def gone():
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+        until(lambda: not js("return !!document.querySelector('.chat-column .turn, .chat-column .error-card')"), "the failed reply to go", 10)
+
+    asks = lambda: until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+    fails("Plan the hedge by the wall")
+    js("document.querySelector(\".turn-user button[title='Delete this message and its reply']\").click()")
+    asks()
+    gone()
+    fails("Plan the hedge by the gate")
+    js("localStorage.setItem('cortex.showAdvanced', 'on'); document.querySelector('.crumb-title').click()")
+    try:
+        click_text(d, "More…", ".menu")
+        until(lambda: "Select messages" in text_of(d, ".menu"), "the menu", 10)
+        click_text(d, "Select messages", ".menu")
+        until(lambda: js("return !!document.querySelector('.select-bar')"), "the bar", 10)
+        click_text(d, "All", ".select-bar")
+        click_text(d, "Delete", ".select-bar")
+        asks()
+        gone()
+    finally:
+        js("localStorage.setItem('cortex.showAdvanced', 'off')")
 
 
 @j.step("a half-written answer to a question stays when the chat is drawn again, and after another chat")

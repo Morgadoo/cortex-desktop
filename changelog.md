@@ -64,6 +64,14 @@
 - A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
+- With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
+- When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
+- A button on a message acts on the message you see. If the chat changed on another device or in another window, Cortex does nothing, says so and shows the chat again. Before, it could delete or edit another message.
+- Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A reply that failed also leaves the screen when you delete it. A box in the first half can now be ticked too.
+- Settings now says what encryption leaves out: agents’ browser profiles, with their sign-ins, agents’ homes, with what they install and save, files that code works on, skills and usage statistics. It also names what Cortex itself keeps unencrypted, such as your settings and the index of your notes folder, and any file that could not be encrypted, with the reason.
+- If your data is from a newer Cortex, this version no longer changes anything in it, also with encryption on.
+- If Cortex can’t set old data aside or write in its folder, it now says why and what to do, instead of starting and leaving chats out of sight later.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
@@ -139,6 +147,10 @@
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
 - When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
 - "Replace this skill?" says which file or address the new skill comes from.
+- A notice at the bottom no longer covers what is under it. While it stays, the page, windows and menus end above it, and Tab reaches its button from an open window.
+- When a step needs a connection that is off, Cortex says so and where to turn it on.
+- The line of a command that failed says so without opening it. One that only found nothing does not.
+- "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
 - What leaves this computer now lists Wikipedia, and names a server that speaks OpenAI's protocol by its own address instead of calling it OpenAI.

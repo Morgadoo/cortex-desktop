@@ -451,6 +451,9 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
     let opened = Place::open(remote).and_then(|place| {
         let entries = place.folder().hold(Path::new(ITEMS))?.list()?;
+        // By name: what is left out or fails is shown, and each disk has an order of its own.
+        let mut entries: Vec<_> = entries.collect();
+        entries.sort_by_key(|entry| entry.as_ref().ok().map(|e| e.file_name()));
         Ok((place, entries))
     });
     let (place, entries) = match opened {
@@ -636,7 +639,8 @@ fn remove_local_file(config_dir: &Path, rel: &str, expected: &str) -> Result<(),
             // The trash is not to be a link either.
             place.folder().make_folders(Path::new("chat/trash"))?;
             place.check(rel, Some(expected))
-        });
+        })
+        .inspect(|()| crate::chat::traces::clear_reasons(config_dir, Some(id)));
     }
     crate::chat::at_rest::with_stored_bytes(&path, &[], |_| {
         place.check(rel, Some(expected))?;
@@ -783,6 +787,52 @@ mod tests {
     }
 
     #[test]
+    fn a_message_that_sync_moved_is_not_taken_for_the_one_shown() {
+        use crate::chat::store;
+        use base64::Engine as _;
+        use rig_core::completion::message::Message;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut chat = store::Conversation::new("c1".into(), None, None);
+        for (i, text) in ["a", "b", "c"].iter().enumerate() {
+            chat.messages.push(Message::user(*text));
+            chat.messages.push(Message::assistant(*text));
+            let at = chrono::Utc::now() + chrono::Duration::seconds(i as i64);
+            chat.times.push((2 * i, at));
+        }
+        store::save_conversation(root, &chat).unwrap();
+        // The window shows b, at 2.
+        let turn = store::view(&chat).turns.swap_remove(2);
+        let shown = store::Shown {
+            index: turn.index,
+            time: turn.time,
+            text: "b".into(),
+        };
+        // Another device deleted a.
+        store::delete_exchange(&mut chat, 0).unwrap();
+        let rel = "chat/conversations/c1.json";
+        let bytes = serde_json::to_vec(&chat).unwrap();
+        let item = Item {
+            path: rel.into(),
+            hash: sha256(&bytes),
+            modified: now_ms(),
+            device: "remote".into(),
+            deleted: false,
+            counts: Counts::default(),
+            content: base64::engine::general_purpose::STANDARD.encode(&bytes),
+        };
+        let here = Snapshot::read(root, &root.join(rel)).unwrap();
+        write_item(root, &item, Some(&here.stored_hash)).unwrap();
+        let refused: Result<(), StoreError> = store::edit_conversation(root, "c1", |chat| {
+            store::check_shown(chat, &[&shown])?;
+            store::delete_exchange(chat, 2)
+        });
+        assert_eq!(refused.unwrap_err().to_string(), store::CHAT_CHANGED);
+        let now = store::load_conversation(root, "c1").unwrap();
+        assert_eq!(now.messages, chat.messages);
+    }
+
+    #[test]
     fn sync_rejects_stale_downloads_and_tombstones() {
         use base64::Engine as _;
         for rel in ["chat/memories.json", "chat/conversations/c1.json"] {
@@ -806,8 +856,14 @@ mod tests {
             assert_eq!(text(root, rel).as_deref(), Some("[3]"));
             assert!(!root.join("chat/trash/c1.json").exists());
             let current = Snapshot::read(root, &path).unwrap();
+            let since = chrono::Utc::now() - chrono::Duration::hours(1);
+            let reasons = || crate::chat::traces::rating_reasons(root, since).len();
+            crate::chat::traces::feedback(root, "c1", 1, -1, None, None);
+            crate::chat::traces::feedback_reason(root, "c1", 1, "wrong year");
+            assert_eq!(reasons(), 1);
             remove_local_file(root, rel, &current.stored_hash).unwrap();
             if rel.contains("conversations/") {
+                assert_eq!(reasons(), 0, "they go with the chat");
                 assert_eq!(text(root, "chat/trash/c1.json").as_deref(), Some("[3]"));
             }
             assert!(write_item(root, &item, Some(&current.stored_hash)).is_err());

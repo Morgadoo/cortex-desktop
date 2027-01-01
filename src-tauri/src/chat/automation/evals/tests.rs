@@ -90,6 +90,10 @@ fn a_trial_copy_is_partial_and_removed_when_dropped() {
         },
     )
     .unwrap();
+    let of_agents = ["acp-bin", "agent-envs", "browser-profiles", "machines"];
+    for folder in of_agents {
+        std::fs::create_dir_all(chat.join(folder)).unwrap();
+    }
     std::fs::create_dir_all(chat.join("trash")).unwrap();
     // On macOS the local models share this folder.
     std::fs::create_dir_all(d.join("models")).unwrap();
@@ -116,6 +120,9 @@ fn a_trial_copy_is_partial_and_removed_when_dropped() {
         "deleted chats stay out"
     );
     assert!(!copy.join("chat").join("traces.db").exists());
+    for folder in of_agents {
+        assert!(!copy.join("chat").join(folder).exists(), "{folder}");
+    }
     assert!(!copy.join("cache").exists(), "no copy of itself");
     assert!(
         !copy.join("models").exists(),

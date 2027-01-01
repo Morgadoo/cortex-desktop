@@ -41,9 +41,13 @@ export function parseRunReport(output: string | null): RunReport | null {
   }
 }
 
-/** How a run ended: a report with an exit code other than zero is a failure, although the tool worked. */
-export function runEnd(part: { isError?: boolean }, report: Pick<RunReport, 'exit_code' | 'timed_out'> | null): 'ok' | 'failed' | 'timed-out' {
+/**
+ * How a run ended: a report with an exit code other than zero is a failure, although the tool worked.
+ * Not 1 with nothing printed: `grep`, `test` and `git diff --quiet` say "no" like that.
+ */
+export function runEnd(part: { isError?: boolean }, report: (Pick<RunReport, 'exit_code' | 'timed_out'> & Partial<RunReport>) | null): 'ok' | 'nothing' | 'failed' | 'timed-out' {
   if (report?.timed_out) return 'timed-out';
+  if (!part.isError && report?.exit_code === 1 && !report.stdout?.trim() && !report.stderr?.trim()) return 'nothing';
   if (part.isError || (report && report.exit_code !== 0)) return 'failed';
   return 'ok';
 }

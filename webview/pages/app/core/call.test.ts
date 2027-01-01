@@ -5,19 +5,23 @@ import { call, callQuiet, reported } from './call';
 /** The toasts shown, as `kind: text`; a stand-in page just big enough for `toast()`. */
 const toasts: string[] = [];
 const element = () => {
-  const el = { className: '', text: '', setAttribute: () => undefined, append: (child: string) => void (el.text += child) };
+  const el = { className: '', text: '', offsetHeight: 20, setAttribute: () => undefined, append: (child: string) => void (el.text += child) };
   return el;
 };
 let invoke: (command: string, args?: unknown) => Promise<unknown> = () => Promise.resolve();
 Object.assign(globalThis, {
+  ResizeObserver: class {
+    observe() {}
+  },
   document: {
+    documentElement: { style: { setProperty: () => undefined } },
     querySelector: () => null,
     querySelectorAll: () => [],
     createElement: element,
     createTextNode: (text: string) => text,
     body: { append: (el: ReturnType<typeof element>) => void toasts.push(`${el.className}: ${el.text}`) },
   },
-  window: { setTimeout: () => 0, __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => invoke(command, args) } },
+  window: { innerHeight: 600, setTimeout: () => 0, __TAURI_INTERNALS__: { invoke: (command: string, args?: unknown) => invoke(command, args) } },
 });
 
 const rejection = async (pending: Promise<unknown>) => {

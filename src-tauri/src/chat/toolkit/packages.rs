@@ -29,6 +29,8 @@ mod fetch;
 mod find;
 mod kept;
 #[cfg(target_os = "linux")]
+mod question;
+#[cfg(target_os = "linux")]
 mod serve;
 #[cfg(target_os = "linux")]
 mod socket;
