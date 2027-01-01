@@ -2591,6 +2591,11 @@ bytes: number, keepDays: number, };
 
 export type SuggestedWhy = "only" | "known" | "newest" | "middlePrice";
 
+/**
+ * How much a sync did, for the window, which says it in its language.
+ */
+export type SyncTotals = { sent: number, received: number, deleted: number, conflicts: number, errors: number, };
+
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 
 /**
