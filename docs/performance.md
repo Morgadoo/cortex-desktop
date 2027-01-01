@@ -147,6 +147,23 @@ the model used the new name. The last row is one run after rebasing onto master,
 moved to the artifact store (a manifest and blobs per canvas, so the first turn reads 125 files);
 it ran while other agents' builds kept the load near 15, and no quiet window came.
 
+**With the entries of a project that follow their chats** (`project-entries-follow-their-chat`), recorded on
+2027-01-01 with the command above (`perf_baseline_project_entries`), before and after the change. The
+project has 200 decisions and 30 notebook sections from 100 chats that are all there, or "mixed": of
+every ten, two are in "Recently deleted", one is gone for good and two refer to an artifact. Three runs of
+10 measured turns each; the row gives the median of each column. Other builds were running (1-minute load
+5 to 9), so compare the rows with each other and not with the budget.
+
+| Case | p50 ms, before → after | p95 ms, before → after | First turn, ms | Reads, first turn | Reads, later turns |
+|---|---|---|---|---|---|
+| No entries | 3.36 → 3.65 | 3.61 → 4.70 | 61.4 → 66.1 | 153 → 153 | 0 → 0 |
+| All chats there | 4.92 → 5.23 | 5.94 → 5.93 | 35.9 → 35.3 | 264 → 264 | 0 → 0 |
+| Mixed | 5.29 → 6.61 | 5.94 → 7.25 | 32.0 → 33.5 | 254 → 305 | 0 → 0 |
+
+The case without entries does nothing new, so its 0.3 ms is the noise of these runs. A later turn still
+reads no file. Chats that are deleted or refer to an artifact cost about 1.3 ms a turn, for checking that
+their files have not changed, and 51 more files in the first turn.
+
 ### Streaming render (20,000 characters, 20 per frame)
 
 The owner's profile (3 conversations, 1 project, interface in Portuguese), debug build, light
