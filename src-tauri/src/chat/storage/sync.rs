@@ -450,6 +450,9 @@ fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<S
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
     let opened = Place::open(remote).and_then(|place| {
         let entries = place.folder().hold(Path::new(ITEMS))?.list()?;
+        // By name: what is left out or fails is shown, and each disk has an order of its own.
+        let mut entries: Vec<_> = entries.collect();
+        entries.sort_by_key(|entry| entry.as_ref().ok().map(|e| e.file_name()));
         Ok((place, entries))
     });
     let (place, entries) = match opened {
