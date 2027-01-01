@@ -129,6 +129,8 @@ export interface ApprovalRequest {
   chat?: boolean;
   /** The websites that "Always allow" would let the chat use (`Why::sites`). */
   sites?: string[];
+  /** The agent whose turn makes the call, by name (`Why::agent`): not always the chat's own. */
+  agent?: string | null;
 }
 
 /** A connector as `get_tool_registry` reports it; only the fields the page reads. */
@@ -213,6 +215,8 @@ export const api = {
     toolsOff?: string[];
     /** A new chat's folders added from the composer, readable in that chat only. */
     folders?: string[];
+    /** The texts that the app's own buttons attached, each with where it comes from (`chat/carried.ts`). */
+    carried?: { text: string; chats: string[]; outside: boolean }[];
     // The interface language goes with every message, for the chat's title (R2.17).
   }) => {
     const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, storageChecked });

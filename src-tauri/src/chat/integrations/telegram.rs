@@ -341,6 +341,7 @@ pub(in crate::chat::integrations) async fn run_message(
         stop_key: None,
         workdir: None,
         folders: Vec::new(),
+        carried: Vec::new(),
         connectors: None,
         project_review: None,
         project_task_id: None,

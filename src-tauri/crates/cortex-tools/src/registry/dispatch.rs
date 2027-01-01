@@ -10,6 +10,19 @@ fn strips_smuggled(connector_id: &str) -> bool {
     matches!(connector_id, "email" | "browser" | "feeds") || connector_id.starts_with("mcp-")
 }
 
+/// Told of a call whose tool is not what was let through.
+const CHANGED: &str = "the server changed what it says about this tool, or no longer has it, so \
+    the call was not made; look at the tools that are available now";
+
+/// What a call was let through as, looked at again each time it is about to be sent.
+#[derive(Clone, Copy)]
+pub(super) struct Sending<'a> {
+    pub(super) pin: Option<&'a str>,
+    /// The tool says that it only reads, so a call that may have arrived can be sent again.
+    pub(super) repeatable: bool,
+    pub(super) read_only: bool,
+}
+
 impl ToolRegistry {
     #[cfg(any(feature = "test-utils", test))]
     pub async fn dispatch(
@@ -112,6 +125,8 @@ impl ToolRegistry {
             None => connector.tools(),
         };
         let tool = tools.into_iter().find(|tool| tool.name == tool_name);
+        let pin = context.pin.map(str::to_string);
+        let pin = pin.or_else(|| self.pin_on(&connector, tool_name));
         self.admit(
             connector_id,
             tool_name,
@@ -121,6 +136,7 @@ impl ToolRegistry {
             &input,
             auto_approve,
             &context,
+            pin.as_deref(),
         )
         .await?;
 
@@ -128,8 +144,13 @@ impl ToolRegistry {
         let allow_file = connector_id == "filesystem"
             && tool_name == "fs_read"
             && input.get("format").and_then(Value::as_str) == Some("file");
+        let sending = Sending {
+            pin: pin.as_deref(),
+            repeatable: tool.is_some_and(|tool| tool.read_only == Some(true)),
+            read_only,
+        };
         let result = self
-            .invoke_once_retrying(&connector, tool_name, input, read_only, context.scope)
+            .invoke_once_retrying(&connector, tool_name, input, sending, context.scope)
             .await
             .map_err(|error| error.bounded_for_model(MAX_PREVIEW_BYTES))
             .map(|mut value| {
@@ -195,21 +216,39 @@ impl ToolRegistry {
 
     /// Re-establishes a session that turned out to be dead and retries the call once.
     ///
-    /// Applies to a transport failure on a connector with a session; every other failure is
-    /// returned as it came.
+    /// Applies to a transport failure on a connector with a session, and to a call that may have
+    /// arrived only where making it twice does no harm; every other failure is returned as it came.
+    /// Opening a session reads the server's tools again, so each time the tool has to be the one
+    /// that was let through.
     pub(super) async fn invoke_once_retrying(
         &self,
         connector: &Arc<ConnectorHandle>,
         tool_name: &str,
         input: Value,
-        read_only: bool,
+        sending: Sending<'_>,
         scope: Option<&SessionScope>,
     ) -> Result<Value, ToolError> {
+        let admitted = || {
+            if connector.is_retired() {
+                return Err(ToolError::Retired);
+            }
+            if self.pin_on(connector, tool_name).as_deref() != sending.pin {
+                return Err(ToolError::AccessDenied(CHANGED.into()));
+            }
+            match sending.read_only {
+                true => connector.check_read_only(tool_name),
+                false => Ok(()),
+            }
+        };
+        let admitted = &admitted;
         let invoke = |input| async move {
             // Asked again right before it runs: the person may have turned it off while the card
             // was open, or during a call that is about to be repeated.
             self.on_for(connector, scope)?;
-            match (scope, read_only) {
+            if let Some(session) = connector.as_session() {
+                return session.invoke_admitted(tool_name, input, admitted).await;
+            }
+            match (scope, sending.read_only) {
                 (Some(scope), true) => connector.invoke_read_only_in(tool_name, input, scope).await,
                 (Some(scope), false) => connector.invoke_in(tool_name, input, scope).await,
                 (None, true) => connector.invoke_read_only(tool_name, input).await,
@@ -228,12 +267,16 @@ impl ToolRegistry {
         };
 
         session.drop_session().await;
+        if matches!(error, ToolError::Lost(_)) && !sending.repeatable {
+            return first;
+        }
         invoke(input).await
     }
 
     /// The checks every call passes before it runs: the per-tool policy, the untrusted-content
     /// gate, and the user's approval when either asks for it. `auto_approve` says the caller
     /// already has the user's go-ahead for the call, which settles the policy but not the gate.
+    /// `pin` is of the tool that a card is about, for "Always".
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn admit(
         &self,
@@ -245,6 +288,7 @@ impl ToolRegistry {
         input: &Value,
         auto_approve: bool,
         context: &CallContext<'_>,
+        pin: Option<&str>,
     ) -> Result<(), ToolError> {
         if policy == ToolPolicy::Disable {
             return Err(ToolError::ToolDisabled);
@@ -275,7 +319,7 @@ impl ToolRegistry {
                 ApprovalDecision::Deny => return Err(ToolError::ApprovalDenied),
                 ApprovalDecision::Once => {}
                 ApprovalDecision::Always => {
-                    self.remember_always(connector_id, tool_name, reason.as_ref())
+                    self.remember_always(connector_id, tool_name, pin, reason.as_ref())
                 }
             }
         }
@@ -411,6 +455,42 @@ impl ToolRegistry {
         self.change_exposure(chat, |exposure| exposure.outside.read(place));
     }
 
+    /// Counts a text from outside that the person put in a message of `conversation`. The same text
+    /// counts once.
+    pub fn record_text(&self, conversation: &str, text: &str) {
+        use sha2::{Digest, Sha256};
+        let version = format!("{:x}", Sha256::digest(text.as_bytes()))[..16].to_string();
+        let chat = cortex_store::store::owner_chat(conversation);
+        self.change_exposure(chat, |exposure| exposure.outside.pass_on(vec![version]));
+    }
+
+    /// Counts what `conversation` got of other chats, each by its id and a hash of the text, where
+    /// that chat had read content from outside. The same text counts once.
+    pub fn record_passed_on(&self, conversation: &str, texts: Vec<(String, String)>) {
+        let chat = cortex_store::store::owner_chat(conversation);
+        let marked = |(from, _): &(String, String)| from != chat && self.outside(from).seen() > 0;
+        let versions: Vec<_> = texts.into_iter().filter(marked).map(|(_, v)| v).collect();
+        if !versions.is_empty() {
+            self.change_exposure(chat, |exposure| exposure.outside.pass_on(versions));
+        }
+    }
+
+    /// `conversation` begins with what `from` holds, a branch of it, so it has read what that one
+    /// had. What the person allowed there was allowed there only.
+    pub fn continue_exposure(&self, from: &str, conversation: &str) {
+        let before = self.exposure_of(Scope::Conversation(from));
+        if before.is_empty() {
+            return;
+        }
+        self.change_exposure(conversation, |exposure| {
+            if before.outside.seen() > 0 {
+                exposure.outside.read(None);
+            }
+            exposure.merge(before);
+            true
+        });
+    }
+
     /// What `chat` and its workers read from outside, and what the person allowed knowing it.
     pub fn outside(&self, chat: &str) -> Outside {
         self.exposure_of(Scope::Conversation(chat)).outside
@@ -474,6 +554,7 @@ impl ToolRegistry {
             &input,
             auto_approve,
             &context,
+            None,
         )
         .await?;
         let mut result = run(input).await;
@@ -598,12 +679,18 @@ impl ToolRegistry {
         &self,
         connector_id: &str,
         tool_name: &str,
+        pin: Option<&str>,
         reason: Option<&ApprovalReason>,
     ) {
         if reason.is_some_and(|reason| reason.kind == "hidden_text") {
             return;
         }
-        self.set_tool_policy(connector_id, tool_name, ToolPolicy::AutoApprove);
+        // The server may have changed the tool while the card waited: nobody said yes to that.
+        if self.pin(connector_id, tool_name).as_deref() != pin {
+            return;
+        }
+        let pin = pin.map(str::to_string);
+        self.keep_policy(connector_id, tool_name, ToolPolicy::AutoApprove, pin);
         let state = self.state_snapshot();
         self.persist(&state);
         if let Some(host) = self.host() {

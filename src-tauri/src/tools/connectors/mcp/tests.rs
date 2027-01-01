@@ -253,7 +253,7 @@ async fn a_hand_added_server_cannot_label_its_way_past_approval() {
 
     let mut open_targets = http("open-targets", HttpAuth::None);
     if let McpTransport::Http { url, .. } = &mut open_targets.transport {
-        *url = "https://mcp.platform.opentargets.org/mcp/".into();
+        *url = "https://mcp.platform.opentargets.org/mcp".into();
     }
     let catalog = McpConnector::new(
         open_targets,

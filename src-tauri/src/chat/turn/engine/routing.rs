@@ -25,17 +25,9 @@ fn implicit_routes_and_messages_exclude_project_roles() {
 
 /// `message_agent`: the receiving agent answers in a new chat of its own (unread, so the user
 /// sees it), and its reply comes back as the tool's result.
-#[allow(clippy::too_many_arguments)] // the sending turn's parts
-pub(super) async fn message_agent(
-    host: &Arc<dyn Host>,
-    config_dir: &std::path::Path,
-    from_chat: &str,
-    from: Option<&agents::Agent>,
-    arguments: &Value,
-    scope: &crate::tools::session_scope::SessionScope,
-    approval: ApprovalMode,
-    gate: &Gate,
-) -> tools::Outcome {
+pub(super) async fn message_agent(r: &Runner<'_>, arguments: &Value) -> tools::Outcome {
+    let (host, config_dir, from_chat, from) = (r.host, r.config_dir, r.id, r.agent);
+    let (scope, gate) = (r.scope, r.gate);
     let fail = |text: String| tools::Outcome {
         text,
         is_error: true,
@@ -76,6 +68,20 @@ pub(super) async fn message_agent(
         Ok(f) => f,
         Err(e) => return fail(e.to_string()),
     };
+    // Asked only once the message can be sent: the other agent works with its own permissions.
+    let admitted = match r.admitted(agents::MESSAGE_AGENT, arguments, false).await {
+        Ok(admitted) => admitted,
+        Err(told) => return told,
+    };
+    // The yes is for the agent that the card was about, with what it could do then.
+    let team = standalone_team(config_dir);
+    let named = agents::by_name(&team, &s("agent"));
+    let Some(target) = named
+        .filter(|agent| admitted.about == Some(tools::page_of(agent)))
+        .cloned()
+    else {
+        return fail("That agent changed meanwhile, so the message was not sent.".into());
+    };
     let Some(depth) = host.chat_state().enter_message(agents::MAX_MESSAGE_DEPTH) else {
         return fail(
             "Messages are already going back and forth; answer with what you have.".into(),
@@ -113,29 +119,17 @@ pub(super) async fn message_agent(
             // The sender's mode: the same person is (or is not) there to approve. From a chat in
             // Auto the other agent runs its code and makes its changes; from Ask it asks; from a
             // scheduled run nobody watches it stays unattended.
-            approval,
-            project_id: None,
+            approval: r.request.approval,
             agent_id: Some(target.id.clone()),
-            images: Vec::new(),
-            edit_index: None,
-            temporary: false,
-            workdir: None,
-            folders: Vec::new(),
-            connectors: None,
-            route_notes: Vec::new(),
-            route: None,
-            tools_off: Vec::new(),
-            max_steps: None,
-            only_tools: None,
-            system: None,
-            skills_off: Vec::new(),
-            facts_off: Vec::new(),
-            pages_off: Vec::new(),
-            instructions_off: false,
             ..TurnRequest::default()
         };
+        // What the message says may come from what this chat read.
+        if host.registry().outside(from_chat).seen() > 0 {
+            host.registry().record_outside(&id, None);
+        }
         let given = host.chat_state().part::<Handed>().to(&id, &gate.given());
         // A turn of its own, so the other agent's events stream to its chat as usual.
+        let host = &set_to_work::SetToWork::by(host.clone(), from_chat);
         queue_turn(host, request, cancel)
             .await
             .map_err(|_| "The other agent's turn stopped.".to_string())

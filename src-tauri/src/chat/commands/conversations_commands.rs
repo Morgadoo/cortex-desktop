@@ -563,6 +563,7 @@ pub fn chat_context_breakdown(
 #[tauri::command]
 pub fn chat_fork_conversation(
     app: AppHandle,
+    registry: State<'_, crate::tools::registry::ToolRegistry>,
     id: String,
     upto: Option<usize>,
     without_files: Option<bool>,
@@ -608,6 +609,8 @@ pub fn chat_fork_conversation(
     c.created_at = chrono::Utc::now();
     c.updated_at = c.created_at;
     store::save_conversation(&dir, &c)?;
+    // It holds what that chat read, so its next steps ask as that one's would.
+    registry.continue_exposure(&id, &c.id);
     Ok(c.id)
 }
 
