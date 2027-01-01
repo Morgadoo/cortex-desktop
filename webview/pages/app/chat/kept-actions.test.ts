@@ -18,9 +18,6 @@ Object.assign(FakeElement.prototype, {
   focus(this: FakeElement) {
     page.activeElement = this;
   },
-  blur() {
-    page.activeElement = body;
-  },
   closest(this: FakeElement) {
     let at: FakeElement | null = this;
     while (at && !at.classList.contains('turn')) at = at.parentNode;
@@ -70,13 +67,15 @@ test('a message whose place an editor took is drawn whole again', () => {
   assert.notEqual(button(next), kept);
 });
 
-test('hidden buttons leave no name, no keyboard and no lost press, and give the keyboard back', () => {
+test('hidden buttons stay for the press, and give the keyboard back', () => {
   const first = draw(undefined, turn());
   const kept = button(first);
   kept.focus();
   draw(first, turn(), null);
   assert.equal(row(first).className, 'hidden');
-  assert.equal(page.activeElement, body);
+  // As the browser does with the focus of what is hidden.
+  page.activeElement = body;
+  draw(first, turn(), null);
   draw(first, turn());
   assert.equal(row(first).className, 'turn-actions');
   assert.equal(button(first), kept);
@@ -103,6 +102,8 @@ test('a button can have its own row drawn again, without the message', () => {
   withActions(first, el, turn(), 'turn-actions', () => ({ rate: h('button', { title: marked ? 'Remove' : 'Mark' }) }));
   const words = first.children[0];
   marked = true;
+  // One that is off the page by now has no row to draw.
+  drawActions(h('button'));
   drawActions(button(first));
   assert.equal(button(first).getAttribute('title'), 'Remove');
   assert.equal(first.children[0], words);

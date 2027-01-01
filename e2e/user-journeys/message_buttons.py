@@ -265,6 +265,111 @@ def _():
     assert rating(1) == 0, "the chat of the press was rated"
 
 
+@j.step("two versions with the same words and no time share the buttons, which act on the one that is shown")
+def _():
+    new_chat("same", "Name a lake")
+    asked, last = places()
+
+    def go(index, title, label):
+        js("document.querySelector(arguments[0]).click()", under(index, f"[title='{title}']"))
+        until(lambda: text_of(d, under(index, ".versions-label")) == label, label, 10)
+        time.sleep(0.8)
+
+    def same_row(index, css, title, label):
+        js("window.kept = document.querySelector(arguments[0])", under(index, css))
+        go(index, title, label)
+        assert js("return window.kept.isConnected"), "the two are told apart after all: this step proves nothing"
+    js("document.querySelector(arguments[0]).click()", under(last, AGAIN))
+    until(lambda: there(under(last, ".versions")), "the second answer", 30)
+    answered(1)
+    go(last, "Previous answer", "1 / 2")
+    same_row(last, GOOD, "Next answer", "2 / 2")
+    press(under(last, GOOD), lambda: None)
+    assert turn(last)["rating"] == 1 and there(under(last, ".active-good"))
+    go(last, "Previous answer", "1 / 2")
+    assert turn(last)["rating"] == 0 and not there(under(last, ".active-good")), "the rating went to the other answer"
+    # The question too: sent again with the same words, which is a third version.
+    js("document.querySelector(arguments[0]).click()", under(asked, EDIT))
+    until(lambda: there(".edit-box"), "the editor", 5)
+    click_text(d, "Send", ".edit-box")
+    until(lambda: there(under(asked, ".versions")), "the second question", 30)
+    answered(1)
+    go(asked, "Previous answer", "2 / 3")
+    same_row(asked, EDIT, "Next answer", "3 / 3")
+    press(under(asked, EDIT), lambda: None)
+    js("document.querySelector('.edit-area').value = 'Only here'")
+    click_text(d, "Save without reply", ".edit-box")
+    until(lambda: "Only here" in text_of(d, under(asked)), "the new words", 10)
+    time.sleep(0.5)
+    go(asked, "Previous answer", "2 / 3")
+    assert "Name a lake" in text_of(d, under(asked)), "the edit went to the other version"
+    same = turn(asked)
+    assert [p["text"] for p in same["parts"]] == ["Name a lake"], same
+
+
+@j.step("a bookmark whose button was replaced while it was saved is right in the next drawing")
+def _():
+    new_chat("marked", "Name a hill")
+    asked = places()[0]
+    js("""window.wrong = []; window.addEventListener('error', (e) => window.wrong.push(e.message)); window.addEventListener('unhandledrejection', (e) => window.wrong.push(String(e.reason)));
+          const go = new Promise((r) => { window.go = r; }); window.fetch_ = window.fetch;
+          window.fetch = (url, ...rest) => String(url).includes('chat_bookmark') ? go.then(() => window.fetch_(url, ...rest)) : window.fetch_(url, ...rest);
+          window.kept = document.querySelector(arguments[0]); window.kept.click()""", under(asked, MARK))
+    try:
+        js("document.querySelector(arguments[0]).click()", under(asked, EDIT))
+        until(lambda: there(".edit-box"), "the editor", 5)
+        no_editor()
+        until(lambda: there(under(asked, MARK)), "the message again", 5)
+        assert not js("return window.kept.isConnected"), "the button is still there: this step proves nothing"
+    finally:
+        js("window.go(); window.fetch = window.fetch_")
+    until(lambda: marks() == [asked], "the bookmark", 5)
+    time.sleep(0.5)
+    at_once = there(under(asked, UNMARK))
+    both()
+    assert there(under(asked, UNMARK)) and js("return window.wrong") == [], js("return window.wrong")
+    press(under(asked, UNMARK), lambda: None)
+    assert marks() == [] and there(under(asked, MARK))
+    return f"right before the next drawing too: {at_once}"
+
+
+@j.step("a dialog gives the focus back to the button under a message, when a reply ends behind it")
+def _():
+    new_chat("dialog", "Name a road", "Name a bridge", "Name a tower")
+    remove = "[title='Delete this message and its reply']"
+    asked, first, _, _, third, _ = places()
+    held = "const a = document.activeElement; return [a.closest('.turn')?.dataset.index, a.getAttribute('aria-label')]"
+
+    def says(words):
+        click_text(d, words, ".modal-backdrop:not(.leaving)")
+    ways = {"Cancel": lambda: says("Cancel"), "Escape": lambda: ActionChains(d).send_keys(Keys.ESCAPE).perform(), "its action": lambda: says("Save")}
+
+    def ask(focus, pressed, way, answer):
+        js("document.querySelector(arguments[0]).focus()", focus)
+        was = js(held)
+        assert was[0] is not None, was
+        js("document.querySelector(arguments[0]).click()", pressed)
+        until(lambda: there(".modal-backdrop:not(.leaving)"), "the dialog", 5)
+        assert js(held)[0] is None, "the focus is not in the dialog"
+        both()
+        answer()
+        until(lambda: not there(".modal-backdrop:not(.leaving)"), "the dialog to close", 5)
+        time.sleep(0.5)
+        assert js(held) == was, f"{pressed}, {way}: the focus was on {was} and is on {js(held)}"
+    for way in ("Cancel", "Escape"):
+        ask(under(asked, remove), under(asked, remove), way, ways[way])
+        ask(under(first, BAD), under(third, remove), way, ways[way])
+    for way, answer in ways.items():
+        ask(under(first, BAD), under(first, BAD), way, answer)
+        # Takes the rating away, which asks nothing.
+        js("document.querySelector(arguments[0]).click()", under(first, BAD))
+        until(lambda: rating(first) == 0, "the rating to go", 5)
+        time.sleep(0.5)
+    ask(under(first, BAD), under(third, remove), "its action", lambda: says("Delete"))
+    until(lambda: len(places()) == 4, "the message to go", 10)
+    assert js(held) == [str(first), "Bad reply"], js(held)
+
+
 @j.step("Regenerate and the price are under the last answer alone, and its buttons are away while a reply runs")
 def _():
     new_chat("last", "Name a cloud", "Name a wind")
@@ -282,6 +387,15 @@ def _():
     ActionChains(d).send_keys(Keys.RETURN).perform()
     until(menu, "Enter to open the menu", 5)
     no_menu()
+    # While they are away the keyboard goes on from where they were, not from the top of the page.
+    js("window.kept.focus()")
+    starts()
+    ActionChains(d).key_down(Keys.SHIFT).send_keys(Keys.TAB).key_up(Keys.SHIFT).perform()
+    held = "const a = document.activeElement; return [a.closest('.turn')?.dataset.index, a.title]"
+    before = [str(places()[2]), "Delete this message and its reply"]
+    assert js(held) == before, js(held)
+    ends()
+    assert js(held) == before, f"the focus was taken from where the person went: {js(held)}"
     send("Name a star")
     answered(3)
     now = places()[-1]

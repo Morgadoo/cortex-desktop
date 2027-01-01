@@ -34,9 +34,6 @@ export function withActions(last: HTMLElement | undefined, el: HTMLElement, turn
     // Back to the button that had the keyboard when they were hidden, unless the person went on elsewhere.
     if (at === document.body) kept.focus?.focus({ preventScroll: true });
     kept.focus = undefined;
-  } else if (row.contains(at)) {
-    kept.focus = at;
-    at.blur();
-  }
+  } else if (row.contains(at)) kept.focus = at; // The browser drops it, and Tab goes on from there.
   return shown;
 }

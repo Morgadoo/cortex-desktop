@@ -101,7 +101,7 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
     bubble.append(toggle);
   }
   const el = h('div', { class: 'turn turn-user', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` }, bubble);
-  return withActions(last, el, turn, `turn-actions user-actions${branch ? ' pinned' : ''}`, () => ({
+  return withActions(last, el, turn, ['turn-actions', 'user-actions', branch ? 'pinned' : ''].join(' '), () => ({
     branch,
     edit: turn.index >= 0 ? editButton(turn, conversationId, text) : null,
     copy,
