@@ -264,10 +264,7 @@ impl TurnSteps<'_> {
             name: "canvas_review".into(),
             lines: 0,
         });
-        let mut prompt = self.question()?;
-        if self.filter {
-            prompt = self.redactions.redact(&prompt);
-        }
+        let prompt = self.question()?;
         let call = CompletionRequest::new(Message::user(prompt)).max_tokens(REPLY_TOKENS);
         let response = self.ask_aside(call, READING).await?;
         let mut text = response.text();

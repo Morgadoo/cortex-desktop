@@ -155,6 +155,14 @@ def _():
     return "Cancel ran nothing; Run ran it"
 
 
+@j.step("what Run printed is still there after leaving the chat and coming back")
+def _():
+    printed = text_of(d, ".run-output")
+    ui.open_code_home()
+    ui.open_task(TITLE)
+    assert printed and text_of(d, ".run-output") == printed, text_of(d, ".run-output")
+
+
 def worked():
     made = tree()
     assert (made / "sum.sh").is_file() and (made / "ready.txt").is_file(), "the work was not done"

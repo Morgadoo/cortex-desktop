@@ -143,7 +143,7 @@ impl TurnSteps<'_> {
     /// the model could not be asked, was stopped, ran out of time or made no sense.
     async fn talk_it_over(&mut self, talk: &Talk) -> Option<(String, Vec<Change>)> {
         let until = Instant::now() + CHECK;
-        let mut said = vec![Message::user(self.hidden(&talk.question()))];
+        let mut said = vec![Message::user(talk.question())];
         let (mut printed, mut programs) = (String::new(), String::new());
         let mut asked_again = false;
         for turn in 1..=REPLIES {
@@ -195,7 +195,7 @@ impl TurnSteps<'_> {
                  where nothing shows them.",
                 Vec::from_iter(lines).join("\n")
             );
-            said.push(Message::user(self.hidden(&again)));
+            said.push(Message::user(again));
         }
         None
     }
@@ -226,19 +226,11 @@ impl TurnSteps<'_> {
             let text = clip(report(&outcome.text)?, PRINTED);
             printed.push_str(&text);
             printed.push('\n');
-            let mut result = call.result(vec![ToolResultContent::text(self.hidden(&text))]);
+            let mut result = call.result(vec![ToolResultContent::text(text)]);
             result.is_error = outcome.is_error;
             results.push(result);
         }
         (!*self.cancel.borrow()).then_some(results)
-    }
-
-    /// `text` as it may leave: through the filter where that is on.
-    fn hidden(&mut self, text: &str) -> String {
-        match self.filter {
-            true => self.redactions.redact(text),
-            false => text.to_string(),
-        }
     }
 
     /// Puts `text` in the place of the turn's `answer`, in the chat and on the page.
