@@ -5976,5 +5976,7 @@
  "Cortex couldn’t set your old data aside": "لم يتمكن Cortex من وضع بياناتك القديمة جانبًا",
  "Your data is from an early version of Cortex, which this one can’t read. Cortex keeps it by giving its folder another name, and that failed, so it didn’t start. Your data is still there. Close other programs that use this folder, check that you can change the folder it is in, and open Cortex again.": "بياناتك من إصدار قديم من Cortex لا يستطيع هذا الإصدار قراءته. يحتفظ بها Cortex بإعطاء مجلدها اسمًا آخر، وقد فشل ذلك، لذلك لم يبدأ. بياناتك ما زالت موجودة. أغلق البرامج الأخرى التي تستخدم هذا المجلد، وتأكد من أنه يمكنك تعديل المجلد الذي يحتويه، ثم افتح Cortex مجددًا.",
  "Cortex couldn’t prepare its folder": "لم يتمكن Cortex من تجهيز مجلده",
- "Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again.": "لم يتمكن Cortex من الكتابة في المجلد الذي يحفظ فيه بياناتك، لذلك لم يبدأ ولم يحفظ شيئًا. تأكد من وجود مساحة خالية على القرص ومن أنه يمكنك تعديل هذا المجلد، ثم افتح Cortex مجددًا."
+ "Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again.": "لم يتمكن Cortex من الكتابة في المجلد الذي يحفظ فيه بياناتك، لذلك لم يبدأ ولم يحفظ شيئًا. تأكد من وجود مساحة خالية على القرص ومن أنه يمكنك تعديل هذا المجلد، ثم افتح Cortex مجددًا.",
+ "This push goes to: {0}": "وجهة هذا الرفع: {0}",
+ "Cortex cannot tell where this command sends the work. Check the command.": "لا يستطيع Cortex معرفة الوجهة التي يرسل إليها هذا الأمر العمل. تحقق من الأمر."
 }

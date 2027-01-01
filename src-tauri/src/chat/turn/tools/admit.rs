@@ -17,7 +17,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 
 use super::facts::{self, Call};
-use super::{approval_risk, code_auto, task_commands, ApprovalMode, ChatTool, Outcome};
+use super::{approval_risk, code_auto, pushes, task_commands, ApprovalMode, ChatTool, Outcome};
 use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
 use crate::chat::scheduled_runs::StepLeftOut;
@@ -54,6 +54,11 @@ pub(in crate::chat::turn) struct Admitted {
 /// Told of a call whose tool, or the agent it writes to, is not the one the person was asked about.
 const ANOTHER: &str = "This call was not made: the tool changed, or the agent did, so an \
     earlier yes does not cover it. Look at what is available now before you go on.";
+
+/// Told of a push that would no longer go where the card said.
+const ELSEWHERE: &str = "This call was not made: while the approval waited, where it pushes to \
+    changed, or Cortex can no longer tell, so the yes does not cover it. Tell the user, and push \
+    again only if they still want it.";
 
 /// Makes a card that shows more than the call's arguments, or says why the call is not made.
 pub(in crate::chat::turn) type Card<'a> = BoxFuture<'a, Result<Value, Outcome>>;
@@ -135,7 +140,7 @@ pub(in crate::chat::turn) async fn admit(
             verdict = decide(&facts);
         }
     }
-    let (why, shown) = match verdict {
+    let (mut why, shown) = match verdict {
         Verdict::Refuse(refusal) => return Err(refused(call, refusal)),
         Verdict::Ask { reason, keep } => {
             let shown = untrusted(&now.scope);
@@ -179,6 +184,8 @@ pub(in crate::chat::turn) async fn admit(
         Some(made) => made.await?,
         None => call.input.clone(),
     };
+    let to = pushes::to(call, &now, facts.place).await;
+    why.pushes = to.as_deref().map(pushes::said);
     let said = call.host.approve(&card(call), &content, &why).await;
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
@@ -195,6 +202,11 @@ pub(in crate::chat::turn) async fn admit(
     let (after, again) = read(call, turn, heard.raised()).await;
     // No rule reads the switches, so the verdict is the same for a connection that is off.
     still_on(call, &after.scope)?;
+    // A yes to an address that Cortex could not tell covers whatever it is.
+    let known = to.as_ref().is_some_and(|to| !to.is_empty());
+    if known && pushes::to(call, &after, again.place).await != to {
+        return Err(Outcome::err(ELSEWHERE));
+    }
     let covered = [false, facts.read_outside].into_iter().any(|read_outside| {
         let again = Facts {
             read_outside,
