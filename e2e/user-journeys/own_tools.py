@@ -6,6 +6,7 @@ cut or turned around: a folder's path in Arabic and the buttons of a page in a n
     python3 own_tools.py OUT
 
 run.sh stops the run's keychain first, as for canvas_recovery.py."""
+import json
 import os
 import subprocess
 import sys
@@ -161,6 +162,24 @@ def _():
     js("[...document.querySelectorAll('.settings .root-path')].find((e) => e.textContent === arguments[0]).scrollIntoView({ block: 'center' })", str(folder))
     time.sleep(0.5)
     j.shot("path")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+
+
+@j.step("in Arabic the test input reads from left to right, and the wait for the test is in Arabic")
+def _():
+    words = json.loads((Path(__file__).resolve().parents[2] / "src-tauri/i18n/ar.json").read_text())
+    reload("ar")
+    settings(words["Developer"], CARD)
+    click_text(d, words["Edit"], CARD)
+    until(lambda: js("return document.querySelectorAll('.modal textarea').length === 2"), "the editor", 10)
+    assert js("return [...document.querySelectorAll('.modal input')].filter((e) => e.value === '{\"km\": 10}').map((e) => getComputedStyle(e).direction)") == ["ltr"]
+    js("""window.waits = []; new MutationObserver(() => { const said = document.querySelector('.run-output')?.textContent; if (said) window.waits.push(said); })
+          .observe(document.body, { subtree: true, childList: true, characterData: true })""")
+    js("[...document.querySelectorAll('.modal input')].find((e) => e.value === '{\"km\": 10}').scrollIntoView({ block: 'center' })")
+    j.shot("edit-ar")
+    click_text(d, words["Test and save"], ".modal")
+    until(lambda: js("return !document.querySelector('.modal textarea')"), "the tool to be saved", 15)
+    assert js("return window.waits.includes(arguments[0])", words["Testing…"]), js("return window.waits")
     d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
 
 

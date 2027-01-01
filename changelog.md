@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- When you stop a reply, or Cortex closes in the middle of one, each step says what is known: finished, not started, or perhaps done in part. The assistant is told the same, so it keeps what was finished and checks before it does the rest again.
 - What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
 - The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
@@ -155,6 +156,8 @@
 - When a step needs a connection that is off, Cortex says so and where to turn it on.
 - The line of a command that failed says so without opening it. One that only found nothing does not.
 - A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
+- The same goes for the list of chats, its menus and the rest of the sidebar. A long list is also drawn again much faster.
+- In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.

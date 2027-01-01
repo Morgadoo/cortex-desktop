@@ -139,6 +139,7 @@ impl ToolRegistry {
             pin.as_deref(),
         )
         .await?;
+        crate::progress::begins();
 
         let scope = self.result_store.scope();
         let allow_file = connector_id == "filesystem"
@@ -574,6 +575,7 @@ impl ToolRegistry {
             None,
         )
         .await?;
+        crate::progress::begins();
         let mut result = run(input).await;
         if strips_smuggled(connector_id) {
             if let Ok(text) = &mut result {

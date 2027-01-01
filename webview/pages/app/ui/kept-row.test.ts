@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { type FakeElement, installFakeDom } from '../../../testing/fake-dom';
 import { h } from './h';
-import { KeptBar, KeptRow, pressed } from './kept-row';
+import { KeptBar, KeptRow, pressed, Rows } from './kept-row';
 
 installFakeDom();
 
@@ -82,4 +82,41 @@ test('the keyboard goes on where the bar says only when the control with the foc
   assert.ok(!right!.contains(gone));
   assert.equal(lost, 1);
   page.activeElement = undefined;
+});
+
+test('a mark that comes or goes in a row leaves its title and its button, which do what the last drawing says', () => {
+  const { row, shown } = made();
+  const did: string[] = [];
+  const chat = (unread: boolean, says: string) =>
+    h('div', { class: 'conv-link' }, h('button', { class: 'conv-title' }, 'Plants'), unread ? h('span', { class: 'unread-dot' }) : null, h('button', { class: 'icon-btn', onclick: () => did.push(says) }));
+  row.update({ chat: chat(false, 'first') });
+  const [title, more] = shown()[0]!.childNodes as FakeElement[];
+  row.update({ chat: chat(true, 'second') });
+  const now = shown()[0]!.childNodes as FakeElement[];
+  assert.deepEqual([now.length, now[0] === title, now[1]!.className, now[2] === more], [3, true, 'unread-dot', true]);
+  more!.onclick!();
+  row.update({ chat: chat(false, 'third') });
+  assert.deepEqual([...shown()[0]!.childNodes], [title, more]);
+  more!.onclick!();
+  assert.deepEqual(did, ['second', 'third']);
+});
+
+test('a row of a long list is made again only when something it shows is different', () => {
+  const { row, shown } = made();
+  let count = 0;
+  const draw = (title: string) => row.update({ chat: { fields: [title], make: () => (count++, button(title)) } });
+  draw('One');
+  const [chat] = shown();
+  draw('One');
+  assert.equal(count, 1);
+  draw('Two');
+  assert.deepEqual([count, shown()[0] === chat, chat!.textContent], [2, true, 'Two']);
+});
+
+test('the rows of a list go by what they act on, in the order given, and two alike are two', () => {
+  const rows = new Rows();
+  const named = h('div', { class: 'conv-link' });
+  named.dataset.row = 'garden';
+  rows.append(h('div', { class: 'sidebar-date old' }), named, h('div', { class: 'sidebar-date' }), { key: 'chats,a', fields: [], make: () => h('div') });
+  assert.deepEqual(Object.keys(rows.controls), ['sidebar-date', 'garden', 'sidebar-date+', 'chats,a']);
 });

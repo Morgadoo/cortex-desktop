@@ -260,7 +260,7 @@ function editTool(existing: ScriptToolView | null, onSaved: () => Promise<void>)
     const script = h('textarea', { class: 'input textarea mono', rows: 8 });
     script.value = existing?.script ?? SAMPLE_SCRIPT;
     const hosts = h('input', { class: 'input mono', value: existing?.hosts.join(', ') ?? '', placeholder: 'api.example.com (empty: no network)' });
-    const sample = h('input', { class: 'input mono', value: '{"km": 10}' });
+    const sample = h('input', { class: 'input mono', dir: 'ltr', value: '{"km": 10}' });
     const output = h('pre', { class: 'run-output' });
     const error = h('p', { class: 'error-text' });
     let refused: HTMLElement | null = null;
@@ -292,7 +292,7 @@ function editTool(existing: ScriptToolView | null, onSaved: () => Promise<void>)
           .filter(Boolean),
       };
       refused?.remove();
-      output.textContent = 'Testing…';
+      output.replaceChildren(h('span', { class: 'app-text' }, 'Testing…'));
       sample.after(output);
       try {
         const tested = await invoke<{ on?: string; asks?: string }>('chat_write_script_tool', { tool });
