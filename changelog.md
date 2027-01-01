@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
 - When the last thing Cortex saw of an app it made was an error or a freeze, it tries once to mend it before it answers.

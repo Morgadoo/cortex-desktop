@@ -26,6 +26,7 @@ import { readAloudButton } from './speech';
 import { openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { linkProjectCitations, markDecision } from './decision-actions';
+import { closeEdit, editable, edits } from './open-edits';
 import { keepRuns, savedReply } from './snippet-runs';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
@@ -208,8 +209,10 @@ const TRANSLATE_TO = ['English', 'Português', 'Español', 'Français', 'Deutsch
 /** Saves an edited message in place; no new reply is asked for. */
 async function rewrite(conversationId: string, index: number, text: string) {
   try {
-    await call('chat_rewrite_message', { id: conversationId, index, text });
-    await reported(viewCache.chat?.refresh(false));
+    const edit = [...edits].find((e) => e.chat === conversationId && e.turn.index === index);
+    if (!edit || !(await editable(edit))) return;
+    await call('chat_rewrite_message', { id: conversationId, index: edit.turn.index, text });
+    await reported(closeEdit(edit));
     toast('Saved.');
   } catch {
     // Already shown.
@@ -223,8 +226,10 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
   if (!el || !texts.length) return;
   const area = h('textarea', { class: 'input textarea edit-area', rows: 8 });
   area.value = texts[texts.length - 1]!.text;
+  const edit = { chat: conversationId, turn, el, area, was: area.value };
+  edits.add(edit);
   area.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') void viewCache.chat?.refresh(false);
+    if (e.key === 'Escape') void closeEdit(edit);
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void rewrite(conversationId, turn.index, area.value);
   });
   el.replaceChildren(
@@ -237,11 +242,13 @@ function editAnswer(from: HTMLElement, turn: Turn, conversationId: string) {
         { class: 'dialog-actions' },
         h('small', { class: 'muted' }, 'The final text of this answer; tool steps stay as they were.'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
+        h('button', { class: 'btn btn-secondary', on: { click: () => void closeEdit(edit) } }, 'Cancel'),
         h('button', { class: 'btn btn-primary', on: { click: () => void rewrite(conversationId, turn.index, area.value) } }, 'Save')
       )
     )
   );
+  // From a menu that outlived the drawing of its answer: into the present one.
+  if (!el.isConnected) viewCache.chat?.renderTranscript();
   area.style.height = `${Math.min(520, Math.max(160, area.scrollHeight + 4))}px`;
   area.focus();
 }
@@ -344,12 +351,14 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     const attached = (text.match(attachedPattern) ?? []).join('');
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
+    const edit = { chat: conversationId, turn, el, area, was: area.value };
+    edits.add(edit);
     const save = async () => {
       const model = await readyModel(conversationId);
-      if (!model) return;
+      if (!model || !(await editable(edit))) return;
       const view = viewCache.chat?.key === `chat:${conversationId}` ? viewCache.chat : undefined;
       const sent = full();
-      const typed = area.value;
+      edits.delete(edit);
       const putBack = view?.replaceFrom(turn.index, sent);
       state.awaiting.add(conversationId);
       // What a failed reply had done is in the saved chat, not under the new message.
@@ -360,11 +369,10 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
       } catch {
         // Already shown. The chat comes back as it was, with the editor and what was typed.
         state.awaiting.delete(conversationId);
+        edits.add(edit);
         putBack?.();
         changed();
-        view?.el.querySelector<HTMLButtonElement>(`.turn[data-index="${turn.index}"] .edit-turn`)?.click();
-        const again = view?.el.querySelector<HTMLTextAreaElement>(`.turn[data-index="${turn.index}"] .edit-area`);
-        if (again) again.value = typed;
+        area.focus();
       }
     };
     area.addEventListener('keydown', (e) => {
@@ -372,7 +380,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
         e.preventDefault();
         void save();
       }
-      if (e.key === 'Escape') void viewCache.chat?.refresh(false);
+      if (e.key === 'Escape') void closeEdit(edit);
     });
     el.replaceChildren(
       h(
@@ -382,7 +390,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
         h(
           'div',
           { class: 'dialog-actions' },
-          h('button', { class: 'btn btn-secondary', on: { click: () => void viewCache.chat?.refresh(false) } }, 'Cancel'),
+          h('button', { class: 'btn btn-secondary', on: { click: () => void closeEdit(edit) } }, 'Cancel'),
           // Fix a typo or a detail for the record, keeping the answer that came back.
           h('button', { class: 'btn btn-secondary', title: 'Keep the answer below; the model reads the edited message from now on', on: { click: () => void rewrite(conversationId, turn.index, full()) } }, 'Save without reply'),
           h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Send')
