@@ -47,7 +47,7 @@ impl World {
     }
 
     fn command(&self) -> Command {
-        let (way, words) = self.shop.way(Path::new("/w"));
+        let (way, words) = self.shop.way(Path::new("/w"), "w".into());
         let way = way.unwrap();
         let at = |file: &str| way.folder().join(file);
         let pem = CertificateDer::from_pem_file(at("ca.pem")).unwrap();
@@ -177,11 +177,15 @@ async fn only_the_registries_are_connected_to() {
         "[::1]:443",
         "npmjs.org:443",
         "a.pypi.org:443",
+        "me:secret@example.com:443",
     ]) {
         let (mut tool, head) = command.connect(host).await;
         assert!(head.starts_with("HTTP/1.1 403 "), "{host}: {head}");
         assert!(rest(&mut tool).await.contains("only the registries of npm"));
     }
+    let told = command.words.told(false).join("\n");
+    assert!(told.contains("asked for \"example.com\""), "{told}");
+    assert!(!told.contains("secret"), "{told}");
     // It is no proxy for plain requests, and nothing may follow before its answer.
     for said in [
         "GET http://registry.npmjs.org/left HTTP/1.1\r\nHost: registry.npmjs.org\r\n\r\n",
@@ -234,8 +238,8 @@ async fn each_request_of_a_connection_is_judged_by_itself() {
             .say(&[get(FILE), refused.clone(), last(FILE)].concat())
             .await;
         assert_eq!(statuses(&said), ["200", "403", "200"], "{refused}: {said}");
-        // The file is kept, so these are the two good ones.
-        assert_eq!(world.registry.asked(), ["/left", "/left"], "{refused}");
+        // What the two good ones need is stored.
+        assert_eq!(world.registry.asked(), [""; 0], "{refused}");
     }
 }
 
@@ -319,7 +323,7 @@ async fn stays(world: &World, opened: Opened, letters: bool) -> Duration {
     let (tool, store) = UnixStream::pair().unwrap();
     let shop = &world.shop;
     let acceptor = TlsAcceptor::from(shop.authority.server());
-    let visit = Arc::new(Visit::new(&shop.config_dir));
+    let visit = Arc::new(Visit::new(&shop.config_dir, "w".into()));
     let counter = (shop.store.clone(), acceptor, visit);
     let served = tokio::spawn(async move {
         connection(store, counter).await;
@@ -505,7 +509,7 @@ async fn the_socket_itself_has_the_label_of_containers_and_no_other_socket_gets_
     // Told by the other socket, so that a missing label on the store's own never skips this.
     let plain = label_of(&plain).unwrap_or_default();
     if plain.split(':').count() < 4 {
-        eprintln!("SKIP: no SELinux ({plain})");
+        cortex_machines::testing::skipped(&format!("no SELinux ({plain})"));
         return;
     }
     let label = label_of(&command.way.folder().join(SOCKET)).unwrap();
@@ -520,7 +524,8 @@ async fn a_way_waits_while_another_is_made() {
     let other = File::open(&world.shop.runtime).unwrap();
     other.lock().unwrap();
     let shop = world.shop.clone();
-    let made = tokio::task::spawn_blocking(move || shop.way(Path::new("/w")).0.is_some());
+    let made =
+        tokio::task::spawn_blocking(move || shop.way(Path::new("/w"), "w".into()).0.is_some());
     tokio::pin!(made);
     assert!(timeout(SOON, &mut made).await.is_err());
     drop(other);
@@ -533,7 +538,7 @@ async fn many_ways_can_be_made_at_once() {
     let world = World::new();
     let make = |_| {
         let shop = world.shop.clone();
-        tokio::spawn(async move { shop.way(Path::new("/w")).0 })
+        tokio::spawn(async move { shop.way(Path::new("/w"), "w".into()).0 })
     };
     let made: Vec<_> = (0..60).map(make).collect();
     let mut ways = Vec::new();
@@ -558,9 +563,47 @@ async fn no_way_is_made_in_a_folder_that_podman_would_read_otherwise() {
         let runtime = world._base.path().join(name);
         std::fs::create_dir(&runtime).unwrap();
         let shop = world.registry.shop(&runtime, world.shop.relay.clone());
-        assert_eq!(shop.way(Path::new("/w")).0.is_some(), opens, "{name}");
+        assert_eq!(
+            shop.way(Path::new("/w"), "w".into()).0.is_some(),
+            opens,
+            "{name}"
+        );
         let left = std::fs::read_dir(&shop.runtime).unwrap().flatten();
         let left = left.filter(|e| e.file_name().to_string_lossy().starts_with(FOLDER));
         assert!(opens || left.count() == 0, "{name}");
     }
+}
+
+/// What a tool waited for is left when its command ends.
+#[tokio::test]
+async fn a_closed_way_ends_what_it_fetches() {
+    use super::super::stand_in::web_tests::{Step, Web};
+    let (base, web) = (tempfile::tempdir().unwrap(), Web::new().await);
+    std::fs::write(base.path().join("relay"), "the helper").unwrap();
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n";
+    let more = Step::Forever(b" ".to_vec(), Duration::from_millis(5));
+    web.put(
+        "registry.npmjs.org/left",
+        vec![Step::Send(head.into()), more],
+    );
+    let world = World {
+        shop: web.shop(base.path(), base.path().join("relay")),
+        registry: StandIn::default(),
+        _base: base,
+    };
+    let command = world.command();
+    let mut tool = command.tls(Some(NPM)).await.unwrap();
+    tool.write_all(get("/left").as_bytes()).await.unwrap();
+    let until = |open| {
+        let web = web.clone();
+        timeout(SOON * 20, async move {
+            while web.open() != open {
+                sleep(Duration::from_millis(5)).await;
+            }
+        })
+    };
+    until(1).await.unwrap();
+    assert!(timeout(SOON, tool.read_u8()).await.is_err());
+    drop(command.way);
+    until(0).await.unwrap();
 }

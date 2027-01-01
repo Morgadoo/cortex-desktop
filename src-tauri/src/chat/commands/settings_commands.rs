@@ -319,12 +319,12 @@ pub(crate) fn chat_open_sync_kept(app: AppHandle) -> Result<(), String> {
     open::that_detached(&folder).map_err(|e| format!("The folder could not be opened: {e}"))
 }
 
-/// Syncs now; returns what happened, in words.
+/// Syncs now; returns how much was done.
 #[tauri::command]
-pub async fn chat_sync_now(app: AppHandle) -> Result<String, String> {
+pub async fn chat_sync_now(app: AppHandle) -> Result<crate::chat::sync::Totals, String> {
     let elsewhere = crate::chat::live_runs::live_conversations;
     let report = crate::chat::sync::run(&app, &config_dir(&app)?, elsewhere).await?;
-    Ok(report.summary())
+    Ok(report.totals())
 }
 
 /// The update preferences: whether to check at start, and which channel.

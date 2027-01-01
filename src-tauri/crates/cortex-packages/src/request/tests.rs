@@ -151,13 +151,46 @@ fn a_connection_is_only_for_a_listed_host() {
             let target = format!("{host}{odd}");
             assert_eq!(connects_to(&target), Err(Refused::Host), "{target}");
         }
-        assert!(may_go_on_to(&format!("https://{host}/a?b")));
-        assert!(!may_go_on_to(&format!("http://{host}/a")));
-        assert!(!may_go_on_to(&format!("https://{host}:444/a")));
-        assert!(!may_go_on_to(&format!("https://{host}@example.com/a")));
-        assert!(!may_go_on_to(&format!("https://example.com/{host}")));
     }
     assert_eq!(connects_to("example.com:443"), Err(Refused::Host));
+}
+
+#[test]
+fn a_request_goes_on_only_to_the_same_package_or_file() {
+    let goes = |fetch: &Fetch, to: &str| fetch.clone().gone_on_to(to.to_owned());
+    let python = Fetch::metadata(PyPi, "zope-interface");
+    for same in ["zope-interface", "Zope.Interface", "zope_interface/"] {
+        let to = format!("https://pypi.org/simple/{same}");
+        let on = goes(&python, &to).unwrap();
+        assert_eq!(
+            (on.address, on.accept, on.most),
+            (to, python.accept, python.most)
+        );
+    }
+    let digits = "0".repeat(60);
+    let file = Fetch {
+        address: format!("https://files.pythonhosted.org/packages/ab/cd/{digits}/a-1.0.tar.gz"),
+        accept: "*/*",
+        most: 1,
+    };
+    assert!(goes(&file, &file.address).is_some());
+    for (fetch, to) in [
+        (&python, "https://pypi.org/simple/zope-interfaces/"),
+        (&python, "https://registry.npmjs.org/zope-interface"),
+        (&python, "https://pypi.org/simple/zope-interface/?a"),
+        (&python, "https://pypi.org/simple/zope-interface/#a"),
+        (&python, "https://pypi.org:443/simple/zope-interface/"),
+        (&python, "https://me@pypi.org/simple/zope-interface/"),
+        (&python, "http://pypi.org/simple/zope-interface/"),
+        (&python, "https://pypi.org"),
+        (&python, "https://pypi.org/"),
+        (&python, "https://example.com/simple/zope-interface/"),
+        (&python, ""),
+        (&file, &file.address.replace("a-1.0", "a-1.1")),
+        (&file, &format!("{}.metadata", file.address)),
+    ] {
+        assert!(goes(fetch, to).is_none(), "{to}");
+    }
 }
 
 #[test]
@@ -175,7 +208,7 @@ fn the_store_asks_only_what_it_would_serve_itself() {
         let place = fetch.address.strip_prefix("https://").unwrap();
         let (host, path) = place.split_once('/').unwrap();
         assert_eq!(get(host, &format!("/{path}")), metadata(ecosystem, name));
-        assert!(may_go_on_to(&fetch.address));
+        assert!(fetch.clone().gone_on_to(fetch.address.clone()).is_some());
     }
     // The name of a crate's file has its capitals, and the index has none.
     let fetch = Fetch::metadata(CratesIo, "Inflector");

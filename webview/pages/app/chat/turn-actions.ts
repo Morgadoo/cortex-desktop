@@ -433,7 +433,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
   const durations = isLast ? stepDurations.get(conversation.id) : undefined;
-  const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
+  const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   keepRuns(el, savedReply(conversation, turn), turn.at);
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);

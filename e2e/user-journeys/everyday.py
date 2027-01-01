@@ -1213,5 +1213,71 @@ def _():
         js("localStorage.setItem('cortex.showAdvanced', 'off')")
 
 
+@j.step("a half-written answer to a question stays when the chat is drawn again, and after another chat")
+def _():
+    new_chat()
+    send("[mock:ask] Plan it ASK-1")
+    field = ".question-card textarea"
+    until(lambda: js("return document.activeElement.matches(arguments[0])", field), "the keyboard in the question's field", 30)
+    here = "const a = document.activeElement; return a.matches(arguments[0]) && [a.value, a.selectionStart, a.selectionEnd]"
+    d.switch_to.active_element.send_keys("The week after", Keys.ARROW_LEFT, Keys.ARROW_LEFT)
+    typed = js(here, field)
+    assert typed == ["The week after", 12, 12], typed
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    js("window.left = 0; new MutationObserver((all) => all.forEach((m) => m.removedNodes.forEach((n) => { if (n.querySelector?.('.question-input')) window.left++; }))).observe(document.querySelector('.composer-overlay'), { childList: true })")
+    js("document.querySelector('.conv-link.active').click()")
+    time.sleep(1)
+    screenshot(d, j.out / "question-drawn-again.png")
+    assert js(here, field) == typed, (typed, js(here, field), js("return document.querySelector(arguments[0])?.value", field))
+    assert js("return window.left") == 0, "the field left the page for a moment"
+    new_chat()
+    until(lambda: not js("return !!document.querySelector('.question-card')"), "the other page", 10)
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: js(here, field) == typed, "the same text with the keyboard", 10)
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: not js("return !!document.querySelector('.question-card, .send-btn.stop')"), "the reply to end", 30)
+    assert "The week after" in str(invoke(d, "chat_get_conversation", {"id": chat})["turns"])
+
+
+@j.step("an unfolded message and the keyboard on a button stay when the chat is drawn again")
+def _():
+    def send_long(name):
+        # Put in at once: a key for each of its letters takes minutes.
+        js("const b = arguments[0]; b.value = arguments[1]; b.dispatchEvent(new Event('input', { bubbles: true }))", composer(), name + " A long message." * 90)
+        composer().send_keys(Keys.RETURN)
+
+    new_chat()
+    for n in (1, 2, 3):
+        send_long(f"FOLD-{n}")
+        until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == n, "the answer", 30)
+    held = "const a = document.activeElement; return [a.closest('.turn')?.dataset.index, a.getAttribute('aria-label')]"
+
+    def delete(text):
+        """Deletes a message as its button does. The dialog gives the keyboard back to where it was."""
+        js("""const t = [...document.querySelectorAll('.turn-user')].find((t) => t.textContent.includes(arguments[0]));
+              window.old = t; t.querySelector('[aria-label="Delete this message and its reply"]').click()""", text)
+        until(lambda: js("return !!document.querySelector('.modal')"), "the question", 10)
+        click_text(d, "Delete", ".modal")
+        until(lambda: js("return !window.old.isConnected"), "the chat drawn again", 10)
+        time.sleep(1)
+
+    js("""document.querySelector('.turn-user .fold-toggle').click();
+          document.querySelector('.turn-assistant [aria-label="Bad reply"]').focus()""")
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-3")
+    folded = js("return [...document.querySelectorAll('.turn-user')].map((t) => !!t.querySelector('.folded') + ' ' + t.querySelector('.fold-toggle').textContent)")
+    assert folded == ["false Show less", "true Show more"], folded
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-2")
+    # This answer is the last now, with one more button before that one.
+    assert js("return !!document.querySelector('.turn-assistant [aria-label=Regenerate]')") and js(held) == ["1", "Bad reply"], js(held)
+    send_long("FOLD-4")
+    until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == 2, "the answer", 30)
+    js("document.querySelector('.turn-user [aria-label=Copy]').focus()")
+    delete("FOLD-1")
+    # The next message took its place: the keyboard is not for that one.
+    assert js("return document.querySelectorAll('.turn-user').length") == 1 and js(held)[0] is None, js(held)
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)
