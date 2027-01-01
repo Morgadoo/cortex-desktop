@@ -258,7 +258,7 @@ async fn run(browser: &Path, args: Vec<String>) -> Result<Vec<u8>, ChatError> {
 
 /// The page's title and readable text from its rendered HTML.
 pub(in crate::chat::toolkit) fn page_text(html: &str) -> (String, String) {
-    let doc = scraper::Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let title = scraper::Selector::parse("title")
         .ok()
         .and_then(|s| doc.select(&s).next())
