@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lockfile::{Package, PackageOrigin};
 use crate::name::Ecosystem;
-use crate::version::{Affects, Version, Versions};
+use crate::version::{Affects, Version, Versions, Written};
 
 const MARK: &str = "cortex-package-list";
 const LAYOUT: &str = "2";
@@ -180,6 +180,30 @@ impl List {
 
     /// What is reported against a package, and what is not known.
     pub fn compare(&self, package: &Package) -> Compared {
+        self.comparing()(package)
+    }
+
+    /// The same for many: the reports of a package are read once while its versions come together.
+    pub fn comparing(&self) -> impl FnMut(&Package) -> Compared + '_ {
+        let (mut last, mut rows) = (None, Vec::new());
+        move |package| {
+            let ecosystem = package.ecosystem;
+            // The readers give no other name.
+            let this = Some((
+                ecosystem,
+                ecosystem.normal(&package.name).unwrap_or_default(),
+            ));
+            if last != this {
+                last = this;
+                let texts = self.row(ecosystem, last.as_ref().map_or("", |(_, name)| name));
+                let texts = texts.split('\t').filter(|text| !text.is_empty());
+                rows = texts.map(|text| row(ecosystem, text)).collect();
+            }
+            Self::against(&rows, package)
+        }
+    }
+
+    fn against(rows: &[Row], package: &Package) -> Compared {
         if package.origin != PackageOrigin::Registry {
             return Compared {
                 doubts: vec![Doubt::NotFromRegistry],
@@ -188,10 +212,8 @@ impl List {
         }
         let mut compared = Compared::default();
         let version = package.version.as_deref();
-        // The readers give no other name.
-        let name = package.ecosystem.normal(&package.name).unwrap_or_default();
-        let row = self.row(package.ecosystem, &name);
-        let (findings, mut doubts) = judge(package.ecosystem, row, version);
+        let version = version.map(|text| (text, Version::read(package.ecosystem, text)));
+        let (findings, mut doubts) = judge(package.ecosystem, rows, version.as_ref());
         if version.is_none() {
             doubts.push(Doubt::VersionNotKnown);
         }
@@ -200,7 +222,7 @@ impl List {
                 compared.doubts.push(doubt);
             }
         }
-        compared.corrected_by = corrected(package.ecosystem, row, &findings);
+        compared.corrected_by = corrected(package.ecosystem, rows, &findings);
         compared.findings = findings;
         compared
     }
@@ -245,7 +267,7 @@ struct Report<'a> {
     severity: Option<Severity>,
     attacks: Vec<AttackSource>,
     id: &'a str,
-    versions: &'a str,
+    versions: Vec<Option<Versions<'a>>>,
     aliases: Vec<&'a str>,
     summary: &'a str,
 }
@@ -258,7 +280,9 @@ enum Row<'a> {
     NotUnderstood(Doubt),
 }
 
-fn row(text: &str) -> Row<'_> {
+fn row(ecosystem: Ecosystem, text: &str) -> Row<'_> {
+    #[cfg(test)]
+    tests::READ.set(tests::READ.get() + 1);
     let mut fields = text.splitn(5, '|');
     let mut next = || fields.next().unwrap_or("");
     let (kind, id) = (next(), next());
@@ -295,12 +319,14 @@ fn row(text: &str) -> Row<'_> {
     if id.is_empty() {
         return not_understood();
     }
+    let versions = next().split(' ');
+    let versions = versions.map(|word| Versions::read(ecosystem, word));
     Row::Report(Report {
         kind,
         severity,
         attacks,
         id,
-        versions: next(),
+        versions: versions.collect(),
         aliases: next().split(',').filter(|a| !a.is_empty()).collect(),
         summary: next(),
     })
@@ -316,14 +342,10 @@ fn not_understood(id: &str, malicious: bool) -> Doubt {
 
 /// Whether a report is about `version`. One part of it that is not understood leaves it not
 /// known, unless another part is about the version.
-fn affects<'a>(
-    ecosystem: Ecosystem,
-    report: &Report<'a>,
-    version: Option<&str>,
-) -> Result<Affects<'a>, ()> {
+fn affects<'a>(report: &Report<'a>, version: Option<&Written>) -> Result<Affects<'a>, ()> {
     let mut answer = Ok(Affects::No);
-    for word in report.versions.split(' ') {
-        match Versions::read(word).map(|v| v.affect(ecosystem, version)) {
+    for some in &report.versions {
+        match some.as_ref().map(|some| some.affect(version)) {
             Some(yes @ Affects::Yes(_)) => return Ok(yes),
             Some(Affects::NotKnown) => answer = answer.and(Ok(Affects::NotKnown)),
             Some(other @ Affects::OtherText) if answer == Ok(Affects::No) => answer = Ok(other),
@@ -335,14 +357,14 @@ fn affects<'a>(
     answer
 }
 
-fn judge(ecosystem: Ecosystem, line: &str, version: Option<&str>) -> (Vec<Finding>, Vec<Doubt>) {
+fn judge(by: Ecosystem, rows: &[Row], version: Option<&Written>) -> (Vec<Finding>, Vec<Doubt>) {
     let mut doubts = Vec::new();
-    let mut about: Vec<(Report, Option<&str>)> = Vec::new();
-    for text in line.split('\t').filter(|text| !text.is_empty()) {
-        match row(text) {
+    let mut about: Vec<(&Report, Option<&str>)> = Vec::new();
+    for row in rows {
+        match row {
             Row::Withdrawn => {}
-            Row::NotUnderstood(doubt) => doubts.push(doubt),
-            Row::Report(report) => match affects(ecosystem, &report, version) {
+            Row::NotUnderstood(doubt) => doubts.push(doubt.clone()),
+            Row::Report(report) => match affects(report, version) {
                 Ok(Affects::Yes(corrected)) => about.push((report, corrected)),
                 Ok(Affects::No) => {}
                 _ if report.kind == ReportKind::Malicious => {
@@ -366,7 +388,7 @@ fn judge(ecosystem: Ecosystem, line: &str, version: Option<&str>) -> (Vec<Findin
         {
             same.push(about.swap_remove(at));
         }
-        findings.push(merged(ecosystem, same));
+        findings.push(merged(by, same));
     }
     findings.sort_by(|a, b| {
         let weight = |f: &Finding| {
@@ -389,7 +411,7 @@ fn linked(one: &Report, other: &Report) -> bool {
 }
 
 /// One finding of the reports about the same thing.
-fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Finding {
+fn merged(ecosystem: Ecosystem, mut same: Vec<(&Report, Option<&str>)>) -> Finding {
     // The words come from the report that says most.
     same.sort_by_key(|(r, _)| (r.kind, std::cmp::Reverse(r.severity), r.id.to_owned()));
     let mut ids: Vec<String> = same.iter().map(|(r, _)| r.id.to_owned()).collect();
@@ -417,7 +439,7 @@ fn merged(ecosystem: Ecosystem, mut same: Vec<(Report, Option<&str>)>) -> Findin
 
 /// The version that corrects all of `findings` but those that no version corrects. It can have a
 /// report of its own, so it is compared too, until one has none.
-fn corrected(ecosystem: Ecosystem, line: &str, findings: &[Finding]) -> Option<String> {
+fn corrected(ecosystem: Ecosystem, rows: &[Row], findings: &[Finding]) -> Option<String> {
     let of_a_version = |f: &&Finding| !matches!(f.kind, ReportKind::Abandoned | ReportKind::Notice);
     let latest = |findings: &[Finding]| {
         let mut latest: Option<String> = None;
@@ -432,7 +454,8 @@ fn corrected(ecosystem: Ecosystem, line: &str, findings: &[Finding]) -> Option<S
     };
     let mut version = latest(findings)?;
     for _ in 0..MOST_STEPS {
-        let (against, doubts) = judge(ecosystem, line, Some(&version));
+        let this = (version.as_str(), Version::read(ecosystem, &version));
+        let (against, doubts) = judge(ecosystem, rows, Some(&this));
         if !against.iter().any(|f| of_a_version(&f)) {
             return doubts.is_empty().then_some(version);
         }

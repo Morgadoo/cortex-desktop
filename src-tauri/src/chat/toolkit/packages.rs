@@ -426,8 +426,9 @@ impl Used {
     }
 
     fn compared(self, list: Option<&List>, room: &mut Room) -> Vec<UsedPackage> {
+        let mut reports = list.map(List::comparing);
         let compare = |(package, files): (Package, Vec<String>)| {
-            let compared = list.map(|list| list.compare(&package)).unwrap_or_default();
+            let compared = reports.as_mut().map(|of| of(&package)).unwrap_or_default();
             let reports = compared.findings.len() + compared.doubts.len();
             room.1 = room.1.checked_sub(reports)?;
             Some(UsedPackage {

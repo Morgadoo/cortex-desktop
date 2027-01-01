@@ -271,3 +271,33 @@ fn a_package_that_nobody_looks_after_can_have_a_correction() {
     let open = list(&["na\tA|A-1|*\tV|A-3|<2.0.0\tV|A-4|*"]);
     assert_eq!(compare(&open, Npm, "a", "1.0.0").corrected_by, None);
 }
+
+thread_local! {
+    /// Times that a report was read from its text.
+    pub(super) static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn the_reports_of_a_package_are_read_once_for_all_its_versions() {
+    let all = list(&[
+        "nleft\tV|A-1|<1.5.0\tV|A-2|=1.0.0\tM|MAL-1|=1.5.0",
+        "pleft\tV|A-3|*",
+    ]);
+    let mut comparing = all.comparing();
+    let mut read = |ecosystem, version: &str| {
+        let before = READ.get();
+        let package = package(ecosystem, "left", Some(version));
+        let compared = comparing(&package);
+        let read = READ.get() - before;
+        // By itself it says the same.
+        assert_eq!(compared, all.compare(&package), "{version}");
+        read
+    };
+    assert_eq!(read(Npm, "1.0.0"), 3);
+    for version in ["1.4.0", "1.5.0", "1.6.0", "main"] {
+        assert_eq!(read(Npm, version), 0, "{version}");
+    }
+    // Another package, of another registry, by the same name.
+    assert_eq!((read(PyPi, "1.0"), read(PyPi, "2.0")), (1, 0));
+    assert_eq!(read(Npm, "1.0.0"), 3);
+}
