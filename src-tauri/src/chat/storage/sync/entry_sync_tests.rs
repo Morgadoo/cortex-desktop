@@ -1,0 +1,288 @@
+//! The confidential memories and pages in the sync (R5.10): in order, whole when two devices changed
+//! them, encrypted with the rest, and never named as something foreign or left out.
+
+use cortex_artifacts::Classification::{self, Confidential, Internal};
+
+use super::order_tests::{delete, Shared};
+use super::tests::{device, text};
+use super::*;
+use crate::chat::kept_here;
+use crate::chat::knowledge::{self, Page};
+use crate::chat::memory::{self, Memories};
+
+const KEPT: [&str; 2] = [
+    "chat/canvases/confidential-memories.json",
+    "chat/canvases/confidential-knowledge.json",
+];
+const OPEN: [&str; 2] = ["chat/memories.json", "chat/knowledge.json"];
+
+/// Saves the memory `text` and a page with that title, and gives their ids.
+fn add(dir: &Path, text: &str) -> [String; 2] {
+    let add = |m: &mut Memories| memory::add(m, text, "user");
+    let fact = kept_here::change(dir, add).unwrap().1.id;
+    let page = knowledge::write(dir, None, text, text, "user", &[]).unwrap();
+    [fact, page.id]
+}
+
+fn mark(dir: &Path, [fact, page]: &[String; 2], class: Classification) {
+    assert!(kept_here::classify::<Memories>(dir, fact, class).unwrap());
+    assert!(kept_here::classify::<Vec<Page>>(dir, page, class).unwrap());
+}
+
+fn now(dir: &Path, [fact, page]: &[String; 2]) -> [Option<Classification>; 2] {
+    let memories = memory::load(dir).items;
+    let pages = knowledge::load(dir);
+    [
+        memories
+            .iter()
+            .find(|m| m.id == *fact)
+            .map(|m| m.class.now()),
+        pages.iter().find(|p| p.id == *page).map(|p| p.class.now()),
+    ]
+}
+
+const STAYS: [Option<Classification>; 2] = [Some(Confidential); 2];
+
+fn dated(dir: &Path, seconds: u64) {
+    let date = std::time::SystemTime::now() + std::time::Duration::from_secs(seconds);
+    for rel in KEPT.iter().chain(&OPEN) {
+        if let Ok(file) = std::fs::File::options().write(true).open(dir.join(rel)) {
+            file.set_modified(date).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_class_goes_to_the_other_device_and_an_earlier_copy_undoes_nothing() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let one = add(a.path(), "Earns MARKER");
+    shared.sync(&a);
+    shared.sync(&b);
+    let before = OPEN.map(|rel| shared.copy(rel));
+    mark(a.path(), &one, Confidential);
+    for dir in [&a, &b] {
+        let report = shared.sync(dir);
+        assert!(report.conflicts.is_empty() && report.extra.is_empty() && report.unread.is_empty());
+    }
+    assert_eq!(now(b.path(), &one), STAYS);
+    for (kept, open) in KEPT.iter().zip(OPEN) {
+        assert!(text(b.path(), kept).unwrap().contains("MARKER"));
+        assert!(!text(b.path(), open).unwrap().contains("MARKER"));
+    }
+    for (rel, item) in OPEN.iter().zip(&before) {
+        shared.put_back(rel, item);
+    }
+    for dir in [&b, &a] {
+        shared.sync(dir);
+        assert_eq!(now(dir.path(), &one), STAYS);
+        assert!(!text(dir.path(), OPEN[0]).unwrap().contains("MARKER"));
+    }
+    // And back again, when the person opens it on the other one.
+    mark(b.path(), &one, Internal);
+    shared.sync(&b);
+    shared.sync(&a);
+    assert_eq!(now(a.path(), &one), [Some(Internal); 2]);
+    assert_eq!(shared.sync(&b), Report::default());
+}
+
+/// Each device marked another entry before they synced: both stay confidential on both, whichever
+/// is the later one, and nothing is lost.
+#[test]
+fn marks_made_on_two_devices_are_both_kept() {
+    for a_is_later in [true, false] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[]), device(&[]));
+        let (one, two) = (add(a.path(), "Earns MARKER"), add(a.path(), "Owes MARKER"));
+        let third = add(a.path(), "Likes tea");
+        mark(a.path(), &third, Confidential);
+        shared.sync(&a);
+        shared.sync(&b);
+        mark(a.path(), &one, Confidential);
+        mark(b.path(), &two, Confidential);
+        dated(if a_is_later { a.path() } else { b.path() }, 60);
+        // What is joined on one device is sent by its next sync.
+        for dir in [&a, &b, &a, &b, &a, &b] {
+            shared.sync(dir);
+        }
+        for dir in [&a, &b] {
+            for entry in [&one, &two, &third] {
+                assert_eq!(now(dir.path(), entry), STAYS, "{a_is_later}");
+            }
+        }
+        for dir in [&a, &b, &a] {
+            assert!(shared.sync(dir).conflicts.is_empty(), "settled");
+        }
+    }
+}
+
+/// The same entry changed on both: one is in use, still confidential, and the other is set aside.
+#[test]
+fn an_entry_changed_on_two_devices_is_kept_twice() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let one = add(a.path(), "Earns MARKER");
+    mark(a.path(), &one, Confidential);
+    shared.sync(&a);
+    shared.sync(&b);
+    for (dir, text) in [(&a, "Earns AAA"), (&b, "Earns BBB")] {
+        let set = |m: &mut Memories| memory::replace(m, &one[0], text, "user", None, false);
+        kept_here::change(dir.path(), set).unwrap();
+        knowledge::write(dir.path(), Some(&one[1]), "Pay", text, "user", &[]).unwrap();
+    }
+    shared.sync(&a);
+    let report = shared.sync(&b);
+    // The versions of both lists are set aside too; these are the lists themselves, by name.
+    let aside = KEPT.map(|rel| {
+        let of = |name: &&String| name.ends_with(&format!("/{rel}"));
+        let found: Vec<&String> = report.kept.iter().filter(of).collect();
+        assert_eq!(found.len(), 1, "{rel}: {report:?}");
+        text(b.path(), found[0]).unwrap()
+    });
+    shared.sync(&a);
+    assert_eq!(now(a.path(), &one), STAYS);
+    for (rel, other) in KEPT.iter().zip(aside) {
+        let stays = text(b.path(), rel).unwrap();
+        assert!(stays.contains("AAA") != stays.contains("BBB"));
+        assert!(other.contains("AAA") != stays.contains("AAA"));
+        assert_eq!(text(a.path(), rel).unwrap(), stays);
+    }
+}
+
+/// A device that never synced, where another one has confidential entries already.
+#[test]
+fn a_device_that_joins_keeps_and_opens_none() {
+    let shared = Shared::new();
+    let (a, joining) = (device(&[]), device(&[]));
+    let (one, mine) = (
+        add(a.path(), "Earns MARKER"),
+        add(joining.path(), "Owes MARKER"),
+    );
+    mark(a.path(), &one, Confidential);
+    mark(joining.path(), &mine, Confidential);
+    dated(joining.path(), 60);
+    for dir in [&a, &joining, &a, &joining, &a] {
+        shared.sync(dir);
+    }
+    for dir in [&a, &joining] {
+        assert_eq!(
+            (now(dir.path(), &one), now(dir.path(), &mine)),
+            (STAYS, STAYS)
+        );
+    }
+}
+
+#[test]
+fn a_deleted_file_of_them_is_a_deletion_and_not_a_foreign_file() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let one = add(a.path(), "Earns MARKER");
+    mark(a.path(), &one, Confidential);
+    shared.sync(&a);
+    shared.sync(&b);
+    delete(&a, KEPT[0]);
+    assert_eq!(shared.sync(&a).deleted, 1);
+    assert_eq!(shared.sync(&b).deleted, 1);
+    assert_eq!(now(b.path(), &one), [None, Some(Confidential)]);
+}
+
+/// Encryption turned on, also when it stopped halfway and is finished at the next start; and the sync
+/// carries what is inside.
+#[test]
+fn they_are_encrypted_with_the_rest() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("they_are_encrypted_with_the_rest") {
+        return;
+    }
+    let dir = device(&[]);
+    let root = dir.path();
+    let one = add(root, "Earns MARKER");
+    mark(root, &one, Confidential);
+    let raw = |rel: &str| std::fs::read(root.join(rel)).unwrap();
+    let sealed = || KEPT.iter().all(|rel| raw(rel).starts_with(at_rest::MAGIC));
+    let plain = KEPT.map(|rel| raw(rel));
+    assert!(!sealed());
+    let key = [7; 32];
+    at_rest::enable_with(root, key).unwrap();
+    assert!(sealed() && at_rest::status(root).waiting.is_empty());
+    assert_eq!(now(root, &one), STAYS);
+    // As it is when it stops halfway.
+    std::fs::write(
+        root.join("chat/encryption.json"),
+        r#"{"enabled":true,"finished":false}"#,
+    )
+    .unwrap();
+    for (rel, bytes) in KEPT.iter().zip(&plain) {
+        std::fs::write(root.join(rel), bytes).unwrap();
+    }
+    at_rest::unlock(root.to_owned(), Some(key));
+    let status = at_rest::status(root);
+    assert!(sealed() && status.encrypted_at_start == 2 && status.waiting.is_empty());
+    assert_eq!(status.plain, 0);
+    assert_eq!(now(root, &one), STAYS);
+    let shared = Shared::new();
+    let other = device(&[]);
+    shared.sync(&dir);
+    shared.sync(&other);
+    assert_eq!(now(other.path(), &one), STAYS);
+    // A plain copy that came from elsewhere since waits for the person, and nothing is written over it.
+    std::fs::write(root.join(KEPT[0]), &plain[0]).unwrap();
+    assert_eq!(at_rest::status(root).waiting, [KEPT[0]]);
+    assert!(memory::load(root).items.is_empty());
+    let two = |m: &mut Memories| memory::add(m, "Likes tea", "user");
+    let id = kept_here::change(root, two).unwrap().1.id;
+    assert!(kept_here::classify::<Memories>(root, &id, Confidential).is_err());
+    assert_eq!(raw(KEPT[0]), plain[0]);
+    at_rest::accept(root, &[KEPT[0].to_string()]).unwrap();
+    assert_eq!(now(root, &one), STAYS);
+}
+
+/// One device opens an entry while the other one changes the open list: it is in use, or the person is
+/// told where it was set aside.
+#[test]
+fn an_entry_opened_here_while_the_list_changes_there_is_not_gone() {
+    for a_is_later in [true, false] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[]), device(&[]));
+        let one = add(a.path(), "Earns MARKER");
+        mark(a.path(), &one, Confidential);
+        shared.sync(&a);
+        shared.sync(&b);
+        mark(a.path(), &one, Internal);
+        add(b.path(), "Likes tea");
+        dated(if a_is_later { a.path() } else { b.path() }, 60);
+        shared.sync(&a);
+        let report = shared.sync(&b);
+        shared.sync(&a);
+        for dir in [&a, &b] {
+            let used = now(dir.path(), &one).iter().all(Option::is_some);
+            let aside = report.kept.iter().filter_map(|rel| text(b.path(), rel));
+            let aside = aside.filter(|text| text.contains("MARKER")).count();
+            assert!(used || aside > 0);
+        }
+    }
+}
+
+/// What the joining costs: an entry deleted here while the other device marks another one.
+#[test]
+fn an_entry_deleted_while_the_other_device_marks_one() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let (one, two) = (add(a.path(), "Earns MARKER"), add(a.path(), "Owes MARKER"));
+    mark(a.path(), &one, Confidential);
+    shared.sync(&a);
+    shared.sync(&b);
+    let delete = |m: &mut Memories| Ok(memory::remove(m, &one[0]));
+    kept_here::change(a.path(), delete).unwrap();
+    knowledge::delete(a.path(), &one[1]).unwrap();
+    mark(b.path(), &two, Confidential);
+    for dir in [&a, &b, &a, &b, &a, &b] {
+        shared.sync(dir);
+    }
+    for dir in [&a, &b] {
+        assert!(now(dir.path(), &one)
+            .iter()
+            .all(|class| *class != Some(Internal)));
+        assert_eq!(now(dir.path(), &two), STAYS);
+    }
+}

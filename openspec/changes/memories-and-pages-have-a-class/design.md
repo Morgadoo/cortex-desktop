@@ -10,6 +10,8 @@ On a device with an earlier Cortex the person no longer sees an entry that becam
 
 **D3. Where an entry is kept is the class last known.** Cortex moves an entry when what its chats say changed: at each save, when a chat is deleted, and every half minute beside the reminders. A deleted chat is read in "Recently deleted". When it is gone from there too, the place of the entry decides.
 
+**Two devices.** When both changed a confidential list before they synced, its two versions are joined, whoever changed it last: an entry that only the version set aside had would be open again on the devices that have it in the open list. Of an entry that is in both versions, the shared one stays in use and the other is set aside. The result goes to the other device with the next sync.
+
 A change reads, edits and writes under one lock that another Cortex on the same folder respects. The confidential file is written first, with what becomes confidential and what stops being it; then the open file; then the confidential file without what left it. A stop or a full disk at any point leaves every entry in at least one file, and none only in the open one when it should be confidential.
 
 **D4. One gate.** The prompt, `recall`, `knowledge_read`, `knowledge_search`, "Search everything" and "Improve" ask `artifact_gate::Gate`. What a tool gave keeps the chats it came from with the chat that read it, as for any source. What came with the prompt does not: a few facts go with every message, and one chat would close all the others.
@@ -29,4 +31,6 @@ A change reads, edits and writes under one lock that another Cortex on the same 
 - A device with an earlier Cortex has an entry that became confidential until it syncs again, and can give it to a model until then.
 - The versions of the memory list and of the pages hold every entry, encrypted. Bringing one back with an earlier Cortex puts its entries in the open list there.
 - When the person marks an entry after a chat looked it up, the later turns of that chat do not know: only the chats it came from are kept with it.
-- Two devices that change the confidential entries before they sync are settled as two versions of any file are.
+- Two versions of a confidential list are always joined (D3), so an entry that was deleted, or opened, on one device can come back, still confidential, when the other device changed that list at the same time.
+- It can take up to five syncs, counted on both devices together, until both have the same. Until then a device can still treat an entry that was just marked as it was before, and a model elsewhere can get it there.
+- Two versions of an ordinary list are settled as any file's are: one is in use and the other is set aside. When one device opens an entry while the other one changes the ordinary list, and that change is the later one, the entry is in neither list in use. It is in the version set aside: Settings → Profile names it under "Sync between devices", as "Memories" or "Pages", and its button "Open the folder" opens where it is. No model gets it that way. Ordinary lists are not always joined, because entries that the person deleted would come back.

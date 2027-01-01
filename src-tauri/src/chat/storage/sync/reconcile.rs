@@ -1,6 +1,6 @@
 //! Reconcile each local snapshot with the remote item and the last synced version.
 
-use super::kept::{joined, keep, knowing_reads, went_on, with_ours};
+use super::kept::{joined, keep, knowing_reads, stays_here, went_on, with_ours};
 use super::versions::{step, Step, Version};
 use super::whole;
 use super::{
@@ -305,7 +305,7 @@ impl Files<'_> {
                 let theirs =
                     (item.modified, &item.hash) > date || joins && path == "chat/instructions.json";
                 let remote = contents(item)?;
-                let list = joins
+                let list = (joins || stays_here(path))
                     .then(|| with_ours(path, &remote, &local.bytes))
                     .flatten();
                 if let Some((bytes, differs)) = list {
