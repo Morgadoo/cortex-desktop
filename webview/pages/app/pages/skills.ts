@@ -12,6 +12,7 @@ import { plural } from '../core/plural';
 import { activity } from '../ui/activity';
 import { dateTime } from '../core/locale';
 import type { SkillImport } from '../core/generated/ipc';
+import { askToReplace } from './replace-skill';
 
 // ---------------------------------------------------------------------------------------------
 // Skills
@@ -273,10 +274,7 @@ async function viewSkillFile(name: string, path: string): Promise<void> {
 /** Finishes an import; one that would take the place of a skill asks first. Resolves to the skill's name, or null when nothing was imported. */
 async function finishImport(found: SkillImport | null): Promise<string | null> {
   if (found?.kind !== 'exists') return found?.name ?? null;
-  const said = found.keptAs
-    ? `You already have a skill named “${found.name}”. It stays in your skills as “${found.keptAs}”, turned off, with its files and earlier versions.`
-    : `Cortex comes with a skill named “${found.name}”. The imported one takes its place until you delete it.`;
-  const yes = await confirmDialog('Replace this skill?', said, 'Replace', false);
+  const yes = await askToReplace(found);
   return call<string | null>('chat_replace_skill', { id: found.id, yes });
 }
 

@@ -5946,6 +5946,7 @@
  "Run this code on this computer?": "¿Ejecutar este código en este ordenador?",
  "Cortex cannot isolate this code here. The code can read and change your files and use the internet, like any program you start yourself.": "Cortex no puede aislar este código aquí. El código puede leer y cambiar tus archivos y usar internet, como cualquier programa que abras tú.",
  "Replace this skill?": "¿Reemplazar esta habilidad?",
+ "The new one comes from {0}": "La nueva viene de {0}",
  "You already have a skill named “{0}”. It stays in your skills as “{1}”, turned off, with its files and earlier versions.": "Ya tienes una habilidad llamada “{0}”. Se queda en tus habilidades como “{1}”, desactivada, con sus archivos y versiones anteriores.",
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.": "Cortex ya incluye una habilidad llamada “{0}”. La importada ocupa su lugar hasta que la elimines.",
  "While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.": "Mientras alguna de las listas tenga una regla, no se hace nada en una ventana cuyo título Cortex no puede leer, algo habitual en Linux con Wayland.",

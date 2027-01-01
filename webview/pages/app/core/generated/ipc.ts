@@ -2491,7 +2491,11 @@ export type SkillImport = { "kind": "imported", name: string, } | { "kind": "exi
 /**
  * The name the person's own skill gets; `None` when only a built-in one has the name.
  */
-keptAs: string | null, };
+keptAs: string | null, 
+/**
+ * The file or the address the new one was read from, with hidden characters made visible.
+ */
+from: string, };
 
 /**
  * Who made a skill, as Competências says it.
