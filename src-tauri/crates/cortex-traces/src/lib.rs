@@ -85,7 +85,76 @@ CREATE TABLE IF NOT EXISTS signals (
 CREATE INDEX IF NOT EXISTS runs_by_time ON runs (started_at);
 CREATE INDEX IF NOT EXISTS tools_by_time ON tool_calls (at);
 CREATE INDEX IF NOT EXISTS models_by_time ON model_calls (at);
+CREATE INDEX IF NOT EXISTS tools_by_run ON tool_calls (run);
+CREATE INDEX IF NOT EXISTS models_by_run ON model_calls (run);
 ";
+
+/// Columns added since the first release, by table. Each can be null, which means not known, so an
+/// older Cortex goes on writing its rows beside the newer ones and [`DB_VERSION`] stays.
+const ADDED: &[(&str, &[&str])] = &[
+    ("feedback", &["reason TEXT"]),
+    (
+        "runs",
+        &[
+            "parent TEXT",
+            "millis INTEGER",
+            "model_ms INTEGER",
+            "tool_ms INTEGER",
+            "wait_ms INTEGER",
+            "retry_ms INTEGER",
+            "estimate REAL",
+            "tokens INTEGER",
+        ],
+    ),
+    (
+        "model_calls",
+        &[
+            "wait_before_ms INTEGER",
+            "first_ms INTEGER",
+            "cache_read INTEGER",
+            "cache_write INTEGER",
+            "counted INTEGER",
+            "estimate REAL",
+            "outcome TEXT",
+        ],
+    ),
+    (
+        "tool_calls",
+        &[
+            "run_ms INTEGER",
+            "wait_ms INTEGER",
+            "outcome TEXT",
+            "kind TEXT",
+            "bytes INTEGER",
+            "place TEXT",
+            "nested INTEGER",
+        ],
+    ),
+];
+
+/// Adds what is missing of [`ADDED`], all of it or nothing.
+fn add_columns(conn: &Connection) -> rusqlite::Result<()> {
+    let missing = || -> rusqlite::Result<String> {
+        let mut out = String::new();
+        for (table, columns) in ADDED {
+            for column in *columns {
+                let name = column.split(' ').next();
+                let found = "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)";
+                if !conn.query_row(found, params![table, name], |r| r.get(0))? {
+                    out += &format!("ALTER TABLE {table} ADD COLUMN {column};");
+                }
+            }
+        }
+        Ok(out)
+    };
+    if missing()?.is_empty() {
+        return Ok(());
+    }
+    // Another Cortex may be adding them too: look again once it is this one's turn.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute_batch(&missing()?)?;
+    tx.commit()
+}
 
 fn chat_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("chat")
@@ -148,14 +217,13 @@ fn connection(config_dir: &Path) -> Option<&'static Mutex<Connection>> {
         Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => return None,
         _ => Connection::open_in_memory().ok()?,
     };
+    // A turn never waits for the disk: a power cut can lose the last rows, never damage the file.
     conn.execute_batch(&format!(
-        "PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON; {SCHEMA}"
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA secure_delete=ON; {SCHEMA}"
     ))
+    .and_then(|()| add_columns(&conn))
     .map_err(|e| log::warn!("could not prepare the trace database: {e}"))
     .ok()?;
-    // Added after the first release: why the user rated an answer as they did. Fails harmlessly
-    // when the column is already there.
-    let _ = conn.execute("ALTER TABLE feedback ADD COLUMN reason TEXT", []);
     let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
     let conn: &'static Mutex<Connection> = Box::leak(Box::new(Mutex::new(conn)));
     open.push((path, conn));
@@ -248,6 +316,94 @@ mod tests {
             .unwrap();
         assert_eq!(runs, 0, "nothing written to a newer database");
         assert_eq!(version(&newer_path), 99);
+    }
+
+    /// The tables as the last version without [`ADDED`] made them, with the rows it wrote.
+    const BEFORE: &str = "
+        CREATE TABLE runs (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, agent TEXT, model TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, steps INTEGER NOT NULL DEFAULT 0, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0);
+        CREATE TABLE model_calls (run TEXT NOT NULL, step INTEGER NOT NULL, model TEXT NOT NULL, at INTEGER NOT NULL, millis INTEGER NOT NULL, input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cost REAL NOT NULL, error TEXT);
+        CREATE TABLE tool_calls (run TEXT NOT NULL, tool TEXT NOT NULL, at INTEGER NOT NULL, millis INTEGER NOT NULL, ok INTEGER NOT NULL);
+        CREATE TABLE feedback (conversation TEXT NOT NULL, message INTEGER NOT NULL, rating INTEGER NOT NULL, model TEXT, agent TEXT, at INTEGER NOT NULL, PRIMARY KEY (conversation, message));
+        PRAGMA user_version = 1;";
+
+    fn older_writes(c: &Connection, run: &str) {
+        c.execute("INSERT OR REPLACE INTO runs (id, conversation, agent, model, started_at) VALUES (?1, 'chat-1', NULL, 'm', ?2)", params![run, now()]).unwrap();
+        c.execute("INSERT INTO model_calls (run, step, model, at, millis, input_tokens, output_tokens, cost, error) VALUES (?1, 0, 'm', ?2, 900, 100, 20, 0.5, NULL)", params![run, now()]).unwrap();
+        c.execute("UPDATE runs SET steps = 1, input_tokens = 100, output_tokens = 20, cost = 0.5 WHERE id = ?1", params![run]).unwrap();
+        c.execute("INSERT INTO tool_calls (run, tool, at, millis, ok) VALUES (?1, 'web_search', ?2, 300, 1)", params![run, now()]).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_an_older_cortex_also_writes_keeps_every_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let path = chat_dir(d).join("traces.db");
+        std::fs::create_dir_all(chat_dir(d)).unwrap();
+        let older = Connection::open(&path).unwrap();
+        older.execute_batch(BEFORE).unwrap();
+        older_writes(&older, "before");
+
+        start_run(d, "new", "chat-1", None, "m");
+        tool_call(d, "new", "web_search", 500, true);
+        older_writes(&older, "after");
+        forget(d);
+
+        let u = usage(d, Utc::now() - chrono::Duration::days(1));
+        assert_eq!((u.runs, u.cost), (3, 1.0));
+        assert_eq!((u.tools[0].calls, u.models[0].calls), (3, 2));
+        // What the older one does not know is not known, never zero.
+        let unknown = "SELECT COUNT(*) FROM tool_calls WHERE run <> 'new' AND run_ms IS NULL AND wait_ms IS NULL AND outcome IS NULL";
+        assert_eq!(with(d, |c| c.query_row(unknown, [], |r| r.get(0))), Some(2));
+        for (table, columns) in ADDED {
+            for column in *columns {
+                let name = column.split(' ').next().unwrap();
+                let sql = format!("SELECT COUNT({name}) FROM {table}");
+                assert!(with(d, |c| c.query_row(&sql, [], |_| Ok(()))).is_some());
+            }
+        }
+        assert_eq!(
+            with(d, |c| c.query_row("PRAGMA user_version", [], |r| r.get(0))),
+            Some(DB_VERSION)
+        );
+    }
+
+    #[test]
+    fn a_busy_file_gets_its_columns_later_and_keeps_nobody_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        std::fs::create_dir_all(chat_dir(d)).unwrap();
+        let holder = Connection::open(chat_dir(d).join("traces.db")).unwrap();
+        holder.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+        holder.execute_batch(BEFORE).unwrap();
+        holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let before = std::time::Instant::now();
+        assert!(!start_run(d, "r1", "chat-1", None, "m"));
+        assert!(before.elapsed().as_secs() < 3);
+        holder.execute_batch("COMMIT").unwrap();
+        assert!(start_run(d, "r1", "chat-1", None, "m"));
+        let parent = with(d, |c| {
+            c.query_row("SELECT parent FROM runs", [], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+        });
+        assert_eq!(parent, Some(None));
+    }
+
+    #[test]
+    fn a_call_is_recorded_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        start_run(d, "r1", "chat-1", None, "m");
+        with(d, |c| c.execute_batch("DROP TABLE run_artifacts"));
+        tool_call(d, "r1", "web_search", 10, true);
+        let rows = |table: &str| {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            with(d, |c| c.query_row(&sql, [], |r| r.get::<_, i64>(0)))
+        };
+        assert_eq!((rows("tool_calls"), rows("artifacts")), (Some(0), Some(0)));
+        // One that waits for the disk would hold the turn.
+        let waits = with(d, |c| c.query_row("PRAGMA synchronous", [], |r| r.get(0)));
+        assert_eq!(waits, Some(1));
     }
 
     #[test]
