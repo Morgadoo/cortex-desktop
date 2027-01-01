@@ -31,6 +31,12 @@
 .memory-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-bottom: 1px solid var(--border); color: var(--text-secondary); }
 .memory-row .memory-text { flex: 1; color: var(--text); }
 .memory-row .input { flex: 1; }
+.entry-classification { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.entry-classification > .classification-badge { align-self: center; }
+@media (max-width: 740px) {
+  .memory-row { flex-wrap: wrap; row-gap: 4px; }
+  .memory-row .memory-text { flex-basis: calc(100% - 40px); }
+}
 .memory-date { font-size: var(--fs-xs); white-space: nowrap; }
 .step-icon.inline { margin-inline-start: 0; padding: 0; background: none; }
 .results-card > .results-head:not(:first-child) { border-top: 1px solid var(--border-strong); }

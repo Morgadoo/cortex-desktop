@@ -61,6 +61,13 @@ pub(super) fn joined(path: &str, ours: &[u8], there: &[u8]) -> Option<Vec<u8>> {
     serde_json::to_vec(&times).ok()
 }
 
+/// Whether `path` is a list of confidential memories or pages. Two versions of one are always joined:
+/// an entry that only one of them has would be open again on the devices that have it in the open list.
+pub(super) fn stays_here(path: &str) -> bool {
+    let name = path.strip_prefix("chat/canvases/confidential-");
+    matches!(name, Some("memories.json" | "knowledge.json"))
+}
+
 /// The shared list `there` with the records that only `ours` has, by their id, for a device that
 /// never synced this list: what is there stays. Also whether something else differs, a record that
 /// is in both or what is around the list, so that ours is to be set aside. `None` for what is not a
@@ -68,6 +75,7 @@ pub(super) fn joined(path: &str, ours: &[u8], there: &[u8]) -> Option<Vec<u8>> {
 pub(super) fn with_ours(path: &str, there: &[u8], ours: &[u8]) -> Option<(Vec<u8>, bool)> {
     let part = match path {
         "chat/projects.json" | "chat/agents.json" | "chat/knowledge.json" => None,
+        _ if stays_here(path) => None,
         "chat/memories.json" => Some("items"),
         _ => return None,
     };

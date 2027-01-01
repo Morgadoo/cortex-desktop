@@ -87,6 +87,14 @@ pub async fn chat_improve_text<R: tauri::Runtime>(
     );
     let dir = config_dir(&app)?;
     let stays = engine::text_stays(&state, &dir, conversation_id.as_deref(), &prompt);
+    // The text may be a knowledge page's.
+    let (of, page) = (dir.clone(), artifact_id.clone());
+    let stays = crate::chat::artifact_gate::Ask::new(move || {
+        let is = |p: &crate::chat::knowledge::Page| {
+            Some(&p.id) == page.as_ref() && p.class.now().stays_here()
+        };
+        stays.stays() || crate::chat::knowledge::load(&of).iter().any(is)
+    });
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user(prompt),
     )

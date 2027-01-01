@@ -2,7 +2,8 @@
 //!
 //! - **Backups.** The first time a conversation changes on a given day, the file as it was is
 //!   copied to `chat/backups/<date>/conversations/`. The small state files (projects, knowledge,
-//!   tasks, agents…) are copied once a day. Backups older than [`KEEP_DAYS`] are removed.
+//!   tasks, agents, memories, also the confidential ones…) are copied once a day. Backups older
+//!   than [`KEEP_DAYS`] are removed.
 //! - **Trash.** Deleting a conversation moves it to `chat/trash/`, where it stays for
 //!   [`KEEP_DAYS`] and can be restored.
 //! - **Recovery.** A conversation file that cannot be read is replaced by its newest backup; the
@@ -48,6 +49,12 @@ fn conversation_file(config_dir: &Path, id: &str) -> Result<PathBuf, StoreError>
 
 fn readable(path: &Path) -> Option<Conversation> {
     serde_json::from_str(&at_rest::read_to_string(path).ok()?).ok()
+}
+
+/// The conversation `id` in the trash: `None` when it is not there, an error when it cannot be read.
+pub fn deleted(config_dir: &Path, id: &str) -> Option<Result<Conversation, StoreError>> {
+    let path = trash_dir(config_dir).join(format!("{id}.json"));
+    crate::settings_file::read_json(&path, crate::settings_file::Storage::Sealed).transpose()
 }
 
 /// Deletions need the same mode lock and write permission check as saves. The person asked for
@@ -155,14 +162,23 @@ pub fn before_overwrite(config_dir: &Path, path: &Path) {
 
 /// Once a day: copies the state files and removes backups and trash past [`KEEP_DAYS`].
 pub fn daily(config_dir: &Path) {
+    daily_and(config_dir, true);
+}
+
+/// [`daily`]; the deleted conversations past their days stay when `old_chats` may not go yet.
+pub fn daily_and(config_dir: &Path, old_chats: bool) {
     let chat = chat_dir(config_dir);
     let state = backups_dir(config_dir).join(today()).join("state");
     // A previous attempt may have stopped halfway through the directory.
-    for entry in std::fs::read_dir(&chat)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-    {
+    let listed = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten();
+    // The confidential memories and pages are beside the canvases, which have versions instead.
+    let kept = listed(&chat.join("canvases")).filter(|entry| {
+        entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("confidential-")
+    });
+    for entry in listed(&chat).chain(kept) {
         let path = entry.path();
         let dest = state.join(entry.file_name());
         if path.extension().is_some_and(|x| x == "json") && !dest.exists() && path.is_file() {
@@ -172,7 +188,7 @@ pub fn daily(config_dir: &Path) {
         }
     }
     if let Err(e) = under_mode(&chat, || {
-        prune(config_dir);
+        prune(config_dir, old_chats);
         Ok(())
     }) {
         log::warn!("could not prune backups and trash: {e}");
@@ -180,7 +196,7 @@ pub fn daily(config_dir: &Path) {
     crate::partials::prune_orphans(config_dir);
 }
 
-fn prune(config_dir: &Path) {
+fn prune(config_dir: &Path, old_chats: bool) {
     let cutoff = Local::now().date_naive() - chrono::Duration::days(KEEP_DAYS);
     for entry in std::fs::read_dir(backups_dir(config_dir))
         .into_iter()
@@ -195,6 +211,9 @@ fn prune(config_dir: &Path) {
         if old {
             let _ = std::fs::remove_dir_all(entry.path());
         }
+    }
+    if !old_chats {
+        return;
     }
     let expired = SystemTime::now() - Duration::from_secs(KEEP_DAYS as u64 * 86_400);
     for entry in std::fs::read_dir(trash_dir(config_dir))
