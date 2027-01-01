@@ -59,7 +59,7 @@ src-tauri/src/chat/toolkit/machines/proxy.rs > the proxy of an agent's machine p
 src-tauri/src/chat/toolkit/machines/stream.rs | only this computer: a loopback listener for the window's viewer
 src-tauri/src/chat/toolkit/openapi.rs
 src-tauri/src/chat/toolkit/packages/fetch.rs
-src-tauri/src/chat/toolkit/packages/serve.rs
+src-tauri/src/chat/toolkit/packages/serve/visit.rs
 src-tauri/src/chat/toolkit/script_tools/calling.rs
 src-tauri/src/chat/toolkit/webpage.rs > a WebSocket to the browser it started on this computer; the gate is asked for the page
 src-tauri/src/chat/turn/engine/verification.rs | starts nothing: it recognises a project's own test commands by name

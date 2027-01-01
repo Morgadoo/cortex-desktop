@@ -700,3 +700,39 @@ fn the_page_says_the_same_with_private_on() {
     assert!(crate::chat::egress::private_in(&world.config()));
     assert_eq!(world.report(), before);
 }
+
+/// In a partial clone Git fetches a file that is missing by itself, and asks no gate of the app.
+#[test]
+fn reading_what_a_project_had_makes_git_fetch_nothing() {
+    use cortex_packages::checksum::Checksum;
+    let world = World::new();
+    let git = |dir: &Path, args: &[&str]| {
+        let mut git = std::process::Command::new("git");
+        git.args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-C"]);
+        let out = git.arg(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let main = world.repository();
+    git(&main, &["init", "-q"]);
+    for allow in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
+        git(&main, &["config", allow, "true"]);
+    }
+    world.write("package-lock.json", &npm(&[("first", "1.0.0")]));
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-qm", "first"]);
+    let (root, from) = (world.root(), format!("file://{}", main.display()));
+    let options = ["clone", "-q", "--no-checkout", "--filter=blob:none"];
+    git(&root, &[&options[..], &[&from, "partial"]].concat());
+    let partial = root.join("partial");
+    let missing = || {
+        let all = ["rev-list", "--objects", "--all", "--missing=print"];
+        let all = git(&partial, &all);
+        all.lines().filter(|line| line.starts_with('?')).count()
+    };
+    assert_eq!(missing(), 1);
+    let announced = Checksum::sha256(&"1".repeat(64)).unwrap();
+    let had = committed::committed(&partial);
+    assert!(!had.has(Ecosystem::Npm, "first", "1.0.0", &announced));
+    assert_eq!(missing(), 1, "Git fetched it");
+}

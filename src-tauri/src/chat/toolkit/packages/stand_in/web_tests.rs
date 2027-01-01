@@ -169,9 +169,16 @@ impl Web {
         super::shop(base, relay, Box::new(Registries(self.nowhere.clone())))
     }
 
-    /// The package `left` in the three registries, in 1.0.0 and in 1.1.0, which is reported.
+    /// The package `left` in the three registries, in 1.0.0, in 1.1.0, which is reported, and in
+    /// 1.2.0, which was published yesterday.
     pub(crate) fn has_left(&self) {
-        let versions = ["1.0.0", "1.1.0"];
+        let versions = ["1.0.0", "1.1.0", "1.2.0"];
+        let at = |version: &str| {
+            let days = if version == "1.2.0" { 1 } else { 400 };
+            let at = chrono::Utc::now() - chrono::TimeDelta::days(days);
+            // As the registries write it: Cargo reads no other form.
+            at.format("%FT%TZ").to_string()
+        };
         let file = |kind: &str, bytes: &[u8]| {
             answer("200 OK", &format!("Content-Type: {kind}\r\n"), bytes)
         };
@@ -190,14 +197,17 @@ impl Web {
             all.insert(version.into(), entry);
             self.put(&path, file("application/octet-stream", &bytes));
         }
-        let whole = json!({"name": "left", "dist-tags": {"latest": "1.1.0"}, "versions": all});
+        let whole = json!({
+            "name": "left", "dist-tags": {"latest": "1.2.0"}, "versions": all,
+            "time": {"1.0.0": at("1.0.0"), "1.1.0": at("1.1.0"), "1.2.0": at("1.2.0")},
+        });
         self.put(
             "registry.npmjs.org/left",
             about(NPM_KIND, &whole.to_string()),
         );
 
         let mut files = Vec::new();
-        for (version, digit) in versions.into_iter().zip(["1", "2"]) {
+        for (version, digit) in versions.into_iter().zip(["1", "2", "3"]) {
             let metadata = format!("Metadata-Version: 2.1\nName: left\nVersion: {version}\n");
             let bytes = wheel(version, &metadata);
             let name = format!("left-{version}-py3-none-any.whl");
@@ -208,7 +218,7 @@ impl Web {
             let sum = |bytes: &[u8]| json!({"sha256": hex(&Sha256::digest(bytes))});
             files.push(json!({
                 "filename": name, "url": format!("https://{path}"), "hashes": sum(&bytes),
-                "core-metadata": sum(metadata.as_bytes()), "yanked": false,
+                "core-metadata": sum(metadata.as_bytes()), "yanked": false, "upload-time": at(version),
             }));
             self.put(&path, file("application/octet-stream", &bytes));
             self.put(
@@ -235,7 +245,7 @@ impl Web {
                 (&format!("{folder}/src/lib.rs"), code),
             ]);
             let line = json!({
-                "name": "left", "vers": version, "deps": [], "features": {}, "yanked": false,
+                "name": "left", "vers": version, "deps": [], "features": {}, "yanked": false, "pubtime": at(version),
                 "cksum": hex(&Sha256::digest(&bytes)),
             });
             lines += &format!("{line}\n");

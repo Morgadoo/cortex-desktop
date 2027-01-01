@@ -152,8 +152,9 @@ async fn each_tool_installs_through_the_store_and_again_from_what_is_stored() {
             );
             if let Some((file, address)) = tool.lock {
                 let lock = std::fs::read_to_string(app.tree.path().join(file)).unwrap();
-                // The newest is reported, so the one before it was taken.
-                assert!(lock.contains(address) && !lock.contains("1.1.0"), "{lock}");
+                // The newest is of yesterday and the one before it is reported.
+                let others = ["1.1.0", "1.2.0"].map(|version| lock.contains(version));
+                assert!(lock.contains(address) && others == [false; 2], "{lock}");
                 assert!(
                     !lock.contains("127.0.0.1") && !lock.contains("localhost"),
                     "{lock}"
@@ -168,7 +169,7 @@ async fn each_tool_installs_through_the_store_and_again_from_what_is_stored() {
         assert!(!heard.is_empty());
         for head in &heard {
             assert!(head.starts_with("GET ") && head.contains("left"), "{head}");
-            assert!(!head.contains("1.1.0"), "{head}");
+            assert!(!head.contains("1.1.0") && !head.contains("1.2.0"), "{head}");
         }
 
         three_hours_later(app.base.path());
