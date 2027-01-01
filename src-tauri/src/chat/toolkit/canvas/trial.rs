@@ -129,27 +129,54 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         },
         _ => value,
     };
-    let steps = match value {
+    let listed = match value {
         Value::Array(steps) => steps.clone(),
         // `{}`, `true` or an empty text: only open it.
         Value::Object(step) if !step.is_empty() => vec![value.clone()],
         _ => Vec::new(),
     };
-    for (n, step) in steps.iter().enumerate() {
+    let mut steps = Vec::with_capacity(listed.len());
+    for (n, mut step) in listed.into_iter().enumerate() {
         let kinds = [
-            "click", "keys", "key", "type", "press", "move", "wait", "run",
+            "click", "keys", "key", "type", "press", "move", "run", "wait",
         ];
-        let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
+        if let Some(fields) = step.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
+        let mut made = kinds.iter().filter(|k| step.get(**k).is_some());
+        let Some(kind) = made.next() else {
             return invalid(format!(
                 "Step {} of `try` is not one of: {}.",
                 n + 1,
                 kinds.join(", ")
             ));
         };
+        let also = made.next().filter(|also| **also != "wait");
+        if let Some(also) = also {
+            return invalid(format!(
+                "Step {} of `try` has both `{kind}` and `{also}`. Nothing was tried: make them two steps.",
+                n + 1
+            ));
+        }
+        let button = step["press"].as_str().unwrap_or_default();
+        let mouse = ["left", "right"]
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(button));
+        if step.get("at").is_some() && !mouse {
+            return invalid(format!(
+                "Step {} of `try` has `at`, which goes only with `press` \"left\" or \"right\". Nothing was tried.",
+                n + 1
+            ));
+        }
         let long = step[*kind].as_str().is_some_and(|t| t.len() > MAX_CODE);
         if long {
             return invalid(format!("Step {} of `try` is too long.", n + 1));
         }
+        // A step that also waits is two: what it does, and then the wait.
+        let wait = step.as_object_mut().filter(|_| *kind != "wait");
+        let wait = wait.and_then(|fields| fields.remove("wait"));
+        steps.push(step);
+        steps.extend(wait.map(|seconds| json!({ "wait": seconds })));
     }
     Ok(steps)
 }
@@ -524,6 +551,29 @@ mod tests {
         assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn a_step_is_made_whole_or_refused() {
+        let steps = steps_of(&json!([
+            { "press": "Left", "at": [640, 311], "wait": 1 },
+            { "wait": 2, "click": null },
+            { "run": "return 1", "wait": 3 },
+        ]));
+        let whole = json!([
+            { "press": "Left", "at": [640, 311] },
+            { "wait": 1 },
+            { "wait": 2 },
+            { "run": "return 1" },
+            { "wait": 3 },
+        ]);
+        assert_eq!(Value::from(steps.unwrap()), whole);
+        let why = |step: Value| steps_of(&json!([step])).unwrap_err().to_string();
+        let two = why(json!({ "run": "return 1", "type": "a" }));
+        assert!(two.contains("both `type` and `run`"), "{two}");
+        let at = why(json!({ "click": "10", "at": [230, 190] }));
+        assert!(at.contains("goes only with `press`"), "{at}");
+        assert!(why(json!({ "press": "at", "at": [1, 1] })).contains("`at`"));
     }
 
     #[test]

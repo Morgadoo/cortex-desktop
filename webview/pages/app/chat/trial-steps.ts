@@ -42,8 +42,10 @@ export function stepsOf(value: unknown): Step[] {
     }
   }
   const isStep = (step: unknown): step is Step => typeof step === 'object' && step !== null && !Array.isArray(step);
-  if (Array.isArray(steps)) return steps.every(isStep) ? steps : [];
-  return isStep(steps) && Object.keys(steps).length > 0 ? [steps] : [];
+  // A step that also waits is two.
+  const whole = ({ wait, ...step }: Step) => (wait != null && kindOf(step) ? [step, { wait }] : [{ ...step, ...(wait != null && { wait }) }]);
+  if (Array.isArray(steps)) return steps.every(isStep) ? steps.flatMap(whole) : [];
+  return isStep(steps) && Object.keys(steps).length > 0 ? whole(steps) : [];
 }
 
 /** What a step is made with, in the order the trial looks for it (`trial/probe.js`). */
