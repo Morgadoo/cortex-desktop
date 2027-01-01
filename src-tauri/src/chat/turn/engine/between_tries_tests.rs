@@ -231,3 +231,91 @@ async fn an_answer_asked_for_once_more_counts_for_what_was_read() {
     assert_eq!(context::message_text(chat.messages.last().unwrap()), GOOD);
     assert!(chat.confidential);
 }
+
+/// A server elsewhere that gives `replies` one after the other, and does `between` after the second.
+/// Returns the bodies it gets.
+async fn saying(host: &TestHost, replies: Vec<Value>, between: Between) -> Arc<Mutex<Vec<String>>> {
+    use axum::{routing::post, Json, Router};
+    let got = Arc::new(Mutex::new(Vec::new()));
+    let (kept, between) = (got.clone(), Arc::new(Mutex::new(Some(between))));
+    let answer = post(move |Json(body): Json<Value>| async move {
+        let n = {
+            let mut kept = kept.lock().unwrap();
+            kept.push(body.to_string());
+            kept.len()
+        };
+        if let Some(between) = (n == 2).then(|| between.lock().unwrap().take()).flatten() {
+            between();
+        }
+        let delta = replies.get(n - 1).cloned();
+        let delta = delta.unwrap_or_else(|| serde_json::json!({ "content": GOOD }));
+        let chunk = serde_json::json!({
+            "id": "1", "object": "chat.completion.chunk", "created": 0, "model": "small",
+            "choices": [{ "index": 0, "finish_reason": "stop", "delta": delta }],
+            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+        });
+        let kind = [("content-type", "text/event-stream")];
+        (kind, format!("data: {chunk}\n\ndata: [DONE]\n\n"))
+    });
+    let app = Router::new().route("/v1/chat/completions", answer);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    far_server(host, format!("http://0.0.0.0:{port}/v1"));
+    let model = connect_model(host.dir.path(), FAR).await.unwrap();
+    host.model(FAR, model);
+    got
+}
+
+/// The reply that a fault still open in an app gets goes by what counts then, as every other request.
+#[tokio::test]
+async fn an_open_fault_is_told_by_what_counts_then() {
+    const TOLD: &str = "Your last trial of the app showed this";
+    for meanwhile in ["nothing", "private", "class", "filter"] {
+        let host = Arc::new(TestHost::new());
+        let dir = host.dir.path().to_path_buf();
+        let canvas = canvas::write(&dir, "other", None, Some("Pay"), SECRET, "user").unwrap();
+        let text = format!("An app for <artifact id=\"{}\" title=\"Pay\"/>", canvas.id);
+        let between = Box::new(move || match meanwhile {
+            "private" => crate::chat::egress::set_private(&dir, true),
+            "class" => {
+                let artifacts = crate::chat::artifacts::ArtifactStore::local(&dir);
+                let id = canvas.id.parse().unwrap();
+                let class = Classification::Confidential;
+                artifacts.set_classification(&id, class).unwrap();
+            }
+            "filter" => {
+                let mut settings = privacy::load(&dir);
+                settings.enabled = true;
+                privacy::save(&dir, &settings).unwrap();
+            }
+            _ => {}
+        });
+        *host.looks.lock().unwrap() = vec![canvas::trial::Look {
+            reports: vec![serde_json::json!({ "error": "no ana@example.org", "line": 3 })],
+            ..Default::default()
+        }];
+        let page = serde_json::json!({ "kind": "app", "title": "Pay", "content": "<b>12</b>", "try": [{ "click": "Go" }] });
+        let call = serde_json::json!({ "tool_calls": [{ "index": 0, "id": "c1", "type": "function",
+            "function": { "name": builtins::CANVAS, "arguments": page.to_string() } }] });
+        let replies = vec![call, serde_json::json!({ "content": "Done." })];
+        let got = saying(&host, replies, between).await;
+        let mut turn = request(&text, ApprovalMode::Auto);
+        turn.model = FAR.into();
+        let ended = run(&host, &turn).await;
+        let got = got.lock().unwrap();
+        let open = matches!(meanwhile, "nothing" | "filter");
+        assert_eq!(got.len() > 2, open, "{meanwhile}: {got:?}");
+        assert_eq!(ended.is_ok(), open, "{meanwhile}: {ended:?}");
+        assert!(got[0].contains(SECRET), "{}", got[0]);
+        assert!(got[1].contains("no ana@example.org") && !got[1].contains(TOLD));
+        let Some(told) = got.get(2) else { continue };
+        assert!(told.contains(TOLD), "{told}");
+        // The report itself is a tool's result, which the filter leaves as it is in every request.
+        let note = told.split(TOLD).nth(1).unwrap();
+        let named = note.contains("- no ana@example.org");
+        assert_eq!(named, meanwhile == "nothing", "{meanwhile}: {note}");
+        let hidden = note.contains("- no [EMAIL_1]");
+        assert_eq!(hidden, meanwhile == "filter", "{meanwhile}: {note}");
+    }
+}
