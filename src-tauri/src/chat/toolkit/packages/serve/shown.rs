@@ -13,15 +13,13 @@ use super::super::question::{Question, Why};
 use super::visit::{MOST_NAMED, MOST_SAID};
 use super::{Known, No, Source, Store};
 
+/// The answer as a tool is shown it, what to say of what is not in it, and the newest version that
+/// only a person can allow.
+type Shown = (Vec<u8>, Vec<String>, Option<Question>);
+
 impl Store {
-    /// The answer as a tool of `project`, which already had `had`, is shown it; what to say of what
-    /// is not in it; and the newest version that only a person can allow.
-    pub(super) fn shown(
-        &self,
-        known: &Known,
-        had: &Committed,
-        project: &str,
-    ) -> Result<(Vec<u8>, Vec<String>, Option<Question>), No> {
+    /// What a tool of `project`, which already had `had`, is shown.
+    pub(super) fn shown(&self, known: &Known, had: &Committed, project: &str) -> Result<Shown, No> {
         let (ecosystem, name) = (known.ecosystem, known.name.as_str());
         let mut answer = self.read(known)?;
         let is_here = |file: &Announced, only_metadata| {
