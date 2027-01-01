@@ -7,7 +7,6 @@ use std::future::Future;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use scraper::Html;
 use serde::{Deserialize, Serialize};
 
 use super::{relevance, Hit};
@@ -171,7 +170,7 @@ fn editions(query: &str, sites: &[String], interface: &str) -> Vec<String> {
 
 /// An extract as plain text: tags and entities resolved, spaces collapsed.
 fn plain(html: &str) -> String {
-    Html::parse_fragment(html)
+    crate::support::html::document(html)
         .root_element()
         .text()
         .collect::<String>()
