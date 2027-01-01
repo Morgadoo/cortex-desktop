@@ -21,13 +21,11 @@ use webkit2gtk::{
 };
 
 use super::watch::Stage;
-use super::Look;
+use super::{held, Look, HELD, HOLDING};
 
 /// Longest one opening may take beyond a second for each step and the time its steps hold a key;
 /// past it the page is ended where it is.
 const LIMIT: Duration = Duration::from_secs(40);
-/// Longest all steps of one opening may hold a key.
-const HOLDING: f64 = 40.0;
 /// Time a page gets to load and draw.
 const LOAD: Duration = Duration::from_millis(3_000);
 /// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
@@ -37,8 +35,6 @@ const REACT: Duration = Duration::from_millis(350);
 const LOADING: Duration = Duration::from_millis(700);
 /// How long after a step that takes no pictures its one for who watches is taken.
 const AFTER: Duration = Duration::from_millis(150);
-/// Longest a key is held.
-const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
 const HEIGHT: i32 = 800;
 /// The app's frame in a chat, where the person first has it: the column and the card of
@@ -271,12 +267,6 @@ async fn show(view: &WebView, stage: Option<&Stage>) {
     if stage.is_some_and(Stage::watched) {
         seen(view, stage).await;
     }
-}
-
-/// Seconds that `step` holds a key.
-fn held(step: &Value) -> f64 {
-    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
-    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// Longest one opening with `steps` may take.

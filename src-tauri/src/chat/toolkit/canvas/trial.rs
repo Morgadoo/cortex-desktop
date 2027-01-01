@@ -30,6 +30,9 @@ const MAX_CODE: usize = 4_000;
 const AGAIN: u64 = 5;
 /// Different errors listed.
 const ERRORS: usize = 8;
+/// Longest a key is held, and longest all steps of one trial may hold keys or wait, in seconds.
+const HELD: f64 = 8.0;
+const HOLDING: f64 = 40.0;
 
 /// How a [`report`] says each thing that is wrong with an app as it opens.
 const ERROR: &str = "Error: ";
@@ -215,6 +218,12 @@ fn stage(app: &tauri::AppHandle, (chat, call): (&str, &str), of: usize) -> watch
         }
     });
     watch::Stage::open(trials, (chat.into(), call.into()), of, tell)
+}
+
+/// Seconds that `step` holds a key or waits.
+fn held(step: &Value) -> f64 {
+    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
+    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// What is wrong with an app as it opens: its errors, without where or how often, a page with
@@ -457,7 +466,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         "The app was opened out of sight, started afresh with nothing of earlier trials, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
             .to_string(),
     ];
-    if look.timed_out {
+    let holding: f64 = steps.iter().take(MAX_STEPS).map(held).sum();
+    if look.timed_out && holding > HOLDING {
+        out.push(format!(
+            "The trial was over before its steps were: they wait {holding:.0} s together, and one trial has {HOLDING:.0} s for that. Reach a late state with `run`."
+        ));
+    } else if look.timed_out {
         out.push(STUCK.into());
     }
     if look.blank {
@@ -551,6 +565,19 @@ mod tests {
         assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn a_trial_that_waits_too_long_is_no_fault_of_the_app() {
+        let look = Look {
+            timed_out: true,
+            ..Look::default()
+        };
+        let waits = |times: usize| report(&look, &vec![json!({ "wait": 9 }); times]);
+        let long = waits(6);
+        assert!(long.contains("they wait 48 s together"), "{long}");
+        assert!(faults_in(&long).is_empty(), "{long}");
+        assert_eq!(faults_in(&waits(5)), [STUCK]);
     }
 
     #[test]

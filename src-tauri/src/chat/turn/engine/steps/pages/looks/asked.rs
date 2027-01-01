@@ -161,6 +161,10 @@ impl TurnSteps<'_> {
     /// Before the turn ends with an answer about an app it made: has the app read against the
     /// request, and has the turn go on with what is missing.
     pub(in crate::chat::turn::engine) async fn hold_against_request(&mut self) {
+        let watched = self.request.unwatched.is_none() && !self.closing();
+        if watched && !self.host.chat_state().has_steering(self.id) && self.mends_what_it_knows() {
+            return;
+        }
         let looks = &self.pages.looks;
         let app = looks.made && looks.rounds > 0;
         let version = match app {

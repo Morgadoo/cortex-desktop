@@ -3,7 +3,7 @@
 - [x] 1.1 Make a step that also waits as two, and refuse what cannot be made whole
 - [x] 1.2 Keep what an app saved when it loads itself again during a trial
 - [x] 1.3 Ask each model for the nearest effort it takes
-- [ ] 1.4 Give the model one more chance at a fault that the last trial showed
+- [x] 1.4 Give the model one more chance at a fault that the last trial showed
 
 ## 2. Close
 
