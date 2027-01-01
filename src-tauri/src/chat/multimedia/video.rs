@@ -172,16 +172,15 @@ pub(crate) async fn digest(
         .await
         .map_err(ChatError::internal)??;
         let settings = crate::chat::audio::load(config_dir).stt;
-        match crate::chat::audio::transcribe(
-            config_dir,
-            wav,
-            "soundtrack.wav",
-            &settings,
-            false,
-            Some(approved),
-        )
-        .await
-        {
+        use crate::chat::audio::{dictate, refused, transcribe, unheard};
+        let (name, sound) = ("soundtrack.wav", wav.clone());
+        let mut said = transcribe(config_dir, sound, name, &settings, false, Some(approved)).await;
+        if let Some(why) = said.as_ref().err().filter(|why| refused(why)) {
+            let confidential = why.to_string() == crate::chat::egress::CONTENT_STAYS;
+            let here = dictate(config_dir, wav, name, &settings, (false, true), "", None).await;
+            said = here.map_err(|e| ChatError::Invalid(unheard(config_dir, confidential, &e)));
+        }
+        match said {
             Ok(t) if !t.trim().is_empty() => (Some(t), None),
             Ok(_) => (
                 None,

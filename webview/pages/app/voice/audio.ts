@@ -38,6 +38,7 @@ export interface TtsSettings {
 
 export interface AudioView {
   attachmentDestination: string | null;
+  stays: boolean;
   settings: { stt: SttSettings; tts: TtsSettings };
   providerSpeechModel: string | null;
   providerVoiceModel: string | null;
@@ -46,7 +47,7 @@ export interface AudioView {
 type SpeechOut = { kind: 'audio'; data: string; mime: string } | { kind: 'browser'; text: string; rate: number; voice: string; here?: boolean } | { kind: 'ask'; to: string; declined: boolean; text: string; rate: number; voice: string };
 
 export const audioApi = {
-  get: () => invoke<AudioView>('chat_audio_settings'),
+  get: (place?: object) => invoke<AudioView>('chat_audio_settings', { place }),
   save: (settings: AudioView['settings'], keys: { sttKey?: string; ttsKey?: string; clearSttKey?: boolean; clearTtsKey?: boolean }) =>
     invoke<AudioView>('chat_save_audio_settings', {
       settings,
