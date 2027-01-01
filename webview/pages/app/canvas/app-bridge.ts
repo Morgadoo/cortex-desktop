@@ -13,10 +13,10 @@
  * A message counts only when it comes from the window of a frame registered here, still on the
  * page, and with the opaque origin (`null`) of a frame sandboxed without `allow-same-origin`: the
  * app or server is known by its frame, never by what it says. Replies go to that window only. The
- * backend decides the rest (declared, approved for this version, limits, the classification, the
- * approval gate); when an app is not yet approved for the model or a Ligação, the person is asked
- * once, and "Don't allow" holds until the app is reloaded. A frame may have at most
- * `MAX_IN_FLIGHT` calls waiting at once.
+ * backend decides the rest (declared, approved for the version in the frame or one before it,
+ * limits, the classification, the approval gate); when an app is not yet approved for the model or
+ * a Ligação, the person is asked once, and "Don't allow" holds until the app is reloaded. A frame
+ * may have at most `MAX_IN_FLIGHT` calls waiting at once.
  *
  * No window code here (the caller gives the calls and the questions), so it is unit-tested;
  * `app-view.ts` wires it to the page.
@@ -31,16 +31,22 @@ export type AppAnswer = { status: 'answered'; text: string; model: string } | { 
 /** What `chat_app_connection_call` answers. */
 export type ConnectionAnswer = { status: 'answered'; result: unknown } | { status: 'needsApproval'; title: string; server: string; label: string };
 
+/** An app as a frame runs it: the version it shows, 1 for the first, which is not always the current one. */
+export interface RunningApp {
+  readonly id: string;
+  readonly version: number;
+}
+
 /** What the bridge needs from the page. */
 export interface BridgeDeps extends Partial<ViewDeps> {
   /** `chat_app_model`; rejects with the backend's sentence. */
-  appModel(id: string, text: string, maxTokens: number | null): Promise<AppAnswer>;
-  /** `chat_app_grant`: the person allowed `capability` (`model`, `connection:<server>`) for this version of the app. */
-  grant(id: string, capability: string): Promise<void>;
+  appModel(app: RunningApp, text: string, maxTokens: number | null): Promise<AppAnswer>;
+  /** `chat_app_grant`: the person allowed `capability` (`model`, `connection:<server>`) from the version that runs on. */
+  grant(app: RunningApp, capability: string): Promise<void>;
   /** Asks the person whether the app titled `title` may use the model. */
   ask(title: string): Promise<boolean>;
   /** `chat_app_connection_call`; rejects with the backend's sentence. */
-  appConnection?(id: string, connection: string | null, name: string, args: Record<string, unknown>): Promise<ConnectionAnswer>;
+  appConnection?(app: RunningApp, connection: string | null, name: string, args: Record<string, unknown>): Promise<ConnectionAnswer>;
   /** Asks the person whether the app titled `title` may use the Ligação named `label`. */
   askConnection?(title: string, label: string): Promise<boolean>;
   /** What the app's `localStorage` holds now; `source` is the window of the frame that says it. */
@@ -102,7 +108,7 @@ function messageOf(data: unknown): Message | null {
 }
 
 /** What a registered frame runs. */
-type Role = { kind: 'app'; id: string } | { kind: 'view'; session: ViewSession };
+type Role = { kind: 'app'; app: RunningApp } | { kind: 'view'; session: ViewSession };
 
 /** The user text of a sampling request, its parts joined; null when there is none. */
 export function userText(params: unknown): string | null {
@@ -130,19 +136,19 @@ export class AppBridge {
   private frames = new Map<BridgeFrame, Role>();
   /** Frames seen on the page, so one taken off it is dropped. */
   private seen = new WeakSet<BridgeFrame>();
-  /** Questions the person said no to (`<artifact>` for the model, `<artifact> <server>` for a Ligação), until the page is reloaded. */
-  private refused = new Set<string>();
-  /** The question on screen, by the same key, so calls made meanwhile wait for the same answer. */
+  /** Questions the person said no to (`<artifact>` for the model, `<artifact> <server>` for a Ligação) and the version that asked, until the page is reloaded. */
+  private refused = new Map<string, number>();
+  /** The question on screen, by the same key and the version, so calls made meanwhile wait for the same answer. */
   private asking = new Map<string, Promise<boolean>>();
   /** Calls waiting, by frame window. */
   private inFlight = new Map<unknown, number>();
 
   constructor(private readonly deps: BridgeDeps) {}
 
-  /** Registers a frame running artifact `id`. */
-  register(frame: BridgeFrame, id: string) {
+  /** Registers a frame running `app`. */
+  register(frame: BridgeFrame, app: RunningApp) {
     this.prune();
-    this.frames.set(frame, { kind: 'app', id });
+    this.frames.set(frame, { kind: 'app', app });
   }
 
   /** Registers a frame showing an MCP server's interface. */
@@ -204,12 +210,12 @@ export class AppBridge {
         return true;
       }
       // Apps only, and for the app of this frame, whatever the message says.
-      if (message.method === STORAGE_METHOD) await this.deps.storage?.(role.id, event.source, message.params);
+      if (message.method === STORAGE_METHOD) await this.deps.storage?.(role.app.id, event.source, message.params);
       if (message.method === POINTER_METHOD) this.deps.pointer?.(event.source);
       if (message.method === DOWNLOAD_METHOD) await this.deps.download?.(event.source, message.params);
       if (message.id === undefined) return true;
-      if (message.method === SAMPLING) await this.sampling(role.id, message, post, fail);
-      else if (message.method === TOOLS_CALL) await this.toolsCall(role.id, message, post, fail);
+      if (message.method === SAMPLING) await this.sampling(role.app, message, post, fail);
+      else if (message.method === TOOLS_CALL) await this.toolsCall(role.app, message, post, fail);
       else fail(BridgeError.UnknownMethod, `Unknown method: ${message.method}`);
       return true;
     } finally {
@@ -221,12 +227,12 @@ export class AppBridge {
     }
   }
 
-  /** `sampling/createMessage` from app `id`. */
-  private async sampling(id: string, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
+  /** `sampling/createMessage` from `app`. */
+  private async sampling(app: RunningApp, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
     const text = userText(message.params);
     if (text === null) return fail(BridgeError.Refused, 'Send some text.');
     try {
-      const answer = await this.answer(id, text, maxTokensOf(message.params));
+      const answer = await this.answer(app, text, maxTokensOf(message.params));
       if (answer.status !== 'answered') fail(BridgeError.Refused, NOT_ALLOWED);
       else post({ jsonrpc: '2.0', id: message.id, result: { role: 'assistant', content: { type: 'text', text: answer.text }, model: answer.model } });
     } catch (e) {
@@ -234,8 +240,8 @@ export class AppBridge {
     }
   }
 
-  /** `tools/call` from app `id`: a tool of a Ligação it declared, asked about once per Ligação. */
-  private async toolsCall(id: string, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
+  /** `tools/call` from `app`: a tool of a Ligação it declared, asked about once per Ligação. */
+  private async toolsCall(app: RunningApp, message: Message, post: (reply: unknown) => void, fail: (code: BridgeError, text: string) => void) {
     const call = this.deps.appConnection;
     if (!call) return fail(BridgeError.UnknownMethod, `Unknown method: ${message.method}`);
     const params = (message.params ?? {}) as Record<string, unknown>;
@@ -244,19 +250,20 @@ export class AppBridge {
     const connection = typeof params.connection === 'string' && params.connection ? params.connection : null;
     if (typeof name !== 'string' || !name || typeof args !== 'object' || Array.isArray(args)) return fail(BridgeError.Refused, 'Send a tool name and its arguments.');
     try {
-      let answer = await call(id, connection, name, args as Record<string, unknown>);
+      let answer = await call(app, connection, name, args as Record<string, unknown>);
       if (answer.status === 'needsApproval') {
-        const key = `${id} ${answer.server}`;
+        const key = `${app.id} ${answer.server}`;
         const { title, label, server } = answer;
         const allowed =
           !this.refused.has(key) &&
           (await this.approval(
+            app,
             key,
             () => this.deps.askConnection?.(title, label) ?? Promise.resolve(false),
-            () => this.deps.grant(id, `connection:${server}`)
+            () => this.deps.grant(app, `connection:${server}`)
           ));
         if (!allowed) return fail(BridgeError.Refused, CONNECTION_NOT_ALLOWED);
-        answer = await call(id, connection, name, args as Record<string, unknown>);
+        answer = await call(app, connection, name, args as Record<string, unknown>);
         if (answer.status !== 'answered') return fail(BridgeError.Refused, CONNECTION_NOT_ALLOWED);
       }
       post({ jsonrpc: '2.0', id: message.id, result: answer.result });
@@ -266,39 +273,43 @@ export class AppBridge {
   }
 
   /** Asks the model; when the app is not approved yet, asks the person once first. */
-  private async answer(id: string, text: string, maxTokens: number | null): Promise<AppAnswer> {
-    if (this.refused.has(id)) return { status: 'needsApproval', title: '' };
-    const first = await this.deps.appModel(id, text, maxTokens);
+  private async answer(app: RunningApp, text: string, maxTokens: number | null): Promise<AppAnswer> {
+    if (this.refused.get(app.id) === app.version) return { status: 'needsApproval', title: '' };
+    const first = await this.deps.appModel(app, text, maxTokens);
     if (first.status === 'answered') return first;
     const title = first.title;
+    // Refused to another version: that one may still be allowed, but the person is not asked twice.
+    if (this.refused.has(app.id)) return first;
     if (
       !(await this.approval(
-        id,
+        app,
+        app.id,
         () => this.deps.ask(title),
-        () => this.deps.grant(id, 'model')
+        () => this.deps.grant(app, 'model')
       ))
     )
       return first;
-    return this.deps.appModel(id, text, maxTokens);
+    return this.deps.appModel(app, text, maxTokens);
   }
 
   /** Asks the person once per key; Allow records the grant, Don't allow holds until reload. */
-  private approval(key: string, ask: () => Promise<boolean>, grant: () => Promise<void>): Promise<boolean> {
-    let pending = this.asking.get(key);
+  private approval(app: RunningApp, key: string, ask: () => Promise<boolean>, grant: () => Promise<void>): Promise<boolean> {
+    const question = `${key}@${app.version}`;
+    let pending = this.asking.get(question);
     if (!pending) {
       pending = (async () => {
         try {
           if (!(await ask())) {
-            this.refused.add(key);
+            this.refused.set(key, app.version);
             return false;
           }
           await grant();
           return true;
         } finally {
-          this.asking.delete(key);
+          this.asking.delete(question);
         }
       })();
-      this.asking.set(key, pending);
+      this.asking.set(question, pending);
     }
     return pending;
   }

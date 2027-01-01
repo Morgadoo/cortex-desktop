@@ -187,7 +187,7 @@ store, in `chat/canvases/`, are no longer read (no migration).
 It is the one mechanism of versions (R8.9 `single-version-mechanism`). What Cortex keeps under a
 name of its own (`agents/<id>`, `memories/all`) is an **item**: an internal artifact whose value is
 `source/items/<name>.json`, found through `items.json` at the store's root (`{"formatVersion": 1,
-"items": {name: id}}`, derived and rebuilt from the manifests when lost). A workflow's production
+"items": {name: id}}`, derived, rebuilt from the manifests when lost, and joined by name when sync finds two). A workflow's production
 version is the version whose `channel` is `production`. `chat/versions/` is no longer written or
 read. Their versions, `schemaVersion` in each `artifact.json` and `formatVersion` in
 `items.json`, are the `artifactStore` format's ([data-formats.md](data-formats.md)).

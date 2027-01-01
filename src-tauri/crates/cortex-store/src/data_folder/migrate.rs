@@ -79,6 +79,28 @@ struct BackupInfo<'a> {
     touches: &'a [&'a str],
 }
 
+/// `current`, without the formats whose steps need a file that waits for the person: those stay as
+/// they were `found`, for a later start.
+pub fn possible(dir: &Path, found: &Versions, current: &Versions, steps: &[Migration]) -> Versions {
+    let waits = |rel: &str| {
+        walkdir::WalkDir::new(dir.join(rel))
+            .into_iter()
+            .flatten()
+            .any(|entry| crate::at_rest::waits(entry.path()).unwrap_or(true))
+    };
+    let mut target = current.clone();
+    for (format, to) in &mut target {
+        let from = found.get(format).copied().unwrap_or(*to);
+        let mut run = steps
+            .iter()
+            .filter(|s| s.format == *format && (from..*to).contains(&s.from));
+        if run.any(|step| step.touches.iter().any(|rel| waits(rel))) {
+            *to = from;
+        }
+    }
+    target
+}
+
 /// Brings every format in `found` up to `current` with `steps`, then writes the manifest.
 /// `stamp` names the backup folder (`YYYY-MM-DD-HHMMSS`).
 pub fn migrate(
@@ -209,7 +231,8 @@ fn remove(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Copies a file or a folder with everything in it, byte for byte (sealed files stay sealed).
+/// Copies a file or a folder with everything in it, byte for byte (sealed files stay sealed). In
+/// an encrypted profile the copy of a file that is still plain is sealed.
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     for entry in walkdir::WalkDir::new(from) {
         let entry = entry.map_err(std::io::Error::other)?;
@@ -228,7 +251,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            std::fs::copy(entry.path(), &target)?;
+            crate::at_rest::copy(entry.path(), &target)?;
         }
     }
     Ok(())

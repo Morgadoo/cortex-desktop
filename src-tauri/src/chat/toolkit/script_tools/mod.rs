@@ -149,6 +149,26 @@ pub(in crate::chat::toolkit) fn active_grants(
     }
 }
 
+/// When the last of what `access` holds ends; `None` when some of it has no end.
+fn last_end(tool: &ScriptTool, access: &Capabilities) -> Option<DateTime<Utc>> {
+    let kinds = [
+        ("http", &access.http_hosts),
+        ("read", &access.read_prefixes),
+        ("write", &access.write_prefixes),
+        ("tool", &access.tools),
+        ("cred", &access.credentials),
+    ];
+    let end = |kind: &str, item: &String| {
+        let own = tool.expires.get(&format!("{kind}:{item}")).copied();
+        own.or(tool.granted_until)
+    };
+    let mut ends = kinds
+        .iter()
+        .flat_map(|(kind, items)| items.iter().map(move |item| end(kind, item)));
+    ends.try_fold(None, |last, end| Some(last.max(Some(end?))))
+        .flatten()
+}
+
 /// A regression check: these arguments must keep giving this result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Check {
@@ -246,6 +266,11 @@ fn save_resigned(config_dir: &Path, tool: &ScriptTool) -> Result<(), ChatError> 
         .saturating_add(1);
     tool.signature = sign(config_dir, &tool);
     let tool = &tool;
+    let written = |text: &str| {
+        crate::chat::at_rest::write(&path, text).map_err(ChatError::internal)?;
+        remember(config_dir, tool);
+        Ok::<_, ChatError>(())
+    };
     std::fs::create_dir_all(dir(config_dir)).map_err(ChatError::internal)?;
     let id = format!("script-{}", tool.name);
     if let Some(previous) = previous {
@@ -254,7 +279,7 @@ fn save_resigned(config_dir: &Path, tool: &ScriptTool) -> Result<(), ChatError> 
         crate::chat::versions::record(config_dir, "tools", &id, tool)?;
     }
     let text = serde_json::to_string_pretty(tool).map_err(ChatError::internal)?;
-    crate::chat::at_rest::write(path, &text).map_err(ChatError::internal)?;
+    written(&text)?;
     // The last state the app signed, kept apart from the file the tool runs from, and its
     // signature recorded as the latest.
     if let Some(signature) = &tool.signature {
@@ -325,6 +350,8 @@ struct Trust {
     /// A trial copy's live keys, which it checks what it copied against.
     inherited: signing::Keys,
     ledger: std::sync::Mutex<signing::Ledger>,
+    /// What the app itself saved since it started: what holds without a key.
+    session: signing::Session,
     /// Writes of a folder's record to the keychain, one at a time.
     writing: tokio::sync::Mutex<()>,
     calls: calling::Calls,

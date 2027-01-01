@@ -304,8 +304,8 @@ export type Backend = "cuda" | "vulkan" | "metal" | "cpu";
 export type CallEnd = "answered" | "silent" | "refused";
 
 /**
- * What an app asked for and what the person granted. Grants hold for one version, so a new
- * version asks again (report 09 §11).
+ * What an app asked for and what the person granted. Grants hold from one version on, for as
+ * long as the app asks for the same (report 09 §11).
  */
 export type Capabilities = { requested: Array<Capability>, granted: Array<Capability>, grantedForVersion?: Uuid7, };
 

@@ -195,6 +195,21 @@ fn a_rated_down_answer_becomes_a_waiting_regression_case() {
     assert!(delete_case(dir.path(), REGRESSIONS, "../x").is_err());
 }
 
+/// The filter for personal data that the person turns on, or off, holds in an eval's copy at once.
+#[test]
+fn a_trial_follows_the_persons_filter() {
+    use crate::chat::privacy;
+    let dir = tempfile::tempdir().unwrap();
+    let copy = trial_folder(dir.path()).unwrap();
+    for enabled in [true, false, true] {
+        let mut settings = privacy::load(dir.path());
+        settings.enabled = enabled;
+        privacy::save(dir.path(), &settings).unwrap();
+        let applies = privacy::applies(&copy.dir, "openai/gpt-5.5", None);
+        assert_eq!(applies, enabled);
+    }
+}
+
 /// Privado turned on, or off, by the person while an eval runs holds in its copy at once.
 #[test]
 fn a_trial_follows_the_persons_privado_switch() {
@@ -209,4 +224,38 @@ fn a_trial_follows_the_persons_privado_switch() {
     }
     std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
     assert!(private_in(&copy.dir) && pass.check("https://example.org").is_err());
+}
+
+/// Privacy settings that wait for the person are not copied; the trial still holds to the stricter
+/// ones, as the app does meanwhile, and follows what the person decides.
+#[test]
+fn a_trial_keeps_the_stricter_privacy_settings_while_the_persons_wait() {
+    use crate::chat::{at_rest, privacy};
+    if !crate::chat::audit::isolated(
+        "a_trial_keeps_the_stricter_privacy_settings_while_the_persons_wait",
+    ) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    at_rest::enable_with(dir, [5; 32]).unwrap();
+    let file = dir.join("chat/privacy.json");
+    std::fs::write(&file, r#"{"enabled":false}"#).unwrap();
+    std::fs::write(dir.join("chat/providers.json"), "{}").unwrap();
+    let copy = trial_folder(dir).unwrap();
+    assert!(!copy.dir.join("chat/privacy.json").exists());
+    let strict = |at: &Path| {
+        let filter = privacy::applies(at, "openai/gpt-5.5", None);
+        (filter, privacy::new_artifacts(at).stays_here())
+    };
+    assert_eq!(
+        (strict(dir), strict(&copy.dir)),
+        ((true, true), (true, true))
+    );
+    assert!(crate::chat::egress::private_in(&copy.dir));
+    at_rest::accept(dir, &["chat/privacy.json".into()]).unwrap();
+    assert_eq!(
+        (strict(dir), strict(&copy.dir)),
+        ((false, false), (false, false))
+    );
 }

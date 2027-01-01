@@ -106,6 +106,46 @@ impl World {
         })
     }
 
+    /// Clones the repository again without the contents of older files, as `--filter` does.
+    pub(super) fn make_partial(&self) {
+        let root = self.base.path().canonicalize().unwrap();
+        for allow in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
+            sh(&self.remote, &["--git-dir=.", "config", allow, "true"]);
+        }
+        std::fs::remove_dir_all(&self.repo).unwrap();
+        let (from, here) = (self.partial_from(), self.repo.to_str().unwrap());
+        sh(&root, &["clone", "-q", "--filter=blob:none", &from, here]);
+        sh(&self.repo, &["config", "user.name", "Ana"]);
+        sh(&self.repo, &["config", "user.email", "ana@example.com"]);
+    }
+
+    /// The address that [`World::make_partial`] clones: Git filters nothing by a plain path.
+    pub(super) fn partial_from(&self) -> String {
+        format!("file://{}", self.remote.display())
+    }
+
+    /// What `dir` has not got of its history, without asking the server for it.
+    pub(super) fn missing(&self, dir: &Path) -> usize {
+        let all = ["rev-list", "--objects", "--all", "--missing=print"];
+        let all = out(dir, &all);
+        all.lines().filter(|line| line.starts_with('?')).count()
+    }
+
+    /// Somebody else commits `files` to `branch`, one commit each, and `dir` pulls them: only the
+    /// last of each name comes with its content.
+    pub(super) fn pulls(&self, dir: &Path, branch: &str, files: &[(&str, &str)]) {
+        let other = self.base.path().canonicalize().unwrap().join("other");
+        let there = other.to_str().unwrap();
+        sh(dir, &["push", "-q", "origin", branch]);
+        let clone = ["clone", "-q", "-b", branch, &self.partial_from(), there];
+        sh(self.base.path(), &clone);
+        for (name, text) in files {
+            self.commit(&other, name, text, "Theirs");
+        }
+        sh(&other, &["push", "-q"]);
+        sh(dir, &["pull", "-q", "--ff-only", "origin", branch]);
+    }
+
     /// The one address that a push goes to, as the person agreed.
     pub(super) fn to(&self) -> Vec<String> {
         vec![self.remote.to_str().unwrap().into()]

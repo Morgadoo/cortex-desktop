@@ -18,6 +18,7 @@ test('the privacy filter says why it is on when its settings could not be read',
   };
   const first = await drawn();
   assert.ok(first.on && !first.why.hidden);
+  assert.match(first.why.textContent!, /If files wait .*decide there first/);
   unreadable = false;
   const second = await drawn();
   assert.ok(!second.on && second.why.hidden);
