@@ -391,9 +391,14 @@ fn a_new_profile_leaves_the_shared_volume() {
     // Nor when a command, or a run without a window, came before the first start.
     let repo = Folder::open(&repository(&base.join("repo"))).unwrap();
     of(&base.join("b"), &repo, Isolation::Container).unwrap();
-    for app in ["a", "b"] {
+    // Nor when the folder is there with nothing in it.
+    fs::create_dir_all(shell_dir(&base.join("c"))).unwrap();
+    for app in ["a", "b", "c"] {
         assert_eq!(remove(&base.join(app), &fake, false), [""; 0]);
     }
+    assert!(shell_dir(&base.join("c"))
+        .join("shared-cache-removed")
+        .exists());
 }
 
 /// Whoever looks at a new profile while it is made sees no folder without its mark.

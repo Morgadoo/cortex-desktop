@@ -81,12 +81,13 @@ fn projects(cache_dir: &Path) -> PathBuf {
 fn make_shell_dir(cache_dir: &Path) -> io::Result<PathBuf> {
     let shell = shell_dir(cache_dir);
     let done = shell.join("shared-cache-removed");
-    if !shell.exists() {
+    let is_new = || fs::read_dir(&shell).map_or(true, |mut all| all.next().is_none());
+    if is_new() {
         // Both at once: without the mark, a new profile is taken for one from before.
         fs::create_dir_all(cache_dir)?;
         let new = tempfile::tempdir_in(cache_dir)?;
         fs::write(new.path().join("shared-cache-removed"), "")?;
-        fs::rename(new.path(), &shell).or_else(|e| shell.exists().then_some(()).ok_or(e))?;
+        fs::rename(new.path(), &shell).or_else(|e| (!is_new()).then_some(()).ok_or(e))?;
     }
     Ok(done)
 }
@@ -190,6 +191,8 @@ fn remove_shared(
     if done.exists() || another_cortex {
         return Ok(());
     }
+    // Empty, it would be taken for a new one at the next start, when the volume is still to go.
+    fs::create_dir_all(projects(cache_dir))?;
     let (folder, aside) = (shell.join("cache"), shell.join("old-cache"));
     if folder.symlink_metadata().is_ok() && aside.symlink_metadata().is_err() {
         fs::rename(&folder, &aside)?;
