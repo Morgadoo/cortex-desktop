@@ -238,7 +238,8 @@ impl Task {
     /// Adds the `input` with which a program starts this run through the local API.
     pub(in crate::chat) fn add_input(&mut self, input: &str) {
         self.prompt.push_str(GIVEN);
-        self.prompt.push_str(input);
+        self.prompt
+            .push_str(&crate::chat::storage::uploads::quoted(input));
     }
 
     /// Whether [`add_input`](Self::add_input) gave this run anything.

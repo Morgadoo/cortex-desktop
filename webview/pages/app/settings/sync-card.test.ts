@@ -4,7 +4,7 @@ import test from 'node:test';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 
 installFakeDom();
-const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: true };
+const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: true };
 let view: object = quiet;
 const asked: string[] = [];
 const invoke = async (name: string) => {
@@ -46,4 +46,12 @@ test('an artifact that holds back deletions is named', async () => {
   const card = await drawn({ lastUnread: ['Plan'] });
   assert.match(card.textContent!, /could not read all of 1 artifact: Plan\. Until it can/);
   assert.ok(!/could not read all of/.test((await drawn({})).textContent!));
+});
+
+test('the last sync is said from its counts, and with the time alone where there are none', async () => {
+  const lastSync = '2026-12-31T10:00:00Z';
+  const lastTotals = { sent: 2, received: 1, deleted: 0, conflicts: 0, errors: 0 };
+  assert.match((await drawn({ lastSync, lastTotals })).textContent!, /Last sync [^:]+:\d\d[^:]*: 2 sent · 1 received/);
+  const before = byTag(await drawn({ lastSync, lastReport: '2 sent, 1 received.' }), 'p').find((p) => /Last sync/.test(p.textContent!))!;
+  assert.match(before.textContent!, /^Last sync .*\d\d( [AP]M)?$/);
 });

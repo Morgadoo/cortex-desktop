@@ -11,6 +11,9 @@ pub const UPDATE_PLAN: &str = "update_plan";
 pub const SHOW: &str = "show";
 /// Run by the engine, which holds the model the workers need.
 pub const DELEGATE: &str = "delegate";
+/// The tool an agent (or the assistant) uses to write to another agent (OpenBot's messages
+/// between agents): the other agent answers in a chat of its own, which the user can open.
+pub const MESSAGE_AGENT: &str = "message_agent";
 /// Run by the engine, which knows the conversation the canvas belongs to.
 pub const CANVAS: &str = "canvas";
 pub const SCHEDULE_TASK: &str = "schedule_task";

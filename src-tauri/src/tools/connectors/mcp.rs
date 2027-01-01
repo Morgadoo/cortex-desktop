@@ -1,7 +1,9 @@
+mod call;
 mod catalog;
 mod config;
 mod credentials;
 mod environment;
+mod failure;
 mod gated;
 mod migrations;
 mod sign_in;
@@ -34,7 +36,7 @@ use super::super::hidden_text;
 use super::super::icons::bundled_icon_data_uri;
 use super::super::oauth::{bind_oauth_callback, browser_url, wait_for_oauth_callback};
 use super::super::registry::{
-    Connector, ConnectorDescriptor, Credentialed, Session, Switch, ToolDefinition,
+    Admitted, Connector, ConnectorDescriptor, Credentialed, Session, Switch, ToolDefinition,
 };
 use crate::account::AccountId;
 use crate::reporting::mcp_result_serialization_failure;
@@ -68,6 +70,9 @@ use vetting::{tool_definition, vet};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const MCP_OAUTH_REDIRECT_PORTS: [u16; 3] = [9876, 9877, 9878];
+
+/// The session, held so that nobody replaces it.
+type Live<'a> = tokio::sync::MutexGuard<'a, Option<RunningService<RoleClient, ClientConfig>>>;
 
 pub struct McpConnector {
     id: String,
@@ -314,6 +319,11 @@ impl McpConnector {
     }
 
     async fn ensure_connected(&self) -> Result<(), ToolError> {
+        self.connected().await.map(drop)
+    }
+
+    /// A live session, which stays the one it is while the answer is held.
+    async fn connected(&self) -> Result<Live<'_>, ToolError> {
         let mut guard = self.client.lock().await;
         self.switch.check()?;
         // A server on this computer is reachable in Privado; one elsewhere is not, even over a
@@ -327,7 +337,7 @@ impl McpConnector {
             }
         }
         if guard.is_some() {
-            return Ok(());
+            return Ok(guard);
         }
 
         let service = match &self.config.transport {
@@ -400,7 +410,7 @@ impl McpConnector {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = tools;
         *guard = Some(service);
-        Ok(())
+        Ok(guard)
     }
 
     /// Opens the MCP session over `transport`, giving up after [`CONNECT_TIMEOUT`].
@@ -565,8 +575,9 @@ impl McpConnector {
 
     /// Ends the session and falls back to the cached tool list.
     async fn close_session(&self) {
-        let service = self.client.lock().await.take();
-        if let Some(service) = service {
+        // Held to the end: a call looks at the list of tools in the session that it uses.
+        let mut guard = self.client.lock().await;
+        if let Some(service) = guard.take() {
             let _ = service.cancel().await;
         }
         *self
@@ -574,45 +585,6 @@ impl McpConnector {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) =
             Self::cached_tools(self.tool_cache.as_ref(), self.catalog);
-    }
-
-    /// Separates a server that answered with an error from one the session could not reach.
-    fn describe_call_failure(&self, error: ServiceError) -> ToolError {
-        match error {
-            ServiceError::TransportSend(_)
-            | ServiceError::TransportClosed
-            | ServiceError::Cancelled { .. } => {
-                ToolError::Unreachable(format!("{}: {error}", self.id))
-            }
-            other => ToolError::ExecutionFailed(format!("MCP tool call failed: {other}")),
-        }
-    }
-
-    async fn call_tool(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
-        let guard = self.client.lock().await;
-        let service = guard
-            .as_ref()
-            .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
-        self.may_ask()?;
-
-        let mut params = CallToolRequestParams::new(tool_name.to_string());
-        if let Some(arguments) = input.as_object() {
-            params = params.with_arguments(arguments.clone());
-        }
-
-        let result = tokio::time::timeout(self.call_timeout, service.call_tool(params))
-            .await
-            .map_err(|_| {
-                ToolError::ExecutionFailed(format!(
-                    "MCP tool '{tool_name}' timed out after {:?}",
-                    self.call_timeout
-                ))
-            })?
-            .map_err(|e| self.describe_call_failure(e))?;
-
-        serde_json::to_value(result)
-            .inspect_err(|_| mcp_result_serialization_failure())
-            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))
     }
 }
 
@@ -624,6 +596,10 @@ impl Connector for McpConnector {
 
     fn vetted(&self) -> bool {
         self.catalog
+    }
+
+    fn destination(&self) -> String {
+        destination_fingerprint(&self.config)
     }
 
     fn switch(&self) -> Option<&Switch> {
@@ -678,15 +654,13 @@ impl Connector for McpConnector {
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
-        self.ensure_connected().await?;
-        self.call_tool(tool_name, input).await
+        self.call_tool(tool_name, input, &|| Ok(())).await
     }
 
     async fn invoke_read_only(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         // Reconnection replaces cached metadata. Check the live catalog before calling.
-        self.ensure_connected().await?;
-        self.check_read_only(tool_name)?;
-        self.call_tool(tool_name, input).await
+        self.call_tool(tool_name, input, &|| self.check_read_only(tool_name))
+            .await
     }
 
     /// A stdio server holds credentials only where its config declares secret environment
@@ -761,6 +735,15 @@ impl Session for McpConnector {
         self.ensure_connected().await
     }
 
+    async fn invoke_admitted(
+        &self,
+        tool_name: &str,
+        input: Value,
+        admitted: Admitted<'_>,
+    ) -> Result<Value, ToolError> {
+        self.call_tool(tool_name, input, admitted).await
+    }
+
     async fn drop_session(&self) {
         self.close_session().await;
     }
@@ -791,6 +774,8 @@ pub async fn build_mcp_connectors(
     Ok(connectors)
 }
 
+#[cfg(test)]
+mod lost_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]

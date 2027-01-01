@@ -141,6 +141,10 @@ async fn the_tool_reads_only_subscribed_feeds_and_marks_items_read() {
     assert_eq!(settings.feeds[0].title, "Project & news");
     assert_eq!(definitions(d)[0].connector_id.as_deref(), Some(CONNECTOR));
     assert!(definitions(d)[0].read_only);
+    // Whoever writes the feed chose its title, and a description reads as the app's own words.
+    let tool = &definitions(d)[0];
+    let told = format!("{} {}", tool.description, tool.parameters);
+    assert!(!told.contains("Project"), "{told}");
 
     let listed: Value =
         serde_json::from_str(&run(d, &json!({ "action": "list" })).await.unwrap()).unwrap();

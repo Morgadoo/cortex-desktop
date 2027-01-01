@@ -1,6 +1,7 @@
 //! Tools whose approval cannot be checked wait for a new one.
 
 use super::*;
+use crate::chat::error::ChatError;
 use crate::tools::auth::{DeniedSecrets, InMemorySecrets};
 
 async fn approved(d: &Path, name: &str) {
@@ -191,4 +192,93 @@ async fn an_approval_and_private_are_both_asked() {
     crate::chat::egress::set_private(d, false);
     let allowed = said().await;
     assert!(allowed.contains("method `PUT` is not allowed"), "{allowed}");
+}
+
+/// "Test and save" in the edit window, where the refusals send the person.
+async fn test_and_save(d: &Path, name: &str, script: &str) -> Result<String, ChatError> {
+    let tool = json!({ "name": name, "description": "Mine.", "parameters": { "type": "object" }, "script": script });
+    write(d, serde_json::from_value(tool).unwrap()).await
+}
+
+/// What the button's window shows (`String::from`): a sentence for the person, and below its mark the
+/// exact cause.
+#[tokio::test]
+async fn a_refusal_says_what_happened_in_plain_words_and_the_cause_apart() {
+    let plain = |said: &str| {
+        let words = ["regression", "promot", "create_tool", "signed", "`"];
+        assert!(words.iter().all(|w| !said.contains(w)), "{said}");
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    // With the key, the test stays the one Cortex signed when the script changes outside it.
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, "counted").await;
+    let mut tool = load(d, "counted").unwrap();
+    tool.script = "function main() { return 2; }".into();
+    let text = serde_json::to_string(&tool).unwrap();
+    std::fs::write(path(d, "counted").unwrap(), text).unwrap();
+    let refused = approve_again(d, "counted", &seen(d, "counted")).await;
+    let said = String::from(refused.unwrap_err());
+    let (advice, cause) = said
+        .split_once("\n[said:counted]\n")
+        .expect("the cause is apart");
+    assert!(
+        advice.contains("no longer gives the result of its test"),
+        "{advice}"
+    );
+    assert!(advice.contains("Test and save"), "what to do: {advice}");
+    plain(advice);
+    assert_eq!(cause, "{} gave 2 instead of 1");
+    assert_eq!(offered(d), 0);
+
+    // The assistant still reads the exact cause in its own words.
+    let told = promote(d, "counted", None).await.unwrap_err().to_string();
+    assert!(
+        told.contains("regression checks") && told.contains("gave 2 instead of 1"),
+        "{told}"
+    );
+
+    let changed = String::from(
+        approve_again(d, "counted", "another state")
+            .await
+            .unwrap_err(),
+    );
+    assert!(changed.contains("open it again"), "{changed}");
+    plain(&changed);
+
+    // What it says to do turns the tool on, and only that.
+    let unchanged = test_and_save(d, "counted", &tool.script).await;
+    assert!(unchanged.is_err());
+    assert_eq!(offered(d), 0);
+    let corrected = "function main() { return 1; }";
+    test_and_save(d, "counted", corrected).await.unwrap();
+    assert_eq!(offered(d), 1);
+}
+
+#[tokio::test]
+async fn a_changed_tool_with_no_earlier_copy_says_how_to_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, "changed").await;
+    let mut tool = load(d, "changed").unwrap();
+    tool.granted.http_hosts.push("other.example.com".into());
+    std::fs::write(
+        path(d, "changed").unwrap(),
+        serde_json::to_string(&tool).unwrap(),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(chat_dir(d).join("script-tools-signed")).unwrap();
+    // The versions are kept there.
+    std::fs::remove_dir_all(chat_dir(d).join("artifact-store")).unwrap();
+    let refused = approve_again(d, "changed", &seen(d, "changed")).await;
+    let said = String::from(refused.unwrap_err());
+    assert!(
+        said.contains("changed outside Cortex") && said.contains("Test and save"),
+        "{said}"
+    );
+    assert!(!said.contains("create_tool"), "{said}");
+    let same = "function main() { return 1; }";
+    test_and_save(d, "changed", same).await.unwrap();
+    assert_eq!(offered(d), 1);
 }

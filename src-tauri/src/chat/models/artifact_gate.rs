@@ -8,7 +8,8 @@
 //! artifact content into model input puts it through [`Gate::pass`] (or [`Gate::chat`] for a
 //! chat that already read confidential content). The paths say what they have; only this module
 //! decides. What it keeps back is named in one sentence, and what it lets through to a model here
-//! is remembered, so the turn can mark its chat confidential.
+//! is remembered, so the turn can mark its chat confidential. So is what it lets through of other
+//! chats, so that what they read from outside counts for this one.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -161,6 +162,9 @@ pub(crate) struct Gate {
     /// The ids of the artifacts let through, for the activity log's record of what left
     /// (R6.11).
     passed: Mutex<Vec<String>>,
+    /// What was let through of other chats, each by its id and a hash of the text, until the turn
+    /// counts it ([`Self::take_from_chats`]).
+    from_chats: Mutex<Vec<(String, String)>>,
     given: GivenSoFar,
     /// What was given since [`Self::newly_given`].
     new: Mutex<Vec<Given>>,
@@ -175,6 +179,7 @@ impl Gate {
             read_confidential: Arc::default(),
             question_stays: Arc::default(),
             passed: Mutex::new(Vec::new()),
+            from_chats: Mutex::default(),
             given: GivenSoFar::default(),
             new: Mutex::default(),
         }
@@ -301,6 +306,20 @@ impl Gate {
             Classification::Internal
         };
         self.pass(title, class, ()).is_some()
+    }
+
+    /// `text` of the chat `id`, or made from it, goes to the reader: what that chat had read from
+    /// outside may be in it.
+    pub(crate) fn note_chat(&self, id: &str, text: &str) {
+        use sha2::{Digest, Sha256};
+        let hash = format!("{:x}", Sha256::digest(format!("{id}\n{text}").as_bytes()));
+        let mut from = self.from_chats.lock().unwrap_or_else(|e| e.into_inner());
+        from.push((id.to_string(), hash[..16].to_string()));
+    }
+
+    /// What was let through of other chats since the last call.
+    pub(crate) fn take_from_chats(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *self.from_chats.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
     /// [`Self::chat`] for the chat `id` as it is saved, read as a source: by its flag and by what it

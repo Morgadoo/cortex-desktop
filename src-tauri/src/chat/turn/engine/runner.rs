@@ -528,6 +528,7 @@ impl Runner<'_> {
             isolated: false,
             quiet: self.quiet,
             confidential: self.gate.stays(self.config_dir),
+            pin: None,
         }
     }
 

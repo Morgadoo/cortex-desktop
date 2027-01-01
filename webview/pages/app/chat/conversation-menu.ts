@@ -313,7 +313,7 @@ export async function selectMessages(conversationId: string) {
     exit();
     navigate({ kind: 'home', agentId: agentId ?? undefined });
     setTimeout(() => {
-      composer.attachText(`Forwarded messages (${n})`, text);
+      composer.attachText(`Forwarded messages (${n})`, text, { chats: [conversationId] });
       composer.focus();
     }, 50);
     toast(agentId ? `Forwarded to ${state.agents.find((a) => a.id === agentId)?.name ?? 'the agent'}.` : 'Forwarded to a new chat.');

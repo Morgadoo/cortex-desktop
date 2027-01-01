@@ -10,6 +10,9 @@ import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
 import { textOf } from './transcript';
 
+/** Long messages that the person unfolded, for the next drawing. */
+const unfolded = new Set<string>();
+
 export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null): HTMLElement {
   const text = textOf(turn.parts);
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 15));
@@ -86,17 +89,19 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
   const long = rest.length > 1200 || rest.split('\n').length > 16;
   let toggle: HTMLElement | null = null;
   if (long) {
-    body.classList.add('folded');
-    toggle = h('button', { class: 'fold-toggle app-text' }, 'Show more');
+    const key = `${conversationId}:${turn.time ?? turn.index}`;
+    body.classList.toggle('folded', !unfolded.has(key));
+    toggle = h('button', { class: 'fold-toggle app-text' }, unfolded.has(key) ? 'Show less' : 'Show more');
     toggle.addEventListener('click', () => {
       const folded = body.classList.toggle('folded');
+      unfolded[folded ? 'delete' : 'add'](key);
       toggle!.textContent = folded ? 'Show more' : 'Show less';
     });
     bubble.append(toggle);
   }
   return h(
     'div',
-    { class: 'turn turn-user', 'data-index': String(turn.index) },
+    { class: 'turn turn-user', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` },
     bubble,
     h(
       'div',

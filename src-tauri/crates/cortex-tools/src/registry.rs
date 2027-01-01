@@ -10,7 +10,7 @@ pub use switch::Switch;
 pub mod testing;
 
 pub use connector::{
-    ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
+    Admitted, ApprovalDecision, ApprovalGate, Capabilities, Connector, ConnectorDescriptor,
     ConnectorManifest, Credentialed, RegistryHost, Session, ToolDefinition, ToolUi,
 };
 
@@ -54,6 +54,9 @@ pub struct CallContext<'a> {
     /// The key of the website or machine the call reads from, for
     /// [`record_outside`](ToolRegistry::record_outside); a page that says where it ended up wins.
     pub place: Option<&'a str>,
+    /// The tool's [`pin`](ToolRegistry::pin) when the caller let the call through; the registry
+    /// reads its own otherwise.
+    pub pin: Option<&'a str>,
 }
 
 pub struct ToolRegistry {

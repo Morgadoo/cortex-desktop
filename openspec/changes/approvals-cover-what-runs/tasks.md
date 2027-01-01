@@ -1,0 +1,26 @@
+# Tasks: approvals-cover-what-runs
+
+- [x] 1.1 Every way of writing an upload or a post with `curl` counts as sending, with tests
+- [x] 1.2 A command read through a link out of the folder asks, with tests on real links
+- [x] 2.1 Lasting notes and generated media follow Plan and "Allow changes", with tests
+- [x] 3.1 A message to another agent asks, and each card names who acts, with tests of whole turns
+- [x] 4.1 What arrives in a watched folder counts as content from outside, with tests
+- [x] 5.1 Approvals of MCP tools are for one address and one description, with tests
+- [x] 5.2 A call that may have arrived is not repeated, with tests
+- [x] 5.3 A catalogue server without HTTPS is not trusted by its address, with a test
+- [x] 6.1 Cards, notebooks and other chats keep the mark of what came from outside, with tests
+- [x] 6.2 No feed title in a tool's description, with a test
+- [x] 7.1 Attachments cannot end their block, in the window and in the backend, with tests
+- [x] 7.2 The messenger has buttons only for what its message shows, with tests
+- [x] 7.3 `curl` and `wget` count where a program can start, and an option's value is read as its value, with tests
+- [x] 7.4 Every run of a routine that watches a folder counts from its start as having read from outside, with tests
+- [x] 7.5 A yes is kept for the tool or the agent of its card and for no other, with tests
+- [x] 7.6 What the app's own buttons attach keeps the mark of where it was, with tests
+- [x] 7.7 A button on the phone counts under the settings of the moment, with a test
+- [x] 7.8 What a third reading found: approvals without a pin, programs that run another, an agent changed while its card waits, texts counted once, with tests
+- [x] 7.9 A line that the shell changes is not interpreted, a text with two sources counts once, and the agent of a card is compared with the one the card showed, with tests
+- [x] 7.10 A long line is read in little time, and one text from several places is one attachment and counts once, with tests
+- [x] 7.11 "Always allow" for a written tool is for one version, with tests
+- [x] 8.1 The five translations
+- [x] 8.2 In the running app: message another agent in Automatic, and see one card that names both
+- [x] 8.3 Run the checks listed in CONTRIBUTING.md under "Before you push"

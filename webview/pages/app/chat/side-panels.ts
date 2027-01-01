@@ -186,7 +186,7 @@ export function openSourcesPanel(sources: Source[]) {
             e.stopPropagation();
             void call<{ title: string; blocks: { text: string }[] }>('chat_read_article', { url: s.url })
               .then((a) => {
-                composer.attachText(`Page: ${a.title || s.title}`, `${a.title}\n${s.url}\n\n${a.blocks.map((b) => b.text).join('\n\n')}`);
+                composer.attachText(`Page: ${a.title || s.title}`, `${a.title}\n${s.url}\n\n${a.blocks.map((b) => b.text).join('\n\n')}`, { outside: true });
                 toast('The page is attached to your next message.');
               })
               .catch(shown);

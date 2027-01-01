@@ -22,7 +22,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
+from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -638,6 +638,79 @@ def _():
     return "two recipients, no copy or send"
 
 
+@j.step("in Automatic, one agent sets another to work only after one card that names both")
+def _():
+    template = invoke(d, "chat_agent_templates")[0]
+    for key, name in [("bruno", "Bruno"), ("ana", "Ana")]:
+        invoke(d, "chat_save_agent", {"agent": dict(template, id=key, name=name, tools=[])})
+    js("window.beforeAgents = true; location.reload()")
+    until(lambda: js("return !window.beforeAgents && !!document.querySelector('.sidebar [data-nav=agents]')"), "sidebar after reload")
+    js("window.asked = []; window.__TAURI__.event.listen('tool:approval_request', (e) => window.asked.push(e.payload)).then(() => { window.listening = true; })")
+    until(lambda: js("return window.listening"), "the listener", 10)
+    assert js("return localStorage.getItem('cortex.chatApproval')") in (None, "auto", '"auto"'), "this chat is not in Automatic"
+    nav("agents")
+    until(lambda: js("const n = [...document.querySelectorAll('.agent-card .agent-name')].find((n) => n.textContent === 'Bruno'); n?.closest('button').click(); return !!n"), "Bruno's card")
+    until(lambda: js("const b = document.querySelector('button[title=\"Chat with Bruno\"]'); b?.click(); return !!b"), "Bruno's page")
+    until(lambda: "Bruno" in text_of(d, ".greeting"), "a new chat with Bruno")
+    of_ana = lambda: [c for c in invoke(d, "chat_list_conversations") if c.get("agentId") == "ana"]
+    send("Ask Ana which day suits her [mock:agent Ana]")
+    title = "Allow the agent Bruno to set the agent Ana to work?"
+    until(lambda: title in text_of(d, ".approval-card"), "the card", 30)
+    assert not of_ana(), "Ana started before the answer"
+    screenshot(d, j.out / "another-agent-card.png")
+    click_text(d, "Continue", ".approval-card")
+    reply(d, AGENT_REPLY)
+    assert len(js("return window.asked")) == 1, js("return window.asked")
+    assert len(of_ana()) == 1, of_ana()
+    return f"one card: {title}"
+
+
+@j.step("the same text of two chats is one attachment")
+def _():
+    chats = []
+    for _ in range(2):
+        new_chat()
+        send("Which tiles suit a small kitchen?")
+        reply(d, "Hello from the test model")
+        chats.append(until(lambda: js("return document.querySelector('.conv-link.active')?.dataset.chatId"), "the chat in the sidebar"))
+    assert len(set(chats)) == 2, chats
+    # Each gets its title from the reply a moment after it, and the title is in the text.
+    listed = lambda: invoke(d, "chat_list_conversations")
+    until(lambda: [c["title"][:5] for c in listed() if c["id"] in chats] == ["Hello"] * 2, "both titles", 30)
+    said = {invoke(d, "chat_conversation_text", {"id": c}) for c in chats}
+    assert len(said) == 1, said
+    new_chat()
+    rows = "[...document.querySelectorAll('.flyout-list .menu-item')]"
+    chips = lambda: js("return [...document.querySelectorAll('.composer .chips .chip-label')].map((e) => e.firstChild.textContent)")
+
+    def add(which):
+        """Adds the chat at `which(titles)` of + → Other chats."""
+        js("document.querySelector(\".composer button[title='Add']\").click()")
+        until(lambda: js("return !!document.querySelector('.menu-item.has-sub')"), "the + menu", 10)
+        if not js("return [...document.querySelectorAll('.menu-item.has-sub')].some((e) => e.textContent.trim() === 'Other chats')"):
+            js("document.querySelector('.menu-item.more-entries').click()")
+        click_text(d, "Other chats", "body", ".menu-item")
+        titles = until(lambda: js(f"return {rows}.map((e) => e.textContent.trim())"), "the chats in the menu", 10)
+        js(f"{rows}[arguments[0]].click()", which(titles))
+        until(lambda: not js(f"return {rows}.length"), "the menu to close", 10)
+        time.sleep(1)
+
+    assert {c["id"] for c in listed()[:2]} == set(chats), "the two are not the first of the list"
+    add(lambda titles: 0)
+    assert len(chips()) == 1, chips()
+    add(lambda titles: 1)
+    # Its name has both chats' names, where they are not the same.
+    both = chips()
+    assert len(both) == 1, both
+    screenshot(d, j.out / "one-text-two-chats.png")
+    # Another text is another attachment.
+    add(lambda titles: next(at for at, title in enumerate(titles) if title.startswith("From Bruno")))
+    assert len(chips()) == 2, chips()
+    for _ in range(2):
+        js("document.querySelector('.composer .chip-x').click()")
+    return f"one attachment for both: {both[0]}"
+
+
 @j.step("a suggested note survives cancelling the first vault prompt")
 def _():
     new_chat()
@@ -1019,6 +1092,72 @@ def _():
     assert messages(chat) == before, messages(chat)
     js("[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent === 'Cancel').click()")
     until(lambda: not typed(), "the editor to close", 10)
+
+
+@j.step("a half-written answer to a question stays when the chat is drawn again, and after another chat")
+def _():
+    new_chat()
+    send("[mock:ask] Plan it ASK-1")
+    field = ".question-card textarea"
+    until(lambda: js("return document.activeElement.matches(arguments[0])", field), "the keyboard in the question's field", 30)
+    here = "const a = document.activeElement; return a.matches(arguments[0]) && [a.value, a.selectionStart, a.selectionEnd]"
+    d.switch_to.active_element.send_keys("The week after", Keys.ARROW_LEFT, Keys.ARROW_LEFT)
+    typed = js(here, field)
+    assert typed == ["The week after", 12, 12], typed
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    js("window.left = 0; new MutationObserver((all) => all.forEach((m) => m.removedNodes.forEach((n) => { if (n.querySelector?.('.question-input')) window.left++; }))).observe(document.querySelector('.composer-overlay'), { childList: true })")
+    js("document.querySelector('.conv-link.active').click()")
+    time.sleep(1)
+    screenshot(d, j.out / "question-drawn-again.png")
+    assert js(here, field) == typed, (typed, js(here, field), js("return document.querySelector(arguments[0])?.value", field))
+    assert js("return window.left") == 0, "the field left the page for a moment"
+    new_chat()
+    until(lambda: not js("return !!document.querySelector('.question-card')"), "the other page", 10)
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: js(here, field) == typed, "the same text with the keyboard", 10)
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: not js("return !!document.querySelector('.question-card, .send-btn.stop')"), "the reply to end", 30)
+    assert "The week after" in str(invoke(d, "chat_get_conversation", {"id": chat})["turns"])
+
+
+@j.step("an unfolded message and the keyboard on a button stay when the chat is drawn again")
+def _():
+    def send_long(name):
+        # Put in at once: a key for each of its letters takes minutes.
+        js("const b = arguments[0]; b.value = arguments[1]; b.dispatchEvent(new Event('input', { bubbles: true }))", composer(), name + " A long message." * 90)
+        composer().send_keys(Keys.RETURN)
+
+    new_chat()
+    for n in (1, 2, 3):
+        send_long(f"FOLD-{n}")
+        until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == n, "the answer", 30)
+    held = "const a = document.activeElement; return [a.closest('.turn')?.dataset.index, a.getAttribute('aria-label')]"
+
+    def delete(text):
+        """Deletes a message as its button does. The dialog gives the keyboard back to where it was."""
+        js("""const t = [...document.querySelectorAll('.turn-user')].find((t) => t.textContent.includes(arguments[0]));
+              window.old = t; t.querySelector('[aria-label="Delete this message and its reply"]').click()""", text)
+        until(lambda: js("return !!document.querySelector('.modal')"), "the question", 10)
+        click_text(d, "Delete", ".modal")
+        until(lambda: js("return !window.old.isConnected"), "the chat drawn again", 10)
+        time.sleep(1)
+
+    js("""document.querySelector('.turn-user .fold-toggle').click();
+          document.querySelector('.turn-assistant [aria-label="Bad reply"]').focus()""")
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-3")
+    folded = js("return [...document.querySelectorAll('.turn-user')].map((t) => !!t.querySelector('.folded') + ' ' + t.querySelector('.fold-toggle').textContent)")
+    assert folded == ["false Show less", "true Show more"], folded
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-2")
+    # This answer is the last now, with one more button before that one.
+    assert js("return !!document.querySelector('.turn-assistant [aria-label=Regenerate]')") and js(held) == ["1", "Bad reply"], js(held)
+    send_long("FOLD-4")
+    until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == 2, "the answer", 30)
+    js("document.querySelector('.turn-user [aria-label=Copy]').focus()")
+    delete("FOLD-1")
+    # The next message took its place: the keyboard is not for that one.
+    assert js("return document.querySelectorAll('.turn-user').length") == 1 and js(held)[0] is None, js(held)
 
 
 d.quit()
