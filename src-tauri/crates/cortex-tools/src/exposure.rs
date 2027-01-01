@@ -26,7 +26,13 @@
 //! or web result of the same conversation, which carries nothing the attacker did not already
 //! write. Results of other tools can echo what the model sent them, so their URLs don't count.
 //! Which links are followed can still encode a little, so the exemption is capped per
-//! conversation.
+//! conversation. The address of a search result is seen too.
+//!
+//! What a chat's workers read and open is its own: both are kept under the chat's id.
+//!
+//! The engine's search, calendar, library and video results count only for the question about an
+//! address ([`FOUND`]), not for the one about files: writing a file after a search is common, and
+//! asking there is not worth a card each time.
 //!
 //! A chat that the person let work on this computer without isolation, or act on a website, asks
 //! once more after it read content from outside (change `automatic-scope`). That is a count of its
@@ -69,6 +75,11 @@ pub struct Exposure {
     /// Results from MCP servers and from connectors this module doesn't know.
     #[serde(default)]
     service: bool,
+    /// Read by the engine's own tools ([`FOUND`]), for the question about an address alone.
+    #[serde(default)]
+    found_web: bool,
+    #[serde(default)]
+    found_shared: bool,
     /// Descriptions of tools from a server added by hand. Never recorded, only added at the gate.
     #[serde(default, skip_serializing)]
     tools: bool,
@@ -98,15 +109,25 @@ impl Exposure {
         self.web |= other.web;
         self.shell |= other.shell;
         self.service |= other.service;
+        self.found_web |= other.found_web;
+        self.found_shared |= other.found_shared;
         before != self.flags()
     }
 
-    fn flags(&self) -> [bool; 5] {
-        [self.private, self.mail, self.web, self.shell, self.service]
+    fn flags(&self) -> [bool; 7] {
+        [
+            self.private,
+            self.mail,
+            self.web,
+            self.shell,
+            self.service,
+            self.found_web,
+            self.found_shared,
+        ]
     }
 
     pub fn is_empty(&self) -> bool {
-        self.flags() == [false; 5] && self.outside.is_empty()
+        self.flags() == [false; 7] && self.outside.is_empty()
     }
 
     /// Adds the descriptions of hand-added servers' tools, when one is offered to the model.
@@ -122,15 +143,15 @@ impl Exposure {
     }
 
     fn is_risky(&self) -> bool {
-        self.private && self.is_untrusted()
+        self.private && (self.is_untrusted() || self.found_web || self.found_shared)
     }
 
     fn sources(&self) -> Vec<&'static str> {
         [
             (self.mail, "mail"),
-            (self.web, "web"),
+            (self.web || self.found_web, "web"),
             (self.shell, "shell"),
-            (self.service, "service"),
+            (self.service || self.found_shared, "service"),
             (self.tools, "connector"),
         ]
         .into_iter()
@@ -138,6 +159,13 @@ impl Exposure {
         .collect()
     }
 }
+
+/// Stands for a connector where a tool of the engine itself found what others may have written.
+pub const FOUND: &str = "found";
+/// A web search or a video.
+pub const FOUND_WEB: &str = "web";
+/// The calendar, where others write invitations, or a library, which can mirror a shared folder.
+pub const FOUND_SHARED: &str = "shared";
 
 /// What a call's result adds to the model's context. Mail, web pages, shell output and what MCP
 /// servers return can be written by anyone; local files are the user's own. A
@@ -166,6 +194,14 @@ fn exposure_of(connector_id: &str, tool_name: &str) -> Exposure {
         },
         ("email", _) | ("filesystem", _) => private,
         ("echo", _) => Exposure::default(),
+        (FOUND, FOUND_WEB) => Exposure {
+            found_web: true,
+            ..Default::default()
+        },
+        (FOUND, _) => Exposure {
+            found_shared: true,
+            ..private
+        },
         _ => Exposure {
             service: true,
             ..private
@@ -289,7 +325,7 @@ pub enum Scope<'a> {
 
 impl<'a> Scope<'a> {
     /// A conversation id the web app supplied, if it is one; anything else falls back to the
-    /// session, which every call contributes to.
+    /// session, which every call contributes to. A worker's is the chat it works for.
     pub fn of(run: Option<&'a str>, conversation: Option<&'a str>) -> Self {
         let valid = |id: &&str| {
             !id.is_empty()
@@ -300,7 +336,7 @@ impl<'a> Scope<'a> {
         };
         match (run, conversation.filter(valid)) {
             (Some(run), _) => Scope::Run(run),
-            (None, Some(conversation)) => Scope::Conversation(conversation),
+            (None, Some(id)) => Scope::Conversation(cortex_store::store::owner_chat(id)),
             (None, None) => Scope::Session,
         }
     }
@@ -504,14 +540,33 @@ impl Tracker {
                 .or_default()
                 .merge(exposure.clone());
         }
-        if let Some(result) = result.filter(|_| exposure.mail || exposure.web) {
+        if let Some(result) = result.filter(|_| exposure.mail || exposure.web || exposure.found_web)
+        {
             let mut urls = Vec::new();
             collect_urls(result, &mut urls);
-            for url in urls {
-                self.remember(seen_key(scope, &url));
-            }
+            self.see(scope, urls);
         }
         exposure
+    }
+
+    /// `to` begins with what `from` holds: the addresses it saw, and how many it opened.
+    pub fn carry(&mut self, from: Scope, to: Scope) {
+        let prefix = seen_key(from, "");
+        let of_from = self
+            .seen_order
+            .iter()
+            .filter_map(|k| k.strip_prefix(&prefix));
+        let urls: Vec<String> = of_from.map(str::to_string).collect();
+        self.see(to, urls);
+        let followed = self.links_followed.get(&from.key()).copied().unwrap_or(0);
+        let own = self.links_followed.entry(to.key()).or_default();
+        *own = followed.max(*own);
+    }
+
+    fn see(&mut self, scope: Scope, urls: impl IntoIterator<Item = String>) {
+        for url in urls {
+            self.remember(seen_key(scope, &url));
+        }
     }
 
     fn remember(&mut self, url: String) {

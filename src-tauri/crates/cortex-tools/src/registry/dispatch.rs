@@ -394,6 +394,12 @@ impl ToolRegistry {
         }
     }
 
+    /// Counts the page that `conversation` opens with a browser of the engine's own, where a call
+    /// of the browser connector would count as a followed link.
+    pub fn count_page(&self, tool_name: &str, input: &Value, context: &CallContext<'_>) {
+        self.untrusted_gate("browser", tool_name, None, false, input, context, true);
+    }
+
     /// Why the untrusted-content gate would ask about a call, if it would, without counting it.
     /// A card the chat's approval mode shows says so: the user's yes there answers this gate
     /// too (`CallContext::confirmed`). `external` is the definition of a tool that lives outside
@@ -493,10 +499,22 @@ impl ToolRegistry {
         }
     }
 
-    /// `conversation` begins with what `from` holds, a branch of it, so it has read what that one
-    /// had. What the person allowed there was allowed there only.
+    /// Counts what the engine's own tool found for `conversation` in texts that others may have
+    /// written: `from` is [`FOUND_WEB`](crate::exposure::FOUND_WEB) or the other one. `addresses`:
+    /// those that may be opened without a question.
+    pub fn record_found(&self, conversation: &str, from: &str, addresses: Option<&Value>) {
+        let scope = Scope::of(None, Some(conversation));
+        self.record_exposure(crate::exposure::FOUND, from, scope, addresses);
+        self.record_outside(conversation, None);
+    }
+
+    /// `conversation` gets what `from` holds: it is a branch of it, or a message or an answer
+    /// between two agents. So it has read what that one had. What the person allowed there was
+    /// allowed there only.
     pub fn continue_exposure(&self, from: &str, conversation: &str) {
-        let before = self.exposure_of(Scope::Conversation(from));
+        let scope = |id| Scope::of(None, Some(id));
+        self.exposure().carry(scope(from), scope(conversation));
+        let before = self.exposure_of(scope(from));
         if before.is_empty() {
             return;
         }
@@ -634,7 +652,7 @@ impl ToolRegistry {
                 .read()
                 .expect("state lock poisoned")
                 .exposed_conversations
-                .get(id)
+                .get(cortex_store::store::owner_chat(id))
                 .cloned()
                 .unwrap_or_default(),
             other => self.exposure().exposure(other),
@@ -648,8 +666,9 @@ impl ToolRegistry {
     }
 
     /// Persists only when `change` says that there is something to keep, which happens a few times
-    /// at most.
+    /// at most. A worker's is kept for its chat, as [`exposure_of`](Self::exposure_of) reads it.
     fn change_exposure(&self, id: &str, change: impl FnOnce(&mut Exposure) -> bool) {
+        let id = cortex_store::store::owner_chat(id);
         let changed = {
             let mut state = self.state.write().expect("state lock poisoned");
             let conversations = &mut state.exposed_conversations;

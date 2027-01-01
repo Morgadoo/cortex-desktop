@@ -2118,3 +2118,71 @@ fn a_call_begins_once_its_card_is_answered() {
         assert_eq!((made.is_ok(), call.begun()), (begun, begun));
     }
 }
+
+/// Opens `address` for `chat` in a registry whose browser only answers; whether it asked.
+fn opens(registry: &ToolRegistry, chat: &str, address: &str) -> bool {
+    let context = CallContext {
+        conversation: Some(chat),
+        ..CallContext::default()
+    };
+    let input = json!({ "url": address });
+    let done = block_on(
+        registry.dispatch_with_transport("browser", "fetch", input, true, false, false, context),
+    );
+    matches!(done, Err(ToolError::ApprovalDenied))
+}
+
+fn browsing() -> ToolRegistry {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("browser").listing(&["fetch"]));
+    registry.set_connector_enabled("browser", true);
+    registry.set_approval_gate(Arc::new(Answer(ApprovalDecision::Deny)));
+    registry
+}
+
+/// A chat and its workers are one reader: what any of them read or opened counts for all.
+#[test]
+fn a_chat_and_its_workers_share_marks_seen_addresses_and_their_limit() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    let found = json!(["https://found.example/a"]);
+    let (one, two) = ("a-worker-00c0ffee", "a-worker-0badcafe");
+    registry.record_found(one, FOUND_SHARED, None);
+    registry.record_found(two, FOUND_WEB, Some(&found));
+    assert!(opens(&registry, "a", "https://new.example/"));
+    assert!(
+        !opens(&registry, "b", "https://new.example/"),
+        "another chat"
+    );
+    for n in 0..20 {
+        let who = ["a", one, two][n % 3];
+        assert!(!opens(&registry, who, "https://found.example/a"), "{n}");
+    }
+    for who in ["a", one, two] {
+        assert!(opens(&registry, who, "https://found.example/a"));
+    }
+}
+
+/// What goes from one agent to the other, or back, by a worker of either too.
+#[test]
+fn a_message_carries_marks_and_addresses_to_the_chat_a_worker_works_for() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let (one, two) = ("a-worker-00c0ffee", "b-worker-0badcafe");
+    for (from, to) in [("a", "b"), (one, "b"), ("a", two)] {
+        let registry = browsing();
+        registry.record_found("a", FOUND_SHARED, None);
+        let found = json!(["https://found.example/a"]);
+        registry.record_found("a", FOUND_WEB, Some(&found));
+        registry.continue_exposure(from, to);
+        assert!(opens(&registry, "b", "https://new.example/"));
+        assert!(!opens(&registry, "b", "https://found.example/a"));
+        assert!(registry.outside(two).seen() > 0);
+        let state = registry.state_snapshot();
+        let mut kept: Vec<_> = state.exposed_conversations.keys().collect();
+        kept.sort();
+        assert_eq!(kept, ["a", "b"], "nothing is kept under a worker's id");
+        // It only adds: an empty chat's message takes nothing away.
+        registry.continue_exposure("empty", "b");
+        assert!(opens(&registry, "b", "https://new.example/"));
+    }
+}
