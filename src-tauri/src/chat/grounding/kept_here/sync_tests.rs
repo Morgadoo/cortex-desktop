@@ -324,3 +324,73 @@ fn an_entry_deleted_while_the_other_device_marks_one() {
         assert_eq!(now(dir.path(), &two), STAYS);
     }
 }
+
+/// The lists and the versions of them that sync set aside are Cortex's own: encrypted when encryption
+/// is turned on, named when one could not be, and a plain copy that comes later waits for the person.
+#[cfg(unix)]
+#[test]
+fn encryption_treats_them_as_the_ordinary_lists() {
+    use crate::chat::at_rest;
+    use std::os::unix::fs::PermissionsExt as _;
+    if !crate::chat::audit::isolated("encryption_treats_them_as_the_ordinary_lists") {
+        return;
+    }
+    let shared = Shared::new();
+    let (a, b) = (device(), device());
+    let one = add(a.path(), "Earns MARKER");
+    mark(a.path(), &one, Confidential);
+    shared.sync(&a);
+    shared.sync(&b);
+    for (dir, text) in [(&a, "Earns AAA"), (&b, "Earns BBB")] {
+        let set = |m: &mut Memories| memory::replace(m, &one[0], text, "user", None, false);
+        kept_here::change(dir.path(), set).unwrap();
+        knowledge::write(dir.path(), Some(&one[1]), "Pay", text, "user", &[]).unwrap();
+    }
+    shared.sync(&a);
+    let aside = shared.sync(&b).kept;
+    let of_lists = |name: &&String| KEPT.iter().any(|rel| name.ends_with(&format!("/{rel}")));
+    let mut ours: Vec<String> = aside.iter().filter(of_lists).cloned().collect();
+    assert_eq!(ours.len(), 2, "{aside:?}");
+    ours.extend(KEPT.map(String::from));
+    ours.sort();
+    let root = b.path();
+    let raw = |rel: &String| std::fs::read(root.join(rel)).unwrap();
+    let sealed = |rel: &String| raw(rel).starts_with(at_rest::MAGIC);
+    let plain: Vec<Vec<u8>> = ours.iter().map(raw).collect();
+    assert!(!ours.iter().any(sealed));
+    let writable = |on: bool| {
+        for rel in &ours {
+            let folder = root.join(rel).parent().unwrap().to_owned();
+            let mode = std::fs::Permissions::from_mode(if on { 0o700 } else { 0o500 });
+            std::fs::set_permissions(folder, mode).unwrap();
+        }
+    };
+    writable(false);
+    if std::fs::write(root.join("chat/canvases/probe"), "").is_ok() {
+        return writable(true); // An administrator can write anywhere.
+    }
+    let key = [7; 32];
+    assert!(at_rest::enable_with(root, key).is_err());
+    let mut failed: Vec<String> = at_rest::status(root)
+        .failed
+        .into_iter()
+        .map(|f| f.path)
+        .collect();
+    failed.sort();
+    assert_eq!(failed, ours);
+    writable(true);
+    at_rest::unlock(root.to_owned(), Some(key));
+    assert!(ours.iter().all(sealed) && at_rest::status(root).failed.is_empty());
+    for (rel, bytes) in ours.iter().zip(&plain) {
+        std::fs::write(root.join(rel), bytes).unwrap();
+    }
+    for _ in 0..2 {
+        assert_eq!(at_rest::status(root).waiting, ours);
+        assert!(!ours.iter().any(sealed));
+        assert!(memory::load(root).items.is_empty() && knowledge::load(root).is_empty());
+        at_rest::unlock(root.to_owned(), Some(key));
+    }
+    at_rest::accept(root, &ours).unwrap();
+    assert!(ours.iter().all(sealed) && at_rest::status(root).waiting.is_empty());
+    assert_eq!(now(root, &one), STAYS);
+}

@@ -291,3 +291,76 @@ fn an_earlier_cortex_leaves_the_confidential_ones_as_they_are() {
     crate::chat::at_rest::write(dir.join(OPEN), list.to_string()).unwrap();
     assert_eq!(now(dir, &id), Confidential);
 }
+
+/// Every 2 minutes, mostly with nothing to do: no file is written then, and no version kept.
+#[test]
+fn settling_what_is_settled_writes_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    chat(dir, "one", true);
+    chat(dir, "two", true);
+    add(dir, "Earns MARKER", Some("one"));
+    add(dir, "Owes MARKER", Some("two"));
+    add(dir, "Likes tea", None);
+    let from = ["<chat id=\"one\"/>".to_string()];
+    crate::chat::knowledge::write(dir, None, "Pay", "MARKER", "assistant", &from).unwrap();
+    store::delete_conversation(dir, "two").unwrap();
+    settle(dir).unwrap();
+    let files = || {
+        let all = walkdir::WalkDir::new(dir).into_iter().map(Result::unwrap);
+        let files = all.filter(|e| e.file_type().is_file() && !e.path().ends_with("lock"));
+        let seen = files.map(|e| {
+            (
+                e.path().to_owned(),
+                e.metadata().unwrap().modified().unwrap(),
+            )
+        });
+        seen.collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let before = files();
+    assert!(before.keys().any(|f| f.ends_with(KEPT)));
+    settle(dir).unwrap();
+    assert_eq!(files(), before);
+}
+
+/// The copy of each day has the confidential lists too, apart from the open ones and as encrypted as
+/// they are, for as long as the others.
+#[test]
+fn the_daily_copy_has_the_confidential_lists() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("the_daily_copy_has_the_confidential_lists") {
+        return;
+    }
+    for encrypted in [false, true] {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let id = add(dir, "Earns MARKER", None);
+        add(dir, "Likes tea", None);
+        mark(dir, &id, Confidential).unwrap();
+        let page = crate::chat::knowledge::write(dir, None, "Pay", "MARKER", "user", &[]).unwrap();
+        classify::<Vec<crate::chat::knowledge::Page>>(dir, &page.id, Confidential).unwrap();
+        if encrypted {
+            at_rest::enable_with(dir, [7; 32]).unwrap();
+        }
+        let old = dir.join("chat/backups/2020-01-01/state");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("confidential-memories.json"), "[]").unwrap();
+        daily(dir);
+        assert!(!old.exists());
+        let day = std::fs::read_dir(dir.join("chat/backups")).unwrap();
+        let day = day.map(|e| e.unwrap().path()).next().unwrap().join("state");
+        for list in ["memories", "knowledge"] {
+            let kept = format!("chat/canvases/confidential-{list}.json");
+            let copy = std::fs::read(day.join(format!("confidential-{list}.json"))).unwrap();
+            assert_eq!(copy, std::fs::read(dir.join(kept)).unwrap(), "{list}");
+            assert_eq!(copy.starts_with(at_rest::MAGIC), encrypted);
+            let open = at_rest::read_to_string(day.join(format!("{list}.json"))).unwrap();
+            assert!(!open.contains("MARKER"));
+        }
+        // The first of the day stays.
+        mark(dir, &id, Internal).unwrap();
+        daily(dir);
+        let copy = at_rest::read_to_string(day.join("confidential-memories.json")).unwrap();
+        assert!(copy.contains("MARKER"));
+    }
+}
