@@ -15,6 +15,7 @@ use super::*;
 use crate::chat::artifact_gate::{Given, GivenSoFar};
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::decision_log::{self, retraction::Retracted};
+use crate::chat::kept_here::{self, Chats};
 use crate::chat::profiles::{self, Profile};
 use crate::chat::project_notebook::{self, stored, WrittenBy};
 use crate::chat::store::{ChatCard, ConversationSummary, ShareMode};
@@ -178,7 +179,15 @@ pub(crate) fn project_context(
     let (notebook_may, decisions_may) = (readable(notebook_class), readable(decisions_class));
     notebook = notebook.filter(|_| notebook_may);
     decisions = decisions.filter(|_| decisions_may);
-    let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
+    // What a chat keeps here comes along only in a chat that does so too: it would mark every other.
+    let (along, chats) = (gate.read_confidential(), Chats::now(state.dir()));
+    let here = gate.admits(cortex_artifacts::Classification::Confidential);
+    let (mut hidden, apart) = Retracted::open(
+        cortex_store::index::project_unshared(state.dir(), &project.id, id),
+        decisions.as_mut().map(Arc::make_mut),
+        notebook.as_mut().map(Arc::make_mut),
+        (!along).then_some(&chats),
+    );
     let rows = if project.share_mode == store::ShareMode::Cards {
         cortex_store::index::project_cards(state.dir(), &project.id, id)
     } else {
@@ -191,8 +200,11 @@ pub(crate) fn project_context(
         &rows,
     );
     let mut rows = hidden.cards(rows);
+    rows.retain(|(chat, _)| along || !here || !chats.stay([chat.id.as_str()]));
     rows.retain(|(chat, _)| gate.source_chat(state.dir(), &chat.id, &chat.title));
-    let context = crate::chat::project_notebook::project_context(
+    let from = sources(decisions.as_deref(), notebook.as_deref());
+    gate.gave(Given::Text(kept_here::asking(state.dir(), from)));
+    let mut context = crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
         notebook.as_deref(),
@@ -205,12 +217,27 @@ pub(crate) fn project_context(
             gate.note_chat(&summary.id, &format!("{}\n{said}", summary.title));
         }
     }
+    context.apart = if here { apart } else { 0 };
     let shown = context.notebook.as_deref().unwrap_or_default();
     let sections = notebook.iter().flat_map(|n| n.written_from());
     for (section, chat) in sections.filter(|(section, _)| shown.contains(&section.body)) {
         gate.note_chat(&chat, &format!("{}\n{}", section.heading, section.body));
     }
     context
+}
+
+/// The chats that the decisions and the sections came from.
+fn sources<'a>(
+    log: Option<&'a decision_log::Log>,
+    notebook: Option<&'a project_notebook::NotebookText>,
+) -> impl Iterator<Item = String> + 'a {
+    let decisions = log.into_iter().flat_map(|log| &log.decisions);
+    let decided = decisions.filter_map(|d| Some(d.chat()?.to_string()));
+    let sections = notebook.into_iter().flat_map(|n| {
+        let notebook = project_notebook::Notebook::parse(&n.markdown);
+        Vec::from_iter(notebook.parts().flat_map(|(h, _)| n.record.chats(h)))
+    });
+    decided.chain(sections)
 }
 
 /// Consolidates `project_id`'s notebook from its shared cards (`mode` says which) and returns
@@ -250,6 +277,7 @@ where
         .ok_or_else(|| ChatError::Invalid("There is no such project.".into()))?;
     let artifacts = ArtifactStore::local(dir);
     let mut log = decision_log::stored::load(&artifacts, project_id)?;
+    let whole_log = log.clone();
     let mut retracted = retracted(dir, project_id, "", Some(&log));
     let all_rows = cortex_store::index::project_cards(dir, project_id, "");
     let mut head = stored::load(&artifacts, project_id)?;
@@ -283,6 +311,11 @@ where
     if project.share_mode != ShareMode::Cards {
         return Ok(head);
     }
+    // No model gets what stays here, for what it writes would count as from the open chats.
+    let (mut log, mut text) = (whole_log, head.as_ref().map(stored::Head::text));
+    let (unshared, chats) = (retracted.chats, Chats::now(dir));
+    let (mut retracted, _) = Retracted::open(unshared, Some(&mut log), text.as_mut(), Some(&chats));
+    retracted.filter_sources(project.share_mode, Some(&mut log), text.as_mut(), &all_rows);
     let record = head.as_ref().map(|h| h.record.clone()).unwrap_or_default();
     let since = match mode {
         Mode::All | Mode::Retract => None,
@@ -306,6 +339,8 @@ where
     from.extend((head.iter()).map(|head| Given::Artifact(head.envelope.id.to_string())));
     let decisions = decision_log::stored::find(&artifacts, project_id)?;
     from.extend(decisions.map(|log| Given::Artifact(log.id.to_string())));
+    let open = sources(Some(&log), text.as_ref());
+    from.push(Given::Text(kept_here::asking(dir, open)));
     let result = crate::chat::egress::only_while(
         GivenSoFar::of(from).open(dir),
         consolidate_into(
@@ -367,10 +402,14 @@ async fn consolidate_into(
     if cards.is_empty() {
         return Ok(None);
     }
+    let dir = host.config_dir()?;
     let before = stored::load(artifacts, &project.id)?;
     let (markdown, record) = before
-        .as_ref()
-        .map(|h| (h.markdown.clone(), h.record.clone()))
+        .map(|h| {
+            let mut text = h.text();
+            text.set_apart(&Chats::now(&dir));
+            (text.markdown, text.record)
+        })
         .unwrap_or_default();
     let ask = reference.clone().map(|reference| {
         move |prompt: String| async move {
@@ -420,6 +459,7 @@ pub(super) fn save_merged(
         .as_ref()
         .map(|h| (h.markdown.clone(), h.record.clone()))
         .unwrap_or_default();
+    let proposals = &record.beside(&markdown, proposals, &Chats::now(&host.config_dir()?));
     let Some((merged, next)) = project_notebook::merge(&markdown, &record, proposals, Utc::now())
     else {
         return Ok(None);

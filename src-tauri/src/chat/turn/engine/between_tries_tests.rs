@@ -14,11 +14,11 @@ use crate::chat::artifact_gate::{for_errand, Ask};
 use crate::chat::egress::send::CONTENT_STAYS;
 use crate::chat::host::testing::TestHost;
 
-type Between = Box<dyn FnOnce() + Send>;
+pub(super) type Between = Box<dyn FnOnce() + Send>;
 
 /// A server elsewhere that fails for a moment, does `between`, and refuses what comes after.
 /// Returns the bodies it gets.
-async fn failing_once(host: &TestHost, between: Between) -> Arc<Mutex<Vec<String>>> {
+pub(super) async fn failing_once(host: &TestHost, between: Between) -> Arc<Mutex<Vec<String>>> {
     use axum::{http::StatusCode, routing::post, Json, Router};
     let got = Arc::new(Mutex::new(Vec::new()));
     let (kept, between) = (got.clone(), Arc::new(Mutex::new(Some(between))));

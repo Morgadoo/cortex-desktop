@@ -130,6 +130,9 @@ pub(in crate::chat::turn) fn preamble_prompt(
         if let Some(cards) = shared.and_then(|c| c.cards.clone()) {
             p.push("project's other chats", OPTIONAL, cards);
         }
+        if let Some(n) = shared.map(|c| c.apart).filter(|n| *n > 0) {
+            p.push("project decisions", ESSENTIAL, format!("\n\n({n} more decisions or notebook sections of this project are confidential and not shown. Only when the user's question needs them, find them with `search_project`: the chat then stays on this computer.)"));
+        }
     }
     if let Some(dir) = workdir {
         p.push(

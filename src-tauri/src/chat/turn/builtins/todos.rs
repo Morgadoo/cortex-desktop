@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use cortex_artifacts::Classification::Confidential;
 use serde_json::{json, Value};
 
 use super::{err, ok, text_arg, Outcome};
@@ -14,6 +15,7 @@ use super::{ADD_TODO, COMPLETE_TODO, DELETE_TODO, LIST_TODOS, PROPOSE_TODOS, UPD
 use crate::chat::artifact_gate::Gate;
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::{beside, Chats};
 use crate::chat::project_tasks::stored::{self, Author, Owner};
 use crate::chat::project_tasks::{
     AddedBy, Details, List, Refusal, Status, Task, TaskEdit, TaskSource,
@@ -80,14 +82,36 @@ fn shown(task: &Task, list: &List) -> Value {
     })
 }
 
-/// What a turn's call acts on: the list's owner, the chat it came from and its model.
+/// What a turn's call acts on: the list's owner, the chat it came from and its model. To that model
+/// the tasks that stay here for their chats are not in the list, unless it `may` read them.
 struct Call<'a> {
+    chats: Chats<'a>,
+    gate: &'a Gate,
+    may: bool,
     owner: Owner<'a>,
     source: Option<TaskSource>,
     model: Option<String>,
 }
 
 impl Call<'_> {
+    /// Changes the list as [`stored::update`] does, for `edit` without the tasks set apart.
+    fn change<T>(
+        &self,
+        artifacts: &ArtifactStore,
+        message: &str,
+        edit: impl FnOnce(&mut List) -> Result<T, ChatError>,
+    ) -> Result<(T, List), ChatError> {
+        let apart = |t: &Task| !self.may && self.chats.stay(t.from());
+        let beside = |l: &mut List| beside(l, |l| &mut l.tasks, |t| &t.id, apart, edit);
+        stored::update(artifacts, self.owner, self.author(), message, beside)
+    }
+
+    /// [`shown`], remembered as given to the model.
+    fn give(&self, task: &Task, list: &List) -> Value {
+        self.chats.gave(self.gate, task.from());
+        shown(task, list)
+    }
+
     fn author(&self) -> Author {
         Author::Cortex {
             model: self.model.clone(),
@@ -111,12 +135,20 @@ pub(super) fn todo(config_dir: &Path, name: &str, args: &Value, gate: &Gate) -> 
         Ok(owner) => owner,
         Err(e) => return err(e.to_string()),
     };
-    let chat = store::load_conversation(config_dir, &text_arg(args, "_conversation")).ok();
+    let id = text_arg(args, "_conversation");
+    let chat = store::load_conversation(config_dir, &id).ok();
+    let asked = args.get("confidential").and_then(Value::as_bool) == Some(true);
+    let named = matches!(name, COMPLETE_TODO | UPDATE_TODO | DELETE_TODO);
+    let here = gate.admits(Confidential);
     let call = Call {
+        chats: Chats::now(config_dir),
+        gate,
+        may: here && (asked || named) || gate.read_confidential(),
         owner,
-        source: chat.as_ref().map(|c| TaskSource {
-            chat: c.id.clone(),
-            title: c.title.clone(),
+        // Also of a chat that was deleted while it answers.
+        source: (!id.is_empty()).then(|| TaskSource {
+            chat: id,
+            title: chat.as_ref().map(|c| c.title.clone()).unwrap_or_default(),
             message: args
                 .get("_message")
                 .and_then(Value::as_u64)
@@ -149,25 +181,33 @@ pub(super) fn todo(config_dir: &Path, name: &str, args: &Value, gate: &Gate) -> 
 }
 
 fn list(artifacts: &ArtifactStore, call: &Call, args: &Value) -> Result<Value, ChatError> {
-    let list = stored::load(artifacts, call.owner.id())?;
+    let mut list = stored::load(artifacts, call.owner.id())?;
     let with_done = args.get("include_done").and_then(Value::as_bool) == Some(true);
+    let all = list.open().count();
+    list.tasks
+        .retain(|t| call.may || !call.chats.stay(t.from()));
+    let apart = all - list.open().count();
     let tasks: Vec<Value> = list
         .tasks
         .iter()
         .filter(|t| t.status == Status::Open || (with_done && t.status == Status::Done))
-        .map(|t| shown(t, &list))
+        .map(|t| call.give(t, &list))
         .collect();
     let waiting = list
         .tasks
         .iter()
         .filter(|t| t.status == Status::Proposed)
         .count();
-    Ok(json!({
+    let mut out = json!({
         "list_of": call.whose(),
         "tasks": tasks,
         "proposals_waiting_for_the_user": waiting,
         "note": if list.next_step().is_none() { "The user has not chosen a next step." } else { "" },
-    }))
+    });
+    if apart > 0 && call.gate.admits(Confidential) {
+        out["confidential_not_shown"] = json!(format!("{apart} more tasks are confidential. Only when the user asks for them, list again with confidential true: the chat then stays on this computer and changes no more tasks."));
+    }
+    Ok(out)
 }
 
 fn add(
@@ -185,7 +225,7 @@ fn add(
     let by = AddedBy::Cortex {
         model: call.model.clone(),
     };
-    let (id, list) = stored::update(artifacts, call.owner, call.author(), "Added", |list| {
+    let (id, list) = call.change(artifacts, "Added", |list| {
         list.add(&text_arg(args, "title"), details, by, now)
     })?;
     let task = list.get(&id).map(|t| shown(t, &list));
@@ -210,10 +250,8 @@ fn complete(
     let id = text_arg(args, "id");
     let done = args.get("done").and_then(Value::as_bool) != Some(false);
     let message = if done { "Completed" } else { "Reopened" };
-    let (_, list) = stored::update(artifacts, call.owner, call.author(), message, |list| {
-        list.set_done(&id, done, now)
-    })?;
-    Ok(json!({ "list": call.owner.id(), "task": list.get(&id).map(|t| shown(t, &list)) }))
+    let (_, list) = call.change(artifacts, message, |list| list.set_done(&id, done, now))?;
+    Ok(json!({ "list": call.owner.id(), "task": list.get(&id).map(|t| call.give(t, &list)) }))
 }
 
 fn update(
@@ -234,9 +272,10 @@ fn update(
     if edit == TaskEdit::default() && !suggest {
         return Err(Refusal::NoChange.into());
     }
-    let (_, list) = stored::update(artifacts, call.owner, call.author(), "Changed", |list| {
+    let (_, list) = call.change(artifacts, "Changed", |list| {
         if edit != TaskEdit::default() {
             list.edit(&id, edit, now)?;
+            list.came_from(&id, call.source.as_ref().map(|s| s.chat.as_str()));
         }
         if suggest {
             list.suggest_next(&id)?;
@@ -245,7 +284,7 @@ fn update(
     })?;
     Ok(json!({
         "list": call.owner.id(),
-        "task": list.get(&id).map(|t| shown(t, &list)),
+        "task": list.get(&id).map(|t| call.give(t, &list)),
         "suggestedNext": suggest,
         "note": if suggest {
             "Suggested as the next step. It is not the next step until the user accepts it on the Tasks tab; say so."
@@ -280,7 +319,7 @@ fn propose(
         parsed.push((text_arg(task, "title"), details));
     }
     let model = call.model.clone();
-    let (ids, _) = stored::update(artifacts, call.owner, call.author(), "Proposed", |list| {
+    let (ids, _) = call.change(artifacts, "Proposed", |list| {
         Ok(parsed
             .into_iter()
             .filter_map(|(title, details)| list.propose(&title, details, model.clone(), now))
@@ -302,9 +341,8 @@ fn propose(
 
 fn delete(artifacts: &ArtifactStore, call: &Call, args: &Value) -> Result<Value, ChatError> {
     let id = text_arg(args, "id");
-    let (task, _) = stored::update(artifacts, call.owner, call.author(), "Deleted", |list| {
-        list.remove(&id)
-    })?;
+    let (task, _) = call.change(artifacts, "Deleted", |list| list.remove(&id))?;
+    call.chats.gave(call.gate, task.from());
     Ok(json!({ "list": call.owner.id(), "deleted": { "id": task.id, "title": task.title } }))
 }
 
@@ -324,7 +362,8 @@ pub(in crate::chat::turn) fn todo_tools() -> Vec<crate::chat::tools::ChatTool> {
              what there is to do or what comes next.",
             json!({
                 "type": "object",
-                "properties": { "include_done": { "type": "boolean", "description": "Also the tasks already done." } }
+                "properties": { "include_done": { "type": "boolean", "description": "Also the tasks already done." },
+                    "confidential": { "type": "boolean", "description": "Also the confidential tasks, when the user asks for them." } }
             }),
         ),
         tool(

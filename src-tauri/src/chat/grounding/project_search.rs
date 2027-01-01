@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use cortex_artifacts::Classification;
 use cortex_retrieval::{fuse_ranks, tokens, Corpus};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +31,7 @@ use crate::chat::decision_log::{stored, Log};
 use crate::chat::embeddings::local::{LocalServer, Sidecars};
 use crate::chat::embeddings::{self, space, EmbeddingSettings};
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::Chats;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
 
@@ -529,8 +531,10 @@ async fn search_via(
         Log::default()
     });
     let unshared = cortex_store::index::project_unshared(config_dir, &project.id, except);
-    let mut retracted = Retracted::of(unshared, Some(&log));
     let mut notebook = notebook_text(config_dir, project, gate);
+    let chats_now = Chats::now(config_dir);
+    let apart = (!gate.admits(Classification::Confidential)).then_some(&chats_now);
+    let (mut retracted, _) = Retracted::open(unshared, Some(&mut log), notebook.as_mut(), apart);
     let rows = if notebook.is_some() && !retracted.is_empty() {
         cortex_store::index::project_cards(config_dir, &project.id, except)
     } else {
@@ -586,6 +590,7 @@ async fn search_via(
         }
     }
     let written_from = notebook.as_ref().map(|n| n.written_from());
+    let record = (notebook.as_ref()).map_or_else(Default::default, |n| n.record.clone());
     let notes = notebook.map(notebook_docs).unwrap_or_default();
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
@@ -645,6 +650,17 @@ async fn search_via(
             text: excerpt(&docs[i].text, query),
         })
         .collect();
+    for one in &found {
+        let chats = match &one.origin {
+            Origin::Notebook { section } => record.chats(section),
+            Origin::Decision { id } => {
+                let chat = log.get(id).and_then(|d| d.chat());
+                chat.map(str::to_string).into_iter().collect()
+            }
+            _ => continue,
+        };
+        chats_now.gave(gate, chats.iter().map(String::as_str));
+    }
     passed_on::name_chats(&found, &written_from.unwrap_or_default(), gate);
     (found, note)
 }

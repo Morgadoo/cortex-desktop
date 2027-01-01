@@ -284,6 +284,7 @@ pub(super) async fn search_project(config_dir: &Path, args: &Value, gate: &Gate)
 
 /// `PROPOSE_DECISION`: files a proposal in the chat's project's decision log, citing the user's
 /// message; it waits for the person. The project, chat and message are set by the engine.
+/// An answer never says that one which stays here has the same text.
 pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
     use crate::chat::decision_log::{cite, stored, Source};
     let str_arg = |key: &str| text_arg(args, key);
@@ -297,10 +298,12 @@ pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
     else {
         return err("This chat is not in a project, so it has no decision log.");
     };
-    let chat = crate::chat::store::load_conversation(config_dir, &str_arg("_conversation")).ok();
-    let source = chat.as_ref().map(|c| Source {
-        chat: c.id.clone(),
-        title: c.title.clone(),
+    let id = str_arg("_conversation");
+    let chat = crate::chat::store::load_conversation(config_dir, &id).ok();
+    // Also of a chat that was deleted while it answers.
+    let source = (!id.is_empty()).then(|| Source {
+        chat: id,
+        title: chat.as_ref().map(|c| c.title.clone()).unwrap_or_default(),
         message: args
             .get("_message")
             .and_then(Value::as_u64)
@@ -312,7 +315,8 @@ pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
         Ok(log) => log,
         Err(e) => return err(format!("The decision log could not be read: {e}")),
     };
-    let Some(id) = log.propose(&text, source, model.clone(), chrono::Utc::now()) else {
+    let (chats, now) = (kept_here::Chats::now(config_dir), chrono::Utc::now());
+    let Some(id) = log.propose_beside(&chats, &text, source, model.clone(), now) else {
         return ok(
             "Nothing added: this decision is already in the log, was declined by the user, or \
              many proposals are waiting. Do not propose it again.",

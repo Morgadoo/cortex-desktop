@@ -1,6 +1,6 @@
 //! Project membership changes are compare-and-swap operations on a single metadata file.
 use super::*;
-use crate::chat::{agents, code, scheduled_runs::ScheduledRuns, tasks};
+use crate::chat::{agents, code, kept_here, scheduled_runs::ScheduledRuns, tasks};
 use std::path::Path;
 
 #[derive(Default)]
@@ -212,7 +212,10 @@ pub(super) fn validate_turn(
         let list = stored::load(&artifacts, pid)?;
         // The request holds the task's words (R5.10).
         let gate = artifact_gate::Gate::for_model(dir, &request.model);
-        if stored::find(&artifacts, pid).is_some_and(|e| !gate.admits(e.classification)) {
+        let task = list.get(key);
+        let stays = task.is_some_and(|t| kept_here::Chats::now(dir).stay(t.from()));
+        let may = !stays || gate.admits(cortex_artifacts::Classification::Confidential);
+        if !may || stored::find(&artifacts, pid).is_some_and(|e| !gate.admits(e.classification)) {
             return Err(artifact_gate::STOPPED.into());
         }
         if list
@@ -409,6 +412,20 @@ mod tests {
             artifacts.set_classification(&list, class).unwrap();
             assert_eq!(delegated("openai/test").is_ok(), elsewhere, "{class:?}");
             assert_eq!(delegated("ollama/test"), Ok(()), "{class:?}");
+        }
+        // One task follows the chat that it came from, in a list that is open.
+        artifacts.set_classification(&list, Internal).unwrap();
+        for confidential in [false, true] {
+            let mut chat = store::Conversation::new("wrote-it".into(), None, None);
+            chat.confidential = confidential;
+            store::save_conversation(dir, &chat).unwrap();
+            let from = |l: &mut project_tasks::List| {
+                l.came_from(&task, Some("wrote-it"));
+                Ok(())
+            };
+            stored::update(&artifacts, owner, stored::Author::Person, "Changed", from).unwrap();
+            assert_eq!(delegated("openai/test").is_ok(), !confidential);
+            assert_eq!(delegated("ollama/test"), Ok(()));
         }
         std::fs::write(&artifacts.manifests()[0], "{").unwrap();
         assert!(delegated("openai/test").is_err() && delegated("ollama/test").is_err());
