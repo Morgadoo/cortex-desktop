@@ -23,7 +23,7 @@ What an app stores during a trial SHALL be there when the app loads itself again
 - **THEN** it finds nothing stored
 
 ### Requirement: A known fault is not handed over without one more try
-When the last trial of an app the turn made shows an error, a blank page or a page that stopped answering, and the app was not changed since, the model SHALL be told so once, in the words of the report, and SHALL have a few replies to mend it before it answers.
+When the last trial of an app that the turn made or changed shows an error, a blank page or a page that stopped answering, and the app was not changed since, the model SHALL be told so once, in the words of the report, and SHALL have a few replies to mend it before it answers.
 
 #### Scenario: The check of the app is over
 - **WHEN** the check has used its replies and the last trial says that the app stopped answering

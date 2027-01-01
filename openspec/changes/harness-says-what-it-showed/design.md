@@ -18,7 +18,7 @@ An error, a page that stopped answering and a blank page count, read from the re
 
 Of eight saved reports of an app that stopped answering, three came only from steps that waited longer than a trial lasts. Such a report would send a sound app back to work, so it says now what ended the trial, and is no fault.
 
-Replayed outside the app on the saved chat that ended with the freeze: 6 of 6 replies mended its cause. In 265 saved chats with trials, two ended like this and nothing was changed after.
+Replayed outside the app on the saved chat that ended with the freeze: 6 of 6 replies mended its cause. Of 265 saved chats with trials, two ended on a report with a fault and changed nothing after it. One was this freeze. The other was a trial that had only waited too long.
 
 ## Approval and isolation
 
