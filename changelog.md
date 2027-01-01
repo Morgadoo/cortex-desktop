@@ -114,6 +114,7 @@
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
+- Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
 - A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
