@@ -68,10 +68,12 @@ fn for_build(debug: bool, shop: Option<Arc<Shop>>) -> Option<Arc<Shop>> {
     shop.filter(|_| debug)
 }
 
-/// Different packages kept for one repository, and reports.
+/// Different packages kept for one repository, and reports for all.
 const MOST_PACKAGES: usize = 100_000;
-/// Bytes that the lockfiles of one repository may leave in memory, about.
+/// Bytes that the lockfiles of all repositories may leave in memory, about.
 const MOST_KEPT: usize = 256 << 20;
+/// The bytes and the reports that there is still room for.
+struct Room(usize, usize);
 
 /// What is known of the packages of every repository.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -189,8 +191,9 @@ pub(in crate::chat) fn report(
 ) -> PackagesReport {
     let list = newest_list(config_dir, included);
     let projects = store::load_projects(config_dir);
+    let mut room = Room(MOST_KEPT, MOST_PACKAGES);
     let repositories = list_repos(config_dir).into_iter().map(|repo| {
-        let (packages, not_known) = look(Path::new(&repo.path), list.as_ref().ok());
+        let (packages, not_known) = look(Path::new(&repo.path), list.as_ref().ok(), &mut room);
         RepositoryPackages {
             standing: standing(list.is_ok(), &packages, &not_known),
             project_id: repo_project(&projects, &repo),
@@ -253,7 +256,7 @@ struct Lock {
 }
 
 /// The packages of the repository at `path`, compared with `list`, and what is not known of it.
-fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
+fn look(path: &Path, list: Option<&List>, room: &mut Room) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     let about = |file: &str, why| NotKnown {
         file: file.to_owned(),
         why,
@@ -265,7 +268,6 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     let mut not_known = Vec::new();
     let mut used = Used::default();
     let mut locks = Vec::new();
-    let mut left = MOST_KEPT;
     for file in &files {
         let Is::Lockfile(kind) = file.is else {
             continue;
@@ -273,10 +275,15 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
         let contents = open(&folder, file).and_then(|bytes| {
             let contents = lockfile::read(kind, &bytes);
             let contents = contents.map_err(|reason| WhyNotKnown::Unread { reason })?;
+            let members = match &contents.members {
+                Members::Folders(all) | Members::Names(all) => all.len(),
+                Members::NotSaid => 0,
+            };
             // Each package, and each thing left out, is kept with the name of the file.
-            let named = contents.packages.len() + contents.gaps.len();
+            let named = contents.packages.len() + contents.gaps.len() + members;
             let kept = 2 * bytes.len() + named * (file.shown.len() + 400);
-            left = left.checked_sub(kept).ok_or(WhyNotKnown::NotAllSearched)?;
+            let left = room.0.checked_sub(kept);
+            room.0 = left.ok_or(WhyNotKnown::NotAllSearched)?;
             Ok(contents)
         });
         locks.push(Lock {
@@ -299,7 +306,7 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     }
     not_known.extend(without_versions(&folder, &files, &locks));
     not_known.sort_by(|a, b| a.file.cmp(&b.file));
-    let (different, packages) = (used.0.len(), used.compared(list));
+    let (different, packages) = (used.0.len(), used.compared(list, room));
     if !whole || packages.len() < different {
         not_known.push(about("", WhyNotKnown::NotAllSearched));
     }
@@ -417,11 +424,11 @@ impl Used {
         true
     }
 
-    fn compared(self, list: Option<&List>) -> Vec<UsedPackage> {
-        let mut left = MOST_PACKAGES;
+    fn compared(self, list: Option<&List>, room: &mut Room) -> Vec<UsedPackage> {
         let compare = |(package, files): (Package, Vec<String>)| {
             let compared = list.map(|list| list.compare(&package)).unwrap_or_default();
-            left = left.checked_sub(compared.findings.len() + compared.doubts.len())?;
+            let reports = compared.findings.len() + compared.doubts.len();
+            room.1 = room.1.checked_sub(reports)?;
             Some(UsedPackage {
                 package,
                 files,
