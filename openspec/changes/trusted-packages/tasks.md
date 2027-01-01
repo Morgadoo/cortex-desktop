@@ -4,7 +4,7 @@ The owner asked for the store before version 1. The open questions of the design
 
 ## Order until version 1
 
-Packages 3 and 4, with 6.3, in six pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
+Packages 3 and 4, with 6.3, and the updates of the list, in seven pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
 
 | | What | Tasks | Needs | Rust | Window |
 |---|---|---|---|---|---|
@@ -13,9 +13,10 @@ Packages 3 and 4, with 6.3, in six pull requests. Each needs the ones before it,
 | B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 420 at most | none |
 | C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B1 and B2: the cases in which a person is asked | 350 | 250 |
 | D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
-| E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D merged, the owner's reading, and a person's yes | 40 | none |
+| U | The list of reports updated every day, signed with a key of its own | 5.1, 5.2, 5.3 | D; the public key, which the owner makes | 220, and 90 for the workflow | 50 |
+| E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D and U merged, the owner's reading, and a person's yes | 40 | none |
 
-Later: package 5 and the rest of package 6. Until package 5 the list of reports changes only with a new release of Cortex (design D10).
+Later: the rest of packages 5 and 6.
 
 ## 1. V1.7 `builtin-three` (S): 3D apps and games work offline
 
@@ -70,8 +71,8 @@ Off in release builds until package 4 is merged.
 
 ## 5. V1.11 `package-alerts` (M): reports that come later
 
-- [ ] 5.1 `Purpose::PackageReports`; update by changed records, with the full download after a long gap
-- [ ] 5.2 Compare stored files and inventories again; stop serving what was reported
+- [ ] 5.1 `Purpose::PackageReports`; a workflow that makes, signs and publishes the list once a day, and the app that checks it and replaces its own (design D18)
+- [ ] 5.2 Compare the repositories again after an update; stop serving what was reported
 - [ ] 5.3 The alert in Hoje and on the page; what is known and what is not; clear it when the report is withdrawn
 - [ ] 5.4 "Replace it" opens a Code task with the package, the versions and the report
 - [ ] 5.5 Test the whole path with a made-up report, also with Privado on and after a restart

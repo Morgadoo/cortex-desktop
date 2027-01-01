@@ -252,9 +252,9 @@ Turning scripts off removes code that runs on installation. It does not remove t
 An API that answers "is this package safe?" would learn what a person uses. So the list is local, from OSV's public files for npm, PyPI and crates.io. Measured on 30 December 2026: 270 MB to download, 238,542 malicious records, 27 MB as a compact database, about 2.4 MB compressed. That was the malicious records alone, without their words.
 
 - **In the app:** each release carries the compact list, so watching works before any connection. `scripts/build-package-list.py` makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences. One job of the release makes it once, with vulnerabilities (3.5 MB), and every package of that release carries the same file. If OSV's files cannot be fetched, or give a list far too short, the job takes the one of the last release and says so. The list is never committed.
-- **Updates:** `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
+- **Updates:** see D18, which replaces this and the next point. First it was thought that each app would do it: `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
 - **After a long gap** (more than 30 days or 5,000 records) the app offers the full download and says its size.
-- **Until V1.11 the list changes only with a new release of Cortex.** A package reported after that is not refused, unless another rule stops it. The page says how old the list is.
+- **Until D18 is built the list changes only with a new release of Cortex.** A package reported after that is not refused, unless another rule stops it. The page says how old the list is.
 - **When:** once a day while the app is open, only after the person allowed the store or pressed "Update the list". It uses `Purpose::PackageReports`. Privado stops it, and the page shows the list's age.
 
 Version ranges are compared with each ecosystem's own rules. A record that cannot be understood counts as "not known", never as "fine".
@@ -448,6 +448,38 @@ They use the approval card and its states. "Always allow" is not offered. From a
 **What is kept** is in `state.json`, which nothing has written so far: the switch and when it last changed, and for each yes the project's key and folder, the package, the version, the checksum and when. A choice has the project's key and not a repository's id, as a chat's folder need not be one of the repositories.
 
 **The limits of D8 again, now that asking is one click.** 140 stays. With 100, one project of the ten would have three cards, and 275 bytes a day would fit instead of 390. New is a limit for each project of 20 names a day that do not exist: then only stored packages until the next day. That takes the larger way out from 22 KB a day to about 3 KB. The ten projects together had two such names.
+
+### D18. Updating the list every day
+
+This replaces, in D10, that each app fetches the changed records from OSV. Here one file is the same for everyone, made once and signed, and an app can check it without trusting who delivers it.
+
+**Making it.** A workflow runs once a day from `master`, in two jobs:
+
+1. *Make*, without any secret: `scripts/build-package-list.py`, with read access only. It fails, and nothing is published, when OSV's files cannot be fetched, when there are fewer than 200,000 reports, or when there are fewer than nine tenths of those in the last list. It does not fall back to the list of a release, which would be older.
+2. *Sign and publish*: gets the file of the first job, checks it again, signs it and uploads it. It runs no code but the repository's own script and `minisign` from Ubuntu's archive. Only this job can write to the releases.
+
+Actions are pinned to a commit. No pull request or push starts it. The key is a secret of an environment that only `master` may use, so a run from another branch does not get it, and a fork has no secrets. GitHub stops scheduled workflows in a public repository after 60 days without activity; the age on the page then shows it.
+
+**Publishing.** A release of its own, `package-list`, marked as a pre-release so that it never becomes the "latest" that the app's updater follows. The list has its date in its name and is uploaded first. The signature is the last to be replaced, and its signed comment says which file it is for, with the layout, the date and the size. So an app that looks in between finds the old pair or none, never a mixed one. The last seven lists stay.
+
+**In the app.**
+
+- It fetches the signature first, at most 4 KB. When the date in it is not newer than that of the present list, it stops there. Otherwise it fetches the list, at most 16 MB, and 128 MB unpacked.
+- It keeps the list only when the signature is right, the layout is known, all of it is there, and its date is the signed one and newer than the present one. An older list with a good signature is refused. So is one dated more than a day ahead.
+- The file is replaced whole or not at all. After any failure the present list stays, and the page says its age as today.
+- *When:* once a day while the app is open and package protection is on, or when the person presses "Update the list". It asks the gate with `Purpose::PackageReports`; Private stops it. Every app asks for the same address, so the request says nothing of the person's packages. GitHub sees that a Cortex asked, as with the app's own updates.
+- *Without a public key in the app* nothing of this runs, and the button is not there.
+
+**After an update.** The store takes the new list at once. It already asks the list each time it serves a stored file, so one that is now reported is no longer served. The repositories are then compared again on this computer. Hoje shows one line when a version that a project uses is reported as harmful, with the way to the page. The page says what is known, as today. Known vulnerabilities appear on the page only.
+
+**Without ENISA's file** the list is published without the marks of what is used in attacks: new reports of harmful packages matter more than the order of the others. The page then shows no such mark until the next list that has them.
+
+**The key.** The owner makes it; it is not the release key, and no agent makes, sees or asks for it. Tests make one of their own.
+
+- *Lost:* the owner makes another, and the next release of Cortex carries its public half. Until a person updates, the list they have stays and its age shows.
+- *Stolen:* the secret is removed and replaced in the same way. A thief would also need to write to the project's releases to reach an app. What a false list can do is hide reports or block good packages; it cannot run anything. Versions of Cortex from before the change go on trusting the stolen key until they are updated.
+
+**Size:** about 220 lines of Rust, 50 in the window and 90 for the workflow and its script, without tests: 360. The earlier 290 did not have Hoje or the comparison. If it has to be smaller, Hoje goes first (about 40): the page says the same.
 
 ## Approval and sandbox
 
