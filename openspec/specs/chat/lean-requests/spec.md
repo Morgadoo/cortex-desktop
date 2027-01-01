@@ -22,11 +22,15 @@ A chat's request SHALL send the core tools every time and SHALL hold back the bu
 - **THEN** the first request already carries `add_todo`
 
 ### Requirement: A search for tools says when nothing fits
-`find_tools` SHALL load the tools the request names or, without a name, those that share enough of its words, small words such as "an" not counted. When none does, and no ranking by meaning is set up, it SHALL load nothing, say so, and show every tool that can be loaded, so that the model can name one whatever the language of the request.
+`find_tools` SHALL load the tools the request names first and then those that share enough of its other words, small words such as "an" not counted. A name SHALL NOT hide the rest of a request: when no tool fits its other words, the answer SHALL also show the other tools that can be loaded. When no tool is named or fits, and no ranking by meaning is set up, it SHALL load nothing, say so, and show every tool that can be loaded, so that the model can name one whatever the language of the request.
 
 #### Scenario: Nothing does what was asked
 - **WHEN** no email account is connected and the model asks for "send an email"
 - **THEN** no tool is loaded, and the answer says that nothing fits and shows the tools there are
+
+#### Scenario: A name among other words
+- **WHEN** the model asks for "canvas, create an issue" and a tracker is connected
+- **THEN** `canvas` is loaded first, and the tracker's tool after it
 
 #### Scenario: A request in another language
 - **WHEN** the model asks for "quanto gastei esta semana"

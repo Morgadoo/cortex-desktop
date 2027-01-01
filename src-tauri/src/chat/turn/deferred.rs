@@ -161,8 +161,17 @@ pub(in crate::chat::turn) fn find_tools_tool() -> ChatTool {
     }
 }
 
-/// The deferred tools that fit `query`, best first: those it names or, without one, those that
-/// share enough of its words ([`FITS`]) in name and description.
+/// The words of `query` that are names of deferred tools, and the rest of it.
+fn names_and_rest<'a>(offered: &[ChatTool], query: &'a str) -> (Vec<&'a str>, String) {
+    let words = query.split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)));
+    let (names, rest): (Vec<&str>, Vec<&str>) =
+        words.partition(|w| offered.iter().any(|t| findable(t) && t.name == *w));
+    (names, rest.join(" "))
+}
+
+/// The deferred tools that fit `query`, best first: those it names, then those that share enough
+/// of its other words ([`FITS`]) in name and description. A name hides nothing, because some are
+/// ordinary words (`canvas`, `delegate`).
 pub(in crate::chat::turn) fn search<'a>(
     offered: &'a [ChatTool],
     query: &str,
@@ -170,16 +179,9 @@ pub(in crate::chat::turn) fn search<'a>(
 ) -> Vec<&'a ChatTool> {
     use crate::chat::retrieval::{tokens, Corpus};
     let candidates: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
-    let said: Vec<&str> = query
-        .split(|c: char| !(c.is_alphanumeric() || "_-".contains(c)))
-        .collect();
-    let named = candidates
-        .iter()
-        .filter(|t| said.contains(&t.name.as_str()));
-    let named: Vec<&ChatTool> = named.copied().take(limit).collect();
-    if !named.is_empty() {
-        return named;
-    }
+    let (names, rest) = names_and_rest(offered, query);
+    let is_named = |t: &ChatTool| names.contains(&t.name.as_str());
+    let named = candidates.iter().copied().filter(|t| is_named(t));
     // The name counts three times; words match as prefixes, so `email` finds `emails`.
     let corpus = Corpus::new(candidates.iter().map(|t| {
         let name = tokens(&t.name.replace("__", " ").replace('_', " "));
@@ -190,16 +192,14 @@ pub(in crate::chat::turn) fn search<'a>(
         words
     }))
     .with_prefixes();
-    let mut words = tokens(query);
-    words.retain(|w| !SMALL_WORDS.split(' ').any(|small| small == w));
+    let words = telling_words(&rest);
     let shares = corpus.shares(&words);
-    corpus
-        .rank(&words)
-        .into_iter()
+    let ranked = corpus.rank(&words).into_iter();
+    let fit = ranked
         .filter(|(i, _)| shares[*i] >= FITS)
-        .take(limit)
         .map(|(i, _)| candidates[i])
-        .collect()
+        .filter(|t| !is_named(t));
+    named.chain(fit).take(limit).collect()
 }
 
 /// Runs `find_tools`: the matches, as the tool result, and the names to load.
@@ -219,6 +219,13 @@ pub(in crate::chat::turn) fn find_with(
         .and_then(Value::as_str)
         .unwrap_or_default();
     let lexical = search(offered, query, MATCHES * 3);
+    let (names, rest) = names_and_rest(offered, query);
+    let is_named = |t: &ChatTool| names.contains(&t.name.as_str());
+    // Something else was asked for beside the tools named, and no tool fits it by its words.
+    let unmet = semantic.is_none()
+        && !names.is_empty()
+        && lexical.iter().all(|t| is_named(t))
+        && !telling_words(&rest).is_empty();
     let note = if lexical.is_empty() {
         "Nothing fits by its words. These are the nearest in meaning and are loaded; if none does \
          it, there is no tool for it."
@@ -235,11 +242,11 @@ pub(in crate::chat::turn) fn find_with(
                 .filter_map(|n| index(n))
                 .take(MATCHES * 3)
                 .collect();
-            crate::chat::retrieval::fuse_ranks(&[by_words, by_meaning])
-                .into_iter()
-                .take(MATCHES)
-                .map(|i| candidates[i])
-                .collect()
+            let fused = crate::chat::retrieval::fuse_ranks(&[by_words, by_meaning]);
+            let mut best: Vec<&ChatTool> = fused.into_iter().map(|i| candidates[i]).collect();
+            best.sort_by_key(|t| !is_named(t));
+            best.truncate(MATCHES);
+            best
         }
         None => lexical.into_iter().take(MATCHES).collect(),
     };
@@ -256,14 +263,30 @@ pub(in crate::chat::turn) fn find_with(
         .iter()
         .map(|t| json!({ "name": t.name, "description": crate::support::text::clip(&t.description, 300) }))
         .collect();
-    let text = json!({ "query": query, "matches": matches, "note": note }).to_string();
+    let mut said = json!({ "query": query, "matches": matches, "note": note });
+    if unmet {
+        said["there_is"] = there_is(offered, &found).into();
+        said["note"] =
+            "The tools you named are loaded; call them from your next step. Nothing fits \
+                        the other words by itself: if a tool in `there_is` does the rest, call \
+                        find_tools with its name."
+                .into();
+    }
+    let text = said.to_string();
     (text, found.iter().map(|t| t.name.clone()).collect())
 }
 
-/// What `find_tools` says when nothing fits: that, and every tool there is to load, for the model
-/// to judge. Words in another language than the descriptions' never fit, and a list needs none.
-fn nothing_fits(offered: &[ChatTool], query: &str) -> String {
-    let all: Vec<&ChatTool> = offered.iter().filter(|t| findable(t)).collect();
+/// The words of a request that say something about a tool.
+fn telling_words(text: &str) -> Vec<String> {
+    let mut words = crate::chat::retrieval::tokens(text);
+    words.retain(|w| !SMALL_WORDS.split(' ').any(|small| small == w));
+    words
+}
+
+/// Every tool there is to load but those in `loaded`, a line each.
+fn there_is(offered: &[ChatTool], loaded: &[&ChatTool]) -> Vec<String> {
+    let waits = |t: &&ChatTool| findable(t) && !loaded.iter().any(|l| l.name == t.name);
+    let all: Vec<&ChatTool> = offered.iter().filter(waits).collect();
     let line = |t: &&ChatTool| {
         let what = t.description.split(". ").next().unwrap_or_default();
         match all.len() > LISTED_IN_FULL {
@@ -271,10 +294,16 @@ fn nothing_fits(offered: &[ChatTool], query: &str) -> String {
             false => format!("{}: {}", t.name, crate::support::text::clip(what, 120)),
         }
     };
+    all.iter().map(line).collect()
+}
+
+/// What `find_tools` says when nothing fits: that, and every tool there is to load, for the model
+/// to judge. Words in another language than the descriptions' never fit, and a list needs none.
+fn nothing_fits(offered: &[ChatTool], query: &str) -> String {
     json!({
         "query": query,
         "matches": [],
-        "there_is": all.iter().map(line).collect::<Vec<_>>(),
+        "there_is": there_is(offered, &[]),
         "note": "Nothing fits those words, and nothing was loaded. `there_is` has every tool that \
                  can be loaded: if one does it, call find_tools with its name. If none does, there \
                  is no tool for it: use those you have, or tell the user it cannot be done here."
@@ -539,6 +568,61 @@ mod fit_tests {
             ["usage_stats"]
         );
         assert_eq!(ask(&offered, "run_code").1[..2], ["canvas", "run_code"]);
+    }
+
+    /// Some names are ordinary words: one in a request hides nothing else that was asked for.
+    #[test]
+    fn a_name_comes_first_and_hides_nothing() {
+        let mut offered = app_tools();
+        let one_word = offered
+            .iter()
+            .filter(|t| findable(t) && !t.name.contains('_'));
+        let one_word: Vec<&str> = one_word.map(|t| t.name.as_str()).collect();
+        assert_eq!(one_word, ["delegate", "canvas"]);
+        let mut issue = offered[0].clone();
+        issue.name = "mcp-tracker__create_issue".into();
+        issue.connector_id = Some("mcp-tracker".into());
+        issue.description = "Create an issue in a repository.".into();
+        offered.push(issue);
+        // What fits by words comes after what was named.
+        let (said, names) = ask(&offered, "canvas, create an issue");
+        assert_eq!(names, ["canvas", "mcp-tracker__create_issue"]);
+        assert!(said.get("there_is").is_none());
+        let query = "Put the sales in a canvas and create an issue in the tracker";
+        assert_eq!(ask(&offered, query).1, names);
+        // With a second tool as near, neither fits well enough: the rest is shown instead,
+        // without what is loaded.
+        let mut list = offered.last().unwrap().clone();
+        list.name = "mcp-tracker__list_issues".into();
+        list.description = "List the issues of a repository.".into();
+        offered.push(list);
+        let (said, names) = ask(&offered, query);
+        assert_eq!(names, ["canvas"]);
+        let listed = said["there_is"].as_array().unwrap();
+        let has = |name: &str| listed.iter().any(|l| l.as_str().unwrap().starts_with(name));
+        assert!(has("mcp-tracker__create_issue: ") && !has("canvas"));
+        // A name alone brings no list, and the limit holds however many are named.
+        assert!(ask(&offered, "canvas").0.get("there_is").is_none());
+        let all: Vec<String> = offered
+            .iter()
+            .filter(|t| findable(t))
+            .map(|t| t.name.clone())
+            .collect();
+        assert_eq!(ask(&offered, &all.join(" ")).1.len(), MATCHES);
+    }
+
+    /// The tools that were named stay first when others are nearer in meaning.
+    #[test]
+    fn a_name_comes_before_what_is_near_in_meaning() {
+        let offered = app_tools();
+        let others = offered
+            .iter()
+            .filter(|t| findable(t) && t.name != "get_run");
+        let near: Vec<String> = others.map(|t| t.name.clone()).collect();
+        assert_eq!(near[..2], ["delegate", "canvas"]);
+        let asked = json!({ "query": "get_run canvas" });
+        let (_, names) = find_with(&offered, &asked, Some(near));
+        assert_eq!(names[..3], ["canvas", "get_run", "delegate"]);
     }
 
     /// Over a hundred connector tools are shown by name alone.
