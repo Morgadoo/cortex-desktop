@@ -48,6 +48,12 @@ pub struct Library {
     pub connectors: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub synced_at: Option<DateTime<Utc>>,
+    /// Mirrored folders that the last sync did not read, because a link is in their place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_read: Vec<String>,
+    /// Links in them that the last sync left out, because they lead outside.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_links: Vec<String>,
     /// Who may read it, as for an artifact (R5.10): a `confidential` or `restricted` library
     /// goes to models on this computer only and is never copied to a vector store elsewhere.
     /// Libraries kept before it existed read as `internal`, the envelope's default.
@@ -175,6 +181,8 @@ pub(crate) fn create(
         folders: Vec::new(),
         connectors: Vec::new(),
         synced_at: None,
+        not_read: Vec::new(),
+        left_links: Vec::new(),
         // As new artifacts: a person who makes new content confidential keeps new libraries here.
         classification: crate::chat::privacy::new_artifacts(config_dir),
     };
@@ -244,7 +252,9 @@ pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<(), ChatError> {
 
 /// Adds a file's text to a library.
 pub fn add(config_dir: &Path, library_id: &str, path: &Path) -> Result<Library, ChatError> {
-    let text = extract(path)?;
+    let bytes =
+        crate::chat::at_rest::read(path).map_err(|e| about(path, ChatError::internal(e)))?;
+    let text = extract(path, bytes)?;
     let name = path
         .file_name()
         .map_or_else(|| "document".into(), |n| n.to_string_lossy().into_owned());
@@ -597,10 +607,15 @@ pub(in crate::chat) fn add_folder(
     if !folder.is_dir() {
         return Err(ChatError::Invalid("Choose a folder that exists.".into()));
     }
-    let folder = folder.to_string_lossy().into_owned();
+    // Where a link leads now, unless it is one of the system's own: later it may lead elsewhere.
+    let way = crate::tools::allowed_folder::follow(folder).map_err(ChatError::internal)?;
+    let real = if way.changeable { &way.real } else { folder };
+    let (chosen, folder) = (folder.to_string_lossy(), real.to_string_lossy());
     change(config_dir, library_id, |library| {
-        if !library.folders.contains(&folder) {
-            library.folders.push(folder);
+        if !library.folders.contains(&folder.to_string()) {
+            // Chosen again after a link took its place: the place before is no longer mirrored.
+            library.folders.retain(|f| *f != chosen);
+            library.folders.push(folder.into_owned());
         }
         Ok(())
     })?;
@@ -651,6 +666,9 @@ pub use connectors::*;
 pub use folders::*;
 pub use reading::*;
 pub use search::*;
+
+#[cfg(test)]
+mod folder_tests;
 
 #[cfg(test)]
 mod connector_tests {
@@ -1007,7 +1025,7 @@ mod tests {
         let path = dir.path().join("report.docx");
         crate::chat::at_rest::write(&path, &docx).unwrap();
         assert_eq!(
-            extract(&path).unwrap(),
+            extract(&path, docx).unwrap(),
             "Quarterly report & plan\nRevenue 12 €"
         );
         assert_eq!(

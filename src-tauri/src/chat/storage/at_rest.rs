@@ -191,9 +191,9 @@ async fn enable_from(config_dir: &Path, store: &dyn SecretStore) -> Result<usize
     let dir = config_dir.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let _profile = profile;
-        let count = enable_with(&dir, key)?;
+        let count = enable_with(&dir, key);
         convert_in_background(dir);
-        Ok(count)
+        count
     })
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))?

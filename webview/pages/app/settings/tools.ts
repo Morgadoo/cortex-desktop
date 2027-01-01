@@ -3,8 +3,9 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { historyButton } from '../canvas/versions';
-import { button, card, modalHeader, switchInput } from '../ui/ui';
+import { badge, button, card, modalHeader, switchInput } from '../ui/ui';
 import { call, invoke } from '../core/call';
+import { reviewWaitingTool, type WaitingTool, whyItWaits } from './waiting-tools';
 
 interface HookDef {
   event: 'before_tool' | 'after_tool' | 'turn_end' | 'before_send' | 'after_answer';
@@ -157,6 +158,8 @@ interface ScriptToolView {
   /** Written by the assistant in a chat. */
   fromChat: boolean;
   hosts: string[];
+  /** Approved before, and off until the person approves it again. */
+  waits: WaitingTool | null;
 }
 
 const SAMPLE_SCRIPT = `function main(args) {
@@ -182,12 +185,15 @@ export async function scriptToolsCard(): Promise<HTMLElement> {
                 {},
                 h('strong', {}, t.name),
                 t.status === 'candidate' ? h('span', { class: 'badge', title: 'Its test did not run, so it is not offered' }, 'Off') : null,
+                t.waits ? badge('Waiting for approval', 'warning') : null,
                 t.fromChat ? h('span', { class: 'badge' }, 'From a chat') : null,
-                h('small', { class: 'muted' }, ` ${t.description}`)
+                h('small', { class: 'muted' }, ` ${t.description}`),
+                t.waits ? h('p', { class: 'hint' }, whyItWaits(t.waits)) : null
               ),
               h(
                 'div',
                 { class: 'row-actions' },
+                t.waits ? h('button', { class: 'link-btn', on: { click: () => void reviewWaitingTool(t, t.waits!, refresh) } }, 'Review') : null,
                 h('button', { class: 'link-btn', on: { click: () => void editTool(t, refresh) } }, 'Edit'),
                 h(
                   'button',

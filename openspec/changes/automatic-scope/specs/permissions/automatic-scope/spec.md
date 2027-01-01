@@ -23,8 +23,8 @@ In Automatic, reads, edits the app can undo and code that is isolated without a 
 - **THEN** all twenty run and no approval card appears
 
 #### Scenario: The assistant's own notes
-- **WHEN** the assistant saves a memory, updates its plan or canvas, or ticks a task, in any mode
-- **THEN** no card appears, and the person can edit or undo it in the app
+- **WHEN** the assistant updates its plan or canvas or ticks a task in any mode, or saves a memory in a chat someone watches that is not in Plan
+- **THEN** no card appears, and the person can edit or undo it in the app (`approvals-cover-what-runs` has what Plan and an unwatched run do with a memory)
 
 #### Scenario: Drawing an animation
 - **WHEN** the assistant makes an animation from source it wrote and the renderer runs isolated without a network

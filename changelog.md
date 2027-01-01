@@ -147,10 +147,18 @@
 See the [release notes in Portuguese](docs/notas-v1.md).
 - A menu left with the keyboard closes, and so does one that is open when a window opens. It used to stay on top of that window. After the mode menu is closed with Escape, a number you type goes into the message and no longer changes the mode.
 - The card that asks you to allow something says what it is in your language, also for the tools the assistant writes, notes, email, video and your agents. Some cards showed the tool's internal name, as in “Promote tool”.
+- “Always allow” for a tool the assistant wrote is for the version you gave it to. A new version that can use the network or write files asks again, and so does one allowed before this update, once.
 - A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
 
 ### Changed
 
+- **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
+- Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
+- A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place. The earlier versions of each, and the version of a workflow that you marked as production, stay on every device.
+- An artifact or a skill that you delete on one device and change on another stays on both, whole. If an artifact is damaged, Settings → Profile names it, because the contents of the ones you delete can stay, encrypted, while it cannot be read. What is damaged on one device is not sent over the good copy on another.
+- With encryption on, a file that is not encrypted is not used until you say so in Settings → Privacy, for example after you put back an old backup. If it holds your model or privacy settings, Private and the privacy filter are on meanwhile.
+- A tool you approved waits for your approval again when your system’s keychain does not give the key that shows it is as you approved it.
+- A library no longer follows links that lead out of its folder. If a link is in the place of the folder itself, the library’s page asks you to choose the folder again.
 - Each project has its own package caches for the isolated commands of Code, so what a command of one project leaves there no longer reaches another. The first build of each project downloads its packages again, and takes more space on the disk. The cache of a project that no command used for 90 days is removed when Cortex starts, and so is the old one that all projects shared.
 - In a folder of Code that has another Git repository inside, Cortex asks before each command that could change files, and says why. Only the folder’s own repository is protected from commands. Commands that only read do not ask.
 - A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.

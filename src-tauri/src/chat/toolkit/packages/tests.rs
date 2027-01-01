@@ -364,6 +364,47 @@ fn the_newest_list_that_can_be_read_is_used() {
     assert_eq!(world.shop().standing, Standing::NothingReported);
 }
 
+/// The choices and the list are encrypted with the rest, so none of them is shown as a file that is
+/// not; the caches of packages are outside the data folder. A list that came from elsewhere is not
+/// used until the person says so.
+#[test]
+fn what_is_kept_of_packages_is_encrypted_with_the_rest() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("what_is_kept_of_packages_is_encrypted_with_the_rest") {
+        return;
+    }
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    let config = world.config();
+    let kept = config.join("chat/packages/list.gz");
+    let cached = world.root().join("cache/task-shell/projects/one/folder");
+    for path in [&kept, &cached] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+    }
+    let reported = list("2026-12-14", "nfine\tM|MAL-2026-9|*");
+    fs::write(&kept, &reported).unwrap();
+    fs::write(&cached, "a project").unwrap();
+    kept::STATE.save(&config, &kept::State::default()).unwrap();
+
+    at_rest::enable_with(&config, [5; 32]).unwrap();
+    for _ in 0..2 {
+        let state = kept::STATE.path(&config);
+        for path in [&kept, &state] {
+            assert!(fs::read(path).unwrap().starts_with(at_rest::MAGIC));
+        }
+        assert_eq!(at_rest::status(&config).waiting, [""; 0]);
+        assert_eq!(world.shop().standing, Standing::Reported);
+        // The same once Cortex wrote them again.
+        at_rest::write(&kept, &reported).unwrap();
+        kept::STATE.save(&config, &kept::State::default()).unwrap();
+    }
+    assert_eq!(fs::read(&cached).unwrap(), b"a project");
+
+    fs::write(&kept, &reported).unwrap();
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    assert_eq!(at_rest::status(&config).waiting, ["chat/packages/list.gz"]);
+}
+
 /// What is kept of the lockfiles has a limit.
 #[test]
 fn the_page_keeps_no_checksums_and_stops_where_there_is_too_much() {

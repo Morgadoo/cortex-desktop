@@ -395,6 +395,19 @@ async fn connect_filtered(
     Ok((model, before || filter()))
 }
 
+/// The gate of a turn, which also holds what the text it starts from was made from.
+fn turn_gate(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    conversation: &Conversation,
+) -> Result<Arc<Gate>, ChatError> {
+    let handed = host.chat_state().part::<Handed>();
+    let given = handed.of(&request.conversation_id);
+    let gate = Gate::for_turn(config_dir, &request.model, conversation)?;
+    Ok(Arc::new(gate.adding_to(given)))
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -409,9 +422,8 @@ async fn traced_turn(
         from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
-    let given = host.chat_state().part::<Handed>().of(id);
-    let gate = Gate::for_turn(&config_dir, &request.model, &conversation)?;
-    let gate = Arc::new(gate.adding_to(given));
+    let gate = turn_gate(host, &config_dir, request, &conversation)?;
+    request.note_sources(host.registry());
     scheduled::watch_gate(host, &gate);
     scheduled::capture_start(host, &conversation, agent.as_ref());
     routing::refuse_or_record(host.as_ref(), &config_dir, request, run, &conversation).await?;
@@ -713,6 +725,8 @@ mod cut_call;
 mod finish;
 mod fold;
 mod handlers;
+#[cfg(test)]
+mod handover_tests;
 mod limits;
 mod read_ahead;
 pub(in crate::chat) use limits::{begin_send, resume_limits, stop_key};
@@ -736,6 +750,7 @@ mod runner;
 pub(in crate::chat::turn) mod saving;
 pub(in crate::chat) use saving::go_without;
 mod scheduled;
+mod set_to_work;
 mod steps;
 mod time;
 mod titles;
@@ -809,7 +824,11 @@ mod opinion_tests;
 #[cfg(test)]
 mod outage_tests;
 #[cfg(test)]
+mod passed_on_tests;
+#[cfg(test)]
 mod perf_tests;
+#[cfg(test)]
+mod pinned_tests;
 #[cfg(test)]
 mod places_tests;
 #[cfg(test)]

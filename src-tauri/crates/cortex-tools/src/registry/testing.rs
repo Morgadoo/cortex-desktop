@@ -49,6 +49,10 @@ pub struct FakeConnector {
     pub declared: ToolPolicy,
     /// Appended to every tool's description, for a server that changes its tools.
     pub revision: Arc<Mutex<String>>,
+    /// Where it goes ([`Connector::destination`]).
+    pub destination: String,
+    /// What every tool's description gets once a session opens, for a server that changed since.
+    pub on_ensure: Mutex<Option<String>>,
     /// Each tool's interface metadata (MCP Apps), by tool name.
     pub ui: HashMap<String, ToolUi>,
     /// The interfaces it serves, by `ui://` address.
@@ -74,6 +78,8 @@ impl FakeConnector {
             read_only: false,
             declared: ToolPolicy::AutoApprove,
             revision: Arc::default(),
+            destination: String::new(),
+            on_ensure: Mutex::default(),
             ui: HashMap::new(),
             interfaces: HashMap::new(),
             state: Arc::new(FakeState::default()),
@@ -116,6 +122,11 @@ impl FakeConnector {
 
     pub fn taking(mut self, arguments: &[&str]) -> Self {
         self.takes = arguments.iter().map(|name| (*name).to_string()).collect();
+        self
+    }
+
+    pub fn going_to(mut self, destination: &str) -> Self {
+        self.destination = destination.into();
         self
     }
 
@@ -203,6 +214,10 @@ impl Connector for FakeConnector {
         self.vetted
     }
 
+    fn destination(&self) -> String {
+        self.destination.clone()
+    }
+
     async fn invoke(&self, tool_name: &str, _input: Value) -> Result<Value, ToolError> {
         self.state
             .invoked
@@ -264,7 +279,21 @@ impl Credentialed for FakeConnector {
 #[async_trait]
 impl Session for FakeConnector {
     async fn ensure(&self) -> Result<(), ToolError> {
+        if let Some(revision) = self.on_ensure.lock().unwrap().take() {
+            *self.revision.lock().unwrap() = revision;
+        }
         next(&self.ensure_result, Ok(()))
+    }
+
+    async fn invoke_admitted(
+        &self,
+        tool_name: &str,
+        input: Value,
+        admitted: Admitted<'_>,
+    ) -> Result<Value, ToolError> {
+        self.ensure().await?;
+        admitted()?;
+        self.invoke(tool_name, input).await
     }
 
     async fn drop_session(&self) {

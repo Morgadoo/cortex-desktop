@@ -503,6 +503,7 @@ commands.allow = [
   "chat_encryption_status",
   "chat_extraction",
   "chat_grants",
+  "chat_open_sync_kept",
   "chat_save_api_server",
   "chat_save_discord",
   "chat_save_slack",
@@ -522,6 +523,7 @@ commands.allow = [
   "chat_trash",
   "chat_ui_languages",
   "chat_unlock_data",
+  "chat_use_plain_files",
   "chat_vector_store_preview",
 ]
 
@@ -564,6 +566,7 @@ identifier = "allow-chat-commands-tools-commands"
 description = "Tools (src/chat/commands/tools_commands.rs)"
 commands.allow = [
   "chat_add_openapi_server",
+  "chat_approve_script_tool",
   "chat_computer_settings",
   "chat_containers_set_preference",
   "chat_containers_status",

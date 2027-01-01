@@ -87,6 +87,20 @@ fn name_of(envelope: &Envelope) -> Option<&str> {
         .strip_suffix(".json")
 }
 
+/// Two versions of `items.json` as one, for sync: every name of either, and where both have one,
+/// the artifact that `shared` gives it. `None` when one is of a format this version does not know.
+pub fn joined_index(shared: &[u8], ours: &[u8]) -> Option<Vec<u8>> {
+    let read = |bytes| {
+        let index: Index = serde_json::from_slice(bytes).ok()?;
+        (index.format_version <= ITEMS_FORMAT_VERSION).then_some(index)
+    };
+    let (mut all, ours) = (read(shared)?, read(ours)?);
+    for (name, id) in ours.items {
+        all.items.entry(name).or_insert(id);
+    }
+    serde_json::to_vec_pretty(&all).ok()
+}
+
 impl ArtifactStore {
     fn index_path(&self) -> std::path::PathBuf {
         self.root.join(INDEX)
@@ -129,6 +143,24 @@ impl ArtifactStore {
         Index {
             format_version: ITEMS_FORMAT_VERSION,
             items: found.into_iter().map(|(name, e)| (name, e.id)).collect(),
+        }
+    }
+
+    /// Adds to the index the items that the store has and it does not name, as when another device
+    /// brought them or an index without them. The names it has stay with their artifacts.
+    pub fn complete_index(&self) -> Result<(), StoreError> {
+        let _one_writer = crate::file_lock::hold(&self.index_path());
+        let (mut index, rebuilt) = self.index()?;
+        if rebuilt {
+            return Ok(());
+        }
+        let before = index.items.len();
+        for (name, id) in self.rebuild_index().items {
+            index.items.entry(name).or_insert(id);
+        }
+        match index.items.len() == before {
+            true => Ok(()),
+            false => self.write_index(&index),
         }
     }
 

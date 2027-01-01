@@ -251,6 +251,18 @@ pub async fn chat_write_script_tool(
         .map_err(String::from)
 }
 
+/// Approves again a script tool that waits for it, as the list showed it (`seen`).
+#[tauri::command]
+pub(crate) async fn chat_approve_script_tool(
+    app: AppHandle,
+    name: String,
+    seen: String,
+) -> Result<(), String> {
+    crate::chat::script_tools::approve_again(&config_dir(&app)?, &name, &seen)
+        .await
+        .map_err(String::from)
+}
+
 /// Retires a script tool: no longer offered until it is promoted again.
 #[tauri::command]
 pub fn chat_retire_script_tool(app: AppHandle, name: String) -> Result<(), String> {

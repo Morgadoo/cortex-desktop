@@ -444,7 +444,7 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
         crate::speech_service::start_background(app.clone());
     }
     crate::dictation::startup(app);
-    chat::sync::start(app.clone());
+    chat::sync::start(app.clone(), chat::live_runs::live_conversations);
     chat::share::start(app);
     chat::telegram::start(app);
     chat::slack::start(app);

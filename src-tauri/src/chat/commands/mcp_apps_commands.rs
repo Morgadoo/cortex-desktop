@@ -48,13 +48,21 @@ pub(crate) async fn chat_mcp_view_call(
 pub(crate) async fn chat_app_connection_call(
     app: AppHandle,
     id: String,
+    version: usize,
     connection: Option<String>,
     name: String,
     arguments: serde_json::Value,
 ) -> Result<ConnectionAnswer, String> {
     let calls = app.state::<ChatState>().part::<ConnectionCalls>();
     let host = TauriHost::scoped(app.clone(), &crate::chat::app_calls::app_scope(&id));
-    crate::chat::app_calls::app_call(&host, &calls, &id, connection.as_deref(), &name, arguments)
-        .await
-        .map_err(String::from)
+    crate::chat::app_calls::app_call(
+        &host,
+        &calls,
+        (&id, version),
+        connection.as_deref(),
+        &name,
+        arguments,
+    )
+    .await
+    .map_err(String::from)
 }

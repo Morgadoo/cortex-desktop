@@ -17,6 +17,7 @@ import { type Attachment, Composer, RefTag } from './composer';
 import { prepareImage } from './fit-image';
 import { offerModel, speechPlace } from './hear';
 import { IMAGE_TYPES } from './image-header';
+import { type Source, attachOnce } from '../carried';
 import { invoke } from '../../core/call';
 import { staysSentence } from '../../core/privado';
 import { sentence, translate, translateFailure } from '../../core/i18n';
@@ -470,13 +471,13 @@ const methods = {
     await Promise.all(images);
   },
 
-  /** Attaches a block of text (forwarded messages and the like) to the next message. */
-  attachText(this: Composer, name: string, text: string) {
-    this.addAttachments([{ name, text }]);
+  /** Attaches a block of text (forwarded messages and the like) to the next message. `from`: where the text comes from. */
+  attachText(this: Composer, name: string, text: string, from: Source) {
+    this.addAttachments([{ name, text, from }]);
   },
 
   addAttachments(this: Composer, files: Attachment[]) {
-    this.attachments.push(...files);
+    for (const file of files) attachOnce(this.attachments, file);
     this.renderChips();
     this.renderBar();
   },

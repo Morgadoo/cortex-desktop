@@ -1,0 +1,49 @@
+/** The sync card says what was set aside, what did not sync and which files are not Cortex's. */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { byTag, installFakeDom } from '../../../testing/fake-dom';
+
+installFakeDom();
+const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: true };
+let view: object = quiet;
+const asked: string[] = [];
+const invoke = async (name: string) => {
+  asked.push(name);
+  return name === 'chat_sync_settings' ? view : null;
+};
+Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout, addEventListener: () => undefined } });
+const { syncCard } = await import('./profile');
+
+const drawn = async (now: object) => {
+  view = { ...quiet, ...now };
+  const card = syncCard();
+  await new Promise((done) => setTimeout(done, 5));
+  return card;
+};
+
+test('files that were set aside are named, and their folder opens', async () => {
+  const names = ['Trip (2)', 'chat/sync-kept/0123456789ab/chat/memories.json', 'chat/sync-kept/artifacts/0123456789ab/chat/artifact-store/a/manifest.json', ...Array.from({ length: 4 }, (_, n) => `chat/sync-kept/a/${n}.json`)];
+  const card = await drawn({ lastKept: names });
+  assert.match(card.textContent!, /Trip \(2\), Memories, Artifacts, chat\/sync-kept\/a\/0\.json, chat\/sync-kept\/a\/1\.json \+2/);
+  const open = byTag(card, 'button').find((b) => b.textContent === 'Open the folder')!;
+  open.fire('click');
+  assert.ok(asked.includes('chat_open_sync_kept'));
+  // A second chat is in the list of chats, not in that folder.
+  assert.ok(!/Open the folder/.test((await drawn({ lastKept: ['Trip (2)'] })).textContent!));
+});
+
+test('what did not sync and other files say why', async () => {
+  const card = await drawn({ lastErrors: ['chat/memories.json: disk full: 0 left', 'skills/trip/SKILL.md: gone', 'the sync folder: not there'], lastExtra: ['x (copy).cortex'] });
+  assert.match(card.textContent!, /Some things did not sync:Memories: disk full: 0 leftSkills: gonethe sync folder: not there/);
+  // A failure comes before the notes, and looks like one.
+  assert.match(card.textContent!, /did not sync.*is not one of Cortex’s/);
+  assert.equal(byTag(card, 'div').filter((e) => e.className === 'error-card').length, 1);
+  assert.match(card.textContent!, /1 file in the sync folder is not one of Cortex’s.*x \(copy\)\.cortex/);
+  assert.ok(!/did not sync|not one of/.test((await drawn({})).textContent!));
+});
+
+test('an artifact that holds back deletions is named', async () => {
+  const card = await drawn({ lastUnread: ['Plan'] });
+  assert.match(card.textContent!, /could not read all of 1 artifact: Plan\. Until it can/);
+  assert.ok(!/could not read all of/.test((await drawn({})).textContent!));
+});

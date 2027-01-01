@@ -552,6 +552,10 @@ impl<H: Host + 'static> Host for RecordingHost<H> {
         self.inner.act_as(agent);
     }
 
+    fn run_chat(&self, chat: &str) -> String {
+        self.inner.run_chat(chat)
+    }
+
     fn waiting(&self, why: Option<crate::chat::code::Waiting>) {
         self.mark_waiting(why.is_some());
         self.inner.waiting(why);

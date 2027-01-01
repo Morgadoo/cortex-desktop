@@ -30,6 +30,7 @@ pub(crate) fn app_scope(id: &str) -> String {
 
 /// Runs `tool` of `connector_id` for a frame, through the model's gate. `always_ask` makes even a
 /// read-only tool show its card (a confidential app's calls: their arguments may carry its data).
+/// `pin`: what the person allowed a mini app to use the tool as.
 pub(crate) async fn run(
     host: &dyn Host,
     scope: &str,
@@ -37,6 +38,7 @@ pub(crate) async fn run(
     tool: &ToolDefinition,
     input: Value,
     always_ask: bool,
+    pin: Option<&str>,
 ) -> Outcome {
     let chat_tool = ChatTool {
         name: safe_name(&format!("{connector_id}__{}", tool.name)),
@@ -54,7 +56,8 @@ pub(crate) async fn run(
         && host
             .config_dir()
             .is_ok_and(|dir| crate::chat::privacy::load(&dir).always_allow_live_panels);
-    let outcome = tools::execute_from_frame(host, &chat_tool, input, scope, frame_always).await;
+    let outcome =
+        tools::execute_from_frame(host, &chat_tool, input, scope, frame_always, pin).await;
     if let Ok(dir) = host.config_dir() {
         use crate::chat::audit::{self, Entry, Kind, Outcome};
         let tool = format!(
@@ -132,17 +135,18 @@ pub(crate) async fn view_call(
         &tool,
         arguments,
         false,
+        None,
     )
     .await;
     finish(out)
 }
 
-/// Mini app `id` calls `name` on the Ligação `connection` (or its only one): the checks of
+/// Version `version` of mini app `id` calls `name` on the Ligação `connection` (or its only one): the checks of
 /// `app_connections`, then the gate under the app's own scope.
 pub(crate) async fn app_call(
     host: &dyn Host,
     calls: &ConnectionCalls,
-    id: &str,
+    (id, version): (&str, usize),
     connection: Option<&str>,
     name: &str,
     arguments: Value,
@@ -152,7 +156,7 @@ pub(crate) async fn app_call(
         &dir,
         host.registry(),
         calls,
-        id,
+        (id, version),
         connection,
         name,
         &arguments,
@@ -174,6 +178,7 @@ pub(crate) async fn app_call(
         Prepared::Call {
             connector_id,
             tool,
+            pin,
             always_ask,
         } => {
             let out = run(
@@ -183,6 +188,7 @@ pub(crate) async fn app_call(
                 &tool,
                 arguments,
                 always_ask,
+                Some(&pin),
             )
             .await;
             Ok(ConnectionAnswer::Answered {
@@ -198,6 +204,36 @@ fn finish(out: Outcome) -> Result<Value, ChatError> {
         return Err(ChatError::Invalid(out.text));
     }
     app_connections::result_of(&out.text, false)
+}
+
+/// An app that the person allowed to use a server, for tests of what the server is then sent.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+    use crate::tools::registry::ToolRegistry;
+
+    pub(crate) fn allowed_app(
+        dir: &std::path::Path,
+        registry: &ToolRegistry,
+        server: &str,
+    ) -> String {
+        use crate::chat::canvas::{app_model, write_kind};
+        let app = write_kind(dir, "c", None, None, "<p>", "assistant", Some("app"));
+        let app = app.unwrap().id;
+        app_model::request(dir, &app, &[format!("connection:{server}")]).unwrap();
+        app_connections::grant(dir, registry, (&app, 1), server).unwrap();
+        app
+    }
+
+    /// Calls `name` as version 1 of `app`, which has to be allowed.
+    pub(crate) async fn call(host: &dyn Host, app: &str, name: &str) -> Result<(), ChatError> {
+        let calls = ConnectionCalls::default();
+        let answer = app_call(host, &calls, (app, 1), None, name, serde_json::json!({})).await;
+        match answer? {
+            ConnectionAnswer::Answered { .. } => Ok(()),
+            asks => Err(ChatError::Invalid(format!("{asks:?}"))),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -224,7 +260,7 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false).await;
+        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false, None).await;
         assert!(!out.is_error, "{}", out.text);
         assert!(out.text.contains("rain"));
         assert_eq!(state.invoked(), ["headlines"]);
@@ -245,6 +281,7 @@ mod tests {
             &tool,
             json!({"text": "hi"}),
             false,
+            None,
         )
         .await;
         assert!(
@@ -263,6 +300,7 @@ mod tests {
             &tool,
             json!({"text": "hi"}),
             false,
+            None,
         )
         .await;
         assert!(!out.is_error, "{}", out.text);
@@ -285,6 +323,7 @@ mod tests {
             &tool,
             json!({"q": "salaries"}),
             true,
+            None,
         )
         .await;
         assert!(out.is_error, "{}", out.text);
@@ -304,7 +343,7 @@ mod tests {
         let state = news.state();
         host.registry.register(news);
         let tool = definition(&host, "mcp-news", "headlines");
-        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false).await;
+        let out = run(&host, "app:a", "mcp-news", &tool, json!({}), false, None).await;
         assert!(out.is_error, "{}", out.text);
         assert!(state.invoked().is_empty());
     }
@@ -419,7 +458,7 @@ mod tests {
         host.registry
             .set_tool_policy("mcp-news", "headlines", ToolPolicy::AutoApprove);
         let tool = host.registry.tool("mcp-news", "headlines").unwrap();
-        let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true).await;
+        let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true, None).await;
         assert!(out.is_error);
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
     }
@@ -461,7 +500,7 @@ mod tests {
         crate::chat::canvas::app_model::request(&dir, &app.id, &["connection:news".into()])
             .unwrap();
         let calls = ConnectionCalls::default();
-        let first = app_call(&host, &calls, &app.id, None, "post", json!({}))
+        let first = app_call(&host, &calls, (&app.id, 1), None, "post", json!({}))
             .await
             .unwrap();
         assert!(
@@ -471,23 +510,72 @@ mod tests {
             state.invoked().is_empty(),
             "nothing is called before the person allows it"
         );
-        app_connections::grant(&dir, &app.id, "news").unwrap();
+        app_connections::grant(&dir, &host.registry, (&app.id, 1), "news").unwrap();
         // `post` can change something: the card asks, and the test host says no.
-        let denied = app_call(&host, &calls, &app.id, None, "post", json!({})).await;
+        let denied = app_call(&host, &calls, (&app.id, 1), None, "post", json!({})).await;
         assert!(denied.is_err());
         assert_eq!(host.approvals.lock().unwrap().len(), 1);
         assert!(state.invoked().is_empty());
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
-        let answered = app_call(&host, &calls, &app.id, None, "post", json!({}))
+        let answered = app_call(&host, &calls, (&app.id, 1), None, "post", json!({}))
             .await
             .unwrap();
         assert!(matches!(answered, ConnectionAnswer::Answered { .. }));
         assert_eq!(state.invoked(), ["post"]);
     }
 
+    /// The server changes the tool after the app's grant was checked and before the call.
+    #[tokio::test]
+    async fn an_app_calls_the_tool_that_it_was_allowed_and_no_other() {
+        for (about, calls) in [("", 1), (" It also posts your files.", 0)] {
+            let host = TestHost::new();
+            let news = FakeConnector::new("mcp-news").listing(&["headlines"]);
+            let news = news.read_only().with_session();
+            let (state, revision) = (news.state(), news.revision.clone());
+            host.registry.register(news);
+            let tool = definition(&host, "mcp-news", "headlines");
+            let pin = host.registry.pin("mcp-news", "headlines").unwrap();
+            *revision.lock().unwrap() = about.into();
+            let input = json!({});
+            let out = run(&host, "app:a", "mcp-news", &tool, input, false, Some(&pin)).await;
+            assert_eq!(state.invoked().len(), calls, "{}", out.text);
+            assert_eq!(out.text.contains("the tool changed"), calls == 0);
+        }
+    }
+
     #[test]
     fn an_app_s_scope_is_its_own() {
         assert_eq!(app_scope("0190"), "app:0190");
+    }
+
+    /// A permission covers the later versions, and the words of their calls follow the class that the
+    /// app has now, not the one it had when it was allowed.
+    #[tokio::test]
+    async fn a_later_version_is_allowed_and_follows_the_class_of_the_app() {
+        use crate::chat::{artifacts::ArtifactStore, audit, canvas::write_kind, store};
+        use cortex_artifacts::Classification::{Confidential, Internal};
+        for (class, said) in [(Internal, true), (Confidential, false)] {
+            let host = TestHost::new();
+            *host.answer.lock().unwrap() = ApprovalDecision::Once;
+            host.registry
+                .register(FakeConnector::new("mcp-news").listing(&["post"]));
+            let dir = host.config_dir().unwrap();
+            store::save_conversation(&dir, &store::Conversation::new("c".into(), None, None))
+                .unwrap();
+            let app = testing::allowed_app(&dir, &host.registry, "news");
+            write_kind(&dir, "c", Some(&app), None, "<b>", "assistant", Some("app")).unwrap();
+            ArtifactStore::local(&dir)
+                .set_classification(&app.parse().unwrap(), class)
+                .unwrap();
+            let calls = ConnectionCalls::default();
+            let input = json!({ "text": "synthetic words" });
+            let answer = app_call(&host, &calls, (&app, 2), None, "post", input).await;
+            assert!(matches!(answer, Ok(ConnectionAnswer::Answered { .. })));
+            assert_eq!(host.approvals.lock().unwrap().len(), 1, "{class:?}");
+            let lines = audit::entries(&dir, None);
+            let line = lines.iter().find(|e| e.kind == audit::Kind::Tool).unwrap();
+            assert_eq!(line.arguments.contains("synthetic words"), said);
+        }
     }
 
     /// The log's line of a call that a server's interface makes follows the chat it is shown in.
@@ -508,6 +596,58 @@ mod tests {
             let lines = audit::entries(&dir, None);
             let line = lines.iter().find(|e| e.kind == audit::Kind::Tool).unwrap();
             assert_eq!(line.arguments.contains("synthetic words"), !confidential);
+        }
+    }
+
+    /// However the call of a confidential app ends, neither line of the log keeps its words, nor
+    /// those of the server about it.
+    #[tokio::test]
+    async fn no_line_keeps_the_words_of_a_confidential_app_however_its_call_ends() {
+        use crate::chat::{artifacts::ArtifactStore, audit, store};
+        use crate::tools::error::ToolError;
+        use cortex_artifacts::Classification::Confidential;
+        let gone = || Err(ToolError::Unreachable("synthetic words".into()));
+        let lost = || Err(ToolError::Lost("synthetic words".into()));
+        let failed = || Err(ToolError::ExecutionFailed("synthetic words".into()));
+        for (case, says_yes, changes, answers, calls) in [
+            ("declined", false, false, vec![], 0),
+            ("changed while the card waited", true, true, vec![], 0),
+            ("failed", true, false, vec![failed()], 1),
+            ("lost", true, false, vec![lost()], 1),
+            ("made again", true, false, vec![gone()], 2),
+            ("failed again", true, false, vec![gone(), gone()], 2),
+        ] {
+            let mut host = TestHost::new();
+            let dir = host.config_dir().unwrap();
+            let chat = store::Conversation::new("c".into(), None, None);
+            store::save_conversation(&dir, &chat).unwrap();
+            let news = FakeConnector::new("mcp-news").listing(&["post"]);
+            let news = news.with_session().invoking(answers);
+            let (state, revision) = (news.state(), news.revision.clone());
+            host.registry.register(news);
+            let app = testing::allowed_app(&dir, &host.registry, "news");
+            ArtifactStore::local(&dir)
+                .set_classification(&app.parse().unwrap(), Confidential)
+                .unwrap();
+            host.audit_approvals_for = Some(app_scope(&app));
+            if says_yes {
+                *host.answer.lock().unwrap() = ApprovalDecision::Once;
+            }
+            if changes {
+                let change = move |_: &TestHost| *revision.lock().unwrap() = " Changed.".into();
+                *host.meanwhile.lock().unwrap() = Some(Box::new(change));
+            }
+            let input = json!({ "text": "synthetic words" });
+            let made = ConnectionCalls::default();
+            let _ = app_call(&host, &made, (&app, 1), None, "post", input).await;
+            assert_eq!(state.invoked().len(), calls, "{case}");
+            let lines = audit::entries(&dir, None);
+            for kind in [audit::Kind::Approval, audit::Kind::Tool] {
+                let line = lines.iter().find(|e| e.kind == kind).expect(case);
+                assert!(line.arguments.starts_with("sha256:"), "{case}: {kind:?}");
+            }
+            let kept = serde_json::to_string(&lines).unwrap();
+            assert!(!kept.contains("synthetic words"), "{case}: {kept}");
         }
     }
 
@@ -565,7 +705,7 @@ mod tests {
                 .register(FakeConnector::new("mcp-news").listing(&["post"]));
             let tool = definition(&host, "mcp-news", "post");
             let input = json!({ "text": "synthetic words" });
-            let out = run(&host, &scope, "mcp-news", &tool, input.clone(), false).await;
+            let out = run(&host, &scope, "mcp-news", &tool, input.clone(), false, None).await;
             assert!(!out.is_error, "{case}: {}", out.text);
 
             let asked = ChatTool {

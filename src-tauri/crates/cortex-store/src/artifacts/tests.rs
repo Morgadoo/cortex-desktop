@@ -430,6 +430,57 @@ fn deleting_removes_the_folder_and_unshared_blobs() {
     assert_eq!(text_of(&store, kept.head_version().unwrap()), "shared");
 }
 
+/// Its file may be one that the deleted artifact had too.
+#[test]
+fn deleting_leaves_the_files_of_an_artifact_that_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    let damaged = create(&store, "Damaged", "shared");
+    let gone = create(&store, "Gone", "shared");
+    let manifest = store.folder(&damaged.id).unwrap().join(MANIFEST);
+    let whole = std::fs::read(&manifest).unwrap();
+    std::fs::write(&manifest, b"{").unwrap();
+
+    store.delete(&gone.id).unwrap();
+
+    std::fs::write(&manifest, whole).unwrap();
+    let damaged = store.load(&damaged.id).unwrap();
+    assert_eq!(text_of(&store, damaged.head_version().unwrap()), "shared");
+}
+
+/// "Could not be listed" is not "has none".
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_listed_is_not_an_empty_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    assert!(store.needed().unread.is_empty(), "no artifact yet");
+    let closed = create(&store, "Closed", "shared");
+    let gone = create(&store, "Gone", "shared");
+    std::fs::write(store.artifacts_dir().join("note.txt"), "x").unwrap();
+    assert!(store.needed().unread.is_empty());
+
+    let folder = store.folder(&closed.id).unwrap();
+    let year = folder.parent().unwrap().to_path_buf();
+    let mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(&folder, 0o000);
+    // Who may read everything has nothing closed.
+    if std::fs::read_dir(&folder).is_err() {
+        assert_eq!(store.needed().unread, std::slice::from_ref(&folder));
+        store.delete(&gone.id).unwrap();
+        mode(&year, 0o000);
+        assert_eq!(store.needed().unread, std::slice::from_ref(&year));
+        assert_eq!(store.first_needed().unread, std::slice::from_ref(&year));
+        mode(&year, 0o700);
+    }
+    mode(&folder, 0o700);
+    let closed = store.load(&closed.id).unwrap();
+    assert_eq!(text_of(&store, closed.head_version().unwrap()), "shared");
+}
+
 #[test]
 fn deleting_an_unknown_id_is_not_found() {
     let dir = tempfile::tempdir().unwrap();

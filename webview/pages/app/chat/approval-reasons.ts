@@ -53,6 +53,7 @@ export const KERNEL_REASONS = [
   'this chat has read content from somewhere else since you let it act there',
   'this chat has read content from outside since you let it send messages and act on websites by itself',
   'it is not a web address',
+  "it sets another agent to work, with that agent's own permissions",
   'Cortex cannot tell what it does',
   'this agent asks first before using it',
   'you chose to be asked more often',

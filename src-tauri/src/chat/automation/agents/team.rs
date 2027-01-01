@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::chat::storage::uploads;
 
 /// The agents another agent (or the assistant) can hand tasks to.
 pub(in crate::chat) fn team_prompt(agents: &[Agent], except: Option<&str>) -> Option<String> {
@@ -30,9 +31,7 @@ pub(in crate::chat) fn team_prompt(agents: &[Agent], except: Option<&str>) -> Op
     ))
 }
 
-/// The tool an agent (or the assistant) uses to write to another agent (OpenBot's messages
-/// between agents): the other agent answers in a chat of its own, which the user can open.
-pub const MESSAGE_AGENT: &str = "message_agent";
+pub use crate::chat::tool_names::MESSAGE_AGENT;
 /// Messages in flight inside messages: an agent writing to one that writes back stops here.
 pub const MAX_MESSAGE_DEPTH: usize = 2;
 /// Characters of each shared file passed along.
@@ -44,12 +43,15 @@ pub(in crate::chat) fn message_text(
     message: &str,
     files: &[(String, String)],
 ) -> String {
-    let mut out = format!("Message from {from}:\n\n{}", message.trim());
+    let from = uploads::plain_name(from);
+    let mut out = format!(
+        "Message from {from}:\n\n{}",
+        uploads::quoted(message.trim())
+    );
     for (name, text) in files {
         let text: String = crate::support::text::clip(text, SHARED_FILE_CHARS);
-        out.push_str(&format!(
-            "\n\n<attachment name=\"{name}\">\n{text}\n</attachment>"
-        ));
+        out.push_str("\n\n");
+        out.push_str(&uploads::block(name, &text));
     }
     out.push_str("\n\nReply to them directly; your reply is passed back.");
     out

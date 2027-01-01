@@ -7,14 +7,15 @@
 //! kept in the folder's `keycheck.json`, which also tells a wrong passphrase from a right one).
 //! The item's name is a keyed hash of its path, so file names and folder layout stay hidden too.
 //!
-//! Each device remembers the content hash it last synced for every path (`chat/sync-state.json`,
-//! never synced). A side that changed since then wins; when both changed, the newer edit wins
-//! and the conflict is reported. Deleting leaves a tombstone, so a deletion reaches the other
-//! devices instead of the file coming back; a deleted conversation goes to their trash.
+//! Each device remembers the version it last synced of every path (`chat/sync-state.json`, never
+//! synced) and counts its own changes ([`versions`]). A copy that came after ours is taken and one
+//! that came before is not; when neither did, both are kept ([`kept`]) and the report says so.
+//! Deleting leaves a tombstone, so a deletion reaches the other devices instead of the file coming
+//! back; a deleted conversation goes to their trash.
 
 use crate::support::error::StoreError;
 use crate::support::settings_file::{self, Storage};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -25,10 +26,23 @@ use log::{info, warn};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod answering;
+mod kept;
+mod place;
 mod reconcile;
+mod report;
+mod versions;
+mod whole;
+
+use answering::Answering;
+use place::{local_files, named, Place};
+pub use report::Report;
+use versions::{Counts, State};
 
 /// The folder Cortex makes inside the chosen one.
 pub const DIR_NAME: &str = "Cortex Sync";
+/// In it, the folder of the items.
+const ITEMS: &str = "items";
 const MAGIC: &[u8] = b"CRTXSYNC1";
 const CHECK_TEXT: &[u8] = b"cortex-sync-check";
 const PASSPHRASE: &str = "sync:passphrase";
@@ -45,51 +59,16 @@ pub struct Settings {
     pub every_minutes: u32,
     pub last_sync: Option<chrono::DateTime<chrono::Utc>>,
     pub last_report: String,
-}
-
-/// What one sync did.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Report {
-    pub sent: usize,
-    pub received: usize,
-    pub deleted: usize,
-    pub conflicts: Vec<String>,
-    pub errors: Vec<String>,
-}
-
-impl Report {
-    pub(crate) fn summary(&self) -> String {
-        let mut parts = Vec::new();
-        if self.sent > 0 {
-            parts.push(format!("{} sent", self.sent));
-        }
-        if self.received > 0 {
-            parts.push(format!("{} received", self.received));
-        }
-        if self.deleted > 0 {
-            parts.push(format!("{} deleted", self.deleted));
-        }
-        if !self.conflicts.is_empty() {
-            parts.push(format!(
-                "{} conflict{} (newer kept)",
-                self.conflicts.len(),
-                if self.conflicts.len() == 1 { "" } else { "s" }
-            ));
-        }
-        if !self.errors.is_empty() {
-            parts.push(format!(
-                "{} error{}",
-                self.errors.len(),
-                if self.errors.len() == 1 { "" } else { "s" }
-            ));
-        }
-        if parts.is_empty() {
-            "Everything was already in sync.".into()
-        } else {
-            format!("{}.", parts.join(", "))
-        }
-    }
+    /// What the last sync left out because it is a link, for the card in Settings.
+    pub last_links: Vec<String>,
+    /// What was kept of the files that two devices changed, the last time there were any.
+    pub last_kept: Vec<String>,
+    /// Files in the sync folder that are not Cortex's: left alone.
+    pub last_extra: Vec<String>,
+    /// Folders of the artifacts that could not be read whole, when deletions wait for them.
+    pub last_unread: Vec<String>,
+    /// Why something did not sync the last time.
+    pub last_errors: Vec<String>,
 }
 
 /// One synced file, as sealed in its item.
@@ -102,8 +81,22 @@ struct Item {
     modified: i64,
     device: String,
     deleted: bool,
+    /// The changes it is based on, its own included; none from an earlier Cortex.
+    #[serde(default)]
+    counts: Counts,
     /// Base64 of the file; empty for a deletion.
     content: String,
+}
+
+impl Item {
+    /// The same item with other contents.
+    fn holding(&self, bytes: &[u8]) -> Self {
+        Self {
+            hash: sha256(bytes),
+            content: base64::engine::general_purpose::STANDARD.encode(bytes),
+            ..self.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -111,15 +104,6 @@ struct KeyCheck {
     version: u32,
     salt: String,
     check: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct State {
-    /// Which store this state is for (its salt): another folder starts from nothing.
-    #[serde(default)]
-    store: String,
-    /// The content hash last synced, by path.
-    synced: BTreeMap<String, String>,
 }
 
 fn settings_path(config_dir: &Path) -> PathBuf {
@@ -130,8 +114,22 @@ fn state_path(config_dir: &Path) -> PathBuf {
     config_dir.join("chat").join("sync-state.json")
 }
 
+/// Where the versions that sync set aside are.
+pub(in crate::chat) fn kept_folder(config_dir: &Path) -> PathBuf {
+    config_dir.join(kept::FOLDER)
+}
+
 pub fn settings(config_dir: &Path) -> Settings {
     read(&settings_path(config_dir)).unwrap_or_default()
+}
+
+/// The settings for the window, with the titles of the artifacts that they name.
+pub(in crate::chat) fn shown_settings(config_dir: &Path) -> Settings {
+    let mut s = settings(config_dir);
+    for artifact in &mut s.last_unread {
+        *artifact = whole::title_of(config_dir, artifact);
+    }
+    s
 }
 
 pub(in crate::chat) fn save_settings(config_dir: &Path, s: &Settings) -> Result<(), StoreError> {
@@ -202,6 +200,18 @@ fn item_name(key: &[u8; 32], path: &str) -> String {
     format!("{}.cortex", &hex(&h.finalize())[..40])
 }
 
+/// Whether Cortex names items like this. A sync service gives another name to the copy it sets
+/// aside when two devices wrote one item: that version is still on the device that wrote it.
+fn is_item_name(name: &str) -> bool {
+    name.strip_suffix(".cortex")
+        .is_some_and(|id| id.len() == 40 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// Where the item with that file name is in the shared folder.
+fn item_path(name: &str) -> String {
+    format!("{ITEMS}/{name}")
+}
+
 /// A later local conversion could wrap the sync envelope a second time. Check
 /// the actual directory too, since the chosen folder or `items` may be a link.
 fn check_sync_dir(dir: &Path) -> Result<(), StoreError> {
@@ -231,10 +241,16 @@ fn prepare_items(remote: &Path) -> Result<PathBuf, StoreError> {
     if let Some(parent) = remote.ancestors().find(|p| p.exists()) {
         check_sync_dir(parent)?;
     }
-    let items = remote.join("items");
+    let items = remote.join(ITEMS);
     std::fs::create_dir_all(&items).map_err(|e| StoreError::write(&items, e))?;
     check_sync_dir(remote)?;
     check_sync_dir(&items)?;
+    let kind = items.symlink_metadata();
+    if kind.is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(StoreError::Invalid(
+            "The folder “items” in the sync folder is a link. Choose another sync folder.".into(),
+        ));
+    }
     Ok(items)
 }
 
@@ -300,66 +316,6 @@ pub(crate) fn unlock(remote: &Path, passphrase: &str) -> Result<[u8; 32], StoreE
 
 // ---- what syncs ----------------------------------------------------------------------------
 
-/// Paths (relative to the config folder, with `/`) of the files that sync.
-fn local_files(config_dir: &Path) -> BTreeMap<String, PathBuf> {
-    let mut out = BTreeMap::new();
-    let mut add = |rel: String, full: PathBuf| {
-        // What a mini app stored stays on this computer (change `app-storage`).
-        if rel.ends_with(cortex_store::artifacts::APP_DATA) {
-            return;
-        }
-        if std::fs::metadata(&full).is_ok_and(|m| m.is_file() && m.len() <= MAX_FILE) {
-            out.insert(rel, full);
-        }
-    };
-    for file in [
-        "agents.json",
-        "memories.json",
-        "knowledge.json",
-        "projects.json",
-        "instructions.json",
-    ] {
-        add(format!("chat/{file}"), config_dir.join("chat").join(file));
-    }
-    if let Ok(entries) = std::fs::read_dir(config_dir.join("chat").join("conversations")) {
-        for e in entries.filter_map(Result::ok) {
-            let name = e.file_name().to_string_lossy().to_string();
-            if name.ends_with(".json") {
-                add(format!("chat/conversations/{name}"), e.path());
-            }
-        }
-    }
-    // `chat/canvases` holds canvases from before the artifact store, no longer read; it stays
-    // listed so they are not taken for deletions and removed on the other devices.
-    for dir in [
-        "chat/agents",
-        "chat/artifact-store",
-        "chat/canvases",
-        "skills",
-    ] {
-        walk(&config_dir.join(dir), dir, &mut add);
-    }
-    out
-}
-
-fn walk(dir: &Path, rel: &str, add: &mut impl FnMut(String, PathBuf)) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for e in entries.filter_map(Result::ok) {
-        let name = e.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || name.ends_with(".tmp") {
-            continue;
-        }
-        let path = e.path();
-        if path.is_dir() {
-            walk(&path, &format!("{rel}/{name}"), add);
-        } else {
-            add(format!("{rel}/{name}"), path);
-        }
-    }
-}
-
 /// Whether a path from the sync folder may be written here: only the kinds of files that sync,
 /// and never outside the config folder.
 fn allowed(path: &str) -> bool {
@@ -411,8 +367,18 @@ fn hostname() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-/// Syncs the config folder with `<folder>/Cortex Sync` under `key`.
+/// [`sync_with`] with nothing answering.
+#[cfg(test)]
 pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32]) -> Report {
+    let answering = Answering {
+        here: None,
+        elsewhere: &HashSet::new(),
+    };
+    sync_with(config_dir, remote, key, answering)
+}
+
+/// Syncs the config folder with `<folder>/Cortex Sync` under `key`.
+fn sync_with(config_dir: &Path, remote: &Path, key: &[u8; 32], answering: Answering<'_>) -> Report {
     let mut report = Report::default();
     // Also protect the local chat tree before a profile has been initialized.
     if remote.starts_with(config_dir.join("chat")) {
@@ -434,13 +400,10 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
             return report;
         }
     };
-    let items_dir = match prepare_items(remote) {
-        Ok(items) => items,
-        Err(e) => {
-            report.errors.push(format!("the sync folder: {e}"));
-            return report;
-        }
-    };
+    if let Err(e) = prepare_items(remote) {
+        report.errors.push(format!("the sync folder: {e}"));
+        return report;
+    }
     let store = match settings_file::read_json::<KeyCheck>(
         &remote.join("keycheck.json"),
         Storage::Sealed,
@@ -457,10 +420,9 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
             return report;
         }
     };
-    let mut state = previous.filter(|s| s.store == store).unwrap_or_default();
-    state.store = store;
+    let mut state = State::of(previous, store, versions::mark_of(config_dir));
 
-    let remote_items = read_remote(&items_dir, key, &mut report);
+    let remote_items = read_remote(remote, key, &mut report);
     if !report.errors.is_empty() {
         // A failed read would otherwise look like an absent remote version,
         // allowing a local upload to replace the unreadable item.
@@ -469,9 +431,10 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
 
     reconcile::apply(
         config_dir,
-        &items_dir,
+        remote,
         key,
         &remote_items,
+        answering,
         &mut state,
         &mut report,
     );
@@ -482,11 +445,15 @@ pub(in crate::chat) fn sync_once(config_dir: &Path, remote: &Path, key: &[u8; 32
 }
 
 /// What the sync folder holds, by path. Items this key did not write, or that are not where
-/// their path puts them, are reported and left alone.
-fn read_remote(items_dir: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<String, Item> {
+/// their path puts them, are errors; files with other names are passed over and named.
+fn read_remote(remote: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMap<String, Item> {
     let mut remote_items: BTreeMap<String, Item> = BTreeMap::new();
-    let entries = match std::fs::read_dir(items_dir) {
-        Ok(entries) => entries,
+    let opened = Place::open(remote).and_then(|place| {
+        let entries = place.folder().hold(Path::new(ITEMS))?.list()?;
+        Ok((place, entries))
+    });
+    let (place, entries) = match opened {
+        Ok(opened) => opened,
         Err(e) => {
             report.errors.push(format!("the sync folder: {e}"));
             return remote_items;
@@ -500,11 +467,19 @@ fn read_remote(items_dir: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMa
                 break;
             }
         };
-        if !e.file_name().to_string_lossy().ends_with(".cortex") {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".cortex") {
+            continue;
+        }
+        if !is_item_name(&name) {
+            report.extra.push(name);
             continue;
         }
         let path = e.path();
-        let item = crate::chat::at_rest::read(&path)
+        let item = place
+            .read(&item_path(&name))
+            // An older version could wrap an item with the local key.
+            .and_then(crate::chat::at_rest::open_bytes)
             .map_err(|err| StoreError::read(&path, err))
             .and_then(|d| open(key, &d))
             .and_then(|p| {
@@ -514,13 +489,14 @@ fn read_remote(items_dir: &Path, key: &[u8; 32], report: &mut Report) -> BTreeMa
                 })
             });
         match item {
-            // A name that does not match its path was not written by Cortex with this key.
-            Ok(item)
-                if item_name(key, &item.path) == e.file_name().to_string_lossy()
-                    && allowed(&item.path) =>
-            {
-                remote_items.insert(item.path.clone(), item);
-            }
+            Ok(item) if item_name(key, &item.path) == name => match allowed(&item.path) {
+                true => {
+                    remote_items.insert(item.path.clone(), item);
+                }
+                // Of a newer Cortex: not one to delete.
+                false => info!("sync: {name} is of a kind that this version does not sync"),
+            },
+            // It is in the place of another item, which must not be taken for a missing one.
             Ok(item) => report
                 .errors
                 .push(format!("{} is not where it belongs; left alone", item.path)),
@@ -541,7 +517,11 @@ struct Snapshot {
 impl Snapshot {
     fn read(root: &Path, path: &Path) -> io::Result<Self> {
         use crate::chat::at_rest;
-        let stored = std::fs::read(path)?;
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|_| io::ErrorKind::InvalidInput)?;
+        let stored = Place::open(root)?.read(&named(rel))?;
+        at_rest::check(path)?;
         // Derive both hashes from one read. open_bytes alone doesn't check
         // which profile owns the cached key.
         let sealed = stored.starts_with(at_rest::MAGIC);
@@ -566,35 +546,30 @@ impl Snapshot {
     }
 }
 
-/// Compare disk bytes without re-entering at_rest under its publication lock.
-fn check_local(path: &Path, expected: Option<&str>) -> io::Result<()> {
-    match (std::fs::symlink_metadata(path), expected) {
-        (Err(e), None) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        (Err(e), _) => Err(e),
-        (Ok(m), Some(hash))
-            if m.is_file() && m.len() <= MAX_FILE && sha256(&std::fs::read(path)?) == hash =>
-        {
-            Ok(())
-        }
-        _ => Err(io::Error::other("The local file changed during sync.")),
-    }
-}
-
 /// The files that sync on this device, and each one's hash and contents.
 fn read_local(
     config_dir: &Path,
+    place: &Place,
     report: &mut Report,
-) -> (BTreeMap<String, PathBuf>, BTreeMap<String, Snapshot>) {
-    let local = local_files(config_dir);
+) -> (BTreeSet<String>, BTreeMap<String, Snapshot>) {
+    let local = local_files(place, report);
     let mut local_hashes = BTreeMap::new();
-    for (rel, full) in &local {
-        match Snapshot::read(config_dir, full) {
+    for rel in &local {
+        match Snapshot::read(config_dir, &config_dir.join(rel)) {
             Ok(snapshot) => {
                 // Check the exact version we would upload or move to trash.
                 if rel.starts_with("chat/conversations/")
                     && serde_json::from_slice::<serde_json::Value>(&snapshot.bytes)
                         .is_ok_and(|v| v.get("temporary").and_then(|t| t.as_bool()) == Some(true))
                 {
+                    continue;
+                }
+                if let Some(folder) = whole::damaged(rel, &snapshot.bytes) {
+                    report.unread.push(folder.into());
+                    continue;
+                }
+                if whole::is_blob(rel) && snapshot.bytes.is_empty() {
+                    report.errors.push(format!("{rel}: it is damaged"));
                     continue;
                 }
                 local_hashes.insert(rel.clone(), snapshot);
@@ -605,9 +580,8 @@ fn read_local(
     (local, local_hashes)
 }
 
-/// Writes an item from the sync folder into the config folder, after checking its hash; an
-/// overwritten conversation keeps a backup.
-fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<(), StoreError> {
+/// What the file in `item` holds, after checking its hash.
+fn contents(item: &Item) -> Result<Vec<u8>, StoreError> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let bytes = b64
         .decode(&item.content)
@@ -624,17 +598,27 @@ fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<
             "The sync item contains device-encrypted data.".into(),
         ));
     }
+    Ok(bytes)
+}
+
+/// Writes an item from the sync folder into the config folder; an overwritten conversation keeps
+/// a backup.
+fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<(), StoreError> {
+    let bytes = contents(item)?;
     let target = config_dir.join(&item.path);
+    let place = Place::open(config_dir).map_err(|e| StoreError::write(&target, e))?;
     // An overwritten conversation keeps a backup, as any other change does.
-    if expected.is_some() && item.path.starts_with("chat/conversations/") {
+    // What a link leads to is not copied: the write below refuses it.
+    if expected.is_some()
+        && item.path.starts_with("chat/conversations/")
+        && place.folder().hold(Path::new(&item.path)).is_ok()
+    {
         crate::chat::backup::before_overwrite(config_dir, &target);
     }
     crate::chat::at_rest::with_stored_bytes(&target, &bytes, |stored| {
-        check_local(&target, expected)?;
-        stage(&target, stored)?
-            .persist(&target)
-            .map_err(|e| e.error)?;
-        Ok(())
+        // Compared on disk, without re-entering at_rest under its publication lock.
+        place.check(&item.path, expected)?;
+        place.replace(&item.path, stored)
     })
     .map_err(|e| StoreError::write(&target, e))
 }
@@ -642,17 +626,20 @@ fn write_item(config_dir: &Path, item: &Item, expected: Option<&str>) -> Result<
 /// Removes a file deleted on another device; a conversation goes to the trash.
 fn remove_local_file(config_dir: &Path, rel: &str, expected: &str) -> Result<(), StoreError> {
     let path = config_dir.join(rel);
+    let place = Place::open(config_dir).map_err(|e| StoreError::write(&path, e))?;
     if let Some(id) = rel
         .strip_prefix("chat/conversations/")
         .and_then(|n| n.strip_suffix(".json"))
     {
-        return crate::chat::store::trash_synced_conversation(config_dir, id, |source| {
-            check_local(source, Some(expected))
+        return crate::chat::store::trash_synced_conversation(config_dir, id, |_| {
+            // The trash is not to be a link either.
+            place.folder().make_folders(Path::new("chat/trash"))?;
+            place.check(rel, Some(expected))
         });
     }
     crate::chat::at_rest::with_stored_bytes(&path, &[], |_| {
-        check_local(&path, Some(expected))?;
-        std::fs::remove_file(&path)
+        place.check(rel, Some(expected))?;
+        place.remove(rel)
     })
     .map_err(|e| StoreError::write(&path, e))
 }
@@ -692,8 +679,17 @@ pub(in crate::chat) fn remote_dir(folder: &str) -> PathBuf {
 #[derive(Default)]
 pub struct Syncing(tokio::sync::Mutex<()>);
 
+/// The chats that another process on a data folder is answering (`live_runs::live_conversations`).
+pub(crate) type Elsewhere = fn(&Path) -> HashSet<String>;
+
 /// One sync with the saved settings and passphrase; the report is also saved.
-pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreError> {
+pub(crate) async fn run(
+    app: &tauri::AppHandle,
+    config_dir: &Path,
+    elsewhere: Elsewhere,
+) -> Result<Report, StoreError> {
+    use tauri::Manager as _;
+    let syncing = app.state::<crate::chat::ChatState>().part::<Syncing>();
     let _one_at_a_time = syncing.0.lock().await;
     let mut s = settings(config_dir);
     let folder = s
@@ -704,14 +700,27 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
         .await?
         .ok_or_else(|| StoreError::Invalid("Set the sync passphrase first.".into()))?;
     let dir = config_dir.to_path_buf();
+    let app = app.clone();
     let report = tokio::task::spawn_blocking(move || {
         let remote = remote_dir(&folder);
-        unlock(&remote, &phrase).map(|key| sync_once(&dir, &remote, &key))
+        let state = app.state::<crate::chat::ChatState>();
+        let answering = Answering {
+            here: Some(&*state),
+            elsewhere: &elsewhere(&dir),
+        };
+        unlock(&remote, &phrase).map(|key| sync_with(&dir, &remote, &key, answering))
     })
     .await
     .map_err(|e| StoreError::Invalid(e.to_string()))??;
     s.last_sync = Some(chrono::Utc::now());
     s.last_report = report.summary();
+    s.last_links = report.links.clone();
+    s.last_extra = report.extra.clone();
+    s.last_unread = report.unread.clone();
+    s.last_errors = report.errors.clone();
+    if !report.kept.is_empty() {
+        s.last_kept = report.kept.clone();
+    }
     save_settings(config_dir, &s)?;
     info!("sync: {}", s.last_report);
     for e in &report.errors {
@@ -721,26 +730,26 @@ pub async fn run(syncing: &Syncing, config_dir: &Path) -> Result<Report, StoreEr
 }
 
 /// Syncs in the background every few minutes, as set; tells the window when something arrived.
-pub fn start(app: tauri::AppHandle) {
+pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
     use tauri::Emitter;
     tauri::async_runtime::spawn(async move {
         let Ok(config_dir) = crate::settings::get_config_dir(&app) else {
             return;
-        };
-        let syncing = {
-            use tauri::Manager as _;
-            app.state::<crate::chat::ChatState>().part::<Syncing>()
         };
         // A first sync shortly after start, then on the chosen interval.
         tokio::time::sleep(std::time::Duration::from_secs(20)).await;
         loop {
             let every = settings(&config_dir).every_minutes;
             if every > 0 && settings(&config_dir).folder.is_some() {
-                match run(&syncing, &config_dir).await {
-                    Ok(report) if report.received > 0 || report.deleted > 0 => {
-                        let _ = app.emit("chat://synced", report.summary());
+                match run(&app, &config_dir, elsewhere).await {
+                    Ok(report) => {
+                        if report.received + report.deleted + report.kept.len() > 0 {
+                            let _ = app.emit("chat://synced", report.summary());
+                        }
+                        if !report.kept.is_empty() {
+                            let _ = app.emit("chat://sync-kept", report.kept.len());
+                        }
                     }
-                    Ok(_) => {}
                     Err(e) => warn!("sync: {e}"),
                 }
             }
@@ -750,10 +759,15 @@ pub fn start(app: tauri::AppHandle) {
 }
 
 #[cfg(test)]
+mod order_tests;
+#[cfg(test)]
+mod whole_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn device(files: &[(&str, &str)]) -> tempfile::TempDir {
+    pub(super) fn device(files: &[(&str, &str)]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         for (rel, text) in files {
             let p = dir.path().join(rel);
@@ -763,7 +777,7 @@ mod tests {
         dir
     }
 
-    fn text(dir: &Path, rel: &str) -> Option<String> {
+    pub(super) fn text(dir: &Path, rel: &str) -> Option<String> {
         crate::chat::at_rest::read_to_string(dir.join(rel)).ok()
     }
 
@@ -780,6 +794,7 @@ mod tests {
                 modified: now_ms(),
                 device: "remote".into(),
                 deleted: false,
+                counts: Counts::default(),
                 content: base64::engine::general_purpose::STANDARD.encode(b"[2]"),
             };
             let scanned = Snapshot::read(root, &path).unwrap();
@@ -960,6 +975,114 @@ mod tests {
         std::os::unix::fs::symlink(root.join("chat"), remote.join("items")).unwrap();
         assert!(unlock(&remote, "synthetic sync fixture").is_err());
         assert!(!remote.join("keycheck.json").exists());
+    }
+
+    /// Two devices in step over one shared folder, each with a skill and a chat.
+    #[cfg(unix)]
+    fn in_step() -> [tempfile::TempDir; 3] {
+        let shared = tempfile::tempdir().unwrap();
+        let remote = shared.path().join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        let a = device(&[
+            ("skills/s/SKILL.md", "# Skill"),
+            ("chat/conversations/c1.json", r#"{"id":"c1"}"#),
+        ]);
+        let b = device(&[]);
+        for dir in [&a, &b] {
+            assert!(sync_once(dir.path(), &remote, &key).errors.is_empty());
+        }
+        [shared, a, b]
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_does_not_follow_a_link_in_the_data_folder() {
+        use std::os::unix::fs::symlink;
+        let [shared, a, b] = in_step();
+        let remote = shared.path().join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        // On B both folders are links now, to places with files of the same names.
+        let outside = tempfile::tempdir().unwrap();
+        for (folder, file) in [("skills/s", "SKILL.md"), ("chat/conversations", "c1.json")] {
+            let at = outside.path().join(folder);
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::copy(b.path().join(folder).join(file), at.join(file)).unwrap();
+            std::fs::remove_dir_all(b.path().join(folder)).unwrap();
+            symlink(&at, b.path().join(folder)).unwrap();
+        }
+        let is_untouched = || {
+            let file = |rel: &str| std::fs::read_to_string(outside.path().join(rel)).unwrap();
+            assert_eq!(file("skills/s/SKILL.md"), "# Skill");
+            assert_eq!(file("chat/conversations/c1.json"), r#"{"id":"c1"}"#);
+        };
+        // A change, then deletions, arrive from A.
+        crate::chat::at_rest::write(a.path().join("skills/s/SKILL.md"), "# Changed").unwrap();
+        crate::chat::at_rest::write(a.path().join("skills/s/new.md"), "new").unwrap();
+        assert_eq!(sync_once(a.path(), &remote, &key).sent, 2);
+        let report = sync_once(b.path(), &remote, &key);
+        assert_eq!(report.links, ["chat/conversations", "skills/s"]);
+        assert_eq!((report.received, report.deleted), (0, 0), "{report:?}");
+        is_untouched();
+        assert!(!outside.path().join("skills/s/new.md").exists());
+        for rel in ["skills/s/SKILL.md", "chat/conversations/c1.json"] {
+            std::fs::remove_file(a.path().join(rel)).unwrap();
+        }
+        assert_eq!(sync_once(a.path(), &remote, &key).deleted, 2);
+        let report = sync_once(b.path(), &remote, &key);
+        assert_eq!((report.received, report.deleted), (0, 0), "{report:?}");
+        is_untouched();
+    }
+
+    /// Whatever order the disk gives them in, the person reads the same list.
+    #[test]
+    fn links_are_named_in_order() {
+        for found in [["skills/b", "skills/a/c.md"], ["skills/a/c.md", "skills/b"]] {
+            let mut report = Report::default();
+            found.iter().for_each(|link| report.leave_link(link));
+            assert_eq!(report.links, ["skills/a/c.md", "skills/b"]);
+        }
+    }
+
+    /// Nothing behind a link is sent, and a link in the place of a synced file is not a deletion.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_neither_sent_nor_taken_for_a_deletion() {
+        use std::os::unix::fs::symlink;
+        let [shared, a, b] = in_step();
+        let remote = shared.path().join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("private.md"), "outside text").unwrap();
+        let skill = a.path().join("skills/s/SKILL.md");
+        std::fs::remove_file(&skill).unwrap();
+        symlink(outside.path().join("private.md"), &skill).unwrap();
+        symlink(outside.path(), a.path().join("skills/linked")).unwrap();
+        let report = sync_once(a.path(), &remote, &key);
+        assert_eq!((report.sent, report.deleted), (0, 0), "{report:?}");
+        assert_eq!(report.links, ["skills/linked", "skills/s/SKILL.md"]);
+        assert_eq!(sync_once(b.path(), &remote, &key), Report::default());
+        assert_eq!(text(b.path(), "skills/s/SKILL.md").unwrap(), "# Skill");
+    }
+
+    /// An item of the shared folder that is a link is not read, and a file that takes its place
+    /// leaves what it led to as it was.
+    #[cfg(unix)]
+    #[test]
+    fn sync_does_not_follow_a_link_in_the_shared_folder() {
+        use std::os::unix::fs::symlink;
+        let [shared, a, _b] = in_step();
+        let remote = shared.path().join(DIR_NAME);
+        let key = unlock(&remote, "synthetic sync fixture").unwrap();
+        let item = remote
+            .join(ITEMS)
+            .join(item_name(&key, "skills/s/SKILL.md"));
+        let elsewhere = shared.path().join("elsewhere");
+        std::fs::rename(&item, &elsewhere).unwrap();
+        symlink(&elsewhere, &item).unwrap();
+        let kept = std::fs::read(&elsewhere).unwrap();
+        let report = sync_once(a.path(), &remote, &key);
+        assert!(!report.errors.is_empty(), "{report:?}");
+        assert_eq!(std::fs::read(&elsewhere).unwrap(), kept);
     }
 
     #[test]

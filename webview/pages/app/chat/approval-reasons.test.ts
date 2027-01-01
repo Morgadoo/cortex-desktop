@@ -78,6 +78,11 @@ test("every reason the kernel gives is listed, so the card's sentence is transla
   );
 });
 
+test("the messenger says what the chat had read in the card's own words", () => {
+  const messenger = readFileSync(join(cwd(), 'src-tauri/src/chat/base/remote_approval.rs'), 'utf8');
+  for (const text of [...Object.values(READ_BEFORE), READ_ELSEWHERE, READ_THEN_ACTS]) assert.ok(messenger.includes(`"${text}"`), text);
+});
+
 test('a card shows only the reasons in the list, in every language', () => {
   // What a model answered never reaches the card, whatever the event carries.
   const free = 'the code is a local preview that stubs the glob.';

@@ -277,6 +277,59 @@ async fn a_call_that_became_confidential_is_not_sent_elsewhere() {
     assert_eq!(count(&asked, "POST tools/call"), 2);
 }
 
+/// The same while the session for an approved call opens: what was asked before it is not enough.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_call_that_became_confidential_while_its_session_opens_is_not_sent_elsewhere() {
+    use crate::tools::registry::CallContext;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let _here = egress::in_folder(dir.path());
+    let asked = Asked::default();
+    let (may_leave, closes) = (
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let (seen, now, close) = (asked.clone(), may_leave.clone(), closes.clone());
+    let app = axum::Router::new().fallback(move |method: Method, body: String| {
+        if body.contains("tools/list") && close.load(Ordering::SeqCst) {
+            now.store(false, Ordering::SeqCst);
+        }
+        answer(seen.clone(), method, body)
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let registry = ToolRegistry::new();
+    let mut connector = at("away", "0.0.0.0", port, HttpAuth::None);
+    connector.tool_cache = Box::new(Kept::default());
+    registry.register(connector);
+    let connector = registry.connectors().remove(0);
+    let session = connector.as_session().unwrap();
+    session.ensure().await.unwrap();
+    let call = || {
+        let context = CallContext {
+            confirmed: true,
+            ..CallContext::default()
+        };
+        let input = json!({ "text": "SECRET" });
+        registry.dispatch_with_transport("mcp-away", "echo", input, true, false, false, context)
+    };
+    let calling = async {
+        call().await.unwrap();
+        session.drop_session().await;
+        closes.store(true, Ordering::SeqCst);
+        call().await
+    };
+    let open = may_leave.clone();
+    let refused = egress::only_while(move || open.load(Ordering::SeqCst), calling).await;
+    assert!(
+        matches!(&refused, Err(ToolError::AccessDenied(why)) if why == egress::send::CONTENT_STAYS),
+        "{refused:?}"
+    );
+    assert_eq!(count(&asked, "POST tools/list"), 2);
+    assert_eq!(count(&asked, "POST tools/call"), 1);
+}
+
 /// Keeps the tools between sessions, as the app does.
 #[derive(Default)]
 struct Kept(std::sync::Mutex<Vec<ToolDefinition>>);
@@ -325,4 +378,28 @@ async fn a_server_turned_off_while_it_starts_is_asked_for_no_interface() {
         "{refused:?}"
     );
     assert_eq!(count(&asked, "POST resources/read"), 1);
+}
+
+/// The person allowed an app to use a server elsewhere, and said yes to its calls: with Private on
+/// they are refused all the same, and nothing is sent.
+#[tokio::test]
+async fn an_allowed_app_reaches_no_server_elsewhere_with_privado_on() {
+    use crate::chat::app_calls::testing::{allowed_app, call};
+    use crate::chat::host::testing::TestHost;
+    use crate::tools::registry::ApprovalDecision;
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let _here = egress::in_folder(dir);
+    let (port, asked) = server().await;
+    host.registry
+        .register(at("away", "0.0.0.0", port, HttpAuth::None));
+    let connector = host.registry.connectors().remove(0);
+    connector.as_session().unwrap().ensure().await.unwrap();
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let app = allowed_app(dir, &host.registry, "away");
+    call(&host, &app, "echo").await.unwrap();
+    egress::set_private(dir, true);
+    let refused = call(&host, &app, "echo").await.unwrap_err().to_string();
+    assert!(refused.contains("privado-blocked:connector"), "{refused}");
+    assert_eq!(count(&asked, "POST tools/call"), 1);
 }

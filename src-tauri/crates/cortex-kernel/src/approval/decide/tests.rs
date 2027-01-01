@@ -11,9 +11,11 @@ const PLACES: [Place; 5] = [
     Place::Machine { online: true },
     Place::Host,
 ];
-const EFFECTS: [Effect; 14] = [
+const EFFECTS: [Effect; 16] = [
     Effect::Read,
     Effect::Note,
+    Effect::Keeps,
+    Effect::Handover,
     Effect::Change { undo: false },
     Effect::Change { undo: true },
     Effect::Code,
@@ -124,7 +126,10 @@ fn what_leaves_or_is_unknown_runs_only_with_its_own_permission() {
                 let said = held.act || unwatched;
                 (said && !facts.read_outside) || facts.place == Place::Machine { online: false }
             }
-            Effect::Unknown => held.tool,
+            Effect::Unknown | Effect::Handover => held.tool,
+            Effect::Keeps => {
+                facts.presence == Presence::Watching || facts.mode == Mode::Auto || held.tool
+            }
             Effect::Delete { restorable } => {
                 let watched = facts.presence == Presence::Watching && held.without_isolation;
                 restorable
@@ -226,7 +231,7 @@ fn the_switch_to_send_covers_sending_and_websites_only() {
 
 /// A routine that waits asks what a chat asks, with the same reason and the same yes, save for
 /// what the person let it send and do on websites. Only a delete that a restore point would put
-/// back needs someone there to use it.
+/// back, and what lasts beyond the chat, need someone there.
 #[test]
 fn a_routine_that_waits_asks_what_a_chat_asks() {
     every(|facts, _| {
@@ -238,7 +243,9 @@ fn a_routine_that_waits_asks_what_a_chat_asks() {
             ..facts
         });
         let restorable = Effect::Delete { restorable: true };
-        if facts.effect == restorable && facts.place == Place::Host {
+        if (facts.effect == restorable && facts.place == Place::Host)
+            || facts.effect == Effect::Keeps
+        {
             assert!(guard(decide(&facts)) >= guard(chat), "{facts:?}");
         } else {
             assert_eq!(decide(&facts), chat, "{facts:?}");

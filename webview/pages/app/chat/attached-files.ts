@@ -1,6 +1,7 @@
 /** The files, chats and artifacts a sent message carries, as chips under its text instead of the markup. */
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { unquoted } from './attachment-block';
 
 /** `text` without its attachments, and a chip for each; the app's own words in a chip are `app-text`, so they follow the interface's language. */
 export function attachedFiles(text: string): { rest: string; files: HTMLElement[] } {
@@ -10,7 +11,7 @@ export function attachedFiles(text: string): { rest: string; files: HTMLElement[
   // lines the reader made of a document tells a person nothing, and its pages are not known here.
   rest = rest
     .replace(/\n*<attachment name="([^"]*)">\n?([\s\S]*?)\n?<\/attachment>/g, (_, name: string, body: string) => {
-      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name)), h('pre', {}, body)));
+      files.push(h('details', { class: 'bubble-file' }, h('summary', {}, icon('file', 14), h('span', {}, name)), h('pre', {}, unquoted(body))));
       return '';
     })
     .trim();

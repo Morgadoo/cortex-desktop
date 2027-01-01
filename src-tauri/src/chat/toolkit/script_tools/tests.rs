@@ -948,7 +948,7 @@ async fn the_signing_key_is_made_once_and_kept_in_the_keychain() {
     let second = tempfile::tempdir().unwrap();
     ensure_signing_key_in(second.path(), &store).await;
     assert_eq!(signing_key(second.path()), Some(key));
-    // A keychain that holds no usable key leaves tools unsigned, held by their hash pin.
+    // A keychain that holds no usable key leaves tools unsigned: approved for the session only.
     let broken = crate::tools::auth::InMemorySecrets::with(&[(SIGNING_KEY_NAME, "not hex")]);
     let third = tempfile::tempdir().unwrap();
     ensure_signing_key_in(third.path(), &broken).await;
@@ -1567,3 +1567,5 @@ async fn an_unreadable_record_takes_no_tool_for_never_signed() {
     assert!(err.to_string().contains("write it again"), "{err}");
     assert_eq!(store.load(&latest_entry(d)).await.unwrap(), record);
 }
+
+mod waiting;

@@ -118,6 +118,7 @@ test('grants read as plain names, never as their stored ones (R3.18)', () => {
   assert.deepEqual(grantLabel('terminal__start'), { name: 'Start commands', connection: '' });
   assert.deepEqual(grantLabel('without_isolation'), { name: 'Edit files and run commands without isolation', connection: '' });
   assert.deepEqual(grantLabel('site:example.invalid'), { name: 'Act on a website', connection: 'example.invalid' });
+  assert.deepEqual(grantLabel('message_agent:a1'), { name: 'Set another agent to work', connection: '' });
   assert.deepEqual(grantLabel('machine:a1'), { name: 'Act on websites from the agent’s machine', connection: '' });
   // Any other tool: its action in words, with its connection.
   assert.deepEqual(grantLabel('mcp-github__create_issue'), { name: 'Create issue', connection: 'Github' });

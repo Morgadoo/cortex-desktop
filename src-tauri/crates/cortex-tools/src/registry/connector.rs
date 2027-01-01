@@ -203,6 +203,12 @@ pub trait Connector: Send + Sync {
         true
     }
 
+    /// What the person approved to be reached, hashed: a server's address, or its program with its
+    /// arguments and environment. Empty for what is built into the app.
+    fn destination(&self) -> String {
+        String::new()
+    }
+
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError>;
 
     /// [`invoke`](Self::invoke) on behalf of one session. Only connectors that reach the
@@ -325,6 +331,9 @@ pub trait Credentialed: Send + Sync {
     async fn forget(&self) -> Result<(), String>;
 }
 
+/// Looks at a connector's tools just before a call is sent.
+pub type Admitted<'a> = &'a (dyn Fn() -> Result<(), ToolError> + Sync);
+
 /// A connector holding a live channel that dies without warning and is rebuilt in code.
 #[async_trait]
 pub trait Session: Send + Sync {
@@ -332,6 +341,15 @@ pub trait Session: Send + Sync {
     ///
     /// After `Ok(())` a session exists. Idempotent and single-flight.
     async fn ensure(&self) -> Result<(), ToolError>;
+
+    /// Calls a tool, once `admitted` finds the tools that the session lists as they were let
+    /// through. The session stays the same from that look until the call was sent.
+    async fn invoke_admitted(
+        &self,
+        tool_name: &str,
+        input: Value,
+        admitted: Admitted<'_>,
+    ) -> Result<Value, ToolError>;
 
     /// Closes the transport and keeps the credentials.
     ///

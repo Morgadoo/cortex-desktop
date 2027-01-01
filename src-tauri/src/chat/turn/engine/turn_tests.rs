@@ -49,6 +49,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         stop_key: None,
         workdir: None,
         folders: Vec::new(),
+        carried: Vec::new(),
         connectors: None,
         project_review: None,
         project_task_id: None,
@@ -1133,6 +1134,7 @@ fn every_read_tool_output_note_names_a_saved_output() {
     );
 }
 
+mod approved_tools;
 mod authored_tools;
 mod changes;
 mod restore_points;

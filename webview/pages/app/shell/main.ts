@@ -58,6 +58,7 @@ import { openWelcome } from '../pages/welcome';
 import { askAboutFolders } from '../settings/allowed-folders';
 import { showDataLocked } from './data-locked';
 import { showDataNotice } from './data-notice';
+import { noticeEncryption, noticeKeptVersions, noticeWaitingTools } from './start-notices';
 import { callQuiet, invoke, reported, shown } from '../core/call';
 import { openSearch } from './search';
 import { renderSidebar } from './sidebar';
@@ -591,6 +592,7 @@ async function start() {
       window.dispatchEvent(new Event('chat:conversations-changed'));
       toast(`Synced from your other devices: ${summary}`);
     });
+    void listen<number>('chat://sync-kept', () => noticeKeptVersions());
     void listen<string>('chat://quick-ask', (query) => {
       navigate({ kind: 'home' });
       composer.setText(query);
@@ -712,8 +714,11 @@ async function start() {
   if (shouldShowWelcome({ done: welcomeDone.get(), resumeAt, providers })) openWelcome(resumeAt ?? 'place');
   else {
     await askAboutFolders();
+    const said = await noticeEncryption();
     await modelsReady;
-    if (state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
+    // The files that wait may be why there is no model.
+    if (said !== 'asks' && state.modelsLoaded && !state.models.length) void openSettings('model', 'providers-and-api-keys');
+    else if (!said) await noticeWaitingTools();
   }
 }
 
