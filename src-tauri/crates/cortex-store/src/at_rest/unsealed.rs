@@ -363,6 +363,57 @@ pub(super) mod tests {
         assert!(status(root).waiting.is_empty());
     }
 
+    /// What becomes of each kind of file when encryption is turned on over it, and of one that
+    /// something else puts there later. Nothing of Cortex's stays plain without a word.
+    #[test]
+    fn each_kind_of_file_has_its_rule() {
+        if !alone("each_kind_of_file_has_its_rule") {
+            return;
+        }
+        let asked = [
+            "chat/artifact-store/a.json",
+            "chat/conversations/c.json",
+            "chat/packages/list.gz",
+            "chat/packages/state.json",
+            "chat/project-notes/a.json",
+            "chat/sync-kept/0123/chat/memories.json",
+            "chat/sync-kept/artifacts/0123/manifest.json",
+            "chat/sync-state.json",
+            "chat/sync.json",
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let put = |rel: &str| {
+            let path = root.join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "words").unwrap();
+        };
+        let inside = |rel: &&str| match Path::new(rel).extension() {
+            Some(_) => rel.to_string(),
+            None => format!("{rel}/a.json"),
+        };
+        let not_asked: Vec<String> = NOT_ASKED.iter().map(inside).collect();
+        // From the middle: some disks list files as they were made, others the newest first.
+        let of_programs = || OF_PROGRAMS.iter().copied();
+        let of_cortex = || not_asked.iter().map(String::as_str);
+        let mixed = || asked[4..].iter().chain(&asked[..4]).copied();
+        let all = || mixed().chain(of_programs()).chain(of_cortex());
+        all().for_each(put);
+        enable_with(root, KEY).unwrap();
+        for rel in asked.into_iter().chain(of_cortex()) {
+            assert!(is_sealed(&root.join(rel)), "{rel}");
+        }
+        for _ in 0..2 {
+            all().for_each(put);
+            unlock(root.to_owned(), Some(KEY));
+            assert_eq!(status(root).waiting, asked);
+            assert!(of_cortex().all(|rel| is_sealed(&root.join(rel))));
+            for rel in of_programs() {
+                assert_eq!(fs::read(root.join(rel)).unwrap(), b"words", "{rel}");
+            }
+        }
+    }
+
     /// What only keeps two writers apart holds nothing. Encrypted, it would be another file, and a
     /// writer that holds the old one would no longer keep the others out.
     #[test]
@@ -468,29 +519,6 @@ pub(super) mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_start_that_cannot_record_that_all_is_encrypted_says_so() {
-        use std::os::unix::fs::PermissionsExt as _;
-        if !alone("a_start_that_cannot_record_that_all_is_encrypted_says_so") {
-            return;
-        }
-        let (dir, _) = encrypted();
-        let root = dir.path();
-        let chat = root.join("chat");
-        fs::write(marker_path(root), r#"{"enabled":true}"#).unwrap();
-        fs::set_permissions(&chat, fs::Permissions::from_mode(0o500)).unwrap();
-        if fs::write(chat.join("probe"), "").is_ok() {
-            return; // An administrator can write anywhere.
-        }
-        unlock(root.to_owned(), Some(KEY));
-        let failed = status(root).failed;
-        fs::set_permissions(&chat, fs::Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(failed.len(), 1);
-        assert_eq!(failed[0].path, "chat/encryption.json");
-        unlock(root.to_owned(), Some(KEY));
-        assert!(status(root).failed.is_empty() && is_finished(root).unwrap());
-    }
-}
-    #[test]
     fn a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted() {
         use std::os::unix::fs::PermissionsExt as _;
         if !alone("a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted") {
@@ -522,3 +550,26 @@ pub(super) mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn a_start_that_cannot_record_that_all_is_encrypted_says_so() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !alone("a_start_that_cannot_record_that_all_is_encrypted_says_so") {
+            return;
+        }
+        let (dir, _) = encrypted();
+        let root = dir.path();
+        let chat = root.join("chat");
+        fs::write(marker_path(root), r#"{"enabled":true}"#).unwrap();
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o500)).unwrap();
+        if fs::write(chat.join("probe"), "").is_ok() {
+            return; // An administrator can write anywhere.
+        }
+        unlock(root.to_owned(), Some(KEY));
+        let failed = status(root).failed;
+        fs::set_permissions(&chat, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].path, "chat/encryption.json");
+        unlock(root.to_owned(), Some(KEY));
+        assert!(status(root).failed.is_empty() && is_finished(root).unwrap());
+    }
+}

@@ -432,8 +432,10 @@ fn covered(config_dir: &Path, all: bool) -> io::Result<Vec<PathBuf>> {
 fn covered_or_why_not(config_dir: &Path, all: bool) -> Vec<Result<PathBuf, (PathBuf, io::Error)>> {
     let mut files = Vec::new();
     let audit = config_dir.join("chat/audit");
+    // By name: the person reads what waits or failed, and each disk has an order of its own.
     for entry in walkdir::WalkDir::new(config_dir.join("chat"))
         .follow_root_links(false)
+        .sort_by_file_name()
         .into_iter()
         .filter_entry(|e| {
             e.depth() == 0
