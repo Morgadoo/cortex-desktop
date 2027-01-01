@@ -51,7 +51,18 @@ Cortex keeps the recording and offers the download. The wake word and dictation 
 chat. They follow Privado only: with it off and a speech service elsewhere, what you say goes to it.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
-messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
+messages, in the calls it makes to tools, and in what Cortex asks it beside the chat: its summary, its
+title, its project card, the checks before an answer ends, a second opinion, a mini app's question and the
+preview of your instructions. The setting is read right before each of these requests. The tool itself gets
+what you wrote.
+
+The filter does not cover these, which go as they are:
+
+- What tools return, except what a program prints in a chat with attached files.
+- The reasoning that a model wrote before the filter was on, when it goes back with the chat.
+- What you ask another coding agent, such as Claude Code or Codex.
+- Your question and your documents' text, when a search service elsewhere is set.
+- The text for speech, images and video made elsewhere: placeholders would be read aloud or drawn.
 
 HTTP requests go through one client (`src-tauri/src/chat/models/egress/send.rs`), or ask the same pass
 (MCP). The gate is asked before each request, also for one that waited for a key, another try and every
