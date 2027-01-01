@@ -20,6 +20,8 @@
 #               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
+#   message-bar  a press, the focus and a menu of the message box survive a drawing, and each button
+#               acts on the chat, model, project and Private shown now
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
 #               and work done outlives a service that goes away and Cortex closing meanwhile
@@ -123,7 +125,7 @@ which="${1:-all}"
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
     "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points first-use"
-    "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
+    "first-run compatible image-endpoint message-bar one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -153,7 +155,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|message-bar|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -414,6 +416,13 @@ if wants image-endpoint; then
     sleep 3
     python3 "$here/image_endpoint.py" "$OUT" after-restart | tee -a "$OUT/summary.txt" || status=1
     stop_driver image-endpoint
+fi
+if wants message-bar; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/message_bar.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver message-bar
 fi
 if wants everyday; then
     start_mock

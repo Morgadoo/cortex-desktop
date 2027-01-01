@@ -9,6 +9,7 @@ import { downloadSize } from '../../core/this-computer';
 import { downloadProfileModel } from '../../settings/this-computer';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
+import { pressed } from '../../ui/kept-row';
 import { popover } from '../../ui/overlay';
 import { trigger } from '../../ui/ui';
 import type { PrivateAnswer } from './private-answer';
@@ -18,11 +19,11 @@ import { PRIVATE_CHANGED, setPrivate } from './private-badge';
 export function privateModelButton(answer: PrivateAnswer, pick: (anchor: HTMLElement) => void): HTMLButtonElement {
   if (answer.kind === 'here') {
     const btn = trigger({ label: modelName(answer.reference), title: 'Private is on: this model, on this computer, answers.', icon: 'shield', popup: 'menu', class: 'model-btn' });
-    btn.addEventListener('click', () => pick(btn));
+    btn.onclick = (e) => pick(pressed(e));
     return btn;
   }
   const btn = trigger({ label: 'No local model', title: 'Private is on, and there is no model on this computer yet.', icon: 'shield', popup: 'menu', class: 'model-btn no-local' });
-  btn.addEventListener('click', () => {
+  btn.onclick = (e) => {
     const offer = answer.offer;
     const download = offer
       ? h(
@@ -56,7 +57,7 @@ export function privateModelButton(answer: PrivateAnswer, pick: (anchor: HTMLEle
       'Turn off Private'
     );
     const close = popover(
-      btn,
+      pressed(e),
       h(
         'div',
         { class: 'menu private-explain' },
@@ -66,6 +67,6 @@ export function privateModelButton(answer: PrivateAnswer, pick: (anchor: HTMLEle
       'above',
       { focus: true }
     );
-  });
+  };
   return btn;
 }

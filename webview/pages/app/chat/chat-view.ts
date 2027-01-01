@@ -39,6 +39,7 @@ import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
 import { arrange, clear, h } from '../ui/h';
+import { KeptBar, pressed } from '../ui/kept-row';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { popover, toast } from '../ui/overlay';
@@ -59,7 +60,9 @@ export class ChatView {
   readonly el = h('div', { class: 'chat' });
   readonly key: string;
   conversation: Conversation | null = null;
-  private header = h('header', { class: 'chat-header' });
+  /** What the header shows, which stays while it is drawn again. */
+  private readonly kept = new KeptBar(h('header', { class: 'chat-header' }), ['crumbs', 'header-actions']);
+  private header = this.kept.el;
   /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
   private machineScreen = new ChatMachineScreen(
     this.id,
@@ -269,13 +272,13 @@ export class ChatView {
     const project = state.projects.find((p) => p.id === (summary ? summary.projectId : c?.projectId));
     const workdir = summary?.workdir ?? c?.workdir;
     const titleBtn = h('button', { class: 'crumb-title', title: workdir ? crumbLabels(title, workdir).titleTip : named }, h('span', { class: `crumb-text${named ? '' : ' app-text'}` }, title), icon('chevron', 14));
-    titleBtn.addEventListener('click', () => conversationMenu(titleBtn, this.id, title, summary?.pinned ?? false));
+    titleBtn.onclick = (e) => conversationMenu(pressed(e), this.id, title, summary?.pinned ?? false);
     const togglePin = async () => {
       await api.updateConversation({ id: this.id, pinned: !summary?.pinned });
       await refreshConversations();
     };
     const pin = h('button', { class: `icon-btn${summary?.pinned ? ' active' : ''}`, title: summary?.pinned ? 'Unpin' : 'Pin' }, icon('pin', 18));
-    pin.addEventListener('click', () => void togglePin());
+    pin.onclick = () => void togglePin();
     // Token counts are for the curious: Settings → Show advanced options.
     const meter = showAdvanced.get() ? usageMeter(this.id, state.usage.get(this.id), c?.usage) : null;
     // The chat at a glance (Open WebUI's chat overview): every message you sent, where earlier
@@ -316,8 +319,7 @@ export class ChatView {
       });
       const close = popover(anchor, h('div', { class: 'menu outline-menu' }, h('div', { class: 'menu-heading' }, plural(prompts.length, { one: '{0} message', other: '{0} messages' })), items));
     };
-    const outlineBtn = prompts.length > 2 ? h('button', { class: 'icon-btn', title: 'Outline of this chat' }, icon('list', 18)) : null;
-    outlineBtn?.addEventListener('click', () => showOutline(outlineBtn));
+    const outlineBtn = prompts.length > 2 ? h('button', { class: 'icon-btn', title: 'Outline of this chat', onclick: (e: Event) => void showOutline(pressed(e)) }, icon('list', 18)) : null;
     // Bookmarked messages of this chat, to jump to.
     const marks = summary?.bookmarks ?? [];
     const showBookmarks = (anchor: HTMLElement) => {
@@ -351,7 +353,7 @@ export class ChatView {
     const marksBtn = marks.length
       ? h('button', { class: 'icon-btn', title: `Bookmarks (${marks.length})`, 'aria-label': `Bookmarks (${marks.length})` }, icon('bookmark', 18), h('span', { class: 'badge-count' }, String(marks.length)))
       : null;
-    marksBtn?.addEventListener('click', () => showBookmarks(marksBtn));
+    if (marksBtn) marksBtn.onclick = (e) => showBookmarks(pressed(e));
     const showShare = (anchor: HTMLElement) => {
       const item = (ic: string, label: string, hint: string, run: () => void) =>
         h(
@@ -385,8 +387,9 @@ export class ChatView {
       );
     };
     const exportBtn = h('button', { class: 'icon-btn', title: 'Share or export' }, icon('share', 18));
-    exportBtn.addEventListener('click', () => showShare(exportBtn));
-    const outputsBtn = h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', on: { click: () => void openOutputsPanel(this.id) } }, icon('outputs', 17));
+    exportBtn.onclick = (e) => showShare(pressed(e));
+    const outputsBtn = h('button', { class: 'icon-btn', title: 'Outputs: what this chat made', onclick: () => void openOutputsPanel(this.id) }, icon('outputs', 17));
+    ['code-crumbs', 'code-actions'].forEach((name, i) => this.header.children[i]!.classList.toggle(name, Boolean(workdir)));
     if (workdir) {
       this.renderCodeHeader(workdir, title, titleBtn, {
         usage: meter ? () => void showContext(this.id) : null,
@@ -398,47 +401,23 @@ export class ChatView {
       });
       return;
     }
-    clear(
-      this.header,
-      h(
-        'div',
-        { class: 'crumbs' },
-        ...state.agents.filter((a) => a.id === (summary?.agentId ?? c?.agentId)).map((a) => avatar(a)),
-        temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        project ? h('button', { class: 'crumb no-translate', title: project.name, on: { click: () => openProject(project.id) } }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name)) : null,
-        project ? h('span', { class: 'crumb-sep' }, '/') : null,
-        titleBtn
-      ),
-      h(
-        'div',
-        { class: 'header-actions' },
-        // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
-        project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
-        this.machineScreen.button(),
-        columnWidthButton(), // Normal or full width, in both modes.
-        // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
-        visible('header', showAdvanced.get()).flatMap((id) => {
-          switch (id) {
-            case 'title':
-            case 'code':
-            case 'debug':
-              return [];
-            case 'usage':
-              return [meter];
-            case 'outline':
-              return [outlineBtn];
-            case 'bookmarks':
-              return [marksBtn];
-            case 'outputs':
-              return [outputsBtn];
-            case 'pin':
-              return [pin];
-            case 'share':
-              return [exportBtn];
-          }
-        })
-      )
-    );
+    const agent = state.agents.find((a) => a.id === (summary?.agentId ?? c?.agentId));
+    const crumbs = {
+      agent: agent ? avatar(agent) : null,
+      temporary: temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
+      project: project ? h('button', { class: 'crumb no-translate', title: project.name, onclick: () => openProject(project.id) }, projectIcon(project.icon, 15), h('span', { class: 'crumb-text' }, project.name)) : null,
+      separator: project ? h('span', { class: 'crumb-sep' }, '/') : null,
+      title: titleBtn,
+    };
+    const shown: Partial<Record<ReturnType<typeof visible<'header'>>[number], HTMLElement | null>> = { usage: meter, outline: outlineBtn, bookmarks: marksBtn, outputs: outputsBtn, pin, share: exportBtn };
+    this.kept.update(crumbs, {
+      // What the chat uses from its project, in both modes (R4's "O topo do chat diz o que está a usar").
+      using: project ? this.usingButton(project, `${summary?.updatedAt ?? ''}:${c?.turns.length ?? 0}`) : null,
+      screen: this.machineScreen.button(),
+      width: columnWidthButton(), // Normal or full width, in both modes.
+      // Simple mode keeps the title and Share (`simple-mode.ts`); a Code chat's header is `renderCodeHeader`.
+      ...Object.fromEntries(visible('header', showAdvanced.get()).map((id) => [id, shown[id] ?? null])),
+    });
   }
 
   /**
@@ -470,7 +449,7 @@ export class ChatView {
       h('span', { class: 'context-in-use-label' }, 'Using:'),
       items.flatMap((item, i) => [i ? h('span', { class: 'context-in-use-plus', 'aria-hidden': 'true' }, '+') : null, h('span', { class: 'context-in-use-item' }, item.label)])
     );
-    btn.addEventListener('click', () => this.showUsing(btn, project, used));
+    btn.onclick = (e) => this.showUsing(pressed(e), project, used);
     return btn;
   }
 
@@ -572,7 +551,8 @@ export class ChatView {
           openTerminal(this.id, labels.folder);
         })
       : [];
-    more.addEventListener('click', () => {
+    more.onclick = (e) => {
+      const anchor = pressed(e);
       const entries = menu.flatMap((id): HTMLElement[] => {
         switch (id) {
           case 'files':
@@ -594,31 +574,30 @@ export class ChatView {
           case 'usage':
             return open.usage ? [item('book', 'Usage and context', open.usage)] : [];
           case 'outline':
-            return open.outline ? [item('list', 'Outline of this chat', () => open.outline?.(more))] : [];
+            return open.outline ? [item('list', 'Outline of this chat', () => open.outline?.(anchor))] : [];
           case 'bookmarks':
-            return open.bookmarks ? [item('bookmark', 'Bookmarks', () => open.bookmarks?.(more))] : [];
+            return open.bookmarks ? [item('bookmark', 'Bookmarks', () => open.bookmarks?.(anchor))] : [];
           case 'outputs':
             return [item('outputs', 'Outputs: what this chat made', () => void openOutputsPanel(this.id))];
           case 'pin':
             return [item('pin', open.pinned ? 'Unpin' : 'Pin', () => void open.pin())];
           case 'share':
-            return [item('share', 'Share or export', () => open.share(more))];
+            return [item('share', 'Share or export', () => open.share(anchor))];
         }
       });
-      close = popover(more, h('div', { class: 'menu code-header-menu' }, entries), 'below', { focus: true });
-    });
+      close = popover(anchor, h('div', { class: 'menu code-header-menu' }, entries), 'below', { focus: true });
+    };
     const controls = bar.map((id) => {
       switch (id) {
         case 'changes': {
           const n = this.changeCount;
           const btn = trigger({ icon: 'file', label: typeof n === 'number' && n > 0 ? `Changes (${n})` : 'Changes', title: 'Uncommitted changes in this folder', chevron: false, class: 'changes-btn' });
-          btn.addEventListener('click', () =>
+          btn.onclick = () =>
             openChanges(this.id, labels.folder, () => {
               // The folder is gone: count again, which hides Changes and Terminal.
               this.changeCount = undefined;
               this.renderHeader();
-            })
-          );
+            });
           return btn;
         }
         case 'meter':
@@ -629,18 +608,13 @@ export class ChatView {
           return more;
       }
     });
-    clear(
-      this.header,
-      h(
-        'div',
-        { class: 'crumbs code-crumbs' },
-        temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
-        h('span', { class: 'crumb crumb-folder no-translate', title: labels.folderTip }, icon('terminal', 15), h('span', { class: 'crumb-text' }, labels.folder)),
-        h('span', { class: 'crumb-sep' }, '/'),
-        titleBtn
-      ),
-      h('div', { class: 'header-actions code-actions' }, controls)
-    );
+    const crumbs = {
+      temporary: temporaryChats.has(this.id) ? h('span', { class: 'temp-badge' }, icon('wait', 14), 'Temporary') : null,
+      folder: h('span', { class: 'crumb crumb-folder no-translate', title: labels.folderTip }, icon('terminal', 15), h('span', { class: 'crumb-text' }, labels.folder)),
+      separator: h('span', { class: 'crumb-sep' }, '/'),
+      title: titleBtn,
+    };
+    this.kept.update(crumbs, Object.fromEntries(bar.map((id, i) => [id, controls[i] ?? null])));
   }
 
   update() {
