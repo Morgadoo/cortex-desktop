@@ -22,7 +22,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
+from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -636,6 +636,79 @@ def _():
     assert invoke(d, "chat_list_libraries") == libraries
     assert invoke(d, "chat_list_conversations") == chats and not model_calls()[before:]
     return "two recipients, no copy or send"
+
+
+@j.step("in Automatic, one agent sets another to work only after one card that names both")
+def _():
+    template = invoke(d, "chat_agent_templates")[0]
+    for key, name in [("bruno", "Bruno"), ("ana", "Ana")]:
+        invoke(d, "chat_save_agent", {"agent": dict(template, id=key, name=name, tools=[])})
+    js("window.beforeAgents = true; location.reload()")
+    until(lambda: js("return !window.beforeAgents && !!document.querySelector('.sidebar [data-nav=agents]')"), "sidebar after reload")
+    js("window.asked = []; window.__TAURI__.event.listen('tool:approval_request', (e) => window.asked.push(e.payload)).then(() => { window.listening = true; })")
+    until(lambda: js("return window.listening"), "the listener", 10)
+    assert js("return localStorage.getItem('cortex.chatApproval')") in (None, "auto", '"auto"'), "this chat is not in Automatic"
+    nav("agents")
+    until(lambda: js("const n = [...document.querySelectorAll('.agent-card .agent-name')].find((n) => n.textContent === 'Bruno'); n?.closest('button').click(); return !!n"), "Bruno's card")
+    until(lambda: js("const b = document.querySelector('button[title=\"Chat with Bruno\"]'); b?.click(); return !!b"), "Bruno's page")
+    until(lambda: "Bruno" in text_of(d, ".greeting"), "a new chat with Bruno")
+    of_ana = lambda: [c for c in invoke(d, "chat_list_conversations") if c.get("agentId") == "ana"]
+    send("Ask Ana which day suits her [mock:agent Ana]")
+    title = "Allow the agent Bruno to set the agent Ana to work?"
+    until(lambda: title in text_of(d, ".approval-card"), "the card", 30)
+    assert not of_ana(), "Ana started before the answer"
+    screenshot(d, j.out / "another-agent-card.png")
+    click_text(d, "Continue", ".approval-card")
+    reply(d, AGENT_REPLY)
+    assert len(js("return window.asked")) == 1, js("return window.asked")
+    assert len(of_ana()) == 1, of_ana()
+    return f"one card: {title}"
+
+
+@j.step("the same text of two chats is one attachment")
+def _():
+    chats = []
+    for _ in range(2):
+        new_chat()
+        send("Which tiles suit a small kitchen?")
+        reply(d, "Hello from the test model")
+        chats.append(until(lambda: js("return document.querySelector('.conv-link.active')?.dataset.chatId"), "the chat in the sidebar"))
+    assert len(set(chats)) == 2, chats
+    # Each gets its title from the reply a moment after it, and the title is in the text.
+    listed = lambda: invoke(d, "chat_list_conversations")
+    until(lambda: [c["title"][:5] for c in listed() if c["id"] in chats] == ["Hello"] * 2, "both titles", 30)
+    said = {invoke(d, "chat_conversation_text", {"id": c}) for c in chats}
+    assert len(said) == 1, said
+    new_chat()
+    rows = "[...document.querySelectorAll('.flyout-list .menu-item')]"
+    chips = lambda: js("return [...document.querySelectorAll('.composer .chips .chip-label')].map((e) => e.firstChild.textContent)")
+
+    def add(which):
+        """Adds the chat at `which(titles)` of + → Other chats."""
+        js("document.querySelector(\".composer button[title='Add']\").click()")
+        until(lambda: js("return !!document.querySelector('.menu-item.has-sub')"), "the + menu", 10)
+        if not js("return [...document.querySelectorAll('.menu-item.has-sub')].some((e) => e.textContent.trim() === 'Other chats')"):
+            js("document.querySelector('.menu-item.more-entries').click()")
+        click_text(d, "Other chats", "body", ".menu-item")
+        titles = until(lambda: js(f"return {rows}.map((e) => e.textContent.trim())"), "the chats in the menu", 10)
+        js(f"{rows}[arguments[0]].click()", which(titles))
+        until(lambda: not js(f"return {rows}.length"), "the menu to close", 10)
+        time.sleep(1)
+
+    assert {c["id"] for c in listed()[:2]} == set(chats), "the two are not the first of the list"
+    add(lambda titles: 0)
+    assert len(chips()) == 1, chips()
+    add(lambda titles: 1)
+    # Its name has both chats' names, where they are not the same.
+    both = chips()
+    assert len(both) == 1, both
+    screenshot(d, j.out / "one-text-two-chats.png")
+    # Another text is another attachment.
+    add(lambda titles: next(at for at, title in enumerate(titles) if title.startswith("From Bruno")))
+    assert len(chips()) == 2, chips()
+    for _ in range(2):
+        js("document.querySelector('.composer .chip-x').click()")
+    return f"one attachment for both: {both[0]}"
 
 
 @j.step("a suggested note survives cancelling the first vault prompt")

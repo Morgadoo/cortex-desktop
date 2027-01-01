@@ -129,8 +129,9 @@ async fn slow_call_times_out() {
 
     let result = connector.invoke("slow", json!({ "seconds": 5 })).await;
 
+    // The program has the call and may still carry it out.
     assert!(
-        matches!(result, Err(ToolError::ExecutionFailed(_))),
+        matches!(&result, Err(ToolError::Lost(why)) if why.contains("timed out")),
         "expected a timeout error, got {result:?}"
     );
 

@@ -29,6 +29,14 @@ pub(super) fn digest(tool: &ScriptTool) -> String {
     hash(&String::from_utf8_lossy(&signed_part(tool)))
 }
 
+/// What a yes to calls of the tool `name` is for: the tool as the person approved it. `None` for
+/// one that is not approved, or cannot be read or checked.
+pub(crate) fn pin(config_dir: &Path, name: &str) -> Option<String> {
+    let tool = load(config_dir, name)?;
+    let approved = tool.status == Status::Active && waits(config_dir, &tool).is_none();
+    approved.then(|| digest(&tool))
+}
+
 /// The app saved `tool` as it is.
 pub(super) fn remember(config_dir: &Path, tool: &ScriptTool) {
     let mut session = session();

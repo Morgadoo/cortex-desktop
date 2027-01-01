@@ -3,7 +3,7 @@
  * they were approved (`script_tools/signing.rs`, `Waits`). They stay in "Your tools" and are not
  * offered to the assistant meanwhile.
  */
-import { call } from '../core/call';
+import { attempted, invoke } from '../core/call';
 import { dateTime } from '../core/locale';
 import { h } from '../ui/h';
 import { modal, toast } from '../ui/overlay';
@@ -28,6 +28,8 @@ const LASTS: Partial<typeof WHY> = { noKey: 'Without the keychain, your approval
 
 export const whyItWaits = (waits: WaitingTool): string => WHY[waits.kind];
 
+const NOT_APPROVED = { what: 'The tool was not approved', next: 'It stays off until you approve it.' };
+
 /** What the tool may still reach, each kind with its label. */
 export function accessRows({ access }: WaitingTool): [string, string[]][] {
   const rows: [string, string[]][] = [
@@ -50,7 +52,7 @@ export function reviewWaitingTool(tool: { name: string; description: string; scr
       onClick: async () => {
         approve.disabled = true;
         try {
-          await call('chat_approve_script_tool', { name: tool.name, seen: waits.seen });
+          await attempted(invoke('chat_approve_script_tool', { name: tool.name, seen: waits.seen }), NOT_APPROVED);
           toast('Tool approved.');
           close();
         } catch {

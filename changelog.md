@@ -136,6 +136,9 @@
 - "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
 - "Hide personal data from cloud models" also covers the calls a model makes to tools, and the tools still get what you wrote. Settings now says what the filter does not cover.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
+- In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
+- When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
+- "Replace this skill?" says which file or address the new skill comes from.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
 - What leaves this computer now lists Wikipedia, and names a server that speaks OpenAI's protocol by its own address instead of calling it OpenAI.
@@ -147,6 +150,7 @@
 See the [release notes in Portuguese](docs/notas-v1.md).
 - A menu left with the keyboard closes, and so does one that is open when a window opens. It used to stay on top of that window. After the mode menu is closed with Escape, a number you type goes into the message and no longer changes the mode.
 - The card that asks you to allow something says what it is in your language, also for the tools the assistant writes, notes, email, video and your agents. Some cards showed the tool's internal name, as in “Promote tool”.
+- “Always allow” for a tool the assistant wrote is for the version you gave it to. A new version that can use the network or write files asks again, and so does one allowed before this update, once.
 - A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
 
 ### Changed

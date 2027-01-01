@@ -49,6 +49,9 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub quiet: bool,
     /// The turn read confidential content, which the saved chat may not say yet.
     pub confidential: bool,
+    /// What the person allowed the tool as, where the caller found that already: a mini app's
+    /// connection.
+    pub pin: Option<&'a str>,
 }
 
 const NOT_WEB: &str = "it is not a web address";
@@ -177,6 +180,15 @@ fn command_or_file(call: &Call<'_>, now: &Current, place: Place) -> Effect {
         // Reading needs nothing that isolation leaves out, so a command that asks for this
         // computer is no such command.
         Some(Effect::Read) if asks_for_computer(call.input) => Effect::Code,
+        // A name inside the folder can be a link that leads out of it.
+        Some(Effect::Read) if place == Place::Host && connector == Some("bash") => {
+            let text = |key: &str| call.input[key].as_str().unwrap_or_default();
+            let scratch = scratch.as_deref();
+            match code_auto::reads_inside(&roots, scratch, text("command"), text("workdir")) {
+                true => Effect::Read,
+                false => Effect::Code,
+            }
+        }
         // The reader knows where a file call works; a tool named for deleting deletes there.
         // The file tool names each file it deletes.
         Some(Effect::Change { .. }) if deletes(name) => Effect::Delete {
@@ -349,8 +361,9 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
         | SEARCH_PROJECT | NOTES_SEARCH | NOTES_READ | RULES_CHECK | LIST_TODOS | NOTIFY => {
             Effect::Read
         }
-        // Their turns' own calls are decided one by one.
-        DELEGATE | agents::MESSAGE_AGENT => Effect::Read,
+        // A worker has its parent's tools and folders, and its calls are decided one by one.
+        DELEGATE => Effect::Read,
+        agents::MESSAGE_AGENT => Effect::Handover,
         deferred::FIND_TOOLS
         | "unload_tools"
         | "context_status"
@@ -360,11 +373,19 @@ pub(in crate::chat::turn) fn handled(name: &str, input: &Value, dir: &Path) -> O
         | terminal::READ
         | webpage::BROWSER_VIEW
         | script_tools::RUN_SCRIPT => Effect::Read,
-        REMEMBER | FORGET | KNOWLEDGE_WRITE | PROPOSE_DECISION | UPDATE_PLAN | CANVAS
-        | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS => Effect::Note,
-        agents::NOTEBOOK_TOOL | media::GENERATE_IMAGE | terminal::STOP => Effect::Note,
+        PROPOSE_DECISION
+        | UPDATE_PLAN
+        | CANVAS
+        | ADD_TODO
+        | COMPLETE_TODO
+        | UPDATE_TODO
+        | PROPOSE_TODOS
+        | terminal::STOP => Effect::Note,
+        REMEMBER | FORGET | KNOWLEDGE_WRITE | agents::NOTEBOOK_TOOL | media::GENERATE_IMAGE => {
+            Effect::Keeps
+        }
         #[cfg(feature = "media-extra")]
-        crate::chat::videogen::GENERATE_VIDEO => Effect::Note,
+        crate::chat::videogen::GENERATE_VIDEO => Effect::Keeps,
         NOTES_CREATE | NOTES_APPEND | NOTES_PATCH | SCHEDULE_TASK | script_tools::RETIRE_TOOL => {
             undo
         }
@@ -604,7 +625,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
         without_isolation: folder
             && (ahead || never_asks(call, now) || granted(grants::WITHOUT_ISOLATION)),
         tool: counts
-            && (kept(call.tool, now, place)
+            && (kept(call, now, place)
                 || (is_native_code(call.tool)
                     && place == Place::Isolated
                     && sandbox::always_allowed(call.dir))),
@@ -648,7 +669,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
             Raised::NoRestorePoint(call.unsaved.unwrap_or(NoPoint::Failed)),
         ),
         (
-            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call.tool, now, place),
+            now.agent.as_ref().is_some_and(asks_first) && !kept_for_agent(call, now, place),
             Raised::AskFirst,
         ),
     ]
@@ -657,20 +678,71 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     .collect()
 }
 
-/// Whether the chat holds a yes for `tool` where the call runs. One for every command covers the
+/// Whether the chat holds a yes for the call's tool where it runs. One for every command covers the
 /// isolated ones, and never the other way round.
-fn kept(tool: &ChatTool, now: &Current, place: Place) -> bool {
-    let named = as_connector(tool);
-    if place == Place::Isolated && runs_command(tool) {
-        return kept_for_agent(tool, now, place);
+fn kept(call: &Call<'_>, now: &Current, place: Place) -> bool {
+    if place == Place::Isolated && runs_command(call.tool) {
+        return kept_for_agent(call, now, place);
     }
-    now.granted_always(task_commands::grant_key(&named, &now.scope, place))
+    let pin = pin(call);
+    has_pin(call, &pin) && now.granted_as(&grant_key(call, now, place), pin.as_deref(), true)
 }
 
-/// Whether the chat holds a yes to its agent's "ask first" for `tool` where the call runs.
-fn kept_for_agent(tool: &ChatTool, now: &Current, place: Place) -> bool {
-    let tool = as_connector(tool);
-    now.granted(&tool.name) || now.granted(task_commands::agent_key(&tool, place))
+/// What a yes to the call's tool is for, when it is one that can change: a connected server's, or
+/// one that the assistant wrote.
+pub(super) fn pin(call: &Call<'_>) -> Option<String> {
+    let connector = call.tool.connector_id.as_deref()?;
+    if connector == script_tools::CONNECTOR {
+        return script_tools::pin(call.dir, &call.tool.tool_name);
+    }
+    let registry = call.host.registry();
+    registry.pin(connector, &call.tool.tool_name)
+}
+
+/// Who or what a yes to the call is for, which can be another by the time it is given: the tool of a
+/// connected server, or the agent of that name with all that its page says of it.
+pub(super) fn about(call: &Call<'_>) -> Option<String> {
+    match call.tool.name == agents::MESSAGE_AGENT {
+        true => Some(handover_to(call).as_ref().map_or_else(String::new, page_of)),
+        false => pin(call),
+    }
+}
+
+/// The agent's id and, after it, all that its page says.
+pub(in crate::chat::turn) fn page_of(agent: &agents::Agent) -> String {
+    let page = serde_json::to_string(agent).unwrap_or_default();
+    format!("{}\n{page}", agent.id)
+}
+
+/// The agent that the call sets to work.
+fn handover_to(call: &Call<'_>) -> Option<agents::Agent> {
+    let team = agents::standalone_team(call.dir);
+    let named = call.input["agent"].as_str().unwrap_or_default();
+    agents::by_name(&team, named).cloned()
+}
+
+/// Whether anything says what such a tool is: one that its server does not list, or a written one
+/// that cannot be checked, has no yes.
+fn has_pin(call: &Call<'_>, pin: &Option<String>) -> bool {
+    let connector = call.tool.connector_id.as_deref().unwrap_or_default();
+    pin.is_some() || !(connector.starts_with("mcp-") || connector == script_tools::CONNECTOR)
+}
+
+/// What "Always allow" on the call's card is kept under. A yes to set an agent to work is for that
+/// agent.
+pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String {
+    let tool = as_connector(call.tool);
+    if tool.name != agents::MESSAGE_AGENT {
+        return task_commands::grant_key(&tool, &now.scope, place).into();
+    }
+    grants::handover(&handover_to(call).map_or_else(String::new, |agent| agent.id))
+}
+
+/// Whether the chat holds a yes to its agent's "ask first" for the call's tool where it runs.
+fn kept_for_agent(call: &Call<'_>, now: &Current, place: Place) -> bool {
+    let (tool, pin) = (as_connector(call.tool), pin(call));
+    let keys = [&tool.name, task_commands::agent_key(&tool, place)];
+    has_pin(call, &pin) && (keys.iter()).any(|key| now.granted_as(key, pin.as_deref(), false))
 }
 
 /// Whether all that an action in a machine says of itself is that it sends: neither that it cannot

@@ -7,6 +7,8 @@ use std::sync::Arc;
 use super::*;
 use crate::tools::registry::ApprovalDecision;
 
+mod what_it_says;
+
 /// A fake Bot API: keeps every call (method, body) and answers each with a new message id.
 struct FakeBot {
     base: String,
@@ -92,6 +94,11 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         confidential: false,
         computer: None,
         irreversible,
+        reasons: Vec::new(),
+        isolated: false,
+        more_in_app: false,
+        notes: Vec::new(),
+        unsaid: false,
         asked: None,
     }
 }
@@ -145,27 +152,33 @@ async fn approve_from_the_phone_and_the_message_follows() {
 
     // A stranger, a forged token and another chat are all refused.
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(9, 9, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(9, 9, &approve)),
         Reply::WrongChat
     );
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 9, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 9, &approve)),
         Reply::WrongChat
     );
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &"f".repeat(32))),
+        press(
+            &remote,
+            &approvals,
+            &s,
+            false,
+            &press_by(7, 7, &"f".repeat(32))
+        ),
         Reply::NotWaiting
     );
     assert!(rx.try_recv().is_err());
 
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &approve)),
         Reply::Decided { approve: true }
     );
     assert_eq!(rx.try_recv().unwrap(), ApprovalDecision::Once);
     // A replay of the same press.
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &approve)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &approve)),
         Reply::NotWaiting
     );
 
@@ -199,7 +212,7 @@ async fn the_app_answers_first_and_the_message_says_so() {
 
     approvals.respond(&card.request_id, Some("c1"), ApprovalDecision::Once);
     assert_eq!(
-        press(&remote, &approvals, &s, &press_by(7, 7, &refuse)),
+        press(&remote, &approvals, &s, false, &press_by(7, 7, &refuse)),
         Reply::NotWaiting
     );
     assert_eq!(
@@ -275,9 +288,23 @@ async fn irreversible_calls_get_no_buttons_unless_allowed() {
         approve_irreversible: true,
         ..settings(&[7])
     };
+    // The app's own card says nothing of what the call would do, so it stays in the app.
     deliver(&bot.api(), &remote, &sent, &allowed, &card, false, &english).await;
     let second = &bot.calls("sendMessage")[1];
-    assert!(second.get("reply_markup").is_some());
+    assert!(second.get("reply_markup").is_none());
+    let shown = asked(&card.request_id, &json!({ "to": "ana@example.com" }));
+    deliver(
+        &bot.api(),
+        &remote,
+        &sent,
+        &allowed,
+        &shown,
+        false,
+        &english,
+    )
+    .await;
+    let third = &bot.calls("sendMessage")[2];
+    assert!(third.get("reply_markup").is_some());
 }
 
 #[tokio::test]
@@ -465,11 +492,11 @@ async fn a_step_asked_from_the_phone_is_shown_whole_in_that_chat_alone() {
         let (approve, refuse) = buttons(&messages[0]);
         let pressed = if approves { approve } else { refuse };
         assert_eq!(
-            press(&remote, &approvals, &s, &press_by(8, 8, &pressed)),
+            press(&remote, &approvals, &s, false, &press_by(8, 8, &pressed)),
             Reply::WrongChat
         );
         assert_eq!(
-            press(&remote, &approvals, &s, &press_by(7, 7, &pressed)),
+            press(&remote, &approvals, &s, false, &press_by(7, 7, &pressed)),
             Reply::Decided { approve: approves }
         );
         let said = match approves {

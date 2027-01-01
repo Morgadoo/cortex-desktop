@@ -387,6 +387,16 @@ fn render(summary: &ConversationSummary, card: &ChatCard) -> String {
     text
 }
 
+/// What `card` says, without its dates and citations, which are the app's own.
+pub(crate) fn said(card: &ChatCard) -> String {
+    let lines = card.found.iter().chain(&card.open);
+    let lines = lines.map(|item| item.text.as_str());
+    std::iter::once(card.topic.as_str())
+        .chain(lines)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The prompt section with the cards of a chat's siblings, most recent first as `rows` come,
 /// within `budget` tokens: a card that does not fit is left out and counted, and the others are
 /// still tried. `None` when no card fits.

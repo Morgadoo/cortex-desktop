@@ -1,4 +1,6 @@
 /** The message box: its state, its setup and sending what was typed. Its menus, attachments, dictation, suggestions and + menu are added from the other files here (see index.ts). */
+import { attachmentBlock, plainName } from '../attachment-block';
+import { type Source, carriedBy } from '../carried';
 import { MODELS_LOADING, modelName, reloadModels } from '../../core/models';
 import { actionCards } from './action-cards';
 import { needsFolder } from '../workdir';
@@ -8,7 +10,7 @@ import { searchInstead } from '../uploads';
 import { fillVariables } from '../variables';
 import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
-import { clear } from '../../ui/h';
+import { clear, h } from '../../ui/h';
 import { ImageCheck } from '../image-request';
 import { actionToast, popover, toast } from '../../ui/overlay';
 import { approvalNow, chatApproval, codeApproval, changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
@@ -28,7 +30,6 @@ import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
 import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
-import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
@@ -67,6 +68,8 @@ export interface Attachment extends ImageDraft {
    * never the text, which the backend fills in for each request as the classification allows.
    */
   ref?: { tag: RefTag; id: string; title: string };
+  /** Where text that the app's own buttons attached comes from. */
+  from?: Source;
 }
 
 /** What a sent message may refer to by id (read by `turn/engine/mentions.rs`). */
@@ -77,7 +80,7 @@ export enum RefTag {
 
 /** The reference to `id` that a sent message carries: `<artifact id="…" title="…"/>`. */
 export function reference(tag: RefTag, id: string, title: string): string {
-  return `<${tag} id="${id}" title="${title.replace(/"/g, '')}"/>`;
+  return `<${tag} id="${id}" title="${plainName(title)}"/>`;
 }
 
 export function userParts(text: string, images: { mediaType: string; data: string }[]): Part[] {
@@ -513,10 +516,11 @@ export class Composer {
     if (blockedImages(files)) return;
     // Large files go to the Uploads library to be searched (Settings → Privacy & permissions → Uploaded files).
     const searched: string[] = [];
+    let blocks = '';
     for (const file of files.filter((a) => !a.image)) {
       if (!current()) return;
       if (file.document) {
-        text += `\n\n<document library="${file.document.libraryId}" id="${file.document.documentId}" title="${file.name.replace(/["<>]/g, '')}"/>`;
+        text += `\n\n<document library="${file.document.libraryId}" id="${file.document.documentId}" title="${plainName(file.name)}"/>`;
         continue;
       }
       if (file.ref) {
@@ -526,14 +530,16 @@ export class Composer {
       if (searchInstead(file.text.length)) {
         try {
           const id = await invoke<string>('chat_upload_to_library', { name: file.name, text: file.text });
-          searched.push(`"${file.name.replace(/"/g, "'")}" [${id}]`);
+          searched.push(`"${plainName(file.name)}" [${id}]`);
           continue;
         } catch (e) {
           toast(`${file.name} goes in full: ${String(e)}`, 'error');
         }
       }
-      text += `\n\n<attachment name="${file.name}">\n${file.text}\n</attachment>`;
+      blocks += `\n\n${attachmentBlock(file.name, file.text)}`;
     }
+    // After every reference: the engine reads none behind a file (`turn/engine/mentions.rs`).
+    text += blocks;
     const missing = files.some((f) => (f.partial || f.missing) && searchInstead(f.text.length)) ? ' Parts are missing, as its text says.' : '';
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
     if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.${missing})`;
@@ -550,9 +556,7 @@ export class Composer {
     this.renderChips();
     this.renderBar();
     let provisional: string | undefined;
-    const ok = await send(text.trim(), destination, images, undefined, (id) => {
-      provisional = id;
-    });
+    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), carriedBy(files));
     if (!ok) {
       recoverDraft(key, unsent, unsentFiles, this, provisional);
       if (this.draftKey !== key) return;

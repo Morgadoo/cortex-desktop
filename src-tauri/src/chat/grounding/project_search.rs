@@ -13,6 +13,8 @@
 //! messages of chats kept on this computer, the notebook and decisions, none of which goes to a
 //! reranker elsewhere.
 
+mod passed_on;
+
 use crate::chat::artifact_gate::{Gate, Given, GivenSoFar};
 use crate::chat::references;
 use std::collections::HashMap;
@@ -583,6 +585,7 @@ async fn search_via(
             });
         }
     }
+    let written_from = notebook.as_ref().map(|n| n.written_from());
     let notes = notebook.map(notebook_docs).unwrap_or_default();
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
@@ -634,7 +637,7 @@ async fn search_via(
     let ranked: Vec<usize> = ranked.into_iter().take(RESULTS).collect();
     let chats = ranked.iter().filter_map(|&i| docs[i].origin.chat());
     chats.for_each(|chat| gate.gave(Given::Chat(chat)));
-    let found = ranked
+    let found: Vec<Found> = ranked
         .into_iter()
         .map(|i| Found {
             origin: docs[i].origin.clone(),
@@ -642,6 +645,7 @@ async fn search_via(
             text: excerpt(&docs[i].text, query),
         })
         .collect();
+    passed_on::name_chats(&found, &written_from.unwrap_or_default(), gate);
     (found, note)
 }
 

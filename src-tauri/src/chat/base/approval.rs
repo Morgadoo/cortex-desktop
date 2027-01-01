@@ -69,6 +69,14 @@ pub(crate) const WITHOUT_ISOLATION: &str =
 pub(crate) const ONCE_ONLY: &str = "it asks every time";
 
 impl Why {
+    /// The same, asked by `agent` where nothing says who asks yet.
+    pub(crate) fn asked_by(&self, agent: Option<String>) -> Why {
+        Why {
+            agent: self.agent.clone().or(agent),
+            ..self.clone()
+        }
+    }
+
     /// Whether the card's yes lets something run on this computer, not isolated: this command, or
     /// the chat's next ones.
     pub(crate) fn on_computer(&self) -> bool {
@@ -167,6 +175,8 @@ pub(crate) fn shown(tool: &ChatTool, input: &Value, why: &Why) -> Value {
         "also": why.reasons.get(1..).unwrap_or_default(),
         "chat": why.chat,
         "sites": why.sites,
+        // Not always the agent of the chat that shows the card: another can work for it.
+        "agent": why.agent,
     })
 }
 
@@ -816,6 +826,11 @@ mod tests {
             confidential: false,
             computer: None,
             irreversible: false,
+            reasons: Vec::new(),
+            isolated: false,
+            more_in_app: false,
+            notes: Vec::new(),
+            unsaid: false,
             asked: None,
         });
         let waiting = {

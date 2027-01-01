@@ -48,6 +48,9 @@ pub enum ToolError {
     /// says nothing about the connection and must not mark the connector as failing.
     #[error("could not reach {0}")]
     Unreachable(String),
+    /// All or part of the call was sent and no answer came, so nobody knows whether it was made.
+    #[error("no answer came and the call may have arrived, so it may have taken effect; check before trying again ({0})")]
+    Lost(String),
     #[error("execution failed: {0}")]
     ExecutionFailed(String),
 }
@@ -80,6 +83,7 @@ impl ToolError {
                 text,
                 max_bytes.saturating_sub("could not reach ".len()),
             )),
+            Self::Lost(text) => Self::Lost(bound_error_text(text, max_bytes.saturating_sub(120))),
             Self::ExecutionFailed(text) => Self::ExecutionFailed(bound_error_text(
                 text,
                 max_bytes.saturating_sub("execution failed: ".len()),
@@ -93,7 +97,7 @@ impl ToolError {
     }
 
     pub fn is_transport(&self) -> bool {
-        matches!(self, ToolError::Unreachable(_))
+        matches!(self, ToolError::Unreachable(_) | ToolError::Lost(_))
     }
 
     /// What went wrong, without the text, which can hold URLs, file paths or what a remote said.
@@ -111,6 +115,7 @@ impl ToolError {
             Self::ToolDisabled => "tool disabled",
             Self::ApprovalDenied => "not approved",
             Self::Unreachable(_) => "unreachable",
+            Self::Lost(_) => "connection lost",
             Self::ExecutionFailed(_) => "execution failed",
         }
     }

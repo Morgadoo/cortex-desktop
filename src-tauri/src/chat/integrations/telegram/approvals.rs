@@ -4,8 +4,8 @@
 //! `base/remote_approval.rs`; this module only speaks Telegram.
 //!
 //! Plain text only (no `parse_mode`), so a chat's title cannot add markup. A confidential chat,
-//! or Privado, gets one line naming the agent and no buttons; an irreversible call gets no
-//! buttons unless the person allowed it.
+//! or Privado, gets one line naming the agent and no buttons. An irreversible call gets none unless
+//! the person allowed it and a message from there started the turn, so that it is shown whole.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -47,7 +47,7 @@ pub(super) struct Sent {
     inner: Mutex<SentInner>,
 }
 
-/// A message sent for a card: its chat, its id, and its text.
+/// A message sent for a card: its chat, its id, and what it says once the card is settled.
 type Message = (i64, i64, String);
 
 #[derive(Default)]
@@ -94,31 +94,66 @@ pub(super) fn message(
     buttons: bool,
     ui_text: &dyn Fn(&str) -> String,
 ) -> String {
-    let agent = card
-        .agent
-        .clone()
-        .unwrap_or_else(|| ui_text("The assistant"));
     if card.confidential || privado {
         return ui_text("{0} needs your approval. Open the app to see what it wants to do.")
-            .replace("{0}", &agent);
+            .replace("{0}", &agent(card, ui_text));
     }
+    let said = said(card, ui_text);
+    if buttons {
+        return said;
+    }
+    let whole = !card.more_in_app && card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
+    let answer = match (whole, card.irreversible) {
+        (false, _) => {
+            ui_text("This message cannot show all of it: open the app to see it and answer.")
+        }
+        (true, true) => ui_text("This cannot be undone: open the app to approve it."),
+        (true, false) => ui_text("Open the app to approve it."),
+    };
+    format!("{said}\n{answer}")
+}
+
+fn agent(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
+    let named = card.agent.clone();
+    named.unwrap_or_else(|| ui_text("The assistant"))
+}
+
+/// What the step was about: all that the call says where the message shows it, else its chat.
+fn about(card: &Card, ui_text: &dyn Fn(&str) -> String) -> Option<String> {
+    match (&card.asked, &card.task) {
+        (Some(asked), _) => (asked.arguments.as_ref()).map(|all| format!("\n{all}\n")),
+        (None, Some(task)) => Some(ui_text("Task: {0}").replace("{0}", task)),
+        (None, None) => None,
+    }
+}
+
+/// What the message says once the card is settled: what was asked, and nothing of a yes to give.
+fn once_settled(card: &Card, privado: bool, ui_text: &dyn Fn(&str) -> String) -> String {
+    let agent = agent(card, ui_text);
+    if card.confidential || privado {
+        return ui_text("{0} asked for your approval.").replace("{0}", &agent);
+    }
+    let asked = ui_text("{0} asked to use {1}.");
+    let asked = asked.replace("{0}", &agent).replace("{1}", &card.action);
+    let lines = std::iter::once(asked).chain(about(card, ui_text));
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// What the message says of a card that waits.
+fn said(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
+    let agent = agent(card, ui_text);
     let mut lines = vec![
         ui_text("{0} needs your approval.").replace("{0}", &agent),
         ui_text("It wants to use {0}.").replace("{0}", &card.action),
     ];
-    match (&card.asked, &card.task) {
-        (Some(asked), _) => {
-            if let Some(arguments) = &asked.arguments {
-                lines.push(format!("\n{arguments}\n"));
-            }
-            let reasons = asked.reasons.iter().map(|why| ui_text(why));
-            let reasons = reasons.collect::<Vec<_>>().join("; ");
-            if !reasons.is_empty() {
-                lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons));
-            }
-        }
-        (None, Some(task)) => lines.push(ui_text("Task: {0}").replace("{0}", task)),
-        (None, None) => {}
+    lines.extend(about(card, ui_text));
+    let reasons = card.asked.as_ref().map_or(&card.reasons, |a| &a.reasons);
+    let reasons: Vec<_> = reasons.iter().map(|why| ui_text(why)).collect();
+    if !reasons.is_empty() {
+        lines.push(ui_text("It asks because {0}.").replace("{0}", &reasons.join("; ")));
+    }
+    if card.isolated {
+        lines.push(ui_text("This runs isolated: only the chat’s folder can change, and there is no network. Allowing it lets the next isolated commands run without asking; you can take it back in Settings → Privacy & permissions."));
     }
     lines.extend(card.computer.map(|what| match what {
         OnComputer::Command => {
@@ -127,15 +162,7 @@ pub(super) fn message(
         OnComputer::Chat => ui_text("Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions."),
         OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
     }));
-    if !buttons {
-        lines.push(match card.irreversible {
-            _ if card.asked.as_ref().is_some_and(|a| a.arguments.is_none()) => {
-                ui_text("This message cannot show all of it: open the app to see it and answer.")
-            }
-            true => ui_text("This cannot be undone: open the app to approve it."),
-            false => ui_text("Open the app to approve it."),
-        });
-    }
+    lines.extend(card.notes.iter().map(|note| ui_text(note)));
     lines.join("\n")
 }
 
@@ -150,11 +177,22 @@ pub(super) fn settled_line(settled: Settled, ui_text: &dyn Fn(&str) -> String) -
     }
 }
 
-/// Whether a card's message may carry buttons.
+/// Whether a card's message may carry buttons: only where it shows what a yes lets happen, what the
+/// chat had read and what else the yes covers.
+/// Asked again when one is pressed.
 fn with_buttons(card: &Card, settings: &Settings, privado: bool) -> bool {
     let in_app = card.irreversible || card.computer.is_some();
-    let shown = card.asked.as_ref().is_none_or(|a| a.arguments.is_some());
-    !card.confidential && !privado && shown && (!in_app || settings.approve_irreversible)
+    let shown = match &card.asked {
+        Some(asked) => asked.arguments.is_some(),
+        // The app's own card: nothing of the call is in the message.
+        None => !in_app && !card.unsaid,
+    };
+    settings.approvals
+        && !card.confidential
+        && !privado
+        && !card.more_in_app
+        && shown
+        && (!in_app || settings.approve_irreversible)
 }
 
 /// `card`, without what the call says when it would not fit in one message: half of it is not
@@ -206,7 +244,8 @@ pub(super) async fn deliver(
                 continue;
             }
         };
-        if let Some((late, settled)) = sent.add(&card.request_id, (chat, id, text)) {
+        let kept = (chat, id, once_settled(card, privado, ui_text));
+        if let Some((late, settled)) = sent.add(&card.request_id, kept) {
             edit(api, &[late], settled, ui_text).await;
         }
     }
@@ -229,11 +268,13 @@ pub(super) async fn edit(
     }
 }
 
-/// What a button press comes to: only a paired account, in its own chat, with a live token.
+/// What a button press comes to: only a paired account, in its own chat, with a live token, and
+/// where the settings of now would still give the card its buttons.
 pub(super) fn press(
     remote: &Remote,
     approvals: &PendingApprovals,
     settings: &Settings,
+    privado: bool,
     callback: &Value,
 ) -> Reply {
     let from = callback.pointer("/from/id").and_then(Value::as_i64);
@@ -244,6 +285,10 @@ pub(super) fn press(
         .unwrap_or_default();
     match (from, chat) {
         (Some(from), Some(chat)) if from == chat && settings.paired.contains(&from) => {
+            let card = remote.card_of(token);
+            if card.is_some_and(|card| !with_buttons(&card, settings, privado)) {
+                return Reply::InApp;
+            }
             remote.answer(approvals, token, &chat.to_string(), Channel::Telegram)
         }
         _ => Reply::WrongChat,
@@ -258,8 +303,9 @@ fn press_now(
     callback: &Value,
 ) -> Reply {
     let settings = super::load(config_dir);
-    match settings.approvals && !crate::chat::egress::private_in(config_dir) {
-        true => press(remote, approvals, &settings, callback),
+    let privado = crate::chat::egress::private_in(config_dir);
+    match settings.approvals && !privado {
+        true => press(remote, approvals, &settings, privado, callback),
         false => Reply::Off,
     }
 }
@@ -269,6 +315,7 @@ fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
     match reply {
         Reply::Decided { approve: true } => ui_text("Approved."),
         Reply::Decided { approve: false } => ui_text("Refused."),
+        Reply::InApp => ui_text("Open the app to approve it."),
         Reply::NotWaiting => ui_text("This request is no longer waiting."),
         Reply::Off => ui_text("Approvals here are off now. If it still waits, answer in Cortex."),
         Reply::WrongChat => ui_text("Only the linked chat can answer this request."),
