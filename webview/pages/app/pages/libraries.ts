@@ -284,7 +284,8 @@ export class LibrariesPage {
     const chooseAgain = async (old: string) => {
       const chosen = await call<SyncReport | null>('chat_add_library_folder', { id: lib.id }).catch(() => null);
       if (!chosen) return;
-      report(chosen);
+      // `old` goes now, so there is nothing more to do about it.
+      report({ ...chosen, replaced: chosen.replaced.filter((f) => f !== old) });
       if (chosen.replaced.includes(old)) await call<SyncReport>('chat_delete_library_folder', { id: lib.id, folder: old }).catch(() => null);
       await this.load();
     };
