@@ -100,7 +100,7 @@ export function trigger(opts: { label: string; title: string; icon?: string; tra
     opts.trailing ?? null,
     opts.chevron === false ? null : icon('chevron', 14)
   );
-  if (opts.onClick) el.addEventListener('click', opts.onClick);
+  if (opts.onClick) el.onclick = opts.onClick;
   return el;
 }
 

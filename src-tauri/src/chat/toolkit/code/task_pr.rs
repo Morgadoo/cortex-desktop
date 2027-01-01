@@ -118,21 +118,70 @@ pub(in crate::chat) fn agreed(
     branch: Option<&str>,
     ui_text: &dyn Fn(&str) -> String,
 ) -> Result<Vec<String>, ChatError> {
+    let now = push_addresses(dir, "origin", branch, ui_text)?;
+    to.filter(|to| *to == now)
+        .ok_or_else(|| ChatError::Invalid(format!("[push-to]\n{}", now.join("\n"))))
+}
+
+/// Where a push from `dir` to the remote `name` goes, without credentials; none without that
+/// remote. The address for large files of `branch` alone, known for `origin`, is after a tab.
+pub(in crate::chat) fn push_addresses(
+    dir: &Path,
+    name: &str,
+    branch: Option<&str>,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<Vec<String>, ChatError> {
     // Git takes a group of that name before the remote, and `get-url` does not say so.
-    if run(dir, &["config", "--get-all", "remotes.origin"], &[]).is_ok() {
+    let group = format!("remotes.{name}");
+    if run(dir, &["config", "--get-all", &group], &[]).is_ok() {
         return Err(ChatError::Invalid(ui_text("This project’s Git settings have remotes.origin, which sends a push to other remotes than origin. Remove it and try again.")));
     }
     let mut now = Vec::new();
     let remotes = run(dir, &["remote"], &[])?;
-    if remotes.lines().any(|name| name == "origin") {
-        let all = ["remote", "get-url", "--push", "--all", "origin"];
+    if remotes.lines().any(|one| one == name) {
+        let all = ["remote", "get-url", "--push", "--all", name];
         let read = run(dir, &all, &[])?;
         now.extend(read.split_terminator('\n').map(super::without_credentials));
+        let branch = branch.filter(|_| name == "origin");
         let files = branch.map(|branch| super::lfs::apart(dir, branch, ui_text));
         now.extend(files.transpose()?.flatten().map(|at| format!("\t{at}")));
     }
-    to.filter(|to| *to == now)
-        .ok_or_else(|| ChatError::Invalid(format!("[push-to]\n{}", now.join("\n"))))
+    Ok(now)
+}
+
+/// The remote that `git push` takes from `dir` when it is given none, where Git or its rules say
+/// one. It may be an address, or the name of no remote.
+pub(in crate::chat) fn push_remote(dir: &Path) -> Result<String, ChatError> {
+    let branch = run(dir, &["symbolic-ref", "-q", "HEAD"], &[])?;
+    let ask = [
+        "for-each-ref",
+        "--format=%(push:remotename)",
+        branch.trim_end(),
+    ];
+    let named = run(dir, &ask, &[])?;
+    match named.strip_suffix('\n') {
+        Some("") => Ok("origin".into()),
+        Some(name) => Ok(name.into()),
+        // A branch without a commit.
+        None => Err(ChatError::internal(branch)),
+    }
+}
+
+/// Whether a push to the remote `name` may go to more places than its addresses, or by a program
+/// that takes them as it likes.
+pub(in crate::chat) fn pushes_elsewhere(dir: &Path, name: &str) -> bool {
+    let ask = |key: &str| run(dir, &["config", "--show-scope", "--get-all", key], &[]);
+    let submodules = |key: &str| {
+        // What the app tells its own Git is no setting of the repository's or the person's.
+        let set = ask(key).unwrap_or_default();
+        let last = set.lines().rfind(|line| !line.starts_with("command"));
+        let how = last.map(|line| line.split('\t').nth(1).unwrap_or_default());
+        let stay = ["no", "false", "off", "0", "check"];
+        how.is_some_and(|how| !stay.contains(&how.to_ascii_lowercase().as_str()))
+    };
+    submodules("push.recurseSubmodules")
+        || submodules("submodule.recurse")
+        || ask(&format!("remote.{name}.vcs")).is_ok()
 }
 
 /// [`agreed`] for the task's branch: a push of it, or its deletion by a clean-up.

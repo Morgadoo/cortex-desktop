@@ -32,7 +32,7 @@ export async function searchCard(): Promise<HTMLElement> {
     ENGINES.map(([v, label]) => h('option', { value: v, selected: v === current.engine }, label))
   );
   const hint = h('small', { class: 'muted' });
-  const baseUrl = h('input', { class: 'input', value: current.baseUrl, placeholder: 'https://searx.example.org' });
+  const baseUrl = h('input', { class: 'input', dir: 'ltr', value: current.baseUrl, placeholder: 'https://searx.example.org' });
   const key = h('input', { class: 'input', type: 'password', placeholder: current.hasKey ? 'Saved in the keychain' : 'API key' });
   const urlField = h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'Instance address'), baseUrl);
   const keyField = h('div', { class: 'field' }, h('label', { class: 'field-label' }, 'API key'), key);
