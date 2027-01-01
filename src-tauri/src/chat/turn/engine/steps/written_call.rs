@@ -90,18 +90,7 @@ impl TurnSteps<'_> {
         if self.budget.out_of_money(self.conversation.usage.charged()) {
             return None;
         }
-        // As before every request: the settings may have changed since `sent`.
-        if !crate::chat::connect::may_take_over(&self.config_dir, &self.model_ref) {
-            return None;
-        }
         let mut call = sent.clone();
-        filter_from_now(
-            &self.config_dir,
-            &self.model_ref,
-            &mut call,
-            &mut self.redactions,
-            &mut self.filter,
-        );
         let note = cortex_kernel::finish::note(&format!("{NOT_RUN} {ANSWER}"));
         call.chat_history.push(Arc::new(Message::user(note)));
         let strict = self.host.chat_state().part::<super::super::roles::Strict>();
