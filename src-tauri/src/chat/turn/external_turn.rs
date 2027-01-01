@@ -198,6 +198,8 @@ pub(in crate::chat) async fn run(
     }
 
     let mut text = String::new();
+    let nobody =
+        !host.can_answer() || (request.approval.unattended() && !host.waits_for_approval(&id));
     let ran = match &agent {
         External::Acp(a) => {
             let auth_cancel = cancel.clone();
@@ -238,9 +240,17 @@ pub(in crate::chat) async fn run(
                     host.emit(event);
                 },
                 |params| {
-                    permit_until_cancelled(host, config_dir, &id, a, params, auth_cancel.clone())
+                    permit_until_cancelled(
+                        host,
+                        config_dir,
+                        &id,
+                        a,
+                        params,
+                        nobody,
+                        auth_cancel.clone(),
+                    )
                 },
-                |methods| sign_in(host, &id, &a.name, methods, auth_cancel.clone()),
+                |methods| sign_in(host, &id, &a.name, methods, nobody, auth_cancel.clone()),
                 cancel.clone(),
             );
             drive_acp(drive, &mut cancel).await
@@ -417,9 +427,10 @@ async fn sign_in(
     id: &str,
     name: &str,
     options: Vec<String>,
+    nobody: bool,
     mut cancel: watch::Receiver<bool>,
 ) -> Option<usize> {
-    if *cancel.borrow() {
+    if nobody || *cancel.borrow() {
         return None;
     }
     let question = SignInQuestion {
@@ -449,24 +460,27 @@ async fn permit_until_cancelled(
     chat: &str,
     agent: &AcpAgent,
     params: Value,
+    nobody: bool,
     mut cancel: watch::Receiver<bool>,
 ) -> ApprovalDecision {
     if *cancel.borrow() {
         return ApprovalDecision::Deny;
     }
-    let decision = permit(host, dir, chat, agent, params);
+    let decision = permit(host, dir, chat, agent, params, nobody);
     agent_process::unless_cancelled(&mut cancel, decision)
         .await
         .unwrap_or(ApprovalDecision::Deny)
 }
 
-/// Asks the user about an ACP permission request, through the host's gate.
+/// Asks the user about an ACP permission request, through the host's gate; refused at once where
+/// `nobody` can answer.
 async fn permit(
     host: &Arc<dyn Host>,
     dir: &Path,
     chat: &str,
     agent: &AcpAgent,
     params: Value,
+    nobody: bool,
 ) -> ApprovalDecision {
     use crate::chat::grants;
     use sha2::{Digest, Sha256};
@@ -505,6 +519,10 @@ async fn permit(
     let key = format!("acp/{}: {} {digest:x}", agent.id, gate.name);
     if !once_only && grants::allowed(dir, chat, &key) {
         return ApprovalDecision::Always;
+    }
+    if nobody {
+        host.leaves_out(chat, crate::chat::scheduled_runs::StepLeftOut::Protected);
+        return ApprovalDecision::Deny;
     }
     let why = crate::chat::approval::Why {
         agent: Some(agent_name.to_string()),

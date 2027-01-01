@@ -7,6 +7,9 @@ use std::sync::Mutex;
 use rig_core::test_utils::MockStreamEvent;
 
 use super::*;
+use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns, StepLeftOut};
+use crate::chat::tasks::{problem_of, with_left_out, RunProblem};
+use crate::tools::connector_state::ToolPolicy;
 use crate::tools::connectors::browser::BrowserConnector;
 use crate::tools::connectors::FilesystemConnector;
 use crate::tools::registry::testing::FakeConnector;
@@ -28,6 +31,7 @@ impl ApprovalGate for Cards {
         _input: &Value,
         reason: Option<&ApprovalReason>,
         conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         let why = reason.map_or("policy", |r| r.kind);
         self.0.lock().unwrap().push((
@@ -183,6 +187,31 @@ impl World {
 
     fn all_cards(&self) -> usize {
         self.registry_cards().len() + self.s.cards()
+    }
+
+    /// A routine with "Allow changes" that refuses and continues, or pauses.
+    fn routine(&mut self, pauses: bool) {
+        let dir = self.s.host.dir.path();
+        let chat = Conversation::new(CHAT.into(), None, None);
+        store::save_conversation(dir, &chat).unwrap();
+        let routine = json!({
+            "id": "routine", "title": "Work", "prompt": "Do the work",
+            "frequency": { "kind": "daily", "time": "08:00" }, "allowChanges": true,
+            "createdAt": "2026-12-22T08:00:00Z",
+        });
+        crate::chat::tasks::save(dir, serde_json::from_value(routine).unwrap()).unwrap();
+        let mut chat = store::load_conversation(dir, CHAT).unwrap();
+        chat.task_id = Some("routine".into());
+        store::save_conversation(dir, &chat).unwrap();
+        let runs = self.s.host.state.part::<ScheduledRuns>();
+        assert!(runs.begin(ScheduledRun {
+            task_id: "routine".into(),
+            title: "Work".into(),
+            wait: pauses.then(|| std::time::Duration::from_secs(3600)),
+            keep_awake: false,
+        }));
+        runs.attach("routine", CHAT);
+        self.s.asked.approval = ApprovalMode::Autonomous;
     }
 }
 
@@ -350,4 +379,63 @@ async fn pages_in_the_persons_browser_count_for_the_limit() {
     assert_eq!(w.all_cards(), 0);
     w.make(vec![w.open("/r/1")], false).await;
     assert_eq!(w.all_cards(), 1);
+}
+
+#[tokio::test]
+async fn a_routine_that_refuses_shows_no_card_for_an_address_after_mail() {
+    let mut w = world(Chat).await;
+    w.routine(false);
+    let ends = w.make(vec![mail(), w.open("/new")], false).await;
+    assert_eq!(w.registry_cards(), [], "{ends:?}");
+}
+
+#[tokio::test]
+async fn a_routine_that_refuses_shows_no_card_for_a_tool_set_to_ask() {
+    let mut w = world(Chat).await;
+    w.routine(false);
+    w.s.asked.approval = ApprovalMode::Unattended;
+    let registry = &w.s.host.registry;
+    registry.set_tool_policy("email", "read_message", ToolPolicy::Ask);
+    let ends = w.make(vec![mail()], false).await;
+    assert_eq!(w.registry_cards(), [], "{ends:?}");
+}
+
+/// The commonest routine: what it read does not go to a file with nobody there, and is not lost.
+#[tokio::test]
+async fn a_routine_that_may_not_write_its_file_saves_a_document() {
+    for document in [true, false] {
+        let mut w = world(Chat).await;
+        w.routine(false);
+        let (page, write) = (w.open("/one"), w.file("filesystem__fs_write", "news.txt"));
+        let text = json!({ "kind": "document", "title": "News of today", "content": "A page." });
+        let mut steps = vec![page, write];
+        if document {
+            steps.push((builtins::CANVAS, text));
+        }
+        let ends = w.make(steps, false).await;
+        assert_eq!(w.all_cards(), 0, "{ends:?}");
+        assert!(ends[1].1 && !w.s.folder.join("news.txt").exists());
+        for said in ["nobody is watching", "`canvas`", "title of the document"] {
+            assert!(ends[1].0.contains(said), "{}", ends[1].0);
+        }
+        let dir = w.s.host.dir.path();
+        let kept = crate::chat::canvas::list_all(dir);
+        let titles: Vec<_> = kept.iter().map(|c| c.title.as_str()).collect();
+        let expected: &[&str] = if document { &["News of today"] } else { &[] };
+        assert_eq!(titles, expected, "{ends:?}");
+
+        let left_out = w.s.host.state.part::<ScheduledRuns>().left_out("routine");
+        assert_eq!(left_out, [StepLeftOut::FileAfterReading]);
+        let chat = store::load_conversation(dir, CHAT).unwrap();
+        let steps = problem_of(&chat.messages, true, false);
+        let problem = with_left_out(steps, &left_out, &chat.messages);
+        let step = StepLeftOut::FileAfterReading;
+        assert_eq!(
+            problem,
+            Some(RunProblem::LeftOut {
+                step,
+                failed: !document
+            })
+        );
+    }
 }

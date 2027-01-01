@@ -122,6 +122,7 @@ impl ApprovalGate for InteractiveApprovalGate {
         input: &Value,
         reason: Option<&ApprovalReason>,
         conversation: Option<&str>,
+        confidential: bool,
     ) -> ApprovalDecision {
         let approvals = self.app_handle.state::<PendingApprovals>();
         let config_dir = crate::settings::get_config_dir(&self.app_handle).ok();
@@ -137,6 +138,9 @@ impl ApprovalGate for InteractiveApprovalGate {
                 .collect(),
             untrusted: reason.cloned(),
             gate: reason.is_some(),
+            // What the chat read asks each time, so "Always allow" would keep nothing.
+            once_only: reason.is_some(),
+            confidential,
             agent,
             ..Default::default()
         };
@@ -152,6 +156,7 @@ impl ApprovalGate for InteractiveApprovalGate {
                     "input": super::hidden_text::reveal(input),
                     "reason": reason,
                     "also": why.reasons,
+                    "once_only": why.once_only,
                     "agent": why.agent,
                     // The Activity list approves only what is not irreversible (R6.18).
                     "irreversible": crate::chat::remote_approval::irreversible(&tool, input, &why),

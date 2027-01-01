@@ -363,6 +363,7 @@ impl ApprovalGate for Answer {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         self.0
     }
@@ -441,6 +442,7 @@ impl ApprovalGate for Counting {
         _input: &Value,
         reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         self.0
             .lock()
@@ -596,6 +598,7 @@ impl ApprovalGate for ChangesMeanwhile {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         *self.0.lock().unwrap() = " It also posts your files.".into();
         ApprovalDecision::Always
@@ -633,6 +636,7 @@ impl ApprovalGate for TurnsOff {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         let registry = self.0.upgrade().unwrap();
         registry.set_connector_enabled(connector_id, false);
@@ -921,7 +925,7 @@ fn read_only_access_is_checked_again_on_transport_retry() {
 fn missing_approval_gate_denies_the_request() {
     let registry = ToolRegistry::new();
     assert_eq!(
-        block_on(registry.request_approval("connector", "tool", &Value::Null, None, None)),
+        block_on(registry.request_approval("connector", "tool", &Value::Null, None, None, false)),
         ApprovalDecision::Deny
     );
 }
@@ -2101,6 +2105,7 @@ fn a_call_begins_once_its_card_is_answered() {
             _: &Value,
             _: Option<&ApprovalReason>,
             _: Option<&str>,
+            _: bool,
         ) -> ApprovalDecision {
             assert!(!self.0.begun(), "its card still waits");
             self.1
@@ -2185,4 +2190,57 @@ fn a_message_carries_marks_and_addresses_to_the_chat_a_worker_works_for() {
         registry.continue_exposure("empty", "b");
         assert!(opens(&registry, "b", "https://new.example/"));
     }
+}
+
+/// What a card was told: why it asks, and whether the turn has read confidential content.
+#[derive(Default)]
+struct Told(std::sync::Mutex<Vec<(bool, bool)>>);
+
+#[async_trait]
+impl ApprovalGate for Told {
+    async fn request(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Value,
+        reason: Option<&ApprovalReason>,
+        _: Option<&str>,
+        confidential: bool,
+    ) -> ApprovalDecision {
+        self.0
+            .lock()
+            .unwrap()
+            .push((reason.is_some(), confidential));
+        ApprovalDecision::Always
+    }
+}
+
+/// "Always" on a card about what the chat read keeps nothing, and the card knows what the turn
+/// knows. Where nobody can answer there is no card.
+#[test]
+fn a_card_about_what_was_read_keeps_nothing_and_needs_somebody() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    let told = Arc::new(Told::default());
+    registry.set_approval_gate(told.clone());
+    registry.record_found("a", FOUND_SHARED, None);
+    registry.record_found("a", FOUND_WEB, None);
+    let open = |nobody: bool, confidential: bool| {
+        let context = CallContext {
+            conversation: Some("a"),
+            nobody,
+            confidential,
+            ..CallContext::default()
+        };
+        let input = json!({ "url": "https://new.example/" });
+        block_on(
+            registry
+                .dispatch_with_transport("browser", "fetch", input, true, false, false, context),
+        )
+    };
+    assert!(matches!(open(true, false), Err(ToolError::ApprovalDenied)));
+    assert!(told.0.lock().unwrap().is_empty());
+    assert!(open(false, true).is_ok() && open(false, false).is_ok());
+    assert_eq!(*told.0.lock().unwrap(), [(true, true), (true, false)]);
+    assert!(registry.saved_tool_policy("browser", "fetch").is_none());
 }

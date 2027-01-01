@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 pub(in crate::chat::turn) use cortex_kernel::approval::decide::Place;
-use cortex_kernel::approval::decide::{Effect, Mode};
+use cortex_kernel::approval::decide::{Effect, Mode, Presence};
 pub use cortex_kernel::approval::{
     auto_check_prompt, auto_check_verdict, reads_only, ApprovalMode,
 };
@@ -293,6 +293,8 @@ pub(in crate::chat::turn) async fn execute(
         confirmed: admitted.confirmed,
         place: place.as_deref(),
         pin: pin.as_deref(),
+        nobody: admitted.facts.presence == Presence::Nobody,
+        confidential: call.confidential,
         ..CallContext::default()
     };
     // The registry's per-tool policy still asks about a reading tool the person set to ask,
@@ -308,7 +310,7 @@ pub(in crate::chat::turn) async fn execute(
         &admitted.scope,
         call.input.clone(),
     );
-    let gated = !admitted.confirmed && untrusted(&admitted.scope).is_some();
+    let gated = untrusted(&admitted.scope).filter(|_| !admitted.confirmed);
     let running = async {
         if is_external(connector_id) {
             execute_external(host, tool, input, approved, context, call.target, call.mode).await
@@ -330,7 +332,10 @@ pub(in crate::chat::turn) async fn execute(
         None => running.await,
     };
     done.unwrap_or_else(|e| match e {
-        ToolError::ApprovalDenied if gated => admit::declined_after_reading(call),
+        ToolError::ApprovalDenied if gated.is_some() => {
+            admit::declined_after_reading(call, gated.as_ref())
+        }
+        ToolError::ApprovalDenied if context.nobody => admit::set_to_ask(call),
         e => told(e),
     })
 }

@@ -225,7 +225,7 @@ fn cases() -> Vec<Case> {
             "filesystem__fs_write",
             edit(),
             AllowedThenRead,
-            "URR-UNKUU",
+            "URR-NNKUN",
         ),
         case(
             "command that asks for this computer",
@@ -744,6 +744,7 @@ impl crate::tools::registry::ApprovalGate for Gate {
         _: &Value,
         _: Option<&cortex_tools::exposure::ApprovalReason>,
         _: Option<&str>,
+        _: bool,
     ) -> ApprovalDecision {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         ApprovalDecision::Deny
@@ -840,6 +841,7 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
     // The rules let it run, and the check for what the chat has read asks behind them.
     let then = match (answer, then) {
         ('A', 'R') if case.needs.then_read() => 'U',
+        ('N', 'R') if case.needs.then_read() => 'N',
         (_, then) => then,
     };
     let shown = if matches!(then, 'K' | 'U') { 'A' } else { then };

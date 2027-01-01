@@ -320,6 +320,9 @@ impl ToolRegistry {
             Gate::Ask(reason) => (true, Some(reason)),
             Gate::Allow => (policy == ToolPolicy::Ask && !auto_approve, None),
         };
+        if needs_approval && context.nobody {
+            return Err(ToolError::ApprovalDenied);
+        }
         if needs_approval {
             match self
                 .request_approval(
@@ -328,6 +331,7 @@ impl ToolRegistry {
                     input,
                     reason.as_ref(),
                     context.conversation,
+                    context.confidential,
                 )
                 .await
             {
@@ -720,7 +724,8 @@ impl ToolRegistry {
         pin: Option<&str>,
         reason: Option<&ApprovalReason>,
     ) {
-        if reason.is_some_and(|reason| reason.kind == "hidden_text") {
+        // What the chat read asks each time, so there is nothing to keep.
+        if reason.is_some() {
             return;
         }
         // The server may have changed the tool while the card waited: nobody said yes to that.
@@ -743,6 +748,7 @@ impl ToolRegistry {
         input: &Value,
         reason: Option<&ApprovalReason>,
         conversation: Option<&str>,
+        confidential: bool,
     ) -> ApprovalDecision {
         let gate = self
             .approval_gate
@@ -751,8 +757,15 @@ impl ToolRegistry {
             .clone();
         match gate {
             Some(gate) => {
-                gate.request(connector_id, tool_name, input, reason, conversation)
-                    .await
+                gate.request(
+                    connector_id,
+                    tool_name,
+                    input,
+                    reason,
+                    conversation,
+                    confidential,
+                )
+                .await
             }
             None => {
                 (self

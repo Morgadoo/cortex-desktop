@@ -236,9 +236,16 @@ async fn cancelled_acp_never_starts_an_exchange_or_opens_a_permission_card() {
         args: vec![],
         detected: false,
     };
-    let decision =
-        super::permit_until_cancelled(&host, test.dir.path(), "chat", &agent, Value::Null, rx)
-            .await;
+    let decision = super::permit_until_cancelled(
+        &host,
+        test.dir.path(),
+        "chat",
+        &agent,
+        Value::Null,
+        false,
+        rx,
+    )
+    .await;
     assert_eq!(decision, crate::tools::registry::ApprovalDecision::Deny);
     assert!(test.approvals.lock().unwrap().is_empty());
 }
@@ -291,7 +298,7 @@ async fn dropping_a_stalled_sign_in_closes_its_question() {
     let test = Arc::new(TestHost::new());
     let host: Arc<dyn Host> = test.clone();
     let (_tx, rx) = tokio::sync::watch::channel(false);
-    let sign_in = super::sign_in(&host, "chat", "Fake", vec!["Browser".into()], rx);
+    let sign_in = super::sign_in(&host, "chat", "Fake", vec!["Browser".into()], false, rx);
     assert!(
         tokio::time::timeout(std::time::Duration::from_secs(1), sign_in)
             .await
@@ -627,23 +634,41 @@ async fn grants_do_not_cross_agents_chats_or_inputs() {
         |path: &str| serde_json::json!({"toolCall":{"title":"Edit", "rawInput":{"path":path}}});
     *test.answer.lock().unwrap() = Always;
     assert_eq!(
-        super::permit(&host, dir, "chat", &agent, action("a")).await,
+        super::permit(&host, dir, "chat", &agent, action("a"), false).await,
         Always
     );
     *test.answer.lock().unwrap() = Deny;
     assert_eq!(
-        super::permit(&host, dir, "chat", &agent, action("b")).await,
+        super::permit(&host, dir, "chat", &agent, action("b"), false).await,
         Deny
     );
     assert_eq!(
-        super::permit(&host, dir, "other", &agent, action("a")).await,
+        super::permit(&host, dir, "other", &agent, action("a"), false).await,
         Deny
     );
     agent.id = "two".into();
     assert_eq!(
-        super::permit(&host, dir, "chat", &agent, action("a")).await,
+        super::permit(&host, dir, "chat", &agent, action("a"), false).await,
         Deny
     );
+}
+
+/// Where nobody can answer, a program's question is answered at once and shows no card.
+#[tokio::test]
+async fn a_program_is_refused_at_once_when_nobody_is_there() {
+    let test = Arc::new(TestHost::new());
+    let host: Arc<dyn Host> = test.clone();
+    let agent = AcpAgent {
+        id: "one".into(),
+        name: "Demo".into(),
+        command: "demo".into(),
+        args: vec![],
+        detected: false,
+    };
+    let action = serde_json::json!({ "toolCall": { "title": "Edit" } });
+    let said = super::permit(&host, test.dir.path(), "chat", &agent, action, true).await;
+    assert_eq!(said, crate::tools::registry::ApprovalDecision::Deny);
+    assert!(test.approvals.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

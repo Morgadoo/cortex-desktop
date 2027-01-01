@@ -87,7 +87,15 @@ pub(in crate::chat) fn problem_of(
     if !answered {
         return Some(RunProblem::NoAnswer);
     }
-    // Failed calls by tool, in order; a later success of the same tool clears them.
+    let failed = failed_steps(messages, |_, _| false);
+    (!failed.is_empty()).then(|| RunProblem::StepsFailed {
+        count: u32::try_from(failed.len()).unwrap_or(u32::MAX),
+    })
+}
+
+/// Failed calls by tool, in order; a later success of the same tool clears them, as does one of a
+/// tool that did the same work: `instead(failed, done)`.
+fn failed_steps(messages: &[Message], instead: impl Fn(&str, &str) -> bool) -> Vec<String> {
     let mut failed: Vec<String> = Vec::new();
     for message in messages {
         let Message::User { content } = message else {
@@ -101,13 +109,11 @@ pub(in crate::chat) fn problem_of(
             if result.is_error {
                 failed.push(name);
             } else {
-                failed.retain(|n| *n != name);
+                failed.retain(|n| *n != name && !instead(n, &name));
             }
         }
     }
-    (!failed.is_empty()).then(|| RunProblem::StepsFailed {
-        count: u32::try_from(failed.len()).unwrap_or(u32::MAX),
-    })
+    failed
 }
 
 /// `problem`, or what the run `left_out` when that explains more: a step that failed because
@@ -115,12 +121,20 @@ pub(in crate::chat) fn problem_of(
 pub(in crate::chat) fn with_left_out(
     problem: Option<RunProblem>,
     left_out: &[StepLeftOut],
+    messages: &[Message],
 ) -> Option<RunProblem> {
     let Some(&step) = left_out.first() else {
         return problem;
     };
     let failed = match problem {
         None => step.outward(),
+        // The text it could not write to a file is in a document.
+        Some(RunProblem::StepsFailed { .. }) if step == StepLeftOut::FileAfterReading => {
+            let document = |failed: &str, done: &str| {
+                failed.starts_with("filesystem__") && done == crate::chat::tool_names::CANVAS
+            };
+            !failed_steps(messages, document).is_empty()
+        }
         Some(RunProblem::StepsFailed { .. }) => true,
         other => return other,
     };
