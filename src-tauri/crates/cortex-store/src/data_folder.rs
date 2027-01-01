@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings_file::{read_json, write_json, Storage};
 
 mod migrate;
-pub use migrate::{migrate, steps, Failure, Migrated, Migration, BACKUPS};
+pub use migrate::{migrate, possible, steps, Failure, Migrated, Migration, BACKUPS};
 
 /// The manifest's name, at the data folder's root.
 pub const MANIFEST: &str = "data-format.json";
@@ -204,7 +204,7 @@ pub fn inspect(dir: &Path, current: &Versions) -> Found {
 }
 
 /// Files the system leaves in any folder, which do not make it "used".
-const SYSTEM_FILES: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
+pub(crate) const SYSTEM_FILES: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 /// No file in the folder or below it, other than the system's.
 fn is_empty(dir: &Path) -> bool {

@@ -101,7 +101,10 @@ pub(in crate::chat) fn trial_folder(config_dir: &Path) -> Result<TrialFolder, Ch
             if kind.is_dir() {
                 copy(&path, &to.join(entry.file_name()), root)?;
             } else if kind.is_file() {
-                std::fs::copy(&path, to.join(entry.file_name()))?;
+                // One that waits for the person is not used here either.
+                if !crate::chat::at_rest::waits(&path)? {
+                    crate::chat::at_rest::copy(&path, &to.join(entry.file_name()))?;
+                }
             }
         }
         Ok(())

@@ -20,6 +20,8 @@ test('the Private setting says why it is on when the settings could not be read'
   const card = await drawn();
   assert.notEqual(byTag(card, 'input')[0]!.getAttribute('checked'), null);
   assert.match(card.textContent!, /could not read your model settings, so Private is on/);
+  // A file that waits for the person is not replaced by turning it off.
+  assert.match(card.textContent!, /If files wait .*decide there first/);
   unreadable = false;
   assert.ok(!(await drawn()).textContent!.includes('could not read'));
 });

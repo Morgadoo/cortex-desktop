@@ -5,7 +5,8 @@
 use std::sync::OnceLock;
 
 use regex::Regex;
-use rig_core::completion::message::{AssistantContent, Message, UserContent};
+use rig_core::completion::message::{AssistantContent, Message, ToolFunction, UserContent};
+use serde_json::{Map, Value};
 
 fn patterns() -> &'static [(&'static str, Regex)] {
     static PATTERNS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
@@ -179,8 +180,35 @@ pub fn redact_results(messages: &mut [Message], tools: &[&str], redactions: &mut
     }
 }
 
-/// Redacts the text the user typed in `messages` (not tool results, which come from the user's
-/// own machine and services and are needed verbatim).
+/// Changes every text in the arguments of a call, however deep and names of fields included, so
+/// that what is redacted for a model is restored for the tool in the same places.
+fn change_arguments(call: &mut ToolFunction, change: &mut dyn FnMut(&str) -> String) {
+    change_fields(&mut call.arguments, change);
+    if let Some(raw) = &mut call.invalid_arguments {
+        *raw = change(raw);
+    }
+}
+
+fn change_fields(fields: &mut Map<String, Value>, change: &mut dyn FnMut(&str) -> String) {
+    let changed = std::mem::take(fields).into_iter().map(|(name, mut value)| {
+        change_value(&mut value, change);
+        (change(&name), value)
+    });
+    *fields = changed.collect();
+}
+
+fn change_value(value: &mut Value, change: &mut dyn FnMut(&str) -> String) {
+    match value {
+        Value::String(text) => *text = change(text),
+        Value::Array(list) => list.iter_mut().for_each(|v| change_value(v, change)),
+        Value::Object(fields) => change_fields(fields, change),
+        _ => {}
+    }
+}
+
+/// Redacts the text the user typed in `messages`, also where the model repeats it in a reply or in
+/// the arguments of a call (not tool results, which come from the user's own machine and services
+/// and are needed verbatim).
 pub fn redact_messages(messages: &[Message], redactions: &mut Redactions) -> Vec<Message> {
     messages
         .iter()
@@ -197,8 +225,12 @@ pub fn redact_messages(messages: &[Message], redactions: &mut Redactions) -> Vec
             Message::Assistant(a) => {
                 let mut a = a.clone();
                 for c in a.content.iter_mut() {
-                    if let AssistantContent::Text(t) = c {
-                        t.text = redactions.redact(&t.text);
+                    match c {
+                        AssistantContent::Text(t) => t.text = redactions.redact(&t.text),
+                        AssistantContent::ToolCall(call) => {
+                            change_arguments(&mut call.function, &mut |t| redactions.redact(t));
+                        }
+                        _ => {}
                     }
                 }
                 Message::Assistant(a)
@@ -219,11 +251,7 @@ pub fn restore_message(message: Message, redactions: &Redactions) -> Message {
                 match c {
                     AssistantContent::Text(t) => t.text = redactions.restore(&t.text),
                     AssistantContent::ToolCall(call) => {
-                        for value in call.function.arguments.values_mut() {
-                            if let serde_json::Value::String(s) = value {
-                                *s = redactions.restore(s);
-                            }
-                        }
+                        change_arguments(&mut call.function, &mut |t| redactions.restore(t));
                     }
                     _ => {}
                 }
@@ -271,6 +299,58 @@ mod tests {
         assert_eq!(out, vec![Message::user("my mail is [EMAIL_1]")]);
         let reply = restore_message(Message::assistant("I'll write to [EMAIL_1]."), &r);
         assert_eq!(reply, Message::assistant("I'll write to jo@z.com."));
+    }
+
+    fn call(arguments: serde_json::Value) -> Message {
+        use rig_core::completion::message::{ToolCall, ToolName};
+        let function = ToolFunction::new(ToolName::new("send").unwrap(), arguments);
+        let call = ToolCall::from_wire("c1", function);
+        let content = vec![AssistantContent::ToolCall(call)];
+        Message::Assistant(rig_core::completion::message::AssistantMessage::new(
+            content,
+        ))
+    }
+
+    #[test]
+    fn a_call_s_arguments_are_redacted_and_restored_in_the_same_places() {
+        let typed = Message::user("write to jo@z.com");
+        for arguments in [
+            serde_json::json!({ "to": "jo@z.com", "n": 2, "urgent": true }),
+            serde_json::json!({ "to": ["jo@z.com"], "mail": { "cc": [{ "who": "jo@z.com" }] } }),
+            serde_json::json!({ "names": { "jo@z.com": "Jo" } }),
+            // Not an object: kept as the text the model wrote.
+            serde_json::json!(["jo@z.com"]),
+        ] {
+            let mut r = Redactions::default();
+            let said = [typed.clone(), call(arguments.clone())];
+            let sent = redact_messages(&said, &mut r);
+            let text = serde_json::to_string(&sent[1]).unwrap();
+            assert!(!text.contains("jo@z.com"), "{text}");
+            assert!(text.contains("[EMAIL_1]"), "{text}");
+            assert_eq!(restore_message(sent[1].clone(), &r), said[1], "{arguments}");
+        }
+    }
+
+    /// A provider's own copy of a call, which may be signed, goes back only with the call as the
+    /// model wrote it: restored for the tool and redacted again, it is that call.
+    #[test]
+    fn a_provider_s_copy_of_a_call_survives_the_way_there_and_back() {
+        let mut r = Redactions::default();
+        redact_messages(&[Message::user("write to jo@z.com")], &mut r);
+        let Message::Assistant(mut reply) =
+            call(serde_json::json!({ "mail": { "to": ["[EMAIL_1]"] } }))
+        else {
+            unreachable!()
+        };
+        let signed = serde_json::json!({ "signature": "s1" });
+        reply.content = vec![reply.content.remove(0).with_native(signed)];
+        let kept = restore_message(Message::Assistant(reply), &r);
+        let current = |message: &Message| match message {
+            Message::Assistant(a) => a.content[0].native_item().is_some(),
+            _ => false,
+        };
+        assert!(!current(&kept), "the saved chat has the person's own data");
+        assert!(current(&redact_messages(&[kept], &mut r)[0]));
     }
 
     #[test]

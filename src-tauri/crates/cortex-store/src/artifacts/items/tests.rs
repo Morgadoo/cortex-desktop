@@ -119,3 +119,47 @@ fn a_subtype_is_set_on_creation() {
     let envelope = store.keep_item(&item, &[b"{}".to_vec()]).unwrap();
     assert_eq!(envelope.subtype.unwrap().as_str(), "scheduled-task");
 }
+
+#[test]
+fn an_index_is_completed_from_the_manifests_and_keeps_its_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::open(dir.path(), StoreKind::Sealed);
+    store.complete_index().unwrap();
+    assert!(!dir.path().join(INDEX).exists(), "nothing to say");
+    let older = store.keep_item(&agent("a"), &[b"1".to_vec()]).unwrap();
+    let b = store.keep_item(&agent("b"), &[b"x".to_vec()]).unwrap();
+    std::fs::write(
+        dir.path().join(INDEX),
+        r#"{"formatVersion": 1, "items": {}}"#,
+    )
+    .unwrap();
+    let newer = store.keep_item(&agent("a"), &[b"2".to_vec()]).unwrap();
+    assert_ne!(newer.id, older.id);
+    store.complete_index().unwrap();
+    assert_eq!(store.item("agents/a").unwrap().unwrap().id, newer.id);
+    assert_eq!(store.item("agents/b").unwrap().unwrap().id, b.id);
+}
+
+#[test]
+fn two_indexes_are_joined_and_the_shared_names_stay() {
+    let [one, two, three] = [Uuid7::new(), Uuid7::new(), Uuid7::new()];
+    let index = |items: &[(&str, &Uuid7)]| {
+        let items = items.iter().map(|(name, id)| (name.to_string(), **id));
+        serde_json::to_vec(&Index {
+            format_version: ITEMS_FORMAT_VERSION,
+            items: items.collect(),
+        })
+        .unwrap()
+    };
+    let shared = index(&[("memories/all", &one), ("agents/a", &two)]);
+    let ours = index(&[("memories/all", &three), ("agents/b", &three)]);
+    let all: Index = serde_json::from_slice(&joined_index(&shared, &ours).unwrap()).unwrap();
+    let expected = [
+        ("agents/a".to_string(), two),
+        ("agents/b".to_string(), three),
+        ("memories/all".to_string(), one),
+    ];
+    assert_eq!(all.items, expected.into());
+    let newer = br#"{"formatVersion": 2, "items": {}}"#;
+    assert!(joined_index(&shared, newer).is_none() && joined_index(newer, &ours).is_none());
+}

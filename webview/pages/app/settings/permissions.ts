@@ -263,7 +263,8 @@ interface PrivacySettings {
   unreadable?: boolean;
 }
 
-const PRIVACY_UNREADABLE = 'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.';
+const PRIVACY_UNREADABLE =
+  'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. If files wait under “Encrypt data on this computer”, decide there first. Otherwise, changing one saves new settings in their place.';
 
 /**
  * Saves one privacy setting. The command takes the whole object and fills what is missing with
@@ -291,7 +292,7 @@ export function privacyCard(): HTMLElement {
     why,
     row(
       'Hide personal data from cloud models',
-      'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a request leaves this device, and put back in the reply. Local models (Ollama, llama.cpp) are never filtered.',
+      'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a chat goes to a cloud model, and put back in the reply. Not covered: what tools return, and what goes to other coding agents, to a search service, or to make speech, images or video.',
       toggle
     )
   );

@@ -122,7 +122,9 @@ fn pointers(dir: &Path, branch: &str, range: Range) -> Result<Vec<Pointer>, Chat
     let own = if chat { "cortex/*" } else { branch };
     let tip = format!("{heads}{branch}");
     let exclude = format!("--exclude=origin/{own}");
-    let mut args = vec!["rev-list", "--objects", &tip, "--not"];
+    // In a partial clone, what is not here came from the server; a pointer committed here is here.
+    let partial = "--missing=allow-promisor";
+    let mut args = vec!["rev-list", "--objects", partial, &tip, "--not"];
     if let Range::Made(base) = range {
         args.extend(base);
         args.push(&exclude);

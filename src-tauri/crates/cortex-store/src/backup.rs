@@ -50,9 +50,10 @@ fn readable(path: &Path) -> Option<Conversation> {
     serde_json::from_str(&at_rest::read_to_string(path).ok()?).ok()
 }
 
-/// Deletions need the same mode lock and write permission check as saves.
+/// Deletions need the same mode lock and write permission check as saves. The person asked for
+/// them, also for a file that is not encrypted where the others are.
 fn under_mode<T>(path: &Path, change: impl FnOnce() -> io::Result<T>) -> Result<T, StoreError> {
-    at_rest::with_stored_bytes(path, &[], |_| change()).map_err(|e| StoreError::write(path, e))
+    at_rest::as_decided(path, &[], |_| change()).map_err(|e| StoreError::write(path, e))
 }
 
 fn check_unchanged(path: &Path, expected: &[u8]) -> io::Result<()> {
@@ -75,7 +76,8 @@ fn with_snapshot(
 ) -> io::Result<()> {
     let sealed = original.starts_with(at_rest::MAGIC);
     let plain = if sealed { &[] } else { original };
-    at_rest::with_stored_bytes(dest, plain, |stored| {
+    // What is at `dest` was compared, or is not replaced, where that matters.
+    at_rest::as_decided(dest, plain, |stored| {
         check_unchanged(source, original)?;
         publish(if sealed { original } else { stored })
     })
@@ -87,6 +89,8 @@ fn publish_snapshot(dest: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn copy_once(source: &Path, dest: &Path) -> io::Result<()> {
+    // A copy is encrypted: it would pass for one that Cortex saved.
+    at_rest::check(source)?;
     // Conversion can change the representation before we acquire the lock.
     // Retry with the new bytes rather than losing today's first backup.
     let original = std::fs::read(source)?;
@@ -113,7 +117,8 @@ fn move_snapshot(source: &Path, dest: &Path, original: &[u8], to_trash: bool) ->
         if !to_trash && dest.try_exists()? {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        if original != stored {
+        // One that waits for the person goes on waiting where it goes.
+        if original != stored && !at_rest::waits(source)? {
             publish_snapshot(source, stored)?;
         }
         if let Some(parent) = dest.parent() {
@@ -279,6 +284,7 @@ pub fn restore(config_dir: &Path, id: &str) -> Result<(), StoreError> {
     let dest = conversation_file(config_dir, id)?;
     let from = trash_dir(config_dir).join(format!("{id}.json"));
     std::fs::read(&from)
+        .and_then(|bytes| at_rest::check(&from).map(|()| bytes))
         .and_then(|bytes| move_snapshot(&from, &dest, &bytes, false))
         .map_err(|e| match e.kind() {
             io::ErrorKind::AlreadyExists => StoreError::Exists {
@@ -492,6 +498,9 @@ mod tests {
         assert!(std::fs::read(state.join("encryption.json"))
             .unwrap()
             .starts_with(at_rest::MAGIC));
+        // From here to the next start, a conversion that was interrupted.
+        let mark = chat_dir(root).join("encryption.json");
+        std::fs::write(&mark, r#"{"enabled":true,"finished":false}"#).unwrap();
         let legacy = chat_dir(root).join("legacy.json");
         std::fs::write(&legacy, "[2]").unwrap();
         daily(root);
@@ -532,6 +541,17 @@ mod tests {
             .path();
         assert!(std::fs::read(&damaged).unwrap().starts_with(at_rest::MAGIC));
         assert_eq!(at_rest::read(damaged).unwrap(), b"{broken");
+
+        // A plain chat that came after the conversion: deleted as it is, back only once accepted.
+        std::fs::write(&path, &current).unwrap();
+        assert_eq!(crate::index::damaged(root), [ID]);
+        trash(root, ID).unwrap();
+        assert_eq!(std::fs::read(&deleted).unwrap(), current);
+        assert!(restore(root, ID).is_err() && !path.exists());
+        at_rest::accept(root, &[format!("chat/trash/{ID}.json")]).unwrap();
+        restore(root, ID).unwrap();
+        assert_eq!(readable(&path).unwrap().title, "Second");
+        at_rest::write(&path, at_rest::read(&backup).unwrap()).unwrap();
 
         at_rest::disable_and_hold(root).unwrap();
         trash(root, ID).unwrap();

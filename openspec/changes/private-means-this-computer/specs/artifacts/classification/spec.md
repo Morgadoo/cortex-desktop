@@ -69,6 +69,39 @@ A message to another agent and the task of a worker SHALL be asked about with wh
 - **WHEN** something the sender read becomes confidential before the other agent's model elsewhere is asked
 - **THEN** that model gets no request
 
+### Requirement: A mini app's call follows the app and its chat
+The approval card of a mini app's call, and every line of the activity log about it, SHALL leave out its words when the app is confidential, when the chat it was made in is confidential or temporary, or when either cannot be read. Otherwise they SHALL say them, as for a call of an ordinary chat. The line of a call that a server's interface makes SHALL follow the chat it is shown in.
+
+#### Scenario: An ordinary app
+- **WHEN** an app that is not confidential, made in an ordinary chat, asks to use a connection
+- **THEN** the card says what it asks for, and the activity log shows the arguments
+
+#### Scenario: An ordinary app of a confidential chat
+- **WHEN** the chat the app was made in is confidential
+- **THEN** the card says only that approval is needed, and the activity log has no words of the call
+
+### Requirement: A confidential task list is read only here
+When a task list, a project's or the person's own, is confidential, a model on another machine SHALL NOT be given what it holds, by a task tool or in a request that delegates one of its tasks. That model SHALL be told that the list stays on this computer, and MAY still add a task. A chat that was given the list, or a task of it, SHALL count as confidential while the list does.
+
+#### Scenario: A model elsewhere asks for the tasks
+- **WHEN** the list of a project is confidential and a chat of the project, with a model elsewhere, asks for its tasks
+- **THEN** the model gets a sentence that says that the list stays on this computer, and none of the tasks
+
+#### Scenario: A model elsewhere changes a task
+- **WHEN** a model elsewhere completes, changes, proposes or deletes a task of a confidential list
+- **THEN** the call is refused and the list stays as it was
+
+#### Scenario: The list becomes confidential later
+- **WHEN** a chat read the list, the list becomes confidential, and the person sends another message with a model elsewhere
+- **THEN** that model gets no request
+
+### Requirement: A task list that cannot be read is left as it is
+A task list that is there and cannot be read SHALL NOT be taken for an empty one, and SHALL NOT be replaced by a new one. The chat and the page SHALL say that it cannot be read.
+
+#### Scenario: Adding to a damaged list
+- **WHEN** the file of a list is damaged and the assistant is asked to add a task
+- **THEN** nothing is written, and the chat says that the list cannot be read
+
 ### Requirement: A messenger gets no confidential answer
 The app SHALL NOT send to Telegram, Slack or Discord the answer of a chat that is confidential, or one whose turn used confidential content. The person SHALL get one sentence there that says to open the chat in Cortex, with nothing of the content. When the linked chat is there and cannot be read, the person SHALL get one sentence that says so, and no new chat SHALL take its place.
 

@@ -143,12 +143,14 @@ pub(crate) enum Refusal {
     BadMinutes,
     NoChange,
     NoProposals,
+    Unread,
+    StaysHere,
 }
 
 impl Refusal {
     /// Every refusal, for the test that the window has a sentence for each.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::EmptyTitle,
         Self::NoSuchTask,
         Self::StillProposal,
@@ -162,6 +164,8 @@ impl Refusal {
         Self::BadMinutes,
         Self::NoChange,
         Self::NoProposals,
+        Self::Unread,
+        Self::StaysHere,
     ];
 
     /// The code the window knows this refusal by.
@@ -180,6 +184,8 @@ impl Refusal {
             Self::BadMinutes => "bad-minutes",
             Self::NoChange => "no-change",
             Self::NoProposals => "no-proposals",
+            Self::Unread => "unread",
+            Self::StaysHere => "stays-here",
         }
     }
 
@@ -198,6 +204,8 @@ impl Refusal {
             Self::BadMinutes => "remind_in_minutes must be between 1 and 525600.",
             Self::NoChange => "Say what to change: title, note, due, remind_at or next_step.",
             Self::NoProposals => "Give the tasks to propose.",
+            Self::Unread => "The task list cannot be read, so it was left as it is.",
+            Self::StaysHere => "The task list is confidential and stays on this computer: you cannot read or change it, only add to it.",
         }
     }
 

@@ -23,6 +23,21 @@ pub(crate) struct ToolView {
     pub(crate) from_chat: bool,
     /// The network hosts it asked for.
     pub(crate) hosts: Vec<String>,
+    /// Approved before, and not offered until the person approves it again.
+    pub(crate) waits: Option<Waiting>,
+}
+
+/// What the card shows of a tool that waits for approval.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Waiting {
+    pub(crate) kind: Waits,
+    /// Names the state shown, for [`approve_again`].
+    pub(crate) seen: String,
+    /// What it may still reach.
+    pub(crate) access: Capabilities,
+    /// When the last of it ends; none when some of it has no end.
+    pub(crate) until: Option<DateTime<Utc>>,
 }
 
 /// Every script tool not retired, the assistant's and the user's.
@@ -31,6 +46,15 @@ pub(crate) fn views(config_dir: &Path) -> Vec<ToolView> {
         .into_iter()
         .filter(|t| t.status != Status::Deprecated)
         .map(|t| ToolView {
+            waits: waits(config_dir, &t).map(|kind| {
+                let access = active_grants(&t, Utc::now());
+                Waiting {
+                    kind,
+                    seen: digest(&t),
+                    until: last_end(&t, &access),
+                    access,
+                }
+            }),
             status: t.status.as_str(),
             from_chat: t.provenance.is_some(),
             hosts: t.requested.http_hosts,

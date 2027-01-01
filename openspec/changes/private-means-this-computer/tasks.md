@@ -35,5 +35,7 @@
 - [x] 10.1 Speech told its chat, kept here by the reading of a written message, with tests that change the class and Privado in between
 - [x] 10.2 A recording kept until it is text, the wake word that says why it is not heard, and the five translations, with tests
 - [ ] 10.3 With a real microphone: dictation, voice mode, the wake word and the dictation pill, with a service elsewhere and with the model here
+- [x] 11.1 The card and the log lines of a mini app's call by the class of the app and of its chat, with tests
+- [x] 11.2 The task list through the gate for every reader that is a model, and a damaged list neither empty nor replaced, with tests and the five translations
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [x] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

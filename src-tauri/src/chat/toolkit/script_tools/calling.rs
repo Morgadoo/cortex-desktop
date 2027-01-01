@@ -47,10 +47,11 @@ pub(super) fn within_rate(name: &str) -> bool {
 pub(crate) fn retire(config_dir: &Path, name: &str) -> Result<(), ChatError> {
     let mut tool = load(config_dir, name)
         .ok_or_else(|| ChatError::Invalid("There is no tool by that name.".into()))?;
+    // Judged on the file as it is, before this change: one changed outside the app is retired with
+    // no access and no approval, and left unsigned.
+    let as_saved = verifies(config_dir, &tool);
     tool.status = Status::Deprecated;
-    // A file changed outside the app is retired with no access and no approval, and left
-    // unsigned.
-    if !verifies(config_dir, &tool) {
+    if !as_saved {
         tool.granted = Capabilities::default();
         tool.expires.clear();
         tool.approved_hash = None;
@@ -83,6 +84,17 @@ pub async fn call(
     .await
 }
 
+/// Fails, saying what the user can do, when nothing shows that `tool` is as they approved it.
+fn still_approved(config_dir: &Path, tool: &ScriptTool) -> Result<(), ChatError> {
+    if waits(config_dir, tool) == Some(Waits::NoKey) {
+        return Err(ChatError::Invalid("This tool waits for approval: the system's keychain does not give the key that shows it is as the user approved it. The user can unlock the keychain and restart Cortex, or approve the tool again in Settings → Developer → Your tools.".into()));
+    }
+    if !verifies(config_dir, tool) {
+        return Err(ChatError::Invalid("This tool's file was changed outside the app, so its approval no longer holds; promote it again.".into()));
+    }
+    Ok(())
+}
+
 /// Whether a running tool may ask a host now, by the settings in `config_dir`.
 fn gate(config_dir: &Path) -> sandbox::HostGate {
     let pass = Pass::new(config_dir, Purpose::Connector);
@@ -113,9 +125,7 @@ pub(super) fn call_at(
         if tool.approved_hash.as_deref() != Some(approval_hash(&tool).as_str()) {
             return Err(ChatError::Invalid("This tool's script, description or parameters changed since it was approved; promote it again.".into()));
         }
-        if !verifies(&config_dir, &tool) {
-            return Err(ChatError::Invalid("This tool's file was changed outside the app, so its approval no longer holds; promote it again.".into()));
-        }
+        still_approved(&config_dir, &tool)?;
         if !within_rate(&format!("{}:{name}", config_dir.display())) {
             return Err(ChatError::Invalid(format!(
                 "`{name}` was called {CALLS_PER_MINUTE} times in the last minute; wait before calling it again."

@@ -568,8 +568,8 @@ pub struct Export {
     pub created: Timestamp,
 }
 
-/// What an app asked for and what the person granted. Grants hold for one version, so a new
-/// version asks again (report 09 §11).
+/// What an app asked for and what the person granted. Grants hold from one version on, for as
+/// long as the app asks for the same (report 09 §11).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]

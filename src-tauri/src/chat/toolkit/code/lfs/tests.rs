@@ -1047,3 +1047,55 @@ fn two_rules_for_the_same_beginning_send_nothing() {
         assert!(String::from(said.unwrap_err()).contains("cannot tell where"));
     }
 }
+
+/// A pointer written in a partial clone is never missing there, so what an earlier push of the
+/// app left behind is found also among commits of somebody else whose files are not here. An
+/// object of one's own that is lost stops the push as before.
+#[test]
+fn a_partial_clone_finds_the_files_committed_in_it() {
+    let program = &programs()[0];
+    PROGRAM.set(Some(program.clone()));
+    let Some(w) = World::new(true) else { return };
+    w.make_partial();
+    sh(
+        &w.repo,
+        &["config", "filter.lfs.clean", "git-lfs clean -- %f"],
+    );
+    let task = w.task(&w.add(), "Large files");
+    let tree = PathBuf::from(&task.worktree);
+    let lfs = Lfs { w, task, tree };
+    lfs.add("mine.bin", "mine\n", false);
+    let theirs = |content: &str| {
+        let id = place(content).1;
+        format!(
+            "version https://git-lfs.github.com/spec/v1\noid sha256:{id}\nsize {}\n",
+            content.len()
+        )
+    };
+    let (old, new) = (theirs("old\n"), theirs("new\n"));
+    let files = [("mine.bin", "gone\n"), ("b.bin", &old), ("b.bin", &new)];
+    lfs.w.pulls(&lfs.tree, &lfs.task.branch, &files);
+    sh(&lfs.tree, &["gc", "-q", "--prune=now"]);
+    assert_eq!(lfs.w.missing(&lfs.tree), 1, "their older pointer");
+    let found = || pointers(&lfs.tree, &lfs.task.branch, Range::Made(None));
+    let names = |found: Vec<Pointer>| Vec::from_iter(found.into_iter().map(|p| (p.path, p.oid)));
+    let mut ids = names(found().unwrap());
+    ids.sort();
+    let wanted = [("b.bin", "new\n"), ("mine.bin", "mine\n")];
+    assert_eq!(
+        ids,
+        wanted.map(|(name, text)| (name.to_string(), place(text).1))
+    );
+    assert_eq!(lfs.w.missing(&lfs.tree), 1, "nothing is fetched");
+
+    lfs.w.commit(&lfs.tree, "lost.txt", "lost\n", "Lost");
+    let id = out(&lfs.tree, &["rev-parse", "HEAD:lost.txt"]);
+    let object = lfs
+        .w
+        .repo
+        .join(".git/objects")
+        .join(&id[..2])
+        .join(&id[2..]);
+    std::fs::remove_file(object).unwrap();
+    assert!(String::from(found().err().unwrap()).contains(&id));
+}

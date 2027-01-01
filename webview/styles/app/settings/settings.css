@@ -35,6 +35,15 @@ details[open] > .settings-more-line small { display: none; }
 .card > .setting-row:first-child, .card > div:first-child > .setting-row:first-child { border-top: 0; padding-top: 0; }
 .setting-row > div { display: flex; flex-direction: column; }
 .setting-row small { font-size: var(--fs-sm); }
+.setting-row > div:not(.row-actions) > :is(.badge, .status-badge) { align-self: flex-start; }
+/* A tool that waits has one action more: where they do not fit beside its words, they take more lines. */
+.setting-row:has(> .row-actions):has(.status-badge) > div:first-child { flex: 1 0 60%; }
+.setting-row:has(.status-badge) > .row-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+/* What a card has to say under its settings, each thing apart from the next. */
+.card-notes { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-3); margin-block: var(--space-3); overflow-wrap: anywhere; }
+.card-notes:empty { display: none; }
+.card .card-notes > * { margin: 0; }
+.card-notes > :is(.step-pre, .error-card) { justify-self: stretch; }
 /* A service that can receive data: its name follows its icon, what it receives stands at the end. */
 .setting-row.destination { justify-content: flex-start; gap: 10px; margin-top: 8px; }
 .setting-row.destination > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }

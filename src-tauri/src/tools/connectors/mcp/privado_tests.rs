@@ -326,3 +326,27 @@ async fn a_server_turned_off_while_it_starts_is_asked_for_no_interface() {
     );
     assert_eq!(count(&asked, "POST resources/read"), 1);
 }
+
+/// The person allowed an app to use a server elsewhere, and said yes to its calls: with Private on
+/// they are refused all the same, and nothing is sent.
+#[tokio::test]
+async fn an_allowed_app_reaches_no_server_elsewhere_with_privado_on() {
+    use crate::chat::app_calls::testing::{allowed_app, call};
+    use crate::chat::host::testing::TestHost;
+    use crate::tools::registry::ApprovalDecision;
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    let _here = egress::in_folder(dir);
+    let (port, asked) = server().await;
+    host.registry
+        .register(at("away", "0.0.0.0", port, HttpAuth::None));
+    let connector = host.registry.connectors().remove(0);
+    connector.as_session().unwrap().ensure().await.unwrap();
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    let app = allowed_app(dir, "away");
+    call(&host, &app, "echo").await.unwrap();
+    egress::set_private(dir, true);
+    let refused = call(&host, &app, "echo").await.unwrap_err().to_string();
+    assert!(refused.contains("privado-blocked:connector"), "{refused}");
+    assert_eq!(count(&asked, "POST tools/call"), 1);
+}
