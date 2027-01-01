@@ -36,9 +36,10 @@ pub struct PrivacySettings {
 const PRIVACY_FILE: SettingsFile<PrivacySettings> = SettingsFile::sealed("chat/privacy.json");
 
 /// The saved settings, or the defaults with no file. With a file that cannot be read the filter is
-/// on and what is new is confidential: what the person chose is not known.
+/// on and what is new is confidential: what the person chose is not known. An eval's copy goes by
+/// the folder it was copied from, as for Private.
 pub(crate) fn load(config_dir: &Path) -> PrivacySettings {
-    view(config_dir).settings
+    view(crate::chat::providers::live_folder(config_dir)).settings
 }
 
 /// The settings as Settings shows them.

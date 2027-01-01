@@ -33,19 +33,24 @@ pub(in crate::chat::turn::engine) async fn independent_answer(
     };
     let sent_to = reviewer
         .as_ref()
-        .map_or(r.request.model.as_str(), |(_, reference)| {
-            reference.as_str()
-        });
+        .map_or(r.model_ref, |(_, reference)| reference.as_str());
+    // The chat's own model was connected before, and Private may be on since.
+    if !crate::chat::connect::may_take_over(r.config_dir, sent_to) {
+        return None;
+    }
+    let mut call = review_request(prompt);
+    let redactions = privacy::filter(r.config_dir, sent_to, &mut call, false);
     crate::chat::connect::record_egress(
         r.config_dir,
         "review",
         r.id,
         Some(r.run),
         sent_to,
-        &review_request(prompt),
+        &call,
         Vec::new(),
     );
-    answer_from(reviewer.as_ref().map_or(r.model, |(m, _)| m), prompt).await
+    let answer = answer_from(reviewer.as_ref().map_or(r.model, |(m, _)| m), call).await?;
+    Some(redactions.restore(&answer))
 }
 
 /// The Reviewer model from Settings, when one is set and it is not the chat's own model; else
@@ -81,11 +86,11 @@ pub(in crate::chat::turn::engine) async fn review_with(
     model: &DynModel<Completion>,
     prompt: &str,
 ) -> String {
-    first_line(answer_from(model, prompt).await)
+    first_line(answer_from(model, review_request(prompt)).await)
 }
 
-async fn answer_from(model: &DynModel<Completion>, prompt: &str) -> Option<String> {
-    let review = model.call(review_request(prompt));
+async fn answer_from(model: &DynModel<Completion>, call: CompletionRequest) -> Option<String> {
+    let review = model.call(call);
     let answer = tokio::time::timeout(std::time::Duration::from_secs(60), review).await;
     Some(answer.ok()?.ok()?.text().trim().to_string())
 }

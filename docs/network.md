@@ -49,7 +49,9 @@ aloud uses a voice of this computer for it. Dictation is not told the chat: with
 what you say goes to it.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
-messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
+messages, and in what Cortex asks it beside the chat: its summary, its title, its project card, the
+checks before an answer ends, a second opinion, a mini app's question and the preview of your
+instructions. The setting is read right before each of these requests.
 
 HTTP requests go through one client (`src-tauri/src/chat/models/egress/send.rs`), or ask the same pass
 (MCP). The gate is asked before each request, also for one that waited for a key, another try and every

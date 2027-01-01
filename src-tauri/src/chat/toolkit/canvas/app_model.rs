@@ -95,8 +95,9 @@ impl AppModels for Installed<'_> {
     ) -> Result<String, ChatError> {
         use rig_core::completion::{message::Message, CompletionRequest};
         let request = CompletionRequest::new(Message::user(text)).max_tokens(max_tokens);
-        let request = crate::chat::connect::as_errand(model, request);
+        let mut request = crate::chat::connect::as_errand(model, request);
         let connected = crate::chat::connect::connect_model(self.0, model).await?;
+        let redactions = crate::chat::privacy::filter(self.0, model, &mut request, false);
         crate::chat::connect::record_egress(
             self.0,
             "mini app",
@@ -114,7 +115,7 @@ impl AppModels for Installed<'_> {
                     &crate::chat::egress::rig_reason(&e),
                 ))
             })?;
-        Ok(response.text())
+        Ok(redactions.restore(&response.text()))
     }
 }
 
