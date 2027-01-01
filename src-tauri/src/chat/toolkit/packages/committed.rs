@@ -12,7 +12,7 @@ use std::path::Path;
 use cortex_packages::lockfile::{self, Committed, LARGEST};
 
 use super::find::{is_passed_over, Is, MOST_FILES};
-use crate::chat::code::{git, main_checkout};
+use crate::chat::code::{git_offline, main_checkout};
 
 /// What the project of `folder`, where a command runs, already had. What cannot be read is not in
 /// it, so its versions follow the other rules.
@@ -23,7 +23,7 @@ pub(super) fn committed(folder: &Path) -> Committed {
         Some((tree, false)) => main_checkout(tree),
         _ => Some(folder.to_path_buf()),
     };
-    let git = |args: &[&str]| git(main.as_deref()?, args);
+    let git = |args: &[&str]| git_offline(main.as_deref()?, args);
     let mut committed = Committed::default();
     // One answer has the names and the numbers of what they were in that commit.
     let listed = git(&["ls-tree", "-r", "-l", "-z", "HEAD"]).unwrap_or_default();
