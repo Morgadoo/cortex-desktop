@@ -79,11 +79,16 @@ struct Heredoc {
 /// Substitutions and quotes in one another that are followed.
 const MOST_INSIDE: usize = 64;
 
+/// Words after which what `cat` prints may go to another program, besides a `{` or a `(`.
+const ELSEWHERE: &[&str] = &[
+    "if", "elif", "then", "else", "while", "until", "do", "in", "exec", "coproc", "alias", "mkfifo",
+];
+
 struct Reader<'a> {
     rest: &'a str,
     /// Whether a `case` may be there, whose patterns end in a `)`.
     cases: bool,
-    /// A line so far opened a group, whose output can go to another program after it.
+    /// A line so far has one of [`ELSEWHERE`] or opened a group.
     grouped: bool,
     text: String,
     /// `text` without the data of heredocs.
@@ -258,8 +263,10 @@ impl<'a> Reader<'a> {
             && self.heredocs.len() == 1
             && only_copies(line)
             && !self.grouped;
-        let group = |word| matches!(word, "{" | "do" | "then" | "else" | "in");
-        self.grouped |= line.split_whitespace().any(group);
+        let parts = |c: char| c.is_whitespace() || ";|&!".contains(c);
+        let named = |word| ELSEWHERE.contains(&word);
+        self.grouped |= line.replace("${", "").contains('{') || line.split(parts).any(named);
+        let files = written(line);
         for heredoc in std::mem::take(&mut self.heredocs) {
             let (mut size, mut last) = (0, 0);
             let found = self.rest.split_inclusive('\n').any(|line| {
@@ -273,7 +280,10 @@ impl<'a> Reader<'a> {
                 line == heredoc.end
             });
             let (data, rest) = self.rest.split_at(size);
-            if !(copied && found) {
+            // What the command names again it may also run, and Git runs its hooks.
+            let text = &self.text;
+            let used = |file: &String| text.matches(file).count() > 1 || rest.contains(file);
+            if !(copied && found) || files.iter().any(used) || text.contains(".git/") {
                 // Joined to the line before it, the end would be none.
                 if !heredoc.quoted && data.contains("\\\n") {
                     return None;
@@ -292,6 +302,15 @@ fn arithmetic(text: &str) -> Option<usize> {
     let end = text.find("))")?;
     let plain = !text[3..end].contains(['#', '<', '\'', '"', '\\', '(', ')', '`', '\n']);
     plain.then_some(end + 2)
+}
+
+/// The files that `line` writes, without their folders.
+fn written(line: &str) -> Vec<String> {
+    let files = line
+        .split('>')
+        .skip(1)
+        .filter_map(|to| to.split_whitespace().next()?.rsplit('/').next());
+    files.map(|file| file.replace(['\'', '"'], "")).collect()
 }
 
 /// Whether `line` is a `cat` whose heredoc has its end in quotes, and that no other program reads.

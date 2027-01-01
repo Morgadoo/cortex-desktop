@@ -259,13 +259,28 @@ fn inspect(
     Some((action, Run))
 }
 
+/// Programs that run the text they are given, whatever options stand before it.
+const RUNNERS: &[&str] = &[
+    "sh", "bash", "dash", "zsh", "ksh", "ash", "eval", "trap", "watch", "parallel",
+];
+
+/// The words of a text that a program runs. A quote in a comment of it pairs with none.
+fn given(text: &str, substitutions: bool) -> Vec<String> {
+    let lines = text.lines().filter(|_| text.contains('#'));
+    let read = |text| arguments(text, substitutions);
+    std::iter::once(text).chain(lines).flat_map(read).collect()
+}
+
 /// Keep quoted paths intact. Re-tokenize interpreter command strings, but ignore commit
 /// messages: a message documenting a push is not itself a push.
 fn arguments(text: &str, substitutions: bool) -> Vec<String> {
     let split = |s: &str| executed::words(s).unwrap_or_else(|| executed::bare_words(s));
     let mut args = Vec::new();
     let mut commit = false;
-    let mut words = split(text).into_iter();
+    let words = split(text);
+    let runner = |word: &String| RUNNERS.contains(&word.rsplit('/').next().unwrap_or(word));
+    let runs = words.iter().any(runner);
+    let mut words = words.into_iter();
     while let Some(word) = words.next() {
         if commit && matches!(word.as_str(), "-m" | "--message") {
             if let Some(message) = words.next() {
@@ -279,12 +294,12 @@ fn arguments(text: &str, substitutions: bool) -> Vec<String> {
         if matches!(word.as_str(), "-c" | "-e" | "-Command") {
             if let Some(script) = words.next() {
                 args.extend(split(&script));
-                // A quote in a comment of the script pairs with none.
-                if script.contains('#') {
-                    args.extend(script.lines().flat_map(split));
-                }
+                args.extend(given(&script, substitutions));
             }
         } else {
+            if runs && word.len() < text.len() && word.contains(char::is_whitespace) {
+                args.extend(given(&word, substitutions));
+            }
             args.push(word);
         }
     }
@@ -654,6 +669,63 @@ mod tests {
             let said = of(&json!({ "script": script }), false);
             assert_eq!(said, Ask(why), "{command}");
         }
+    }
+
+    /// What is written for another program to run counts as the command that it is.
+    #[test]
+    fn what_another_program_runs_is_read() {
+        for (command, why) in [
+            ("cat .env", SECRET),
+            ("su -", ADMIN),
+            ("git push origin main", PUBLISHES_WORK),
+            ("touch ../x", OUTSIDE),
+        ] {
+            let data = format!("cat <<'E'\n{command}\nE\n");
+            let file = |name: &str| format!("cat <<'E' > {name}\n{command}\nE\n");
+            for text in [
+                format!("f(){{\n{data}}}\nf | dash"),
+                format!("f() (\n{data})\nf | dash"),
+                format!("true;{{\n{data}}} | dash"),
+                format!("true&&{{\n{data}}} | dash"),
+                format!("! {{\n{data}}} | dash"),
+                format!("if\n{data}then true; fi | dash"),
+                format!("while\n{data}false; do true; done | dash"),
+                format!("until\n{data}do true; done | dash"),
+                format!("exec > >(dash)\n{data}"),
+                format!("coproc dash\n{data}"),
+                format!("mkfifo p\ndash p &\n{}", file("p")),
+                format!("{}sh x.sh", file("x.sh")),
+                format!("{}. ./x.sh", file("x.sh")),
+                format!("{}bash < x.sh", file("x.sh")),
+                format!("{}chmod +x x.sh && ./x.sh", file("x.sh")),
+                file(".git/hooks/pre-commit"),
+                format!("cd .git/hooks\n{}", file("pre-commit")),
+                format!("sh -ec '# a note\n{command}'"),
+                format!("bash -lc \"# it's a note\n{command}\""),
+                format!("bash -O extglob -c '{command}'"),
+                format!("env X=1 sh -ec '{command}'"),
+                format!("xargs /bin/sh -ec '{command}'"),
+                format!("bash -lc \"sh -ec '{command}'\""),
+                format!("eval \"# a note\n{command}\""),
+                format!("echo '{command}' | dash"),
+            ] {
+                let said = of(&json!({ "command": text }), false);
+                assert_eq!(said, Ask(why), "{text}");
+            }
+        }
+        for place in ["| tee ../x", ">> ~/.bashrc", "- a > ../x", "> a > ../x"] {
+            let text = format!("cat <<'E' {place}\na\nE");
+            assert_eq!(
+                of(&json!({ "command": text }), false),
+                Ask(OUTSIDE),
+                "{text}"
+            );
+        }
+        // A name that holds white space and ends as a shell's does.
+        let named = "a\u{a0}b/sh 'c\u{a0}d/sh'";
+        assert_eq!(of(&json!({ "command": named }), false), Run);
+        let notes = "cat <<'E' > notes.md\nsu and git push\nE\nnpm test";
+        assert_eq!(of(&json!({ "command": notes }), false), Run);
     }
 
     /// What is only said in a comment, or in what `cat` copies, brings no card.

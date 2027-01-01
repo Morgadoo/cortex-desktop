@@ -492,6 +492,9 @@ mod tests {
             "cat <<'E'\n#\nE\n",
             "sh <<E\n# '\nE\n",
             "sh -c '# a' ",
+            "sh -c \"",
+            "sh '# a \"b c\"' ",
+            "cat <<'E' > ab\nE\n",
         ] {
             let line = part.repeat(200_000 / part.len());
             let (done, wait) = std::sync::mpsc::channel();
