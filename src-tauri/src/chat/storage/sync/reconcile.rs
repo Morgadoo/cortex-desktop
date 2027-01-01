@@ -30,7 +30,7 @@ pub(super) fn apply(
         Ok(places) => places,
         Err(e) => return report.errors.push(format!("the sync folder: {e}")),
     };
-    let (local, snapshots) = read_local(config_dir, &here, report);
+    let (local, snapshots, damaged) = read_local(config_dir, &here, state, report);
     let files = Files {
         config_dir,
         here,
@@ -40,10 +40,12 @@ pub(super) fn apply(
         id: state.device.clone(),
         local,
         snapshots,
+        damaged,
     };
     let paths: BTreeSet<String> = files
         .snapshots
         .keys()
+        .chain(files.damaged.keys())
         .chain(remote_items.keys())
         .chain(state.files.keys())
         .cloned()
@@ -51,6 +53,11 @@ pub(super) fn apply(
     let skills = whole::skills_that_stay(&files.local, &files.snapshots, remote_items, state);
     let mut blobs = Vec::new();
     for path in paths {
+        if let Some(local) = files.damaged.get(&path) {
+            let there = remote_items.get(&path);
+            answering.unless(&path, || files.mend(&path, local, there, state, report));
+            continue;
+        }
         // A locked file is still present. A failed read must not turn into a
         // remote tombstone or a download over the unreadable local version.
         if !files.snapshots.contains_key(&path) {
@@ -132,6 +139,7 @@ struct Files<'a> {
     id: String,
     local: BTreeSet<String>,
     snapshots: BTreeMap<String, Snapshot>,
+    damaged: BTreeMap<String, Snapshot>,
 }
 
 impl Files<'_> {
@@ -142,6 +150,49 @@ impl Files<'_> {
             true => deleted,
             false => !deleted && state.files.get(path).is_some_and(|v| v.hash.is_some()),
         }
+    }
+
+    /// Sets the damaged file at `path` aside and takes the shared version, when that can be read. The
+    /// damaged one is never sent: without a good version it stays as it is.
+    fn mend(
+        &self,
+        path: &str,
+        local: &Snapshot,
+        remote: Option<&Item>,
+        state: &mut State,
+        report: &mut Report,
+    ) {
+        let good = remote.filter(|item| !item.deleted).and_then(|item| {
+            let bytes = contents(item).ok()?;
+            (!whole::is_damaged(path, &bytes)).then_some((item, bytes))
+        });
+        let Some((item, bytes)) = good else {
+            return report.damaged.push(path.into());
+        };
+        let aside = keep(self.config_dir, &self.here, path, &local.bytes, &bytes);
+        let done = aside.and_then(|aside| {
+            write_item(self.config_dir, item, Some(&local.stored_hash)).map(|()| aside)
+        });
+        match done {
+            Ok(aside) => {
+                report.received += 1;
+                report.mended.push(aside);
+                let known = state.files.entry(path.into()).or_default();
+                known.hash = Some(item.hash.clone());
+                known.counts = known.counts.with(&item.counts);
+            }
+            Err(e) => report.errors.push(format!("{path}: {e}")),
+        }
+    }
+
+    /// Whether `item` has a version that is new to this device and damaged, as an earlier Cortex
+    /// sends it.
+    fn is_damaged_there(&self, item: &Item, known: &Version) -> bool {
+        let here = self.snapshots.get(&item.path).map(|l| &l.hash);
+        let is_new = ![here, known.hash.as_ref()].contains(&Some(&item.hash));
+        !item.deleted
+            && is_new
+            && contents(item).is_ok_and(|bytes| whole::is_damaged(&item.path, &bytes))
     }
 
     /// Reconciles `path` and notes the version that is then the last synced one. What something
@@ -156,6 +207,16 @@ impl Files<'_> {
     ) {
         let known = state.files.get(&path).cloned().unwrap_or_default();
         let done = match (stays, self.snapshots.contains_key(&path), remote) {
+            // Ours takes its place, also on the device that sent it.
+            (_, true, Some(item)) if self.is_damaged_there(item, &known) => {
+                let all = known.counts.with(&item.counts);
+                self.send(&path, all.next(&self.id), report).map(Some)
+            }
+            (_, false, Some(item)) if self.is_damaged_there(item, &known) => {
+                let why = "the copy in the sync folder is damaged, so it was not taken";
+                report.errors.push(format!("{path}: {why}"));
+                Ok(None)
+            }
             (true, true, Some(item)) if item.deleted => {
                 let all = known.counts.with(&item.counts);
                 self.send(&path, all.next(&self.id), report).map(Some)

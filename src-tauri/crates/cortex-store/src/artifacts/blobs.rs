@@ -77,6 +77,13 @@ pub(super) fn read(root: &Path, hash: &ContentHash) -> Result<Vec<u8>, StoreErro
     Ok(bytes)
 }
 
+/// Whether `stored`, opened, is all of the blob named `hex`.
+pub fn is_whole_blob(hex: &str, stored: &[u8]) -> bool {
+    let mut bytes = Vec::new();
+    let read = flate2::read::GzDecoder::new(stored).read_to_end(&mut bytes);
+    read.is_ok() && ContentHash::of(&bytes).hex() == hex
+}
+
 /// A tree blob's JSON (`content::Tree` is written, never read, by `cortex-artifacts`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

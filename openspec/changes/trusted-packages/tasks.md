@@ -10,7 +10,7 @@ Packages 3 and 4, with 6.3, in six pull requests. Each needs the ones before it,
 |---|---|---|---|---|---|
 | A | Fetching, and stored packages only | 3.3, 3.8 | 3.1–3.7 | 800 at most | none |
 | B1 | The rules applied in the store, and the questions as values | 4.3b | A: the times and the project with each request | 450 at most | none |
-| B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 350 at most | none |
+| B2 | Limits on names, work and disk, and work that stops when its connection closes | 4.4 | B1: what a package brings, and the questions | 420 at most | none |
 | C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B1 and B2: the cases in which a person is asked | 350 | 250 |
 | D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
 | E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D merged, the owner's reading, and a person's yes | 40 | none |
@@ -61,10 +61,10 @@ Off in release builds until package 4 is merged.
 - [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
 - [x] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Reading that lockfile makes Git fetch nothing. Until then the store refuses only what is reported or does not match its checksum
-- [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
-- [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
+- [x] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
+- [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer. Look again at the 140 new names a day, and at a limit of a day for names that do not exist (design D8)
 - [ ] 4.6 npm scripts off, and the list of those not run
-- [ ] 4.7 Security review of packages 3 and 4
+- [ ] 4.7 Security review of packages 3 and 4. Before it, the encryption setting says that the cache of packages stays plain (design D5)
 - [ ] 4.8 [owner] Turn the store on for isolated commands on Linux. Only after the owner has read the review of 4.7 and what the store does, and a person has said yes to turning it on: no earlier yes counts for this, and no agent decides it. Then a user journey that installs a package from a registry on this computer
 - [ ] 4.9 Run the checks listed in CONTRIBUTING.md under "Before you push"
 

@@ -94,6 +94,9 @@ matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill
 aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
 Cortex from before this line ignores it.
 
+A tool in `chat/script-tools/` may have `unchecked`: earlier tests that no signature vouches for. A file
+without it has none, so it needs no step.
+
 `chat/canvases/confidential-memories.json` and `confidential-knowledge.json` hold the memories and
 the knowledge pages that are confidential, each as a list of the same records as `memories.json`
 (its `items`) and `knowledge.json`. They are encrypted and synced as those are. An entry is in one
@@ -112,6 +115,9 @@ drops it when it saves the conversation.
 `chat/sync.json` has how much the last sync did as counts, `lastTotals`. A file from before has a
 sentence in English instead, `lastReport`: it opens, and the window shows the time alone until the next
 sync. No step is needed.
+
+It also has `lastDamaged`, the damaged files that were not sent, and `lastMended`, where those are whose
+place a good copy took. An earlier Cortex ignores both.
 
 The question before an imported skill takes a name waits in memory for an hour at most, and not over
 a restart. A replacement that fails is undone; one cut short by the end of Cortex is not, and the

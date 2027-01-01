@@ -65,6 +65,7 @@
 - A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
 - With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
@@ -148,10 +149,15 @@
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
 - When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
+- When a changed tool of yours no longer gives the result of its test, “Test and save” says so in plain words. If your system's keychain does not give the key that shows the test is as it was, Cortex keeps the test, marks it as not checked, and asks you before it replaces it.
+- In Arabic, a folder's path starts with its first slash. In a narrow window, the buttons at the top of Skills are no longer cut off.
 - "Replace this skill?" says which file or address the new skill comes from.
 - A notice at the bottom no longer covers what is under it. While it stays, the page, windows and menus end above it, and Tab reaches its button from an open window.
 - When a step needs a connection that is off, Cortex says so and where to turn it on.
 - The line of a command that failed says so without opening it. One that only found nothing does not.
+- A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
+- The same goes for the list of chats, its menus and the rest of the sidebar. A long list is also drawn again much faster.
+- In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
@@ -170,6 +176,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 ### Changed
 
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
+- When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
 - Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
 - A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place. The earlier versions of each, and the version of a workflow that you marked as production, stay on every device.

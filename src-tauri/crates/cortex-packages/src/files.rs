@@ -14,6 +14,8 @@
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -90,6 +92,8 @@ pub enum NotKept {
     ChangedSinceFirst,
     #[error("the file is larger than is taken in")]
     TooLarge,
+    #[error("the store is full")]
+    Full,
     /// The disk is full, for example.
     #[error(transparent)]
     Disk(#[from] io::Error),
@@ -99,6 +103,10 @@ pub struct Files {
     root: PathBuf,
     /// Bytes that the registries' answers may take; the oldest go first.
     most_answers: u64,
+    /// Bytes that the packages may take, those on their way in among them.
+    pub most: u64,
+    /// What they take, counted once and then as this process adds to it.
+    used: OnceLock<Arc<AtomicU64>>,
 }
 
 impl Files {
@@ -107,7 +115,13 @@ impl Files {
         Self {
             root,
             most_answers: 1 << 30,
+            most: 4 << 30,
+            used: OnceLock::new(),
         }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
     }
 
     /// Takes in a file as its bytes come: `checksum` is what the registry announced for it.
@@ -116,14 +130,25 @@ impl Files {
         key: FileKey,
         checksum: Checksum,
         now: DateTime<Utc>,
-    ) -> io::Result<Incoming> {
+    ) -> Result<Incoming, NotKept> {
         let folder = self.folder(&["incoming"])?;
+        let files = self.folder(&["files", "sha256"])?;
         forget_abandoned(&folder, now);
+        let used = self.used.get_or_init(|| {
+            let all = [&folder, &files].map(|folder| fs::read_dir(folder).ok());
+            let all = all.into_iter().flatten().flatten().flatten();
+            let sizes = all.filter_map(|entry| Some(entry.metadata().ok()?.len()));
+            Arc::new(AtomicU64::new(sizes.sum()))
+        });
+        if used.load(Ordering::Relaxed) >= self.most {
+            return Err(NotKept::Full);
+        }
         Ok(Incoming {
             file: NamedTempFile::new_in(&folder)?,
             hashing: Hashing::new(checksum),
-            size: 0,
-            files: self.folder(&["files", "sha256"])?,
+            place: Place(used.clone(), 0),
+            most: self.most,
+            files,
             first: self.folder(&["first"])?.join(key.hashed() + ".json"),
             key,
             now,
@@ -131,8 +156,14 @@ impl Files {
     }
 
     /// The file, when it is here and still what it was; `checksum` is what the registry announces
-    /// for it now. Its last use becomes `now`.
-    pub fn open(&self, key: &FileKey, checksum: &Checksum, now: DateTime<Utc>) -> io::Result<Kept> {
+    /// for it now. Its last use becomes `now`. It ends early when nobody waits for it any more.
+    pub fn open(
+        &self,
+        key: &FileKey,
+        checksum: &Checksum,
+        now: DateTime<Utc>,
+        is_left: &AtomicBool,
+    ) -> io::Result<Kept> {
         let first = self.folder(&["first"])?.join(key.hashed() + ".json");
         let Some(first) = read_first(&first, key)? else {
             return Ok(Kept::NotHere);
@@ -150,6 +181,9 @@ impl Files {
         let mut size = 0;
         let mut block = vec![0; 1 << 18];
         loop {
+            if is_left.load(Ordering::Relaxed) {
+                return Err(io::Error::other("nobody waits for it"));
+            }
             match file.read(&mut block) {
                 Ok(0) => break,
                 Ok(read) => {
@@ -199,18 +233,33 @@ impl Files {
 pub struct Incoming {
     file: NamedTempFile,
     hashing: Hashing,
-    size: u64,
+    place: Place,
+    most: u64,
     files: PathBuf,
     first: PathBuf,
     key: FileKey,
     now: DateTime<Utc>,
 }
 
+/// What a file on its way in takes of the store's space, given back unless the file is kept.
+struct Place(Arc<AtomicU64>, u64);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(self.1, Ordering::Relaxed);
+    }
+}
+
 impl Incoming {
     pub fn write(&mut self, bytes: &[u8]) -> Result<(), NotKept> {
-        self.size += bytes.len() as u64;
-        if self.size > LARGEST {
+        let size = bytes.len() as u64;
+        self.place.1 += size;
+        let used = self.place.0.fetch_add(size, Ordering::Relaxed) + size;
+        if self.place.1 > LARGEST {
             return Err(NotKept::TooLarge);
+        }
+        if used > self.most {
+            return Err(NotKept::Full);
         }
         self.hashing.update(bytes);
         Ok(self.file.write_all(bytes)?)
@@ -218,7 +267,7 @@ impl Incoming {
 
     /// Keeps the file, now that all of it came, when it is the one announced and the one this
     /// version had the first time.
-    pub fn keep(self) -> Result<(), NotKept> {
+    pub fn keep(mut self) -> Result<(), NotKept> {
         let hashed = self.hashing.finish();
         if !hashed.is_announced {
             return Err(NotKept::NotAsAnnounced);
@@ -235,7 +284,11 @@ impl Incoming {
         }
         // In place of one that is damaged, of a link, or of the same from another process.
         let path = self.files.join(&hashed.own);
+        let is_new = fs::symlink_metadata(&path).is_err();
         self.file.persist(path).map_err(|e| e.error)?;
+        if is_new {
+            self.place.1 = 0;
+        }
         Ok(())
     }
 }

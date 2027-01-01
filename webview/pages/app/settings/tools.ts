@@ -1,10 +1,13 @@
 /** Settings → Developer: hooks (the user's commands at points of a reply) and the user's own script tools. */
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { failureCard } from '../ui/failure';
 import { confirmDialog, modal, toast } from '../ui/overlay';
 import { historyButton } from '../canvas/versions';
 import { badge, button, card, modalHeader, switchInput } from '../ui/ui';
 import { call, invoke } from '../core/call';
+import { sentence } from '../core/i18n';
+import { PROVIDER_SAVE_MESSAGE } from '../core/provider-save';
 import { reviewWaitingTool, type WaitingTool, whyItWaits } from './waiting-tools';
 
 interface HookDef {
@@ -158,6 +161,7 @@ interface ScriptToolView {
   /** Written by the assistant in a chat. */
   fromChat: boolean;
   hosts: string[];
+  uncheckedTest: boolean;
   /** Approved before, and off until the person approves it again. */
   waits: WaitingTool | null;
 }
@@ -186,9 +190,11 @@ export async function scriptToolsCard(): Promise<HTMLElement> {
                 h('strong', {}, t.name),
                 t.status === 'candidate' ? h('span', { class: 'badge', title: 'Its test did not run, so it is not offered' }, 'Off') : null,
                 t.waits ? badge('Waiting for approval', 'warning') : null,
+                t.uncheckedTest ? badge('Test not checked', 'warning') : null,
                 t.fromChat ? h('span', { class: 'badge' }, 'From a chat') : null,
                 h('small', { class: 'muted' }, ` ${t.description}`),
-                t.waits ? h('p', { class: 'hint' }, whyItWaits(t.waits)) : null
+                t.waits ? h('p', { class: 'hint' }, whyItWaits(t.waits)) : null,
+                t.uncheckedTest ? h('p', { class: 'hint' }, UNCHECKED) : null
               ),
               h(
                 'div',
@@ -231,6 +237,20 @@ export async function scriptToolsCard(): Promise<HTMLElement> {
   );
 }
 
+const replacesTest = (gives: string) => {
+  const code = (text: string) => h('code', { class: 'no-translate', dir: 'ltr' }, text);
+  const now = gives.split('\n').map((line) => {
+    const parts = /^(.*) gave (.*) instead of (.*)$/.exec(line)?.slice(1); // As `failing_checks` says it.
+    return parts ? sentence('With {0}, it now gives {1} instead of {2}.', ...parts.map(code)) : [code(line)];
+  });
+  const why = 'The tool no longer gives the result of an earlier test. Cortex cannot check that nobody changed that test outside Cortex, so it does not rely on it.';
+  const choice = 'If you changed the result on purpose, replace the test. If not, keep it and correct the script.';
+  return confirmDialog('Replace the earlier test?', [why, ...now, choice], 'Replace the test', false, 'Keep the test');
+};
+
+const UNCHECKED = 'Cortex kept an earlier test of this tool, but cannot check that nobody changed it outside Cortex. It does not rely on that test, and asks you before it replaces it.';
+const NOT_ON = { what: 'The tool was not turned on', next: 'It is saved, and stays off until it gives that result.' };
+
 function editTool(existing: ScriptToolView | null, onSaved: () => Promise<void>): Promise<void> {
   return modal((close) => {
     const name = h('input', { class: 'input', value: existing?.name ?? '', placeholder: 'convert_units', disabled: Boolean(existing) });
@@ -240,10 +260,11 @@ function editTool(existing: ScriptToolView | null, onSaved: () => Promise<void>)
     const script = h('textarea', { class: 'input textarea mono', rows: 8 });
     script.value = existing?.script ?? SAMPLE_SCRIPT;
     const hosts = h('input', { class: 'input mono', value: existing?.hosts.join(', ') ?? '', placeholder: 'api.example.com (empty: no network)' });
-    const sample = h('input', { class: 'input mono', value: '{"km": 10}' });
+    const sample = h('input', { class: 'input mono', dir: 'ltr', value: '{"km": 10}' });
     const output = h('pre', { class: 'run-output' });
     const error = h('p', { class: 'error-text' });
-    const save = async () => {
+    let refused: HTMLElement | null = null;
+    const save = async (replace: string | null = null) => {
       let parameters: unknown;
       let testArgs: unknown;
       try {
@@ -264,23 +285,30 @@ function editTool(existing: ScriptToolView | null, onSaved: () => Promise<void>)
         parameters,
         script: script.value,
         testArgs,
+        replace,
         hosts: hosts.value
           .split(',')
           .map((x) => x.trim())
           .filter(Boolean),
       };
-      output.textContent = 'Testing…';
-      if (!output.isConnected) sample.after(output);
+      refused?.remove();
+      output.replaceChildren(h('span', { class: 'app-text' }, 'Testing…'));
+      sample.after(output);
       try {
-        output.textContent = await invoke<string>('chat_write_script_tool', { tool });
-        output.classList.remove('failed');
+        const tested = await invoke<{ on?: string; asks?: string }>('chat_write_script_tool', { tool });
+        if (tested.asks) {
+          if (await replacesTest(tested.asks)) return void save(tested.asks);
+          throw new Error(NOT_ON.next);
+        }
+        output.textContent = tested.on ?? '';
         error.textContent = '';
         await onSaved();
         toast('Saved and turned on.');
         close();
       } catch (e) {
-        output.textContent = String(e);
-        output.classList.add('failed');
+        refused = failureCard(NOT_ON, String(e).includes('encrypted and locked') ? PROVIDER_SAVE_MESSAGE['keychain-unavailable'] : e);
+        output.replaceWith(refused);
+        refused.scrollIntoView({ block: 'nearest' });
         await onSaved();
       }
     };

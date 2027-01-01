@@ -133,7 +133,15 @@ fn shop(base: &Path, relay: PathBuf, registry: Box<dyn Registry>) -> Arc<Shop> {
 #[async_trait]
 impl Registry for StandIn {
     async fn get(&self, fetch: &Fetch, _: &Visit) -> Result<Got, No> {
-        self.asked.lock().unwrap().push(fetch.address.clone());
+        let before = {
+            let mut asked = self.asked.lock().unwrap();
+            asked.push(fetch.address.clone());
+            asked.len()
+        };
+        // Requests made together are answered one after the other, and not each at once.
+        for _ in 0..before {
+            tokio::task::yield_now().await;
+        }
         if *self.away.lock().unwrap() {
             return Err(No::CannotAsk(AWAY));
         }
@@ -164,7 +172,7 @@ fn list(rows: &str) -> List {
     List::read(&packed(rows)).unwrap()
 }
 
-fn packed(rows: &str) -> Vec<u8> {
+pub(super) fn packed(rows: &str) -> Vec<u8> {
     use std::io::Write as _;
     let count = rows.lines().count();
     let head = format!("cortex-package-list\t2\t2026-12-31T00:00:00Z\t{count}\t{count}\tattacks\n");

@@ -164,7 +164,8 @@ pub(crate) fn definitions(folder: bool) -> Vec<ChatTool> {
     let mut about = format!(
         "Start a long-running command in the background in the session's folder: a dev \
          server, a watcher, a long build or test run. It keeps running while you work; read its \
-         output with terminal_read. {USE_THE_SHELL}"
+         output with terminal_read. Give `git push` a command of its own, without `cd`. \
+         {USE_THE_SHELL}"
     );
     if folder {
         use crate::tools::connectors::bash;

@@ -10,7 +10,8 @@ import { searchInstead } from '../uploads';
 import { fillVariables } from '../variables';
 import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
-import { clear, h } from '../../ui/h';
+import { h } from '../../ui/h';
+import { KeptBar, pressed } from '../../ui/kept-row';
 import { ImageCheck } from '../image-request';
 import { actionToast, popover, toast } from '../../ui/overlay';
 import { approvalNow, chatApproval, codeApproval, changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
@@ -112,6 +113,8 @@ export class Composer {
   image: { shape: 'square' | 'landscape' | 'portrait'; count: number; template: string | null } | null = null;
   chips: HTMLElement;
   bar: HTMLElement;
+  /** The bar's buttons, which stay while it is drawn again. */
+  private readonly kept = new KeptBar(h('div', { class: 'composer-bar' }), ['bar-left', 'bar-right'], () => this.focus());
   conversationId: string | null = null;
   draftKey = 'home';
   private imageCheck = new ImageCheck();
@@ -237,7 +240,7 @@ export class Composer {
       void this.addFiles(files, undefined, undefined, true);
     });
     this.chips = h('div', { class: 'chips' });
-    this.bar = h('div', { class: 'composer-bar' });
+    this.bar = this.kept.el;
     this.hint.addEventListener('mousedown', (e) => {
       e.preventDefault();
       this.acceptSuggestion();
@@ -611,23 +614,21 @@ export class Composer {
     setAiWorking(running);
     if (this.conversationId && queued.has(this.conversationId) && running !== this.chipsDrawnRunning) this.renderChips();
     this.textarea.placeholder = running ? 'Enter adds this to the task, Alt+Enter sends it when the task ends' : this.image ? 'Describe the image you want…' : this.placeholder;
-    const plus = h('button', { class: 'icon-btn', title: 'Add' }, icon('plus', 18));
-    plus.addEventListener('click', () => this.openPlusMenu(plus));
+    const plus = h('button', { class: 'icon-btn', title: 'Add', onclick: (e: Event) => this.openPlusMenu(pressed(e)) }, icon('plus', 18));
 
+    this.bar.querySelector('.mic-level')?.remove();
     if (this.recorder && this.waveform) {
-      const stop = h('button', { class: 'send-btn dictate-stop', title: 'Stop and keep text (Esc to cancel)', on: { click: () => void this.finishDictation(false) } }, icon('stop', 16));
-      const send = h('button', { class: 'send-btn dictate-send', title: 'Stop and send (Enter)', on: { click: () => void this.finishDictation(true) } }, icon('send', 18));
-      clear(this.bar, plus, this.waveform, stop, send);
-      return;
+      const stop = h('button', { class: 'send-btn dictate-stop', title: 'Stop and keep text (Esc to cancel)', onclick: () => void this.finishDictation(false) }, icon('stop', 16));
+      const send = h('button', { class: 'send-btn dictate-send', title: 'Stop and send (Enter)', onclick: () => void this.finishDictation(true) }, icon('send', 18));
+      this.kept.update({ plus }, { keep: stop, finish: send });
+      return this.bar.firstElementChild!.after(this.waveform);
     }
-    if (this.transcribing) {
-      clear(this.bar, plus, h('button', { class: 'send-btn speech-finishing', disabled: true, 'aria-busy': 'true' }, 'Transcribing…'));
-      return;
-    }
+    if (this.transcribing) return this.kept.update({ plus }, { transcribing: h('button', { class: 'send-btn speech-finishing', disabled: true, 'aria-busy': 'true' }, 'Transcribing…') });
 
     const mode = approvalNow(this.conversationId);
     const approval = h('button', { class: `mode-pill mode-${mode}`, title: codeApproval(this.conversationId) ? 'Mode (Shift+Tab to switch)' : 'Mode (Shift+Tab to switch while writing)' }, MODES[mode].label);
-    approval.addEventListener('click', () => {
+    approval.onclick = (e) => {
+      const pill = pressed(e);
       const order = this.modeChoices();
       const choose = (value: ApprovalMode) => {
         this.chooseMode(value);
@@ -638,7 +639,7 @@ export class Composer {
       };
       const onKey = (e: KeyboardEvent) => {
         // However the menu closed, its number keys are text again.
-        if (approval.getAttribute('aria-expanded') !== 'true') return document.removeEventListener('keydown', onKey, true);
+        if (pill.getAttribute('aria-expanded') !== 'true') return document.removeEventListener('keydown', onKey, true);
         const n = Number(e.key);
         if (n >= 1 && n <= order.length) {
           e.preventDefault();
@@ -648,7 +649,7 @@ export class Composer {
       };
       document.addEventListener('keydown', onKey, true);
       const close = popover(
-        approval,
+        pill,
         h(
           'div',
           { class: 'menu mode-menu' },
@@ -665,7 +666,7 @@ export class Composer {
         ),
         'above'
       );
-    });
+    };
 
     const model = currentModel();
     // The thinking level is offered only where it does something: not for a model that does not
@@ -676,7 +677,7 @@ export class Composer {
     const loading = !state.modelsLoaded && !state.models.length;
     const canThink = !loading && !profile && (!model || model.reasoning);
     const speed = trigger({ label: THINKING[state.speed]?.label ?? THINKING.fast.label, title: 'Thinking level', popup: 'menu' });
-    speed.addEventListener('click', () => {
+    speed.onclick = (e) => {
       const option = (value: Speed) =>
         h(
           'button',
@@ -693,8 +694,8 @@ export class Composer {
           icon(THINKING[value].icon, 18),
           h('span', {}, h('strong', {}, THINKING[value].label), h('small', {}, THINKING[value].desc))
         );
-      const close = popover(speed, h('div', { class: 'menu' }, THINKING_ORDER.map(option)), 'above');
-    });
+      const close = popover(pressed(e), h('div', { class: 'menu' }, THINKING_ORDER.map(option)), 'above');
+    };
 
     // An agent with a model of its own answers with it: the button names that model (U2-03).
     const fixed = agentModel({ conversationId: this.conversationId, agentId: state.view.kind === 'home' ? state.view.agentId : null }, state.conversations, state.agents);
@@ -711,72 +712,69 @@ export class Composer {
         : label
           ? trigger({ label, title: model && !profile && showAdvanced.get() ? `Model: ${model.id}` : 'Model', popup: state.models.length ? 'menu' : undefined, class: 'model-btn' })
           : null);
-    if (!privateBtn)
-      modelBtn?.addEventListener('click', () =>
+    if (modelBtn && !privateBtn)
+      modelBtn.onclick = (e) =>
         fixed
           ? toast(`${fixed.agent.name} always answers with its own model. Change it in the agent’s settings.`)
           : loading
             ? void reported(reloadModels())
             : void (state.models.length
                 ? reported(
-                    openModelPicker(modelBtn, () => {
+                    openModelPicker(pressed(e), () => {
                       // A task's header names its model too: draw it again.
                       if (this.conversationId) changed();
                       this.renderBar();
                     })
                   )
-                : openSettings('model', 'providers-and-api-keys'))
-      );
+                : openSettings('model', 'providers-and-api-keys'));
 
     const hasText = this.textarea.value.trim().length > 0 || this.attachments.length > 0 || Boolean(this.workflow);
     const action =
       running && hasText
-        ? h('button', { class: 'send-btn', title: 'Send guidance to the running task', on: { click: () => void this.submit() } }, icon('send', 18))
+        ? h('button', { class: 'send-btn', title: 'Send guidance to the running task', onclick: () => void this.submit() }, icon('send', 18))
         : running
           ? h(
               'button',
-              { class: 'send-btn stop', title: escStopsReply.get() ? 'Stop (Esc)' : 'Stop', 'aria-keyshortcuts': escStopsReply.get() ? 'Escape' : null, on: { click: () => this.conversationId && void api.cancel(this.conversationId) } },
+              { class: 'send-btn stop', title: escStopsReply.get() ? 'Stop (Esc)' : 'Stop', 'aria-keyshortcuts': escStopsReply.get() ? 'Escape' : null, onclick: () => this.conversationId && void api.cancel(this.conversationId) },
               icon('stop', 16)
             )
           : hasText
-            ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, on: { click: () => void this.submit() } }, icon('send', 18))
-            : h('button', { class: 'send-btn mic', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 18));
+            ? h('button', { class: 'send-btn', title: 'Send', disabled: !hasText, onclick: () => void this.submit() }, icon('send', 18))
+            : h('button', { class: 'send-btn mic', title: 'Dictate', onclick: () => void this.toggleDictation() }, icon('mic', 18));
     // Send becoming Stop (and back) turns its icon in, once: a redraw that keeps the kind does not.
     if (action.classList.contains('mic')) speechButton(action);
     const kind = action.classList.contains('stop') ? 'stop' : action.classList.contains('mic') ? 'mic' : 'send';
     if (this.actionKind && this.actionKind !== kind) action.classList.add('morph');
     this.actionKind = kind;
 
-    const dictation = hasText && !running ? h('button', { class: 'icon-btn', title: 'Dictate', on: { click: () => void this.toggleDictation() } }, icon('mic', 17)) : null;
+    const dictation = hasText && !running ? h('button', { class: 'icon-btn', title: 'Dictate', onclick: () => void this.toggleDictation() }, icon('mic', 17)) : null;
     if (dictation) speechButton(dictation);
     // Hands-free: talk, it answers aloud, and listens again.
-    const voice = !running && !hasText ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', on: { click: () => this.startVoice() } }, icon('wave', 17)) : null;
+    const voice = !running && !hasText ? h('button', { class: 'icon-btn', title: 'Voice chat: talk hands-free', onclick: () => this.startVoice() }, icon('wave', 17)) : null;
     // A taller editor for long prompts (Open WebUI's expand).
     const expand = h('button', { class: `icon-btn${this.expanded ? ' active' : ''}`, title: this.expanded ? 'Shrink the editor' : 'Expand the editor' }, icon('expand', 16));
-    expand.addEventListener('click', () => {
+    expand.onclick = () => {
       this.expanded = !this.expanded;
       this.el.classList.toggle('expanded', this.expanded);
       this.autosize();
       this.renderBar();
       this.focus();
-    });
-    clear(
-      this.bar,
-      h('div', { class: 'bar-left' }, plus, this.showsModePill() ? approval : null),
-      h(
-        'div',
-        { class: 'bar-right' },
-        canThink ? speed : null,
-        privateBadge(() => void openSettings('privacy')),
-        codeApproval(this.conversationId) ? harnessButton(this.conversationId, running, () => this.renderBar()) : null,
-        modelBtn,
+    };
+    this.kept.update(
+      { plus, approval: this.showsModePill() ? approval : null },
+      {
+        speed: canThink ? speed : null,
+        private: privateBadge(() => void openSettings('privacy')),
+        harness: codeApproval(this.conversationId) ? harnessButton(this.conversationId, running, () => this.renderBar()) : null,
+        model: modelBtn,
         expand,
         dictation,
         voice,
         // Esc stops the reply too (`stop-on-esc.ts`): said once, beside the button.
-        running && !hasText && escStopsReply.get() ? h('span', { class: 'stop-hint', 'aria-hidden': 'true' }, ...sentence('{0} to stop', h('kbd', {}, 'Esc'))) : null,
-        action
-      )
+        hint: running && !hasText && escStopsReply.get() ? h('span', { class: 'stop-hint', 'aria-hidden': 'true' }, ...sentence('{0} to stop', h('kbd', {}, 'Esc'))) : null,
+        // Another button for each kind and chat: a press that began on Send neither stops a reply nor sends in the next chat.
+        [`${kind} ${this.draftKey}`]: action,
+      }
     );
   }
 

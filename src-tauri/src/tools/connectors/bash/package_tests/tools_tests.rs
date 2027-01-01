@@ -194,6 +194,56 @@ async fn each_tool_installs_through_the_store_and_again_from_what_is_stored() {
     }
 }
 
+/// What npm is given comes from outside the profile, and the switches of the profile are encrypted.
+#[tokio::test(flavor = "multi_thread")]
+async fn npm_installs_with_encryption_on_and_again_from_what_is_stored() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated(
+        "npm_installs_with_encryption_on_and_again_from_what_is_stored",
+    ) {
+        return;
+    }
+    let (Some(relay), true) = (relay(), crate::chat::sandbox::here_for_test()) else {
+        return;
+    };
+    let (backends, tool) = (only(bubblewrap().unwrap().clone()), &TOOLS[0]);
+    let web = Web::new().await;
+    web.has_left();
+    let app = app(|base| Some(web.shop(base, relay.clone())));
+    if !is_here(&app, &backends, tool).await {
+        return;
+    }
+    let (config, key) = (app.base.path().join("config"), at_rest::new_key());
+    std::fs::create_dir_all(&config).unwrap();
+    at_rest::enable_with(&config, key).unwrap();
+    for private in [false, true] {
+        set_private(&config, private);
+        at_rest::unlock(config.clone(), Some(key));
+        let switches = std::fs::read(config.join("chat/providers.json")).unwrap();
+        assert!(switches.starts_with(at_rest::MAGIC));
+        start_again(&app, tool);
+        web.heard();
+        let out = app.run(&backends, tool.command).await;
+        assert_eq!(out["exit_code"], 0, "{out}");
+        assert_eq!(
+            notice(&out).contains("because Private is on"),
+            private,
+            "{out}"
+        );
+        assert_eq!(web.heard().is_empty(), private);
+    }
+    assert!(at_rest::status(&config).waiting.is_empty());
+    for folder in ["packages", "cache"] {
+        for entry in walkdir::WalkDir::new(app.base.path().join(folder)) {
+            let entry = entry.unwrap();
+            if entry.file_type().is_file() {
+                let bytes = std::fs::read(entry.path()).unwrap();
+                assert!(!bytes.starts_with(at_rest::MAGIC), "{entry:?}");
+            }
+        }
+    }
+}
+
 /// Without the store, Cargo is offline over the person's own downloads, as it always was.
 #[tokio::test(flavor = "multi_thread")]
 async fn cargo_uses_the_cache_of_the_project_only_with_a_way_to_the_store() {

@@ -23,7 +23,7 @@ export function taskMeter(model: string | null, usage: UsageTotals | undefined, 
   if (!name && !tokens) return null;
   return h(
     'button',
-    { class: 'usage-meter task-meter', title: cachedNote(usage) ?? 'Usage and context', on: { click: open } },
+    { class: 'usage-meter task-meter', title: cachedNote(usage) ?? 'Usage and context', onclick: open },
     // A profile's name is interface text ("Equilibrado"); a model's is not translated.
     name ? h('span', { class: profile ? '' : 'no-translate' }, name) : null,
     tokens ? h('span', {}, tokens) : null,

@@ -10,6 +10,7 @@ import type { ProfilesView } from '../../core/generated/ipc';
 import { callQuiet, invoke } from '../../core/call';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
+import { pressed } from '../../ui/kept-row';
 import { popover } from '../../ui/overlay';
 
 /** Sent on `window` after Privado is switched on or off in the window. */
@@ -103,9 +104,9 @@ export function privateBadge(openSetting: () => void): HTMLElement | null {
   const badge = webSearch
     ? h('button', { class: 'private-badge', type: 'button', title: 'Private is on, with web search allowed' }, icon('shield', 14), h('span', {}, 'Private + web search'))
     : h('button', { class: 'private-badge', type: 'button', title: 'Private is on' }, icon('shield', 14), h('span', {}, 'Private'));
-  badge.addEventListener('click', () => {
+  badge.onclick = (e) => {
     const close = popover(
-      badge,
+      pressed(e),
       h(
         'div',
         { class: 'menu private-explain' },
@@ -130,6 +131,6 @@ export function privateBadge(openSetting: () => void): HTMLElement | null {
       'above',
       { focus: true }
     );
-  });
+  };
   return badge;
 }
