@@ -30,6 +30,9 @@ const MAX_CODE: usize = 4_000;
 const AGAIN: u64 = 5;
 /// Different errors listed.
 const ERRORS: usize = 8;
+/// Longest a key is held, and longest all steps of one trial may hold keys or wait, in seconds.
+const HELD: f64 = 8.0;
+const HOLDING: f64 = 40.0;
 
 /// How a [`report`] says each thing that is wrong with an app as it opens.
 const ERROR: &str = "Error: ";
@@ -129,27 +132,54 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         },
         _ => value,
     };
-    let steps = match value {
+    let listed = match value {
         Value::Array(steps) => steps.clone(),
         // `{}`, `true` or an empty text: only open it.
         Value::Object(step) if !step.is_empty() => vec![value.clone()],
         _ => Vec::new(),
     };
-    for (n, step) in steps.iter().enumerate() {
+    let mut steps = Vec::with_capacity(listed.len());
+    for (n, mut step) in listed.into_iter().enumerate() {
         let kinds = [
-            "click", "keys", "key", "type", "press", "move", "wait", "run",
+            "click", "keys", "key", "type", "press", "move", "run", "wait",
         ];
-        let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
+        if let Some(fields) = step.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
+        let mut made = kinds.iter().filter(|k| step.get(**k).is_some());
+        let Some(kind) = made.next() else {
             return invalid(format!(
                 "Step {} of `try` is not one of: {}.",
                 n + 1,
                 kinds.join(", ")
             ));
         };
+        let also = made.next().filter(|also| **also != "wait");
+        if let Some(also) = also {
+            return invalid(format!(
+                "Step {} of `try` has both `{kind}` and `{also}`. Nothing was tried: make them two steps.",
+                n + 1
+            ));
+        }
+        let button = step["press"].as_str().unwrap_or_default();
+        let mouse = ["left", "right"]
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(button));
+        if step.get("at").is_some() && !mouse {
+            return invalid(format!(
+                "Step {} of `try` has `at`, which goes only with `press` \"left\" or \"right\". Nothing was tried.",
+                n + 1
+            ));
+        }
         let long = step[*kind].as_str().is_some_and(|t| t.len() > MAX_CODE);
         if long {
             return invalid(format!("Step {} of `try` is too long.", n + 1));
         }
+        // A step that also waits is two: what it does, and then the wait.
+        let wait = step.as_object_mut().filter(|_| *kind != "wait");
+        let wait = wait.and_then(|fields| fields.remove("wait"));
+        steps.push(step);
+        steps.extend(wait.map(|seconds| json!({ "wait": seconds })));
     }
     Ok(steps)
 }
@@ -188,6 +218,12 @@ fn stage(app: &tauri::AppHandle, (chat, call): (&str, &str), of: usize) -> watch
         }
     });
     watch::Stage::open(trials, (chat.into(), call.into()), of, tell)
+}
+
+/// Seconds that `step` holds a key or waits.
+fn held(step: &Value) -> f64 {
+    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
+    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// What is wrong with an app as it opens: its errors, without where or how often, a page with
@@ -430,7 +466,12 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
         "The app was opened out of sight, started afresh with nothing of earlier trials, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
             .to_string(),
     ];
-    if look.timed_out {
+    let holding: f64 = steps.iter().take(MAX_STEPS).map(held).sum();
+    if look.timed_out && holding > HOLDING {
+        out.push(format!(
+            "The trial was over before its steps were: they wait {holding:.0} s together, and one trial has {HOLDING:.0} s for that. Reach a late state with `run`."
+        ));
+    } else if look.timed_out {
         out.push(STUCK.into());
     }
     if look.blank {
@@ -524,6 +565,42 @@ mod tests {
         assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn a_trial_that_waits_too_long_is_no_fault_of_the_app() {
+        let look = Look {
+            timed_out: true,
+            ..Look::default()
+        };
+        let waits = |times: usize| report(&look, &vec![json!({ "wait": 9 }); times]);
+        let long = waits(6);
+        assert!(long.contains("they wait 48 s together"), "{long}");
+        assert!(faults_in(&long).is_empty(), "{long}");
+        assert_eq!(faults_in(&waits(5)), [STUCK]);
+    }
+
+    #[test]
+    fn a_step_is_made_whole_or_refused() {
+        let steps = steps_of(&json!([
+            { "press": "Left", "at": [640, 311], "wait": 1 },
+            { "wait": 2, "click": null },
+            { "run": "return 1", "wait": 3 },
+        ]));
+        let whole = json!([
+            { "press": "Left", "at": [640, 311] },
+            { "wait": 1 },
+            { "wait": 2 },
+            { "run": "return 1" },
+            { "wait": 3 },
+        ]);
+        assert_eq!(Value::from(steps.unwrap()), whole);
+        let why = |step: Value| steps_of(&json!([step])).unwrap_err().to_string();
+        let two = why(json!({ "run": "return 1", "type": "a" }));
+        assert!(two.contains("both `type` and `run`"), "{two}");
+        let at = why(json!({ "click": "10", "at": [230, 190] }));
+        assert!(at.contains("goes only with `press`"), "{at}");
+        assert!(why(json!({ "press": "at", "at": [1, 1] })).contains("`at`"));
     }
 
     #[test]

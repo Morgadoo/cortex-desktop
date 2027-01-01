@@ -60,7 +60,7 @@ export class HistoryWindow {
     return turns.map((turn, i) => {
       const index = turn.index;
       const previous = reuse && old.get(index);
-      const mounted = this.expanded || Math.abs(i - focus) <= 14;
+      const mounted = this.expanded || Math.abs(i - focus) <= 14 || !!old.get(index)?.el.querySelector?.('.edit-box');
       const el = previous ? previous.el : mounted ? draw(i) : this.spacer(index);
       this.rows.set(index, { el, mounted: previous ? previous.mounted : mounted, draw: () => draw(i) });
       return el;

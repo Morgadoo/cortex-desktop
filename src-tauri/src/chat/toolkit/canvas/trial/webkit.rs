@@ -21,13 +21,11 @@ use webkit2gtk::{
 };
 
 use super::watch::Stage;
-use super::Look;
+use super::{held, Look, HELD, HOLDING};
 
 /// Longest one opening may take beyond a second for each step and the time its steps hold a key;
 /// past it the page is ended where it is.
 const LIMIT: Duration = Duration::from_secs(40);
-/// Longest all steps of one opening may hold a key.
-const HOLDING: f64 = 40.0;
 /// Time a page gets to load and draw.
 const LOAD: Duration = Duration::from_millis(3_000);
 /// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
@@ -37,8 +35,6 @@ const REACT: Duration = Duration::from_millis(350);
 const LOADING: Duration = Duration::from_millis(700);
 /// How long after a step that takes no pictures its one for who watches is taken.
 const AFTER: Duration = Duration::from_millis(150);
-/// Longest a key is held.
-const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
 const HEIGHT: i32 = 800;
 /// The app's frame in a chat, where the person first has it: the column and the card of
@@ -65,6 +61,9 @@ enum As {
     Framed,
     Page,
 }
+
+/// What an app saved in its `localStorage` since it was opened.
+type Kept = std::collections::BTreeMap<String, String>;
 
 /// Where the bundled libraries are read: the app's embedded files.
 type Assets = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
@@ -270,12 +269,6 @@ async fn show(view: &WebView, stage: Option<&Stage>) {
     }
 }
 
-/// Seconds that `step` holds a key.
-fn held(step: &Value) -> f64 {
-    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
-    seconds.unwrap_or(0.0).clamp(0.0, HELD)
-}
-
 /// Longest one opening with `steps` may take.
 fn limit(steps: &[Value]) -> Duration {
     let holding: f64 = steps.iter().map(held).sum();
@@ -432,7 +425,12 @@ fn view(
         security.register_uri_scheme_as_secure(SCHEME);
     }
     let dir: PathBuf = config_dir.to_path_buf();
-    context.register_uri_scheme(SCHEME, move |request| serve(&dir, &assets, request));
+    // What the app saved in this opening: it loads itself again with it, as it does for the person.
+    let kept = Rc::new(RefCell::new(Kept::new()));
+    let saved = kept.clone();
+    context.register_uri_scheme(SCHEME, move |request| {
+        serve(&dir, &assets, &saved.borrow(), request);
+    });
 
     let noted = look.clone();
     let scripts = UserContentManager::new();
@@ -451,6 +449,10 @@ fn view(
             if let Some(stage) = stage.as_ref().and_then(|stage| stage.upgrade()) {
                 landed(&stage, &report, frame.get());
             }
+            return;
+        }
+        if let Ok(values) = Kept::deserialize(&report["kept"]) {
+            *kept.borrow_mut() = values;
             return;
         }
         let mut look = look.borrow_mut();
@@ -567,8 +569,8 @@ fn window_file(path: &str, assets: &Assets) -> tauri::http::Response<Vec<u8>> {
     answer
 }
 
-/// The same answer the app's own protocol gives, headers and all, with nothing saved yet.
-fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
+/// The same answer the app's own protocol gives, headers and all, with what it `kept`.
+fn serve(config_dir: &Path, assets: &Assets, kept: &Kept, request: &URISchemeRequest) {
     let uri = request.uri().unwrap_or_default();
     let (host, path) = uri
         .strip_prefix(&format!("{SCHEME}://"))
@@ -579,7 +581,7 @@ fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
         Some(name) => super::super::serve_library(name, |file| assets(file)),
         None => {
             let page = super::super::serve(config_dir, path);
-            super::super::storage::served_empty(config_dir, path, page)
+            super::super::storage::served_with(config_dir, path, page, kept.clone())
         }
     };
     let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
@@ -859,7 +861,7 @@ addEventListener('keyup', (e) => down.delete(e.key));
 <div style="position:relative;width:200px;height:40px"><button onclick="hid++">Under</button><p style="position:absolute;inset:0;margin:0;background:#eee">Wait</p></div>
 <script>let sold = 0, stayed = 0, went = 0, hid = 0, name = ''; const keys = [];
 const draw = () => { panel.innerHTML = '<button>Sell</button>'; panel.firstChild.onclick = () => sold++; };
-draw(); setInterval(draw, 50);
+draw(); addEventListener('mousedown', () => setTimeout(draw, 30), true);
 const names = () => { box.innerHTML = `<label>Name <input value="${name}"></label>`; box.querySelector('input').oninput = (e) => { name = e.target.value; names(); }; };
 names();</script></body></html>"#;
 
@@ -903,6 +905,85 @@ names();</script></body></html>"#;
             "gave [0,1,1,0,\"A\",\"Évora\",\"2027-01-11\",\"12.5\",\"Évora\"]",
         ] {
             assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
+    /// The text of each is written again in every frame, but of the last only when it changes.
+    const PAGE_WRITTEN_AGAIN: &str = r#"<!doctype html><html><body style="margin:0"><div id="area" style="height:200px" onclick="heard[0]++"></div>
+<button id="save" onclick="heard[1]++"></button><button id="keep" onclick="heard[2]++"></button>
+<script>const heard = [0, 0, 0];
+const draw = () => { area.textContent = 'Total 12'; save.textContent = 'Save'; if (keep.textContent !== 'Keep') keep.textContent = 'Keep'; requestAnimationFrame(draw); };
+draw();</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored a_click_on_a_text`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_click_on_a_text_that_is_written_again_is_lost_as_it_is_for_a_person() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Panel"),
+            PAGE_WRITTEN_AGAIN,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Save" }),
+            json!({ "click": "Keep" }),
+            json!({ "press": "left", "at": [20, 10] }),
+            json!({ "press": "left", "at": [300, 150] }),
+            json!({ "run": "return heard" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        let lost = "failed: the click was lost, as it is for the user: the app writes the text of";
+        for part in [
+            &format!("Step 1: {{\"click\":\"Save\"}}: {lost} \"Save\" again"),
+            "Step 2: {\"click\":\"Keep\"}: done",
+            &format!("\"press\":\"left\"}}: {lost} <div> again"),
+            "gave [1,0,1]",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
+    /// It loads itself again with what it saved, in its frame and as a page, and the next trial finds nothing of it.
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn an_app_that_loads_itself_again_keeps_what_it_saved() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><button onclick=\"localStorage.best = '12 </b>'; location.reload()\">Again</button>\
+             <p id='p'></p><script>p.textContent = 'Best: ' + (localStorage.best ?? 'none')</script></body></html>";
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Best"),
+            page,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "run": "return localStorage.best ?? 'none'" }),
+            json!({ "click": "Again" }),
+            json!({ "wait": 1 }),
+            json!({ "run": "return localStorage.best" }),
+        ];
+        let assets = built();
+        for how in [As::Framed, As::Page, As::Framed] {
+            let opening = open(dir.path(), &app.id, &steps, how, &assets, None);
+            let look = glib::MainContext::default().block_on(opening);
+            let text = super::super::report(&look, &steps);
+            assert!(text.contains("gave \"none\""), "{text}");
+            assert!(text.contains("gave \"12 </b>\""), "{text}");
         }
     }
 

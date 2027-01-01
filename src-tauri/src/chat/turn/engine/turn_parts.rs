@@ -446,7 +446,8 @@ pub(super) fn completion_request(
     if let Some(p) = params.top_p {
         call = call.top_p(p);
     }
-    if let Some(effort) = effort(request.speed).filter(|_| reasoning) {
+    let wanted = effort(request.speed).filter(|_| reasoning);
+    if let Some(effort) = wanted.and_then(|wanted| providers::effort_for(&request.model, wanted)) {
         call = call.reasoning(effort);
     }
     call
