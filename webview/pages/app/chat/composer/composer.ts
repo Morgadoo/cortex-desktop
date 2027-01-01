@@ -633,6 +633,8 @@ export class Composer {
         this.focus();
       };
       const onKey = (e: KeyboardEvent) => {
+        // However the menu closed, its number keys are text again.
+        if (approval.getAttribute('aria-expanded') !== 'true') return document.removeEventListener('keydown', onKey, true);
         const n = Number(e.key);
         if (n >= 1 && n <= order.length) {
           e.preventDefault();
@@ -659,8 +661,6 @@ export class Composer {
         ),
         'above'
       );
-      // Closing the menu any other way also stops listening for its number keys.
-      setTimeout(() => document.addEventListener('mousedown', () => document.removeEventListener('keydown', onKey, true), { once: true }));
     });
 
     const model = currentModel();

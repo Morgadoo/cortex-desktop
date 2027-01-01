@@ -21,6 +21,8 @@ let closeOpenPopover: (() => void) | null = null;
  */
 export function modal(build: (close: () => void) => HTMLElement, wide = false, canDismiss = () => true): Promise<void> {
   return new Promise((resolve) => {
+    // A menu that is open would stay on top of the dialog.
+    closeOpenPopover?.();
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const backdrop = h('div', { class: 'modal-backdrop' });
     let closed = false;
@@ -241,6 +243,11 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   const outside = (e: MouseEvent) => {
     if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
   };
+  // Left with Tab, it closes. The focus on its control is not in it yet: Tab still goes there.
+  pop.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && !pop.contains(to) && !anchor.contains(to)) close();
+  });
   const keys = menuKeys(pop, anchor, close);
   // A popover removed by the next one opening never had its close called: it lets keys pass.
   const onKey = (e: KeyboardEvent) => (pop.isConnected ? keys(e) : document.removeEventListener('keydown', onKey, true));
