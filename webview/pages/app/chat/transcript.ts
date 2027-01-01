@@ -17,7 +17,7 @@ import { canvasStandsAlone, savesCanvas, stepTool } from '../canvas/canvas-state
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
-import { ownWords, renderCommand, RUN_COMMAND } from './run-output';
+import { callFailed, ownWords, renderCommand, RUN_COMMAND } from './run-output';
 import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
@@ -159,7 +159,8 @@ const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
 /** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
 function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null {
   if (wasStopped(part)) return h('span', { class: 'step-badge quiet app-text' }, 'Not finished');
-  return part.isError ? h('span', { class: 'step-badge app-text' }, 'Failed') : null;
+  // Open, a command's own row says how it ended.
+  return callFailed(part) ? h('span', { class: `step-badge app-text${part.name === RUN_COMMAND ? ' when-closed' : ''}` }, 'Failed') : null;
 }
 
 /** One table row per call: the page or file it touched, or the query and its top hits. `quiet`: the run's title already says that every call failed. */
@@ -228,7 +229,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const label = pending ? stepLabel(pending, live) : toolLabel(stepTool(first), running);
   const wikipedia = run.every(fromWikipedia);
   const undone = run.filter((p) => p.isError).length;
-  const failed = undone - run.filter(wasStopped).length;
+  const failed = run.filter(callFailed).length;
   const forms = wikipedia ? WIKIPEDIA_RUN : RUN_LABELS[stepTool(first)];
   const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[stepTool(first)] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A

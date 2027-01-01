@@ -16,6 +16,7 @@
  "Save and continue": "Guardar e seguir",
  "Install agent": "Instalar agente",
  "Install this external agent?": "Instalar este agente externo?",
+ "No output": "Sem saída",
  "No compatible agents found.": "Não foram encontrados agentes compatíveis.",
  "Only install agents you trust. They run outside the sandbox and can read and change your files. npx and uvx may download packages when you run a task.": "Instala apenas agentes em que confies. São executados fora da sandbox e podem ler e alterar os teus ficheiros. O npx e o uvx podem descarregar pacotes quando executas uma tarefa.",
  "Open the ACP catalog": "Abrir o catálogo ACP",
