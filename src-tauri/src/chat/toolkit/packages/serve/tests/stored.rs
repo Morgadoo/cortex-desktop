@@ -1,5 +1,8 @@
 //! Answers of the registries that are kept, and what is served when no registry can be asked.
 
+use chrono::TimeDelta;
+
+use super::super::visit::how_long_ago;
 use super::*;
 use crate::chat::egress::set_private;
 
@@ -23,7 +26,7 @@ fn versions(shown: &serde_json::Value) -> Vec<&String> {
 
 /// What a command that starts now hears.
 fn another_command(world: &mut World) {
-    world.visit = Visit::new(world.folder.path(), "p".into());
+    world.visit = Visit::new(world.folder.path(), "p".into(), world.folder.path());
 }
 
 #[tokio::test]
@@ -222,7 +225,7 @@ async fn separate_metadata_of_python_is_announced_only_when_it_can_be_served() {
     let sum = |bytes: &[u8]| serde_json::json!({"sha256": sha256(bytes)});
     let text = serde_json::json!({"name": "left", "versions": ["1.0.0"], "files": [{
         "filename": "left-1.0.0-py3-none-any.whl", "url": format!("https://{host}{path}"),
-        "hashes": sum(GOOD), "core-metadata": sum(b"about"), "data-dist-info-metadata": sum(b"about"),
+        "hashes": sum(GOOD), "upload-time": "2020-01-01T00:00:00Z", "core-metadata": sum(b"about"), "data-dist-info-metadata": sum(b"about"),
     }]});
     let put = |address: &str, bytes: &[u8]| {
         world.registry.put(address, Has::Bytes(bytes.to_vec()));
