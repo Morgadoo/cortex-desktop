@@ -1,12 +1,13 @@
 import { api, type Conversation } from '../core/api';
 import { replyPending, state } from '../core/state';
 import { showAdvanced } from '../core/prefs';
-import { clear, h } from '../ui/h';
+import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
 import { turnFor } from './chat-citations';
 import { HistoryWindow, matchTurn, readBack } from './history-window';
 import { settledTurns } from './live-overlap';
+import { editedRow } from './open-edits';
 import { newestWork } from './simple-mode';
 import { renderAssistantTurn, renderUnanswered, scrollToTurn, versionSwitcher } from './turn-actions';
 import { followUpRow } from './turn-end';
@@ -180,7 +181,7 @@ export class ChatHistory {
           (b) => (turn.role === 'user' && b.kind === 'prompt' && turn.index === b.from) || (turn.role === 'assistant' && b.kind === 'answer' && previous?.role === 'user' && (previous.index === b.from || previous.index + 1 === b.from))
         );
         const branch = v ? versionSwitcher(c.id, v) : null;
-        return turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch);
+        return editedRow(c.id, turn) ?? (turn.role === 'user' ? renderUserTurn(turn, c.id, branch) : renderAssistantTurn(c, turn, i === last, running, branch));
       },
       focus < 0 ? last : focus,
       reuse
@@ -201,7 +202,11 @@ export class ChatHistory {
       // Above a message just sent, as the engine saves them.
       if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
       else if (unanswered) rows.push(unanswered);
-      clear(this.transcript, rows, !running && turns[last]?.role === 'assistant' && newestWork(turns[last].parts) && !c.interrupted ? followUpRow(c.id) : null);
+      const below = !running && turns[last]?.role === 'assistant' && newestWork(turns[last].parts) && !c.interrupted ? followUpRow(c.id) : null;
+      rows.push(...(below ? [below] : []));
+      // One by one: the row of an open editor would lose the keyboard if it left the page.
+      for (const old of [...this.transcript.children]) if (!rows.includes(old as HTMLElement)) old.remove();
+      rows.forEach((row, i) => this.transcript.children[i] !== row && this.transcript.insertBefore(row, this.transcript.children[i] ?? null));
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();

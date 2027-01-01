@@ -60,6 +60,20 @@ test('prepending variable heights keeps the same visible turn at the same offset
   assert.deepEqual(window.anchor(), anchor);
 });
 
+test('the row of an open editor is drawn however far it is from the message being read', () => {
+  const window = new HistoryWindow({ style: {} } as HTMLElement);
+  const turns = Array.from({ length: 100 }, (_, i) => turn(i));
+  const editor = { querySelector: () => ({}) } as unknown as HTMLElement;
+  const draw = (i: number) => (i === 2 ? editor : ({} as HTMLElement));
+  Object.defineProperty(globalThis, 'document', { value: { createElement: () => ({ style: {} }) }, configurable: true });
+  try {
+    window.render(turns, draw, 2, false);
+    assert.equal(window.render(turns, draw, 99, false)[2], editor);
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
 test('windowed history leaves the streaming answer to the live slot until settlement', () => {
   const window = new HistoryWindow({ style: {} } as HTMLElement);
   const turns = Array.from({ length: 500 }, (_, i) => turn(i));
