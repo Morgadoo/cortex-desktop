@@ -96,5 +96,5 @@
 .gallery-row-actions { display: flex; gap: 2px; flex: none; }
 
 .gallery-panel { display: none; }
-.gallery.with-panel .gallery-panel { display: flex; position: sticky; top: 0; height: calc(100vh - 140px); min-height: 420px; }
+.gallery.with-panel .gallery-panel { display: flex; position: sticky; top: 0; height: calc(var(--page-height) - 140px); min-height: 420px; }
 .gallery.with-panel .gallery-panel .panel-inner { margin-left: 0; }

@@ -119,6 +119,12 @@ export function installFakeDom() {
     createTextNode: (text: string) => new FakeText(text),
   };
   (globalThis as unknown as { document: unknown }).document = doc;
+  // No layout, so nothing changes its size.
+  const Sizes = class {
+    observe() {}
+    disconnect() {}
+  };
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= Sizes;
 }
 
 /** Every element under `root` (itself included), depth first. */

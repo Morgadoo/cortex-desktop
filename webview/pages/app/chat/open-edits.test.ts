@@ -13,6 +13,12 @@ setComposer({ putBack: (id: string, text: string) => back.push(`${id}: ${text}`)
 const silent: unknown = new Proxy(() => silent, { get: (_, k) => (k === Symbol.iterator ? [][Symbol.iterator] : k === Symbol.toPrimitive ? () => 0 : silent) });
 Object.defineProperty(globalThis, 'document', { value: silent, configurable: true });
 Object.defineProperty(globalThis, 'window', { value: silent, configurable: true });
+Object.defineProperty(globalThis, 'ResizeObserver', {
+  value: class {
+    observe() {}
+  },
+  configurable: true,
+});
 
 function open(of: Turn, typed: string, was = 'was') {
   edits.clear();
