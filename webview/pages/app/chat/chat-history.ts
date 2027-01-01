@@ -1,9 +1,10 @@
 import { api, type Conversation } from '../core/api';
 import { replyPending, state } from '../core/state';
 import { showAdvanced } from '../core/prefs';
-import { h } from '../ui/h';
+import { arrange, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { modal, toast } from '../ui/overlay';
+import { keepingCardFocus } from './approval-focus';
 import { turnFor } from './chat-citations';
 import { HistoryWindow, matchTurn, readBack } from './history-window';
 import { settledTurns } from './live-overlap';
@@ -203,10 +204,7 @@ export class ChatHistory {
       if (unanswered && (turns[last]?.index ?? 0) < 0) rows.splice(-1, 0, unanswered);
       else if (unanswered) rows.push(unanswered);
       const below = !running && turns[last]?.role === 'assistant' && newestWork(turns[last].parts) && !c.interrupted ? followUpRow(c.id) : null;
-      rows.push(...(below ? [below] : []));
-      // One by one: the row of an open editor would lose the keyboard if it left the page.
-      for (const old of [...this.transcript.children]) if (!rows.includes(old as HTMLElement)) old.remove();
-      rows.forEach((row, i) => this.transcript.children[i] !== row && this.transcript.insertBefore(row, this.transcript.children[i] ?? null));
+      keepingCardFocus(this.transcript, () => arrange(this.transcript, [...rows, below]), '.turn', 'data-turn');
     }
     this.history.restore(anchor);
     if (anchor) this.history.update();
