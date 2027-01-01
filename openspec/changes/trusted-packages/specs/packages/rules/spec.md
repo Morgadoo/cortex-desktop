@@ -68,8 +68,23 @@ The store SHALL ask the person before the first use in a project of a package fi
 - **WHEN** the same happens in a run with nobody to answer
 - **THEN** the package is refused and the result says why
 
+### Requirement: One card for each command
+When a command needs answers about packages, the app SHALL ask once, after the command, with a list of what the command needs. An answer SHALL hold only for the project, version and checksum that the card showed, and SHALL NOT be kept when package protection was turned off meanwhile.
+
+#### Scenario: Several versions that wait
+- **WHEN** a command fails because four packages have only versions that wait
+- **THEN** one card lists the four, and nothing that was left out but not needed
+
+#### Scenario: Turned off while the card waits
+- **WHEN** the person turns package protection off, and then allows what the card asks
+- **THEN** nothing is kept
+
+#### Scenario: The file changed
+- **WHEN** a version that was allowed has another checksum later
+- **THEN** it does not enter under that answer
+
 ### Requirement: Invented names and long lists of names are stopped
-The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 140 new names a day in a project it SHALL ask the person.
+The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 20 missing names a day in a project it SHALL do the same until the next day. Past 140 new names a day in a project it SHALL ask the person.
 
 #### Scenario: Names that do not exist
 - **WHEN** a command asks for a sixth name that does not exist

@@ -186,9 +186,9 @@ The checksum in the lockfile has to be one that the registry announces now. When
 - *Facts.* The lockfile is read once for each command, from the last commit of the main checkout, when the first package is asked for. Git is not let fetch for it: in a partial clone a lockfile that is not on this computer gives nothing.
 - *A question is a value of its own:* the project, the package, the version and why, with the day on which a wait ends. Until the cards exist (4.5) it is a refusal, whose sentence says that a person has to allow it and that this cannot be done yet.
 - *Asked at once:* when nothing of a package can be shown, and when a tool asks for the file of a version that waits or of a new package.
-- *After a command that failed:* the store never sees the range that a tool looks for, so it does not know that only a waiting version fitted. It knows that the command failed and which versions it left out. For each package it keeps the newest one left out as a question, a pre-release only when nothing else was left out. The result names them, and does not say that waiting was the cause, as a command can fail for another reason. The cards offer them after the command, which is not held up. A command that ended well hears nothing of them.
+- *After a command that failed:* the request of a tool does not say which range it looks for, so the store does not know that only a waiting version fitted (D17 finds it out for the card). It knows that the command failed and which versions it left out. For each package it keeps the newest one left out as a question, a pre-release only when nothing else was left out. The result names them, and does not say that waiting was the cause, as a command can fail for another reason. The cards offer them after the command, which is not held up. A command that ended well hears nothing of them.
 
-**Asking.** The request waits while the card is open, up to the tool's own limit. After that the command fails with a sentence for the assistant, and a later answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
+**Asking.** The request is refused, and one card asks when the command has ended (D17). The answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
 
 The first use of the store ever asks once whether Cortex may fetch packages. Until a yes, only stored packages are served.
 
@@ -404,6 +404,50 @@ Until the space is managed (6.3) nothing is removed when the files reach their l
 - *A body that was not read could be taken for a request:* the HTTP library closes the connection unless it read all of it, and a test sends seven forms of it.
 - *Never using the system's proxy:* the app's other connections use it, and in some companies nothing else reaches the internet. TLS is still checked with the system's authorities.
 - *A certificate that lasts a year:* it is made again at each start of the app.
+
+### D17. Package protection: the name, the questions and the switch
+
+**The name.** What a person or the assistant reads is "Package protection" ("Proteção de pacotes"). "The store" says nothing to a person, and could be taken for a shop. The name says what it does and does not promise that a package is safe, so no text says "safe packages". "Code packages" stays the name of the page. In the code it stays the store: renaming it there would change much and help nobody.
+
+**One card for each command, after it.** A command collects its questions while it runs. When it has ended there is one card with all of them, and the command's result waits for the answer. After a yes the result tells the assistant to run the command again. Holding each request open instead would give one card for each package, and the tools stop waiting after a while. A command left running in the background has no card: its result says to run it in the ordinary way.
+
+**What the card lists.** More is left out than a project needs:
+
+| Ten public projects, without their lockfile, on 1 January 2027 | Packages with a version left out | Needed: nothing older fits | Cards, when the card lists what is needed | Cards, one package at a time |
+|---|---|---|---|---|
+| npm, miroslavpejic85/mirotalkwebrtc | 41 | 9 | 2 | up to 9 |
+| npm, permacommons/lib.reviews | 55 | 2 | 1 | up to 2 |
+| The other eight | 6 to 470 each | 0 | 0 | 0 |
+
+Besides these, two projects pass the 140 new names (D8), one card each, and one of them, tryoutlayr/outlayr, has two packages under 30 days old, one card more. So no project has more than two, and with the lockfile committed none has any. This was worked out from lockfiles and dates of publication, not from installs. For 32 requirements of one Rust project the range was not known, and an older version was taken to fit.
+
+The tools name only the first package that stops them. So the store finds out what is needed from what is asked for:
+
+- *Where the ranges come from:* the project's own files (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`) as they are in the folder, and the dependencies of the versions that were shown. They only choose what the card lists, and let nothing in, so it does no harm that the assistant can edit them.
+- *What is listed:* a package that was left out, where a range takes a version that waits and none that was shown. Of those the newest is offered.
+- *A range that is not understood* counts only when the tool's own output names the package.
+- *pip* stops at the first package, so several that wait are found one after the other. `uv pip install` asks about all at once (tried), so the result suggests it where pip failed for this.
+
+**An answer is for what was shown.** The card shows the project, and of each package the name, the version and why it asks. What is kept has the checksum too. Other bytes, another version or another project ask again. `decide` stays as it is: a version that a person allowed counts as one that the project already had (rule 3), which comes after the two refusals, so no yes lets in what is reported or changed. Nothing is kept when protection was turned off while the card waited, also when it is on again. A yes to more new names gives the project another 140 for that day.
+
+**The cards.**
+
+| Asks about | What it says | Recommended |
+|---|---|---|
+| The first use ever | That the work needs code which others published, that Cortex fetches it from npm, PyPI and crates.io and checks it first, and that those sites see which packages are asked for | Allow |
+| Versions that wait | For which project, each package with the day on which its wait ends, and that harmful versions are often found in their first days | Not now |
+| A new package | The same list, with "published for the first time 12 days ago", or that nobody says when | Not now |
+| Many new names | That the project asked today about many packages that none of its files name, and the last of them | Not now |
+
+They use the approval card and its states. "Always allow" is not offered. From a messenger the answer is given in the app, as the list is not in the message.
+
+**Nobody to answer.** A run that pauses for approval waits as for its other cards. Any other is refused, and its result says which packages were left out and why.
+
+**Settings.** A section "Package protection": the switch, what was allowed by project with a button to take each back, and, under advanced options, the checksum. Taking one back counts from the next request. Off, commands start as if there were no store, as today. One sentence says what that means: "While it is off, commands cannot fetch packages in isolation, and Cortex checks none of those that are installed in another way."
+
+**What is kept** is in `state.json`, which nothing has written so far: the switch and when it last changed, and for each yes the project's key and folder, the package, the version, the checksum and when. A choice has the project's key and not a repository's id, as a chat's folder need not be one of the repositories.
+
+**The limits of D8 again, now that asking is one click.** 140 stays. With 100, one project of the ten would have three cards, and 275 bytes a day would fit instead of 390. New is a limit for each project of 20 names a day that do not exist: then only stored packages until the next day. That takes the larger way out from 22 KB a day to about 3 KB. The ten projects together had two such names.
 
 ## Approval and sandbox
 
