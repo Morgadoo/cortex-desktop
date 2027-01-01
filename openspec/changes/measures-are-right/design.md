@@ -39,13 +39,36 @@ Read at `8f1ef7247`. Paths are relative to `src-tauri/src/chat` unless they name
 
 ## 3. The clock of a call (D1)
 
-`fix/stopped-calls-say-what-is-known` adds `cortex_tools::progress`, a task-local that knows whether a call was let through, and wraps the registry's card in `waits`. The clock goes in that same type, not in a second one: when the call was let through, for how long at least one card was open, where it runs, the kind of its error, and the call above it. `waits` tells every call above. `message_agent` runs its turn on another task, so it hands the clock and the run over.
+`cortex_tools::progress::Progress` (#391) is a task-local that is set once, by `begins()`, when a call passes its last gate. The clock goes in that same type:
 
-- `run_ms`: from being let through to the end, without the time in which a card was open.
-- `wait_ms`: the time in which at least one card was open, in the call or below it. Two cards at once count once.
+| Part | What it is | Set by |
+|---|---|---|
+| When it began | The moment, in place of today's empty mark | `begins()`, as now |
+| Its waits | A chain, each with a beginning and an end | `waits(future)`, a new function around what waits for the person |
+| The call above | The one in whose task this one is made | The making of a `Progress` |
+
+- **No lock.** Every part is a `OnceLock`: a wait that begins is added at the end of the chain, and its end is set once. So `CALL` stays what `scripts/check-statics.py` lets pass, a value set once and read after, and the limit of nine does not change. A lock or an atomic would be the tenth.
+- **The end is set when the wait is dropped**, so Stop closes it too.
+- `waits` adds the wait to the call and to every call above it, so a worker's card is a wait of its `delegate`.
+- `message_agent` runs its turn on another task, which has no task-local of this one, so it hands the clock and the run over.
+- Nothing is summed while the call runs. At its end the waits are joined where they overlap: two cards at once count once.
+- `run_ms`: from the beginning to the end, without the waits in between. Null for a call that did not begin.
+- `wait_ms`: all the waits joined, those before the beginning included, since the approval card comes before it.
 - While one worker waits and another works, the `delegate` call waits. This understates its work and never counts a moment twice.
 
-`runner.rs` changes only in `guarded_call`: it opens the record before the call and closes it after. A record that is dropped unclosed is stored as stopped. `Runner::run_batch` is not touched.
+**Where `waits` goes.** #391 puts nothing around the registry's card, so this change does: in `request_approval` of the registry, in `admit`, at the blocked sites of a machine, and in `wait_turn` and `review` of a machine. `ask_user` does not pass through `guarded_call`: it has a record of its own, with 0 ms of running.
+
+**Who records.** `guarded_call` opens the record before the call and closes it after; `Made` and `run_batch` are not touched.
+
+| How the call ends | `outcome` |
+|---|---|
+| With a result | `ok` or `failed` |
+| With an error, and it had not begun | `not_run`: declined or refused |
+| Dropped by Stop, after it began | `stopped`, never `failed` |
+| Dropped by Stop, before it began | `not_run` |
+| Behind others of its step when Stop came | No record: it was never made, and `Made` tells the model so |
+
+A stopped call still leaves no line in the activity log, as before. A written tool records its own runs in `calling.rs`, by the same rule.
 
 A request needs no union of calls: its steps follow one another. `TurnSteps::run_batch` in `steps.rs` measures the whole batch.
 
@@ -214,7 +237,6 @@ One test takes a chat through all of them and compares `cost` and `estimated_cos
 
 ## 11. Risks
 
-- The other branch changes `progress.rs` and `admit.rs`. The clock waits for its commit; the tables, the numbers and the single write do not.
 - A wait that nobody marked counts as running. Each place of section 2 has a test; a new one can be forgotten.
 - Failures go down, as declined calls leave them. The weekly review sees fewer.
 - The month's cost in the sidebar changes on the day of the update.
@@ -227,7 +249,7 @@ Found on the way, by reading and not reproduced: `open_conversation` marks a wor
 ## 12. Decisions of the orchestrator (2027-01-01)
 
 1. O1a (450 lines), O1b (280) and O2 (580), without tests.
-2. `fix/stopped-calls-say-what-is-known` goes in first. What does not need its `progress.rs` starts before.
+2. `fix/stopped-calls-say-what-is-known` (#391) goes in first, and this change stands on it.
 3. Declined, refused and stopped calls are not failures, and the number that did not run is always said.
 4. Names of connections' tools as in section 7, in `artifacts` and `run_artifacts` too.
 5. Words of ratings are no longer stored here. What exists nowhere else is not deleted without a word of the orchestrator.
