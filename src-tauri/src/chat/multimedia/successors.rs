@@ -34,18 +34,7 @@ pub fn is_retired_transcription(model: &str) -> bool {
         || model.starts_with("gpt-4o-mini-transcribe")
 }
 
-/// Whether `url` points at `localhost`, `127.0.0.1` or `[::1]`.
-pub fn on_this_computer(url: &str) -> bool {
-    let url = url.trim();
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .unwrap_or("");
-    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
-        rest.strip_prefix(host)
-            .is_some_and(|after| after.is_empty() || after.starts_with([':', '/']))
-    })
-}
+pub(in crate::chat) use crate::support::http::on_this_computer;
 
 #[cfg(test)]
 mod tests {

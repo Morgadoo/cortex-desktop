@@ -62,8 +62,10 @@ pub(crate) fn pick(
         .min_by(|a, b| a.created_at.at().cmp(&b.created_at.at()))
 }
 
-fn find(store: &ArtifactStore, project: &str) -> Option<Envelope> {
-    pick(store.list(), project)
+/// The log of `project`, when it has one.
+pub(crate) fn find(store: &ArtifactStore, project: &str) -> Result<Option<Envelope>, ChatError> {
+    let found = pick(store.list(), project);
+    crate::chat::project_notebook::stored::whole(store, ArtifactType::Decision, project, found)
 }
 
 /// The log at `envelope`'s head.
@@ -71,15 +73,14 @@ pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<Log, Ch
     let version = envelope
         .head_version()
         .ok_or_else(|| ChatError::Invalid("The decision log has no version.".into()))?;
-    Ok(store
-        .file(version, SOURCE)?
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default())
+    let log = store.file(version, SOURCE)?;
+    log.and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| ChatError::Invalid("The decision log cannot be read.".into()))
 }
 
 /// The log of `project`; an empty one when it has none yet.
 pub(crate) fn load(store: &ArtifactStore, project: &str) -> Result<Log, ChatError> {
-    find(store, project).map_or_else(|| Ok(Log::default()), |e| head(store, &e))
+    find(store, project)?.map_or_else(|| Ok(Log::default()), |e| head(store, &e))
 }
 
 /// Saves `log` as `project`'s decision log by `author`, the first save creating the artifact.
@@ -108,7 +109,7 @@ pub(crate) fn save(
     } else {
         project.name.clone()
     };
-    match find(store, &project.id) {
+    match find(store, &project.id)? {
         Some(existing) => {
             let (_, saved) = store.save(
                 &existing.id,

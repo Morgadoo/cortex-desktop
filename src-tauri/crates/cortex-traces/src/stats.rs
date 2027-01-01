@@ -131,6 +131,18 @@ pub fn agent_cost(config_dir: &Path, agent: &str, since: DateTime<Utc>) -> Optio
     .and_then(|(runs, cost)| (runs > 0).then_some(cost))
 }
 
+/// What an agent's runs in no conversation cost since `since`: another app's requests.
+pub fn agent_cost_outside_chats(config_dir: &Path, agent: &str, since: DateTime<Utc>) -> f64 {
+    with(config_dir, |c| {
+        c.query_row(
+            "SELECT COALESCE(SUM(cost), 0) FROM runs WHERE agent = ?1 AND conversation = '' AND started_at >= ?2",
+            params![agent, since.timestamp_millis()],
+            |r| r.get(0),
+        )
+    })
+    .unwrap_or(0.0)
+}
+
 /// The usage report the model reads, as compact JSON.
 pub fn usage_report(config_dir: &Path, days: i64) -> String {
     let since = Utc::now() - chrono::Duration::days(days.clamp(1, 365));

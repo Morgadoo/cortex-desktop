@@ -1,0 +1,36 @@
+# Tasks: private-means-this-computer
+
+- [x] 1.1 One function by address for "on this computer", used by every caller, with tests
+- [x] 1.2 Routers, titles and completions elsewhere get no confidential text, with tests that count requests
+- [x] 1.3 Embedding and reranking services elsewhere get no passage of a confidential library, with tests
+- [x] 2.1 The gate before signing in to a connector and before every request, and sessions closed when Privado turns on, with tests that count requests
+- [x] 2.2 The gate for each redirect, and keys kept on their origin, with tests
+- [x] 3.1 One path for the local API with the filter, the budget and the record, with tests
+- [x] 4.1 No network for isolated code and no image downloaded with Privado on, said in the chat, with tests
+- [x] 4.2 `docs/network.md` and the five translations
+- [x] 5.1 No client for a model elsewhere with Privado on, made where every caller gets it, with a test through the command that tests a model
+- [x] 5.2 Settings that cannot be read count as Privado on in the one loader, said in Settings and in the composer, with tests
+- [x] 5.3 Documents and photos of a confidential library read on this computer only, with tests that count requests
+- [x] 5.4 The personal-data filter on summaries, titles, cards and other errands, with tests
+- [x] 5.5 The switch of the window tested through its command, sessions included
+- [x] 6.1 The gate asked before each request of a model's client, each download and each start with the network, with tests that turn Privado on in between
+- [x] 6.2 This computer reached without the system's proxy, with a test
+- [x] 6.3 The words of a search and what a page request carried kept on their origin, with tests
+- [x] 7.1 One reading of what a chat holds and refers to for turns and errands, and what cannot be read counted as confidential, with tests
+- [x] 7.2 The question kept from embedding, reranking and vector services elsewhere, vectors deleted and batches stopped when a library becomes confidential, with tests
+- [x] 7.3 Privacy settings that cannot be read count as the stricter ones and Settings says so, with tests
+- [x] 7.4 The Privado switch as its own command, and one change at a time to the model settings, with tests
+- [x] 7.5 The local API: no request of an agent with a budget that cannot be counted, no names from another app's text, with tests
+- [x] 8.1 One client that asks before each request and redirect, with a check that finds any other, and tests that turn Privado on in between
+- [x] 8.2 One reading with three answers, the project and damaged artifacts included, with tests that count requests
+- [x] 8.3 The class asked again before each try, and libraries saved as they are by then, with tests that change it in between
+- [x] 8.4 "Search everything" by id, and a library search by name that never widens, with tests
+- [x] 9.1 Connections that stay open asked before each write, with tests that turn Privado or the service off in between
+- [x] 9.2 Email, messengers, MCP, the browser, forge programs, downloads and programs that answer asked again before each start, with tests that count what was asked
+- [x] 9.3 Only a pass asks the gate, so that every caller also asks whether the content is confidential
+- [x] 9.4 A chat used as a source, and one that refers to another, read for what they refer to, with tests
+- [x] 9.5 The question of a search asked about right before each request, with tests that change it in between
+- [x] 9.6 Messenger replies, reading aloud, agents and workers asked with what the text was made from, with tests and the five translations
+- [x] 9.7 What a tool read kept with its chat by id, damaged decision logs, damaged linked chats, old approval buttons and auto-play, with tests
+- [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
+- [x] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

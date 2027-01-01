@@ -170,7 +170,7 @@ export function agentMachine(id: string, rows: HTMLElement | null = null): HTMLE
         toast('Machine destroyed.');
       }
       // A failed create leaves the agent without a machine: say why before the state resets.
-      if (result?.state === 'error') toast(result.message, 'error');
+      if (result?.state === 'error') toast(machineNote(result), 'error');
       if (result?.state === 'unavailable') toast(machineNote(result), 'error');
       if (action === 'create' || action === 'destroy') await reloadAgents();
     } catch {

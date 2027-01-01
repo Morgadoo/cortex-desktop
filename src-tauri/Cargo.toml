@@ -225,6 +225,7 @@ cortex-machines = { workspace = true, features = ["test-utils"] }
 cortex-sandbox = { workspace = true, features = ["test-utils"] }
 cortex-tools = { workspace = true, features = ["test-utils"] }
 rig-core = { workspace = true, features = ["test-utils"] }
+tauri = { version = "^2.12.7", features = ["test"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 # The built-in model runtime does heavy maths: optimized even in debug builds, at full speed in

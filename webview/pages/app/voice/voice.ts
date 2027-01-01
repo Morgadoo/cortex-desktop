@@ -174,6 +174,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     timing.mark('final');
     show('thinking', `“${text}”`);
     let first = true;
+    let chat: string | null = null;
     let acting = false;
     let speaking = false;
     const update = () => show(acting ? 'acting' : speaking ? 'speaking' : 'thinking');
@@ -186,7 +187,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     const reply = playbackQueue(
       (line, signal) => {
         timing.mark('speak');
-        return speakText(line, signal, () => !signal.aborted && startedAudio());
+        return speakText(line, chat, signal, () => !signal.aborted && startedAudio());
       },
       (playback) => {
         cancelAnimationFrame(speakingLoop);
@@ -225,6 +226,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     };
     const line = 'One moment, I’m checking.';
     const sent = await hooks.send(text, (id) => {
+      chat = id;
       if (queue !== reply) return;
       receive = voiceReply(
         id,

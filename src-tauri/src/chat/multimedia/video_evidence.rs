@@ -145,7 +145,7 @@ struct Source<'a> {
 
 impl Source<'_> {
     async fn fetch(&self, options: &[&str]) -> Result<Vec<u8>, ChatError> {
-        egress::check_in(self.config, egress::Purpose::Media, self.url)?;
+        egress::Pass::new(self.config, egress::Purpose::Media).check(self.url)?;
         let mut args = vec![
             "--ignore-config",
             "--no-plugin-dirs",

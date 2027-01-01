@@ -10,7 +10,8 @@ real gateway and:
 - sets the same reasoning effort on every call (--effort), as the leaderboard enforces it;
 - refuses every call once the run's spend, at the leaderboard's prices, reaches --budget;
 - keeps the gateway's key on this side: the containers get a token of this run (METER_TOKEN),
-  and a request without it is refused, so the meter can listen on an address other machines see;
+  as the key or in the address (`<tag>~<token>`), and a request without it
+  is refused, so the meter can listen on an address other machines see;
 - smooths three differences of the gateway from plain OpenAI that would break some harnesses and
   not others: replies whose `content` is a list with thinking parts become a text `content` plus
   `reasoning_content`, and `reasoning_content`/`reasoning` on earlier assistant messages, which
@@ -229,6 +230,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         token = os.environ.get("METER_TOKEN")
         if not token or self.headers.get("authorization", "") == f"Bearer {token}":
             return True
+        # Or in the address, `/t/<tag>~<token>/v1`.
+        if self.path.startswith("/t/") and self.path.split("/", 3)[2].partition("~")[2] == token:
+            return True
         self.reply(401, {"error": {"message": "not this run's token", "type": "auth"}})
         return False
 
@@ -256,6 +260,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path.startswith("/t/"):
             _, _, tag, path = path.split("/", 3)
             path = "/" + path
+            tag = tag.partition("~")[0]
         if path.startswith("/v1"):
             path = path[3:]
         body = None

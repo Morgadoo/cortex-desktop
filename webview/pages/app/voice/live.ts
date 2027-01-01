@@ -13,6 +13,7 @@
 import { invoke } from '../core/call';
 import type { Recording } from './dictation';
 import { blobToBase64 } from '../core/format';
+import { onThisComputer } from '../core/remote-services';
 
 /** How often the audio so far is transcribed again, at most. */
 const EVERY_MS = 900;
@@ -27,7 +28,7 @@ const MAX_SECONDS = 30;
  */
 export function liveCapable(engine: string, baseUrl = ''): boolean {
   if (engine === 'builtin') return true;
-  return engine === 'openai' && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(baseUrl.trim());
+  return engine === 'openai' && onThisComputer(baseUrl);
 }
 
 /**

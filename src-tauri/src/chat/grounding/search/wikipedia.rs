@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::{relevance, Hit};
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress;
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
 
@@ -236,14 +236,17 @@ fn read(reply: &Reply) -> Result<Vec<Hit>, Stop> {
     }
 }
 
-async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply, ChatError> {
-    let response = crate::support::http::direct_client(TIMEOUT)
-        .map_err(ChatError::internal)?
+async fn send(
+    pass: egress::Pass,
+    url: String,
+    params: Vec<(&'static str, String)>,
+) -> Result<Reply, ChatError> {
+    let response = (pass.client(&url, TIMEOUT)?.direct())
         .get(url)
         .query(&params)
         .send()
         .await
-        .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?;
+        .map_err(|e| super::no_answer("Wikipedia", e))?;
     Ok(Reply {
         status: response.status().as_u16(),
         retry_after: response
@@ -254,7 +257,7 @@ async fn send(url: String, params: Vec<(&'static str, String)>) -> Result<Reply,
         body: response
             .text()
             .await
-            .map_err(|e| ChatError::Invalid(super::no_answer("Wikipedia", e)))?,
+            .map_err(|e| super::no_answer("Wikipedia", egress::Failed::Http(e)))?,
     })
 }
 
@@ -266,6 +269,8 @@ pub(super) async fn search(
     max: usize,
 ) -> Option<Result<Vec<Hit>, ChatError>> {
     let interface = crate::chat::ui_language::shown_code(config_dir);
+    let pass = egress::Pass::new(config_dir, egress::Purpose::WebSearch);
+    let send = |url, params| send(pass.clone(), url, params);
     ask(config_dir, query, max, &interface, send).await
 }
 
@@ -300,7 +305,8 @@ where
     }
     for edition in editions {
         let url = format!("https://{edition}.wikipedia.org/w/api.php");
-        if egress::check_in(config_dir, Purpose::WebSearch, &url).is_err() {
+        // Again: the lock and another edition were waited for.
+        if egress::private_in(config_dir) {
             return None;
         }
         let params = [

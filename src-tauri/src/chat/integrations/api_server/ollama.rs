@@ -113,11 +113,13 @@ pub(super) async fn ollama(
             Ok(r) => r,
             Err(e) => return ollama_error(StatusCode::BAD_REQUEST, &e),
         };
-        let (model, agent) = match resolve(&ctx.config_dir, &body.model).await {
-            Ok(m) => m,
-            Err(e) => return ollama_error(StatusCode::NOT_FOUND, &format!("{e} Use a name from /api/tags.")),
+        let asking = match Asking::begin(&ctx.config_dir, &body.model, request).await {
+            Ok(a) => a,
+            Err(e) => {
+                let (status, why) = e.said(StatusCode::NOT_FOUND, "Use a name from /api/tags.");
+                return ollama_error(status, &why);
+            }
         };
-        let request = with_agent(request, agent);
         let name = body.model.clone();
         let line = move |text: &str, done: bool| {
             let mut v = json!({ "model": name, "created_at": chrono::Utc::now().to_rfc3339(), "done": done });
@@ -132,26 +134,20 @@ pub(super) async fn ollama(
             v
         };
         if !body.stream {
-            return match model.call(request).await {
-                Ok(r) => Json(line(&r.text(), true)).into_response(),
-                Err(e) => ollama_error(upstream_status(&e.to_string()), &crate::chat::context::short_error(&e.to_string())),
+            return match asking.answer().await {
+                Ok(answer) => Json(line(&answer.text, true)).into_response(),
+                Err(e) => ollama_error(upstream_status(&e), &crate::chat::context::short_error(&e)),
             };
         }
-        let mut stream = match model.stream(request) {
-            Ok(s) => s,
-            Err(e) => return ollama_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+        let mut reply = match asking.stream() {
+            Ok(r) => r,
+            Err(e) => return ollama_error(StatusCode::BAD_GATEWAY, &e),
         };
         let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, std::convert::Infallible>>(64);
         tauri::async_runtime::spawn(async move {
-            while let Some(item) = stream.next().await {
-                match item {
-                    Ok(Item::Event(StreamEvent::Text { text, .. })) if !text.is_empty() => {
-                        if tx.send(Ok(format!("{}\n", line(&text, false)))).await.is_err() {
-                            return;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(_) => break,
+            while let Some(text) = reply.next().await {
+                if tx.send(Ok(format!("{}\n", line(&text, false)))).await.is_err() {
+                    return;
                 }
             }
             let _ = tx.send(Ok(format!("{}\n", line("", true)))).await;

@@ -1,5 +1,5 @@
-use super::{secret, ChatError, SttSettings, HEX_SECRET};
-use crate::chat::egress;
+use super::{ChatError, SttSettings, HEX_SECRET};
+use crate::chat::egress::{self, Key, Pass};
 use reqwest::multipart::{Form, Part};
 use serde_json::Value;
 use std::{net::Ipv4Addr, path::Path, time::Duration};
@@ -10,15 +10,18 @@ fn failure() -> ChatError {
     ChatError::Invalid("Check the local Hex service, port and API key.".into())
 }
 
+/// Where the service answers: this computer, at the port the person gave.
+pub(in crate::chat) fn address(port: u16) -> String {
+    format!("http://{}:{port}/v1", Ipv4Addr::LOCALHOST)
+}
+
 pub(super) async fn transcribe(
     dir: &Path,
     settings: &SttSettings,
     audio: Vec<u8>,
 ) -> Result<String, ChatError> {
-    let key = secret(HEX_SECRET)
-        .await?
-        .filter(|k| !k.trim().is_empty())
-        .ok_or_else(failure)?;
+    let key = Key::saved(HEX_SECRET, &address(settings.hex_port)).await?;
+    let key = key.ok_or_else(failure)?;
     request(dir, settings.hex_port, &settings.language, audio, &key).await
 }
 
@@ -33,7 +36,7 @@ fn pcm_wav(bytes: &[u8]) -> bool {
         && bytes[40..44] == ((bytes.len() - 44) as u32).to_le_bytes()
 }
 
-async fn json(request: reqwest::RequestBuilder) -> Result<Value, ChatError> {
+async fn json(request: egress::Request) -> Result<Value, ChatError> {
     let response = request.send().await.map_err(|_| failure())?;
     if !response.status().is_success() {
         return Err(failure());
@@ -46,7 +49,7 @@ async fn request(
     port: u16,
     language: &str,
     audio: Vec<u8>,
-    key: &str,
+    key: &Key,
 ) -> Result<String, ChatError> {
     if port == 0 || !pcm_wav(&audio) {
         return Err(failure());
@@ -56,11 +59,10 @@ async fn request(
         "pt" | "en" => language,
         _ => return Err(failure()),
     };
-    let base = format!("http://{}:{port}/v1", Ipv4Addr::LOCALHOST);
-    egress::check_in(dir, egress::Purpose::Speech, &base)?;
-    let client: reqwest::Client =
-        crate::support::http::loopback_client(Duration::from_secs(120)).map_err(|_| failure())?;
-    let models = json(client.get(format!("{base}/models")).bearer_auth(key)).await?;
+    let base = address(port);
+    let pass = Pass::new(dir, egress::Purpose::Speech);
+    let client = pass.client(&base, Duration::from_secs(120))?.direct();
+    let models = json(client.get(format!("{base}/models")).bearer(key)).await?;
     if !models["data"]
         .as_array()
         .is_some_and(|list| list.iter().any(|m| m["id"] == MODEL))
@@ -78,7 +80,7 @@ async fn request(
     let result = json(
         client
             .post(format!("{base}/audio/transcriptions"))
-            .bearer_auth(key)
+            .bearer(key)
             .multipart(form),
     )
     .await?;
@@ -122,6 +124,10 @@ mod tests {
         port
     }
 
+    fn key(port: u16) -> Key {
+        Key::new("synthetic", &address(port)).unwrap()
+    }
+
     #[tokio::test]
     async fn local_multipart_in_private_mode() {
         let dir = egress::private_folder(true);
@@ -148,7 +154,7 @@ mod tests {
                 );
             let port = serve(router).await;
             assert_eq!(
-                request(dir.path(), port, language, wav(&[0, 0]), "synthetic")
+                request(dir.path(), port, language, wav(&[0, 0]), &key(port))
                     .await
                     .unwrap(),
                 "hello"
@@ -169,7 +175,7 @@ mod tests {
                 post(|| async { r#"{"text":"unexpected"}"# }),
             );
         let port = serve(router).await;
-        assert!(request(dir.path(), port, "", wav(&[0, 0]), "synthetic")
+        assert!(request(dir.path(), port, "", wav(&[0, 0]), &key(port))
             .await
             .is_err());
     }
@@ -191,7 +197,7 @@ mod tests {
                 post(|| async { r#"{"text":"unexpected"}"# }),
             );
         let port = serve(router).await;
-        assert!(request(dir.path(), port, "", wav(&[0, 0]), "synthetic")
+        assert!(request(dir.path(), port, "", wav(&[0, 0]), &key(port))
             .await
             .is_err());
         let mut wrong = wav(&[0, 0]);

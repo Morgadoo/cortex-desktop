@@ -45,7 +45,7 @@ e2e/user-journeys/run.sh ci            # or one journey: first-run, everyday, li
 ```
 
 They need `xvfb-run`, `dbus-run-session`, `WebKitWebDriver` (webkit2gtk-driver),
-`cargo install tauri-driver --version 2.2.0 --locked`, Python's `selenium`, and `gnome-keyring`
+`cargo install tauri-driver --version 2.2.0 --locked`, Python's `selenium`, `secret-tool` (libsecret), and `gnome-keyring`
 (or any Secret Service command in `CORTEX_E2E_SECRETS`). Keys go to a keyring on the run's own
 session bus, never yours. `CORTEX_E2E_DISPLAY` and `CORTEX_DRIVER_PORT` move the display and the
 driver off the defaults (99 and 4444). Each step prints `pass` or `FAIL`; screenshots, the app's

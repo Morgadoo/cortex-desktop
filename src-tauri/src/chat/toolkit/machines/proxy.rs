@@ -30,6 +30,7 @@ use serde::Serialize;
 use tokio::sync::{broadcast, watch};
 
 use crate::chat::audit::NetRequest;
+use crate::chat::egress::{Pass, Purpose};
 
 pub(crate) use serve::serve;
 
@@ -150,6 +151,8 @@ pub(crate) trait World: Send + Sync {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<IpAddr>>;
     async fn dial(&self, to: SocketAddr) -> std::io::Result<tokio::net::TcpStream>;
     fn record(&self, request: NetRequest);
+    /// When what a machine sends may go on, asked for each part of an open connection.
+    fn pass(&self) -> Pass;
 }
 
 /// The real world: the host's resolver, TCP, and the activity log under `config_dir`.
@@ -161,12 +164,8 @@ pub(crate) struct Real {
 impl World for Real {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<IpAddr>> {
         // Privado: an agent machine reaches nothing outside this computer either.
-        crate::chat::egress::check_in(
-            &self.config_dir,
-            crate::chat::egress::Purpose::Connector,
-            host,
-        )
-        .map_err(|b| std::io::Error::new(std::io::ErrorKind::PermissionDenied, b.message()))?;
+        let denied = |why| std::io::Error::new(std::io::ErrorKind::PermissionDenied, why);
+        self.pass().check(host).map_err(denied)?;
         Ok(tokio::net::lookup_host((host, port))
             .await?
             .map(|a| a.ip())
@@ -181,6 +180,10 @@ impl World for Real {
         let dir = self.config_dir.clone();
         // One write per connection, off the async threads.
         tokio::task::spawn_blocking(move || crate::chat::audit::machine_network(&dir, &request));
+    }
+
+    fn pass(&self) -> Pass {
+        Pass::new(&self.config_dir, Purpose::Connector)
     }
 }
 

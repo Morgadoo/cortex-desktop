@@ -43,6 +43,9 @@
 
 ### Fixed
 
+- A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
+- When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
+- “~4,000 € in winter and ~8,000 € in summer” is shown as written. Only text between two tildes on each side is struck through, in answers, documents and exports.
 - Run on a block of code asks first on a computer where Cortex cannot isolate the code, and says what the code could reach there. Where it is isolated, it runs as before.
 - Importing a skill with the name of one you have asks before it takes its place. Yours stays in your skills under another name, turned off, with its files and earlier versions, and the new one has only its own files.
 - With “Never act in these apps” or “Only act in these apps” set, computer use does nothing when the title of the window in front cannot be read, which is usual on Linux with Wayland, and says why. In its own machine, an agent can still open its browser again when no window is open. Without these rules nothing changes.
@@ -95,6 +98,28 @@
 - What you change in a chat while it answers (sharing, title, model, folders) now stays when the reply is saved. A folder you take off is not read at the next step, and one you add counts from your next message.
 - "Reset and restart…" in Settings → General no longer deletes the key that opens your encrypted data. It could lock encrypted chats, artifacts and the activity log for good from the second start after the reset. It now removes only your MCP servers and your email connection, with their saved passwords, as it says. If you pressed it in an earlier version and have not closed Cortex since it restarted, do not close it: turn off Settings → Profile → Encrypt data on this computer, which makes your chats readable without the key. Artifacts and the activity log still need it; open the artifacts you want and copy their contents first. If you already closed it, keep the data folder: a copy of your system's keychain from before the reset can still open it.
 - When the key of your encrypted data is missing, Cortex shows one page that says "Your data is locked", why and what to do, instead of an empty app. Nothing is deleted: your chats are still on this computer, and "Try again" opens them once your system's keychain gives the key.
+- With Private on, testing a model that is not on this computer in Settings sends nothing and says why, as a chat does.
+- When Cortex cannot read your model settings, Private counts as on, and Settings and the message box say why. It used to look off.
+- Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once the connections of your connectors to servers elsewhere are closed, and saving other settings never turns it off.
+- In a chat that uses confidential content, completing what you type, Improve, translation, follow-up questions and library search also stay on this computer. What Cortex cannot read counts as confidential, and a chat it cannot read is no longer answered as a new one.
+- A message that refers to something confidential, in a chat with no model on this computer, is no longer sent without it: the question itself could tell. Cortex says why and what to do.
+- "Search everything" gives documents and chats to a new chat by reference, and an answer is made from what they hold now, so a confidential one reaches only a model on this computer.
+- The key of a model provider or another service belongs to the address you gave it for. When you change the address, Cortex removes the key and asks for one. A key is not sent over HTTP to another computer, on your network either.
+- A page, feed or calendar address with a question mark in it, or with a key, is no longer followed to another website when it redirects there. Use the address it leads to.
+- When you make a library confidential during a sync, it stays confidential.
+- Turning Private on now also counts for connections that were already open: Cortex sends nothing more over live speech, Telegram, Slack, Discord, email and the network of an agent's machine. Turning Telegram, Slack, Discord or email off does the same.
+- An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex. A linked chat that cannot be read is no longer replaced by a new one without a word.
+- An approval button in Telegram decides nothing after you turn those approvals off, or while Private is on.
+- Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
+- A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
+- A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
+- When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
+- Making a library confidential deletes the search data that a service elsewhere made for it.
+- An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
+- A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
+- The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
+- Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
+- "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.

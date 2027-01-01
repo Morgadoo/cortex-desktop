@@ -178,9 +178,7 @@ pub(crate) trait Rungs: Send + Sync {
     /// A model on this computer for `profile`, or the nearest one there is.
     async fn local(&self, profile: Profile) -> Option<String>;
     /// Whether `model` runs on this computer.
-    fn runs_here(&self, model: &str) -> bool {
-        profiles::runs_here(model)
-    }
+    fn runs_here(&self, model: &str) -> bool;
 }
 
 /// The two Decisors a message is routed with.
@@ -376,7 +374,7 @@ impl AppRungs {
             Profile::Smart => self.file.router_strong.as_ref(),
             Profile::Balanced => None,
         }?;
-        Some(pin.clone()).filter(|p| !p.is_empty() && (!self.private() || profiles::runs_here(p)))
+        Some(pin.clone()).filter(|p| !p.is_empty() && (!self.private() || self.runs_here(p)))
     }
 }
 
@@ -384,6 +382,10 @@ impl AppRungs {
 impl Rungs for AppRungs {
     fn private(&self) -> bool {
         self.file.profiles.private
+    }
+
+    fn runs_here(&self, model: &str) -> bool {
+        profiles::runs_here(&self.file, model)
     }
 
     async fn model(&self, profile: Profile) -> Option<String> {
@@ -395,7 +397,7 @@ impl Rungs for AppRungs {
     }
 
     async fn local(&self, profile: Profile) -> Option<String> {
-        if let Some(pin) = self.pin(profile).filter(|p| profiles::runs_here(p)) {
+        if let Some(pin) = self.pin(profile).filter(|p| self.runs_here(p)) {
             return Some(pin);
         }
         let here = self
@@ -404,7 +406,7 @@ impl Rungs for AppRungs {
             .await;
         // The hardware table's model (R5.4), from the stored detection: routing never detects.
         let table = profiles::here(profile, false).await;
-        profiles::pick_private(profile, &self.file.profiles, here, table)
+        profiles::pick_private(profile, &self.file, here, table)
     }
 }
 

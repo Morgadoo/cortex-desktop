@@ -4,11 +4,16 @@
 //! Each platform keeps what is its own: the wire protocol, the shape of its messages, and its
 //! saved settings (whose formats are users' files and differ between platforms).
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tauri::AppHandle;
+
+use crate::chat::artifact_gate::Ask;
+use crate::chat::egress::{self, Pass, Purpose};
+use crate::chat::error::ChatError;
 
 /// Allows one connection loop per platform. A platform is one account's bot, so the process holds
 /// at most one connection to it; starting again while one runs does nothing.
@@ -30,6 +35,51 @@ pub struct Claim(&'static AtomicBool);
 impl Drop for Claim {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// When something may be sent to the platform `name`: by Private, and while `on` says that the user
+/// has it on.
+pub(in crate::chat::integrations) fn pass(
+    config_dir: &Path,
+    name: &'static str,
+    on: fn(&Path) -> bool,
+) -> Pass {
+    let dir = config_dir.to_path_buf();
+    Pass::new(config_dir, Purpose::Messaging).when(move |_| match on(&dir) {
+        true => Ok(()),
+        false => Err(ChatError::Invalid(format!("{name} is turned off."))),
+    })
+}
+
+/// What a person who wrote to the assistant is told, and whether it stays on this computer.
+pub(in crate::chat::integrations) struct Reply {
+    pub text: String,
+    pub stays: Ask,
+}
+
+impl From<String> for Reply {
+    fn from(text: String) -> Self {
+        let stays = Ask::new(|| false);
+        Reply { text, stays }
+    }
+}
+
+impl Reply {
+    /// Gives it to `send`. When it stays here, or comes to while it is sent, the person is told where
+    /// to read it instead.
+    pub(in crate::chat::integrations) async fn deliver<Fut: Future<Output = ()>>(
+        self,
+        config_dir: &Path,
+        send: impl Fn(String) -> Fut,
+    ) {
+        if !self.stays.stays() {
+            egress::only_while(self.stays.open(), send(self.text)).await;
+        }
+        if self.stays.stays() {
+            let ui_text = crate::chat::ui_language::shown_text(config_dir);
+            send(ui_text("Cortex sends no more of this answer here, because it is confidential. Open the chat in Cortex to read it.")).await;
+        }
     }
 }
 
@@ -148,6 +198,49 @@ mod tests {
         );
     }
 
+    /// The switch of each platform, also for what is said over a connection that is open.
+    #[tokio::test]
+    async fn a_platform_that_was_turned_off_is_sent_nothing_more() {
+        use crate::chat::egress::send::tests::{listener, open, say};
+        use crate::chat::integrations::{discord, slack};
+        type Turn = fn(&Path, bool);
+        type Platform = (fn(&Path) -> Pass, Turn, &'static str);
+        let platforms: [Platform; 2] = [
+            (
+                slack::pass,
+                |dir, enabled| {
+                    let settings = slack::Settings {
+                        enabled,
+                        ..Default::default()
+                    };
+                    slack::save(dir, &settings).unwrap()
+                },
+                "Slack is turned off.",
+            ),
+            (
+                discord::pass,
+                |dir, enabled| {
+                    let settings = discord::Settings {
+                        enabled,
+                        ..Default::default()
+                    };
+                    discord::save(dir, &settings).unwrap()
+                },
+                "Discord is turned off.",
+            ),
+        ];
+        for (pass, turn, off) in platforms {
+            let dir = tempfile::tempdir().unwrap();
+            let (port, got) = listener().await;
+            turn(dir.path(), true);
+            let mut socket = open(&pass(dir.path()), port).await;
+            say(&mut socket, "on").await.unwrap();
+            turn(dir.path(), false);
+            assert_eq!(say(&mut socket, "off").await, Err(off.to_string()));
+            assert_eq!(*got.lock().unwrap(), ["on"]);
+        }
+    }
+
     #[test]
     fn one_loop_at_a_time() {
         static RUNNING: OneAtATime = OneAtATime::new();
@@ -156,5 +249,43 @@ mod tests {
         assert!(RUNNING.claim().is_none());
         drop(first);
         assert!(RUNNING.claim().is_some());
+    }
+
+    /// Nothing of an answer that stays is sent, also when it comes to stay between two messages.
+    #[tokio::test]
+    async fn an_answer_that_stays_is_replaced_by_where_to_read_it() {
+        use std::sync::{Arc, Mutex};
+        let dir = tempfile::tempdir().unwrap();
+        let sent = |stays_after: usize| {
+            let got = Arc::new(Mutex::new(Vec::new()));
+            let (dir, seen) = (dir.path().to_path_buf(), got.clone());
+            let reply = Reply {
+                text: "one two three".into(),
+                stays: Ask::new(move || seen.lock().unwrap().len() >= stays_after),
+            };
+            async move {
+                let send = |text: String| {
+                    let (pass, got) = (pass(&dir, "X", |_| true), got.clone());
+                    async move {
+                        let words = match text.starts_with("one") {
+                            true => text.split(' ').map(String::from).collect(),
+                            false => vec![text],
+                        };
+                        for word in words {
+                            if pass.check("https://example.org").is_ok() {
+                                got.lock().unwrap().push(word);
+                            }
+                        }
+                    }
+                };
+                reply.deliver(&dir, send).await;
+                let got = got.lock().unwrap().clone();
+                got
+            }
+        };
+        let place = "Cortex sends no more of this answer here, because it is confidential. Open the chat in Cortex to read it.";
+        assert_eq!(sent(9).await, ["one", "two", "three"]);
+        assert_eq!(sent(0).await, [place]);
+        assert_eq!(sent(2).await, ["one", "two", place]);
     }
 }

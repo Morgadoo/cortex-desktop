@@ -1,7 +1,7 @@
 /** Tests for the Email connector's server presets. */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EMAIL_PRESETS, OTHER_SERVER, type Preset, PROVIDER_BUTTONS, presetFor } from './email-presets';
+import { EMAIL_PRESETS, OTHER_SERVER, type Preset, PROVIDER_BUTTONS, keepsPassword, presetFor } from './email-presets';
 import type { EmailAccount } from '../core/api';
 
 /** The provider buttons by id; fails the test if one is missing. */
@@ -91,4 +91,11 @@ test('a saved Gmail, Outlook or iCloud account reopens on its button', () => {
   assert.equal(presetFor(account('outlook.office365.com', 'smtp-mail.outlook.com')).id, 'outlook');
   assert.equal(presetFor(account('imap.mail.me.com', 'smtp.mail.me.com')).id, 'icloud');
   assert.equal(presetFor(account('imap.gmail.com', 'smtp.mail.me.com')), OTHER_SERVER);
+});
+
+test('the saved password is asked for again when the server or the username changes', () => {
+  const saved = account('imap.example.org', 'smtp.example.org');
+  assert.ok(keepsPassword(saved, { ...saved, imap_host: 'IMAP.example.org' }));
+  const changes = [{ imap_host: 'imap.other.org' }, { smtp_host: 'smtp.other.org' }, { imap_port: 143 }, { smtp_port: 25 }, { username: 'you' }, { smtp_security: 'start_tls' as const }];
+  for (const change of changes) assert.ok(!keepsPassword(saved, { ...saved, ...change }), JSON.stringify(change));
 });

@@ -15,6 +15,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { MarkdownManager } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
+import { ONLY_TWO_TILDES } from '../../ui/strike';
 
 /** The extensions of a document: what the toolbar can make, plus images already in the Markdown. */
 export function documentExtensions(): AnyExtension[] {
@@ -36,7 +37,10 @@ let shared: MarkdownManager | null = null;
 
 /** One parser and printer for every document: building one compiles the extensions' rules. */
 function manager(): MarkdownManager {
-  shared ??= new MarkdownManager({ extensions: documentExtensions() });
+  if (!shared) {
+    shared = new MarkdownManager({ extensions: documentExtensions() });
+    shared.instance.use(ONLY_TWO_TILDES);
+  }
   return shared;
 }
 

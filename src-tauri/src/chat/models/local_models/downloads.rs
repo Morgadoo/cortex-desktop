@@ -98,7 +98,7 @@ async fn hash_so_far(path: &Path) -> Result<sha2::Sha256, ChatError> {
 /// does not match it. `on_bytes` hears every byte counted, those resumed included; `stop` is
 /// asked between chunks and keeps the part for next time.
 pub(super) async fn fetch_verified(
-    client: &reqwest::Client,
+    client: &crate::chat::egress::Client,
     url: &str,
     dest: &Path,
     sha256: Option<&str>,
@@ -115,7 +115,7 @@ pub(super) async fn fetch_verified(
     let response = loop {
         let mut request = client.get(url);
         if have > 0 {
-            request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+            request = request.resumed_at(have);
         }
         let response = request
             .send()
@@ -217,15 +217,9 @@ async fn download_with(
         let dir = model_dir(root, id)?;
         std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
         // Allowed in Privado (it sends nothing of the person's); asked so the rule stays in one place.
-        crate::chat::egress::check(
-            crate::chat::egress::Purpose::ModelDownload,
-            "https://huggingface.co",
-        )?;
-        let client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(20))
-            .user_agent(crate::support::http::USER_AGENT)
-            .build()
-            .map_err(ChatError::internal)?;
+        let from = "https://huggingface.co";
+        let pass = crate::chat::egress::Pass::app(crate::chat::egress::Purpose::ModelDownload);
+        let client = pass.client(from, None)?;
         let files = files_to_fetch(e, vision);
         // Sizes first, for one progress bar over all files; pinned ones need no request.
         let mut sizes = Vec::new();
@@ -234,10 +228,9 @@ async fn download_with(
                 sizes.push(f.bytes);
                 continue;
             }
-            let head =
-                client.head(file_url(f)).send().await.map_err(|err| {
-                    ChatError::Invalid(format!("Hugging Face did not answer: {err}"))
-                })?;
+            let head = (client.request(reqwest::Method::HEAD, file_url(f)).send())
+                .await
+                .map_err(|err| ChatError::Invalid(format!("Hugging Face did not answer: {err}")))?;
             sizes.push(
                 head.headers()
                     .get("x-linked-size")

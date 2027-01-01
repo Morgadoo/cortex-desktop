@@ -5,6 +5,7 @@ import { confirmDialog, toast } from '../ui/overlay';
 import { button, card, switchInput } from '../ui/ui';
 import { call, invoke, reported, shown } from '../core/call';
 import { reloadModels } from '../core/models';
+import { keyLeft } from '../core/provider-save';
 import { row } from './row';
 import { builtinModelOffered, hasFeature } from '../core/features';
 import { plural } from '../core/plural';
@@ -179,6 +180,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
       showStore();
       return false;
     }
+    const had = current;
     current = await invoke<EmbeddingSettings>('chat_save_embedding_settings', {
       settings: {
         enabled,
@@ -205,6 +207,8 @@ export async function embeddingCard(): Promise<HTMLElement> {
     rerankKey.placeholder = current.hasRerankKey ? 'Saved in the keychain' : 'Not needed for local servers';
     key.placeholder = current.hasKey ? 'Saved in the keychain' : 'Not needed for local servers';
     void showPrivado();
+    const keyless = keyLeft(had.hasKey, current.hasKey) ?? keyLeft(had.hasRerankKey, current.hasRerankKey) ?? keyLeft(had.hasQdrantKey, current.hasQdrantKey);
+    if (keyless) toast(keyless);
     return true;
   };
   save.addEventListener('click', async () => {

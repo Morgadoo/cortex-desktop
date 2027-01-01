@@ -252,21 +252,20 @@ pub(in crate::chat::automation) fn parse_feed(xml: &str) -> Vec<FeedItem> {
 
 /// Fetches a feed's text. Called only with an address the person gave.
 async fn fetch(url: &str) -> Result<String, ChatError> {
-    let network = |e: reqwest::Error| ChatError::Network {
+    let network = |reason: String| ChatError::Network {
         what: format!("the feed {url}"),
-        reason: e.to_string(),
+        reason,
     };
-    crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)?;
-    let client =
-        crate::support::http::client(Duration::from_secs(20)).map_err(ChatError::Internal)?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(network)?;
+    let pass = crate::chat::egress::Pass::app(crate::chat::egress::Purpose::WebPage);
+    pass.check(url)?;
+    let client = pass.client(url, Duration::from_secs(20))?;
+    let sent = client.get(url).send().await;
+    let mut response = sent.map_err(|e| network(e.to_string()))?;
+    if !response.status().is_success() {
+        return Err(network(format!("it answered {}", response.status())));
+    }
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(network)? {
+    while let Some(chunk) = (response.chunk().await).map_err(|e| network(e.to_string()))? {
         body.extend_from_slice(&chunk);
         if body.len() > MAX_BYTES {
             return Err(ChatError::Invalid(format!(

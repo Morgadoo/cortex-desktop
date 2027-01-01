@@ -74,36 +74,33 @@ pub(super) async fn messages_inner(
         Ok(r) => r,
         Err(e) => return anthropic_error(StatusCode::BAD_REQUEST, &e),
     };
-    let (model, agent) = match resolve(&ctx.config_dir, &body.model).await {
-        Ok(m) => m,
+    let asking = match Asking::begin(&ctx.config_dir, &body.model, request).await {
+        Ok(a) => a,
         Err(e) => {
-            return anthropic_error(
-                StatusCode::BAD_REQUEST,
-                &format!("{e} Use an id from /v1/models."),
-            )
+            let (status, why) = e.said(StatusCode::BAD_REQUEST, "Use an id from /v1/models.");
+            return anthropic_error(status, &why);
         }
     };
-    let request = with_agent(request, agent);
     let id = format!("msg_{}", uuid::Uuid::new_v4().simple());
     if !body.stream {
-        return match model.call(request).await {
-            Ok(response) => Json(json!({
+        return match asking.answer().await {
+            Ok(answer) => Json(json!({
                 "id": id,
                 "type": "message",
                 "role": "assistant",
                 "model": body.model,
-                "content": [{ "type": "text", "text": response.text() }],
+                "content": [{ "type": "text", "text": answer.text }],
                 "stop_reason": "end_turn",
                 "stop_sequence": null,
-                "usage": { "input_tokens": response.usage.input_tokens.unwrap_or(0), "output_tokens": response.usage.output_tokens.unwrap_or(0) },
+                "usage": { "input_tokens": answer.input, "output_tokens": answer.output },
             }))
             .into_response(),
-            Err(e) => anthropic_error(upstream_status(&e.to_string()), &crate::chat::context::short_error(&e.to_string())),
+            Err(e) => anthropic_error(upstream_status(&e), &crate::chat::context::short_error(&e)),
         };
     }
-    let mut stream = match model.stream(request) {
-        Ok(s) => s,
-        Err(e) => return anthropic_error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    let mut reply = match asking.stream() {
+        Ok(r) => r,
+        Err(e) => return anthropic_error(StatusCode::BAD_GATEWAY, &e),
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Event>(64);
     let model_name = body.model.clone();
@@ -113,15 +110,9 @@ pub(super) async fn messages_inner(
             .send(event("message_start", json!({ "type": "message_start", "message": { "id": id, "type": "message", "role": "assistant", "model": model_name, "content": [], "stop_reason": null, "usage": { "input_tokens": 0, "output_tokens": 0 } } })))
             .await;
         let _ = tx.send(event("content_block_start", json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }))).await;
-        while let Some(item) = stream.next().await {
-            match item {
-                Ok(Item::Event(StreamEvent::Text { text, .. })) if !text.is_empty() => {
-                    if tx.send(event("content_block_delta", json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": text } }))).await.is_err() {
-                        return;
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => break,
+        while let Some(text) = reply.next().await {
+            if tx.send(event("content_block_delta", json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": text } }))).await.is_err() {
+                return;
             }
         }
         let _ = tx

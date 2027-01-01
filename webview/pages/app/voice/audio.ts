@@ -43,7 +43,7 @@ export interface AudioView {
   providerVoiceModel: string | null;
 }
 
-type SpeechOut = { kind: 'audio'; data: string; mime: string } | { kind: 'browser'; text: string; rate: number; voice: string } | { kind: 'ask'; to: string; declined: boolean; text: string; rate: number; voice: string };
+type SpeechOut = { kind: 'audio'; data: string; mime: string } | { kind: 'browser'; text: string; rate: number; voice: string; here?: boolean } | { kind: 'ask'; to: string; declined: boolean; text: string; rate: number; voice: string };
 
 export const audioApi = {
   get: () => invoke<AudioView>('chat_audio_settings'),
@@ -152,20 +152,26 @@ function askVoice(to: string): Promise<boolean> {
   return question;
 }
 
-export async function speakText(text: string, signal?: AbortSignal, started?: () => void): Promise<Playback> {
+/** The text stays on this computer, which has no voice: other texts can still be read. */
+export class NoVoiceHere extends Error {}
+
+/** `chat`: whose text it is. Without one the text counts as confidential, and only this computer reads it. */
+export async function speakText(text: string, chat: string | null, signal?: AbortSignal, started?: () => void): Promise<Playback> {
   let out: SpeechOut;
+  let failed = false;
   try {
-    out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
+    out = await invoke<SpeechOut>('chat_speak', { text, chat, uiLanguage: interfaceLanguage() });
   } catch (e) {
     signal?.throwIfAborted();
     if (!('speechSynthesis' in window)) throw new Error(recordRefusal(e) ?? 'The voice service did not answer. Settings → Voice chooses another voice.');
+    failed = true;
     // Keep talking: the system voice stands in, and the reason is shown once.
     if (!fallbackNoticeShown) {
       fallbackNoticeShown = true;
       const { toast } = await import('../ui/overlay');
       toast(recordRefusal(e) ?? 'The voice service did not answer, so this computer’s voice is reading. Settings → Voice changes it.', 'error');
     }
-    out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '' };
+    out = { kind: 'browser', text, rate: audioSettings?.tts.speed ?? 1, voice: '', here: true };
   }
   signal?.throwIfAborted();
   // Nobody chose a service for voice: the computer's own reads, and only without one is it asked.
@@ -173,7 +179,7 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     if (await systemVoice()) out = { kind: 'browser', text: out.text, rate: out.rate, voice: out.voice };
     else {
       if (out.declined || !(await askVoice(out.to))) throw new Error('This computer has no voice of its own. Choose one in Settings → Voice.');
-      out = await invoke<SpeechOut>('chat_speak', { text, uiLanguage: interfaceLanguage() });
+      out = await invoke<SpeechOut>('chat_speak', { text, chat, uiLanguage: interfaceLanguage() });
       if (out.kind === 'ask') throw new Error('Choose a voice in Settings → Voice.');
     }
     signal?.throwIfAborted();
@@ -196,11 +202,15 @@ export async function speakText(text: string, signal?: AbortSignal, started?: ()
     }
     return { stop: () => audio.pause(), done, level };
   }
+  // A system can also offer voices that a service on the network speaks.
+  const here = out.here && (await systemVoice()) ? speechSynthesis.getVoices().filter((v) => v.localService) : [];
+  if (out.here && !here.length) throw new (failed ? Error : NoVoiceHere)('This computer has no voice of its own, and this text is sent to no other.');
   if (!('speechSynthesis' in window)) throw new Error('This system has no built-in voice. Choose another option in Settings → Voice.');
   const utterance = new SpeechSynthesisUtterance(out.text);
   if (started) utterance.onstart = started;
   utterance.rate = out.rate || 1;
-  const voice = speechSynthesis.getVoices().find((v) => v.name === out.voice);
+  signal?.throwIfAborted();
+  const voice = (out.here ? here : speechSynthesis.getVoices()).find((v) => v.name === out.voice) ?? here.find((v) => v.default) ?? here[0];
   if (voice) utterance.voice = voice;
   const done = new Promise<void>((resolve) => {
     utterance.onend = () => resolve();

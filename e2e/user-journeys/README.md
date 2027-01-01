@@ -89,16 +89,16 @@ save the duplicate in `turn-limit-activity.png` and fail the row check.
 
 `my-providers.json` is a `chat/providers.json` with the provider enabled and `defaultModel` set,
 for example `{"providers":{"deepseek":{"enabled":true}},"defaultModel":"deepseek/deepseek-flash"}`;
-the key is read from the provider's environment variable. Through an OpenAI-compatible gateway,
-with `OPENAI_BASE_URL` and `OPENAI_API_KEY` in the environment:
-`{"providers":{"openai":{"enabled":true,"customModels":["claude-haiku-5-5"]}},"defaultModel":"openai/claude-haiku-5-5"}`.
+the key is read from the provider's environment variable. Through an OpenAI-compatible gateway, with
+the gateway's key in `CORTEX_TEST_KEY`, which is saved in the run's own keychain:
+`{"providers":{"openai":{"enabled":true,"hasKey":true,"baseUrl":"https://gateway.example/v1","customModels":["claude-haiku-5-5"]}},"defaultModel":"openai/claude-haiku-5-5"}`.
 Use a small, cheap model; those journeys keep their turns short. Each journey starts from an empty
 profile in a temporary folder, removed at the end. Results (`pass`/`FAIL` per step), a screenshot
 after each step, the app's log (`logs/<journey>/`) and the test model's log go to `out/`.
 
 The app runs on the virtual display (X11, even inside a Wayland session) in English, on a session
 bus of the run's own, with a Secret Service on it: `gnome-keyring-daemon` in a throwaway folder, or
-the command in `CORTEX_E2E_SECRETS`. Keys and the artifact store's key go there, never to your
+the command in `CORTEX_E2E_SECRETS`. `secret-tool` (libsecret) saves the test model's key there. Keys and the artifact store's key go there, never to your
 keychain. `CORTEX_DRIVER_PORT` (default 4444) picks tauri-driver's port and `CORTEX_E2E_DISPLAY`
 (default 99) the first display number tried, so two runs can share a computer.
 Most journeys close the first-run welcome with "Skip setup" (`common.py`); `first-run` goes
