@@ -4,7 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { TOOL_CHOICES } from '../pages/agent-tool-choices';
 import { approvalFields, approvalTarget, approvalTitle, changeFolder, namedFiles, codePreview, domainsOf } from './approval-title';
+import { humanize } from './tool-labels';
 
 test('approval previews fit three lines and disclose long scripts', () => {
   assert.equal(codePreview('node -e "test()"'), 'node -e "test()"');
@@ -85,4 +87,24 @@ test('sites refused together are one card that counts them (agent-computer-ux)',
   assert.deepEqual(domainsOf(input), ['a.example', 'b.example', 'c.example']);
   assert.deepEqual(domainsOf({ domain: 'x.example' }), ['x.example']);
   assert.deepEqual(domainsOf(null), []);
+});
+
+test('no card of the app’s own tools shows the name the model calls them by', () => {
+  // The ones that may ask by themselves, and those an agent can be told to ask about first.
+  const asks = ['promote_tool', 'request_capability', 'create_tool', 'retire_tool', 'notes_create', 'notes_append', 'notes_patch', 'manage_agents', 'propose_change', 'video_evidence'];
+  const connectors = { filesystem: ['fs_read', 'fs_search'], email: ['search_messages', 'read_message'], feeds: ['feeds_read'] };
+  const choices = TOOL_CHOICES.map((t) => t.id).filter((id) => !['email', 'browser', 'filesystem', 'bash', 'feeds_read'].includes(id));
+  const calls = [...[...asks, ...choices].map((name) => [null, name] as const), ...Object.entries(connectors).flatMap(([id, names]) => names.map((name) => [id, name] as const))];
+  for (const [connector_id, tool_name] of calls) {
+    const raw = humanize(tool_name);
+    if (TOOL_CHOICES.some((t) => t.label === raw)) continue; // The same words, and translated.
+    for (const asker of [null, { name: 'Tidy', machine: false }]) {
+      const title = approvalTitle({ connector_id, tool_name, input: {} }, asker);
+      assert.ok(!title.includes(raw), title);
+    }
+  }
+  assert.equal(approvalTitle({ connector_id: null, tool_name: 'promote_tool', input: {} }, null), 'Allow the assistant to keep this tool for all your chats?');
+  assert.equal(approvalTitle({ connector_id: 'script', tool_name: 'word_count', input: {} }, null), 'Allow the assistant to use Word count, one of your tools?');
+  // A connection's tool with such a name is still the connection's.
+  assert.equal(approvalTitle({ connector_id: 'mcp-crm', tool_name: 'web_search', input: {} }, null), 'Allow the assistant to use Web search from Crm?');
 });
