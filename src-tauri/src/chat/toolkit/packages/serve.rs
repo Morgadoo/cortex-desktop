@@ -4,14 +4,15 @@
 //! Reading, hashing and filtering are done off the threads that serve the connections.
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Read as _, Seek as _};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::body::{Body, Bytes as Part};
 use chrono::{DateTime, Utc};
-use cortex_packages::answer::{Announced, Answer, BadAnswer, LARGEST};
+use cortex_packages::answer::{required, Announced, Answer, BadAnswer, LARGEST};
 use cortex_packages::checksum::Checksum;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::list::List;
@@ -22,20 +23,26 @@ use cortex_packages::Ecosystem;
 use futures::stream::{self, BoxStream};
 use futures::StreamExt as _;
 use tokio::io::AsyncReadExt as _;
-use tokio::sync::OwnedSemaphorePermit;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, SemaphorePermit};
 use tokio::time::Instant;
 
 use super::choice::{choose, Facts, Source, AWAY, LATELY};
+use super::names::Names;
 use super::question::{Question, Why};
 
 mod shown;
 mod visit;
 pub(super) use visit::Visit;
+use visit::MISSING;
 
 /// What is read or sent at a time.
 const BLOCK: usize = 1 << 18;
 /// A command has one answer larger than this in memory at a time: npm's largest has some 80 MB.
 const LARGE: usize = 4 << 20;
+/// What all commands together read, hash, filter and write at a time, and their large answers.
+const WORK: usize = 4;
+/// Free space on the disk below which nothing more is kept.
+const LEAST_FREE: u64 = 1 << 30;
 /// Times that a registry may send on to another address, for one request.
 const MOST_REDIRECTS: usize = 3;
 /// Where the store gets what it does not have: [`super::fetch`].
@@ -99,10 +106,12 @@ fn cut_off(why: io::Error) -> No {
 }
 
 const NOT_KEPT: No = No::Failed("its file was not kept");
+const FULL: No = No::Failed("the package store is full, or the disk nearly is");
 
 fn not_kept(why: NotKept) -> No {
     match why {
         NotKept::TooLarge => No::Failed("its file is larger than Cortex takes in"),
+        NotKept::Full => FULL,
         why => on_disk(why),
     }
 }
@@ -155,10 +164,22 @@ struct Known {
     ecosystem: Ecosystem,
     name: String,
     bytes: Vec<u8>,
-    /// Its place in memory, when it is large.
-    room: Option<OwnedSemaphorePermit>,
+    /// Its places in memory, when it is large.
+    room: Option<Room>,
     at: DateTime<Utc>,
     from: Source,
+}
+
+/// The command's own place for a large answer, and one of all commands.
+type Room = (OwnedSemaphorePermit, OwnedSemaphorePermit);
+
+/// Says to work on a thread of its own that nobody waits for it any more.
+struct Left(Arc<AtomicBool>);
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
 }
 
 pub(super) struct Store {
@@ -167,6 +188,11 @@ pub(super) struct Store {
     registry: Box<dyn Registry>,
     /// When a host could not be reached, and when an address was asked again for a version.
     noted: Mutex<HashMap<String, Instant>>,
+    /// By project.
+    names: Mutex<HashMap<String, Names>>,
+    work: Arc<Semaphore>,
+    large: Arc<Semaphore>,
+    least_free: u64,
 }
 
 impl Store {
@@ -176,6 +202,10 @@ impl Store {
             list,
             registry,
             noted: Mutex::default(),
+            names: Mutex::default(),
+            work: Arc::new(Semaphore::new(WORK)),
+            large: Arc::new(Semaphore::new(WORK)),
+            least_free: LEAST_FREE,
         })
     }
 
@@ -261,7 +291,7 @@ impl Store {
     ) -> Result<Known, No> {
         let kept = |most| {
             let (store, name) = (self.clone(), name.to_owned());
-            apart(move || store.files.answer(ecosystem, &name, most))
+            self.apart(visit, move |_| store.files.answer(ecosystem, &name, most))
         };
         let fetch = Fetch::metadata(ecosystem, name);
         let mut facts = Facts {
@@ -280,7 +310,7 @@ impl Store {
                     if lacks {
                         self.note(fetch.address.clone());
                     }
-                    match self.whole(fetch.clone(), visit).await {
+                    match self.whole((ecosystem, name), fetch.clone(), visit).await {
                         Ok((bytes, room)) => (Some((Utc::now(), bytes)), room),
                         Err(No::CannotAsk(AWAY)) => {
                             facts.away = Some(Duration::ZERO);
@@ -296,7 +326,7 @@ impl Store {
                 Source::Kept | Source::Stored(_) => {
                     let (mut found, mut room) = (kept(LARGE).await?, None);
                     if found.as_ref().is_some_and(|(_, b)| b.len() > LARGE) {
-                        room = visit.large.clone().acquire_owned().await.ok();
+                        room = self.room(visit).await;
                         found = kept(LARGEST).await?;
                     }
                     (found, room)
@@ -329,15 +359,18 @@ impl Store {
         visit: &Visit,
     ) -> Result<Served, No> {
         let kind = Fetch::metadata(ecosystem, &name).accept;
-        let mut known = self.known((ecosystem, &name), visit, false).await?;
-        let room = known.room.take();
-        let (store, had) = (self.clone(), visit.had().await?);
+        let known = self.known((ecosystem, &name), visit, false).await?;
+        let (store, had) = (self.clone(), visit.had(self).await?);
         let project = visit.project.clone();
-        let shown = apart(move || store.shown(&known, &had, &project));
-        let (shown, left_out, question) = shown.await??;
+        // Also when nobody waits any more, it keeps its places until it is done.
+        let shown = self.apart(visit, move |_| {
+            (store.shown(&known, &had, &project), known.room)
+        });
+        let (shown, room) = shown.await?;
+        let (shown, left_out, question) = shown?;
         visit.add(left_out, false);
         question.into_iter().for_each(|q| visit.leave(q));
-        Ok(Served::text(shown, kind, room))
+        Ok(Served::text(shown, kind, room.map(|(own, _)| own)))
     }
 
     async fn file(self: &Arc<Self>, asked: AskedFile, visit: &Visit) -> Result<Served, No> {
@@ -377,19 +410,19 @@ impl Store {
         let of = (asked.ecosystem, asked.name.as_str());
         let known = self.known(of, visit, lacks).await?;
         let (store, asked) = (self.clone(), asked.clone());
-        let found = move || {
+        let found = self.apart(visit, move |_| {
             let answer = store.read(&known)?;
             let file = answer.file(&asked).cloned();
             Ok((file.map(|f| (f, answer.first_published())), known.from))
-        };
-        apart(found).await?
+        });
+        found.await?
     }
 
     /// An answer that has just come and is understood is kept for the next time.
     fn read<'k>(&self, known: &'k Known) -> Result<Answer<'k>, No> {
         let (ecosystem, name, bytes) = (known.ecosystem, &known.name, &known.bytes);
         let answer = Answer::read(ecosystem, name, bytes)?;
-        if matches!(known.from, Source::Registry) {
+        if matches!(known.from, Source::Registry) && self.has_room() {
             let kept = self.files.keep_answer(ecosystem, name, bytes, known.at);
             kept.unwrap_or_else(|why| log::warn!("a registry's answer was not kept: {why}"));
         }
@@ -405,8 +438,19 @@ impl Store {
         visit: &Visit,
     ) -> Result<Option<Served>, No> {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
-        let kept = apart(move || store.files.open(&key, &checksum, Utc::now())).await?;
-        match kept.map_err(on_disk)? {
+        let (only_metadata, project) = (asked.only_metadata, visit.project.clone());
+        let kept = self.apart(visit, move |is_left| {
+            let kept = store.files.open(&key, &checksum, Utc::now(), is_left)?;
+            if let (true, Kept::Whole { file, .. }) = (only_metadata, &kept) {
+                let (mut file, mut text) = (file, Vec::new());
+                file.take(LARGE as u64).read_to_end(&mut text)?;
+                file.rewind()?;
+                let needed = required(&String::from_utf8_lossy(&text));
+                store.names_of(&project, |names| names.bring(Ecosystem::PyPi, needed));
+            }
+            Ok::<_, io::Error>(kept)
+        });
+        match kept.await?.map_err(on_disk)? {
             Kept::Whole { file, size } => {
                 self.judge(asked, found, visit, Bytes::AsAnnounced).await?;
                 Ok(Some(Served::file(file, size)))
@@ -429,16 +473,22 @@ impl Store {
         visit: &Visit,
     ) -> Result<(), No> {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
-        let incoming = apart(move || store.files.receive(key, checksum, Utc::now()));
-        let mut incoming = incoming.await?.map_err(on_disk)?;
+        let incoming = self.apart(visit, move |_| match store.has_room() {
+            true => store.files.receive(key, checksum, Utc::now()),
+            false => Err(NotKept::Full),
+        });
+        let mut incoming = incoming.await?.map_err(not_kept)?;
         let fetch = Fetch::file(&found.0, asked.only_metadata);
         let mut parts = self.get(fetch, visit).await?;
         while let Some(part) = parts.next().await {
-            let part = part.map_err(cut_off)?;
-            let written = apart(move || incoming.write(&part).map(|()| incoming));
+            let (part, store) = (part.map_err(cut_off)?, self.clone());
+            let written = self.apart(visit, move |_| match store.has_room() {
+                true => incoming.write(&part).map(|()| incoming),
+                false => Err(NotKept::Full),
+            });
             incoming = written.await?.map_err(not_kept)?;
         }
-        let bytes = match apart(move || incoming.keep()).await? {
+        let bytes = match self.apart(visit, move |_| incoming.keep()).await? {
             Ok(()) => return Ok(()),
             Err(NotKept::NotAsAnnounced) => Bytes::NotAsAnnounced,
             Err(NotKept::ChangedSinceFirst) => Bytes::ChangedSinceFirst,
@@ -457,7 +507,7 @@ impl Store {
         bytes: Bytes,
     ) -> Result<(), No> {
         let (ecosystem, name) = (asked.ecosystem, asked.name.as_str());
-        let had = visit.had().await?;
+        let had = visit.had(self).await?;
         let decision = self.decided((ecosystem, name), (file, *first), &had, bytes);
         if let Decision::Refused(why) = &decision {
             return Err(No::Refused(why.sentence(name, &file.version).to_string()));
@@ -468,7 +518,7 @@ impl Store {
                 project: visit.project.clone(),
                 ecosystem,
                 name: name.to_owned(),
-                version: file.version.clone(),
+                version: Some(file.version.clone()),
                 why,
             }))
         })
@@ -494,14 +544,86 @@ impl Store {
         })
     }
 
-    /// All of a registry's answer.
+    fn names_of<T>(&self, project: &str, work: impl FnOnce(&mut Names) -> T) -> T {
+        let mut names = self.names.lock().unwrap_or_else(PoisonError::into_inner);
+        work(names.entry(project.to_owned()).or_default())
+    }
+
+    /// Whether a name may be sent to its registry (design D8). What is given back is held until
+    /// that says whether the package exists.
+    async fn may_name<'v>(
+        &self,
+        (ecosystem, name): (Ecosystem, &str),
+        visit: &'v Visit,
+    ) -> Result<Option<SemaphorePermit<'v>>, No> {
+        let had = visit.had(self).await?;
+        let own = ecosystem.normal(name).unwrap_or_else(|| name.to_owned());
+        let own = (ecosystem, own);
+        let is_brought = self.names_of(&visit.project, |names| names.is_brought(&own));
+        if is_brought || had.names(ecosystem, name) {
+            return Ok(None);
+        }
+        let place = visit.unsure.acquire().await;
+        let place = place.map_err(|_| No::CannotAsk(MISSING))?;
+        match self.names_of(&visit.project, |names| names.count(own, Instant::now())) {
+            true => Ok(Some(place)),
+            false => Err(No::Ask(Question {
+                project: visit.project.clone(),
+                ecosystem,
+                name: name.to_owned(),
+                version: None,
+                why: Why::ManyNames,
+            })),
+        }
+    }
+
+    /// Whether the disk has room for more; unknown is no limit.
+    fn has_room(&self) -> bool {
+        let disk = rustix::fs::statvfs(self.files.root());
+        disk.map_or(true, |disk| {
+            disk.f_bavail.saturating_mul(disk.f_frsize) >= self.least_free
+        })
+    }
+
+    async fn room(&self, visit: &Visit) -> Option<Room> {
+        let own = visit.large.clone().acquire_owned().await.ok()?;
+        Some((own, self.large.clone().acquire_owned().await.ok()?))
+    }
+
+    /// Does `work`, which reads, hashes or writes, where it holds up no connection. It keeps its
+    /// places until it ends, and is told when nobody waits for it any more.
+    async fn apart<T: Send + 'static>(
+        &self,
+        visit: &Visit,
+        work: impl FnOnce(&AtomicBool) -> T + Send + 'static,
+    ) -> Result<T, No> {
+        let own = visit.work.clone().acquire_owned().await;
+        let places = (own, self.work.clone().acquire_owned().await);
+        let left = Left(Arc::default());
+        let is_left = left.0.clone();
+        let done = tokio::task::spawn_blocking(move || {
+            let _places = places;
+            work(&is_left)
+        });
+        done.await
+            .map_err(|_| No::Failed("something went wrong in Cortex"))
+    }
+
+    /// All of a registry's answer about a package.
     async fn whole(
         &self,
+        of: (Ecosystem, &str),
         fetch: Fetch,
         visit: &Visit,
-    ) -> Result<(Vec<u8>, Option<OwnedSemaphorePermit>), No> {
+    ) -> Result<(Vec<u8>, Option<Room>), No> {
         let most = fetch.most;
-        let mut parts = self.get(fetch, visit).await?;
+        let place = self.may_name(of, visit).await?;
+        let got = self.get(fetch, visit).await;
+        match &got {
+            Err(No::NotThere) => visit.is_missing(of.1, place),
+            _ => drop(place),
+        }
+        let mut parts = got?;
         let (mut bytes, mut room) = (Vec::new(), None);
         while let Some(part) = parts.next().await {
             let part = part.map_err(cut_off)?;
@@ -510,8 +632,7 @@ impl Store {
                 return Err(BadAnswer::TooLarge.into());
             }
             if size > LARGE && room.is_none() {
-                let large = visit.large.clone();
-                room = large.acquire_owned().await.ok();
+                room = self.room(visit).await;
             }
             bytes.extend_from_slice(&part);
         }
@@ -521,12 +642,6 @@ impl Store {
 
 fn host_of(address: &str) -> &str {
     address.split('/').nth(2).unwrap_or_default()
-}
-
-/// Does `work`, which reads, hashes or writes, where it holds up no connection.
-async fn apart<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, No> {
-    let done = tokio::task::spawn_blocking(work).await;
-    done.map_err(|_| No::Failed("something went wrong in Cortex"))
 }
 
 #[cfg(test)]

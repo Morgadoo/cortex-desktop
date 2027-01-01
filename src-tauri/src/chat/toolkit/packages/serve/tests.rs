@@ -9,6 +9,7 @@ use super::super::stand_in::{Has, StandIn, NPM};
 use super::visit::MOST_SAID;
 use super::*;
 
+mod limits;
 mod rules;
 mod stored;
 

@@ -35,6 +35,7 @@ impl Store {
         answer.only_metadata_of(|file| is_here(file, true));
         let (mut left_out, mut named) = (Vec::new(), Vec::new());
         let (mut in_it, mut asks, mut not_here) = (HashSet::new(), Vec::new(), false);
+        let mut files = Vec::new();
         let first = answer.first_published();
         let shown = answer.without(|file| {
             let version = &file.version;
@@ -54,6 +55,7 @@ impl Store {
             if is_shown {
                 in_it.insert(version.clone());
             }
+            files.push(is_shown);
             is_shown
         });
         if let (Source::Stored(why), true) = (known.from, not_here) {
@@ -72,7 +74,7 @@ impl Store {
             project: project.to_owned(),
             ecosystem,
             name: name.to_owned(),
-            version: version.clone(),
+            version: Some(version.clone()),
             why: why.clone(),
         });
         if in_it.is_empty() {
@@ -80,6 +82,8 @@ impl Store {
                 return Err(No::Ask(question));
             }
         }
+        let needed = answer.needed(&files);
+        self.names_of(project, |names| names.bring(ecosystem, needed));
         // These are the registry's words and no version that is understood: only what can be one.
         let plain = |v: &&String| {
             v.len() <= 40

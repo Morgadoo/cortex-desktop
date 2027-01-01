@@ -133,7 +133,15 @@ fn shop(base: &Path, relay: PathBuf, registry: Box<dyn Registry>) -> Arc<Shop> {
 #[async_trait]
 impl Registry for StandIn {
     async fn get(&self, fetch: &Fetch, _: &Visit) -> Result<Got, No> {
-        self.asked.lock().unwrap().push(fetch.address.clone());
+        let before = {
+            let mut asked = self.asked.lock().unwrap();
+            asked.push(fetch.address.clone());
+            asked.len()
+        };
+        // Requests made together are answered one after the other, and not each at once.
+        for _ in 0..before {
+            tokio::task::yield_now().await;
+        }
         if *self.away.lock().unwrap() {
             return Err(No::CannotAsk(AWAY));
         }

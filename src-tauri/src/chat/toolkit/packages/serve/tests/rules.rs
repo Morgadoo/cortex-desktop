@@ -41,7 +41,7 @@ async fn ask(world: &World, visit: &Visit, path: &str) -> Result<String, No> {
 }
 
 /// Commits a lockfile with `left` at this version, whose file has these bytes.
-fn commit(folder: &std::path::Path, version: &str, bytes: &[u8]) {
+pub(super) fn commit(folder: &std::path::Path, version: &str, bytes: &[u8]) {
     write_lockfile(folder, version, bytes);
     for args in [&["init", "-q"][..], &["add", "-A"], &["commit", "-qm", "a"]] {
         let mut git = std::process::Command::new("git");
@@ -98,7 +98,11 @@ async fn the_file_of_a_young_version_is_a_question_for_this_project() {
     };
     let days = (until - Utc::now()).num_hours();
     assert!((143..=144).contains(&days), "{days}");
-    let about = (&*question.project, &*question.name, &*question.version);
+    let about = (
+        &*question.project,
+        &*question.name,
+        question.version.as_deref().unwrap(),
+    );
     assert_eq!(about, ("p", "left", "1.2.0"));
     // Said also when the command goes on without it, and once.
     let said = world.visit.said(false).join("\n");
@@ -127,7 +131,7 @@ async fn a_new_package_is_a_question_and_so_is_one_of_which_every_version_waits(
         let _ = std::fs::remove_dir_all(world.folder.path().join("packages/meta"));
         for path in ["/left", YOUNG] {
             let question = waits(ask(&world, &world.visit, path).await);
-            assert_eq!(question.version, "1.2.0");
+            assert_eq!(question.version.as_deref(), Some("1.2.0"));
             assert_eq!(question.why == Why::IsNew, is_new, "{question:?}");
         }
     }
