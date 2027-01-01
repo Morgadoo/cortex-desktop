@@ -271,4 +271,6 @@ The list of reported packages is made by `scripts/build-package-list.py` from th
 - [OSS-Fuzz vulnerabilities](https://github.com/google/oss-fuzz-vulns) and the [Erlang Ecosystem Foundation CNA](https://cna.erlef.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [Global Security Database](https://github.com/cloudsecurityalliance/gsd-database), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
+Which vulnerabilities are already used in attacks comes from the [European Union Vulnerability Database](https://euvd.enisa.europa.eu/) of ENISA, the European Union Agency for Cybersecurity, whose legal notice allows its content to be reproduced when the source is named. It includes the entries of the [Known Exploited Vulnerabilities Catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of CISA, the United States' Cybersecurity and Infrastructure Security Agency, under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Cortex keeps only the CVE number and which of the two lists it.
+
 No endorsement by any of them is implied.

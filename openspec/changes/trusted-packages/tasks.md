@@ -27,24 +27,25 @@ Merged with PR #347 on 31 December 2026, before the rest of this proposal. In th
 
 Off in release builds until package 4 is merged.
 
-- [ ] 3.1 Files by checksum: write, check, serve, and replace a damaged one
-- [ ] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
-- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods
-- [ ] 3.4 The certificate in memory; test that no trust store of the system or the person changes
-- [ ] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
-- [ ] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
-- [ ] 3.7 Refuse malicious versions and wrong checksums, with a sentence for the assistant
-- [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only
+- [x] 3.1 Files by checksum: write, check, serve, and replace a damaged one
+- [x] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
+- [ ] 3.3 Rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
+- [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
+- [x] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
+- [x] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
+- [x] 3.7 Refuse malicious versions and wrong checksums, with a sentence for the assistant
+- [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only. Done: with Privado on, or for a chat that holds or refers to confidential content, no registry is asked (`Purpose::Packages`). Missing: serving what is stored then, which needs the answers kept in `meta/` (3.3)
 - [ ] 3.9 The activity log's new kind
 - [ ] 3.10 Live check, run by hand: npm, pip, uv and cargo, then pnpm, Yarn and Poetry, in both backends; write what works in `docs/live-checks.md`
 - [ ] 3.11 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 4. V1.10 `package-rules` (M): rules and questions
 
-- [ ] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
-- [ ] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
-- [ ] 4.3 New packages and names like well-known ones; a list of well-known names made with the script of 2.3
-- [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers
+- [x] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
+- [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
+- [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
+- [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
+- [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4
@@ -68,4 +69,5 @@ Off in release builds until package 4 is merged.
 - [ ] 6.4 The review checklist of `docs/design-system.md`: keyboard, 360 px, both themes, Arabic
 - [ ] 6.5 [owner] A person who is not technical says, from the page alone, whether something needs them and what they would do
 - [ ] 6.6 Update `docs/versao-pessoal-1.md`, `docs/network.md`, `changelog.md` and the plan
-- [ ] 6.7 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [ ] 6.7 Read layout 13 of `pnpm-lock.yaml`, once pnpm 13 is out and the layout is final. Until then the page says that it does not know the file
+- [ ] 6.8 Run the checks listed in CONTRIBUTING.md under "Before you push"

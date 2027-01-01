@@ -37,12 +37,12 @@ A version in the project's last committed lockfile, with the same checksum where
 - **WHEN** the assistant writes a version published yesterday into the task's `package-lock.json` and runs `npm ci`
 - **THEN** the version is not served under this rule
 
-### Requirement: Doubtful names are asked about
-The store SHALL ask the person before the first use in a project of a package first published less than 30 days ago, or whose name is one edit away from a widely used one. The card SHALL say what is doubtful in everyday words.
+### Requirement: New packages are asked about
+The store SHALL ask the person before the first use in a project of a package first published less than 30 days ago, or at a time that is not known. The card SHALL say what is doubtful in everyday words.
 
-#### Scenario: A name with one letter changed
-- **WHEN** the assistant asks for a package whose name is one letter away from a widely used one
-- **THEN** the card shows both names, and nothing is installed before an answer
+#### Scenario: A new package
+- **WHEN** the assistant asks for a package that was first published last week
+- **THEN** the card says so, and nothing is installed before an answer
 
 #### Scenario: Nobody can answer
 - **WHEN** the same happens in a run with nobody to answer

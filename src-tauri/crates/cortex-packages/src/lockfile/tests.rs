@@ -1,6 +1,7 @@
 //! Small made-up files in the shape each tool writes, and damaged ones.
 
 use super::*;
+use crate::checksum::Checksum;
 use LockfileKind::{Cargo, Npm, Pnpm, Poetry, Requirements, Uv, Yarn};
 
 /// Each package as `name version origin chosen`.
@@ -629,4 +630,215 @@ fn no_change_to_a_file_makes_reading_it_fail_badly() {
             }
         }
     }
+}
+
+const ONE: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+const TWO: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+/// ONE and TWO as npm writes them.
+const ONE_NPM: &str = "sha256-ERERERERERERERERERERERERERERERERERERERERERE=";
+const TWO_NPM: &str = "sha256-IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI=";
+
+/// Every kind of lockfile with `left 1.0.0`, whose checksum is SUM.
+fn with_checksum() -> [(LockfileKind, &'static str, bool); 11] {
+    [
+        (Npm, r#"{"lockfileVersion": 3, "packages": {"node_modules/left": {"version": "1.0.0", "integrity": "SUM"}}}"#, true),
+        (Npm, r#"{"lockfileVersion": 1, "dependencies": {"left": {"version": "1.0.0", "integrity": "SUM"}}}"#, true),
+        (Npm, r#"{"lockfileVersion": 1, "dependencies": {"other": {"version": "npm:left@1.0.0", "integrity": "SUM"}}}"#, true),
+        (Pnpm, "lockfileVersion: '9.0'\npackages:\n  left@1.0.0:\n    resolution: {integrity: SUM}\n", true),
+        (Yarn, "# yarn lockfile v1\n\nleft@^1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/left/-/left-1.0.0.tgz#0123\"\n  integrity SUM\n", true),
+        (Uv, "version = 1\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\nsdist = { url = \"x\", hash = \"sha256:0\" }\nwheels = [{ url = \"y\", hash = \"sha256:SUM\" }]\n", false),
+        (Uv, "version = 1\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\nsdist = { url = \"x\", hash = \"sha256:SUM\" }\n", false),
+        (Poetry, "[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nfiles = [{file = \"x\", hash = \"sha256:SUM\"}]\n[metadata]\nlock-version = \"2.0\"\n", false),
+        (Poetry, "[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n[metadata]\nlock-version = \"1.1\"\n[metadata.files]\nleft = [{file = \"x\", hash = \"sha256:SUM\"}]\n", false),
+        (Requirements, "left==1.0.0 \\\n    --hash=sha256:0 \\\n    --hash=sha256:SUM\n", false),
+        (Cargo, "version = 4\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"SUM\"\n", false),
+    ]
+}
+
+fn committed(kind: LockfileKind, text: &str) -> Committed {
+    let mut committed = Committed::default();
+    committed.add(read(kind, text.as_bytes()).unwrap());
+    committed
+}
+
+#[test]
+fn a_committed_version_counts_only_with_the_same_checksum() {
+    let announced = |hex: &str| Checksum::sha256(hex).unwrap();
+    for (kind, text, in_npms_form) in with_checksum() {
+        let (one, two) = match in_npms_form {
+            true => (ONE_NPM, TWO_NPM),
+            false => (ONE, TWO),
+        };
+        let has = |text: &str, version: &str| {
+            let committed = committed(kind, text);
+            committed.has(kind.ecosystem(), "left", version, &announced(ONE))
+        };
+        assert!(has(&text.replace("SUM", one), "1.0.0"), "{text}");
+        assert!(!has(&text.replace("SUM", two), "1.0.0"), "{text}");
+        // One that is not understood is another one, and so is another version.
+        assert!(!has(&text.replace("SUM", "md5:0"), "1.0.0"), "{text}");
+        assert!(!has(&text.replace("SUM", one), "1.0.1"), "{text}");
+    }
+    // The oldest layout of Cargo.lock.
+    let source = "registry+https://github.com/rust-lang/crates.io-index";
+    let old = |sum: &str| {
+        let package =
+            format!("[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n");
+        let text = format!("{package}[metadata]\n\"checksum left 1.0.0 ({source})\" = \"{sum}\"\n");
+        committed(Cargo, &text).has(Ecosystem::CratesIo, "left", "1.0.0", &announced(ONE))
+    };
+    assert!(old(ONE) && !old(TWO));
+}
+
+#[test]
+fn a_committed_version_without_a_checksum_counts_by_its_version() {
+    let announced = Checksum::sha256(ONE).unwrap();
+    let python = committed(Requirements, "Left_Pad==1.0\nloose>=1.0\n");
+    let has = |name, version| python.has(Ecosystem::PyPi, name, version, &announced);
+    assert!(has("left-pad", "1.0") && has("left.pad", "1.0.0"));
+    assert!(!has("left-pad", "1.0.1") && !has("loose", "1.0"));
+    assert!(!python.has(Ecosystem::Npm, "left-pad", "1.0", &announced));
+    // Yarn 2 and later write the checksum of an archive of their own.
+    let berry = "__metadata:\n  version: 8\n\n\"left@npm:^1.0.0\":\n  version: 1.0.0\n  resolution: \"left@npm:1.0.0\"\n  checksum: 10c0/0123\n";
+    assert!(committed(Yarn, berry).has(Ecosystem::Npm, "left", "1.0.0", &announced));
+    // Before 1.10, Yarn wrote a SHA-1, which says nothing of the SHA-256 announced now.
+    let old = "# yarn lockfile v1\n\nleft@^1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/left/-/left-1.0.0.tgz#SUM\"\n".replace("SUM", &ONE[..40]);
+    let old = committed(Yarn, &old);
+    assert!(!old.has(Ecosystem::Npm, "left", "1.0.0", &announced));
+    let sha1 = Checksum::sha1(&ONE[..40]).unwrap();
+    assert!(old.has(Ecosystem::Npm, "left", "1.0.0", &sha1));
+    // What does not come from a registry is another package.
+    let git = r#"{"lockfileVersion": 3, "packages": {"node_modules/left": {"version": "1.0.0", "resolved": "git+ssh://git@github.com/a/left.git#0"}}}"#;
+    assert!(!committed(Npm, git).has(Ecosystem::Npm, "left", "1.0.0", &announced));
+}
+
+/// What is there and says nothing that is understood is not the same as nothing there.
+#[test]
+fn a_checksum_that_is_there_and_not_understood_does_not_count_by_the_version() {
+    let announced = Checksum::sha256(ONE).unwrap();
+    let has = |kind: LockfileKind, text: &str| {
+        committed(kind, text).has(kind.ecosystem(), "left", "1.0.0", &announced)
+    };
+    let odd = ["5", "[1]", "{ a = 1 }"];
+    for (kind, text, _) in with_checksum() {
+        // As an object, a list or a number, in the way each file writes one.
+        for odd in odd {
+            let odd = match kind {
+                Npm => odd.replace(" a = ", "\"a\": "),
+                Pnpm => odd.replace(" =", ":"),
+                _ => odd.to_owned(),
+            };
+            let quoted = text
+                .replace("\"sha256:SUM\"", &odd)
+                .replace("\"SUM\"", &odd);
+            let text = quoted.replace("SUM", &odd);
+            assert!(!has(kind, &text), "{text}");
+        }
+        let long = read(kind, text.replace("SUM", &"0".repeat(600)).as_bytes()).unwrap();
+        let kept = long.packages.iter().flat_map(|p| &p.checksums);
+        assert!(kept.clone().count() > 0 && kept.clone().all(|c| c.len() <= LONGEST_CHECKSUM));
+        if kind != Requirements {
+            assert!(!has(
+                kind,
+                &text.replace("SUM", &format!("{ONE}{}", "0".repeat(600)))
+            ));
+        }
+    }
+    let in_uv = |files: &str| {
+        format!("version = 1\n[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = {{ registry = \"x\" }}\n{files}\n")
+    };
+    let in_poetry = |files: &str| {
+        format!("[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n[metadata]\nlock-version = \"1.1\"\n{files}\n")
+    };
+    let source = "registry+https://github.com/rust-lang/crates.io-index";
+    for (kind, text) in [
+        // In the place of what has it.
+        (Uv, in_uv("wheels = \"x\"")),
+        (Uv, in_uv("wheels = [\"x\"]")),
+        (Uv, in_uv("sdist = 1")),
+        (Poetry, in_poetry("files = \"x\"")),
+        (Poetry, in_poetry("files = { left = \"x\" }")),
+        (Poetry, in_poetry("files = { left = [1] }")),
+        (Pnpm, "lockfileVersion: '9.0'\npackages:\n  left@1.0.0:\n    resolution: x\n".into()),
+        (Yarn, "# yarn lockfile v1\n\nleft@^1.0.0:\n  version \"1.0.0\"\n  integrity:\n    a \"1\"\n".into()),
+        (Requirements, "left==1.0.0 --hash\n".into()),
+        (Cargo, format!("[[package]]\nname = \"left\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n[metadata]\n\"checksum left 1.0.0 ({source})\" = 1\n")),
+    ] {
+        assert!(!has(kind, &text), "{text}");
+    }
+    // With none there at all, the version counts.
+    assert!(has(Uv, &in_uv("")) && has(Poetry, &in_poetry("files = { other = [1] }")));
+}
+
+#[test]
+fn a_hash_with_nothing_after_it_is_kept_once() {
+    let announced = Checksum::sha256(ONE).unwrap();
+    for empty in ["--hash".repeat(10_000), "--hash= ".repeat(10_000)] {
+        let line = format!("left==1.0.0 {empty}");
+        let kept = read(Requirements, line.as_bytes()).unwrap();
+        assert_eq!(kept.packages[0].checksums, [""]);
+        let has = |text: &str| {
+            let committed = committed(Requirements, text);
+            committed.has(Ecosystem::PyPi, "left", "1.0.0", &announced)
+        };
+        assert!(!has(&line) && has(&format!("{line} --hash=sha256:{ONE}")));
+    }
+}
+
+/// npm can write one of each kind, and more than one of a kind.
+#[test]
+fn several_checksums_in_one_text_are_read() {
+    let kinds = [("sha1", 28), ("sha256", 44), ("sha384", 64), ("sha512", 88)];
+    let long = kinds
+        .map(|(kind, length)| format!("{kind}-{}", "A".repeat(length)))
+        .join(" ");
+    let text = |sum: &str| with_checksum()[0].1.replace("SUM", sum);
+    let both = format!("{long} {long}");
+    for sum in [&long, &both] {
+        let kept = read(Npm, text(sum).as_bytes()).unwrap();
+        assert_eq!(kept.packages[0].checksums, [sum.as_str()]);
+    }
+}
+
+#[test]
+fn the_checksums_of_all_versions_have_one_limit() {
+    let versions: String = (0..500)
+        .map(|n| format!("[[package]]\nname = \"left\"\nversion = \"1.0.{n}\"\n"))
+        .collect();
+    let files = "{hash = \"0\"},".repeat(500);
+    let text = format!(
+        "{versions}[metadata]\nlock-version = \"1.1\"\n[metadata.files]\nleft = [{files}]\n"
+    );
+    assert_eq!(refused(Poetry, &text), Unread::TooMany);
+}
+
+#[test]
+fn a_folder_name_over_its_limits_is_refused() {
+    let read = |folder: &str| {
+        let text = format!(r#"{{"lockfileVersion": 3, "packages": {{"{folder}": {{}}}}}}"#);
+        read(Npm, text.as_bytes()).map(|c| c.packages.len())
+    };
+    let deep = |levels: usize| vec!["a"; levels].join("/");
+    assert_eq!(read(&deep(32)), Ok(0));
+    assert_eq!(read(&deep(33)), Err(Unread::TooMany));
+    assert_eq!(read(&"a".repeat(1024)), Ok(0));
+    assert_eq!(read(&"a".repeat(1025)), Err(Unread::TooMany));
+}
+
+#[test]
+fn a_file_with_too_many_checksums_apart_is_refused() {
+    let packages = "[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n".repeat(1_000);
+    let apart = |n: usize| (0..n).map(|n| format!("f{n} = []\n")).collect::<String>();
+    let cargo = |n| format!("{packages}[metadata]\n{}", apart(n));
+    let poetry = |n| {
+        format!(
+            "{packages}[metadata]\nlock-version = \"1.1\"\n[metadata.files]\n{}",
+            apart(n)
+        )
+    };
+    assert!(read(Cargo, cargo(1_000).as_bytes()).is_ok());
+    assert!(read(Poetry, poetry(1_000).as_bytes()).is_ok());
+    // What they are is not looked at: of these lists none is a checksum's place.
+    assert_eq!(refused(Cargo, &cargo(100_001)), Unread::TooMany);
+    assert_eq!(refused(Poetry, &poetry(100_000)), Unread::TooMany);
 }

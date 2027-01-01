@@ -13,6 +13,7 @@ use crate::tree::Node;
 use crate::version::LONGEST;
 
 mod cargo;
+mod committed;
 mod npm;
 mod pnpm;
 mod python;
@@ -21,10 +22,16 @@ mod requirements;
 mod tests;
 mod yarn;
 
+pub use committed::Committed;
+
 /// The largest file read. The largest found in public projects have about 10 MB.
 pub const LARGEST: usize = 16 << 20;
 /// The most packages one file may name.
 pub const MOST_PACKAGES: usize = 50_000;
+/// npm can write several checksums in one text; the longest found in real files has two, in 191.
+const LONGEST_CHECKSUM: usize = 512;
+/// The most looks for checksums that old layouts keep apart from the packages: 10,000 of each.
+const MOST_LOOKS: usize = 100_000_000;
 
 /// The files that are read, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +116,10 @@ pub struct Package {
     /// Whether the project chose it (true) or another package brought it (false); `None` when
     /// the file does not say.
     pub chosen: Option<bool>,
+    /// The checksums of its files, as the file writes them; none when it has none that a registry
+    /// announces too. One that is there and cannot be understood is empty, or no checksum.
+    #[serde(skip)]
+    pub checksums: Vec<String>,
 }
 
 /// Something a file leaves out, so that its list is not all the project uses.
@@ -226,7 +237,7 @@ impl Found {
         }
     }
 
-    /// Adds a package. A name no package can have means that the file is not what it seems; a
+    /// Adds a package, and gives it for its checksums. A name no package can have means that the file is not what it seems; a
     /// version that is no text for one is not known.
     fn add(
         &mut self,
@@ -234,7 +245,7 @@ impl Found {
         version: Option<&str>,
         origin: PackageOrigin,
         chosen: Option<bool>,
-    ) -> Result<(), Unread> {
+    ) -> Result<&mut Package, Unread> {
         let normal = self.ecosystem.normal(name).ok_or(Unread::Damaged)?;
         let odd = |c: char| c.is_whitespace() || c.is_control();
         let version = version
@@ -242,29 +253,40 @@ impl Found {
             .map(str::to_owned);
         let full = self.packages.len() >= MOST_PACKAGES;
         match self.packages.entry((normal, version.clone(), origin)) {
-            Entry::Occupied(mut entry) => {
-                let known = &mut entry.get_mut().chosen;
-                *known = chosen_in_either(*known, chosen);
+            Entry::Occupied(entry) => {
+                let known = entry.into_mut();
+                known.chosen = chosen_in_either(known.chosen, chosen);
+                Ok(known)
             }
-            Entry::Vacant(_) if full => return Err(Unread::TooMany),
-            Entry::Vacant(entry) => {
-                entry.insert(Package {
-                    ecosystem: self.ecosystem,
-                    name: name.to_owned(),
-                    version,
-                    origin,
-                    chosen,
-                });
-            }
+            Entry::Vacant(_) if full => Err(Unread::TooMany),
+            Entry::Vacant(entry) => Ok(entry.insert(Package {
+                ecosystem: self.ecosystem,
+                name: name.to_owned(),
+                version,
+                origin,
+                chosen,
+                checksums: Vec::new(),
+            })),
         }
-        Ok(())
     }
+}
+
+/// A checksum as it is kept: empty when it is longer than any.
+pub(crate) fn kept(checksum: &str) -> String {
+    let fits = |text: &&str| text.len() <= LONGEST_CHECKSUM;
+    Some(checksum).filter(fits).unwrap_or_default().to_owned()
 }
 
 /// The packages of a file that has them as a list. Without one, or with anything else in it, the
 /// file is not what it seems.
 fn listed<'n, 'a>(file: &'n Node<'a>) -> Result<&'n [Node<'a>], Unread> {
+    let apart = file.get("metadata");
+    let apart = apart
+        .into_iter()
+        .chain(apart.and_then(|all| all.get("files")));
+    let apart: usize = apart.map(|all| all.entries().count()).sum();
     match file.get("package") {
+        Some(Node::List(all)) if all.len() * apart > MOST_LOOKS => Err(Unread::TooMany),
         Some(Node::List(packages)) if packages.iter().all(Node::is_map) => Ok(packages),
         _ => Err(Unread::UnknownLayout),
     }

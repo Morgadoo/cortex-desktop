@@ -33,7 +33,8 @@ src-tauri/crates/         the AI core that needs no window
                           addressing and versions; a leaf that depends on no other Cortex crate
    cortex-kernel          the agent loop, approval policy, context, prompt, privacy, evals
    cortex-packages        the code packages a project uses, from its lockfiles, and the list of what
-                          is reported against them; no files, network or clock
+                          is reported against them; what the package store keeps, shows and refuses;
+                          no network or clock, and no files but the store's, in the folder it is given
    cortex-retrieval       tokenizer and BM25
    cortex-traces          run traces, feedback and the artifact registry (SQLite)
    cortex-sandbox         the WebAssembly sandbox for tools the assistant writes

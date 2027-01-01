@@ -65,9 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release-package-list.sh src-tauri/package-list.gz
+      - name: The helper of the package store
+        run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
       # The Flatpak updates through Flatpak, so the build has no updater packages or signing.
       - name: The .deb
-        run: npx tauri build --bundles deb --config src-tauri/tauri.packages.conf.json
+        run: npx tauri build --bundles deb --config src-tauri/tauri.packages.conf.json --config src-tauri/tauri.relay.conf.json
       - name: The Flatpak bundle
         run: scripts/build-flatpak.sh src-tauri/target/release/bundle/deb/*.deb Cortex.flatpak
       - uses: actions/upload-artifact@v4

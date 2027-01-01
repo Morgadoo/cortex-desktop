@@ -125,6 +125,9 @@ jobs:
         with:
           name: package-list
           path: src-tauri
+      - name: The helper of the package store
+        if: runner.os == 'Linux'
+        run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
       # The release settings without update packages (they need the signing key, and nothing is
       # published): ad hoc on macOS, unsigned on Windows. Windows makes the NSIS installer and the
       # MSI; an MSI's version cannot carry a pre-release part (-beta.3), so it gets the numbers
@@ -152,7 +155,7 @@ jobs:
         shell: bash
         env:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
-        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
       - name: The installers and their sizes
         shell: bash
         run: |
