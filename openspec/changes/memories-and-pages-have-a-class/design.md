@@ -22,7 +22,7 @@ A change reads, edits and writes under one lock that another Cortex on the same 
 
 **D6. What was there stays as it was.** An entry with no class and no known chat is Internal until the person changes it.
 
-**D7. What cannot be read.** A class that cannot be read is Confidential. When a file of D2 cannot be read, none of its entries is given and nothing is written over it.
+**D7. What cannot be read.** A class that cannot be read is Confidential. When a file of D2 cannot be read, none of its entries is given and nothing is written over it. No earlier version is put back then either: nothing would say what is confidential now.
 
 ## Layers
 

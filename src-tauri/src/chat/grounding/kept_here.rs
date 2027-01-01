@@ -181,9 +181,11 @@ pub(crate) fn delete_chats_forever(dir: &Path, id: Option<&str>) -> Result<(), C
     Ok(crate::chat::backup::delete_forever(dir, id)?)
 }
 
-/// Puts back an earlier version, whose entries keep the class that they have now.
+/// Puts back an earlier version, whose entries keep the class that they have now: not while what is
+/// confidential now cannot be read.
 pub(crate) fn restore<L: List>(dir: &Path, mut version: L) -> Result<(), ChatError> {
     let put = |list: &mut L| {
+        L::KEPT.try_load(dir)?;
         for item in version.items() {
             match list.items().iter().find(|now| now.id() == item.id()) {
                 Some(now) => *item.class_mut() = now.class().clone(),
