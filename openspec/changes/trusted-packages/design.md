@@ -185,11 +185,24 @@ The first use of the store ever asks once whether Cortex may fetch packages. Unt
 A command could send data by choosing which names to ask for. Registries see the names, and anyone can publish packages and watch their public download counts. The limits, for each project:
 
 - Names that come from the metadata of a package already given, or from the committed lockfile, are free. A large install needs hundreds.
-- Other names are new roots: 30 a day, then a person is asked.
+- Other names are new roots: 140 a day, then a person is asked. It was 30 before the measure below.
 - Names that do not exist: 5 in a run. Then only stored packages are served until the run ends, and the result tells the assistant to check the name instead of trying variants.
 - After a chat has read confidential content, only stored packages are served, as other outside calls are refused then (`docs/network.md`).
 
-This narrows the channel and does not close it.
+This makes sending data through names slow and, once there is something that shows it, visible. It does not stop it.
+
+**How much fits in a day,** for one project:
+
+| What is chosen | For each name | At 140 names |
+|---|---|---|
+| A name that exists, among the 4.3 million of npm (PyPI has 0.98 million, crates.io 0.43 million) | 22 bits | about 390 bytes |
+| A name that does not exist, of up to 214 characters | up to 160 bytes | up to 22 KB, which only the registry sees |
+
+At 30 names the first would be about 80 bytes. So a short secret fits at either number: a key of 32 bytes takes 12 names that exist, or one that does not. The 5 missing names are for each command, so over a day only the 140 limit them. The figures are for the names that are counted: names that a package brings are not, nor is which version is chosen, and each project has a count of its own.
+
+What shows it to a person is the question of part C (4.5) and the record of what was asked (3.9). Until both exist, only the result of a command says something, and only when a limit was reached.
+
+Part C looks at 140 again, once there is a question to ask: a lower number may do when answering takes one click. It also looks at a limit of a day for names that do not exist.
 
 **How they are counted.** A name counts when a request about it is to leave this computer, so a kept answer costs nothing. Names brought by a package are the dependencies of the versions that were shown (npm, crates.io) and those in the separate metadata of a file that was served (PyPI, whose index has none). A run is one command. A day is the last 24 hours, kept in memory: starting the app again begins a new count, which no command can do. A name that does not exist counts as both.
 
@@ -198,6 +211,23 @@ This narrows the channel and does not close it.
 - *The projects:* of the sample of public applications chosen by a rule on 31 December 2026 for D7, the first four of npm, three of Python and three of Rust, by different authors.
 - *With the lockfile committed* no project may be asked about, nor stopped by missing names.
 - *Without it,* as when a project is begun in one day, at most two of the ten may pass 30. If more do, the limit becomes the next multiple of ten that eight of them stay within.
+
+**What was measured,** from the ten lockfiles, without asking a registry. New names are the project's own dependencies, those for development among them, and any that none of its packages brings:
+
+| Project | Packages by name | New names without the lockfile |
+|---|---|---|
+| npm, 01men/ybkkasi | 43 | 3 |
+| npm, miroslavpejic85/mirotalkwebrtc | 270 | 22 |
+| PyPI, adamghill/django-new | 79 | 23 |
+| PyPI, ClickHouse/loom | 168 | 78 |
+| PyPI, letsrevel/revel-backend | 314 | 92 |
+| crates.io, boxd-sh/virtax | 503 | 94 |
+| npm, permacommons/lib.reviews | 622 | 115 |
+| crates.io, generalbots/generalbots | 860 | 140 |
+| crates.io, alplabai/signex | 839 | 198 |
+| npm, tryoutlayr/outlayr | 2,348 | 231 |
+
+Seven pass 30, so by the rule above the limit is 140. With the lockfile committed every name of the ten is in it, so none is counted. The measure does not show which names a tool tries and does not install. More names a day leave more room in the channel of this section; the 5 missing names of a command stay as they were.
 
 ### D9. Install scripts
 

@@ -69,7 +69,7 @@ The store SHALL ask the person before the first use in a project of a package fi
 - **THEN** the package is refused and the result says why
 
 ### Requirement: Invented names and long lists of names are stopped
-The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 30 new names a day in a project it SHALL ask the person.
+The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 140 new names a day in a project it SHALL ask the person.
 
 #### Scenario: Names that do not exist
 - **WHEN** a command asks for a sixth name that does not exist
