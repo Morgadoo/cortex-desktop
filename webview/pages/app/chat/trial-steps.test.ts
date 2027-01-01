@@ -35,7 +35,13 @@ test('steps are read as the engine reads them', () => {
   assert.equal(stepsOf([{ wait: 1 }, { key: 'w' }]).length, 2);
   assert.equal(stepsOf('[{"click":"Go"}]').length, 1);
   assert.equal(stepsOf({ click: 'Go' }).length, 1);
-  assert.deepEqual(stepsOf([{ press: 'left', wait: 1 }, { wait: 2, click: null }]), [{ press: 'left' }, { wait: 1 }, { click: null, wait: 2 }]);
+  assert.deepEqual(
+    stepsOf([
+      { press: 'left', wait: 1 },
+      { wait: 2, click: null },
+    ]),
+    [{ press: 'left' }, { wait: 1 }, { click: null, wait: 2 }]
+  );
   for (const none of [[], {}, '', 'click Go', true, undefined, ['a']]) assert.deepEqual(stepsOf(none), []);
 });
 
