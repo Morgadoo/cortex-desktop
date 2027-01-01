@@ -48,7 +48,7 @@ Object.assign(FakeElement.prototype, {
   hasAttribute: () => false,
   closest(this: FakeElement, selector: string) {
     const folded = (el: FakeElement) => el.parentNode?.tagName === 'details' && !el.parentNode.attributes.has('open') && el.tagName !== 'summary';
-    for (let el: FakeElement | null = this; el; el = el.parentNode) if (selector.startsWith('details') ? folded(el) || el.attributes.has('inert') : el.classList.contains(selector.slice(1))) return el;
+    for (let el: FakeElement | null = this; el; el = el.parentNode) if (selector.startsWith('details') ? folded(el) || (selector.includes('[inert]') && el.attributes.has('inert')) : el.classList.contains(selector.slice(1))) return el;
     return null;
   },
   focus(this: FakeElement) {
