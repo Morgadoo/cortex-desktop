@@ -170,7 +170,7 @@ async function resetEnv(agent: Agent) {
 /** The agent's own browser profile: sign it in to sites, or forget its session. */
 function browserSession(agent: Agent) {
   void modal((close) => {
-    const url = h('input', { class: 'input', placeholder: 'https://… (the site to sign in to)' });
+    const url = h('input', { class: 'input', dir: 'ltr', placeholder: 'https://… (the site to sign in to)' });
     const open = button({
       variant: 'primary',
       icon: 'globe',
