@@ -943,8 +943,10 @@ fn instruction_files_that_are_links_are_not_read() {
 fn a_programs_words_are_marked_under_the_apps_advice() {
     assert_eq!(said("gh", b"HTTP 502\n", None), "[said:gh]\nHTTP 502");
     let english = |text: &str| text.to_string();
+    // Not the folder of the tests: the settings of its repository would count.
+    let dir = tempfile::tempdir().unwrap();
     let refused = git_said(
-        std::path::Path::new("."),
+        dir.path(),
         &["add"],
         b"fatal: a.txt: clean filter 'own' failed\n",
         &english,
