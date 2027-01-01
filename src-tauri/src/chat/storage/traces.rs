@@ -5,6 +5,7 @@ pub use cortex_traces::*;
 
 use cortex_artifacts::{ArtifactType, Envelope};
 use cortex_store::artifacts::ArtifactStore;
+use cortex_tools::progress::Progress;
 use std::path::Path;
 
 /// A lookup lives for one query. Skill names are unique; as on save, the oldest wins a race.
@@ -62,6 +63,82 @@ pub(in crate::chat) fn spending(
         counted: usage.input_tokens.or(usage.output_tokens).map(|_| !broke),
         estimate,
         ..call
+    }
+}
+
+/// The record of one tool call, written once: when it ends, or as it was when Stop drops it.
+pub(in crate::chat) struct CallRecord<'a> {
+    config_dir: &'a Path,
+    /// `None`: nothing is recorded.
+    pub run: Option<String>,
+    call: ToolCall,
+    pub began: std::time::Instant,
+    clock: Option<Progress>,
+}
+
+impl<'a> CallRecord<'a> {
+    /// Of the call that `clock` follows.
+    pub fn open(
+        config_dir: &'a Path,
+        run: Option<String>,
+        tool: &str,
+        clock: Option<Progress>,
+    ) -> Self {
+        let call = ToolCall {
+            tool: tool.into(),
+            ..ToolCall::default()
+        };
+        Self {
+            config_dir,
+            run,
+            call,
+            began: std::time::Instant::now(),
+            clock,
+        }
+    }
+
+    pub fn nested(&mut self, nested: bool) {
+        self.call.nested = nested;
+    }
+
+    /// Whether the call was let through. True where nothing followed it.
+    pub fn begun(&self) -> bool {
+        self.clock.as_ref().is_none_or(Progress::begun)
+    }
+
+    /// The call ended with `text` for the model.
+    pub fn end(mut self, text: &str, is_error: bool) {
+        self.call.bytes = Some(text.len() as u64);
+        self.call.kind = (self.clock.as_ref())
+            .and_then(Progress::error)
+            .filter(|_| is_error);
+        self.call.outcome = match self.call.kind {
+            _ if !is_error => "ok",
+            _ if !self.begun() => "not_run",
+            Some("refused" | "unknown") => "not_run",
+            _ => "failed",
+        };
+        if self.call.kind == Some("unknown") {
+            // The model wrote that name, and its words do not go here.
+            self.call.tool = "(unknown)".into();
+        }
+    }
+}
+
+impl Drop for CallRecord<'_> {
+    fn drop(&mut self) {
+        let Some(run) = self.run.take() else { return };
+        if self.call.outcome.is_empty() {
+            self.call.outcome = if self.begun() { "stopped" } else { "not_run" };
+        }
+        if let Some(clock) = &self.clock {
+            let took = clock.took();
+            self.call.run_ms = took.ran.map(|ran| ran.as_millis() as u64);
+            self.call.wait_ms = Some(took.waited.as_millis() as u64);
+            self.call.place = clock.place();
+        }
+        self.call.millis = self.began.elapsed().as_millis() as u64;
+        record_tool(self.config_dir, &run, chrono::Utc::now(), &self.call);
     }
 }
 

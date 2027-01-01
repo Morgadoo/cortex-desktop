@@ -449,8 +449,8 @@ async fn a_written_tool_s_runs_are_in_its_turn_s_trace() {
     );
     assert_eq!(failed.len(), 1, "{failed:?}");
     let detail = crate::chat::traces::run_detail(d, &failed[0].id).unwrap();
-    assert_eq!(detail.tool_calls[0].0, "script__broken");
-    assert!(!detail.tool_calls[0].2, "recorded as failed");
+    assert_eq!(detail.tool_calls[0].tool, "script__broken");
+    assert!(!detail.tool_calls[0].ok, "recorded as failed");
 
     // A call one tool makes to another is in the activity log.
     script_tools::create(d, "", &json!({ "name": "inner_one", "description": "Inner step.", "script": "function main() { return 1; }" }))
@@ -470,7 +470,7 @@ async fn a_written_tool_s_runs_are_in_its_turn_s_trace() {
     .unwrap();
     // The callee's run is in the same turn's trace as its caller's.
     let nested = crate::chat::traces::run_detail(d, "run-nested").unwrap();
-    let names: Vec<&str> = nested.tool_calls.iter().map(|c| c.0.as_str()).collect();
+    let names: Vec<&str> = nested.tool_calls.iter().map(|c| c.tool.as_str()).collect();
     assert!(
         names.contains(&"script__inner_one") && names.contains(&"script__outer_one"),
         "{names:?}"

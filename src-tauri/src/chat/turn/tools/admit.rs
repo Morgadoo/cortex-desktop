@@ -13,6 +13,7 @@ use cortex_kernel::approval::decide::{
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::outside::{COMPUTER, SEND};
 use cortex_tools::exposure::ApprovalReason;
+use cortex_tools::progress::waits;
 use futures::future::BoxFuture;
 use serde_json::Value;
 
@@ -160,7 +161,7 @@ pub(in crate::chat::turn) async fn admit(
                 // A routine's card waits as long as its others, which the registry's does not.
                 (Some(_), presence) if last || presence == Presence::Pausing => {}
                 _ => {
-                    begins(call);
+                    begins(call, facts.place);
                     return Ok(Admitted {
                         scope: now.scope,
                         confirmed,
@@ -187,7 +188,8 @@ pub(in crate::chat::turn) async fn admit(
     };
     let to = pushes::to(call, &now, facts.place).await;
     why.pushes = to.as_deref().map(pushes::said);
-    let said = call.host.approve(&card(call), &content, &why).await;
+    let card = card(call);
+    let said = waits(call.host.approve(&card, &content, &why)).await;
     if said == ApprovalDecision::Deny {
         return Err(declined(call));
     }
@@ -234,7 +236,7 @@ pub(in crate::chat::turn) async fn admit(
     super::saved::allowed(turn, verdict);
     // With what the yes keeps.
     let (now, facts) = read(call, turn, heard.raised()).await;
-    begins(call);
+    begins(call, facts.place);
     Ok(Admitted {
         // If the chat read more while the card was up, that gate asks on its own.
         confirmed: untrusted(&now.scope) == shown,
@@ -247,7 +249,19 @@ pub(in crate::chat::turn) async fn admit(
 }
 
 /// A connector's tool has the registry's gate still to pass, which marks it.
-fn begins(call: &Call<'_>) {
+fn begins(call: &Call<'_>, place: Place) {
+    // A connection's server may be anywhere.
+    let known = matches!(
+        call.tool.connector_id.as_deref(),
+        Some("filesystem" | crate::chat::computer::CONNECTOR)
+    );
+    if known || facts::runs_code(call.tool) {
+        cortex_tools::progress::runs_at(match place {
+            Place::Isolated | Place::IsolatedOnline => "isolated",
+            Place::Machine { .. } => "machine",
+            Place::Host => "computer",
+        });
+    }
     if call.tool.connector_id.is_none() {
         cortex_tools::progress::begins();
     }

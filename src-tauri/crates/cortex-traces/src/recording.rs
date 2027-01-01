@@ -101,11 +101,34 @@ pub fn model_call(config_dir: &Path, run: &str, call: &ModelCall) {
     });
 }
 
+/// One call of a tool, as it ended. `None`: not known.
+#[derive(Debug, Clone, Default)]
+pub struct ToolCall {
+    pub tool: String,
+    /// All of it, with its checks and its waits.
+    pub millis: u64,
+    /// Since it was let through, without its waits.
+    pub run_ms: Option<u64>,
+    /// In which the person was asked.
+    pub wait_ms: Option<u64>,
+    /// `ok`, `failed`, `stopped` or `not_run`.
+    pub outcome: &'static str,
+    /// `unavailable`, `refused`, `invalid`, `unreachable`, `unknown` or `failed`.
+    pub kind: Option<&'static str>,
+    /// Of the text that the model gets.
+    pub bytes: Option<u64>,
+    /// `computer`, `isolated` or `machine`.
+    pub place: Option<&'static str>,
+    /// Another tool made it, whose time holds this one's.
+    pub nested: bool,
+}
+
+/// A call that ran for `millis` and waited for nobody.
 pub fn tool_call(config_dir: &Path, run: &str, tool: &str, millis: u64, ok: bool) {
     tool_call_at(config_dir, run, tool, Utc::now(), millis, ok);
 }
 
-/// [`tool_call`], at a given time. One transaction: a turn goes on only once this returns.
+/// [`tool_call`], at a given time.
 pub fn tool_call_at(
     config_dir: &Path,
     run: &str,
@@ -114,22 +137,46 @@ pub fn tool_call_at(
     millis: u64,
     ok: bool,
 ) {
-    let at = at.timestamp_millis();
+    let call = ToolCall {
+        tool: tool.into(),
+        millis,
+        run_ms: Some(millis),
+        outcome: if ok { "ok" } else { "failed" },
+        ..ToolCall::default()
+    };
+    record_tool(config_dir, run, at, &call);
+}
+
+/// Records `call`, which ended `at`. One transaction: a turn goes on only once this returns.
+pub fn record_tool(config_dir: &Path, run: &str, at: DateTime<Utc>, call: &ToolCall) {
+    let int = |n: Option<u64>| n.map(|n| n as i64);
+    let (at, tool) = (at.timestamp_millis(), call.tool.as_str());
     with(config_dir, |c| {
         let c = c.unchecked_transaction()?;
+        // An older Cortex reads `ok` alone: a call that was stopped or never ran is no failure.
         c.execute(
-            "INSERT INTO tool_calls (run, tool, at, millis, ok) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![run, tool, at, millis as i64, ok],
+            "INSERT INTO tool_calls (run, tool, at, millis, ok, run_ms, wait_ms, outcome, kind, bytes, place, nested) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![run, tool, at, call.millis as i64, call.outcome != "failed", int(call.run_ms), int(call.wait_ms), call.outcome, call.kind, int(call.bytes), call.place, call.nested],
         )?;
-        count_use(&c, "tool", tool, at)?;
-        // A tool the assistant wrote is also its own artifact, which the lifecycle judges by use.
-        if let Some(name) = tool.strip_prefix("script__") {
-            count_use(&c, "script_tool", name, at)?;
-        }
-        // A run of no turn (a tool called by another tool) counts as a use, attributed to no run.
-        if !run.is_empty() {
-            attributed(&c, run, "tool", tool, true)?;
+        if call.outcome != "not_run" {
+            count_use(&c, "tool", tool, at)?;
+            // A tool the assistant wrote is also its own artifact, which the lifecycle judges by use.
+            if let Some(name) = tool.strip_prefix("script__") {
+                count_use(&c, "script_tool", name, at)?;
+            }
+            // A run of no turn (a tool called by another tool) counts as a use, attributed to no run.
+            if !run.is_empty() {
+                attributed(&c, run, "tool", tool, true)?;
+            }
         }
         c.commit()
+    });
+}
+
+/// Adds a step's tools to their run: the time they took, and the time the person was asked in.
+pub fn step_tools(config_dir: &Path, run: &str, tool_ms: u64, wait_ms: u64) {
+    let sql = "UPDATE runs SET tool_ms = COALESCE(tool_ms, 0) + ?2, wait_ms = COALESCE(wait_ms, 0) + ?3 WHERE id = ?1";
+    with(config_dir, |c| {
+        c.execute(sql, params![run, tool_ms as i64, wait_ms as i64])
     });
 }

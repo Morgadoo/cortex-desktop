@@ -63,7 +63,7 @@ Read at `8f1ef7247`. Paths are relative to `src-tauri/src/chat` unless they name
 | How the call ends | `outcome` |
 |---|---|
 | With a result | `ok` or `failed` |
-| With an error, and it had not begun | `not_run`: declined or refused |
+| With an error, and it had not begun | `not_run`: declined, refused, or wrong before it was let through |
 | Dropped by Stop, after it began | `stopped`, never `failed` |
 | Dropped by Stop, before it began | `not_run` |
 | Behind others of its step when Stop came | No record: it was never made, and `Made` tells the model so |
@@ -87,7 +87,7 @@ New columns can all be null, and null means not known. `user_version` stays 1.
 Closed lists:
 
 - `outcome`: `ok`, `failed`, `stopped`, and for tools `not_run` (declined, refused by a rule or stopped before it was let through). A call that did not run is not a use and not a failure, but it is counted: the built-ins and the page say how many did not run, so a tool that is always refused can be seen.
-- `kind`, tools: `unavailable`, `refused`, `invalid`, `unreachable`, `failed`, from `ToolError`. Where the error is only text, null.
+- `kind`, tools: `unavailable`, `refused`, `invalid`, `unreachable`, `failed`, from `ToolError`, and `unknown` for a tool that was not offered. The model wrote that name, so the record says `(unknown)` in its place. Where the error is only text, null.
 - `kind`, models (the `error` column of today): `busy`, `unreachable`, `broke_off`, `failed`. Old rows keep `transient`.
 - `place`: `computer`, `isolated`, `machine`, only for tools that run commands or code, change files or use a screen. For a connection it is null, as its server may be anywhere.
 

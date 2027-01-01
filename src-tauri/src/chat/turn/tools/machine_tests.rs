@@ -457,7 +457,12 @@ async fn sites_blocked_together_are_one_card() {
     for d in ["a.example", "b.example", "c.example"] {
         assert!(live.blocked(d));
     }
-    let notes = on_machine::blocked(&host, dir, &m, &asks("a1", false)).await;
+    *host.card_takes.lock().unwrap() = std::time::Duration::from_millis(200);
+    let call = cortex_tools::progress::Progress::default();
+    let notes = call
+        .of(on_machine::blocked(&host, dir, &m, &asks("a1", false)))
+        .await;
+    assert!(call.took().waited.as_millis() >= 200, "the card is a wait");
     assert_eq!(host.approvals.lock().unwrap().len(), 1, "one card");
     assert_eq!(
         host.cards.lock().unwrap()[0],

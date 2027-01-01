@@ -19,6 +19,10 @@ pub struct RunRow {
     /// The run whose tool started it. `None` here and below: not known, or none.
     pub parent: Option<String>,
     pub millis: Option<i64>,
+    pub model_ms: Option<i64>,
+    /// Of its steps' tools, without the time in which the person was asked, which is `wait_ms`.
+    pub tool_ms: Option<i64>,
+    pub wait_ms: Option<i64>,
     /// Spent waiting for the service between attempts.
     pub retry_ms: Option<i64>,
     pub estimate: Option<f64>,
@@ -48,7 +52,7 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
             "SELECT r.id, r.conversation, r.agent, r.model, r.started_at, r.outcome, r.steps, r.cost,
                     (SELECT COUNT(*) FROM tool_calls t WHERE t.run = r.id),
                     (SELECT COUNT(*) FROM tool_calls t WHERE t.run = r.id AND t.ok = 0),
-                    r.parent, r.millis, r.retry_ms, r.estimate, r.tokens
+                    r.parent, r.millis, r.retry_ms, r.estimate, r.tokens, r.model_ms, r.tool_ms, r.wait_ms
              FROM runs r
              WHERE r.started_at >= ?1
                AND (?2 IS NULL OR r.outcome = ?2)
@@ -83,6 +87,9 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
                     retry_ms: r.get(12)?,
                     estimate: r.get(13)?,
                     tokens: r.get(14)?,
+                    model_ms: r.get(15)?,
+                    tool_ms: r.get(16)?,
+                    wait_ms: r.get(17)?,
                 })
             },
         )?;
@@ -107,14 +114,29 @@ pub struct AttemptRow {
     pub error: Option<String>,
 }
 
+/// One call of a tool in a run. `None`: not known.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolRow {
+    pub tool: String,
+    pub millis: i64,
+    pub ok: bool,
+    pub run_ms: Option<i64>,
+    pub wait_ms: Option<i64>,
+    pub outcome: Option<String>,
+    pub kind: Option<String>,
+    pub bytes: Option<i64>,
+    pub place: Option<String>,
+    pub nested: Option<bool>,
+}
+
 /// One run in full: its model calls, tool calls, and what it had in front of it and used.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RunDetail {
     pub run: RunRow,
     pub model_calls: Vec<AttemptRow>,
-    /// (tool, millis, ok)
-    pub tool_calls: Vec<(String, i64, bool)>,
+    pub tool_calls: Vec<ToolRow>,
     /// (kind, id, used)
     pub artifacts: Vec<(String, String, bool)>,
 }
@@ -147,9 +169,22 @@ pub fn run_detail(config_dir: &Path, run: &str) -> Option<RunDetail> {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut stmt =
-            c.prepare("SELECT tool, millis, ok FROM tool_calls WHERE run = ?1 ORDER BY at")?;
+            c.prepare("SELECT tool, millis, ok, run_ms, wait_ms, outcome, kind, bytes, place, nested FROM tool_calls WHERE run = ?1 ORDER BY at, rowid")?;
         let tool_calls = stmt
-            .query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .query_map(params![id], |r| {
+                Ok(ToolRow {
+                    tool: r.get(0)?,
+                    millis: r.get(1)?,
+                    ok: r.get(2)?,
+                    run_ms: r.get(3)?,
+                    wait_ms: r.get(4)?,
+                    outcome: r.get(5)?,
+                    kind: r.get(6)?,
+                    bytes: r.get(7)?,
+                    place: r.get(8)?,
+                    nested: r.get(9)?,
+                })
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut stmt =
             c.prepare("SELECT kind, id, used FROM run_artifacts WHERE run = ?1 ORDER BY kind, id")?;

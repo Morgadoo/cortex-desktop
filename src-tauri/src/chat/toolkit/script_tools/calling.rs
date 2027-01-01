@@ -101,7 +101,35 @@ fn gate(config_dir: &Path) -> sandbox::HostGate {
     std::sync::Arc::new(move |url: &str| Ok(pass.check(url)?))
 }
 
+/// One call of a tool, in the trace whether it ran or was refused: what the lifecycle and the
+/// monitor judge it by. A call from another tool counts too, so a tool used only that way is not
+/// retired as unused.
 pub(super) fn call_at(
+    config_dir: PathBuf,
+    name: String,
+    args: Value,
+    workspace: Option<PathBuf>,
+    depth: usize,
+) -> futures::future::BoxFuture<'static, Result<String, ChatError>> {
+    Box::pin(async move {
+        let clock = cortex_tools::progress::Progress::default();
+        let run = Some(crate::chat::audit::run().unwrap_or_default());
+        let (tool, dir) = (format!("{CONNECTOR}__{name}"), config_dir.clone());
+        let mut record =
+            crate::chat::traces::CallRecord::open(&dir, run, &tool, Some(clock.clone()));
+        record.nested(depth > 0);
+        let result = clock
+            .of(run_at(config_dir, name, args, workspace, depth))
+            .await;
+        match &result {
+            Ok(text) => record.end(text, false),
+            Err(e) => record.end(&e.to_string(), true),
+        }
+        result
+    })
+}
+
+fn run_at(
     config_dir: PathBuf,
     name: String,
     args: Value,
@@ -177,6 +205,8 @@ pub(super) fn call_at(
         }
         let shown: Vec<(String, String)> = secrets.clone().into_iter().collect();
         let started = std::time::Instant::now();
+        // Every check was passed: from here on a failure is its own.
+        cortex_tools::progress::begins();
         let (result, logs) = sandbox::run_with_secrets(
             &tool.script,
             &args.to_string(),
@@ -187,15 +217,6 @@ pub(super) fn call_at(
             (secrets, Some(gate(&config_dir))),
         )
         .await;
-        // Its run, ok or not, in the trace: what the lifecycle and the monitor judge it by. A call
-        // from another tool counts too, so a tool used only that way is not retired as unused.
-        crate::chat::traces::tool_call(
-            &config_dir,
-            &crate::chat::audit::run().unwrap_or_default(),
-            &format!("{CONNECTOR}__{name}"),
-            started.elapsed().as_millis() as u64,
-            result.is_ok(),
-        );
         // The tool's own lines are untrusted text: they go to the log file, never to the model.
         for line in logs {
             log::info!("[script tool {name}] {line}");

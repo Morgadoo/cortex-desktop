@@ -732,8 +732,8 @@ impl ToolRegistry {
             .clone();
         match gate {
             Some(gate) => {
-                gate.request(connector_id, tool_name, input, reason, conversation)
-                    .await
+                let asked = gate.request(connector_id, tool_name, input, reason, conversation);
+                crate::progress::waits(asked).await
             }
             None => {
                 (self

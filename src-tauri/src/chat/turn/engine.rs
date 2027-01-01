@@ -264,8 +264,12 @@ fn queue_turn(
 ) -> tokio::sync::oneshot::Receiver<()> {
     let (done, wait) = tokio::sync::oneshot::channel();
     let host = host.clone();
+    // Its work and its cards are part of the call that waits for it, which another task cannot see.
+    let call = cortex_tools::progress::Progress::current().unwrap_or_default();
+    let run = crate::chat::audit::run().unwrap_or_default();
     tauri::async_runtime::spawn(async move {
-        run_turn_on(host, request, cancel).await;
+        let turn = crate::chat::audit::in_run(run, run_turn_on(host, request, cancel));
+        call.of(turn).await;
         let _ = done.send(());
     });
     wait
@@ -792,6 +796,8 @@ mod cache_tests;
 mod change_folder_tests;
 #[cfg(test)]
 pub(in crate::chat) mod classification_tests;
+#[cfg(test)]
+mod clock_tests;
 #[cfg(test)]
 mod cut_thought_tests;
 #[cfg(test)]

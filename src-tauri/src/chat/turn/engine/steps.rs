@@ -308,12 +308,22 @@ impl TurnSteps<'_> {
         };
         // Decided once: an approval given during the step ("Always allow") must not move a call
         // out of the sequential queue after it was kept out of the concurrent batch.
-        let mut waits = Vec::with_capacity(calls.len());
-        for call in calls {
-            waits.push(runner.waits_on_user(call).await);
-        }
-        let sequential = super::runner::after_the_rest(calls, &waits);
-        let outcomes = runner.run_batch(calls, &sequential, &mut self.cancel).await;
+        let step = cortex_tools::progress::Progress::default();
+        let cancel = &mut self.cancel;
+        let made = async {
+            cortex_tools::progress::begins();
+            let mut waits = Vec::with_capacity(calls.len());
+            for call in calls {
+                waits.push(runner.waits_on_user(call).await);
+            }
+            let sequential = super::runner::after_the_rest(calls, &waits);
+            runner.run_batch(calls, &sequential, cancel).await
+        };
+        let outcomes = step.of(Box::pin(made)).await;
+        let took = step.took();
+        let (ran, waited) = (took.ran.unwrap_or_default(), took.waited);
+        let ms = |time: std::time::Duration| time.as_millis() as u64;
+        crate::chat::traces::step_tools(&self.config_dir, self.run, ms(ran), ms(waited));
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut self.conversation.usage, self.window);

@@ -338,6 +338,7 @@ pub(in crate::chat::turn) async fn execute(
 /// What the model is told of a call that the registry refused. The window shows the person only the
 /// error's own words about a connection that is off (`run-output.ts`).
 fn told(error: ToolError) -> Outcome {
+    cortex_tools::progress::fails(error.group());
     let off = matches!(error, ToolError::ConnectorDisabled);
     let then = off.then_some(" Only the user can do that: say so, and do not retry it.");
     Outcome::err(error.to_ipc_string() + then.unwrap_or_default())

@@ -119,6 +119,21 @@ impl ToolError {
             Self::ExecutionFailed(_) => "execution failed",
         }
     }
+
+    /// [`Self::kind`] in the few groups that the statistics count.
+    pub fn group(&self) -> &'static str {
+        match self {
+            Self::UnknownConnector(_) | Self::UnknownTool(_) | Self::NotAuthenticated => {
+                "unavailable"
+            }
+            Self::NotReady(_) | Self::Retired => "unavailable",
+            Self::AccessDenied(_) | Self::ApprovalDenied => "refused",
+            Self::ConnectorDisabled | Self::ToolDisabled => "refused",
+            Self::InvalidInput(_) => "invalid",
+            Self::Unreachable(_) | Self::Lost(_) => "unreachable",
+            Self::ExecutionFailed(_) => "failed",
+        }
+    }
 }
 
 #[derive(Debug, Error)]

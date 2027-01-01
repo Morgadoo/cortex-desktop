@@ -361,3 +361,44 @@ async fn an_edit_before_the_card_is_what_the_yes_is_for() {
     assert!(!ends[0].1, "{ends:?}");
     assert_eq!((cards(&host).len(), chats_of(&host, "ana")), (1, 1));
 }
+
+/// The other agent's turn is on a task of its own, and its card is still a wait of the message that
+/// set it to work. On the real clock, since that task has another.
+#[tokio::test]
+async fn the_card_of_an_agent_set_to_work_is_a_wait_of_the_message() {
+    use crate::chat::traces::{run_detail, runs, RunFilter};
+    let steps = vec![write_to("Ana"), post(), says("Posted."), says("Done.")];
+    let host = chat(steps);
+    host.registry
+        .register(FakeConnector::new("browser").listing(&["fetch"]));
+    *host.answer.lock().unwrap() = ApprovalDecision::Once;
+    *host.card_takes.lock().unwrap() = std::time::Duration::from_millis(400);
+    run(&host, &request("Ask Ana", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let asked = cards(&host).len();
+    let filter = RunFilter {
+        limit: 10,
+        ..RunFilter::default()
+    };
+    let dir = host.dir.path();
+    let all = runs(dir, &filter);
+    assert_eq!(all.len(), 2);
+    let of = |chat: bool| {
+        all.iter()
+            .find(|r| (r.conversation == CHAT) == chat)
+            .unwrap()
+    };
+    let (sender, other) = (of(true), of(false));
+    assert_eq!(other.parent.as_ref(), Some(&sender.id));
+    let message = &run_detail(dir, &sender.id).unwrap().tool_calls[0];
+    let its = &run_detail(dir, &other.id).unwrap().tool_calls[0];
+    assert_eq!(message.tool, agents::MESSAGE_AGENT);
+    assert!(its.wait_ms >= Some(400), "{its:?}");
+    // Its own cards, and the one of the other agent.
+    assert!(
+        message.wait_ms >= Some(400 * asked as i64),
+        "{asked}: {message:?}"
+    );
+    assert!(message.run_ms < Some(message.millis - 400), "{message:?}");
+}

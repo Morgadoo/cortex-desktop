@@ -528,7 +528,7 @@ async fn permit(
         }
     }
     let mut waiting = Waiting(Some(host.as_ref()));
-    let decision = host.approve(&gate, input, &why).await;
+    let decision = cortex_tools::progress::waits(host.approve(&gate, input, &why)).await;
     waiting.0 = None;
     if decision == ApprovalDecision::Always {
         if once_only {

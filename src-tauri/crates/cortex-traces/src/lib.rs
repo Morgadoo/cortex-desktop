@@ -767,10 +767,12 @@ mod tests {
         );
         assert_eq!(errors[0].id, "run-b");
         let detail = run_detail(d, "run-a").unwrap();
+        let call = &detail.tool_calls[0];
         assert_eq!(
-            detail.tool_calls,
-            vec![("web_search".to_string(), 10, false)]
+            (call.tool.as_str(), call.millis, call.ok),
+            ("web_search", 10, false)
         );
+        assert_eq!(detail.tool_calls.len(), 1);
         assert_eq!(
             detail.artifacts,
             vec![

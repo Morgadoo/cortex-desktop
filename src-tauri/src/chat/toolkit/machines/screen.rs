@@ -21,6 +21,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use cortex_machines::policy::{self, AfterWait};
+use cortex_tools::progress::waits;
 
 use super::control::Review;
 use super::lifecycle::Manager;
@@ -211,7 +212,7 @@ pub(crate) async fn run(
 ) -> Result<String, ChatError> {
     let controls = &manager.machines.controls;
     let stops = controls.stops(agent);
-    let (after, _busy) = controls.wait_turn(agent, policy::WAIT_LIMIT).await;
+    let (after, _busy) = waits(controls.wait_turn(agent, policy::WAIT_LIMIT)).await;
     match after {
         AfterWait::Run => {}
         AfterWait::LookAgain => return Err(ChatError::Invalid(TOOK_OVER.into())),
@@ -227,7 +228,7 @@ pub(crate) async fn run(
     }
     let reads = input.get("action").and_then(Value::as_str) == Some("screenshot");
     if !reads && cortex_kernel::approval::machine_outbound(input).is_some() {
-        match controls.review(agent, at, review_pause()).await {
+        match waits(controls.review(agent, at, review_pause())).await {
             Review::Go => {}
             Review::Cancelled => return Err(ChatError::Invalid(CANCELLED.into())),
             Review::Stopped => return Err(ChatError::Invalid(STOPPED.into())),

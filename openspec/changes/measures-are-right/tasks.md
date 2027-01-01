@@ -7,10 +7,10 @@
 - [x] 2.1 Before any change, run `perf_baseline` five times with its profile in memory and five on the disk, and write the numbers down
 - [x] 2.2 Add the columns and indexes; tests with a file of today, one written by both versions in turn and a busy one
 - [x] 2.3 One transaction for each call, which does not wait for the disk; an ignored test that times 1,000 calls in a folder given to it
-- [ ] 2.4 The clock of a call; tests with a paused clock for one card, two at once, a card inside another call and a stop
-- [ ] 2.5 Mark every wait of design section 2, with a test for each, a worker's card and `message_agent` included
-- [ ] 2.6 How each tool call ended, kind of error, size and place; tests of a stopped, a declined and a refused call, and of a written tool, whose stopped runs do not count for the lifecycle
-- [ ] 2.7 Totals of a request and its parent; tests of calls made at once, a tool that calls a tool and `delegate`
+- [x] 2.4 The clock of a call; tests with a paused clock for one card, two at once, a card inside another call and a stop
+- [x] 2.5 Mark every wait of design section 2, with a test for each, a worker's card and `message_agent` included
+- [x] 2.6 How each tool call ended, kind of error, size and place; tests of a stopped, a declined and a refused call, and of a written tool, whose stopped runs do not count for the lifecycle
+- [x] 2.7 Totals of a request and its parent; tests of calls made at once, a tool that calls a tool and `delegate`
 - [x] 2.8 One record for each attempt of a model; tests of a retry, an outage, a reply that broke off, a backup model and a stop
 - [x] 2.9 The same for summaries, questions beside the chat and other apps' requests; tests
 - [x] 2.10 Median, 95th percentile, kinds of error and calls that did not run in the built-ins, and `get_run` for any run; tests of each definition, of an empty period and of the length of the report

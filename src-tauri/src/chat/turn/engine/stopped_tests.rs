@@ -74,7 +74,7 @@ impl Connector for Desk {
 }
 
 /// A chat whose model makes `names` in one step. The person allowed every tool in `allowed`.
-fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<String>>>) {
+pub(super) fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<String>>>) {
     let mut step: Vec<MockStreamEvent> = names
         .iter()
         .enumerate()
@@ -85,7 +85,7 @@ fn chat(names: &[&str], allowed: &[&str]) -> (Arc<TestHost>, Arc<Mutex<Vec<Strin
     (host.clone(), desk(&host, true, allowed))
 }
 
-fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String>>> {
+pub(super) fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String>>> {
     let reached = Arc::new(Mutex::new(Vec::new()));
     host.registry.register(Desk {
         vetted,
@@ -101,7 +101,10 @@ fn desk(host: &TestHost, vetted: bool, allowed: &[&str]) -> Arc<Mutex<Vec<String
 }
 
 /// Runs the turn and presses Stop once `ready`.
-async fn stopped_once(host: &Arc<TestHost>, ready: impl Fn() -> bool) -> Vec<(String, bool)> {
+pub(super) async fn stopped_once(
+    host: &Arc<TestHost>,
+    ready: impl Fn() -> bool,
+) -> Vec<(String, bool)> {
     let asked = request("Go", ApprovalMode::Ask);
     let stop = async {
         while !ready() {

@@ -12,9 +12,9 @@ pub struct ToolStat {
     pub stopped: i64,
     /// Declined, refused by a rule, or stopped before it was let through.
     pub not_run: i64,
-    /// `None` here and below: not known.
+    /// `None` here and below: not known. Of the time a call ran, without its waits.
     pub avg_ms: Option<i64>,
-    /// Of the time a call ran, by nearest rank.
+    /// By nearest rank.
     pub median_ms: Option<i64>,
     /// Only with [`ENOUGH_FOR_P95`] calls.
     pub p95_ms: Option<i64>,
@@ -59,7 +59,7 @@ fn tool_stats(
 ) -> rusqlite::Result<Vec<ToolStat>> {
     c.prepare(
         "WITH calls AS (
-             SELECT tool, millis, ok, outcome, COALESCE(outcome, '') NOT IN ('stopped', 'not_run') AS ended,
+             SELECT tool, ok, outcome, COALESCE(outcome, '') NOT IN ('stopped', 'not_run') AS ended,
                     CASE WHEN COALESCE(outcome, '') NOT IN ('stopped', 'not_run') THEN run_ms END AS ran
              FROM tool_calls WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR tool = ?3)
          ), ranked AS (
@@ -69,7 +69,7 @@ fn tool_stats(
          )
          SELECT tool, SUM(ended), SUM(ended AND ok = 0),
                 COUNT(*) FILTER (WHERE outcome = 'stopped'), COUNT(*) FILTER (WHERE outcome = 'not_run'),
-                CAST(AVG(millis) FILTER (WHERE ended) AS INTEGER),
+                CAST(AVG(ran) AS INTEGER),
                 MIN(ran) FILTER (WHERE n * 2 >= timed),
                 MIN(ran) FILTER (WHERE n * 20 >= timed * 19 AND timed >= ?4), MAX(ran)
          FROM ranked GROUP BY tool ORDER BY COUNT(*) DESC, tool",
