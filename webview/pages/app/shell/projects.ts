@@ -10,7 +10,8 @@ import { reported, shown as alreadyShown } from '../core/call';
 import { afterUndoWindow, UNDO_MS } from '../core/undo';
 import { changed, navigate, state } from '../core/state';
 import { isProjectShown, openProject } from '../core/project-page';
-import { conversationLink, sectionHeading } from './nav';
+import { chatRow, sectionHeading } from './nav';
+import { pressed, Rows } from '../ui/kept-row';
 import { newProject } from '../pages/projects';
 import { projectSettings } from '../pages/project-settings';
 import { draggable, projectsOrder, projectTarget, sidebarOrder } from './sidebar-drag';
@@ -21,8 +22,9 @@ function moveChat(id: string, projectId: string) {
 
 /** Chat and Projects normally occupy the same space. Reveal targets during a chat drag. */
 export function projectTargets() {
-  const targets = h('div', { class: 'project-targets' });
-  for (const p of projectsOrder.sort(state.projects)) {
+  const projects = projectsOrder.sort(state.projects);
+  const targets = h('div', { class: 'project-targets', 'data-row': projects.map((p) => p.id).join() });
+  for (const p of projects) {
     const row = h('div', { class: 'conv-link project' }, projectIcon(p.icon, 16), h('span', { class: 'conv-title', dir: 'auto' }, p.name));
     projectTarget(row, p.id, moveChat);
     targets.append(row);
@@ -30,33 +32,34 @@ export function projectTargets() {
   return targets;
 }
 
-export function renderProjects(): HTMLElement {
+/** The order of each project's chats, one for all drawings, as the rows stay. */
+const orders = new Map<string, ReturnType<typeof sidebarOrder>>();
+
+export function renderProjects(): Rows {
   const add = h('button', { class: 'icon-btn tiny', title: 'New project', on: { click: () => void newProject() } }, icon('plus', 15));
-  const section = h('div', { class: 'sidebar-section' }, sectionHeading('Projects', add));
+  const section = new Rows();
+  section.append(sectionHeading('Projects', add));
   const projects = projectsOrder.sort(state.projects);
-  const ids = projects.map((p) => p.id);
   for (const project of projects) {
     const active = isProjectShown(state.view, project.id);
     const more = h('button', { class: 'icon-btn tiny row-more', title: 'More' }, icon('more', 16));
-    more.addEventListener('click', (e) => {
+    more.onclick = (e) => {
       e.stopPropagation();
-      projectMenu(more, project.id);
-    });
+      projectMenu(pressed(e), project.id);
+    };
     const row = h(
       'div',
-      { class: `conv-link project${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, on: { click: () => openProject(project.id) } },
+      { class: `conv-link project${active ? ' active' : ''}`, 'data-row': project.id, 'aria-current': active ? 'page' : undefined, on: { click: () => openProject(project.id) } },
       projectIcon(project.icon, 16),
       h('span', { class: 'conv-title', dir: 'auto' }, project.name),
       more
     );
     projectTarget(row, project.id, moveChat);
-    section.append(draggable(row, { id: project.id, order: projectsOrder }, ids, changed));
-    const order = sidebarOrder(['project', project.id].join('.'));
+    section.append(draggable(row, { id: project.id, order: projectsOrder }, changed));
+    const order = orders.get(project.id) ?? sidebarOrder(['project', project.id].join('.'));
+    orders.set(project.id, order);
     const chats = order.sort(state.conversations.filter((c) => !c.archived && c.projectId === project.id));
-    const chatIds = chats.map((c) => c.id);
-    for (const c of chats) {
-      section.append(draggable(conversationLink(c.id, c.title, c.pinned, true), { id: c.id, chat: c.id, order }, chatIds, changed));
-    }
+    section.append(...chats.map((c) => chatRow(c, { nested: true, order })));
   }
   return section;
 }

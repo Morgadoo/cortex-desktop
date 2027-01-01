@@ -9,13 +9,14 @@ import { avatar, pinnedAgents } from '../pages/agent-list';
 import { changed, navigate, state } from '../core/state';
 import { button, emptyState, iconButton, modalHeader } from '../ui/ui';
 import { choice, json } from '../core/prefs';
-import { conversationLink, sectionHeading } from './nav';
+import { chatRow, sectionHeading } from './nav';
 import { UNDO_MS } from '../core/undo';
 import { draggable, sidebarOrder } from './sidebar-drag';
 import { projectTargets } from './projects';
 
 import { sidebarChat, type Scope } from '../core/chat-organisation';
 import { projectPicker } from '../ui/chat-project';
+import { pressed, Rows } from '../ui/kept-row';
 import { formatWhen } from '../core/locale';
 let project: Scope;
 const chatsOrder = sidebarOrder('chats');
@@ -87,13 +88,12 @@ let sidebarExpanded = false;
  * The Chat pillar's chats (outside agents and Code), with the pinned ones first. The
  * Code pillar has its own list (`code-list.ts`).
  */
-export function renderConversations(): HTMLElement {
-  const section = h('div', { class: 'sidebar-section' });
+export function renderConversations(): Rows {
+  const section = new Rows();
   if (project && !state.projects.some((p) => p.id === project)) project = undefined;
   const all = state.conversations.filter((c) => sidebarChat(c, project));
   const pinned = all.filter((c) => c.pinned);
   const ordered = chatsOrder.sort(sortChats(all.filter((c) => !c.pinned)));
-  const ids = ordered.map((c) => c.id);
   const loose = filterChats(ordered);
   if (state.projects.length || project !== undefined)
     section.append(
@@ -110,24 +110,26 @@ export function renderConversations(): HTMLElement {
     .filter((a): a is NonNullable<typeof a> => !!a);
   if (pinned.length || agents.length) {
     section.append(sectionHeading('Pinned'));
-    const rows: { id: string; chat?: string; row: HTMLElement }[] = agents.map((a) => {
+    const rows: { id: string; row: Parameters<Rows['append']>[0] }[] = agents.map((a) => {
       const active = state.view.kind === 'home' && state.view.agentId === a.id;
-      return {
-        id: `agent:${a.id}`,
-        row: h('div', { class: `conv-link project${active ? ' active' : ''}`, title: `New chat with ${a.name}`, on: { click: () => navigate({ kind: 'home', agentId: a.id }) } }, avatar(a), h('span', { class: 'conv-title' }, a.name)),
-      };
+      const id = `agent:${a.id}`;
+      const row = h(
+        'div',
+        { class: `conv-link project${active ? ' active' : ''}`, 'data-row': id, title: `New chat with ${a.name}`, on: { click: () => navigate({ kind: 'home', agentId: a.id }) } },
+        avatar(a),
+        h('span', { class: 'conv-title' }, a.name)
+      );
+      return { id, row: draggable(row, { id, order: pinnedOrder }, changed) };
     });
-    for (const c of pinned) rows.push({ id: c.id, chat: c.id, row: conversationLink(c.id, c.title, true) });
-    const pins = pinnedOrder.sort(rows);
-    const pinIds = pins.map((p) => p.id);
-    for (const p of pins) section.append(draggable(p.row, { id: p.id, chat: p.chat, order: pinnedOrder }, pinIds, changed));
+    for (const c of pinned) rows.push({ id: c.id, row: chatRow(c, { order: pinnedOrder }) });
+    section.append(...pinnedOrder.sort(rows).map((p) => p.row));
   }
   const sorted = CHAT_SORTS[chatSort];
   const sortBtn = h('button', { class: `icon-btn tiny${filtering() ? ' active' : ''}`, title: chatsOrder.manual() ? 'Sort chats' : filtering() ? `Sort: ${sorted} · filtered` : `Sort: ${sorted}` }, icon('list', 14));
-  sortBtn.addEventListener('click', (e) => {
+  sortBtn.onclick = (e) => {
     e.stopPropagation();
     const close = popover(
-      sortBtn,
+      pressed(e),
       h(
         'div',
         { class: 'menu' },
@@ -237,7 +239,7 @@ export function renderConversations(): HTMLElement {
           : null
       )
     );
-  });
+  };
   const tags = [...new Set(all.flatMap((c) => c.tags))].sort();
   const allBtn = h('button', { class: 'icon-btn tiny', title: 'All chats, by status', on: { click: () => navigate({ kind: 'page', page: 'chats' }) } }, icon('grid', 14));
   section.append(sectionHeading('Chats', h('span', { class: 'section-actions' }, allBtn, sortBtn)));
@@ -259,7 +261,7 @@ export function renderConversations(): HTMLElement {
         section.append(h('div', { class: 'sidebar-date' }, g));
       }
     }
-    section.append(draggable(conversationLink(c.id, c.title, c.pinned), { id: c.id, chat: c.id, order: chatsOrder }, ids, changed));
+    section.append(chatRow(c, { order: chatsOrder }));
   }
   if (loose.length > shown.length || (sidebarExpanded && loose.length > SIDEBAR_LIMIT)) {
     section.append(
@@ -267,6 +269,7 @@ export function renderConversations(): HTMLElement {
         'button',
         {
           class: 'nav-link sub show-more',
+          'data-row': 'more',
           'aria-expanded': String(sidebarExpanded),
           on: {
             click: () => {
@@ -288,7 +291,7 @@ export function renderConversations(): HTMLElement {
 export function archivedChatsLink(): HTMLElement | null {
   const archived = state.conversations.filter((c) => c.archived);
   if (!archived.length) return null;
-  return h('button', { class: 'nav-link sub archived-link', on: { click: openArchived } }, icon('archive', 15), h('span', { class: 'nav-label' }, `Archived (${archived.length})`));
+  return h('button', { class: 'nav-link sub archived-link', 'data-row': 'archived', on: { click: openArchived } }, icon('archive', 15), h('span', { class: 'nav-label' }, `Archived (${archived.length})`));
 }
 
 /** Archived conversations: open, restore or delete them. */

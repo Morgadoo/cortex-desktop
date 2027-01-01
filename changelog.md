@@ -155,6 +155,8 @@
 - When a step needs a connection that is off, Cortex says so and where to turn it on.
 - The line of a command that failed says so without opening it. One that only found nothing does not.
 - A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
+- The same goes for the list of chats, its menus and the rest of the sidebar. A long list is also drawn again much faster.
+- In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
