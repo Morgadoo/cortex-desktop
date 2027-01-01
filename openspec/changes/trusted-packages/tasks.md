@@ -60,7 +60,7 @@ Off in release builds until package 4 is merged.
 - [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
 - [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
-- [ ] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Reading that lockfile makes Git fetch nothing. Until then the store refuses only what is reported or does not match its checksum
+- [x] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Reading that lockfile makes Git fetch nothing. Until then the store refuses only what is reported or does not match its checksum
 - [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run

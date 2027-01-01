@@ -1,16 +1,27 @@
 //! A registry's answer as a tool is shown it: without the versions that are not let in.
 
+use std::collections::HashSet;
+
 use cortex_packages::answer::Announced;
 use cortex_packages::files::FileKey;
+use cortex_packages::lockfile::Committed;
 use cortex_packages::request::AskedFile;
-use cortex_packages::rules::{outside, Bytes};
+use cortex_packages::rules::{outside, Bytes, Decision};
+use cortex_packages::Version;
 
+use super::super::question::{Question, Why};
 use super::visit::{MOST_NAMED, MOST_SAID};
 use super::{Known, No, Source, Store};
 
 impl Store {
-    /// The answer as a tool is shown it, and what to say of what is not in it.
-    pub(super) fn shown(&self, known: &Known) -> Result<(Vec<u8>, Vec<String>), No> {
+    /// The answer as a tool of `project`, which already had `had`, is shown it; what to say of what
+    /// is not in it; and the newest version that only a person can allow.
+    pub(super) fn shown(
+        &self,
+        known: &Known,
+        had: &Committed,
+        project: &str,
+    ) -> Result<(Vec<u8>, Vec<String>, Option<Question>), No> {
         let (ecosystem, name) = (known.ecosystem, known.name.as_str());
         let mut answer = self.read(known)?;
         let is_here = |file: &Announced, only_metadata| {
@@ -25,30 +36,51 @@ impl Store {
         };
         answer.only_metadata_of(|file| is_here(file, true));
         let (mut left_out, mut named) = (Vec::new(), Vec::new());
-        let (mut here, mut not_here) = (false, false);
+        let (mut in_it, mut asks, mut not_here) = (HashSet::new(), Vec::new(), false);
+        let first = answer.first_published();
         let shown = answer.without(|file| {
             let version = &file.version;
-            let why = self.refusal(ecosystem, name, version, Bytes::NotSeen);
-            if let Some(why) = &why {
+            let decision = self.decided((ecosystem, name), (file, first), had, Bytes::NotSeen);
+            if let Decision::Refused(why) = &decision {
                 // A version of Python has several files.
                 if named.len() < MOST_SAID && !named.contains(version) {
                     left_out.push(why.sentence(name, version).to_string());
                     named.push(version.clone());
                 }
             }
-            let is_here = why.is_none() && is_here(file, false);
-            here |= is_here;
-            not_here |= why.is_none() && !is_here;
-            is_here
+            let why = Why::of(&decision, file.published);
+            asks.extend(why.map(|why| (version.clone(), why)));
+            let enters = matches!(decision, Decision::Allowed { .. });
+            let is_shown = enters && is_here(file, false);
+            not_here |= enters && !is_shown;
+            if is_shown {
+                in_it.insert(version.clone());
+            }
+            is_shown
         });
         if let (Source::Stored(why), true) = (known.from, not_here) {
-            if !here {
+            if in_it.is_empty() {
                 return Err(No::CannotAsk(why));
             }
             left_out.push(format!(
                 "Only the stored versions of {} could be used.",
                 outside(name)
             ));
+        }
+        asks.retain(|(version, _)| !in_it.contains(version));
+        let newest = Version::newest(ecosystem, asks.iter().map(|(v, _)| v.as_str()));
+        let newest = newest.and_then(|newest| asks.iter().find(|(version, _)| version == newest));
+        let newest = newest.map(|(version, why)| Question {
+            project: project.to_owned(),
+            ecosystem,
+            name: name.to_owned(),
+            version: version.clone(),
+            why: why.clone(),
+        });
+        if in_it.is_empty() {
+            if let Some(question) = newest {
+                return Err(No::Ask(question));
+            }
         }
         // These are the registry's words and no version that is understood: only what can be one.
         let plain = |v: &&String| {
@@ -66,6 +98,6 @@ impl Store {
                 outside(&old.join(", "))
             ));
         }
-        Ok((shown, left_out))
+        Ok((shown, left_out, newest))
     }
 }

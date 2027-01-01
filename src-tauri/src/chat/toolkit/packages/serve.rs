@@ -15,8 +15,9 @@ use cortex_packages::answer::{Announced, Answer, BadAnswer, LARGEST};
 use cortex_packages::checksum::Checksum;
 use cortex_packages::files::{FileKey, Files, Kept, NotKept};
 use cortex_packages::list::List;
+use cortex_packages::lockfile::Committed;
 use cortex_packages::request::{crates_config, Asked, AskedFile, Fetch, Refused};
-use cortex_packages::rules::{malicious, outside, refusal, Bytes, Refusal};
+use cortex_packages::rules::{self, malicious, outside, refusal, Bytes, Decision, WAIT};
 use cortex_packages::Ecosystem;
 use futures::stream::{self, BoxStream};
 use futures::StreamExt as _;
@@ -25,6 +26,7 @@ use tokio::sync::OwnedSemaphorePermit;
 use tokio::time::Instant;
 
 use super::choice::{choose, Facts, Source, AWAY, LATELY};
+use super::question::{Question, Why};
 
 mod shown;
 mod visit;
@@ -67,6 +69,8 @@ pub(super) enum No {
     NotThere,
     /// It is not let in, in a sentence that names it.
     Refused(String),
+    /// It enters only when a person allows it.
+    Ask(Question),
     /// Why, after "Cortex could not get it: ". Always the app's own words.
     Failed(&'static str),
     /// Its registry cannot be asked now, so only what is stored is served.
@@ -143,6 +147,9 @@ impl Served {
     }
 }
 
+/// A file, and when its package was first published.
+type Found = (Announced, Option<DateTime<Utc>>);
+
 /// What a registry answered about a package.
 struct Known {
     ecosystem: Ecosystem,
@@ -188,6 +195,8 @@ impl Store {
         };
         match &served {
             Err(No::Refused(why)) => visit.add(vec![why.clone()], true),
+            // Here the cards of task 4.5 ask.
+            Err(No::Ask(question)) => visit.ask(question.clone()),
             Err(No::Failed(why)) => {
                 let about = outside(&about);
                 let sentence = format!("Cortex could not get {about}: {why}.");
@@ -322,45 +331,57 @@ impl Store {
         let kind = Fetch::metadata(ecosystem, &name).accept;
         let mut known = self.known((ecosystem, &name), visit, false).await?;
         let room = known.room.take();
-        let store = self.clone();
-        let (shown, left_out) = apart(move || store.shown(&known)).await??;
+        let (store, had) = (self.clone(), visit.had().await?);
+        let project = visit.project.clone();
+        let shown = apart(move || store.shown(&known, &had, &project));
+        let (shown, left_out, question) = shown.await??;
         visit.add(left_out, false);
+        question.into_iter().for_each(|q| visit.leave(q));
         Ok(Served::text(shown, kind, room))
     }
 
     async fn file(self: &Arc<Self>, asked: AskedFile, visit: &Visit) -> Result<Served, No> {
         // Before anything leaves.
-        self.judge(&asked, Bytes::NotSeen)?;
-        // `npm ci` asks for a file straight away, so what its registry announced is looked up here.
-        let (mut announced, mut from) = self.announced(&asked, visit, false).await?;
-        if announced.is_none() && matches!(from, Source::Kept) {
-            // It may have been published since.
-            (announced, from) = self.announced(&asked, visit, true).await?;
+        let reports = malicious(&self.list, asked.ecosystem, &asked.name, &asked.version);
+        if let Some(why) = refusal(&reports, Bytes::NotSeen) {
+            let why = why.sentence(&asked.name, &asked.version).to_string();
+            return Err(No::Refused(why));
         }
-        let announced = announced.ok_or(match from {
+        // `npm ci` asks for a file straight away, so what its registry announced is looked up here.
+        let (mut found, mut from) = self.announced(&asked, visit, false).await?;
+        if found.is_none() && matches!(from, Source::Kept) {
+            // It may have been published since.
+            (found, from) = self.announced(&asked, visit, true).await?;
+        }
+        let found = found.ok_or(match from {
             Source::Stored(why) | Source::Nowhere(why) => No::CannotAsk(why),
             Source::Registry | Source::Kept => No::NotThere,
         })?;
-        let checksum = announced.checksum_of(&asked).ok_or(No::NotThere)?.clone();
-        if let Some(served) = self.kept(&asked, &checksum).await? {
+        self.judge(&asked, &found, visit, Bytes::NotSeen).await?;
+        let checksum = found.0.checksum_of(&asked).ok_or(No::NotThere)?.clone();
+        if let Some(served) = self.kept(&asked, &found, &checksum, visit).await? {
             return Ok(served);
         }
-        self.receive(&asked, &announced, &checksum, visit).await?;
-        let served = self.kept(&asked, &checksum).await?;
+        self.receive(&asked, &found, &checksum, visit).await?;
+        let served = self.kept(&asked, &found, &checksum, visit).await?;
         served.ok_or(NOT_KEPT)
     }
 
-    /// What the registry announced for the file `asked`.
+    /// What the registry announced for the file `asked`, and when its package was first published.
     async fn announced(
         self: &Arc<Self>,
         asked: &AskedFile,
         visit: &Visit,
         lacks: bool,
-    ) -> Result<(Option<Announced>, Source), No> {
+    ) -> Result<(Option<Found>, Source), No> {
         let of = (asked.ecosystem, asked.name.as_str());
         let known = self.known(of, visit, lacks).await?;
         let (store, asked) = (self.clone(), asked.clone());
-        let found = move || Ok((store.read(&known)?.file(&asked).cloned(), known.from));
+        let found = move || {
+            let answer = store.read(&known)?;
+            let file = answer.file(&asked).cloned();
+            Ok((file.map(|f| (f, answer.first_published())), known.from))
+        };
         apart(found).await?
     }
 
@@ -379,17 +400,20 @@ impl Store {
     async fn kept(
         self: &Arc<Self>,
         asked: &AskedFile,
+        found: &Found,
         checksum: &Checksum,
+        visit: &Visit,
     ) -> Result<Option<Served>, No> {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
         let kept = apart(move || store.files.open(&key, &checksum, Utc::now())).await?;
         match kept.map_err(on_disk)? {
             Kept::Whole { file, size } => {
-                self.judge(asked, Bytes::AsAnnounced)?;
+                self.judge(asked, found, visit, Bytes::AsAnnounced).await?;
                 Ok(Some(Served::file(file, size)))
             }
             Kept::NotAsAnnounced => {
-                self.judge(asked, Bytes::ChangedSinceFirst)?;
+                self.judge(asked, found, visit, Bytes::ChangedSinceFirst)
+                    .await?;
                 Ok(None)
             }
             Kept::NotHere | Kept::Damaged => Ok(None),
@@ -400,47 +424,74 @@ impl Store {
     async fn receive(
         self: &Arc<Self>,
         asked: &AskedFile,
-        announced: &Announced,
+        found: &Found,
         checksum: &Checksum,
         visit: &Visit,
     ) -> Result<(), No> {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
         let incoming = apart(move || store.files.receive(key, checksum, Utc::now()));
         let mut incoming = incoming.await?.map_err(on_disk)?;
-        let fetch = Fetch::file(announced, asked.only_metadata);
+        let fetch = Fetch::file(&found.0, asked.only_metadata);
         let mut parts = self.get(fetch, visit).await?;
         while let Some(part) = parts.next().await {
             let part = part.map_err(cut_off)?;
             let written = apart(move || incoming.write(&part).map(|()| incoming));
             incoming = written.await?.map_err(not_kept)?;
         }
-        match apart(move || incoming.keep()).await? {
+        let bytes = match apart(move || incoming.keep()).await? {
             Ok(()) => return Ok(()),
-            Err(NotKept::NotAsAnnounced) => self.judge(asked, Bytes::NotAsAnnounced)?,
-            Err(NotKept::ChangedSinceFirst) => self.judge(asked, Bytes::ChangedSinceFirst)?,
+            Err(NotKept::NotAsAnnounced) => Bytes::NotAsAnnounced,
+            Err(NotKept::ChangedSinceFirst) => Bytes::ChangedSinceFirst,
             Err(why) => return Err(not_kept(why)),
-        }
+        };
+        self.judge(asked, found, visit, bytes).await?;
         Err(NOT_KEPT)
     }
 
-    fn judge(&self, asked: &AskedFile, bytes: Bytes) -> Result<(), No> {
-        let (name, version) = (&asked.name, &asked.version);
-        match self.refusal(asked.ecosystem, name, version, bytes) {
-            Some(why) => Err(No::Refused(why.sentence(name, version).to_string())),
-            None => Ok(()),
+    /// Whether a file enters the project of the command, in the store's words when it does not.
+    async fn judge(
+        &self,
+        asked: &AskedFile,
+        (file, first): &Found,
+        visit: &Visit,
+        bytes: Bytes,
+    ) -> Result<(), No> {
+        let (ecosystem, name) = (asked.ecosystem, asked.name.as_str());
+        let had = visit.had().await?;
+        let decision = self.decided((ecosystem, name), (file, *first), &had, bytes);
+        if let Decision::Refused(why) = &decision {
+            return Err(No::Refused(why.sentence(name, &file.version).to_string()));
         }
+        let why = Why::of(&decision, file.published);
+        why.map_or(Ok(()), |why| {
+            Err(No::Ask(Question {
+                project: visit.project.clone(),
+                ecosystem,
+                name: name.to_owned(),
+                version: file.version.clone(),
+                why,
+            }))
+        })
     }
 
-    fn refusal(
+    /// The rules of design D7 for a file whose package was `first` published then, in a project
+    /// that already had `had`.
+    fn decided(
         &self,
-        ecosystem: Ecosystem,
-        name: &str,
-        version: &str,
+        (ecosystem, name): (Ecosystem, &str),
+        (file, first): (&Announced, Option<DateTime<Utc>>),
+        had: &Committed,
         bytes: Bytes,
-    ) -> Option<Refusal> {
-        let reports = malicious(&self.list, ecosystem, name, version);
-        // The other rules need the project, which a request does not bring yet (design D16).
-        refusal(&reports, bytes)
+    ) -> Decision {
+        rules::decide(&rules::Facts {
+            reports: malicious(&self.list, ecosystem, name, &file.version),
+            bytes,
+            is_locked: had.has(ecosystem, name, &file.version, &file.checksum),
+            first_published: first,
+            published: file.published,
+            now: Utc::now(),
+            wait: WAIT,
+        })
     }
 
     /// All of a registry's answer.

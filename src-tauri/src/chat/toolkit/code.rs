@@ -33,10 +33,6 @@ pub(in crate::chat) fn git(dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// [`git`], which also fetches nothing that is missing in a partial clone.
-#[cfg_attr(
-    not(target_os = "linux"),
-    allow(dead_code, reason = "only Linux has the package store")
-)]
 pub(in crate::chat) fn git_offline(dir: &Path, args: &[&str]) -> Option<String> {
     let env = [("GIT_ALLOW_PROTOCOL", std::ffi::OsStr::new("none"))];
     git_output(folder_git::git_in(dir, args, &env).ok()?)

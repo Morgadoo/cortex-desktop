@@ -3,8 +3,8 @@
 //! change both.
 
 #![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "no command is given a way to the store yet")
+    not(any(test, target_os = "linux")),
+    allow(dead_code, reason = "only Linux has the package store")
 )]
 
 use std::path::Path;
