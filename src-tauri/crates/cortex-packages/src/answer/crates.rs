@@ -22,6 +22,18 @@ struct Line {
     pubtime: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct Needs {
+    deps: Vec<Need>,
+}
+
+#[derive(Deserialize)]
+struct Need {
+    name: String,
+    /// The crate's own name, where `name` is another for it.
+    package: Option<String>,
+}
+
 pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Index<'a>, BadAnswer> {
     let mut lines = Vec::new();
     let mut versions = HashSet::new();
@@ -56,6 +68,13 @@ pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Index<'a>, Ba
 }
 
 impl Index<'_> {
+    pub fn needed(&self, shown: &[bool]) -> HashSet<String> {
+        let shown = self.lines.iter().zip(shown).filter(|(_, shown)| **shown);
+        let needs = shown.filter_map(|(line, _)| serde_json::from_str::<Needs>(line).ok());
+        let needs = needs.flat_map(|needs| needs.deps);
+        needs.map(|n| n.package.unwrap_or(n.name)).collect()
+    }
+
     pub fn showing(&self, shown: &[bool]) -> String {
         let lines = self.lines.iter().zip(shown).filter(|(_, shown)| **shown);
         lines.map(|(line, _)| format!("{line}\n")).collect()

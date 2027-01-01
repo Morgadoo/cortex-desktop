@@ -468,3 +468,40 @@ fn separate_metadata_is_announced_only_with_a_checksum_that_is_understood() {
         assert_eq!(shown["files"][2], whole["files"][2]);
     }
 }
+
+#[test]
+fn what_the_shown_versions_need_is_named() {
+    let sum = "0".repeat(64);
+    let line = |version: &str, deps: &str| {
+        format!(
+            "{{\"name\":\"left\",\"vers\":\"{version}\",\"deps\":[{deps}],\"cksum\":\"{sum}\",\
+             \"features\":{{}},\"yanked\":false}}\n"
+        )
+    };
+    let text = line("1.0.0", r#"{"name":"a"},{"name":"b","package":"real-b"}"#)
+        + &line("1.1.0", r#"{"name":"c"}"#);
+    let answer = read(Ecosystem::CratesIo, "left", &text);
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<HashSet<_>>();
+    assert_eq!(answer.needed(&[true, false]), names(&["a", "real-b"]));
+
+    let entry = |version: &str, more: &str| {
+        let at = format!("https://registry.npmjs.org/left/-/left-{version}.tgz");
+        let sum = "0".repeat(40);
+        format!(
+            r#""{version}":{{"name":"left","version":"{version}","dist":{{"tarball":"{at}","shasum":"{sum}"}},{more}}}"#
+        )
+    };
+    let one = entry(
+        "1.0.0",
+        r#""dependencies":{"a":"1","x":"npm:@s/b@^1","y":"npm:c"},"optionalDependencies":{"d":"1"},"peerDependencies":{"e":"1"},"devDependencies":{"no":"1"}"#,
+    );
+    let two = entry("1.1.0", r#""dependencies":{"f":"1"}"#);
+    let text = format!(r#"{{"name":"left","versions":{{{one},{two}}}}}"#);
+    let answer = read(Ecosystem::Npm, "left", &text);
+    let needed = answer.needed(&[true, false]);
+    assert_eq!(needed, names(&["a", "@s/b", "c", "d", "e"]));
+
+    let metadata = "Name: left\nRequires-Dist: a.b (>=1)\nRequires-Dist: c[x]>=2; extra == 'y'\n\
+                    \nRequires-Dist: in-the-text\n";
+    assert_eq!(required(metadata), names(&["a.b", "c"]));
+}

@@ -23,6 +23,12 @@ impl Committed {
         }
     }
 
+    /// Whether some version of the package is in them.
+    pub fn names(&self, ecosystem: Ecosystem, name: &str) -> bool {
+        let name = ecosystem.normal(name);
+        name.is_some_and(|name| self.0.contains_key(&(ecosystem, name)))
+    }
+
     /// Whether the project already had this version, with the checksum `announced` for its file
     /// where the lockfile has one. One that is not understood is not the same.
     pub fn has(

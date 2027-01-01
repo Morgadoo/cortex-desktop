@@ -104,6 +104,18 @@ Private registries are later work (`package-private-registries`).
   - *At most 1 GB, the oldest first.* It counts within the 5 GB of the whole store (D12) and leaves four fifths for the packages, which are what an install without a network needs. They are kept compressed: three small packages took 7 to 10 KB each, and the largest answers of npm have some 80 MB before that.
   - *With Privado on, for a chat with confidential content, or when a registry cannot be reached,* an answer of any age is used. The tools are shown only versions whose file is stored, and the command's result says why and how old the oldest answer used is. A registry that could not be reached is tried again after a minute. One that answers with an error is not taken for one that cannot be reached.
   - *One function chooses* between the registry, the kept answer and what is stored, from plain facts (`choice.rs`).
+- **With encryption on** (`other-programs-files-stay-readable`) each of the store's files is of one of these kinds:
+
+  | What | Where | With encryption on | A plain copy put there later |
+  |---|---|---|---|
+  | The newer list of reports | `<app data>/chat/packages/list.gz` | Encrypted | Waits for the person. Until then the app's own list is used, and with neither the store does not start |
+  | What a person allowed, and when the list was updated | `<app data>/chat/packages/state.json` | Encrypted. Nothing writes it before 4.5 | Waits for the person, and is neither used nor written over |
+  | Package files, the record of the first time, registries' answers | `<app cache>/packages/` | Plain, as it is outside the data folder | Nobody is asked. A package file is hashed each time, and every rule is applied to an answer again. Who can write there can change a record or an answer, as before |
+  | The projects' caches and build output | `<app cache>/task-shell/projects/` | Plain: the tools read them | Nobody is asked |
+  | The socket, the certificate and the helper of a command | The runtime folder, until the command's first connection | Plain: the tools read them | Nobody is asked |
+  | The rules, the counts of names and of space, the questions, the certificate's key | In memory only | In no file | There is none |
+
+  The store has no lock file: it locks folders of the cache and the runtime folder, and writes nothing in them for it. The caches say which packages a person uses, also with encryption on, and the text in Settings that lists what stays plain does not name them yet. That has to be said before the store is turned on (4.7).
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key, which is the same one when the folder is the repository's main checkout.
 - **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. A limit: the main checkout is found by the folder's name, so a worktree replaced by one of another repository, in the same moment in which its key is made, gets the key of that one. Where the file system keeps no such numbers (a USB stick), only the path counts.
@@ -185,11 +197,49 @@ The first use of the store ever asks once whether Cortex may fetch packages. Unt
 A command could send data by choosing which names to ask for. Registries see the names, and anyone can publish packages and watch their public download counts. The limits, for each project:
 
 - Names that come from the metadata of a package already given, or from the committed lockfile, are free. A large install needs hundreds.
-- Other names are new roots: 30 a day, then a person is asked.
+- Other names are new roots: 140 a day, then a person is asked. It was 30 before the measure below.
 - Names that do not exist: 5 in a run. Then only stored packages are served until the run ends, and the result tells the assistant to check the name instead of trying variants.
 - After a chat has read confidential content, only stored packages are served, as other outside calls are refused then (`docs/network.md`).
 
-This narrows the channel and does not close it. The numbers are starting points; package 4 checks them against real projects.
+This makes sending data through names slow and, once there is something that shows it, visible. It does not stop it.
+
+**How much fits in a day,** for one project:
+
+| What is chosen | For each name | At 140 names |
+|---|---|---|
+| A name that exists, among the 4.3 million of npm (PyPI has 0.98 million, crates.io 0.43 million) | 22 bits | about 390 bytes |
+| A name that does not exist, of up to 214 characters | up to 160 bytes | up to 22 KB, which only the registry sees |
+
+At 30 names the first would be about 80 bytes. So a short secret fits at either number: a key of 32 bytes takes 12 names that exist, or one that does not. The 5 missing names are for each command, so over a day only the 140 limit them. The figures are for the names that are counted: names that a package brings are not, nor is which version is chosen, and each project has a count of its own.
+
+What shows it to a person is the question of part C (4.5) and the record of what was asked (3.9). Until both exist, only the result of a command says something, and only when a limit was reached.
+
+Part C looks at 140 again, once there is a question to ask: a lower number may do when answering takes one click. It also looks at a limit of a day for names that do not exist.
+
+**How they are counted.** A name counts when a request about it is to leave this computer, so a kept answer costs nothing. Names brought by a package are the dependencies of the versions that were shown (npm, crates.io) and those in the separate metadata of a file that was served (PyPI, whose index has none). A run is one command. A day is the last 24 hours, kept in memory: starting the app again begins a new count, which no command can do. A name that does not exist counts as both.
+
+**How the numbers are checked.** Fixed here before anything was measured:
+
+- *The projects:* of the sample of public applications chosen by a rule on 31 December 2026 for D7, the first four of npm, three of Python and three of Rust, by different authors.
+- *With the lockfile committed* no project may be asked about, nor stopped by missing names.
+- *Without it,* as when a project is begun in one day, at most two of the ten may pass 30. If more do, the limit becomes the next multiple of ten that eight of them stay within.
+
+**What was measured,** from the ten lockfiles, without asking a registry. New names are the project's own dependencies, those for development among them, and any that none of its packages brings:
+
+| Project | Packages by name | New names without the lockfile |
+|---|---|---|
+| npm, 01men/ybkkasi | 43 | 3 |
+| npm, miroslavpejic85/mirotalkwebrtc | 270 | 22 |
+| PyPI, adamghill/django-new | 79 | 23 |
+| PyPI, ClickHouse/loom | 168 | 78 |
+| PyPI, letsrevel/revel-backend | 314 | 92 |
+| crates.io, boxd-sh/virtax | 503 | 94 |
+| npm, permacommons/lib.reviews | 622 | 115 |
+| crates.io, generalbots/generalbots | 860 | 140 |
+| crates.io, alplabai/signex | 839 | 198 |
+| npm, tryoutlayr/outlayr | 2,348 | 231 |
+
+Seven pass 30, so by the rule above the limit is 140. With the lockfile committed every name of the ten is in it, so none is counted. The measure does not show which names a tool tries and does not install. More names a day leave more room in the channel of this section; the 5 missing names of a command stay as they were.
 
 ### D9. Install scripts
 
@@ -335,7 +385,16 @@ All ten are met with 3.3 and 3.8. The made-up registry answers over HTTPS on thi
 
 **Before the store is on for everyone (V1.10, 4.8)**
 
-11. **Limits over all commands**, for hashing and reading at the same time and for the disk that fetching may fill. Today each command has its own, so many together have none. Work that began is not stopped when its connection closes.
+11. **Limits over all commands**, for hashing and reading at the same time and for the disk that fetching may fill, and work that stops when its connection closes:
+
+| Over all commands | Limit |
+|---|---|
+| Hashing, reading, filtering and writing at the same time | 4 |
+| Answers over 4 MiB that are read and filtered at the same time | 4, and one for each command as before |
+| Package files, those on their way in among them | 4 GiB, which with the 1 GiB of `meta/` is the 5 GB of D12 |
+| Free space on the disk below which nothing is fetched | 1 GiB |
+
+Until the space is managed (6.3) nothing is removed when the files reach their limit: nothing more is fetched, and the result says so. What is stored is still served. When a connection closes, its request to the registry ends, a file on its way in is removed, and hashing a stored file ends at the next block. Reading and filtering one answer about a package is not cut short: the JSON reader has no step at which to stop. It takes one of the four places until it is done, and an answer has at most 128 MiB.
 
 **Left out of the reading's list, and why**
 

@@ -386,11 +386,22 @@ function programmerRow(): HTMLElement {
 /** The first five of `names`, and how many more there are. */
 const firstNames = (names: string[]): string => names.slice(0, 5).join(', ') + (names.length > 5 ? ` +${names.length - 5}` : '');
 
-const THINGS: Record<string, string> = { agents: 'Agents', memories: 'Memories', knowledge: 'Pages', projects: 'Projects', instructions: 'Instructions', conversations: 'Chats', 'artifact-store': 'Artifacts', skills: 'Skills' };
+const THINGS: Record<string, string> = {
+  agents: 'Agents',
+  memories: 'Memories',
+  knowledge: 'Pages',
+  projects: 'Projects',
+  instructions: 'Instructions',
+  conversations: 'Chats',
+  'artifact-store': 'Artifacts',
+  skills: 'Skills',
+  'confidential-memories': 'Confidential memories',
+  'confidential-knowledge': 'Confidential pages',
+};
 
 /** The app's name for the synced file at `path`, also once it was set aside; a title or another path as it is. */
 function thing(path: string): HTMLElement {
-  const at = /^(?:chat\/sync-kept\/(?:artifacts\/)?[0-9a-f]{12}\/)?(?:chat\/|(?=skills\/))([a-z-]+)[/.]/.exec(path);
+  const at = /^(?:chat\/sync-kept\/(?:artifacts\/)?[0-9a-f]{12}\/)?(?:chat\/(?:canvases\/(?=confidential-))?|(?=skills\/))([a-z-]+)[/.]/.exec(path);
   const name = at && THINGS[at[1]!];
   return h('span', { class: name ? undefined : 'no-translate', dir: 'auto' }, name || path);
 }
@@ -400,10 +411,11 @@ function thing(path: string): HTMLElement {
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 export function syncCard(): HTMLElement {
-  type Lists = Record<'lastLinks' | 'lastKept' | 'lastExtra' | 'lastUnread' | 'lastErrors', string[]>;
+  type Lists = Record<'lastLinks' | 'lastKept' | 'lastExtra' | 'lastUnread' | 'lastDamaged' | 'lastMended' | 'lastErrors', string[]>;
   type View = Lists & { folder: string | null; everyMinutes: number; lastSync: string | null; lastTotals: SyncTotals | null; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastDamaged: [], lastMended: [], lastErrors: [], hasPassphrase: false };
   const box = card();
+  const things = (paths: string[]) => [...paths.slice(0, 5).flatMap((path, i) => [i ? ', ' : null, thing(path)]), paths.length > 5 ? ` +${paths.length - 5}` : null];
   const render = () => {
     let folder = view.folder ?? '';
     const folderLabel = h('span', { class: folder ? 'grow mono root-path' : 'grow muted' }, folder || 'No folder chosen');
@@ -495,17 +507,34 @@ export function syncCard(): HTMLElement {
               )
             )
           : null,
-        view.lastKept.length
+        view.lastDamaged.length
+          ? h(
+              'div',
+              { class: 'error-card' },
+              icon('close', 16),
+              h(
+                'div',
+                { class: 'grow' },
+                h('strong', {}, 'Damaged on this device:'),
+                ' ',
+                things(view.lastDamaged),
+                h('div', {}, 'Cortex cannot read this and found no good copy in the sync folder. It was left as it is and not sent, so your other devices keep theirs. The rest synced.')
+              )
+            )
+          : null,
+        view.lastMended.length
           ? h(
               'p',
               { class: 'hint' },
-              h('span', {}, 'The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:'),
+              h('span', {}, 'This was damaged on this device, so the copy from your other devices is in use. What you changed here since the last sync may be missing. The damaged file was set aside:'),
               ' ',
-              view.lastKept.slice(0, 5).flatMap((path, i) => [i ? ', ' : null, thing(path)]),
-              view.lastKept.length > 5 ? ` +${view.lastKept.length - 5}` : null
+              things(view.lastMended)
             )
           : null,
-        view.lastKept.some((name) => name.startsWith('chat/sync-kept/'))
+        view.lastKept.length
+          ? h('p', { class: 'hint' }, h('span', {}, 'The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:'), ' ', things(view.lastKept))
+          : null,
+        [...view.lastKept, ...view.lastMended].some((name) => name.startsWith('chat/sync-kept/'))
           ? h(
               'p',
               { class: 'hint' },

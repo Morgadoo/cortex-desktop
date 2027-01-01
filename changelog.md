@@ -64,6 +64,7 @@
 - A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
 - With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
@@ -127,6 +128,7 @@
 - Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
 - What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
 - What a mini app asks to send follows the class of the app and of its chat. For an ordinary app, the request on Telegram says what it is about, and the activity log shows what was sent; for a confidential one, both leave it out. Before, every app's request counted as confidential, while another line of the log kept the words of confidential ones too.
+- A memory or a knowledge page can be confidential, and then only a model on this computer reads it. A new one takes the classification you chose for new artifacts and follows the chat it came from, also after you delete that chat. You see it and change it in Library and in the project, and a chat that looks one up says so and stays on this computer. Memories and pages you already have stay as they are, unless the chat they came from is known and confidential; for pages from before this version it is not known. On a device that still has an older Cortex you no longer see a confidential memory or page there; it is not lost, and it is back once that device has this version. With sync, a new mark counts on your other devices only once they have synced, which can take up to five syncs when both changed something: until then the other device can still treat it as it was. If you delete a confidential one on one device while you change another on a second device, it can come back, still confidential.
 - A confidential task list is read only by a model on this computer, also when you delegate one of its tasks. A model elsewhere can still add a task. A list that cannot be read is no longer taken for an empty one and written over: Cortex says so and leaves it as it is.
 - With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
@@ -146,10 +148,13 @@
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
 - When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
+- When a changed tool of yours no longer gives the result of its test, “Test and save” says so in plain words. If your system's keychain does not give the key that shows the test is as it was, Cortex keeps the test, marks it as not checked, and asks you before it replaces it.
+- In Arabic, a folder's path starts with its first slash. In a narrow window, the buttons at the top of Skills are no longer cut off.
 - "Replace this skill?" says which file or address the new skill comes from.
 - A notice at the bottom no longer covers what is under it. While it stays, the page, windows and menus end above it, and Tab reaches its button from an open window.
 - When a step needs a connection that is off, Cortex says so and where to turn it on.
 - The line of a command that failed says so without opening it. One that only found nothing does not.
+- A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.

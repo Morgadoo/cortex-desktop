@@ -24,6 +24,10 @@ pub struct Report {
     /// The folders of artifacts whose manifest is damaged, which is not sent, or that could not be
     /// read whole while deletions of stored content wait for them.
     pub unread: Vec<String>,
+    /// Files here that are damaged, with no good copy in the shared folder: left and not sent.
+    pub damaged: Vec<String>,
+    /// Where the damaged files are whose place a good copy took.
+    pub mended: Vec<String>,
 }
 
 /// How much a sync did, for the window, which says it in its language.
@@ -88,7 +92,7 @@ impl Report {
             received: self.received,
             deleted: self.deleted,
             conflicts: self.conflicts.len(),
-            errors: self.errors.len(),
+            errors: self.errors.len() + self.damaged.len(),
         }
     }
 }

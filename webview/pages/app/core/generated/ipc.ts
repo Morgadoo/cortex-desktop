@@ -839,6 +839,16 @@ export type Encoding = "utf-8";
  */
 export type Engine = "podman" | "docker";
 
+export type EntryClass = { 
+/**
+ * Given when it was made, or by the person since; `null` is Internal.
+ */
+classification: Classification | null, 
+/**
+ * A chat it came from is confidential, or was when it was last there.
+ */
+byChat: boolean, };
+
 /**
  * Why an entry was refused, for the page to say in the person's language.
  */
@@ -1508,7 +1518,15 @@ conversation?: string | null,
 /**
  * Where it applies: `project:<id>` or `agent:<id>`; everywhere when absent.
  */
-scope?: string | null, previous: Array<MemoryRevision>, };
+scope?: string | null, previous: Array<MemoryRevision>, 
+/**
+ * Given when it was made, or by the person since; `null` is Internal.
+ */
+classification: Classification | null, 
+/**
+ * A chat it came from is confidential, or was when it was last there.
+ */
+byChat: boolean, };
 
 export type MemoryRevision = { text: string, createdAt: string, source: string, conversation: string | null, confidence: string, };
 

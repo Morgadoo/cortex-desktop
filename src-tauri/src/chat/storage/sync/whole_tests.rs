@@ -348,3 +348,37 @@ fn a_stored_file_that_became_empty_does_not_replace_the_one_elsewhere() {
     shared.sync(&a);
     assert_eq!(versions(&a, &id), ["one"]);
 }
+
+/// What an artifact is made of stays as it is on the device where it was damaged, and is not sent.
+#[test]
+fn damaged_contents_of_an_artifact_are_not_sent() {
+    for of in ["blobs", "artifacts"] {
+        for damage in ["7", "cut"] {
+            let shared = Shared::new();
+            let (a, b) = (device(&[]), device(&[]));
+            create(&a, "words");
+            shared.sync(&a);
+            let of = a.path().join("chat/artifact-store").join(of);
+            let files = walkdir::WalkDir::new(of).into_iter().flatten();
+            let of_store = |e: &walkdir::DirEntry| {
+                e.path().ends_with("artifact.json") || e.path().to_string_lossy().contains("blobs")
+            };
+            let files = files.filter(|e| e.file_type().is_file() && of_store(e));
+            let files: Vec<PathBuf> = files.map(|e| e.path().to_owned()).collect();
+            assert!(!files.is_empty());
+            let good: Vec<Vec<u8>> = files.iter().map(|f| std::fs::read(f).unwrap()).collect();
+            for file in &files {
+                std::fs::write(file, damage).unwrap();
+            }
+            let report = sync_once(a.path(), &shared.place(), &shared.key());
+            assert_eq!(report.errors.len() + report.unread.len(), files.len());
+            assert_eq!((report.sent, report.received), (0, 0), "{report:?}");
+            shared.sync(&b);
+            for (file, good) in files.iter().zip(good) {
+                assert_eq!(std::fs::read(file).unwrap(), damage.as_bytes());
+                let there = b.path().join(file.strip_prefix(a.path()).unwrap());
+                assert_eq!(std::fs::read(there).unwrap(), good);
+            }
+        }
+    }
+}

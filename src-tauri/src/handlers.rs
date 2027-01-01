@@ -87,6 +87,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_checkpoint_restore,
         crate::chat::commands::chat_checkpoint_settings,
         crate::chat::commands::chat_choose_project_folder,
+        crate::chat::commands::chat_classify_entry,
         crate::chat::commands::chat_clear_audit,
         crate::chat::commands::chat_code_changes,
         crate::chat::commands::chat_code_commit,
