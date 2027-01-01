@@ -1,5 +1,8 @@
 //! Answers of the registries that are kept, and what is served when no registry can be asked.
 
+use chrono::TimeDelta;
+
+use super::super::visit::how_long_ago;
 use super::*;
 use crate::chat::egress::set_private;
 
