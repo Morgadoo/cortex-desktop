@@ -217,6 +217,26 @@ The card says it in plain words and offers "Continue" and "Decline": "Always all
 
 The words about the untrusted-content gate (D4) are chosen by where the content came from: web pages, mail, a connected service, or several of them. The output of the chat's own commands, and the descriptions of a connection the person added by hand, are not why a card with another reason asks, so they are named only on the card that nothing else asks for.
 
+### D4b. What the untrusted-content gate reads
+
+D4a counts readings against a yes. The registry's gate (D4) reads marks instead: whether the chat has private data, and where others' words came from. Both follow these rules:
+
+- **One reader.** Marks, seen addresses and the limit of links belong to the chat that owns the work (`store::owner_chat`), as the count already does. What a worker reads counts for its chat and for the other workers from the next call on, and the other way round. A call already let through is not stopped.
+- **Between agents.** `message_agent` copies marks and seen addresses with the message, and again with the answer. A yes is never copied. A branch of a chat gets the same.
+- **Marks are only added.** Nothing a worker, a branch or an agent does takes one away.
+- **The engine's own tools leave marks.** A web search and a video count as web pages; the calendar and a library as a shared service, which is private too. `browser_view` opens a page in the person's browser, so it meets the same question as `browser__fetch` and uses the same limit.
+- **For addresses only.** These marks answer the question about opening an address, not the one about changing a file. Counted over 44 ordinary requests, asking about files too would have put a card on the commonest of them ("search this and write me a summary in a file") wherever the file tool runs by itself.
+- **The address of a search result is seen.** The model wrote nothing of it, so opening a result asks nothing. Only the result's address counts, not one in its text or in the query. A search service can answer with a link to its own page for the query; an address with a parameter that holds only words of the query is left out.
+- **The card** of a worker's call is its chat's: it shows there, and "needs you" names and opens that chat.
+
+Limits, accepted:
+
+- Words from a search, a calendar, a library or a video can reach a file without the card that a page brings.
+- An address made from the query in its path, and not in a parameter, counts as seen. Comparing the words of a path would leave out ordinary results, such as an article named like the query.
+- Seen addresses live in memory. After a restart a result may ask again.
+
+Kept state: a chat saved before this keeps its marks. What it read with the engine's own tools left none, so those start with the next reading; its first turn asks as it did. Marks kept under a worker's own id are never read again: that worker has ended, and the oldest entries make room for new ones. The two new names are ignored by an older Cortex, which then asks as it always did.
+
 ### D5. Scope is granted by the person and read again each time
 
 A folder is kept at its real place (`AllowedFolder`). When the chat's own folder is off or replaced, it stays the chat's folder and is refused with the reason, before any card. Without it, the chat would become one with no folder, whose commands follow other rules.

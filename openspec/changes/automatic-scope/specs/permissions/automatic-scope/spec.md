@@ -129,6 +129,29 @@ When a chat reads content from outside after the person let it run commands on t
 - **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
 
+### Requirement: What a chat has read follows it
+What a chat, its workers and an agent it exchanges messages with have read SHALL count for each of them from the next call on, and SHALL never be taken away by it. After private data and others' words, opening a new address SHALL ask, also when the words came from a web search, a video, the calendar or a library, and whatever tool opens it. The address of a search result SHALL open without a card, up to a limit that a chat and its workers share.
+
+#### Scenario: Through a worker
+- **WHEN** a chat has read mail and its worker opens an address that neither has seen
+- **THEN** a card asks in that chat, and "needs you" names and opens it
+
+#### Scenario: Back from a worker or another agent
+- **WHEN** a worker or the other agent has read mail, and the chat then opens a new address
+- **THEN** a card asks
+
+#### Scenario: The engine's own tools
+- **WHEN** a chat reads the calendar or a library, or a file and a web search, and then opens a new address
+- **THEN** a card asks, also when the page opens in the person's browser
+
+#### Scenario: A result of the search
+- **WHEN** that chat opens an address that the search gave as a result
+- **THEN** no card asks, unless the address holds the words of the query as a parameter
+
+#### Scenario: A summary in a file
+- **WHEN** a chat that may change a folder searches the web or reads the calendar and writes a file there
+- **THEN** what it read adds no card
+
 ### Requirement: An allowed website asks once more after reading elsewhere
 When a chat reads content from outside after the person let it act on a website, or on websites from an agent's machine, its next step there SHALL ask once more, and the card SHALL say why in plain words. What that website or machine itself shows SHALL NOT count. A yes SHALL cover the next steps there until the chat reads from somewhere else again.
 
