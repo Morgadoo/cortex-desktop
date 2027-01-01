@@ -157,7 +157,8 @@ impl TurnSteps<'_> {
             }
             // Checking takes no more thought than this, however long the work took.
             if self.reasoning && self.request.speed != Speed::Fast {
-                call = call.reasoning(Effort::Medium);
+                let effort = providers::effort_for(&self.model_ref, Effort::Medium);
+                call.options.reasoning = effort.map(Into::into);
             }
             if self.budget.spent(self.conversation.usage.charged())
                 || self.host.chat_state().has_steering(self.id)

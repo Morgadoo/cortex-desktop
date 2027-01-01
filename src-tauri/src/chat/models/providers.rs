@@ -18,6 +18,7 @@ pub use compatible::CompatibleModels;
 use cortex_kernel::catalog::{catalog, listed};
 use futures::future::join_all;
 use rig_core::catalog::{ModelSpec, ReasoningSupport};
+use rig_core::completion::options::Effort;
 use rig_core::operation::Completion;
 use rig_core::providers::registry::{ConnectOptions, ProviderId};
 use rig_core::DynModel;
@@ -777,6 +778,17 @@ pub(in crate::chat) fn supports_reasoning(reference: &str) -> bool {
     catalog_spec(reference).is_some_and(|spec| !matches!(spec.reasoning, ReasoningSupport::None))
 }
 
+/// The level nearest to `wanted` that `reference` takes, the lower of two as near; `None` when it
+/// takes none. A level it does not take fails the whole request.
+pub(in crate::chat) fn effort_for(reference: &str, wanted: Effort) -> Option<Effort> {
+    let Some(levels) = catalog_spec(reference).and_then(|spec| spec.reasoning.levels()) else {
+        return Some(wanted);
+    };
+    let far = |level: &Effort| (*level as i32 - wanted as i32).abs();
+    let by_distance = |level: &Effort| (far(level), *level as i32);
+    levels.iter().copied().min_by_key(by_distance)
+}
+
 /// The API key for `vendor` from the keychain, if one is saved.
 pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, ChatError> {
     crate::chat::secrets::local()?
@@ -980,6 +992,32 @@ mod tests {
         assert!(is_ready("openai", &settings));
         settings.enabled = false;
         assert!(!is_ready("openai", &settings));
+    }
+
+    #[test]
+    fn every_model_is_asked_for_an_effort_it_takes() {
+        use Effort::{High, Low, Max, Medium, Minimal, XHigh};
+        for spec in catalog().iter().filter(|spec| spec.reasoning.supported()) {
+            let reference = format!("{}/{}", spec.provider.vendor(), spec.id);
+            for wanted in [Low, Medium, High, XHigh] {
+                let level = effort_for(&reference, wanted);
+                let refused = level.and_then(|level| spec.reasoning.refusal(&level.into()));
+                assert_eq!(refused, None, "{reference} {wanted:?}");
+            }
+        }
+        let flash = |wanted| effort_for("mistral/zai-glm-5-3-flash", wanted);
+        assert_eq!(
+            catalog_spec("mistral/zai-glm-5-3-flash")
+                .unwrap()
+                .reasoning
+                .levels(),
+            Some(&[Low, High, Max][..])
+        );
+        assert_eq!(
+            [Minimal, Medium, High, XHigh].map(flash),
+            [Low, Low, High, High].map(Some)
+        );
+        assert_eq!(effort_for("openai/house-model-7", Medium), Some(Medium));
     }
 
     #[test]
