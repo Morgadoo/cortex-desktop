@@ -521,7 +521,7 @@ fn review_tools(out: &mut Vec<ChatTool>) {
     ));
     out.push(tool(
         USAGE_STATS,
-        "Your own recent activity, measured: runs, cost, and per tool and model how often each was          used, how often it failed and how long it took. No messages or results, only numbers. Use it          when the user asks what you have been doing or spending, or to see which tools work. \
+        "Usage statistics of your own recent activity: runs, cost, and per tool and model how often each was used, how often it failed and how long it took. No messages or results, only numbers. Use it when the user asks what you have been doing or spending, or to see which tools work. \
          With `artifact` (kind:id, e.g. skill:summarize, script_tool:count_words, tool:web_search), \
          that one thing: how often it was offered and used, and its score.",
         json!({

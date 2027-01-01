@@ -21,6 +21,17 @@ A chat's request SHALL send the core tools every time and SHALL hold back the bu
 - **WHEN** the person writes "Remind me today at 17:00 to call Ana"
 - **THEN** the first request already carries `add_todo`
 
+### Requirement: A search for tools says when nothing fits
+`find_tools` SHALL load the tools the request names or, without a name, those that share enough of its words, small words such as "an" not counted. When none does, and no ranking by meaning is set up, it SHALL load nothing, say so, and show every tool that can be loaded, so that the model can name one whatever the language of the request.
+
+#### Scenario: Nothing does what was asked
+- **WHEN** no email account is connected and the model asks for "send an email"
+- **THEN** no tool is loaded, and the answer says that nothing fits and shows the tools there are
+
+#### Scenario: A request in another language
+- **WHEN** the model asks for "quanto gastei esta semana"
+- **THEN** the answer shows `usage_stats` with what it does, and asking for `usage_stats` loads it
+
 ### Requirement: Every tool can be sent with each request
 An advanced setting, "Send every tool with each request", off by default, SHALL send every built-in tool with every request, as before this change. Connectors past 30 tools SHALL still load on demand.
 

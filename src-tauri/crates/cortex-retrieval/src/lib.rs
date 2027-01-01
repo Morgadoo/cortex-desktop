@@ -84,14 +84,10 @@ impl Corpus {
             + exact
     }
 
-    /// BM25 scores for `query_terms`, best first, without the documents that match nothing.
-    pub fn rank(&self, query_terms: &[String]) -> Vec<(usize, f64)> {
-        if self.terms.is_empty() || query_terms.is_empty() {
-            return Vec::new();
-        }
+    /// What each term weighs: more, the fewer documents have it.
+    fn idf(&self, query_terms: &[String]) -> Vec<f64> {
         let n = self.terms.len() as f64;
-        let (k1, b) = (1.5, 0.75);
-        let idf: Vec<f64> = query_terms
+        query_terms
             .iter()
             .map(|q| {
                 let df = (0..self.terms.len())
@@ -99,7 +95,30 @@ impl Corpus {
                     .count() as f64;
                 ((n - df + 0.5) / (df + 0.5) + 1.0).ln()
             })
-            .collect();
+            .collect()
+    }
+
+    /// The part of the weight of `query_terms` that each document has, from 0 to 1. Unlike a score
+    /// of [`rank`](Self::rank), it says whether the best document is a good one.
+    pub fn shares(&self, query_terms: &[String]) -> Vec<f64> {
+        let idf = self.idf(query_terms);
+        let all = idf.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+        (0..self.terms.len())
+            .map(|i| {
+                let has = query_terms.iter().zip(&idf);
+                let held = has.filter(|(q, _)| self.tf(i, q) > 0.0);
+                held.map(|(_, weight)| weight).sum::<f64>() / all
+            })
+            .collect()
+    }
+
+    /// BM25 scores for `query_terms`, best first, without the documents that match nothing.
+    pub fn rank(&self, query_terms: &[String]) -> Vec<(usize, f64)> {
+        if self.terms.is_empty() || query_terms.is_empty() {
+            return Vec::new();
+        }
+        let (k1, b) = (1.5, 0.75);
+        let idf = self.idf(query_terms);
         let mut scored: Vec<(usize, f64)> = (0..self.terms.len())
             .map(|i| {
                 let score = query_terms
@@ -169,6 +188,15 @@ mod tests {
         assert_eq!(ranked[0].0, 0);
         // Two letters are too few to match as a prefix.
         assert!(Corpus::new(docs()).with_prefixes().search("re").is_empty());
+    }
+
+    #[test]
+    fn a_share_says_whether_the_best_document_is_a_good_one() {
+        let corpus = Corpus::new([tokens("send a letter"), tokens("read files")]);
+        assert_eq!(corpus.shares(&tokens("read files")), [0.0, 1.0]);
+        let shares = corpus.shares(&tokens("send parcels abroad"));
+        assert!(shares[0] > 0.0 && shares[0] < 0.4, "{shares:?}");
+        assert_eq!(corpus.shares(&[]), [0.0, 0.0]);
     }
 
     #[test]
