@@ -811,3 +811,34 @@ fn the_checksums_of_all_versions_have_one_limit() {
     );
     assert_eq!(refused(Poetry, &text), Unread::TooMany);
 }
+
+#[test]
+fn a_folder_name_over_its_limits_is_refused() {
+    let read = |folder: &str| {
+        let text = format!(r#"{{"lockfileVersion": 3, "packages": {{"{folder}": {{}}}}}}"#);
+        read(Npm, text.as_bytes()).map(|c| c.packages.len())
+    };
+    let deep = |levels: usize| vec!["a"; levels].join("/");
+    assert_eq!(read(&deep(32)), Ok(0));
+    assert_eq!(read(&deep(33)), Err(Unread::TooMany));
+    assert_eq!(read(&"a".repeat(1024)), Ok(0));
+    assert_eq!(read(&"a".repeat(1025)), Err(Unread::TooMany));
+}
+
+#[test]
+fn a_file_with_too_many_checksums_apart_is_refused() {
+    let packages = "[[package]]\nname = \"left\"\nversion = \"1.0.0\"\n".repeat(1_000);
+    let apart = |n: usize| (0..n).map(|n| format!("f{n} = []\n")).collect::<String>();
+    let cargo = |n| format!("{packages}[metadata]\n{}", apart(n));
+    let poetry = |n| {
+        format!(
+            "{packages}[metadata]\nlock-version = \"1.1\"\n[metadata.files]\n{}",
+            apart(n)
+        )
+    };
+    assert!(read(Cargo, cargo(1_000).as_bytes()).is_ok());
+    assert!(read(Poetry, poetry(1_000).as_bytes()).is_ok());
+    // What they are is not looked at: of these lists none is a checksum's place.
+    assert_eq!(refused(Cargo, &cargo(100_001)), Unread::TooMany);
+    assert_eq!(refused(Poetry, &poetry(100_000)), Unread::TooMany);
+}

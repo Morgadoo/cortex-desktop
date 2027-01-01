@@ -6,6 +6,9 @@ use super::{is_git, Found, Members, PackageOrigin, Unread};
 use crate::tree::{self, Node};
 
 const INSTALLED: &str = "node_modules/";
+/// Levels of a folder of the project, and bytes of its name. Real lockfiles have up to 5 and 51.
+const DEEPEST: usize = 32;
+const LONGEST: usize = 1024;
 
 pub(super) fn read(text: &str, found: &mut Found) -> Result<(), Unread> {
     let file = tree::json(text)?;
@@ -30,6 +33,9 @@ fn by_place(file: &Node, found: &mut Found) -> Result<(), Unread> {
         .entries()
         .filter(|(place, _)| name_in(place).is_none())
     {
+        if own.len() > LONGEST || own.split('/').count() > DEEPEST {
+            return Err(Unread::TooMany);
+        }
         members.push(own.to_owned());
         let asked = [
             "dependencies",

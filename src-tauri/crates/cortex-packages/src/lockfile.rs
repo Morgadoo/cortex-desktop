@@ -30,6 +30,8 @@ pub const LARGEST: usize = 16 << 20;
 pub const MOST_PACKAGES: usize = 50_000;
 /// npm can write several checksums in one text; the longest found in real files has two, in 191.
 const LONGEST_CHECKSUM: usize = 512;
+/// The most looks for checksums that old layouts keep apart from the packages: 10,000 of each.
+const MOST_LOOKS: usize = 100_000_000;
 
 /// The files that are read, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,7 +280,13 @@ pub(crate) fn kept(checksum: &str) -> String {
 /// The packages of a file that has them as a list. Without one, or with anything else in it, the
 /// file is not what it seems.
 fn listed<'n, 'a>(file: &'n Node<'a>) -> Result<&'n [Node<'a>], Unread> {
+    let apart = file.get("metadata");
+    let apart = apart
+        .into_iter()
+        .chain(apart.and_then(|all| all.get("files")));
+    let apart: usize = apart.map(|all| all.entries().count()).sum();
     match file.get("package") {
+        Some(Node::List(all)) if all.len() * apart > MOST_LOOKS => Err(Unread::TooMany),
         Some(Node::List(packages)) if packages.iter().all(Node::is_map) => Ok(packages),
         _ => Err(Unread::UnknownLayout),
     }
