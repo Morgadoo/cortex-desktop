@@ -564,6 +564,14 @@ fn read_local(
                 {
                     continue;
                 }
+                if let Some(folder) = whole::damaged(rel, &snapshot.bytes) {
+                    report.unread.push(folder.into());
+                    continue;
+                }
+                if whole::is_blob(rel) && snapshot.bytes.is_empty() {
+                    report.errors.push(format!("{rel}: it is damaged"));
+                    continue;
+                }
                 local_hashes.insert(rel.clone(), snapshot);
             }
             Err(e) => report.errors.push(format!("{rel}: {e}")),

@@ -39,7 +39,7 @@ When a file changed on two devices, or the order cannot be told, sync SHALL keep
 - **THEN** the longer one stays and there is no second chat
 
 ### Requirement: What is kept as several files stays whole
-Sync SHALL NOT delete a file that an artifact on this device still names, or a file of a skill that changed on either device since they last synced. It SHALL send that file again. While an artifact here cannot be read, sync SHALL delete no stored content that may be its own, and Settings SHALL name the artifact.
+Sync SHALL NOT delete a file that an artifact on this device still names, or a file of a skill that changed on either device since they last synced. It SHALL send that file again. While an artifact here cannot be read, sync SHALL delete no stored content that may be its own, and Settings SHALL name the artifact. Sync SHALL NOT send the damaged manifest of an artifact over the one of another device.
 
 #### Scenario: An artifact deleted on one device, with a new version on the other
 - **WHEN** one device deletes an artifact and the other saves a new version of it before they synced
@@ -48,6 +48,10 @@ Sync SHALL NOT delete a file that an artifact on this device still names, or a f
 #### Scenario: Two artifacts share a file
 - **WHEN** an artifact is deleted on one device, and another artifact on the other device uses one of its files
 - **THEN** the other artifact opens on both
+
+#### Scenario: A task list is damaged on one device
+- **WHEN** the manifest of a task list is cut short on one device and both sync
+- **THEN** the other device keeps its list, and the damaged one is left as it is and named
 
 #### Scenario: An artifact is damaged
 - **WHEN** an artifact on this device cannot be read and another one was deleted elsewhere

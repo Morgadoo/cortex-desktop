@@ -24,6 +24,14 @@ impl Shared {
         report
     }
 
+    pub(super) fn place(&self) -> PathBuf {
+        self.folder.path().join(DIR_NAME)
+    }
+
+    pub(super) fn key(&self) -> [u8; 32] {
+        self.key
+    }
+
     fn item(&self, rel: &str) -> PathBuf {
         let items = self.folder.path().join(DIR_NAME).join(ITEMS);
         items.join(item_name(&self.key, rel))
