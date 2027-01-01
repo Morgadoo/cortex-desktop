@@ -7,6 +7,7 @@
 //! an optional `image: {url}` returns `{request_id}`; `GET {base}/videos/{request_id}` returns
 //! `{status, video: {url}}`, the status ending as `done`, `failed` or `expired`.
 
+use crate::chat::egress::{Failed, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use std::path::Path;
 use std::time::Duration;
@@ -142,36 +143,31 @@ fn base_url(file: &ProvidersFile, vendor: &str) -> String {
     }
 }
 
-async fn key(file: &ProvidersFile, vendor: &str) -> Result<String, ChatError> {
-    let saved = if file.providers.get(vendor).is_some_and(|s| s.has_key) {
-        crate::chat::providers::api_key(vendor).await?
-    } else {
-        None
-    };
-    saved
-        .filter(|k| !k.is_empty())
-        .or_else(|| providers::env_key(vendor).and_then(|name| std::env::var(name).ok()))
-        .ok_or_else(|| format!("Add an API key for {vendor} in Settings → Model."))
-        .map_err(ChatError::Invalid)
+async fn key(file: &ProvidersFile, vendor: &str) -> Result<Key, ChatError> {
+    let settings = file.providers.get(vendor).cloned().unwrap_or_default();
+    let key = providers::key_of(vendor, &settings).await?;
+    key.ok_or_else(|| {
+        ChatError::Invalid(format!("Add an API key for {vendor} in Settings → Model."))
+    })
 }
 
 /// Starts a clip at `base`, waits for it and downloads it.
 pub(in crate::chat::multimedia) async fn make_at(
     config_dir: &Path,
     base: &str,
-    key: &str,
+    key: &Key,
     body: &Value,
     poll_every: Duration,
 ) -> Result<Vec<u8>, ChatError> {
-    let client =
-        crate::support::http::client(Duration::from_secs(120)).map_err(ChatError::Invalid)?;
+    let pass = Pass::new(config_dir, Purpose::Media);
+    let client = pass.client(base, Duration::from_secs(120))?;
     let started = client
         .post(format!("{base}/videos/generations"))
-        .bearer_auth(key)
+        .bearer(key)
         .json(body)
         .send()
         .await
-        .map_err(|e| ChatError::Invalid(format!("The video service did not answer: {e}")))?;
+        .map_err(|e| e.said(|e| format!("The video service did not answer: {e}")))?;
     let status = started.status();
     let answer: Value = started.json().await.unwrap_or(Value::Null);
     if !status.is_success() {
@@ -207,10 +203,14 @@ pub(in crate::chat::multimedia) async fn make_at(
                 }
                 let r = client
                     .get(format!("{base}/videos/{id}"))
-                    .bearer_auth(key)
+                    .bearer(key)
                     .send()
                     .await;
-                let Ok(r) = r else { continue };
+                let r = match r {
+                    Ok(r) => r,
+                    Err(Failed::Refused(why)) => return Err(why),
+                    Err(_) => continue,
+                };
                 let body: Value = r.json().await.unwrap_or(Value::Null);
                 if let Some(done) = poll_state(&body) {
                     break done?;
@@ -233,7 +233,7 @@ pub(in crate::chat::multimedia) async fn make_at(
         {
             crate::chat::egress::receipt::Operation::VideoDownload.check(config_dir, &url)?;
         }
-        client
+        (pass.client(&url, Duration::from_secs(120))?)
             .get(&url)
             .send()
             .await
@@ -425,7 +425,8 @@ mod tests {
         });
         let body = start_body("grok-imagine-video", "a paper boat", 6, "landscape", None);
         let dir = tempfile::tempdir().unwrap();
-        let bytes = make_at(dir.path(), &base, "k", &body, Duration::from_millis(10))
+        let key = Key::new("k", &base).unwrap();
+        let bytes = make_at(dir.path(), &base, &key, &body, Duration::from_millis(10))
             .await
             .unwrap();
         assert_eq!(extension(&bytes), "mp4");

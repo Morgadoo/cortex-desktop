@@ -390,6 +390,10 @@ fn tail(text: &[u8]) -> String {
     )
 }
 
+/// Said when Privado was turned on after a run was let through with the network.
+pub(crate) const NOW_PRIVATE: &str =
+    "Private was turned on, so this did not start with the network. Run it again to run it offline.";
+
 /// Runs `code`, returning a JSON report of its exit, output and files.
 /// An agent's own environment (Osaurus's machine per agent): a home folder that keeps its files
 /// and installed packages across all its chats, apart from other agents', and, when the user
@@ -570,6 +574,12 @@ pub(in crate::chat) async fn run_in(
     #[cfg(not(target_os = "linux"))]
     let memory_limit: Option<u64> = None;
 
+    // It was let through before the files were lent and the container's state asked for.
+    if env.is_some_and(|e| e.network) && crate::chat::egress::private_in(config_dir) {
+        drop(command);
+        end_run(keeper, true).await;
+        return err(NOW_PRIVATE.into());
+    }
     let started = Instant::now();
     let child = match command.spawn() {
         Ok(c) => c,
@@ -584,17 +594,9 @@ pub(in crate::chat) async fn run_in(
         timeout
     };
     let (exit_code, stdout, stderr, timed_out) =
-        match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
-            Ok(Ok(out)) => (
-                out.status.code(),
-                tail(&out.stdout),
-                tail(&out.stderr),
-                // `timeout` exits with 124 when it stopped the program.
-                bench.is_some() && out.status.code() == Some(124),
-            ),
-            Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; an isolated one is ended below.
-            Err(_) => (None, String::new(), String::new(), true),
+        match output_of(child, limit, bench.is_some()).await {
+            Ok(ended) => ended,
+            Err(e) => return err(format!("The run failed: {e}")),
         };
     end_run(keeper, timed_out).await;
     let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
@@ -622,6 +624,25 @@ pub(in crate::chat) async fn run_in(
     Outcome {
         text,
         is_error: failed,
+    }
+}
+
+/// The exit code, output and errors of a run that has at most `limit` seconds, and whether it was
+/// stopped for its time.
+async fn output_of(
+    child: tokio::process::Child,
+    limit: u64,
+    in_workbench: bool,
+) -> std::io::Result<(Option<i32>, String, String, bool)> {
+    match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
+        Ok(out) => out.map(|out| {
+            let code = out.status.code();
+            // `timeout` exits with 124 when it stopped the program.
+            let stopped = in_workbench && code == Some(124);
+            (code, tail(&out.stdout), tail(&out.stderr), stopped)
+        }),
+        // Dropping the future kills the process; an isolated one is ended by the caller.
+        Err(_) => Ok((None, String::new(), String::new(), true)),
     }
 }
 
@@ -975,6 +996,22 @@ mod permission_tests {
     use super::*;
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn code_does_not_start_with_the_network_once_privado_is_on() {
+        let dir = crate::chat::egress::private_folder(false);
+        let env = agent_env(dir.path(), "agent-a", true).unwrap();
+        let args = json!({ "language": "bash", "code": "echo started" });
+        let attached = Attachments::default();
+        let bench = Bench::default();
+        let run = |env| run_in(&bench, dir.path(), "c1", &args, env, false, &attached);
+        let refused = run(Some(&env)).await;
+        assert!(
+            refused.is_error && refused.text == NOW_PRIVATE,
+            "{}",
+            refused.text
+        );
+    }
+
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
         // On Linux the runs of this test are isolated or refused.

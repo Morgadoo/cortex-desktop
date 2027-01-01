@@ -1,9 +1,18 @@
 /** Reduce saved service metadata to display names and payloads, never full addresses. */
 import type { ProviderView } from './generated/ipc';
 
-/** Whether a host is this computer itself. The whole name is compared: `127.0.0.1.example.org` is elsewhere. */
+/** Whether a host is this computer itself, as `support::http::on_this_computer` in Rust has it. The whole name is compared: `127.0.0.1.example.org` is elsewhere. */
 export function isThisComputer(host?: string | null): boolean {
-  return /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test((host ?? '').replace(/\.$/, ''));
+  return /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?)$/i.test(host ?? '');
+}
+
+/** Whether an address is on this computer. */
+export function onThisComputer(url: string): boolean {
+  try {
+    return isThisComputer(new URL(url.trim()).hostname);
+  } catch {
+    return false;
+  }
 }
 
 export function remoteHost(value?: string | null): string | null {
@@ -11,8 +20,7 @@ export function remoteHost(value?: string | null): string | null {
   try {
     const url = new URL(value);
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return null;
-    const host = url.hostname.replace(/\.$/, '');
-    return isThisComputer(host) ? null : host || null;
+    return isThisComputer(url.hostname) ? null : url.hostname.replace(/\.$/, '') || null;
   } catch {
     return null;
   }
@@ -21,8 +29,10 @@ export function remoteHost(value?: string | null): string | null {
 export function remoteProvider(p: ProviderView): string | null {
   if (!p.ready && !p.settings.enabled && !p.settings.hasKey) return null;
   if (p.settings.baseUrl) {
+    if (onThisComputer(p.settings.baseUrl)) return null;
+    // An address that cannot be read is not shown as one here.
     const host = remoteHost(p.settings.baseUrl);
-    if (!host) return null;
+    if (!host) return p.label;
     // A compatible server is somebody else's: naming OpenAI would say the data goes there.
     return p.vendor === 'openai' && !/(^|\.)openai\.com$/.test(host) ? host : `${p.label} · ${host}`;
   }

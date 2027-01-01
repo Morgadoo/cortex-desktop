@@ -7,11 +7,6 @@ use std::sync::OnceLock;
 use regex::Regex;
 use rig_core::completion::message::{AssistantContent, Message, UserContent};
 
-/// Whether requests to `vendor` leave this machine.
-pub fn is_cloud(vendor: &str) -> bool {
-    !matches!(vendor, "ollama" | "llamacpp")
-}
-
 fn patterns() -> &'static [(&'static str, Regex)] {
     static PATTERNS: OnceLock<Vec<(&'static str, Regex)>> = OnceLock::new();
     PATTERNS.get_or_init(|| {
@@ -276,7 +271,6 @@ mod tests {
         assert_eq!(out, vec![Message::user("my mail is [EMAIL_1]")]);
         let reply = restore_message(Message::assistant("I'll write to [EMAIL_1]."), &r);
         assert_eq!(reply, Message::assistant("I'll write to jo@z.com."));
-        assert!(!is_cloud("ollama") && is_cloud("openai"));
     }
 
     #[test]

@@ -21,6 +21,8 @@ import { TasksPage } from './tasks';
 import { agentMachineRows, agentPanel } from './agentpanel';
 import { agentMachine } from './agent-machine';
 import { agentDrop, pickAgentFiles } from './agent-files';
+import { importedAgent } from './agent-import';
+import type { ImportedAgent } from './agent-import-model';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { agentWizard, LABELS, readiness, setUp } from './agent-wizard';
 import { DEFAULT_TOOLS, type WizardPreset } from './agent-wizard-model';
@@ -481,10 +483,11 @@ export class AgentsPage {
     const importBtn = h('button', { class: 'btn btn-secondary' }, icon('upload', 15), 'Import');
     importBtn.addEventListener('click', async () => {
       try {
-        const name = await call<string | null>('chat_import_agent');
-        if (name) {
+        const added = await call<ImportedAgent | null>('chat_import_agent');
+        if (added) {
           await reported(reloadAgents());
-          toast(`Added ${name}.`);
+          toast(`Added ${added.name}.`);
+          await importedAgent(added);
         }
       } catch {
         // Already shown.

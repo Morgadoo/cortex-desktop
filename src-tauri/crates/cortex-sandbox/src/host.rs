@@ -54,6 +54,15 @@ impl ResourceLimiter for HostState {
 /// machine's proxy (R6.12), kept in one place.
 pub(super) use cortex_machines::egress::is_private;
 
+impl HostState {
+    /// The app's own answer for `url` now: asked before its name is looked up and again before the
+    /// request.
+    fn may_ask(&self, url: &str) -> Result<(), String> {
+        let asked = self.gate.as_ref().map_or(Ok(()), |gate| gate(url));
+        asked.map_err(|why| format!("denied: {why}"))
+    }
+}
+
 /// Every host function checks a capability before it does anything, and returns an error to the
 /// script instead of trapping, so a well-behaved tool can report the denial.
 impl Host for HostState {
@@ -175,6 +184,7 @@ impl Host for HostState {
             "POST" => reqwest::Method::POST,
             other => return Err(format!("denied: method `{other}` is not allowed")),
         };
+        self.may_ask(&url)?;
         // Resolve once, refuse private addresses, and connect to the address that was checked,
         // so a name cannot point at the local network between the check and the request.
         let port = parsed.port_or_known_default().unwrap_or(443);
@@ -191,6 +201,7 @@ impl Host for HostState {
         if let Some(secret) = credential_for(&self.capabilities, &self.secrets, &host) {
             request = request.bearer_auth(secret);
         }
+        self.may_ask(&url)?;
         let mut response = request
             .send()
             .await

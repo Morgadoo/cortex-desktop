@@ -5,6 +5,7 @@ use super::message::{
 };
 use super::transport::{tls_connector, AcceptLocalCertificate};
 use super::*;
+use crate::chat::egress::only_here;
 use crate::tools::auth::InMemorySecrets;
 use mail_parser::MessageParser;
 use rustls::client::danger::ServerCertVerifier;
@@ -303,11 +304,119 @@ async fn starttls_is_required_before_credentials_are_sent() {
         ..bridge_config()
     };
 
-    assert!(connect_imap(&config, "secret-password").await.is_err());
+    assert!(connect_imap(&only_here(), &config, "secret-password")
+        .await
+        .is_err());
     let request = server.await.unwrap();
     assert!(request.contains("STARTTLS"), "request was {request:?}");
     assert!(!request.contains("bridge-user"));
     assert!(!request.contains("secret-password"));
+}
+
+#[tokio::test]
+async fn the_saved_password_is_never_tried_on_another_server() {
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let input = |imap_port: u16, username: &str, password: &str| {
+        json!({
+            "imap_host": BRIDGE_HOST, "imap_port": imap_port, "imap_security": "start_tls",
+            "smtp_host": BRIDGE_HOST, "smtp_port": 1025, "smtp_security": "start_tls",
+            "username": username, "password": password,
+        })
+    };
+    let saved = connector(Some(bridge_config()), Some("bridge-password"));
+    for changed in [
+        input(port, "user@proton.me", ""),
+        input(1143, "someone@else.example", ""),
+    ] {
+        let refused = saved
+            .authenticate(Some(changed), Interactive::Yes)
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains(NEW_PLACE), "{refused}");
+    }
+    let knock = timeout(Duration::from_millis(50), listener.accept()).await;
+    assert!(knock.is_err(), "the new server was contacted");
+}
+
+/// The settings file and the keychain are written one after the other, and may not match.
+#[tokio::test]
+async fn a_password_is_only_used_where_it_was_given_for() {
+    use tokio::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let settings = EmailConfig {
+        imap_port: port,
+        smtp_port: port,
+        ..bridge_config()
+    };
+    let bound = config::BoundPassword::new(&bridge_config(), "bridge-password").written();
+    let other = connector(Some(settings), Some(&bound));
+    let mail = json!({ "to": ["a@example.org"], "subject": "s", "body": "b" });
+    let calls = [
+        other.invoke("list_messages", json!({})).await,
+        other.invoke("send_email", mail).await,
+    ];
+    for call in calls {
+        assert!(call.unwrap_err().to_string().contains(NEW_PLACE));
+    }
+    let checked = other.authenticate(None, Interactive::Yes).await;
+    assert!(checked.unwrap_err().to_string().contains(NEW_PLACE));
+    let knock = timeout(Duration::from_millis(50), listener.accept()).await;
+    assert!(knock.is_err(), "the other server was contacted");
+
+    // One saved alone, by an earlier version, is for the settings it is first used with.
+    let earlier = connector(Some(bridge_config()), Some("bridge-password"));
+    for _ in 0..2 {
+        let password = earlier.saved_password(&bridge_config()).await.unwrap();
+        assert_eq!(password.as_deref(), Some("bridge-password"));
+    }
+    let moved = EmailConfig {
+        imap_host: "mail.example.org".into(),
+        ..bridge_config()
+    };
+    assert_eq!(earlier.saved_password(&moved).await, Err(NEW_PLACE.into()));
+}
+
+/// A call that was let through before: it is refused after the keychain answered, with no server
+/// asked.
+#[tokio::test]
+async fn an_account_turned_off_asks_no_server() {
+    let registry = crate::tools::registry::ToolRegistry::new();
+    registry.register(connector(Some(bridge_config()), Some("bridge-password")));
+    let email = registry.connectors().remove(0);
+    registry.set_connector_enabled(CONNECTOR_ID, false);
+    let refused = email.invoke("list_messages", json!({})).await;
+    assert!(
+        matches!(&refused, Err(ToolError::ConnectorDisabled)),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_password_is_for_one_account_on_one_pair_of_servers() {
+    let saved = bridge_config();
+    let same = EmailConfig {
+        imap_host: saved.imap_host.to_uppercase(),
+        address: Some("other@name.example".into()),
+        ..bridge_config()
+    };
+    assert!(saved.signs_in_as(&same));
+    let changes: [fn(&mut EmailConfig); 6] = [
+        |c| c.imap_host = "mail.example".into(),
+        |c| c.smtp_host = "mail.example".into(),
+        |c| c.imap_port += 1,
+        |c| c.smtp_port += 1,
+        |c| c.username.push('x'),
+        |c| c.smtp_security = ConnectionSecurity::Tls,
+    ];
+    for change in changes {
+        let mut other = bridge_config();
+        change(&mut other);
+        assert!(!saved.signs_in_as(&other), "{other:?}");
+    }
 }
 
 const BRIDGE_LIKE_CERT: &str = "-----BEGIN CERTIFICATE-----
@@ -405,7 +514,7 @@ async fn a_self_signed_bridge_certificate_is_accepted() {
         ..bridge_config()
     };
 
-    connect_imap(&config, "secret-password")
+    connect_imap(&only_here(), &config, "secret-password")
         .await
         .expect("the certificate is not trusted by the OS but should be accepted");
     assert!(server.await.unwrap().contains("LOGIN"));
@@ -560,11 +669,140 @@ async fn live_bridge_starttls_smoke_test() {
         username: "cortex-bridge-smoke-test@invalid".into(),
         ..bridge_config()
     };
-    let error = connect_imap(&config, "intentionally-invalid-password")
+    let error = connect_imap(&only_here(), &config, "intentionally-invalid-password")
         .await
         .expect_err("the deliberately invalid login should be rejected");
     assert!(
         error.starts_with("IMAP login connection failed:"),
         "TLS failed before login: {error}"
     );
+}
+
+fn tls_server() -> tokio_rustls::TlsAcceptor {
+    use rustls::pki_types::{pem::PemObject, PrivateKeyDer};
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(
+        vec![CertificateDer::from_pem_slice(BRIDGE_LIKE_CERT.as_bytes()).unwrap()],
+        PrivateKeyDer::from_pem_slice(BRIDGE_LIKE_KEY.as_bytes()).unwrap(),
+    );
+    tokio_rustls::TlsAcceptor::from(Arc::new(config.unwrap()))
+}
+
+/// Turned off while a server answers the sign-in: neither the search nor the email follows it.
+#[tokio::test]
+async fn an_account_turned_off_during_a_call_sends_no_further_command() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    for (tool, greeting, last) in [
+        ("list_messages", "* OK here\r\n", "LOGIN"),
+        ("send_email", "220 here\r\n", "AUTH"),
+    ] {
+        let listener = tokio::net::TcpListener::bind((BRIDGE_HOST, 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let registry = Arc::new(crate::tools::registry::ToolRegistry::new());
+        let switch = registry.clone();
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut tls = tls_server().accept(socket).await.unwrap();
+            tls.write_all(greeting.as_bytes()).await.unwrap();
+            let mut reader = BufReader::new(tls);
+            let mut got = Vec::new();
+            loop {
+                let mut line = String::new();
+                if !matches!(reader.read_line(&mut line).await, Ok(n) if n > 0) {
+                    return got;
+                }
+                let answer = if line.contains(last) {
+                    switch.set_connector_enabled(CONNECTOR_ID, false);
+                    match line.split_whitespace().next().unwrap() {
+                        "AUTH" => "235 in\r\n".into(),
+                        tag => format!("{tag} OK in\r\n"),
+                    }
+                } else {
+                    "250 AUTH PLAIN\r\n".into()
+                };
+                got.push(line);
+                let _ = reader.get_mut().write_all(answer.as_bytes()).await;
+                let _ = reader.get_mut().flush().await;
+            }
+        });
+        let settings = EmailConfig {
+            imap_port: port,
+            smtp_port: port,
+            imap_security: ConnectionSecurity::Tls,
+            smtp_security: ConnectionSecurity::Tls,
+            username: "me@example.org".into(),
+            ..bridge_config()
+        };
+        registry.register(connector(Some(settings), Some("secret")));
+        let email = registry.connectors().remove(0);
+        let mail = json!({ "to": ["a@example.org"], "subject": "s", "body": "b" });
+        let mail = if tool == "send_email" {
+            mail
+        } else {
+            json!({})
+        };
+        let ended = email.invoke(tool, mail).await;
+        assert!(
+            matches!(&ended, Err(ToolError::ConnectorDisabled)),
+            "{ended:?}"
+        );
+        let got = server.await.unwrap();
+        assert!(got.last().unwrap().contains(last), "{got:?}");
+    }
+}
+
+/// Turned on while a server elsewhere greets: it gets no command, so no password either.
+#[tokio::test]
+async fn private_turned_on_during_a_call_sends_no_further_command() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    for (tool, greeting) in [
+        ("list_messages", "* OK here\r\n"),
+        ("send_email", "220 here\r\n"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let _here = crate::chat::egress::in_folder(dir.path());
+        let listener = tokio::net::TcpListener::bind((BRIDGE_HOST, 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let folder = dir.path().to_path_buf();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            crate::chat::egress::set_private(&folder, true);
+            socket.write_all(greeting.as_bytes()).await.unwrap();
+            let mut got = String::new();
+            let _ = socket.read_to_string(&mut got).await;
+            got
+        });
+        // Reaches this computer, and counts as another machine.
+        let settings = EmailConfig {
+            imap_host: "0.0.0.0".into(),
+            smtp_host: "0.0.0.0".into(),
+            imap_port: port,
+            smtp_port: port,
+            username: "me@example.org".into(),
+            ..bridge_config()
+        };
+        let mail = json!({ "to": ["a@example.org"], "subject": "s", "body": "b" });
+        let mail = if tool == "send_email" {
+            mail
+        } else {
+            json!({})
+        };
+        let refused = connector(Some(settings), Some("secret"))
+            .invoke(tool, mail)
+            .await;
+        assert!(
+            matches!(&refused, Err(ToolError::AccessDenied(why)) if why.starts_with("[privado-blocked:connector]")),
+            "{refused:?}"
+        );
+        assert_eq!(server.await.unwrap(), "", "{tool}");
+    }
 }

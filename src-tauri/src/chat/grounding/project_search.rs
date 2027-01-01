@@ -13,7 +13,8 @@
 //! messages of chats kept on this computer, the notebook and decisions, none of which goes to a
 //! reranker elsewhere.
 
-use crate::chat::artifact_gate::Gate;
+use crate::chat::artifact_gate::{Gate, Given, GivenSoFar};
+use crate::chat::references;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,9 @@ use crate::chat::embeddings::{self, space, EmbeddingSettings};
 use crate::chat::error::ChatError;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
+
+mod excerpt;
+use excerpt::{excerpt, excerpt_limit};
 
 /// Results a search returns.
 const RESULTS: usize = 8;
@@ -74,6 +78,16 @@ pub enum Origin {
     Notebook { section: String },
     /// An active decision of the project's log.
     Decision { id: String },
+}
+
+impl Origin {
+    /// The chat it was said in.
+    fn chat(&self) -> Option<String> {
+        match self {
+            Origin::Card { chat, .. } | Origin::Message { chat, .. } => Some(chat.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// A searchable piece of the project.
@@ -170,7 +184,8 @@ fn chat_docs(
     let mut docs = Vec::new();
     for (summary, card) in crate::chat::index::project_chats(config_dir, &project.id, except) {
         // A chat that read confidential content, only for a model here (R5.10).
-        if !gate.chat(&summary.title, summary.confidential) {
+        let stays = references::saved_chat_stays(config_dir, &summary.id);
+        if !gate.chat(&summary.title, stays) {
             continue;
         }
         let (chat, title, date) = (
@@ -229,12 +244,7 @@ fn notebook_text(
         }
     };
     let envelope = &head.envelope;
-    gate.pass_artifact(
-        &envelope.id.to_string(),
-        &envelope.title,
-        envelope.classification,
-        (),
-    )?;
+    gate.pass(&envelope.title, envelope.classification, ())?;
     Some(head.text())
 }
 
@@ -301,41 +311,6 @@ fn semantic_rank(question: &[f32], vectors: &[Option<Vec<f32>>]) -> Vec<usize> {
         .take(SEMANTIC_RESULTS)
         .map(|(i, _)| i)
         .collect()
-}
-
-/// The text around the first word of `query` found in `text`, at most [`EXCERPT_CHARS`].
-fn excerpt(text: &str, query: &str) -> String {
-    excerpt_limit(text, query, EXCERPT_CHARS)
-}
-
-fn excerpt_limit(text: &str, query: &str, limit: usize) -> String {
-    let lower = text.to_lowercase();
-    let start = tokens(query)
-        .iter()
-        .filter_map(|w| lower.find(w.as_str()))
-        .min()
-        .filter(|_| lower.len() == text.len())
-        .unwrap_or(0);
-    // From the start when the match fits; otherwise from a word a little before it.
-    let mut from = if start + 60 <= limit {
-        0
-    } else {
-        start.saturating_sub(80.min(limit / 2))
-    };
-    while !text.is_char_boundary(from) {
-        from -= 1;
-    }
-    if from > 0 {
-        if let Some(space) = text[from..start].find(char::is_whitespace) {
-            from += space + 1;
-        }
-    }
-    let body = clip(&text[from..], limit);
-    if from > 0 {
-        format!("…{body}")
-    } else {
-        body
-    }
 }
 
 /// Whether the embedding model runs on this computer: the built-in one, or a server on this
@@ -434,15 +409,16 @@ async fn doc_vectors(
 /// kept on this computer unless the model runs here too (as its card is not sent to a cloud
 /// summariser).
 fn sendable(config_dir: &Path, project: &Project, docs: &[Doc], here: bool) -> Vec<bool> {
+    let file = crate::chat::providers::load(config_dir);
     let local_chats: Vec<String> = crate::chat::index::list(config_dir)
         .into_iter()
         .filter(|s| s.project_id.as_deref() == Some(&project.id))
         // A confidential chat stays here whatever model it was last set to (R5.10).
         .filter(|s| {
-            s.confidential
+            references::saved_chat_stays(config_dir, &s.id)
                 || s.model
                     .as_deref()
-                    .is_some_and(crate::chat::profiles::runs_here)
+                    .is_some_and(|m| crate::chat::profiles::runs_here(&file, m))
         })
         .map(|s| s.id)
         .collect();
@@ -472,13 +448,19 @@ async fn chat_semantic(
     let allowed = sendable(config_dir, project, docs, embeds_here(settings));
     let question = embeddings::embed_query_via(config_dir, local, settings, query).await?;
     space::settle(config_dir, &settings.model, question.len())?;
-    let vectors = doc_vectors(
-        local,
-        config_dir,
-        settings,
-        (&project.id, question.len()),
-        docs,
-        &allowed,
+    let sent = docs.iter().zip(&allowed).filter(|(_, allowed)| **allowed);
+    let chats: std::collections::BTreeSet<String> =
+        sent.filter_map(|(doc, _)| doc.origin.chat()).collect();
+    let vectors = crate::chat::egress::only_while(
+        GivenSoFar::of(chats.into_iter().map(Given::Chat)).open(config_dir),
+        doc_vectors(
+            local,
+            config_dir,
+            settings,
+            (&project.id, question.len()),
+            docs,
+            &allowed,
+        ),
     )
     .await?;
     Ok(semantic_rank(&question, &vectors))
@@ -559,7 +541,7 @@ async fn search_via(
     let settings = embeddings::load(config_dir);
     // A follow-up query can paraphrase a confidential read. Keep keyword search
     // available without giving that query to embedding or ranking services.
-    let keywords_only = gate.read_confidential();
+    let keywords_only = gate.keeps_question();
     let chats = if !keywords_only && embeddings::ready(&settings) && !docs.is_empty() {
         match chat_semantic(local, config_dir, &settings, project, &docs, query).await {
             // Meaning first, as in the libraries: it settles ties of common words.
@@ -584,7 +566,8 @@ async fn search_via(
                 None,
             )
         } else {
-            embeddings::search_via(local, config_dir, only, query, LIBRARY_RESULTS).await
+            let asked = (query, &gate.question());
+            embeddings::search_kept(local, config_dir, only, asked, LIBRARY_RESULTS).await
         };
         note = note.or(library_note);
         // The project's library may be confidential (R5.10).
@@ -609,13 +592,7 @@ async fn search_via(
     docs.extend(notes);
     // The decision log is an artifact too, with its own classification (R5.10).
     let decided = match stored::pick(store.list(), &project.id) {
-        Some(e)
-            if gate
-                .pass_artifact(&e.id.to_string(), &e.title, e.classification, ())
-                .is_none() =>
-        {
-            Vec::new()
-        }
+        Some(e) if gate.pass(&e.title, e.classification, ()).is_none() => Vec::new(),
         _ => decision_docs(&log),
     };
     let first = docs.len();
@@ -624,6 +601,14 @@ async fn search_via(
         .map(|i| first + i)
         .collect();
     docs.extend(decided);
+    // Each is given only when something was found in it: a chat that searched holds nothing else.
+    let of_notebook = super::project_notebook::stored::find(&store, &project.id);
+    let of_log = stored::pick(store.list(), &project.id);
+    for (found, of) in [(&notebook, of_notebook), (&decisions, of_log)] {
+        if let Some(e) = of.filter(|_| !found.is_empty()) {
+            gate.pass_artifact(&e.id.to_string(), &e.title, e.classification, ());
+        }
+    }
     // One list per source, so each weighs the same.
     let mut attached = Vec::new();
     if let Some((grant, session)) = super::notes::grant(config_dir, &project.id)
@@ -646,9 +631,11 @@ async fn search_via(
     } else {
         rerank_here(local, &settings, &docs, fused, query, &mut note).await
     };
+    let ranked: Vec<usize> = ranked.into_iter().take(RESULTS).collect();
+    let chats = ranked.iter().filter_map(|&i| docs[i].origin.chat());
+    chats.for_each(|chat| gate.gave(Given::Chat(chat)));
     let found = ranked
         .into_iter()
-        .take(RESULTS)
         .map(|i| Found {
             origin: docs[i].origin.clone(),
             date: docs[i].date,

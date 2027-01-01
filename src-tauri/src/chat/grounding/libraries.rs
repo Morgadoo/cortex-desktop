@@ -6,6 +6,7 @@
 //! provider; with an embedding model set up, `embeddings` adds semantic search and fuses both; the `search_library` tool hands the model the best passages with their document
 //! names, which it cites.
 
+use crate::chat::artifact_gate::Given;
 use crate::chat::error::ChatError;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -95,10 +96,38 @@ pub fn list(config_dir: &Path) -> Vec<Library> {
 }
 
 pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Library, ChatError> {
-    let text = crate::chat::at_rest::read_to_string(lib_dir(config_dir, id)?.join("library.json"))
-        .map_err(|_| "No such library.".to_string())
-        .map_err(ChatError::Invalid)?;
-    serde_json::from_str(&text).map_err(ChatError::internal)
+    find(config_dir, id)?.ok_or_else(|| ChatError::Invalid("No such library.".into()))
+}
+
+/// The library `id`; `None` only when there is none. One that cannot be read is an error: it may be
+/// confidential.
+pub(crate) fn find(config_dir: &Path, id: &str) -> Result<Option<Library>, ChatError> {
+    use crate::support::settings_file::{read_json, Storage};
+    let path = lib_dir(config_dir, id)?.join("library.json");
+    Ok(read_json(&path, Storage::Sealed)?)
+}
+
+/// Whether the library `id` stays on this computer now: confidential, gone or unreadable.
+pub(in crate::chat) fn stays(config_dir: &Path, id: &str) -> bool {
+    !matches!(find(config_dir, id), Ok(Some(library)) if !library.classification.stays_here())
+}
+
+/// Asks, when called, whether none of the libraries `ids` stays on this computer ([`stays`]).
+pub(in crate::chat) fn open_now(
+    config_dir: &Path,
+    ids: Vec<String>,
+) -> impl Fn() -> bool + Send + Sync + 'static {
+    let dir = config_dir.to_path_buf();
+    move || !ids.iter().any(|id| stays(&dir, id))
+}
+
+/// Whether what is asked of the libraries `only` (all when empty) is asked of none that may be read
+/// elsewhere: the question then stays here too.
+pub(in crate::chat) fn all_stay(config_dir: &Path, only: &[String]) -> bool {
+    list(config_dir)
+        .iter()
+        .filter(|l| only.is_empty() || only.contains(&l.id))
+        .all(|l| l.classification.stays_here())
 }
 
 fn save(config_dir: &Path, library: &Library) -> Result<(), ChatError> {
@@ -108,6 +137,24 @@ fn save(config_dir: &Path, library: &Library) -> Result<(), ChatError> {
     )
     .map_err(String::from)
     .map_err(ChatError::Invalid)
+}
+
+/// Changes the library `id` as it is saved now, while nobody else does: what another writer saved
+/// meanwhile, its classification above all, stays. Not for slow work, which comes before.
+fn change<T>(
+    config_dir: &Path,
+    id: &str,
+    with: impl FnOnce(&mut Library) -> Result<T, ChatError>,
+) -> Result<(Library, T), ChatError> {
+    load(config_dir, id)?;
+    let file = lib_dir(config_dir, id)?.join("library.json");
+    cortex_store::file_lock::one_at_a_time(&file, || {
+        let mut library = load(config_dir, id)?;
+        let made = with(&mut library)?;
+        save(config_dir, &library)?;
+        Ok((library, made))
+    })
+    .map_err(ChatError::internal)?
 }
 
 pub(crate) fn create(
@@ -142,14 +189,28 @@ pub(in crate::chat) fn set_classification(
     id: &str,
     classification: cortex_artifacts::Classification,
 ) -> Result<Library, ChatError> {
-    let mut library = load(config_dir, id)?;
-    library.classification = classification;
-    save(config_dir, &library)?;
+    let (library, ()) = change(config_dir, id, |library| {
+        library.classification = classification;
+        Ok(())
+    })?;
+    if classification.stays_here() {
+        super::embeddings::reach::forget_vectors_from_elsewhere(config_dir, id)?;
+    }
     Ok(library)
 }
 
+/// Whether `passage` is of a library that stays on this computer. Passages name their library; two
+/// libraries of one name count as the stricter, and one that is not in `libraries` stays.
+pub(in crate::chat) fn stays_here(libraries: &[Library], passage: &Passage) -> bool {
+    let mut named = libraries.iter().filter(|l| l.name == passage.library);
+    let Some(first) = named.next() else {
+        return true;
+    };
+    first.classification.stays_here() || named.any(|l| l.classification.stays_here())
+}
+
 /// The passages `gate`'s reader may read: a confidential library's go to a model on this computer
-/// only. Passages name their library; two libraries of one name count as the stricter.
+/// only ([`stays_here`]).
 pub(in crate::chat) fn readable(
     config_dir: &Path,
     passages: Vec<Passage>,
@@ -159,15 +220,15 @@ pub(in crate::chat) fn readable(
     passages
         .into_iter()
         .filter_map(|p| {
-            let confidential = libraries
-                .iter()
-                .any(|l| l.name == p.library && l.classification.stays_here());
-            let class = if confidential {
+            let class = if stays_here(&libraries, &p) {
                 cortex_artifacts::Classification::Confidential
             } else {
                 cortex_artifacts::Classification::Internal
             };
-            gate.pass(&p.library.clone(), class, p)
+            let passed = gate.pass(&p.library.clone(), class, p)?;
+            (libraries.iter().filter(|l| l.name == passed.library))
+                .for_each(|l| gate.gave(Given::Library(l.id.clone())));
+            Some(passed)
         })
         .collect()
 }
@@ -242,7 +303,7 @@ pub(in crate::chat) fn add_as_written(
     name: &str,
     text: &str,
 ) -> Result<Library, ChatError> {
-    let mut library = load(config_dir, library_id)?;
+    load(config_dir, library_id)?;
     if text.trim().is_empty() {
         return Err(ChatError::Invalid(format!("{name} has no readable text.")));
     }
@@ -261,8 +322,10 @@ pub(in crate::chat) fn add_as_written(
     std::fs::create_dir_all(&docs).map_err(ChatError::internal)?;
     crate::chat::at_rest::write(docs.join(format!("{}.txt", doc.id)), text)
         .map_err(ChatError::internal)?;
-    library.documents.push(doc);
-    save(config_dir, &library)?;
+    let (library, ()) = change(config_dir, library_id, |library| {
+        library.documents.push(doc);
+        Ok(())
+    })?;
     Ok(library)
 }
 
@@ -324,11 +387,13 @@ pub(crate) fn remove(
     library_id: &str,
     document_id: &str,
 ) -> Result<Library, ChatError> {
-    let mut library = load(config_dir, library_id)?;
     if !valid_id(document_id) {
         return Err(ChatError::Invalid("invalid document id".into()));
     }
-    library.documents.retain(|d| d.id != document_id);
+    let (library, ()) = change(config_dir, library_id, |library| {
+        library.documents.retain(|d| d.id != document_id);
+        Ok(())
+    })?;
     let docs = docs_dir(config_dir, library_id)?;
     let _ = std::fs::remove_file(docs.join(format!("{document_id}.txt")));
     // Its cached vectors, for every model.
@@ -340,7 +405,6 @@ pub(crate) fn remove(
             }
         }
     }
-    save(config_dir, &library)?;
     Ok(library)
 }
 
@@ -384,6 +448,7 @@ pub(in crate::chat) fn read_document(
     {
         return Err(ChatError::Invalid(gate.sentence().unwrap_or_default()));
     }
+    gate.gave(Given::Library(library.id.clone()));
     let text = crate::chat::at_rest::read_to_string(
         docs_dir(config_dir, &library.id)?.join(format!("{}.txt", doc.id)),
     )
@@ -420,11 +485,11 @@ pub(in crate::chat) async fn add_web_page(
             "Only http and https pages can be saved.".into(),
         ));
     }
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
-    let client = crate::support::http::browser_client(std::time::Duration::from_secs(25))
-        .map_err(ChatError::Invalid)?;
+    let pass = crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::WebPage);
+    pass.check(url)?;
+    let client = pass.browser(url, std::time::Duration::from_secs(25))?;
     let response = client
-        .get(parsed.clone())
+        .get(&parsed)
         .send()
         .await
         .map_err(|e| ChatError::Invalid(format!("The page could not be fetched: {e}")))?;
@@ -532,12 +597,13 @@ pub(in crate::chat) fn add_folder(
     if !folder.is_dir() {
         return Err(ChatError::Invalid("Choose a folder that exists.".into()));
     }
-    let mut library = load(config_dir, library_id)?;
     let folder = folder.to_string_lossy().into_owned();
-    if !library.folders.contains(&folder) {
-        library.folders.push(folder);
-        save(config_dir, &library)?;
-    }
+    change(config_dir, library_id, |library| {
+        if !library.folders.contains(&folder) {
+            library.folders.push(folder);
+        }
+        Ok(())
+    })?;
     sync(config_dir, library_id)
 }
 
@@ -547,9 +613,10 @@ pub(in crate::chat) fn remove_folder(
     library_id: &str,
     folder: &str,
 ) -> Result<SyncReport, ChatError> {
-    let mut library = load(config_dir, library_id)?;
-    library.folders.retain(|f| f != folder);
-    save(config_dir, &library)?;
+    change(config_dir, library_id, |library| {
+        library.folders.retain(|f| f != folder);
+        Ok(())
+    })?;
     sync(config_dir, library_id)
 }
 
@@ -598,6 +665,8 @@ mod connector_tests {
     struct Wiki {
         pages: Mutex<Vec<(String, String)>>,
         down: Mutex<bool>,
+        /// Done while a page is read.
+        during: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     }
 
     #[async_trait::async_trait]
@@ -637,6 +706,9 @@ mod connector_tests {
                 .collect())
         }
         async fn read_resource(&self, uri: &str) -> Result<String, ToolError> {
+            if let Some(during) = self.during.lock().unwrap().take() {
+                during();
+            }
             self.pages
                 .lock()
                 .unwrap()
@@ -660,6 +732,7 @@ mod connector_tests {
                 ("wiki://holidays".into(), "We close on 24 December.".into()),
             ]),
             down: Mutex::new(false),
+            during: Mutex::default(),
         });
         let connectors: Vec<Arc<dyn Connector>> = vec![wiki.clone()];
         set_connector(dir.path(), &lib.id, "wiki", true).unwrap();
@@ -723,6 +796,32 @@ mod connector_tests {
             .unwrap();
         assert_eq!(r.removed, 1);
         assert!(load(dir.path(), &lib.id).unwrap().documents.is_empty());
+    }
+
+    /// What the person changes while a sync reads its pages is still there when it ends.
+    #[tokio::test]
+    async fn a_sync_keeps_what_changed_while_it_worked() {
+        use cortex_artifacts::Classification::Confidential;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = create(dir.path(), "Wiki", "").unwrap();
+        let (at, id) = (dir.path().to_path_buf(), lib.id.clone());
+        let during = move || {
+            set_classification(&at, &id, Confidential).unwrap();
+            add_text(&at, &id, "mine.md", "Added by hand.").unwrap();
+        };
+        let wiki = Arc::new(Wiki {
+            pages: Mutex::new(vec![("wiki://a".into(), "A page.".into())]),
+            down: Mutex::new(false),
+            during: Mutex::new(Some(Box::new(during))),
+        });
+        set_connector(dir.path(), &lib.id, "wiki", true).unwrap();
+        let connectors: Vec<Arc<dyn Connector>> = vec![wiki];
+        let synced = sync_connectors(dir.path(), &lib.id, &connectors);
+        assert_eq!(synced.await.unwrap().added, 1);
+        let lib = load(dir.path(), &lib.id).unwrap();
+        assert_eq!(lib.classification, Confidential);
+        let names: Vec<&str> = lib.documents.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["mine.md", "a"]);
     }
 
     #[test]

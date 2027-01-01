@@ -175,7 +175,10 @@ fn a_rated_down_answer_becomes_a_waiting_regression_case() {
     ));
     c.messages
         .push(rig_core::completion::Message::assistant("Sydney."));
-    regression_from_rating(dir.path(), &c, 1).unwrap();
+    let stays = |stays| crate::chat::artifact_gate::Ask::new(move || stays);
+    regression_from_rating(dir.path(), &c, 1, &stays(true)).unwrap();
+    assert!(cases(dir.path(), REGRESSIONS).is_empty());
+    regression_from_rating(dir.path(), &c, 1, &stays(false)).unwrap();
     let saved = cases(dir.path(), REGRESSIONS);
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].prompt, "What is the capital of Australia?");
@@ -190,4 +193,20 @@ fn a_rated_down_answer_becomes_a_waiting_regression_case() {
     delete_case(dir.path(), REGRESSIONS, &view.cases[0].id).unwrap();
     assert!(cases(dir.path(), REGRESSIONS).is_empty());
     assert!(delete_case(dir.path(), REGRESSIONS, "../x").is_err());
+}
+
+/// Privado turned on, or off, by the person while an eval runs holds in its copy at once.
+#[test]
+fn a_trial_follows_the_persons_privado_switch() {
+    use crate::chat::egress::{private_in, set_private, Pass, Purpose};
+    let dir = tempfile::tempdir().unwrap();
+    let copy = trial_folder(dir.path()).unwrap();
+    let pass = Pass::new(&copy.dir, Purpose::WebSearch);
+    for on in [false, true, false, true] {
+        set_private(dir.path(), on);
+        assert_eq!(private_in(&copy.dir), on);
+        assert_eq!(pass.check("https://example.org").is_err(), on);
+    }
+    std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
+    assert!(private_in(&copy.dir) && pass.check("https://example.org").is_err());
 }

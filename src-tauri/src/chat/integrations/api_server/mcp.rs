@@ -165,14 +165,17 @@ pub(super) async fn search_libraries(config_dir: &Path, query: &str, library: &s
             .map(|x| x.id.clone())
             .collect(),
     };
-    let (mut passages, note) = crate::chat::embeddings::search(config_dir, &only, query, 8).await;
+    // Nothing means all of them: a name that is not found must not widen the search.
+    if !library.is_empty() && only.is_empty() {
+        let missing = "There is no library by that name that can be read. Give another name, or none to search them all.";
+        return tool_text(missing, true);
+    }
+    let stays = crate::chat::references::asking(config_dir, query);
+    let (mut passages, note) =
+        crate::chat::embeddings::search(config_dir, &only, query, 8, &stays).await;
     let before = passages.len();
     if !load(config_dir).confidential_libraries {
-        passages.retain(|p| {
-            !libraries
-                .iter()
-                .any(|l| l.name == p.library && l.classification.stays_here())
-        });
+        passages.retain(|p| !crate::chat::libraries::stays_here(&libraries, p));
     }
     let left_out = (passages.len() < before).then_some(CONFIDENTIAL_LEFT_OUT);
     if passages.is_empty() {
@@ -224,19 +227,14 @@ pub(super) async fn mcp_call(ctx: &Ctx, name: &str, args: &Value) -> Value {
                 },
                 m => m,
             };
-            let (connected, agent) = match resolve(&ctx.config_dir, &model).await {
-                Ok(m) => m,
-                Err(e) => return tool_text(e, true),
+            let request = CompletionRequest::new(Message::user(prompt));
+            let asking = match Asking::begin(&ctx.config_dir, &model, request).await {
+                Ok(a) => a,
+                Err(e) => return tool_text(e.message(), true),
             };
-            match connected
-                .call(with_agent(
-                    CompletionRequest::new(Message::user(prompt)),
-                    agent,
-                ))
-                .await
-            {
-                Ok(response) => tool_text(response.text(), false),
-                Err(e) => tool_text(crate::chat::context::short_error(&e.to_string()), true),
+            match asking.answer().await {
+                Ok(answer) => tool_text(answer.text, false),
+                Err(e) => tool_text(crate::chat::context::short_error(&e), true),
             }
         }
         "list_models" => {
@@ -350,6 +348,19 @@ mod tests {
             !named.contains("Marta") && named.contains("left out"),
             "{named}"
         );
+        // A name that is not found, or whose library cannot be read, never means all of them.
+        let file = |id: &str| {
+            let libraries = crate::chat::libraries::root(dir.path());
+            libraries.join(id).join("library.json")
+        };
+        let whole = std::fs::read(file(&closed.id)).unwrap();
+        std::fs::write(file(&closed.id), "{ broken").unwrap();
+        for name in ["Salaries", "Nothing"] {
+            let refused = search_libraries(dir.path(), "rota", name).await;
+            assert_eq!(refused["isError"], true, "{refused}");
+            assert!(!text(refused).contains("Monday"));
+        }
+        std::fs::write(file(&closed.id), whole).unwrap();
         save(
             dir.path(),
             &ApiServerSettings {
@@ -363,5 +374,25 @@ mod tests {
             allowed.contains("Marta") && !allowed.contains("left out"),
             "{allowed}"
         );
+    }
+
+    /// A program that searches by the local API may ask about something confidential too.
+    #[tokio::test]
+    async fn a_program_s_search_that_refers_to_what_stays_is_not_asked_elsewhere() {
+        use crate::chat::embeddings::reach_tests::far_embeddings;
+        let name = "a_program_s_search_that_refers_to_what_stays_is_not_asked_elsewhere";
+        if !crate::chat::audit::isolated(name) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let given = far_embeddings(dir.path()).await;
+        let mut chat = crate::chat::store::Conversation::new("c-1".into(), None, None);
+        chat.confidential = true;
+        crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+        let asked = r#"acordo de <chat id="c-1" title="Pay"/>"#;
+        let found = search_libraries(dir.path(), asked, "").await.to_string();
+        assert!(found.contains("denunciar") && given.lock().unwrap().is_empty());
+        search_libraries(dir.path(), "acordo", "").await;
+        assert!(!given.lock().unwrap().is_empty());
     }
 }

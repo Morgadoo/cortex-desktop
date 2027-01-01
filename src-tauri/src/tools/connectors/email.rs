@@ -8,18 +8,19 @@ use super::super::auth::{
 use super::super::connector_state::ToolPolicy;
 use super::super::error::{AuthError, ToolError};
 use super::super::icons::bundled_icon_data_uri;
-use super::super::registry::{Connector, ConnectorDescriptor, Credentialed, ToolDefinition};
+use super::super::registry::{
+    Connector, ConnectorDescriptor, Credentialed, Switch, ToolDefinition,
+};
 use crate::account::AccountId;
+use crate::chat::egress::{Guarded, Pass};
 use async_imap::types::Fetch;
 use async_trait::async_trait;
 use futures::TryStreamExt;
-use lettre::AsyncTransport;
 use log::warn;
 use serde_json::{json, Value};
 use std::sync::RwLock;
 use std::time::Duration;
 use tauri::AppHandle;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::client::TlsStream;
 
@@ -28,13 +29,13 @@ mod message;
 mod schema;
 mod transport;
 
-use config::{validate_config, SetupInput};
+use config::{validate_config, BoundPassword, SetupInput};
 use message::{
     build_outgoing_message, build_search_query, full_message, limit_arg, message_summary,
     read_format_arg, recent_days_arg, recent_since_query, string_arg,
 };
 use schema::{list_schema, read_schema, search_schema, send_schema, tool};
-use transport::{connect_imap, describe_connection_error, security_name, smtp_transport};
+use transport::{connect_imap, connect_smtp, describe_connection_error, security_name};
 
 pub use config::{AccountConfigFile, ConfigFile, EmailConfig};
 
@@ -44,6 +45,8 @@ pub(super) const SECRET_NAME: &str = "email:password";
 /// The host when none is given: this machine, where a local bridge such as Proton Mail Bridge
 /// listens.
 const BRIDGE_HOST: &str = "127.0.0.1";
+/// Said when the servers or the username changed and no password was typed.
+const NEW_PLACE: &str = "Enter the password again: the server or the username changed.";
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_MESSAGES: usize = 50;
 const DEFAULT_MESSAGES: usize = 20;
@@ -53,13 +56,14 @@ const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 const MAX_BODY_CHARS: usize = 100_000;
 const MAX_HTML_CHARS: usize = 250_000;
 
-type ImapSession = async_imap::Session<TlsStream<TcpStream>>;
+type ImapSession = async_imap::Session<TlsStream<Guarded>>;
 
 pub struct EmailConnector {
     secrets: Secrets,
     storage: Box<dyn ConfigFile>,
     config: RwLock<Option<EmailConfig>>,
     credentials: RwLock<CredentialState>,
+    switch: Switch,
 }
 
 impl EmailConnector {
@@ -78,6 +82,7 @@ impl EmailConnector {
             storage,
             config: RwLock::new(config),
             credentials: RwLock::new(credentials),
+            switch: Switch::default(),
         }
     }
 
@@ -117,12 +122,35 @@ impl EmailConnector {
             .ok_or(ToolError::NotAuthenticated)
     }
 
-    async fn current_password(&self) -> Result<String, ToolError> {
-        self.secrets
-            .load(SECRET_NAME)
+    async fn password_for(&self, config: &EmailConfig) -> Result<String, ToolError> {
+        self.saved_password(config)
             .await
-            .map_err(ToolError::ExecutionFailed)?
-            .ok_or(ToolError::NotAuthenticated)
+            .map_err(ToolError::ExecutionFailed)
+            .and_then(|password| {
+                // Turned off while the keychain was asked, no server is.
+                self.switch.check()?;
+                password.ok_or(ToolError::NotAuthenticated)
+            })
+    }
+
+    /// The saved password, when it was given for what `config` signs in to: the settings are in a
+    /// file of their own, which may hold others. One that an earlier version saved alone is taken
+    /// to be for `config`, and is from then on.
+    async fn saved_password(&self, config: &EmailConfig) -> Result<Option<String>, String> {
+        let Some(saved) = self.secrets.load(SECRET_NAME).await? else {
+            return Ok(None);
+        };
+        match BoundPassword::read(&saved) {
+            Some(Ok(bound)) if bound.place == config.place() => Ok(Some(bound.password)),
+            Some(_) => Err(NEW_PLACE.into()),
+            None => {
+                let bound = BoundPassword::new(config, &saved).written();
+                if let Err(e) = self.secrets.store(SECRET_NAME, &bound).await {
+                    warn!("could not keep what the email password is for: {e}");
+                }
+                Ok(Some(saved))
+            }
+        }
     }
 
     /// Proves the stored settings still reach the server, without changing them.
@@ -135,44 +163,68 @@ impl EmailConnector {
             .ok_or(AuthError::RequiresSetup)?;
         let loaded = self.secrets.load(SECRET_NAME).await;
         self.set_credentials(CredentialState::of(loaded.clone()));
-        let password =
-            match loaded {
-                Ok(Some(password)) if !password.is_empty() => password,
-                Ok(_) => return Err(AuthError::RequiresSetup),
-                Err(_) => return Err(AuthError::Failed(
+        match loaded {
+            Ok(Some(password)) if !password.is_empty() => {}
+            Ok(_) => return Err(AuthError::RequiresSetup),
+            Err(_) => {
+                return Err(AuthError::Failed(
                     "secure storage is unavailable, so the stored email password could not be read"
                         .into(),
-                )),
-            };
+                ))
+            }
+        }
+        let password = self
+            .saved_password(&config)
+            .await
+            .map_err(AuthError::Failed)?
+            .ok_or(AuthError::RequiresSetup)?;
         Self::validate_credentials(&config, &password)
             .await
             .map_err(AuthError::Failed)?;
         Ok(Stored::Nothing)
     }
 
+    /// Asked before each command to the servers, also in the middle of a call.
+    fn pass(&self) -> Pass {
+        super::pass(&self.switch)
+    }
+
+    /// Why a call to the server at `host` failed: that it was turned off, or Private on, meanwhile,
+    /// when it was.
+    fn explained(&self, host: Option<String>, error: ToolError) -> ToolError {
+        let private = || self.pass().check(&host?).err();
+        match (self.switch.check(), private()) {
+            (Err(off), _) => off,
+            (_, Some(why)) => ToolError::AccessDenied(why.to_string()),
+            _ => error,
+        }
+    }
+
+    /// Asked for by the person, so also while the connector is off: only Private refuses it.
     async fn validate_credentials(config: &EmailConfig, password: &str) -> Result<(), String> {
-        let mut session = connect_imap(config, password).await?;
+        let pass = &super::pass(&Switch::default());
+        let mut session = connect_imap(pass, config, password).await?;
         timeout(IO_TIMEOUT, session.noop())
             .await
             .map_err(|_| "IMAP validation timed out".to_string())?
             .map_err(|e| describe_connection_error("IMAP", &e.to_string()))?;
         let _ = timeout(IO_TIMEOUT, session.logout()).await;
 
-        let smtp = smtp_transport(config, password)?;
-        let available = timeout(IO_TIMEOUT, smtp.test_connection())
+        let mut smtp = connect_smtp(pass, config, password).await?;
+        let available = timeout(IO_TIMEOUT, smtp.test_connected())
             .await
-            .map_err(|_| "SMTP validation timed out".to_string())?
-            .map_err(|e| describe_connection_error("SMTP", &e.to_string()))?;
+            .map_err(|_| "SMTP validation timed out".to_string())?;
         if !available {
             return Err("SMTP connection did not respond successfully".into());
         }
+        let _ = timeout(IO_TIMEOUT, smtp.abort()).await;
         Ok(())
     }
 
     async fn with_session(&self) -> Result<ImapSession, ToolError> {
         let config = self.current_config()?;
-        let password = self.current_password().await?;
-        connect_imap(&config, &password)
+        let password = self.password_for(&config).await?;
+        connect_imap(&self.pass(), &config, &password)
             .await
             .map_err(ToolError::Unreachable)
     }
@@ -308,15 +360,20 @@ impl EmailConnector {
 
     async fn send_email(&self, input: Value) -> Result<Value, ToolError> {
         let config = self.current_config()?;
-        let password = self.current_password().await?;
+        let password = self.password_for(&config).await?;
         let message = build_outgoing_message(config.sender(), &input)?;
-        let smtp = smtp_transport(&config, &password).map_err(ToolError::Unreachable)?;
-        let response = timeout(IO_TIMEOUT, smtp.send(message))
+        let mut smtp = connect_smtp(&self.pass(), &config, &password)
+            .await
+            .map_err(ToolError::Unreachable)?;
+        let text = message.formatted();
+        let sending = smtp.send(message.envelope(), &text);
+        let response = timeout(IO_TIMEOUT, sending)
             .await
             .map_err(|_| ToolError::ExecutionFailed("sending email timed out".into()))?
             .map_err(|e| {
                 ToolError::Unreachable(describe_connection_error("SMTP", &e.to_string()))
             })?;
+        let _ = timeout(IO_TIMEOUT, smtp.abort()).await;
         Ok(json!({ "sent": response.is_positive() }))
     }
 }
@@ -325,6 +382,10 @@ impl EmailConnector {
 impl Connector for EmailConnector {
     fn id(&self) -> &str {
         CONNECTOR_ID
+    }
+
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
@@ -403,13 +464,21 @@ impl Connector for EmailConnector {
     }
 
     async fn invoke(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
-        match tool_name {
+        let done = match tool_name {
             "list_messages" => self.list_messages(input).await,
             "search_messages" => self.search_messages(input).await,
             "read_message" => self.read_message(input).await,
             "send_email" => self.send_email(input).await,
             _ => Err(ToolError::UnknownTool(tool_name.into())),
-        }
+        };
+        done.map_err(|error| {
+            let config = self.current_config().ok();
+            let host = config.map(|c| match tool_name {
+                "send_email" => c.smtp_host,
+                _ => c.imap_host,
+            });
+            self.explained(host, error)
+        })
     }
 
     fn as_credentialed(&self) -> Option<&dyn Credentialed> {
@@ -431,9 +500,18 @@ impl Credentialed for EmailConnector {
             .map_err(|e| AuthError::Failed(format!("invalid email settings: {e}")))?;
         let config = setup.config();
         validate_config(&config).map_err(AuthError::Failed)?;
+        let previous = self
+            .config
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
         let password = if setup.password.is_empty() {
-            self.secrets
-                .load(SECRET_NAME)
+            // The saved password was given for one account on one pair of servers. Testing it
+            // anywhere else would hand it to whoever runs that server.
+            if !previous.as_ref().is_some_and(|p| p.signs_in_as(&config)) {
+                return Err(AuthError::Failed(NEW_PLACE.into()));
+            }
+            self.saved_password(&config)
                 .await
                 .map_err(AuthError::Failed)?
                 .ok_or_else(|| AuthError::Failed("password is required".into()))?
@@ -447,10 +525,18 @@ impl Credentialed for EmailConnector {
         let wrote = if setup.password.is_empty() {
             Stored::Nothing
         } else {
-            self.secrets
-                .store(SECRET_NAME, &setup.password)
-                .await
-                .map_err(AuthError::Failed)?;
+            let bound = BoundPassword::new(&config, &setup.password).written();
+            if let Err(e) = self.secrets.store(SECRET_NAME, &bound).await {
+                // The old password stays, so the old servers do too.
+                let back = match &previous {
+                    Some(previous) => self.storage.save(previous),
+                    None => self.storage.delete(),
+                };
+                if let Err(e) = back {
+                    warn!("could not put the previous email settings back: {e}");
+                }
+                return Err(AuthError::Failed(e));
+            }
             Stored::Something
         };
         *self

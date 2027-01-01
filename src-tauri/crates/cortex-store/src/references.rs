@@ -1,0 +1,69 @@
+//! What a text, or what the person wrote and the tools read in a chat, refers to by id: artifacts,
+//! documents of a library, other chats. The index keeps it for each chat ([`crate::index::references`]).
+
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
+use rig_core::completion::message::Message;
+use serde::{Deserialize, Serialize};
+
+use crate::store::Conversation;
+
+/// A project's file, which stays in its library.
+pub static DOCUMENT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="([^"]*)"/>"#,
+    )
+    .expect("a valid pattern")
+});
+
+/// An artifact mentioned with `#` in the composer.
+pub static MENTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"<artifact id="([0-9a-fA-F-]{36})"(?: title="([^"]*)")?\s*/>"#)
+        .expect("a valid pattern")
+});
+
+/// Another chat added as context (`#` in the composer).
+pub static CHAT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"<chat id="([A-Za-z0-9_-]{1,80})"(?: title="([^"]*)")?\s*/>"#)
+        .expect("a valid pattern")
+});
+
+/// The ids a text, or what the person wrote and the tools read in a chat, refers to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct References {
+    /// The chat read confidential content.
+    pub confidential: bool,
+    pub artifacts: BTreeSet<String>,
+    pub libraries: BTreeSet<String>,
+    pub chats: BTreeSet<String>,
+}
+
+impl References {
+    pub fn add(&mut self, text: &str) {
+        let ids = |of: &Regex| {
+            let found = of.captures_iter(text).map(|c| c[1].to_string());
+            found.collect::<Vec<_>>()
+        };
+        self.artifacts.extend(ids(&MENTION));
+        self.libraries.extend(ids(&DOCUMENT));
+        self.chats.extend(ids(&CHAT));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn of(chat: &Conversation) -> Self {
+        let mut out = chat.tools_read.clone();
+        out.confidential = chat.confidential;
+        for message in &chat.messages {
+            if matches!(message, Message::User { .. }) {
+                out.add(&cortex_kernel::context::message_text(message));
+            }
+        }
+        out
+    }
+}

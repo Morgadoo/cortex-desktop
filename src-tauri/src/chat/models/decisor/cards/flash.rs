@@ -22,11 +22,13 @@ fn endpoint() -> Option<(String, String)> {
 
 async fn ask(body: Value, timeout: Duration) -> Option<Value> {
     let (url, key) = endpoint()?;
-    egress::check(egress::Purpose::Model, &url).ok()?;
-    crate::support::http::draft_client(timeout)
+    // Drafts only go to the managed server on this computer, never a proxy or redirect target.
+    egress::only_here()
+        .client(&url, timeout)
         .ok()?
+        .direct()
         .post(format!("{url}/v1/systemone"))
-        .bearer_auth(key)
+        .bearer(&egress::Key::new(&key, &url)?)
         .json(&body)
         .send()
         .await

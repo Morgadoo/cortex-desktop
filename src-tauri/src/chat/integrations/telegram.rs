@@ -14,7 +14,9 @@
 
 mod approvals;
 
-use crate::chat::platform;
+use crate::chat::artifact_gate::{GivenSoFar, Handed};
+use crate::chat::egress::{Key, Pass, Purpose};
+use crate::chat::platform::{self, Reply};
 use crate::chat::scheduled_runs::StepLeftOut;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -89,11 +91,7 @@ fn api_base() -> String {
 }
 
 pub async fn token() -> Option<String> {
-    crate::chat::providers::api_key(SECRET)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())
+    crate::chat::providers::token(SECRET).await
 }
 
 pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
@@ -109,19 +107,32 @@ pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
     }
 }
 
-fn client() -> reqwest::Client {
-    crate::support::http::client(Duration::from_secs(60)).unwrap_or_default()
+/// When something may be sent to Telegram, once it is set up: for messages or approvals.
+fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Telegram", |dir| {
+        let settings = load(dir);
+        settings.enabled || settings.approvals
+    })
 }
 
-async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
-    call_at(&api_base(), token, method, body).await
+async fn call(pass: &Pass, token: &str, method: &str, body: Value) -> Result<Value, String> {
+    call_at(pass, &api_base(), token, method, body).await
 }
 
 /// [`call`] on the Bot API at `base`. An error never carries the request's URL, which holds the
 /// token.
-async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, base)?;
-    let r = client()
+async fn call_at(
+    pass: &Pass,
+    base: &str,
+    token: &str,
+    method: &str,
+    body: Value,
+) -> Result<Value, String> {
+    pass.check(base)?;
+    // The token is in the address.
+    let key = Key::new(token, base).ok_or("There is no Telegram token.")?;
+    let r = (pass.clone().carrying(&key))
+        .client(base, Duration::from_secs(60))?
         .post(format!("{base}/bot{token}/{method}"))
         .json(&body)
         .send()
@@ -141,7 +152,7 @@ async fn call_at(base: &str, token: &str, method: &str, body: Value) -> Result<V
 
 /// Checks a token and returns the bot's @name.
 pub async fn check(token: &str) -> Result<String, String> {
-    let me = call(token, "getMe", json!({})).await?;
+    let me = call(&Pass::app(Purpose::Messaging), token, "getMe", json!({})).await?;
     Ok(me
         .get("username")
         .and_then(Value::as_str)
@@ -241,6 +252,24 @@ fn with_left_out(
     [vec![answer], said].concat().join("\n\n")
 }
 
+/// The linked chat `old`, or `new` only once it is gone: one that cannot be read may be confidential.
+fn chat_for(
+    config_dir: &Path,
+    old: Option<&str>,
+    new: crate::chat::store::Conversation,
+    fresh: &str,
+) -> Result<String, String> {
+    use crate::chat::store::{find_conversation, save_conversation};
+    let e = match old.map(|id| find_conversation(config_dir, id)).transpose() {
+        Ok(Some(Some(chat))) => return Ok(chat.id),
+        Ok(_) => return Ok(save_conversation(config_dir, &new).map(|()| new.id)?),
+        Err(e) => e,
+    };
+    log::warn!("a linked chat cannot be read: {e}");
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    Err(ui_text("This chat cannot be read on the computer, so your message was not answered. Send {0} to start another.").replace("{0}", fresh))
+}
+
 /// Runs a message from a channel (Telegram, Slack) as a turn in a Cortex chat: the chat
 /// `existing` when it still exists, else a new one titled `title`. Returns the chat's id and the
 /// answer. What `rules` do not allow is left out, or asked about where they say.
@@ -251,7 +280,7 @@ pub(in crate::chat::integrations) async fn run_message(
     existing: Option<String>,
     title: &str,
     text: &str,
-) -> (Option<String>, Result<String, String>) {
+) -> (Option<String>, Reply) {
     use crate::chat::engine::{run_turn, TurnRequest};
     use crate::chat::scheduled_runs::{Message, ScheduledRuns};
     let Rules {
@@ -269,33 +298,25 @@ pub(in crate::chat::integrations) async fn run_message(
         .and_then(|a| a.model.clone())
         .or(crate::chat::providers::load(config_dir).default_model)
     else {
-        return (None, Err("Choose a default model in Cortex first.".into()));
+        let none = "Choose a default model in Cortex first.".to_string();
+        return (None, none.into());
     };
     // With Privado on the reply comes from a model here, or the message says why not (R5.8).
     let model = match crate::chat::connect::for_run(config_dir, &model).await {
         Ok(model) => model,
-        Err(e) => return (None, Err(e.to_string())),
+        Err(e) => return (None, e.to_string().into()),
     };
-    let id =
-        match existing.filter(|id| crate::chat::store::load_conversation(config_dir, id).is_ok()) {
-            Some(id) => id,
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                let mut c =
-                    crate::chat::store::Conversation::new(id.clone(), None, Some(model.clone()));
-                c.agent_id = agent_id.clone();
-                c.title = title.into();
-                if let Err(e) = crate::chat::store::save_conversation(config_dir, &c) {
-                    return (None, Err(e.to_string()));
-                }
-                id
-            }
-        };
+    let id = uuid::Uuid::new_v4().to_string();
+    let mut new = crate::chat::store::Conversation::new(id, None, Some(model.clone()));
+    new.agent_id = agent_id.clone();
+    new.title = title.into();
+    let id = match chat_for(config_dir, existing.as_deref(), new, fresh) {
+        Ok(id) => id,
+        Err(why) => return (None, why.into()),
+    };
     let Some(cancel) = app.state::<crate::chat::ChatState>().begin(&id) else {
-        return (
-            Some(id),
-            Err("I am still answering your last message.".into()),
-        );
+        let busy = "I am still answering your last message.".to_string();
+        return (Some(id), busy.into());
     };
     let request = TurnRequest {
         conversation_id: id.clone(),
@@ -352,6 +373,8 @@ pub(in crate::chat::integrations) async fn run_message(
             ask_in,
         },
     );
+    let chats = app.state::<crate::chat::ChatState>();
+    let given = chats.part::<Handed>().to(&id, &GivenSoFar::default());
     run_turn(app.clone(), request, cancel).await;
     let ended = runs.end_message(&id);
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
@@ -360,7 +383,14 @@ pub(in crate::chat::integrations) async fn run_message(
         Ok(c) => answer_in(&c).map(|said| with_left_out(said, &ended.left_out, fresh, &ui_text)),
         Err(e) => Err(e.to_string()),
     };
-    (Some(id), answer)
+    let reply = match answer {
+        Ok(text) => Reply {
+            text,
+            stays: crate::chat::engine::answer_stays(&chats, config_dir, &id, given),
+        },
+        Err(why) => why.into(),
+    };
+    (Some(id), reply)
 }
 
 /// The answer a turn left in its chat. What a reply that failed had said is there too, and is none.
@@ -421,6 +451,8 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
     let Some(token) = token().await.filter(|_| settings.enabled) else {
         return;
     };
+    // Approvals alone answer no message.
+    let pass = &platform::pass(&config_dir, "Telegram", |dir| load(dir).enabled);
     let number = |at: &str| message.pointer(at).and_then(Value::as_i64).unwrap_or(0);
     let (chat_id, user_id) = (number("/chat/id"), number("/from/id"));
     let name = message
@@ -433,7 +465,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
         async move {
             for piece in chunks(&t) {
                 let body = json!({ "chat_id": chat_id, "text": piece });
-                if let Err(e) = call(&token, "sendMessage", body).await {
+                if let Err(e) = call(pass, &token, "sendMessage", body).await {
                     log::warn!("telegram: could not send: {e}");
                 }
             }
@@ -460,7 +492,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
         }
         Action::Ask(t) => {
             let typing = json!({ "chat_id": chat_id, "action": "typing" });
-            let _ = call(&token, "sendChatAction", typing).await;
+            let _ = call(pass, &token, "sendChatAction", typing).await;
             // A button answers only in the person's own chat with the bot.
             let ask_in = (user_id == chat_id).then_some(chat_id);
             let rules = settings.rules(ask_in);
@@ -477,7 +509,7 @@ async fn answer(app: &AppHandle, saving: &Mutex<()>, message: &Value) {
                     log::warn!("telegram: could not save the chat: {e}");
                 }
             }
-            send(answer.unwrap_or_else(|e| e)).await;
+            answer.deliver(&config_dir, send).await;
         }
     }
 }
@@ -504,6 +536,7 @@ pub fn start(app: &AppHandle) {
                 break;
             };
             let updates = match call(
+                &pass(&config_dir),
                 &token,
                 "getUpdates",
                 json!({ "offset": offset, "timeout": 25, "allowed_updates": ["message", "callback_query"] }),
@@ -517,11 +550,13 @@ pub fn start(app: &AppHandle) {
                     continue;
                 }
             };
+            // As they are now: the answer can take half a minute.
+            let settings = load(&config_dir);
             for update in updates.as_array().cloned().unwrap_or_default() {
                 offset =
                     offset.max(update.get("update_id").and_then(Value::as_i64).unwrap_or(0) + 1);
                 if let Some(press) = update.get("callback_query") {
-                    approvals::pressed(&app, &token, &settings, press).await;
+                    approvals::pressed(&app, &token, press).await;
                     continue;
                 }
                 // With only approvals on, messages are not answered.
@@ -541,6 +576,27 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a linked chat that is gone is replaced; one that cannot be read is answered with a sentence,
+    /// and no chat is made.
+    #[test]
+    fn only_a_chat_that_is_gone_is_replaced_by_a_new_one() {
+        use crate::chat::store::{chat_dir, find_conversation, save_conversation, Conversation};
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let chat = |id: &str| Conversation::new(id.into(), None, None);
+        save_conversation(dir, &chat("c1")).unwrap();
+        let chosen = |existing, new: &str| chat_for(dir, existing, chat(new), "/new");
+        let made = |id: &str| find_conversation(dir, id).unwrap().is_some();
+        assert_eq!(chosen(Some("c1"), "n1"), Ok("c1".into()));
+        assert_eq!(chosen(Some("gone"), "n2"), Ok("n2".into()));
+        assert_eq!(chosen(None, "n3"), Ok("n3".into()));
+        assert_eq!(["n1", "n2", "n3"].map(made), [false, true, true]);
+        std::fs::write(chat_dir(dir).join("conversations/c1.json"), "{ damaged").unwrap();
+        let why = chosen(Some("c1"), "n4").unwrap_err();
+        assert!(why.contains("Send /new to start another"), "{why}");
+        assert!(!made("n4"));
+    }
 
     #[test]
     fn half_a_failed_reply_is_no_answer() {

@@ -14,6 +14,7 @@ use rig_core::providers::openai::wire::{by_name, Dialect};
 use rig_core::providers::openai::OpenAIConfig;
 use serde::Serialize;
 
+use super::egress::{Key, Pass, Purpose};
 use super::providers::normalize_base_url;
 
 /// A check that has not answered in this long counts as unreachable.
@@ -71,12 +72,20 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
         .filter(|u| !u.is_empty())
         .map(|u| normalize_base_url(vendor, u));
     // Privado: a provider elsewhere is not asked; the key is kept unchecked, as for a provider
-    // with no free check. No address of its own is the vendor's cloud.
-    let address = base.as_deref().unwrap_or_default();
-    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, address).is_err() {
+    // with no free check.
+    let own = || crate::chat::providers::default_base_url(vendor);
+    let address = base.clone().or_else(own).unwrap_or_default();
+    let pass = Pass::app(Purpose::Model);
+    if pass.check(&address).is_err() {
         return KeyCheck::Unsupported;
     }
-    let key = key.trim().to_string();
+    let Some(key) = Key::new(key, &address) else {
+        return KeyCheck::Failed;
+    };
+    let (Ok(http), Ok(text)) = (pass.carrying(&key).rig(&address), key.open(&address)) else {
+        return KeyCheck::Failed;
+    };
+    let key = text.to_string();
     let verify = async move {
         match verifier {
             Verifier::OpenAiShaped(dialect) => {
@@ -84,21 +93,21 @@ pub(crate) async fn check(vendor: &str, key: &str, base_url: Option<&str>) -> Ke
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
             Verifier::Anthropic => {
                 let mut config = AnthropicConfig::new(key);
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
             Verifier::Gemini => {
                 let mut config = GeminiConfig::new(key);
                 if let Some(base) = base {
                     config = config.with_base_url(base);
                 }
-                config.client().verify().await
+                config.connect(http).verify().await
             }
         }
     };

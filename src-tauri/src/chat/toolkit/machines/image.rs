@@ -373,6 +373,11 @@ async fn run_build(
     tag: &str,
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
 ) -> ImageStatus {
+    if let Err(blocked) = crate::chat::egress::check_image() {
+        return ImageStatus::Failed {
+            error: blocked.message(),
+        };
+    }
     let mut log = match write_context(dir) {
         Ok(log) => log,
         Err(e) => {

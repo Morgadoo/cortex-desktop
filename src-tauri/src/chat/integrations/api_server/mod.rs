@@ -32,10 +32,8 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use futures::StreamExt;
 use rig_core::completion::message::Message;
 use rig_core::completion::CompletionRequest;
-use rig_core::streaming::{Item, StreamEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
@@ -304,67 +302,6 @@ fn authorized(headers: &HeaderMap, token: &str) -> bool {
 /// An agent called as a model: `agent/<id>`.
 const AGENT_PREFIX: &str = "agent/";
 
-/// The model to call for a model id, and the agent's own preamble when the id names an agent.
-async fn resolve(
-    config_dir: &Path,
-    model: &str,
-) -> Result<
-    (
-        rig_core::DynModel<rig_core::operation::Completion>,
-        Option<String>,
-    ),
-    String,
-> {
-    let Some(id) = model.strip_prefix(AGENT_PREFIX) else {
-        // Another app's request: with Privado on it runs here or not at all (R5.8).
-        let model = crate::chat::connect::errand(config_dir, model).await?;
-        return Ok((
-            crate::chat::engine::connect_model(config_dir, &model).await?,
-            None,
-        ));
-    };
-    let agent =
-        crate::chat::agents::find(config_dir, id).ok_or("There is no agent with that id.")?;
-    let reference = agent
-        .model
-        .clone()
-        .or_else(|| crate::chat::providers::load(config_dir).default_model)
-        .ok_or("The agent has no model and there is no default model.")?;
-    let mut preamble = format!("You are {}", agent.name);
-    if !agent.description.trim().is_empty() {
-        preamble.push_str(&format!(": {}", agent.description.trim()));
-    }
-    preamble.push_str(".\n\n");
-    preamble.push_str(agent.instructions.trim());
-    let notebook = crate::chat::agents::notebook(config_dir, &agent.id);
-    if !notebook.trim().is_empty() {
-        preamble.push_str("\n\n");
-        preamble.push_str(&crate::chat::agents::notebook_prompt(&notebook));
-    }
-    let reference = crate::chat::connect::errand(config_dir, &reference).await?;
-    Ok((
-        crate::chat::engine::connect_model(config_dir, &reference).await?,
-        Some(preamble),
-    ))
-}
-
-/// Puts an agent's preamble ahead of the caller's own system text.
-fn with_agent(request: CompletionRequest, agent: Option<String>) -> CompletionRequest {
-    match agent {
-        None => request,
-        Some(agent) => {
-            let own = request
-                .system_instructions()
-                .map(str::to_string)
-                .filter(|p| !p.trim().is_empty());
-            request.preamble(match own {
-                Some(own) => format!("{agent}\n\n{own}"),
-                None => agent,
-            })
-        }
-    }
-}
-
 /// The status to answer with when the model behind a request failed: a busy or rate-limited
 /// model is 429 (so clients wait and retry), anything else 502.
 fn upstream_status(error: &str) -> StatusCode {
@@ -550,39 +487,36 @@ async fn complete(ctx: &Ctx, body: ChatBody) -> Response {
         Ok(r) => r,
         Err(e) => return error(StatusCode::BAD_REQUEST, &e),
     };
-    let (model, agent) = match resolve(&ctx.config_dir, &body.model).await {
-        Ok(m) => m,
+    let asking = match Asking::begin(&ctx.config_dir, &body.model, request).await {
+        Ok(a) => a,
         Err(e) => {
-            return error(
-                StatusCode::BAD_REQUEST,
-                &format!("{e} Use an id from /v1/models."),
-            )
+            let (status, why) = e.said(StatusCode::BAD_REQUEST, "Use an id from /v1/models.");
+            return error(status, &why);
         }
     };
-    let request = with_agent(request, agent);
     let id = format!("chatcmpl-{}", uuid::Uuid::new_v4().simple());
     let created = chrono::Utc::now().timestamp();
     if !body.stream {
-        return match model.call(request).await {
-            Ok(response) => Json(json!({
+        return match asking.answer().await {
+            Ok(answer) => Json(json!({
                 "id": id,
                 "object": "chat.completion",
                 "created": created,
                 "model": body.model,
-                "choices": [{ "index": 0, "message": { "role": "assistant", "content": response.text() }, "finish_reason": "stop" }],
+                "choices": [{ "index": 0, "message": { "role": "assistant", "content": answer.text }, "finish_reason": "stop" }],
                 "usage": {
-                    "prompt_tokens": response.usage.input_tokens.unwrap_or(0),
-                    "completion_tokens": response.usage.output_tokens.unwrap_or(0),
-                    "total_tokens": response.usage.input_tokens.unwrap_or(0) + response.usage.output_tokens.unwrap_or(0),
+                    "prompt_tokens": answer.input,
+                    "completion_tokens": answer.output,
+                    "total_tokens": answer.input + answer.output,
                 },
             }))
             .into_response(),
-            Err(e) => error(upstream_status(&e.to_string()), &crate::chat::context::short_error(&e.to_string())),
+            Err(e) => error(upstream_status(&e), &crate::chat::context::short_error(&e)),
         };
     }
-    let mut stream = match model.stream(request) {
-        Ok(s) => s,
-        Err(e) => return error(StatusCode::BAD_GATEWAY, &e.to_string()),
+    let mut reply = match asking.stream() {
+        Ok(r) => r,
+        Err(e) => return error(StatusCode::BAD_GATEWAY, &e),
     };
     let (tx, rx) = tokio::sync::mpsc::channel::<Event>(64);
     let model_name = body.model.clone();
@@ -594,19 +528,13 @@ async fn complete(ctx: &Ctx, body: ChatBody) -> Response {
             )
         };
         let _ = tx.send(chunk(json!({ "role": "assistant" }), None)).await;
-        while let Some(item) = stream.next().await {
-            match item {
-                Ok(Item::Event(StreamEvent::Text { text, .. })) if !text.is_empty() => {
-                    if tx
-                        .send(chunk(json!({ "content": text }), None))
-                        .await
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => break,
+        while let Some(text) = reply.next().await {
+            if tx
+                .send(chunk(json!({ "content": text }), None))
+                .await
+                .is_err()
+            {
+                return;
             }
         }
         let _ = tx.send(chunk(json!({}), Some("stop"))).await;
@@ -623,10 +551,14 @@ async fn complete(ctx: &Ctx, body: ChatBody) -> Response {
 }
 
 mod anthropic;
+mod asking;
+#[cfg(test)]
+mod asking_tests;
 mod mcp;
 mod ollama;
 mod responses;
 use anthropic::*;
+use asking::*;
 use mcp::*;
 use ollama::*;
 use responses::*;

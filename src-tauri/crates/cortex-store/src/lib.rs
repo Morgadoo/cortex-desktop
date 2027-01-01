@@ -17,6 +17,7 @@ pub mod file_lock;
 pub mod index;
 pub mod io_stats;
 pub mod partials;
+pub mod references;
 pub mod settings_file;
 pub mod store;
 pub mod text;

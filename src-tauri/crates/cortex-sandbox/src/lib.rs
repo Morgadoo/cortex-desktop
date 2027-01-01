@@ -100,6 +100,10 @@ impl Capabilities {
     }
 }
 
+/// Whether a host may be asked now, by the app's own rule: asked before each request, also by a tool
+/// that was already running when the answer changed.
+pub type HostGate = std::sync::Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
 /// Runs another tool for a script that may call it: the host's own lookup, limits and gates.
 pub type ToolCaller = std::sync::Arc<
     dyn Fn(
@@ -215,6 +219,7 @@ struct HostState {
     tools: Option<ToolCaller>,
     /// Secret values by name, for the credentials the tool was granted.
     secrets: std::collections::HashMap<String, String>,
+    gate: Option<HostGate>,
     memory_limit: usize,
     memory_exceeded: bool,
     logs: Vec<String>,
@@ -262,7 +267,7 @@ pub async fn run_with_secrets(
     limits: Limits,
     workspace: Option<Workspace>,
     tools: Option<ToolCaller>,
-    secrets: std::collections::HashMap<String, String>,
+    (secrets, gate): (std::collections::HashMap<String, String>, Option<HostGate>),
 ) -> (Result<String, SandboxError>, Vec<String>) {
     let runtime = match runtime() {
         Ok(r) => r,
@@ -276,6 +281,7 @@ pub async fn run_with_secrets(
         workspace,
         tools,
         secrets,
+        gate,
         memory_limit: limits.memory_bytes,
         memory_exceeded: false,
         logs: Vec::new(),

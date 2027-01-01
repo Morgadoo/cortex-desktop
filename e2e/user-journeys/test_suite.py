@@ -2,8 +2,11 @@
 import contextlib
 import io
 import json
+import os
 import pathlib
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -11,6 +14,24 @@ import real_model
 import suite
 
 HEADLESS = pathlib.Path(__file__).resolve().parents[2] / "src-tauri/src/chat/cli/headless_code.rs"
+
+
+SMOKE = pathlib.Path(__file__).resolve().parents[1] / "release-smoke/smoke.py"
+
+
+class SmokeTest(unittest.TestCase):
+    def test_it_starts_only_where_the_profile_and_the_keychain_are_throwaway_ones(self):
+        def said(**given):
+            env = {k: v for k, v in os.environ.items() if k != "CI" and not k.startswith("CORTEX_SMOKE_")}
+            run = [sys.executable, "-B", str(SMOKE)]
+            return subprocess.run(run, env={**env, **given}, capture_output=True, text=True).stderr
+
+        home, keychain = {"CORTEX_SMOKE_THROWAWAY_HOME": "1"}, {"CORTEX_SMOKE_THROWAWAY_KEYCHAIN": "1"}
+        self.assertIn("replaces Cortex's profile", said(**keychain))
+        self.assertIn("saves a test key", said(**home))
+        # Allowed to start, it asks for its arguments.
+        for given in ({**home, **keychain}, {"CI": "true"}):
+            self.assertIn("arguments are required", said(**given))
 
 
 class SuiteTest(unittest.TestCase):

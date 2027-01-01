@@ -321,6 +321,7 @@ for line in sys.stdin:
         };
         let spec = RunSpec {
             access: Some(&access),
+            pass: &crate::chat::agent_process::fakes::open(),
             program: &program,
             cwd: dir,
             args: &[],
@@ -372,6 +373,7 @@ for line in sys.stdin:
                 };
                 let spec = RunSpec {
                     access: Some(&access),
+                    pass: &crate::chat::agent_process::fakes::open(),
                     program: &program,
                     cwd: dir,
                     args: &[],
@@ -402,6 +404,7 @@ for line in sys.stdin:
         let args = ["--acp".to_owned()];
         let spec = RunSpec {
             access: Some(&access),
+            pass: &crate::chat::agent_process::fakes::open(),
             program,
             cwd: dir,
             args: &args,
@@ -459,6 +462,7 @@ for line in sys.stdin:
         let args = ["--acp".to_string()];
         let spec = RunSpec {
             access,
+            pass: &crate::chat::agent_process::fakes::open(),
             program,
             cwd: program.parent().unwrap(),
             prompt: &prompt,

@@ -62,13 +62,13 @@ fn allowed(url: &str) -> bool {
 
 async fn download(dir: &Path, url: &str, limit: usize) -> Result<Vec<u8>, ChatError> {
     let mut url = url.to_owned();
-    let client = crate::support::http::direct_client(Duration::from_secs(120))
-        .map_err(ChatError::Invalid)?;
+    let pass = egress::Pass::new(dir, egress::Purpose::Connector);
+    let client = pass.client(&url, Duration::from_secs(120))?.direct();
     for _ in 0..4 {
         if !allowed(&url) {
             return Err(invalid());
         }
-        egress::check_in(dir, egress::Purpose::Connector, &url)?;
+        pass.check(&url)?;
         let mut response = client.get(&url).send().await.map_err(|_| invalid())?;
         if response.status().is_redirection() {
             let location = response
@@ -299,7 +299,7 @@ impl Catalog {
             .iter()
             .find(|e| confirmed && e.offer.selection == selection)
             .ok_or_else(invalid)?;
-        egress::check_in(dir, egress::Purpose::Connector, INDEX)?;
+        egress::Pass::new(dir, egress::Purpose::Connector).check(INDEX)?;
         let mut agent = entry.agent.clone();
         let path = if let Some(b) = &entry.binary {
             let bytes = download(dir, &b.url, LIMIT).await?;

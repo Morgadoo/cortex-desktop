@@ -72,6 +72,9 @@ export function watchPrivate(redraw: () => void): void {
 
 if (typeof window !== 'undefined') window.addEventListener(PRIVATE_CHANGED, () => void readAgain());
 
+/** Why Privado is on when the person did not turn it on (`providers::load`). */
+export const UNREADABLE = 'Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.';
+
 /** Privado's state as last read (null before the first read), for the command palette. */
 export function privateKnown(): boolean | null {
   return known;
@@ -88,8 +91,7 @@ export async function privateNow(): Promise<boolean> {
  */
 export async function setPrivate(on: boolean): Promise<void> {
   if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
-  const view = await api.modelProfiles();
-  await api.setModelProfiles({ ...view.settings, private: on });
+  await api.setPrivate(on);
   window.dispatchEvent(new Event(PRIVATE_CHANGED));
 }
 
@@ -107,6 +109,7 @@ export function privateBadge(openSetting: () => void): HTMLElement | null {
         'div',
         { class: 'menu private-explain' },
         h('p', { class: 'menu-note' }, 'Private is on: your messages and files stay on this computer, and a model here answers them.'),
+        lastView?.unreadable ? h('p', { class: 'menu-note' }, UNREADABLE) : null,
         webSearch ? h('p', { class: 'menu-note' }, 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.') : null,
         h(
           'button',

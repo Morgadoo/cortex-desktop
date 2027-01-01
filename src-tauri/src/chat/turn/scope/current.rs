@@ -6,7 +6,7 @@ use std::path::Path;
 
 use cortex_tools::exposure::outside::Outside;
 
-use super::{allow_changes, scope_of};
+use super::{allow_changes, keep_here, scope_of};
 use crate::chat::agents::Agent;
 use crate::chat::code::{self, TaskSettings};
 use crate::chat::host::Host;
@@ -77,7 +77,7 @@ pub(in crate::chat::turn) fn current(
         .into_iter()
         .filter(|g| g.conversation == owner)
         .collect();
-    let scope = match parent.as_ref() {
+    let mut scope = match parent.as_ref() {
         Some(chat) => {
             let mut now = scope_of(
                 chat,
@@ -99,6 +99,7 @@ pub(in crate::chat::turn) fn current(
             ..turn.clone()
         },
     };
+    keep_here(&mut scope, dir);
     Current {
         scope,
         agent: if owner == chat {

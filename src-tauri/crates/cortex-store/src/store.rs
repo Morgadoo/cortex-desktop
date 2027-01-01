@@ -8,6 +8,7 @@ pub mod assignment;
 pub mod chat_groups;
 pub mod seen;
 use crate::error::StoreError;
+use crate::references::References;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
 
@@ -242,6 +243,9 @@ pub struct Conversation {
     /// (R5.10): its history may quote it, so it stays on this computer from then on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confidential: bool,
+    /// What the tools gave the text of, which its history holds.
+    #[serde(default, skip_serializing_if = "References::is_empty")]
+    pub tools_read: References,
     /// What was last read or saved of what a person can change ([`seen`]).
     #[serde(skip)]
     pub seen: seen::Seen,
@@ -397,6 +401,7 @@ impl Conversation {
             card: None,
             share_with_project: true,
             confidential: false,
+            tools_read: References::default(),
             seen: Default::default(),
         }
     }
@@ -476,12 +481,20 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
 }
 
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
-    let chat: Conversation =
-        read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
-            kind: "conversation",
-            id: id.to_string(),
-        })?;
-    seen::saw(&chat);
+    find_conversation(config_dir, id)?.ok_or_else(|| StoreError::NotFound {
+        kind: "conversation",
+        id: id.to_string(),
+    })
+}
+
+/// The conversation `id`; `None` only when there is none. One that cannot be read is an error: it
+/// may be confidential.
+pub fn find_conversation(config_dir: &Path, id: &str) -> Result<Option<Conversation>, StoreError> {
+    let path = conversation_path(config_dir, id)?;
+    let chat: Option<Conversation> = settings_file::read_json(&path, Storage::Sealed)?;
+    if let Some(chat) = &chat {
+        seen::saw(chat);
+    }
     Ok(chat)
 }
 

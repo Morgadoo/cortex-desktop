@@ -113,6 +113,36 @@ def fresh_profile(providers):
     return f
 
 
+def save_key(vendor, key):
+    """Saves `key` for `vendor` in the system's keychain, as Settings does: one in the environment
+    goes only to the service's own address, never to the test model."""
+    account = f"connector:local:llm-provider:{vendor}"
+    if SYSTEM == "Darwin":
+        # -A: the app may read an item another program made without a question on the screen.
+        subprocess.run(["security", "add-generic-password", "-U", "-A", "-s", APP_ID, "-a", account, "-w", key], check=True)
+    elif SYSTEM == "Windows":
+        # As tools/keychain/dpapi_secrets.rs: a file in the profile that only this user can open.
+        import ctypes
+        import hashlib
+
+        class Blob(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
+
+        plain, sealed = ctypes.create_string_buffer(key.encode(), len(key)), Blob()
+        given = Blob(len(key), ctypes.cast(plain, ctypes.c_void_p))
+        no_window = 1
+        protect = ctypes.WinDLL("crypt32", use_last_error=True).CryptProtectData
+        if not protect(ctypes.byref(given), None, None, None, None, no_window, ctypes.byref(sealed)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        digest = [hashlib.sha256(part.encode()).hexdigest() for part in ("local", f"llm-provider:{vendor}")]
+        file = folders()["local"] / "secrets" / digest[0] / digest[1]
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(ctypes.string_at(sealed.data, sealed.size))
+    else:
+        subprocess.run(["secret-tool", "store", "--label=smoke", "target", "default", "service", APP_ID, "username", account,
+                        "application", "rust-keyring"], input=key, text=True, check=True)
+
+
 def bundled_server(app):
     """Where the package keeps llama-server, as runtime.rs looks for it from the executable."""
     exe = pathlib.Path(app).resolve()
@@ -425,6 +455,8 @@ class Smoke:
 
     def phase(self, name, providers, run, env=None, sandbox=None):
         f = fresh_profile(providers)
+        if providers["providers"]["openai"].get("hasKey"):
+            save_key("openai", "sk-test-model")
         if name == "private":
             models = f["local"] / "models" / LOCAL_MODEL
             models.mkdir(parents=True)
@@ -540,21 +572,19 @@ class Smoke:
             if "chat" in self.args.phases:
                 self.phase(
                     "chat",
-                    {"providers": {"openai": {"enabled": True, "baseUrl": base, "customModels": ["test-model"]}}, "defaultModel": "openai/test-model"},
+                    {"providers": {"openai": {"enabled": True, "hasKey": True, "baseUrl": base, "customModels": ["test-model"]}}, "defaultModel": "openai/test-model"},
                     self.chat,
-                    env={"OPENAI_API_KEY": "sk-test-model"},
                 )
             if "nomodel" in self.args.phases:
                 self.asked_before = len(self.mock_asked())
                 self.phase(
                     "nomodel",
                     {
-                        "providers": {"openai": {"enabled": True, "baseUrl": base, "customModels": ["test-model"]}},
+                        "providers": {"openai": {"enabled": True, "hasKey": True, "baseUrl": base, "customModels": ["test-model"]}},
                         "defaultModel": "openai/test-model",
                         "profiles": {"private": True},
                     },
                     self.nomodel,
-                    env={"OPENAI_API_KEY": "sk-test-model"},
                 )
             if "private" in self.args.phases:
                 # The test service stays set up and reachable (127.0.0.1 is not blocked), so anything
@@ -563,12 +593,11 @@ class Smoke:
                 self.phase(
                     "private",
                     {
-                        "providers": {"openai": {"enabled": True, "baseUrl": base, "customModels": ["test-model"]}},
+                        "providers": {"openai": {"enabled": True, "hasKey": True, "baseUrl": base, "customModels": ["test-model"]}},
                         "defaultModel": f"local/{LOCAL_MODEL}",
                         "profiles": {"private": True},
                     },
                     self.private,
-                    env={"OPENAI_API_KEY": "sk-test-model"},
                     sandbox=self.args.sandbox,
                 )
         finally:
@@ -584,6 +613,10 @@ def main():
     if not os.environ.get("CI") and not os.environ.get("CORTEX_SMOKE_THROWAWAY_HOME"):
         sys.exit("smoke.py replaces Cortex's profile in this HOME. Run it on a CI runner, or set "
                  "CORTEX_SMOKE_THROWAWAY_HOME=1 with HOME (and XDG_*) pointing at a throwaway folder.")
+    # It saves a test key over the one of the OpenAI service, and another HOME is not another keychain.
+    if not os.environ.get("CI") and not os.environ.get("CORTEX_SMOKE_THROWAWAY_KEYCHAIN"):
+        sys.exit("smoke.py saves a test key in the system's keychain, where it would replace yours. Run it with "
+                 "`run.sh package-local`, which has a keychain of its own, or on a CI runner.")
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--app", required=True, help="the installed executable")
     p.add_argument("--out", required=True, help="where screenshots, logs and summary.txt go")
