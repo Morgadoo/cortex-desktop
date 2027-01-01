@@ -58,6 +58,9 @@ struct IndexFile {
     candidates: candidates::Candidates,
     #[serde(skip)]
     dirty: bool,
+    /// What [`kept`] keeps: no words of a chat.
+    #[serde(skip)]
+    kept: std::sync::Arc<crate::file_cache::FileCache>,
 }
 
 fn index_dir(config_dir: &Path) -> PathBuf {
@@ -428,6 +431,29 @@ pub fn references(config_dir: &Path, id: &str) -> Result<Option<References>, Sto
         Some(refers) => Ok(Some(refers)),
         None => Ok(find_conversation(config_dir, id)?.map(|chat| References::of(&chat))),
     }
+}
+
+/// What `load` makes of the files it reads, kept under `key` until one of them changes. An error is
+/// not kept: the key may only be missing for now.
+pub fn kept<T: Clone + Send + Sync + 'static, E>(
+    config_dir: &Path,
+    key: &str,
+    load: impl Fn() -> Result<T, E>,
+) -> Result<T, E> {
+    let files = (cache().entry(config_dir.to_path_buf()))
+        .or_insert_with(|| IndexFile::load(config_dir))
+        .kept
+        .clone();
+    let made = files.get_or_load(key, &[], || load().ok());
+    made.as_ref().clone().map_or_else(load, Ok)
+}
+
+/// The temporary conversations that are there.
+pub fn temporary(config_dir: &Path) -> Vec<String> {
+    synced(config_dir, None, |index| {
+        let temporary = (index.entries.iter()).filter(|(_, e)| e.summary.is_none() && !e.damaged);
+        temporary.map(|(id, _)| id.clone()).collect()
+    })
 }
 
 /// Conversation files that exist but cannot be read.

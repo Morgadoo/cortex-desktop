@@ -20,14 +20,17 @@ fn stay(refers: &References, dir: &Path, seen: &mut HashSet<String>) -> bool {
     // An id of another kind names no artifact.
     let mut named = refers.artifacts.iter().filter_map(|id| id.parse().ok());
     refers.confidential
-        || named.any(|id| match artifacts.load(&id) {
-            Ok(envelope) => envelope.classification.stays_here(),
-            Err(StoreError::NotFound { .. }) => false,
-            Err(_) => true,
+        || named.any(|id| {
+            let stays = || artifacts.load(&id).map(|e| e.classification.stays_here());
+            match index::kept(dir, &format!("artifact {id}"), stays) {
+                Err(StoreError::NotFound { .. }) => false,
+                stays => stays.unwrap_or(true),
+            }
         })
-        || (refers.libraries.iter()).any(|id| match libraries::find(dir, id) {
-            Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
-            Err(_) => true,
+        || (refers.libraries.iter()).any(|id| {
+            let stays = |l: libraries::Library| l.classification.stays_here();
+            let find = || libraries::find(dir, id).map(|found| found.is_some_and(stays));
+            index::kept(dir, &format!("library {id}"), find).unwrap_or(true)
         })
         || (refers.chats.iter()).any(|id| seen.insert(id.clone()) && saved(dir, id, seen))
 }
@@ -71,7 +74,11 @@ pub(crate) fn saved_chat_stays(dir: &Path, id: &str) -> bool {
 pub(crate) fn saved_from_stays(dir: &Path, id: &str) -> Option<bool> {
     let refers = match store::is_gone(dir, id) {
         false => index::references(dir, id).map(Option::unwrap_or_default),
-        true => cortex_store::backup::deleted(dir, id)?.map(|chat| References::of(&chat)),
+        true => {
+            let deleted = || cortex_store::backup::deleted(dir, id).transpose();
+            let refers = || Ok(deleted()?.map(|chat| References::of(&chat)));
+            index::kept(dir, &format!("deleted chat {id}"), refers).transpose()?
+        }
     };
     let mut seen = HashSet::from([id.to_string()]);
     Some(refers.map_or(true, |refers| stay(&refers.and_earlier(), dir, &mut seen)))

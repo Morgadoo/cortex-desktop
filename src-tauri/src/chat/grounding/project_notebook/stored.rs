@@ -326,9 +326,11 @@ pub(crate) fn save_by_person(
     project: &Project,
     markdown: &str,
 ) -> Result<Option<Envelope>, ChatError> {
-    let record = load(store, &project.id)?
-        .map(|h| h.record)
-        .unwrap_or_default();
+    let mut record = Record::default();
+    if let Some(head) = load(store, &project.id)? {
+        record = head.record;
+        record.trace(&head.markdown, markdown);
+    }
     save(store, project, markdown, &record, Author::Person, "Edited")
 }
 

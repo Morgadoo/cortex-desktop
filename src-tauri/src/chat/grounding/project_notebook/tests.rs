@@ -553,3 +553,157 @@ fn project_rules_glossary_respects_remaining_budget() {
     context.add_terms(vec!["term: a".into()]);
     assert!(context.glossary.is_none());
 }
+
+/// A record of Cortex's sections, each from the chats named.
+fn record_of(sections: &[(&str, &str, &[&str])]) -> Record {
+    let written = sections.iter().map(|(heading, body, from)| Written {
+        heading: (*heading).into(),
+        fingerprint: fingerprint(body),
+        sources: from.iter().map(|c| c.to_string()).collect(),
+    });
+    Record {
+        cortex: written.collect(),
+        ..Record::default()
+    }
+}
+
+/// The chats of each section of `after` once the person made it from `before`.
+fn traced(record: &Record, before: &str, after: &str) -> Vec<(String, String)> {
+    let mut record = record.clone();
+    record.trace(before, after);
+    let notebook = Notebook::parse(after);
+    let chats = |h: &str| record.chats(h).into_iter().collect::<Vec<_>>().join(" ");
+    let all = notebook.parts().filter(|(_, text)| !text.is_empty());
+    all.map(|(h, _)| (h.to_string(), chats(h))).collect()
+}
+
+const PAY: &str = "- The salary of Rui goes up in March\n- Nothing yet";
+const SOWN: &str = "- Tomatoes were sown by the south wall\n- Nothing yet";
+
+#[test]
+fn a_section_keeps_its_chats_whatever_the_person_does_to_it() {
+    let record = record_of(&[("Pay", PAY, &["secret"]), ("Garden", SOWN, &["open"])]);
+    let before = format!("## Pay\n\n{PAY}\n\n## Garden\n\n{SOWN}\n");
+    let of = |after: &str| {
+        let all = traced(&record, &before, after);
+        let all = all.iter().map(|(h, c)| format!("{h}: {c}"));
+        all.collect::<Vec<_>>().join("; ")
+    };
+    let whole = "Pay: secret; Garden: open";
+    assert_eq!(of(&before), whole);
+    assert_eq!(of(&before.replace("March", "April")), whole, "a word");
+    assert_eq!(
+        of(&before.replace("## Pay", "## Wages")),
+        "Wages: secret; Garden: open"
+    );
+    let all_new = format!("## Wages\n\nIn other words altogether\n\n## Garden\n\n{SOWN}\n");
+    assert_eq!(
+        of(&all_new),
+        "Wages: secret; Garden: open",
+        "renamed and rewritten"
+    );
+    let split = before.replace(
+        "- Nothing yet\n\n## Garden",
+        "\n## Later\n\n- Nothing yet\n\n## Garden",
+    );
+    assert!(of(&split).starts_with("Pay: secret; "), "{}", of(&split));
+    let split = before.replace("## Pay\n\n", "## Pay\n\nSee below\n\n## Rises\n\n");
+    assert_eq!(of(&split), "Pay: secret; Rises: secret; Garden: open");
+    let line = "- The salary of Rui goes up in March";
+    let moved = before.replace(&format!("{line}\n"), "") + line + "\n";
+    assert_eq!(of(&moved), "Pay: secret; Garden: open secret");
+    let on_top = format!("The *salary* of Rui goes up in [[March]]\n\n{before}");
+    assert_eq!(
+        of(&on_top),
+        format!(": secret; {whole}"),
+        "to the top, with marks"
+    );
+}
+
+/// What two sections said already, and a few words as any notebook has, spread nothing.
+#[test]
+fn a_common_line_does_not_spread_a_chat() {
+    let ordinary = "We will look at this again next week";
+    let (pay, garden) = (
+        format!("{PAY}\n- {ordinary}"),
+        format!("{SOWN}\n- {ordinary}"),
+    );
+    let record = record_of(&[("Pay", &pay, &["secret"]), ("Garden", &garden, &["open"])]);
+    let before = format!("## Pay\n\n{pay}\n\n## Garden\n\n{garden}\n\n## Ideas\n\nA pond\n");
+    let of = |after: &str, heading: &str| {
+        let all = traced(&record, &before, after);
+        all.into_iter().find(|(h, _)| h == heading).unwrap().1
+    };
+    // Both had the sentence: editing something else joins nothing.
+    let edited = before.replace("A pond", "A pond and a bench");
+    assert_eq!(of(&edited, "Garden"), "open");
+    assert_eq!(of(&edited, "Ideas"), "");
+    // The short words of both, typed in a third one.
+    let typed = before.replace("A pond", "- Nothing yet\n- March\n- Pay");
+    assert_eq!(of(&typed, "Ideas"), "");
+    // It errs to the closed side for a whole sentence, which may have been copied.
+    let typed = before.replace("A pond", ordinary);
+    assert_eq!(of(&typed, "Ideas"), "open secret");
+    assert_eq!(of(&typed, "Garden"), "open");
+}
+
+/// A short text that was all of its section counts when it left it, and not when both have it.
+#[test]
+fn a_short_text_counts_only_when_it_left_its_section() {
+    let record = record_of(&[
+        ("PIN", "4711", &["secret"]),
+        ("Status", "Nothing yet", &["secret"]),
+    ]);
+    let before = "## PIN\n\n4711\n\n## Status\n\nNothing yet\n\n## Ideas\n\nA pond\n";
+    let ideas = |after: &str| {
+        let all = traced(&record, before, after);
+        all.into_iter().find(|(h, _)| h == "Ideas").unwrap().1
+    };
+    let moved = "## PIN\n\nSee below\n\n## Status\n\nNothing yet\n\n## Ideas\n\nA pond\n4711\n";
+    assert_eq!(ideas(moved), "secret");
+    assert_eq!(ideas(&before.replace("A pond", "Nothing yet")), "");
+}
+
+/// Cortex's next update keeps where the person's sections came from, and leaves it out of the sections
+/// that a model gets.
+#[test]
+fn an_update_keeps_the_chats_of_what_the_person_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut chat = crate::chat::store::Conversation::new("secret".into(), None, None);
+    chat.confidential = true;
+    crate::chat::store::save_conversation(dir.path(), &chat).unwrap();
+    let chats = Chats::now(dir.path());
+    let record = record_of(&[("Pay", PAY, &["secret"]), ("Garden", SOWN, &["open"])]);
+    let markdown = format!("## Pay\n\n{PAY} at last\n\n## Garden\n\n{SOWN}\n");
+    let proposal = |heading: &str| Proposal {
+        heading: heading.into(),
+        body: "New words".into(),
+        sources: vec!["open".into()],
+        ..Proposal::default()
+    };
+    let proposals = record.beside(&markdown, &[proposal("Garden"), proposal("pay")], &chats);
+    let (merged, next) = merge(&markdown, &record, &proposals, now()).unwrap();
+    assert!(
+        merged.contains("at last") && merged.contains("## pay (2)"),
+        "{merged}"
+    );
+    assert!(next.stays("Pay", &chats) && !next.stays("pay (2)", &chats));
+    let mut text = NotebookText {
+        markdown: merged,
+        record: next.clone(),
+        updated_at: now(),
+    };
+    assert_eq!(text.set_apart(&chats), 1);
+    assert!(!text.markdown.contains("salary") && text.markdown.contains("Garden"));
+    // The person deletes it: its heading is not named to a model either, and comes back closed.
+    let markdown = format!("## Garden\n\n{SOWN}\n");
+    let (merged, next) = merge(&markdown, &record, &[proposal("Shed")], now()).unwrap();
+    assert!(next.dismissed.iter().any(|h| h == "Pay") && next.stays("Pay", &chats));
+    let mut text = NotebookText {
+        markdown: merged,
+        record: next,
+        updated_at: now(),
+    };
+    text.set_apart(&chats);
+    assert!(!text.record.dismissed.iter().any(|h| h == "Pay"));
+}

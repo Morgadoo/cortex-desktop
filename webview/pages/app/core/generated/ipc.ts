@@ -2084,7 +2084,11 @@ remindAt: string | null,
 /**
  * When the notification was shown; a reminder fires once.
  */
-remindedAt: string | null, status: ProjectTaskStatus, by: AddedBy, source: TaskSource | null, createdAt: string, changedAt: string, doneAt: string | null, decisionId?: string, };
+remindedAt: string | null, status: ProjectTaskStatus, by: AddedBy, source: TaskSource | null, createdAt: string, changedAt: string, doneAt: string | null, decisionId?: string, 
+/**
+ * The chats beside `source` that changed it, or that its decision came from.
+ */
+chats?: Array<string>, };
 
 /**
  * Where a task stands. Only `Open` and `Done` are the list.

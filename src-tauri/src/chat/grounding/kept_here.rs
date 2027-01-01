@@ -5,11 +5,11 @@
 use std::path::Path;
 
 use cortex_artifacts::Classification;
-use cortex_store::file_lock::one_at_a_time;
+use cortex_store::{file_lock::one_at_a_time, index};
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 
 use super::references;
-use crate::chat::artifact_gate::{Gate, Given};
+use crate::chat::artifact_gate::{Ask, Gate, Given};
 use crate::chat::error::ChatError;
 use crate::chat::store;
 use crate::support::settings_file::SettingsFile;
@@ -66,14 +66,10 @@ pub(crate) trait List: Clone + PartialEq + Default + Serialize + DeserializeOwne
 
 /// Looks at the chats of `items` as they are now.
 fn look<T: Entry>(dir: &Path, items: &mut [T]) {
-    let mut seen = std::collections::HashMap::new();
+    let from = Chats::now(dir);
     for item in items {
-        let mut stays = |id: &str| {
-            let id = store::owner_chat(id).to_string();
-            let now = || references::saved_from_stays(dir, &id);
-            *seen.entry(id.clone()).or_insert_with(now)
-        };
-        let chats: Vec<Option<bool>> = item.chats().into_iter().map(&mut stays).collect();
+        let chats = item.chats().into_iter().map(|id| from.look(id));
+        let chats: Vec<Option<bool>> = chats.collect();
         let gone = chats.is_empty() || chats.contains(&None);
         let class = item.class_mut();
         class.by_chat = chats.contains(&Some(true)) || (class.by_chat && gone);
@@ -169,16 +165,135 @@ pub(crate) fn settle_or_log(dir: &Path) -> bool {
     done
 }
 
+/// A confidential chat that was deleted.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Gone {
+    id: String,
+}
+
+/// What came from one of these stays here while the chat is not there, in any version of a notebook, a
+/// log or a list.
+const GONE: SettingsFile<Vec<Gone>> = SettingsFile::sealed("chat/canvases/confidential-chats.json");
+
+/// Adds to [`GONE`] those of `chats` that are confidential: before a chat goes for good, and as soon as
+/// it is deleted, for the devices that have no copy of it or an older one.
+pub(crate) fn remember(dir: &Path, mut chats: Vec<String>) -> Result<(), ChatError> {
+    chats.retain(|id| references::saved_from_stays(dir, id) == Some(true));
+    if chats.is_empty() {
+        return Ok(());
+    }
+    let add = || {
+        let mut gone = GONE.try_load(dir)?;
+        chats.retain(|id| !gone.iter().any(|g| g.id == *id));
+        if !chats.is_empty() {
+            gone.extend(chats.into_iter().map(|id| Gone { id }));
+            GONE.save(dir, &gone)?;
+        }
+        Ok(())
+    };
+    one_at_a_time(&GONE.path(dir), add).map_err(ChatError::internal)?
+}
+
+fn remember_trash(dir: &Path) -> Result<(), ChatError> {
+    let trash = crate::chat::backup::list_trash(dir).into_iter();
+    remember(dir, trash.map(|chat| chat.id).collect())
+}
+
+fn is_listed(dir: &Path, id: &str) -> bool {
+    let listed = || GONE.try_load(dir).map(std::sync::Arc::new);
+    let gone = index::kept(dir, "confidential chats", listed);
+    gone.map_or(true, |gone| gone.iter().any(|g| g.id == id))
+}
+
+/// Whether what came from some chats stays here, each chat looked at once: for one reading, not to be
+/// kept for the next.
+pub(crate) struct Chats<'a> {
+    dir: &'a Path,
+    seen: std::cell::RefCell<std::collections::HashMap<String, Option<bool>>>,
+}
+
+impl<'a> Chats<'a> {
+    pub(crate) fn now(dir: &'a Path) -> Self {
+        let seen = Default::default();
+        Chats { dir, seen }
+    }
+
+    /// Whether the chat `id` is confidential, `None` when it is not in the trash either. While it is
+    /// there, what it is now counts alone. In the trash it can be older than what another device knew.
+    fn look(&self, id: &str) -> Option<bool> {
+        let id = store::owner_chat(id);
+        let now = || {
+            let stays = references::saved_from_stays(self.dir, id)?;
+            Some(stays || store::is_gone(self.dir, id) && is_listed(self.dir, id))
+        };
+        *(self.seen.borrow_mut().entry(id.to_string())).or_insert_with(now)
+    }
+
+    /// Whether any of `chats` is confidential, or was when it was deleted.
+    pub(crate) fn stay<'c>(&self, chats: impl IntoIterator<Item = &'c str>) -> bool {
+        let listed = |id| is_listed(self.dir, store::owner_chat(id));
+        (chats.into_iter()).any(|id| self.look(id).unwrap_or_else(|| listed(id)))
+    }
+
+    /// Remembers that a tool gave the reader of `gate` something that came from `chats`.
+    pub(crate) fn gave<'c>(&self, gate: &Gate, chats: impl Iterator<Item = &'c str> + Clone) {
+        if self.stay(chats.clone()) {
+            gate.pass("", Classification::Confidential, ());
+        }
+        chats.for_each(|id| gate.gave(Given::Chat(store::owner_chat(id).to_string())));
+    }
+}
+
+/// Asks, when called, whether what came from any of `chats` stays here.
+pub(crate) fn asking(dir: &Path, chats: impl Iterator<Item = String>) -> Ask {
+    let (dir, chats) = (dir.to_path_buf(), chats.collect::<Vec<_>>());
+    Ask::new(move || Chats::now(&dir).stay(chats.iter().map(String::as_str)))
+}
+
+/// Runs `edit` on a list as if the `items` that `stays` names were not in it. Each goes back after the
+/// item that it came after, or after the one before that when it is gone.
+pub(crate) fn beside<L, T: Clone, R>(
+    list: &mut L,
+    items: fn(&mut L) -> &mut Vec<T>,
+    id: fn(&T) -> &str,
+    stays: impl Fn(&T) -> bool,
+    edit: impl FnOnce(&mut L) -> R,
+) -> R {
+    let before = items(list).clone();
+    items(list).retain(|item| !stays(item));
+    let made = edit(list);
+    let (all, mut at) = (items(list), 0);
+    for item in before {
+        if stays(&item) {
+            all.insert(at, item);
+            at += 1;
+        } else if let Some(is) = all.iter().position(|i| id(i) == id(&item)) {
+            at = is + 1;
+        }
+    }
+    made
+}
+
 /// The daily backup. Deleted chats past their days go only once what came from them is settled, and
 /// wait for the next start otherwise.
 pub(crate) fn daily(dir: &Path) {
-    crate::chat::backup::daily_and(dir, settle_or_log(dir));
+    crate::chat::backup::daily_and(dir, settle_or_log(dir) && remember_trash(dir).is_ok());
 }
 
 /// Deletes the chat `id`, or all in the trash, for good: not before what came from them is settled.
 pub(crate) fn delete_chats_forever(dir: &Path, id: Option<&str>) -> Result<(), ChatError> {
     settle(dir)?;
+    remember_trash(dir)?;
     Ok(crate::chat::backup::delete_forever(dir, id)?)
+}
+
+/// Deletes the chat `id`. A temporary one goes for good: not before its class is remembered.
+pub(crate) fn delete_chat(dir: &Path, id: &str) -> Result<(), ChatError> {
+    let remembered = remember(dir, vec![id.to_string()]);
+    if store::load_conversation(dir, id).is_ok_and(|chat| chat.temporary) {
+        remembered?;
+    }
+    Ok(store::delete_conversation(dir, id)?)
 }
 
 /// Puts back an earlier version, whose entries keep the class that they have now, or had last: not
@@ -252,6 +367,8 @@ pub(crate) fn gave<T: Entry>(gate: &Gate, item: &T) {
     }
 }
 
+#[cfg(test)]
+mod gone_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]

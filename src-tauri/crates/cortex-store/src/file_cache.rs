@@ -58,13 +58,14 @@ fn unix_stamp(_: &std::fs::Metadata) -> Option<(u64, i64, i64)> {
     None
 }
 
+#[derive(Debug)]
 struct Entry {
     files: Files,
     value: Arc<dyn Any + Send + Sync>,
 }
 
 /// Values by type and key, each with the stamps of the files it was made from.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct FileCache {
     entries: Mutex<HashMap<(TypeId, String), Entry>>,
 }

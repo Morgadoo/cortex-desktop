@@ -76,7 +76,7 @@ version inside the files themselves, which must equal the manifest's.
 | `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
 | `connections` | `accounts/<id>/mcp_servers.json`, `connector_state.json`, `mcp_tools/`, `proton_mail.json` | `tools/` | 1 | — |
 | `conversations` | `chat/conversations/`, `index/`, `backups/`, `trash/`, `projects.json`, `project-folders.json`, `instructions.json`, `sync.json`, `sync-state.json`, `sync-kept/` | `cortex-store::store`, `storage/` | 2 | each conversation's `schema` (2; older ones are upgraded when read) |
-| `library` | `chat/memories.json`, `knowledge.json`, `canvases/confidential-memories.json`, `canvases/confidential-knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `wikipedia-wait.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
+| `library` | `chat/memories.json`, `knowledge.json`, `canvases/confidential-memories.json`, `canvases/confidential-knowledge.json`, `canvases/confidential-chats.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json`, `calendar-copies.json`, `feeds.json`, `wikipedia-wait.json`, `ui-language.json`, `ui-translations/` | `grounding/`, `ui/` | 2 | Memory revisions in `previous`; missing sources become `unknown`. |
 | `automation` | `chat/agents.json`, `agents/`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json`, `code-tasks.json`, `agent-routing.json`, `repos/`, `skills/` (root) | `automation/`, `toolkit/code/` | 1 | — |
 | `toolkit` | `chat/sandbox/`, `sandbox-runs/` (what a run that goes on put there; the names as hashes), `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json`, `agent-envs/`, `hooks.json`, `tool-outputs/`, `vault.json`, `audio.json` | `toolkit/`, `turn/`, `storage/vault.rs`, `multimedia/` | 1 | — |
 | `models` | `chat/providers.json`, `privacy.json`, `acp-agents.json`, `decisor-log.json`; `models/device.json`, `models/decisor-vectors.json` | `models/` | 1 | `decisor-log.json`: `v` (1) |
@@ -105,8 +105,19 @@ in this folder because an earlier Cortex syncs it and takes nothing from them: t
 not see these entries, and they are not lost. The copy of each day, `chat/backups/<date>/state/`, has both
 under the same names.
 
+`chat/canvases/confidential-chats.json` has the ids of confidential chats that were deleted, as
+`[{"id": "…"}]`, and nothing else of them. What came from one of these in a project's notebook,
+decisions or tasks stays confidential once the chat is gone; while the chat exists, the file is not
+asked about it. It is encrypted, synced, joined and copied each day as the two above. An earlier
+Cortex syncs it and does not use it.
+
+In a project's notebook, `origins` in `assets/notebook.json` has the chats that a section came from, by
+its heading in small letters, where `cortex` does not say: the person changed the section, or took
+text from another one. In a task list, `chats` has the chats beside `source` that changed a task, or
+that its decision came from. An earlier Cortex ignores both and drops them when it saves.
+
 In a conversation, `toolsRead.earlier` has the ids of what messages referred to that were deleted or
-replaced since: they count for the memories and pages saved from it. A Cortex from before ignores it and
+replaced since: they count for the memories, pages, sections, decisions and tasks that came from it. A Cortex from before ignores it and
 drops it when it saves the conversation.
 
 `chat/sync.json` has how much the last sync did as counts, `lastTotals`. A file from before has a
@@ -131,7 +142,7 @@ Also in the data folder, and not formats of their own:
 | `data-backups/` | copies made before a migration | copies of other formats, with their versions in `backup.json` |
 | `chat/restore-points/` | copies of the files of a chat's own folder, for going back in it, and records of what each request changed (`toolkit/folder_points/`) | kept 30 days at most; a record that cannot be read is removed |
 | `cache/` (trial copies of the data), `chat/previews/`, `chat/favicons/`, `chat/quarantine/` | caches | rebuilt when lost or unreadable |
-| `chat/canvases/` (but for the two files below), `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |
+| `chat/canvases/` (but for the three files named `confidential-*`), `chat/versions/` | written before R2.11 and R8.9; no longer read | left on disk by earlier builds |
 
 ### Outside the data folder
 

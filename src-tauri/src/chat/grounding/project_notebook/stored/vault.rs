@@ -373,7 +373,9 @@ pub(super) fn live(
         book.publish(store, envelope, &markdown)?;
     }
     transfer_authorship(&markdown, record, &book.published.pages);
-    book.current()
+    let now = book.current()?;
+    record.trace(&markdown, &now);
+    Ok(now)
 }
 
 fn transfer_authorship(markdown: &str, record: &mut Record, pages: &[Page]) {
@@ -423,6 +425,7 @@ pub(crate) fn import_edits(dir: &Path, project: &str, root: &Path) -> Result<(),
     }
     if changed && text != markdown {
         transfer_authorship(&markdown, &mut record, pages);
+        record.trace(&markdown, &text);
         let (source, files) = super::files(&text, &record)?;
         store.save(
             &envelope.id,

@@ -170,6 +170,42 @@ fn detach_keeps_grant_on_read_failure_or_divergence_and_retries_after_save() {
     assert_eq!(version_text(&store, &head.envelope, 1).unwrap(), original);
 }
 
+/// What the person does to a page in their folder keeps where its text came from, while it is read
+/// there and once the folder is taken away; the same when they do it in the app.
+#[test]
+fn a_page_changed_in_the_folder_keeps_its_chats() {
+    const LINE: &str = "The salary of Rui goes up in March";
+    let data = tempfile::tempdir().unwrap();
+    let dir = data.path();
+    let root = tempfile::tempdir().unwrap();
+    let store = ArtifactStore::local(dir);
+    let trip = project("trip");
+    let of = |heading: &str, body: &str, chat: &str| Proposal {
+        heading: heading.into(),
+        body: body.into(),
+        sources: vec![chat.into()],
+        ..Proposal::default()
+    };
+    let all = [of("Pay", LINE, "secret"), of("Garden", "A pond", "open")];
+    let (text, record) = merge("", &Record::default(), &all, chrono::Utc::now()).unwrap();
+    save(&store, &trip, &text, &record, cortex(), "Updated").unwrap();
+    let chats = |heading: &str| {
+        let chats = load(&store, "trip").unwrap().unwrap().record.chats(heading);
+        chats.into_iter().collect::<Vec<_>>().join(" ")
+    };
+    notes::attach(dir, "trip", Some(root.path().canonicalize().unwrap())).unwrap();
+    assert_eq!([chats("Pay"), chats("Garden")], ["secret", "open"]);
+    let folder = root.path().join("Caderno");
+    fs::write(folder.join("Pay.md"), "See the garden").unwrap();
+    fs::write(folder.join("Garden.md"), format!("A pond\n\n{LINE}")).unwrap();
+    assert_eq!([chats("Pay"), chats("Garden")], ["secret", "open secret"]);
+    notes::attach(dir, "trip", None).unwrap();
+    assert_eq!([chats("Pay"), chats("Garden")], ["secret", "open secret"]);
+    let text = load(&store, "trip").unwrap().unwrap().markdown;
+    save_by_person(&store, &trip, &text.replace("## Pay", "## Wages")).unwrap();
+    assert_eq!(chats("Wages"), "secret");
+}
+
 /// Cortex's first notebook for `trip`.
 fn first(store: &ArtifactStore, trip: &Project) -> (String, Record) {
     let (md, record) = merge(

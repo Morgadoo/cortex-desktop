@@ -323,7 +323,7 @@ pub fn chat_delete_conversation(
 ) -> Result<(), String> {
     state.cancel(&id);
     let dir = config_dir(&app)?;
-    store::delete_conversation(&dir, &id).map_err(String::from)?;
+    crate::chat::kept_here::delete_chat(&dir, &id)?;
     crate::chat::traces::clear_reasons(&dir, Some(&id));
     // It waits for a reply that is still being stopped.
     std::thread::spawn(move || crate::chat::folder_points::remove_chat(&dir, &id));
