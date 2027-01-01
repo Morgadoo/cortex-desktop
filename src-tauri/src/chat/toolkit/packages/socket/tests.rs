@@ -480,7 +480,7 @@ async fn what_a_killed_app_left_goes_and_what_is_in_use_stays() {
     }
 }
 
-/// The label of who listens there, as a client sees it. `None` without SELinux.
+/// The label of who listens there, as a client sees it. AppArmor gives one too, of another form.
 fn label_of(path: &Path) -> Option<String> {
     let tool = std::os::unix::net::UnixStream::connect(path).unwrap();
     let (mut label, mut size) = ([0_u8; 256], 256);
@@ -502,12 +502,15 @@ async fn the_socket_itself_has_the_label_of_containers_and_no_other_socket_gets_
     let command = world.command();
     let plain = world.shop.runtime.join("plain");
     let _plain = StdListener::bind(&plain).unwrap();
-    let Some(label) = label_of(&command.way.folder().join(SOCKET)) else {
-        eprintln!("SKIP: no SELinux");
+    // Told by the other socket, so that a missing label on the store's own never skips this.
+    let plain = label_of(&plain).unwrap_or_default();
+    if plain.split(':').count() < 4 {
+        eprintln!("SKIP: no SELinux ({plain})");
         return;
-    };
+    }
+    let label = label_of(&command.way.folder().join(SOCKET)).unwrap();
     assert!(label.starts_with(LABEL), "{label}");
-    assert!(!label_of(&plain).unwrap().contains(":container_t:"));
+    assert!(!plain.contains(":container_t:"), "{plain}");
 }
 
 /// Between making a folder and holding it, another way must not take it for one that was left.
