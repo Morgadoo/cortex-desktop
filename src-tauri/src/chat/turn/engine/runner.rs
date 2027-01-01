@@ -464,20 +464,32 @@ impl Runner<'_> {
             ..self.call(tool, input, &target)
         };
         let opinions = self.opinions(name, input);
-        // A command left running meets the check for untrusted content as the Shell's do.
-        let command = name == terminal::START;
+        // A command left running meets the check for untrusted content as the Shell's do, and a
+        // page the engine opens as the browser connector's.
+        let gate = match name {
+            terminal::START => Some(("bash", "run")),
+            crate::chat::webpage::BROWSER_VIEW => Some(("browser", "navigate")),
+            _ => None,
+        };
+        let context = crate::tools::registry::CallContext {
+            conversation: Some(self.id),
+            whole: true,
+            ..Default::default()
+        };
+        let registry = self.host.registry();
         let untrusted = |scope: &crate::tools::session_scope::SessionScope| {
             let context = crate::tools::registry::CallContext {
-                conversation: Some(self.id),
-                whole: true,
                 scope: Some(scope),
-                ..Default::default()
+                ..context
             };
-            let registry = self.host.registry();
-            let reason = || registry.untrusted_reason("bash", "run", None, input, &context);
-            command.then(reason).flatten()
+            let (connector, tool) = gate?;
+            registry.untrusted_reason(connector, tool, None, input, &context)
         };
-        tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await
+        let admitted = tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await?;
+        if let (Some(("browser", tool)), false) = (gate, admitted.asked) {
+            registry.count_page(tool, input, &context);
+        }
+        Ok(admitted)
     }
 
     /// Records that the model read what a background command printed, which anyone can have
@@ -680,7 +692,8 @@ impl Runner<'_> {
         let (attached, from_library) = attached::read(attached, self.config_dir, self.gate);
         if from_library {
             // As when the model reads the document itself.
-            self.host.registry().record_outside(self.id, None);
+            let registry = self.host.registry();
+            registry.record_found(self.id, cortex_tools::exposure::FOUND_SHARED, None);
         }
         sandbox::run_in(
             &self.bench(),

@@ -2,6 +2,7 @@
 //! as the registry counts its connectors' (change `automatic-scope`): after it, the chat's next
 //! command on this computer asks once more.
 
+use cortex_tools::exposure::{FOUND_SHARED, FOUND_WEB};
 use rig_core::completion::message::{AssistantContent, Message};
 
 use super::*;
@@ -19,16 +20,16 @@ impl Runner<'_> {
         origin: Option<&Value>,
         outcome: &tools::Outcome,
     ) {
-        let outside = match name {
-            _ if outcome.is_error => false,
-            READ_TOOL_OUTPUT => {
-                let origin = origin.and_then(Value::as_str).unwrap_or_default();
-                self.saved_from_outside(origin)
+        let registry = self.host.registry();
+        if outcome.is_error {
+        } else if name == READ_TOOL_OUTPUT {
+            let origin = origin.and_then(Value::as_str).unwrap_or_default();
+            if self.saved_from_outside(origin) {
+                registry.record_outside(self.id, None);
             }
-            _ => brings_outside(name, &outcome.text),
-        };
-        if outside {
-            self.host.registry().record_outside(self.id, None);
+        } else if let Some(from) = brings_outside(name, &outcome.text) {
+            let found = (name == builtins::WEB_SEARCH).then(|| addresses_found(&outcome.text));
+            registry.record_found(self.id, from, found.as_ref());
         }
     }
 
@@ -63,7 +64,7 @@ impl Runner<'_> {
     fn result_from_outside(&self, name: &str) -> bool {
         if handlers::find(name).is_some() {
             return matches!(name, BROWSER_ACT | BROWSER_VIEW | builtins::SEARCH_PROJECT)
-                || brings_outside(name, "");
+                || brings_outside(name, "").is_some();
         }
         let tool = self.offered.iter().find(|t| t.name == name);
         !tool.is_some_and(|tool| {
@@ -73,18 +74,41 @@ impl Runner<'_> {
     }
 }
 
-/// Whether others may have written what the engine's tool `name` answered with `text`: the web, a
-/// calendar's invitations, and the documents of a library, which can mirror a shared folder.
-fn brings_outside(name: &str, text: &str) -> bool {
+/// Where others may have written what the engine's tool `name` answered with `text`, if they may.
+fn brings_outside(name: &str, text: &str) -> Option<&'static str> {
     match name {
-        builtins::WEB_SEARCH
-        | builtins::VIDEO_EVIDENCE
-        | builtins::CALENDAR_EVENTS
-        | builtins::SEARCH_LIBRARY
-        | builtins::READ_DOCUMENT => true,
-        builtins::SEARCH_PROJECT => {
-            text.contains(r#""kind":"library""#) || text.contains(r#""kind": "library""#)
+        builtins::WEB_SEARCH | builtins::VIDEO_EVIDENCE => Some(FOUND_WEB),
+        builtins::CALENDAR_EVENTS | builtins::SEARCH_LIBRARY | builtins::READ_DOCUMENT => {
+            Some(FOUND_SHARED)
         }
-        _ => false,
+        builtins::SEARCH_PROJECT => (text.contains(r#""kind":"library""#)
+            || text.contains(r#""kind": "library""#))
+        .then_some(FOUND_SHARED),
+        _ => None,
     }
+}
+
+/// The addresses of a search's results. A service can make one of the query itself, as the link to
+/// its own page for it: one with a parameter that holds only words of the query is left out, since
+/// the model wrote them. So is any address in the query, or in what is said about a result.
+fn addresses_found(answer: &str) -> Value {
+    let words = |text: &str| -> Vec<String> {
+        let text = text.to_lowercase();
+        let words = text.split(|c: char| !c.is_alphanumeric());
+        words
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let answer: Value = serde_json::from_str(answer).unwrap_or_default();
+    let query = words(answer["query"].as_str().unwrap_or_default());
+    let of_the_query = |address: &str| {
+        url::Url::parse(address).is_ok_and(|address| {
+            let mut values = address.query_pairs().map(|(_, value)| words(&value));
+            values.any(|value| !value.is_empty() && value.iter().all(|w| query.contains(w)))
+        })
+    };
+    let results = answer["results"].as_array().into_iter().flatten();
+    let found = results.filter_map(|result| result["url"].as_str());
+    found.filter(|address| !of_the_query(address)).collect()
 }

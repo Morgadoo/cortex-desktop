@@ -460,6 +460,8 @@ async fn read_a_message(s: &Setup, text: &str, worker: bool) {
     };
     s.host.registry.register(Answers(id, tool, text.into()));
     s.host.registry.set_connector_enabled(id, true);
+    // After a command's output a new address asks, in a worker too; `reading_tests` has that.
+    s.host.registry.always_allow(id, tool);
     let url = json!({ "url": "https://example.invalid" });
     let said = s.turn(&format!("{id}__{tool}"), url, worker).await;
     assert!(said.contains(&text[..4]), "{said}");
