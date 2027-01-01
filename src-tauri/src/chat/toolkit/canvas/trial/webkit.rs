@@ -861,7 +861,7 @@ addEventListener('keyup', (e) => down.delete(e.key));
 <div style="position:relative;width:200px;height:40px"><button onclick="hid++">Under</button><p style="position:absolute;inset:0;margin:0;background:#eee">Wait</p></div>
 <script>let sold = 0, stayed = 0, went = 0, hid = 0, name = ''; const keys = [];
 const draw = () => { panel.innerHTML = '<button>Sell</button>'; panel.firstChild.onclick = () => sold++; };
-draw(); setInterval(draw, 50);
+draw(); addEventListener('mousedown', () => setTimeout(draw, 30), true);
 const names = () => { box.innerHTML = `<label>Name <input value="${name}"></label>`; box.querySelector('input').oninput = (e) => { name = e.target.value; names(); }; };
 names();</script></body></html>"#;
 
