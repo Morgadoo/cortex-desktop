@@ -136,6 +136,7 @@
 - "Hide personal data from cloud models" also covers the calls a model makes to tools, and the tools still get what you wrote. Settings now says what the filter does not cover.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
+- When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
 - What leaves this computer now lists Wikipedia, and names a server that speaks OpenAI's protocol by its own address instead of calling it OpenAI.
