@@ -79,6 +79,17 @@ The store SHALL count names that do not exist and names that no package or commi
 - **WHEN** a project with 800 packages in its committed lockfile is installed for the first time
 - **THEN** no card about the number of names is shown
 
+### Requirement: All commands together have limits
+The store SHALL limit, over all commands, how much it hashes and reads at the same time and how much disk it fills, and SHALL stop a command's work when its connection closes.
+
+#### Scenario: The store is full
+- **WHEN** the stored files reach their limit and a command asks for one that is not stored
+- **THEN** nothing is fetched, the result says that the store is full, and stored packages are still served
+
+#### Scenario: A command that is stopped
+- **WHEN** a command is stopped while a file is fetched for it
+- **THEN** the request to the registry ends and nothing is left of the file
+
 ### Requirement: Install scripts run only in the isolation
 npm install scripts SHALL be off by default for isolated commands, and the result SHALL list the packages that have one. Any code that a package runs on installation SHALL have the isolation of the command that installs it.
 

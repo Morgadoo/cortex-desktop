@@ -189,7 +189,15 @@ A command could send data by choosing which names to ask for. Registries see the
 - Names that do not exist: 5 in a run. Then only stored packages are served until the run ends, and the result tells the assistant to check the name instead of trying variants.
 - After a chat has read confidential content, only stored packages are served, as other outside calls are refused then (`docs/network.md`).
 
-This narrows the channel and does not close it. The numbers are starting points; package 4 checks them against real projects.
+This narrows the channel and does not close it.
+
+**How they are counted.** A name counts when a request about it is to leave this computer, so a kept answer costs nothing. Names brought by a package are the dependencies of the versions that were shown (npm, crates.io) and those in the separate metadata of a file that was served (PyPI, whose index has none). A run is one command. A day is the last 24 hours, kept in memory: starting the app again begins a new count, which no command can do. A name that does not exist counts as both.
+
+**How the numbers are checked.** Fixed here before anything was measured:
+
+- *The projects:* of the sample of public applications chosen by a rule on 31 December 2026 for D7, the first four of npm, three of Python and three of Rust, by different authors.
+- *With the lockfile committed* no project may be asked about, nor stopped by missing names.
+- *Without it,* as when a project is begun in one day, at most two of the ten may pass 30. If more do, the limit becomes the next multiple of ten that eight of them stay within.
 
 ### D9. Install scripts
 
@@ -335,7 +343,16 @@ All ten are met with 3.3 and 3.8. The made-up registry answers over HTTPS on thi
 
 **Before the store is on for everyone (V1.10, 4.8)**
 
-11. **Limits over all commands**, for hashing and reading at the same time and for the disk that fetching may fill. Today each command has its own, so many together have none. Work that began is not stopped when its connection closes.
+11. **Limits over all commands**, for hashing and reading at the same time and for the disk that fetching may fill, and work that stops when its connection closes:
+
+| Over all commands | Limit |
+|---|---|
+| Hashing, reading, filtering and writing at the same time | 4 |
+| Answers over 4 MiB that are read and filtered at the same time | 4, and one for each command as before |
+| Package files, those on their way in among them | 4 GiB, which with the 1 GiB of `meta/` is the 5 GB of D12 |
+| Free space on the disk below which nothing is fetched | 1 GiB |
+
+Until the space is managed (6.3) nothing is removed when the files reach their limit: nothing more is fetched, and the result says so. What is stored is still served. When a connection closes, its request to the registry ends, a file on its way in is removed, and hashing a stored file ends at the next block. Reading and filtering one answer about a package is not cut short: the JSON reader has no step at which to stop. It takes one of the four places until it is done, and an answer has at most 128 MiB.
 
 **Left out of the reading's list, and why**
 
