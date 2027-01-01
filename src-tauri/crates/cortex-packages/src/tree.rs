@@ -69,6 +69,14 @@ impl<'a> Node<'a> {
         }
     }
 
+    /// What a list holds, or the value itself.
+    pub fn items(&self) -> &[Self] {
+        match self {
+            Node::List(items) => items,
+            one => std::slice::from_ref(one),
+        }
+    }
+
     /// The names a map at `key` has.
     pub fn names(&self, key: &str) -> impl Iterator<Item = &str> {
         self.get(key)

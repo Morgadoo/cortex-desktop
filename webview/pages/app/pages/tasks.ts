@@ -72,7 +72,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
     // Event trigger: an RSS or Atom feed to follow.
     const feed = h('input', { class: 'input', type: 'url', value: freq.kind === 'newFeedItems' ? freq.url : '', placeholder: 'https://example.com/feed.xml' });
     // A custom rule: five cron fields, in local time.
-    const cron = h('input', { class: 'input', value: freq.kind === 'cron' ? freq.expression : '', placeholder: '30 9 * * 1-5' });
+    const cron = h('input', { class: 'input', dir: 'ltr', value: freq.kind === 'cron' ? freq.expression : '', placeholder: '30 9 * * 1-5' });
     folderBtn.addEventListener('click', async () => {
       const dir = (await api.pickDirectory())?.path;
       if (!dir) return;

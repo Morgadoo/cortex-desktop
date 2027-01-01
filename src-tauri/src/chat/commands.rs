@@ -586,6 +586,7 @@ pub(crate) fn setup(app: &tauri::App) {
         // Off the startup path: copying state files and pruning old backups can touch many files.
         std::thread::spawn(move || {
             crate::chat::kept_here::daily(&dir);
+            crate::chat::audit::unmark_ordinary(&dir);
             let gone = |chat: &str| store::is_gone(&dir, chat);
             crate::chat::folder_points::sweep(&dir, &gone);
         });
