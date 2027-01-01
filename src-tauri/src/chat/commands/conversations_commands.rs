@@ -86,14 +86,22 @@ pub async fn chat_get_conversation(
 ) -> Result<OpenConversation, String> {
     let dir = config_dir(&app)?;
     tokio::task::spawn_blocking(move || {
+        let state = app.state::<ChatState>();
+        let before_it = state.is_running(&id);
         let (conversation, history_revision) = if before.is_some() {
             let (c, revision) = store::history_snapshot(&dir, &id)?;
             (c, Some(revision))
         } else {
             (store::load_conversation(&dir, &id)?, None)
         };
-        let running = app.state::<ChatState>().is_running(&id);
+        let running = state.is_running(&id);
         let mut view = store::view(&conversation);
+        // A reply can end, or another program write one, while this reads the chat.
+        let written = || {
+            before_it || running || crate::chat::live_runs::live_conversations(&dir).contains(&id)
+        };
+        let registry = app.state::<crate::tools::registry::ToolRegistry>();
+        engine::stopped::close_shown(&mut view.turns, &conversation, written, &registry);
         let older = before.and_then(|end| store::page(&mut view, end));
         Ok(OpenConversation {
             older,
