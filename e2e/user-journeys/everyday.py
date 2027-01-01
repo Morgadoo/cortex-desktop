@@ -1017,7 +1017,7 @@ def _():
 @j.step("two editors stay while a reply starts, runs and ends, and Escape closes only its own")
 def _():
     def drawn_again():
-        js("window.old = document.querySelector('.turn-assistant'); window.old.querySelectorAll('.turn-actions > button.icon-btn')[2].click()")
+        js("window.old = document.querySelector('.turn-assistant .markdown'); window.old.closest('.turn').querySelectorAll('.turn-actions > button.icon-btn')[2].click()")
         until(lambda: js("return !window.old.isConnected"), "the answer drawn again under its menu", 10)
 
     answer = edit("Hello from the test model", ".turn-assistant", drawn_again)

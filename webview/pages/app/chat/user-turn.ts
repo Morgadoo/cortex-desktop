@@ -5,6 +5,7 @@ import { icon } from '../ui/icons';
 import { showCopied } from '../ui/motion';
 import { sentLabel } from '../core/clock';
 import { attachedFiles } from './attached-files';
+import { withActions } from './kept-actions';
 import { STEERED } from './queue';
 import { IMAGE_TEMPLATES } from './send';
 import { bookmarkButton, deleteExchangeButton, editButton } from './turn-actions';
@@ -13,7 +14,7 @@ import { textOf } from './transcript';
 /** Long messages that the person unfolded, for the next drawing. */
 const unfolded = new Set<string>();
 
-export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null): HTMLElement {
+export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLElement | null = null, last?: HTMLElement): HTMLElement {
   const text = textOf(turn.parts);
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 15));
   copy.addEventListener('click', () => {
@@ -99,19 +100,13 @@ export function renderUserTurn(turn: Turn, conversationId: string, branch: HTMLE
     });
     bubble.append(toggle);
   }
-  return h(
-    'div',
-    { class: 'turn turn-user', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` },
-    bubble,
-    h(
-      'div',
-      { class: `turn-actions user-actions${branch ? ' pinned' : ''}` },
-      branch,
-      turn.index >= 0 ? editButton(turn, conversationId, text) : null,
-      copy,
-      turn.index >= 0 ? bookmarkButton(turn, conversationId, 15) : null,
-      turn.index >= 0 ? deleteExchangeButton(turn, conversationId) : null,
-      h('span', { class: 'turn-time' }, sentLabel(turn.time))
-    )
-  );
+  const el = h('div', { class: 'turn turn-user', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` }, bubble);
+  return withActions(last, el, turn, `turn-actions user-actions${branch ? ' pinned' : ''}`, () => ({
+    branch,
+    edit: turn.index >= 0 ? editButton(turn, conversationId, text) : null,
+    copy,
+    bookmark: turn.index >= 0 ? bookmarkButton(turn, conversationId, 15) : null,
+    remove: turn.index >= 0 ? deleteExchangeButton(turn, conversationId) : null,
+    time: h('span', { class: 'turn-time' }, sentLabel(turn.time)),
+  }));
 }
