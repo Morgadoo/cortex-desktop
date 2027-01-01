@@ -1,16 +1,18 @@
 //! What the store keeps in mind of one command, and what the assistant is told of it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use cortex_packages::lockfile::Committed;
 use cortex_packages::rules::outside;
-use tokio::sync::{OnceCell, Semaphore};
+use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 
 use super::super::committed::committed;
+use super::super::names::MOST_MISSING;
 use super::super::question::{Question, ONLY_A_PERSON};
-use super::{apart, No};
+use super::{No, Store};
 use crate::chat::egress::send::CONTENT_STAYS;
 use crate::chat::egress::{Pass, Purpose};
 use crate::chat::error::ChatError;
@@ -28,6 +30,10 @@ const FROM_OUTSIDE: &str = "About the packages this command asked for. What is b
 const PRIVATE: &str = "Private is on";
 const CONFIDENTIAL: &str = "this chat has confidential content";
 
+pub(super) const MISSING: &str = "this command asked for 5 packages that do not exist";
+/// What one command reads, hashes, filters and writes at a time.
+const OWN_WORK: usize = 2;
+
 /// What the store keeps in mind of one command.
 pub(in super::super) struct Visit {
     /// Whether a request for it may leave: by Privado, and by what its chat was given.
@@ -38,6 +44,10 @@ pub(in super::super) struct Visit {
     folder: PathBuf,
     had: OnceCell<Arc<Committed>>,
     pub(super) large: Arc<Semaphore>,
+    pub(super) work: Arc<Semaphore>,
+    /// For each name that nothing brought, until its registry says that it exists; closed once as
+    /// many as may be missing are. So no more of them leave.
+    pub(super) unsure: Semaphore,
     said: Mutex<Said>,
 }
 
@@ -48,6 +58,8 @@ struct Said {
     asked: Vec<Question>,
     /// What a tool was not shown for that reason: of each package the newest version.
     left: Vec<Question>,
+    /// Names that do not exist.
+    missing: BTreeSet<String>,
     /// What a tool does not know was left out of an answer.
     left_out: Vec<String>,
     /// Why only what is stored was used, and since when its registries' oldest answer is here.
@@ -65,18 +77,36 @@ impl Visit {
             had: OnceCell::new(),
             pass: Pass::new(config_dir, Purpose::Packages).for_this_work(),
             large: Arc::new(Semaphore::new(1)),
+            work: Arc::new(Semaphore::new(OWN_WORK)),
+            unsure: Semaphore::new(MOST_MISSING),
             said: Mutex::default(),
         }
     }
 
     pub(super) fn may_ask(&self, address: &str) -> Result<(), &'static str> {
-        self.pass.check(address).map_err(|why| Self::stays(&why))
+        self.pass.check(address).map_err(|why| Self::stays(&why))?;
+        match self.unsure.is_closed() {
+            true => Err(MISSING),
+            false => Ok(()),
+        }
+    }
+
+    /// Its registry has no package `name`, for which `place` was held.
+    pub(super) fn is_missing(&self, name: &str, place: Option<SemaphorePermit>) {
+        let mut said = self.said_mut();
+        if said.missing.insert(name.to_owned()) {
+            let place = place.or_else(|| self.unsure.try_acquire().ok());
+            place.into_iter().for_each(SemaphorePermit::forget);
+        }
+        if said.missing.len() >= MOST_MISSING {
+            self.unsure.close();
+        }
     }
 
     /// What the last commit of its project has, read when the first package is asked for.
-    pub(super) async fn had(&self) -> Result<Arc<Committed>, No> {
+    pub(super) async fn had(&self, store: &Store) -> Result<Arc<Committed>, No> {
         let folder = self.folder.clone();
-        let read = || apart(move || Arc::new(committed(&folder)));
+        let read = || store.apart(self, move |_| Arc::new(committed(&folder)));
         self.had.get_or_try_init(read).await.cloned()
     }
 
@@ -150,6 +180,13 @@ impl Visit {
             all.push(format!(
                 "The tools were not shown these versions: {named}{more}. The command may have \
                  failed for another reason. If it needs one of them: {ONLY_A_PERSON}"
+            ));
+        }
+        if self.unsure.is_closed() {
+            let named: Vec<String> = said.missing.iter().map(|name| outside(name)).collect();
+            all.push(format!(
+                "These packages do not exist: {}. Check the names instead of trying others.",
+                named.join(", ")
             ));
         }
         if !all.is_empty() {

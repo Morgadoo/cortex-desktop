@@ -1,5 +1,5 @@
-//! What only a person can let into a project (design D7 of `trusted-packages`). There are no cards
-//! yet (task 4.5): until then each of these is a refusal.
+//! What only a person can let into a project (design D7 and D8 of `trusted-packages`). There are
+//! no cards yet (task 4.5): until then each of these is a refusal.
 
 use chrono::{DateTime, Utc};
 use cortex_packages::rules::{self, outside, Decision, WAIT};
@@ -12,7 +12,8 @@ pub(super) struct Question {
     pub(super) project: String,
     pub(super) ecosystem: Ecosystem,
     pub(super) name: String,
-    pub(super) version: String,
+    /// `None`: about the package.
+    pub(super) version: Option<String>,
     pub(super) why: Why,
 }
 
@@ -22,6 +23,8 @@ pub(super) enum Why {
     IsNew,
     /// The version waits until then; `None` when nobody says when it was published.
     Waits(Option<DateTime<Utc>>),
+    /// The project asked for many packages in a day that nothing brought.
+    ManyNames,
 }
 
 impl Why {
@@ -40,11 +43,13 @@ impl Why {
 impl Question {
     /// What it is about, and why it is left to a person.
     pub(super) fn about(&self) -> String {
-        let package = outside(&format!("{} {}", self.name, self.version));
+        let version = self.version.iter().map(|version| format!(" {version}"));
+        let package = outside(&(self.name.clone() + &version.collect::<String>()));
         let why = match &self.why {
             Why::IsNew => "the package is less than 30 days old, or nobody says how old".to_owned(),
             Why::Waits(Some(until)) => format!("waits until {}", until.format("%F %H:%M UTC")),
             Why::Waits(None) => "waits, as nobody says when it was published".to_owned(),
+            Why::ManyNames => "this project asked for many other new packages today".to_owned(),
         };
         format!("{package} ({why})")
     }
