@@ -26,7 +26,14 @@ impl Executed {
 }
 
 pub(super) fn executed(text: &str) -> Executed {
-    let read = Reader::read(text);
+    let mut read = Reader::read(text);
+    if let ([data], true) = (&read.data[..], only_a_shell(&read.shell)) {
+        // All that runs is the data, so a shell reads it as it reads a command.
+        let inner = Reader::read(data);
+        read.text = read.shell.clone() + &inner.text;
+        read.shell += &inner.shell;
+        (read.data, read.rest) = (inner.data, inner.rest);
+    }
     let mut parts = vec![read.shell];
     for data in read.data {
         let quotes = |line: &str| {
@@ -50,6 +57,15 @@ pub(super) fn executed(text: &str) -> Executed {
         text: read.text,
         parts,
     }
+}
+
+/// Whether `command` is a shell with its data, whose end is in quotes, and nothing else.
+fn only_a_shell(command: &str) -> bool {
+    let (shell, end) = command.split_once("<<").unwrap_or_default();
+    let end = end.trim();
+    matches!(shell.trim(), "bash" | "bash -s" | "sh" | "sh -s")
+        && end.starts_with(['\'', '"'])
+        && !end.contains(|c: char| c.is_whitespace() || ";|&<>()".contains(c))
 }
 
 /// Whether a line of data is a comment in whatever language runs it. A shell still fills in a

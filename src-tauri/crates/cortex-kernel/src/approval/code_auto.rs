@@ -708,6 +708,10 @@ mod tests {
                 format!("bash -lc \"sh -ec '{command}'\""),
                 format!("eval \"# a note\n{command}\""),
                 format!("echo '{command}' | dash"),
+                format!("bash -s <<'S'\n{command}\nS"),
+                format!("bash -s <<'S'\n{}sh x.sh\nS", file("x.sh")),
+                format!("bash -s <<'S'\n{}S\nsh x.sh", file("x.sh")),
+                format!("bash -s <<'S' | dash\n{data}S"),
             ] {
                 let said = of(&json!({ "command": text }), false);
                 assert_eq!(said, Ask(why), "{text}");
@@ -724,6 +728,8 @@ mod tests {
         // A name that holds white space and ends as a shell's does.
         let named = "a\u{a0}b/sh 'c\u{a0}d/sh'";
         assert_eq!(of(&json!({ "command": named }), false), Run);
+        let page = "bash -s <<'S'\ncat > a.html <<'E'\n<script></script>\nE\nS";
+        assert_eq!(of(&json!({ "command": page }), false), Run);
         let notes = "cat <<'E' > notes.md\nsu and git push\nE\nnpm test";
         assert_eq!(of(&json!({ "command": notes }), false), Run);
     }
