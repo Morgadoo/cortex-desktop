@@ -14,8 +14,11 @@ use futures::stream::{self, StreamExt as _};
 use sha2::{Digest as _, Sha256};
 
 use super::authority::Authority;
-use super::serve::{Got, No, Registry, Store};
+use super::choice::AWAY;
+use super::serve::{Got, No, Registry, Store, Visit};
 use super::socket::Shop;
+
+pub(crate) mod web_tests;
 
 pub(crate) const NPM: &str = "https://registry.npmjs.org";
 
@@ -26,6 +29,7 @@ pub(crate) enum Has {
     Endless(usize),
     GoesOn(String),
     Breaks,
+    Fails,
 }
 
 /// What it has at each address, and what it was asked for.
@@ -34,6 +38,7 @@ pub(crate) struct StandIn {
     has: Arc<Mutex<HashMap<String, Has>>>,
     asked: Arc<Mutex<Vec<String>>>,
     taken: Arc<Mutex<usize>>,
+    away: Arc<Mutex<bool>>,
 }
 
 impl StandIn {
@@ -76,6 +81,11 @@ impl StandIn {
         asked.into_iter().map(short).collect()
     }
 
+    /// Whether it cannot be reached, as without a network.
+    pub(crate) fn is_away(&self, away: bool) {
+        *self.away.lock().unwrap() = away;
+    }
+
     /// How many parts of an endless answer were read.
     pub(crate) fn taken(&self) -> usize {
         *self.taken.lock().unwrap()
@@ -83,18 +93,7 @@ impl StandIn {
 
     /// The store of an app whose helper is `relay`, with its folders in `base`.
     pub(crate) fn shop(&self, base: &Path, relay: PathBuf) -> Arc<Shop> {
-        let store = self.store(base, "nleft\tM|MAL-2026-1|=1.1.0\n");
-        let authority = Authority::new(chrono::Utc::now()).unwrap();
-        std::fs::create_dir_all(base.join("r")).unwrap();
-        let runtime = base.join("r");
-        Arc::new(Shop {
-            store,
-            config_dir: base.join("config"),
-            authority,
-            relay,
-            runtime,
-            unreached: Arc::default(),
-        })
+        shop(base, relay, Box::new(self.clone()))
     }
 
     pub(super) fn store(&self, folder: &Path, reports: &str) -> Arc<Store> {
@@ -103,10 +102,29 @@ impl StandIn {
     }
 }
 
+fn shop(base: &Path, relay: PathBuf, registry: Box<dyn Registry>) -> Arc<Shop> {
+    // In the order of the list: crates, npm, PyPI.
+    let reports = ["c", "n", "p"].map(|of| format!("{of}left\tM|MAL-2026-1|=1.1.0\n"));
+    let files = Files::new(base.join("packages"));
+    let authority = Authority::new(chrono::Utc::now()).unwrap();
+    std::fs::create_dir_all(base.join("r")).unwrap();
+    Arc::new(Shop {
+        store: Store::new(files, list(&reports.concat()), registry),
+        config_dir: base.join("config"),
+        authority,
+        relay,
+        runtime: base.join("r"),
+        unreached: Arc::default(),
+    })
+}
+
 #[async_trait]
 impl Registry for StandIn {
-    async fn get(&self, fetch: &Fetch) -> Result<Got, No> {
+    async fn get(&self, fetch: &Fetch, _: &Visit) -> Result<Got, No> {
         self.asked.lock().unwrap().push(fetch.address.clone());
+        if *self.away.lock().unwrap() {
+            return Err(No::CannotAsk(AWAY));
+        }
         let has = self.has.lock().unwrap().get(&fetch.address).cloned();
         let parts = match has.ok_or(No::NotThere)? {
             Has::GoesOn(address) => return Ok(Got::GoOn(address)),
@@ -119,6 +137,7 @@ impl Registry for StandIn {
                 };
                 stream::iter(0..parts).map(count).boxed()
             }
+            Has::Fails => return Err(No::Failed("its registry answered with an error")),
             Has::Breaks => {
                 let why = std::io::Error::other("/home/person/secret broke");
                 stream::iter([Ok(Part::from_static(b"{")), Err(why)]).boxed()
@@ -130,12 +149,16 @@ impl Registry for StandIn {
 
 /// A list with these rows, in its order.
 fn list(rows: &str) -> List {
+    List::read(&packed(rows)).unwrap()
+}
+
+fn packed(rows: &str) -> Vec<u8> {
     use std::io::Write as _;
     let count = rows.lines().count();
     let head = format!("cortex-package-list\t2\t2026-12-31T00:00:00Z\t{count}\t{count}\tattacks\n");
     let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     out.write_all(format!("{head}{rows}").as_bytes()).unwrap();
-    List::read(&out.finish().unwrap()).unwrap()
+    out.finish().unwrap()
 }
 
 /// The helper as `cargo test --workspace` builds it beside this program, or as `CORTEX_TEST_RELAY`
@@ -150,17 +173,82 @@ pub(crate) fn relay() -> Option<PathBuf> {
     if found.is_none() {
         let required = std::env::var("CORTEX_REQUIRE_BWRAP");
         assert_ne!(required.as_deref(), Ok("1"), "the helper is not built");
-        eprintln!("SKIP: the helper is not built (cargo build -p cortex-packages)");
+        cortex_machines::testing::skipped(
+            "the helper is not built: cargo build -p cortex-packages",
+        );
     }
     found
 }
 
+/// The file that reads the variable, compiled as a debug and as a release build are, and run with it.
 #[test]
-fn a_release_build_has_no_store() {
+fn the_variable_starts_the_store_in_a_debug_build_only() {
     let base = tempfile::tempdir().unwrap();
-    let shop = || Some(StandIn::default().shop(base.path(), PathBuf::new()));
-    assert!(super::for_build(false, shop()).is_none());
-    assert!(super::for_build(true, shop()).is_some());
-    // And no build has one until task 3.3.
-    assert!(super::shop().is_none());
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/chat/toolkit/packages/trial.rs"
+    );
+    let main = base.path().join("main.rs");
+    let text = format!(
+        "#[path = {file:?}] mod trial; fn main() {{ print!(\"{{:?}}\", trial::helper()); }}"
+    );
+    std::fs::write(&main, text).unwrap();
+    for (flags, said) in [
+        ("-Cdebug-assertions=on", "Some(\"/helper\")"),
+        ("-O", "None"),
+    ] {
+        let program = base.path().join("program");
+        let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+        let mut made = std::process::Command::new(rustc);
+        made.args(["--edition=2021", flags, "-o"])
+            .args([&program, &main]);
+        assert!(made.status().unwrap().success());
+        let mut run = std::process::Command::new(&program);
+        let out = run.env("CORTEX_PACKAGE_STORE", "/helper").output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), said);
+        let has_name = std::fs::read(&program).unwrap();
+        let has_name = has_name.windows(20).any(|w| w == b"CORTEX_PACKAGE_STORE");
+        assert_eq!(has_name, said != "None");
+    }
+    // The release profile leaves them off, and without the variable no build has a store.
+    let settings = include_str!("../../../../Cargo.toml");
+    assert!(!settings.contains("debug-assertions"));
+    assert!(std::env::var_os("CORTEX_PACKAGE_STORE").is_some() || super::shop().is_none());
+}
+
+/// In a process of its own, as the store is made once for an app. Does nothing unless the next test
+/// started it.
+#[test]
+fn an_app_with_the_variable() {
+    if std::env::var_os("CORTEX_TEST_STARTS").is_some() {
+        println!("store {}", super::shop().is_some());
+    }
+}
+
+#[test]
+fn a_debug_build_starts_the_store_with_the_variable_and_a_list() {
+    let base = tempfile::tempdir().unwrap();
+    let config = base.path().join("config");
+    let starts = |variable: Option<&str>| {
+        let mut app = std::process::Command::new(std::env::current_exe().unwrap());
+        app.args(["--exact", "--nocapture"])
+            .arg("chat::toolkit::packages::stand_in::an_app_with_the_variable")
+            .env("CORTEX_TEST_STARTS", "1")
+            .env("XDG_CONFIG_HOME", &config)
+            .env("XDG_CACHE_HOME", base.path().join("cache"))
+            .env("XDG_RUNTIME_DIR", base.path())
+            .env_remove("CORTEX_PACKAGE_STORE")
+            .envs(variable.map(|helper| ("CORTEX_PACKAGE_STORE", helper)));
+        let out = String::from_utf8(app.output().unwrap().stdout).unwrap();
+        assert!(out.contains("store "), "{out}");
+        out.contains("store true")
+    };
+    // Without a list nothing could be refused, so there is no store.
+    assert!(!starts(Some("/helper")));
+    let folder = config.join(crate::settings::APP_ID).join("chat/packages");
+    std::fs::create_dir_all(&folder).unwrap();
+    let list = packed("nleft\tM|MAL-2026-1|=1.1.0\n");
+    std::fs::write(folder.join("list.gz"), list).unwrap();
+    assert!(!starts(None));
+    assert!(starts(Some("/helper")));
 }
