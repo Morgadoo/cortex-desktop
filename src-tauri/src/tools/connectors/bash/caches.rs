@@ -18,6 +18,7 @@ use cortex_machines::task_shell::{self, PrefixRunner, Runner};
 use sha2::{Digest as _, Sha256};
 
 use super::isolation::{not_started, shell_dir, Isolation};
+use crate::chat::packages::{Shop, Way, Words};
 #[cfg(unix)]
 use crate::support::folder::Entry;
 use crate::support::folder::Folder;
@@ -109,6 +110,12 @@ fn key(folder: &Folder) -> io::Result<(String, PathBuf)> {
     let hash = hash.finalize();
     let key = hash.iter().take(16).map(|b| format!("{b:02x}")).collect();
     Ok((key, path.to_path_buf()))
+}
+
+/// A command's way to the package store, which knows the command's project from `folder`.
+pub(super) fn way(shop: &Shop, folder: &Folder) -> Result<(Option<Way>, Words), ToolError> {
+    let (project, _) = key(folder).map_err(not_started)?;
+    Ok(shop.way(folder.path(), project))
 }
 
 /// At the start of the app: removes the caches that all tasks shared before, and those of projects
