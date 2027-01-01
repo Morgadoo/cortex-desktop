@@ -409,7 +409,7 @@ Until the space is managed (6.3) nothing is removed when the files reach their l
 
 **The name.** What a person or the assistant reads is "Package protection" ("Proteção de pacotes"). "The store" says nothing to a person, and could be taken for a shop. The name says what it does and does not promise that a package is safe, so no text says "safe packages". "Code packages" stays the name of the page. In the code it stays the store: renaming it there would change much and help nobody.
 
-**One card for each command, after it.** A command collects its questions while it runs. When it has ended there is one card with all of them, and the command's result waits for the answer. After a yes the result tells the assistant to run the command again. Holding each request open instead would give one card for each package, and the tools stop waiting after a while. A command left running in the background has no card: its result says to run it in the ordinary way.
+**One card for each command, after it.** A command collects its questions while it runs. When it has ended there is one card with all of them, and the command's result waits for the answer. After a yes the result tells the assistant to run the command again, and that the first run may already have changed something. Holding each request open instead would give one card for each package, and the tools stop waiting after a while. A command left running in the background has no card: its result says to run it in the ordinary way.
 
 **What the card lists.** More is left out than a project needs:
 
@@ -424,11 +424,14 @@ Besides these, two projects pass the 140 new names (D8), one card each, and one 
 The tools name only the first package that stops them. So the store finds out what is needed from what is asked for:
 
 - *Where the ranges come from:* the project's own files (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`) as they are in the folder, and the dependencies of the versions that were shown. They only choose what the card lists, and let nothing in, so it does no harm that the assistant can edit them.
+- *These files can come from anyone.* They are read only after a command that failed and had something left out, where they hold up no connection. Nothing is run to read them, and no link is followed. How many folders, files, bytes and values are read has a limit, and so has the work of comparing. What is over a limit or cannot be read is a range that is not understood.
 - *What is listed:* a package that was left out, where a range takes a version that waits and none that was shown. Of those the newest is offered.
 - *A range that is not understood* counts only when the tool's own output names the package.
-- *pip* stops at the first package, so several that wait are found one after the other. `uv pip install` asks about all at once (tried), so the result suggests it where pip failed for this.
+- *pip* stops at the first package, so several that wait are found one after the other. `uv pip install` asks about all at once (tried), so the result suggests it where pip failed for this and uv is there.
 
-**An answer is for what was shown.** The card shows the project, and of each package the name, the version and why it asks. What is kept has the checksum too. Other bytes, another version or another project ask again. `decide` stays as it is: a version that a person allowed counts as one that the project already had (rule 3), which comes after the two refusals, so no yes lets in what is reported or changed. Nothing is kept when protection was turned off while the card waited, also when it is on again. A yes to more new names gives the project another 140 for that day.
+**An answer is for what was shown.** The card shows the project, and of each package the name, the version and why it asks. It lists at most 20 packages and says how many more there are; a yes does not let those in, and the next card asks about them. The answer belongs to that one card: another command or chat that asks for the same version at the same time has a card of its own, and an answer to one is never applied to the other. The two refusals are asked when the card is made and again when the answer is kept, so a version that is reported is never on a card, and one that is reported meanwhile is not kept. What is kept has the checksum too. Other bytes, another version or another project ask again. `decide` stays as it is: a version that a person allowed counts as one that the project already had (rule 3), which comes after the two refusals, so no yes lets in what is reported or changed. Nothing is kept when protection was turned off while the card waited, also when it is on again. A yes to more new names gives the project another 140 for that day, or another 20 of those that do not exist.
+
+**Names on the card are text from others.** Control characters and those that change the direction of a text are not shown, each name is kept apart from the direction of the sentence around it, and a long one is cut in the middle with the whole name within reach.
 
 **The cards.**
 
@@ -437,7 +440,7 @@ The tools name only the first package that stops them. So the store finds out wh
 | The first use ever | That the work needs code which others published, that Cortex fetches it from npm, PyPI and crates.io and checks it first, and that those sites see which packages are asked for | Allow |
 | Versions that wait | For which project, each package with the day on which its wait ends, and that harmful versions are often found in their first days | Not now |
 | A new package | The same list, with "published for the first time 12 days ago", or that nobody says when | Not now |
-| Many new names | That the project asked today about many packages that none of its files name, and the last of them | Not now |
+| Many new names | That the project asked today about many packages that none of its files name, and the last of them; when it is the limit of names that do not exist, that many of them do not | Not now |
 
 They use the approval card and its states. "Always allow" is not offered. From a messenger the answer is given in the app, as the list is not in the message.
 
@@ -447,7 +450,7 @@ They use the approval card and its states. "Always allow" is not offered. From a
 
 **What is kept** is in `state.json`, which nothing has written so far: the switch and when it last changed, and for each yes the project's key and folder, the package, the version, the checksum and when. A choice has the project's key and not a repository's id, as a chat's folder need not be one of the repositories.
 
-**The limits of D8 again, now that asking is one click.** 140 stays. With 100, one project of the ten would have three cards, and 275 bytes a day would fit instead of 390. New is a limit for each project of 20 names a day that do not exist: then only stored packages until the next day. That takes the larger way out from 22 KB a day to about 3 KB. The ten projects together had two such names.
+**The limits of D8 again, now that asking is one click.** 140 stays. With 100, one project of the ten would have three cards, and 275 bytes a day would fit instead of 390. New is a limit for each project of 20 names a day that do not exist. Then a person is asked, and a yes gives another 20; with nobody to answer it is refused, with the reason. That takes the larger way out from 22 KB a day to about 3 KB for each yes. The ten projects together had two such names.
 
 ### D18. Updating the list every day
 
@@ -479,11 +482,11 @@ Actions are pinned to a commit. No pull request or push starts it. The key is a 
 - *Lost:* the owner makes another, and the next release of Cortex carries its public half. Until a person updates, the list they have stays and its age shows.
 - *Stolen:* the secret is removed and replaced in the same way. A thief would also need to write to the project's releases to reach an app. What a false list can do is hide reports or block good packages; it cannot run anything. Versions of Cortex from before the change go on trusting the stolen key until they are updated.
 
-**Size:** about 220 lines of Rust, 50 in the window and 90 for the workflow and its script, without tests: 360. The earlier 290 did not have Hoje or the comparison. If it has to be smaller, Hoje goes first (about 40): the page says the same.
+**Size:** about 220 lines of Rust, 50 in the window and 90 for the workflow and its script, without tests: 360, and 380 at most. The line in Hoje is part of it.
 
-### D19. Proposal: updates (part F)
+### D19. Updates (part F)
 
-Only a proposal. Nothing of it is built before it is agreed.
+Agreed in outline. No code of it is written before C, D, U and E are done.
 
 **What a person sees,** on "Code packages", in each project: what its own packages could be updated to, in this order.
 
@@ -501,13 +504,13 @@ The newest version that is at least 7 days old is offered. One that is reported 
 
 **What it overlaps with.** D14 and 6.1: the same rows, each with one next step. 5.4: the same button, so it is done here and leaves package 5. Package 5's updates of the list are D18.
 
-**Size:** two pull requests. F1, seeing them: about 190 lines of Rust and 110 in the window. F2, the tasks and the daily look: about 120 and 70. The daily look could come later: without it the button still does all of it.
+**Size:** two pull requests. F1, seeing them: about 190 lines of Rust and 110 in the window. F2, the tasks and the daily look: about 120 and 70. The daily look is part of F2.
 
-**Three ideas from DevGuard,** weighed and not built now. Only the ideas and the behaviour of DevGuard and Renovate were looked at; both are AGPL-3.0, and no code or text of theirs is used.
+**Three ideas from DevGuard,** weighed, and all three left for after version 1. Only the ideas and the behaviour of DevGuard and Renovate were looked at; both are AGPL-3.0, and no code or text of theirs is used.
 
 | Idea | What it gives | Cost, about | Recommendation |
 |---|---|---|---|
-| "This does not affect me", with a reason, kept and shown | The page can say "All good" again, and keeps why. Never for a harmful version; for one project, one report and one version, so a new report asks again | 70 Rust, 60 window | Yes, first after F. A warning that cannot be closed teaches people to pass over all of them |
+| "This does not affect me", with a reason, kept and shown | The page can say "All good" again, and keeps why. Never for a harmful version; for one project, one report and one version, so a new report asks again | 70 Rust, 60 window | First after version 1. A warning that cannot be closed teaches people to pass over all of them |
 | A project's packages as a CycloneDX file | A standard list for a customer or another scanner. Most people here will not need it | 120 Rust, 15 window | After version 1, when somebody asks for it |
 | How likely an attack is (EPSS) | An order among vulnerabilities that nobody has seen used yet | 40 in the script, 20 Rust, a new layout of the list; its size was not measured | No for now. The lists of ENISA and CISA say what has happened, and a probability is hard to explain in plain words |
 
