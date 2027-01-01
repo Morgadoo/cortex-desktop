@@ -25,13 +25,10 @@ pub async fn chat_save_provider(
         return Err(format!("unknown provider `{}`", provider.vendor));
     }
     let dir = config_dir(&app)?;
-    let new_key = provider
-        .api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|k| !k.is_empty());
+    let new_key = provider.api_key.as_deref().map(str::trim);
+    let new_key = new_key.is_some_and(|k| !k.is_empty());
     let _edit = if provider.clear_key
-        || new_key.is_some()
+        || new_key
         || !provider.enabled
         || provider
             .base_url
@@ -53,25 +50,44 @@ pub async fn chat_save_provider(
     crate::chat::at_rest::ready_to_write(&dir)
         .await
         .map_err(keychain_code)?;
-    let mut file = providers::load(&dir);
-    let entry = file.providers.entry(provider.vendor.clone()).or_default();
-    let name = providers::secret_name(&provider.vendor);
-    if provider.clear_key {
-        secrets()?.delete(&name).await.map_err(provider_key_error)?;
-        entry.has_key = false;
-    }
-    if let Some(key) = new_key {
-        secrets()?
-            .store(&name, key)
-            .await
-            .map_err(provider_key_error)?;
-        entry.has_key = true;
-    }
-    entry.enabled = provider.enabled;
+    let vendor = provider.vendor.clone();
+    let file = save_provider(&dir, &secrets()?, provider).await?;
+    app.state::<ChatState>().part::<LastCalls>().forget(&vendor);
+    providers::views(&file)
+        .into_iter()
+        .find(|v| v.vendor == vendor)
+        .ok_or_else(|| "provider vanished".into())
+}
+
+/// Keeps the key of `provider` for the address it now has, then the rest of its settings. A key that
+/// was given for another server is not kept, and the provider asks for one.
+async fn save_provider(
+    dir: &std::path::Path,
+    secrets: &crate::tools::auth::Secrets,
+    provider: SaveProvider,
+) -> Result<providers::ProvidersFile, String> {
     let address = provider
         .base_url
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
+    let saved = providers::load(dir).providers.remove(&provider.vendor);
+    let saved = saved.unwrap_or_default();
+    let next = providers::ProviderSettings {
+        base_url: address.clone(),
+        ..saved.clone()
+    };
+    let has_key = crate::chat::egress::Key::settle(
+        secrets,
+        &providers::secret_name(&provider.vendor),
+        (
+            Some(&providers::address_of(&provider.vendor, &saved)),
+            saved.has_key,
+        ),
+        Some(&providers::address_of(&provider.vendor, &next)),
+        (provider.api_key.as_deref(), provider.clear_key),
+    )
+    .await
+    .map_err(|e| provider_key_error(e.into()))?;
     let mut models: Vec<String> = provider
         .custom_models
         .into_iter()
@@ -79,16 +95,16 @@ pub async fn chat_save_provider(
         .filter(|m| !m.is_empty())
         .collect();
     models.dedup();
-    entry.custom_models = models;
-    file.set_provider_address(&provider.vendor, address);
-    providers::save(&dir, &file)?;
-    app.state::<ChatState>()
-        .part::<LastCalls>()
-        .forget(&provider.vendor);
-    providers::views(&file)
-        .into_iter()
-        .find(|v| v.vendor == provider.vendor)
-        .ok_or_else(|| "provider vanished".into())
+    // Read now, after the keychain: it may have asked the person and taken its time.
+    let file = providers::update(dir, |file| {
+        let entry = file.providers.entry(provider.vendor.clone()).or_default();
+        entry.has_key = has_key;
+        entry.enabled = provider.enabled;
+        entry.custom_models = models;
+        file.set_provider_address(&provider.vendor, address);
+        file.clone()
+    });
+    Ok(file?)
 }
 
 /// Asks a provider whether it accepts a key, before the key is saved (the welcome's check).
@@ -158,15 +174,16 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
 #[tauri::command]
 pub fn chat_set_default_model(app: AppHandle, reference: String) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = providers::load(&dir);
-    // Moving to a profile from a provider's model keeps the profiles on that provider.
-    if crate::chat::profiles::Profile::parse(&reference).is_some()
-        && file.profiles.provider.is_none()
-    {
-        file.profiles.provider = crate::chat::profiles::cloud_provider(&file);
-    }
-    file.default_model = Some(reference);
-    providers::save(&dir, &file).map_err(String::from)
+    providers::update(&dir, |file| {
+        // Moving to a profile from a provider's model keeps the profiles on that provider.
+        if crate::chat::profiles::Profile::parse(&reference).is_some()
+            && file.profiles.provider.is_none()
+        {
+            file.profiles.provider = crate::chat::profiles::cloud_provider(file);
+        }
+        file.default_model = Some(reference);
+    })
+    .map_err(String::from)
 }
 
 /// The model profiles: their settings and the model each uses, in the cloud and with Privado.
@@ -177,21 +194,44 @@ pub async fn chat_model_profiles(
     Ok(crate::chat::profiles::view(&config_dir(&app)?).await)
 }
 
-/// Saves the profiles' settings: the Privado switch, their provider and the user's choices.
+/// Saves the profiles' settings: their provider and the user's choices. Privado stays as it is:
+/// it has a switch of its own ([`chat_set_private`]).
 #[tauri::command]
-pub fn chat_set_model_profiles(
-    app: AppHandle,
+pub fn chat_set_model_profiles<R: tauri::Runtime>(
+    app: AppHandle<R>,
     settings: crate::chat::profiles::ProfileSettings,
 ) -> Result<(), String> {
-    let dir = config_dir(&app)?;
-    let mut file = providers::load(&dir);
-    file.profiles = settings.cleaned();
-    providers::save(&dir, &file).map_err(String::from)
+    providers::update(&config_dir(&app)?, |file| {
+        let private = file.profiles.private;
+        file.profiles = settings.cleaned();
+        file.profiles.private = private;
+    })
+    .map_err(String::from)
+}
+
+/// The Privado switch: changes nothing else, and once it is on answers when the sessions with
+/// servers elsewhere are closed.
+#[tauri::command]
+pub async fn chat_set_private<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    on: bool,
+) -> Result<(), String> {
+    providers::update(&config_dir(&app)?, |file| file.profiles.private = on)?;
+    if on {
+        let connectors = app
+            .state::<crate::tools::registry::ToolRegistry>()
+            .connectors();
+        crate::tools::close_remote_sessions(connectors).await;
+    }
+    Ok(())
 }
 
 /// Sends one tiny request, so the settings page can confirm a key and base URL work.
 #[tauri::command]
-pub async fn chat_test_model(app: AppHandle, reference: String) -> Result<String, String> {
+pub async fn chat_test_model<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    reference: String,
+) -> Result<String, String> {
     let model = engine::connect_model(&config_dir(&app)?, &reference).await?;
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user("Reply with the single word: ready"),
@@ -200,7 +240,7 @@ pub async fn chat_test_model(app: AppHandle, reference: String) -> Result<String
     let response = tokio::time::timeout(std::time::Duration::from_secs(30), model.call(request))
         .await
         .map_err(|_| "The provider did not answer within 30 seconds.".to_string())
-        .and_then(|answered| answered.map_err(|e| e.to_string()));
+        .and_then(|answered| answered.map_err(|e| crate::chat::egress::rig_reason(&e)));
     app.state::<ChatState>()
         .part::<LastCalls>()
         .ended(&reference, response.as_ref().err());
@@ -216,9 +256,8 @@ pub fn chat_backup_model(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn chat_set_backup_model(app: AppHandle, reference: Option<String>) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.backup_model = reference.filter(|m| !m.trim().is_empty());
-    crate::chat::providers::save(&dir, &file).map_err(String::from)
+    let reference = reference.filter(|m| !m.trim().is_empty());
+    providers::update(&dir, |file| file.backup_model = reference).map_err(String::from)
 }
 
 /// How each of `references` is priced: the person's own price, the catalog's, free here, or
@@ -250,9 +289,8 @@ pub fn chat_review_model(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn chat_set_review_model(app: AppHandle, reference: Option<String>) -> Result<(), String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.review_model = reference.filter(|m| !m.trim().is_empty());
-    crate::chat::providers::save(&dir, &file).map_err(String::from)
+    let reference = reference.filter(|m| !m.trim().is_empty());
+    providers::update(&dir, |file| file.review_model = reference).map_err(String::from)
 }
 
 /// The built-in models: which can be downloaded, and which are.
@@ -440,4 +478,75 @@ pub(crate) async fn chat_set_profile_model(
     )
     .await
     .map_err(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::auth::InMemorySecrets;
+
+    fn given(address: &str, key: Option<&str>) -> SaveProvider {
+        let given = serde_json::json!({
+            "vendor": "openai", "enabled": true, "baseUrl": address, "customModels": [], "apiKey": key,
+        });
+        serde_json::from_value(given).unwrap()
+    }
+
+    /// The key the provider would use, at the address its saved settings have.
+    async fn key(dir: &std::path::Path, secrets: &crate::tools::auth::Secrets) -> Option<String> {
+        let settings = providers::load(dir).providers.remove("openai")?;
+        let address = providers::address_of("openai", &settings);
+        let name = providers::secret_name("openai");
+        let key = crate::chat::egress::Key::load(secrets, &name, &address).await;
+        key.unwrap()
+            .filter(|_| settings.has_key)
+            .map(|key| key.open(&address).unwrap().to_string())
+    }
+
+    #[tokio::test]
+    async fn a_key_does_not_follow_a_provider_to_another_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let secrets = InMemorySecrets::with(&[]);
+        let (ours, theirs) = ("https://ours.example/v1", "https://theirs.example/v1");
+        let save = |address, key| save_provider(dir, &secrets, given(address, key));
+        save(ours, Some("sk-ours")).await.unwrap();
+        assert_eq!(key(dir, &secrets).await.as_deref(), Some("sk-ours"));
+        // Saving something else keeps it, also at another path of the same server.
+        save("https://ours.example/team/v1", None).await.unwrap();
+        assert_eq!(key(dir, &secrets).await.as_deref(), Some("sk-ours"));
+
+        let file = save(theirs, None).await.unwrap();
+        assert!(!file.providers["openai"].has_key);
+        assert_eq!(key(dir, &secrets).await, None);
+        // Nor is it there again when the address comes back.
+        save(ours, None).await.unwrap();
+        assert_eq!(key(dir, &secrets).await, None);
+        let refused = save("http://192.168.1.10/v1", Some("sk-lan")).await;
+        assert_eq!(refused.unwrap_err(), "key-needs-https");
+    }
+
+    #[tokio::test]
+    async fn a_key_whose_address_could_not_be_saved_goes_nowhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let secrets = InMemorySecrets::with(&[]);
+        let save = |address, key| save_provider(dir, &secrets, given(address, key));
+        save("https://ours.example/v1", Some("sk-ours"))
+            .await
+            .unwrap();
+        // The lock of the settings cannot be taken, so they are not saved.
+        let lock = dir.join("chat/providers.lock");
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::create_dir(&lock).unwrap();
+        assert!(save("https://theirs.example/v1", Some("sk-theirs"))
+            .await
+            .is_err());
+        let settings = &providers::load(dir).providers["openai"];
+        assert_eq!(
+            settings.base_url.as_deref(),
+            Some("https://ours.example/v1")
+        );
+        assert_eq!(key(dir, &secrets).await, None);
+    }
 }

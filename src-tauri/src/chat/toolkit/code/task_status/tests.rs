@@ -264,3 +264,39 @@ fn a_fetch_that_gets_no_answer_ends_with_what_it_started() {
     // One that answers is left to finish.
     assert!(run_within(&mut Command::new("true"), Duration::from_secs(20)).is_ok());
 }
+
+/// Turned on while one forge was asked: the next one is not.
+#[test]
+#[cfg(unix)]
+fn no_forge_is_asked_once_private_is_on() {
+    let (w, _, _) = setup(false);
+    let remote = "https://git.example.org/me/app";
+    let asked = |name: &str, then: &str| {
+        let log = w.base.path().join("asked.log");
+        let body = format!("echo {name} >> '{}'\n{then}\nexit 1", log.display());
+        w.script(name, &body).to_string_lossy().into_owned()
+    };
+    let on = w.base.path().join("on.json");
+    let place = w.config.join("chat/providers.json");
+    crate::chat::egress::set_private(&w.config, true);
+    std::fs::rename(&place, &on).unwrap();
+    crate::chat::egress::set_private(&w.config, false);
+    let switch = format!("cp '{}' '{}'", on.display(), place.display());
+    let forges = |gh: &str| Forges {
+        gh: asked("gh", gh),
+        glab: asked("glab", ""),
+        ..Forges::by_itself(&w.config, remote)
+    };
+    let log = || {
+        let log = w.base.path().join("asked.log");
+        let said = std::fs::read_to_string(&log).unwrap_or_default();
+        let _ = std::fs::remove_file(log);
+        said
+    };
+    forge_heads(&w.repo, remote, &forges(""));
+    assert_eq!(log(), "gh\nglab\n");
+    forge_heads(&w.repo, remote, &forges(&switch));
+    assert_eq!(log(), "gh\n");
+    forge_heads(&w.repo, remote, &forges(""));
+    assert_eq!(log(), "");
+}

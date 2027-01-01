@@ -544,3 +544,20 @@ fn what_follows_a_call_that_waits_on_the_person_waits_too() {
     let after = runner::after_the_rest(&step, &waits);
     assert_eq!(after, [false, false, true, true, false]);
 }
+
+/// The last request of a check offers no tools, and there a model copies the calls it sees as text.
+#[tokio::test(start_paused = true)]
+async fn a_check_that_ends_in_a_written_call_leaves_the_answer_before_it() {
+    let written = "[called tool canvas with {\"id\":\"a\"}]";
+    let mut turns = vec![clock(), says(FIRST)];
+    turns.extend((0..3).map(|_| calls("get_datetime", json!({}))));
+    turns.extend([says(written), says(written)]);
+    let (host, model) = host(vec![Look::default()], turns);
+    *host.look_takes.lock().unwrap() = std::time::Duration::from_secs(6 * 60);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    assert_eq!(model.requests().len(), 7);
+    let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
+    let last = context::message_text(saved.messages.last().unwrap());
+    assert!(last.contains("“Clock”") && last.ends_with(FIRST), "{last}");
+}

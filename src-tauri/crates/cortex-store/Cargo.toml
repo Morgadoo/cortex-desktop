@@ -16,6 +16,7 @@ cortex-kernel = { workspace = true }
 flate2 = "1"
 log = { workspace = true }
 rand = "0.9.5"
+regex = { workspace = true }
 rig-core = { workspace = true }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { workspace = true }

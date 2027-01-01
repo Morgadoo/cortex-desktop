@@ -71,7 +71,7 @@ where
         connected = connect(&head, live, world) => connected,
     };
     let mut upstream = match connected {
-        Ok(upstream) => upstream,
+        Ok(upstream) => world.pass().over(&head.host, upstream),
         Err(refusal) => {
             let _ = conn.write_all(&refusal.response(&head.host)).await;
             world.record(entry(live, Some(&head), refusal.into(), 0, started));

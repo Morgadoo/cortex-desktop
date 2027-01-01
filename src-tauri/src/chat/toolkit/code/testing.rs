@@ -152,6 +152,7 @@ impl World {
         Forges {
             gh: "/nonexistent/gh".into(),
             glab: "/nonexistent/glab".into(),
+            may: None,
         }
     }
 }

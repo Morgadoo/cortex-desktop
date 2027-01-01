@@ -120,6 +120,24 @@ pub fn preview(config_dir: &Path, url: &str) -> Preview {
     out
 }
 
+/// Deletes the vectors of library `id` that a model elsewhere may have made, once the library is
+/// confidential: with the model set up now on this computer they stay.
+pub(in crate::chat::grounding) fn forget_vectors_from_elsewhere(
+    config_dir: &Path,
+    id: &str,
+) -> Result<(), crate::chat::error::ChatError> {
+    if super::local::on_this_computer(&super::load(config_dir).base_url) {
+        return Ok(());
+    }
+    let docs = libraries::docs_dir(config_dir, id)?;
+    for entry in std::fs::read_dir(docs).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().ends_with(".vec.json") {
+            std::fs::remove_file(entry.path()).map_err(crate::chat::error::ChatError::internal)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

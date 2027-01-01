@@ -68,6 +68,7 @@ const REASONS: [RegExp, (service: string, detail: string) => string][] = [
   [/^(\S+) returned no results$/, (service) => `${service} returned no results.`],
   [/^(\S+) sent a page about something else$/, (service) => `${service} sent a page about something else.`],
   [/^(\S+) asked for a robot check$/, (service) => `${service} wanted to check that you are not a robot.`],
+  [/^the search engine you chose sends searches on to another server$/, () => 'The search engine you chose sends searches on to another server. Enter the address of that server if you trust it.'],
   [/^(\S+) refused the search \(HTTP (\d+)\)$/, (service, status) => `${service} refused the search (HTTP ${status}).`],
 ];
 

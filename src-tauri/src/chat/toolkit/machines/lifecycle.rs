@@ -91,6 +91,7 @@ pub(crate) fn create_args(
     let [install, agent] = owner.labels();
     let mut out = args(&[
         "create",
+        "--pull=never",
         "--name",
         &owner.container(),
         "--hostname",

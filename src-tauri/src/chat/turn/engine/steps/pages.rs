@@ -26,6 +26,8 @@ pub(in crate::chat::turn::engine) struct Pages {
     /// The person has an app, or anything else in a canvas, from this turn.
     opened: bool,
     looks: looks::Looks,
+    /// The titles of what the turn saved in canvases.
+    pub(super) saved: Vec<String>,
     /// Work for the rest of the turn, told with the next request; not saved.
     task: Option<String>,
     /// The work told so far, which every later request carries where it was told: a model that no
@@ -39,6 +41,7 @@ impl Default for Pages {
             began: std::time::SystemTime::now(),
             opened: false,
             looks: looks::Looks::default(),
+            saved: Vec::new(),
             task: None,
             tasks: Vec::new(),
         }
@@ -68,6 +71,10 @@ impl Pages {
         // A hook may add lines after the result.
         let first = outcome.text.lines().next().unwrap_or_default();
         let saved: Value = serde_json::from_str(first).unwrap_or_default();
+        if let Some(title) = saved["title"].as_str().map(|title| format!("“{title}”")) {
+            self.saved.retain(|had| *had != title);
+            self.saved.push(title);
+        }
         if saved["kind"] == "app" {
             self.looks.saved(&saved);
             let steps = canvas::trial::asked_after(arguments);

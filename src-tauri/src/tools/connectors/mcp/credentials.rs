@@ -6,32 +6,11 @@ use crate::tools::auth::{CredentialState, SecretStore, Secrets};
 use crate::tools::error::AuthError;
 use async_trait::async_trait;
 use log::warn;
-use reqwest::header::{HeaderValue, USER_AGENT};
-use rmcp::transport::auth::{
-    AuthError as OAuthError, CredentialStore, OAuthHttpClient, OAuthHttpClientFuture,
-    OAuthHttpRequest, StoredCredentials,
-};
+use rmcp::transport::auth::{AuthError as OAuthError, CredentialStore, StoredCredentials};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
-
-const OAUTH_USER_AGENT: &str = concat!("Cortex-Desktop/", env!("CARGO_PKG_VERSION"));
-
-/// rmcp's default OAuth client, sending a `User-Agent`. Some authorization servers (Brandfetch
-/// behind Vercel) answer 403 to requests without one, which discovery reports as no metadata.
-pub(super) struct UserAgentOAuthHttpClient<C>(pub(super) C);
-
-impl<C: OAuthHttpClient> OAuthHttpClient for UserAgentOAuthHttpClient<C> {
-    fn execute(&self, mut request: OAuthHttpRequest) -> OAuthHttpClientFuture<'_> {
-        request
-            .request
-            .headers_mut()
-            .entry(USER_AGENT)
-            .or_insert(HeaderValue::from_static(OAUTH_USER_AGENT));
-        self.0.execute(request)
-    }
-}
 
 pub(super) struct KeychainCredentialStore {
     secrets: Secrets,

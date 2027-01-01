@@ -237,6 +237,36 @@ pub(crate) fn unsandboxed_for_test() -> &'static std::sync::Mutex<Vec<PathBuf>> 
     DIRS.get_or_init(Default::default)
 }
 
+/// Python's packages here, asked once, and the advice on charts that goes with them. Nothing is
+/// known off Linux, where `python3` can be a stand-in that opens the system's installer.
+fn python_notes() -> &'static (&'static str, String) {
+    static FOUND: OnceLock<(&'static str, String)> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        // `-I` leaves out the person's own folder, which a run does not see.
+        let ask = "from importlib.util import find_spec as f; print(*[p for p in ('numpy', 'pandas', 'matplotlib', 'scipy', 'openpyxl', 'PIL') if f(p)], sep=', ')";
+        let python = interpreters().get("python").filter(|_| cfg!(target_os = "linux"));
+        let out = python.and_then(|python| {
+            let mut asked = std::process::Command::new(python);
+            asked.args(["-I", "-c", ask]).stdin(Stdio::null()).output().ok()
+        });
+        let out = out.filter(|out| out.status.success());
+        python_note(out.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()))
+    })
+}
+
+fn python_note(found: Option<String>) -> (&'static str, String) {
+    let charts = " (for Python charts, matplotlib with plt.savefig('chart.png'))";
+    let Some(found) = found else {
+        return (charts, String::new());
+    };
+    let charts = found.contains("matplotlib").then_some(charts);
+    let note = match found.is_empty() {
+        true => " Python has only its standard library: no numpy, pandas or matplotlib.".into(),
+        false => format!(" Besides its standard library Python has only {found}."),
+    };
+    (charts.unwrap_or_default(), note)
+}
+
 /// The `run_code` tool, when an interpreter is installed (or the workbench is ready).
 #[cfg(test)]
 pub(crate) fn definition(bench: &Bench, config_dir: &Path) -> Option<ChatTool> {
@@ -275,15 +305,20 @@ pub(crate) fn definition_with(bench: &Bench, workbench_on: bool) -> Option<ChatT
         None if bubblewrap().is_some() => "It runs isolated: no network, the user's files are hidden, and only the workspace is writable.".to_string(),
         None => "It runs on the user's machine with a cleared environment.".to_string(),
     };
+    // The workbench's own text lists what its image has.
+    let (charts, python) = match bench {
+        Some(_) => &python_note(None),
+        None => python_notes(),
+    };
     Some(ChatTool {
         name: RUN_CODE.into(),
         description: format!(
             "Run code and get its output: for calculations, data analysis, parsing files, \
              converting formats and making charts. Runs in this conversation's workspace folder, \
-             which keeps files between runs; save charts or results there as files (for Python \
-             charts, matplotlib with plt.savefig('chart.png')) and they are shown to the user. \
+             which keeps files between runs; save charts or results there as files{charts} \
+             and they are shown to the user. \
              An app or page for the user goes in `canvas`, not here: files left here do not open. \
-             Print what you need to see. {isolation} Languages: {}.",
+             Print what you need to see. {isolation}{python} Languages: {}.",
             langs.join(", ")
         ),
         parameters: json!({
@@ -354,6 +389,10 @@ fn tail(text: &[u8]) -> String {
         count - OUTPUT_CHARS
     )
 }
+
+/// Said when Privado was turned on after a run was let through with the network.
+pub(crate) const NOW_PRIVATE: &str =
+    "Private was turned on, so this did not start with the network. Run it again to run it offline.";
 
 /// Runs `code`, returning a JSON report of its exit, output and files.
 /// An agent's own environment (Osaurus's machine per agent): a home folder that keeps its files
@@ -535,6 +574,12 @@ pub(in crate::chat) async fn run_in(
     #[cfg(not(target_os = "linux"))]
     let memory_limit: Option<u64> = None;
 
+    // It was let through before the files were lent and the container's state asked for.
+    if env.is_some_and(|e| e.network) && crate::chat::egress::private_in(config_dir) {
+        drop(command);
+        end_run(keeper, true).await;
+        return err(NOW_PRIVATE.into());
+    }
     let started = Instant::now();
     let child = match command.spawn() {
         Ok(c) => c,
@@ -549,17 +594,9 @@ pub(in crate::chat) async fn run_in(
         timeout
     };
     let (exit_code, stdout, stderr, timed_out) =
-        match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
-            Ok(Ok(out)) => (
-                out.status.code(),
-                tail(&out.stdout),
-                tail(&out.stderr),
-                // `timeout` exits with 124 when it stopped the program.
-                bench.is_some() && out.status.code() == Some(124),
-            ),
-            Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; an isolated one is ended below.
-            Err(_) => (None, String::new(), String::new(), true),
+        match output_of(child, limit, bench.is_some()).await {
+            Ok(ended) => ended,
+            Err(e) => return err(format!("The run failed: {e}")),
         };
     end_run(keeper, timed_out).await;
     let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
@@ -587,6 +624,25 @@ pub(in crate::chat) async fn run_in(
     Outcome {
         text,
         is_error: failed,
+    }
+}
+
+/// The exit code, output and errors of a run that has at most `limit` seconds, and whether it was
+/// stopped for its time.
+async fn output_of(
+    child: tokio::process::Child,
+    limit: u64,
+    in_workbench: bool,
+) -> std::io::Result<(Option<i32>, String, String, bool)> {
+    match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
+        Ok(out) => out.map(|out| {
+            let code = out.status.code();
+            // `timeout` exits with 124 when it stopped the program.
+            let stopped = in_workbench && code == Some(124);
+            (code, tail(&out.stdout), tail(&out.stderr), stopped)
+        }),
+        // Dropping the future kills the process; an isolated one is ended by the caller.
+        Err(_) => Ok((None, String::new(), String::new(), true)),
     }
 }
 
@@ -661,6 +717,21 @@ mod tests {
         let new = "    --bind-fd FD DEST   Bind open\n    --ro-bind-fd FD DEST   The same\n";
         assert!(!says_it_mounts_open(old.as_bytes()));
         assert!(says_it_mounts_open([old, new].concat().as_bytes()));
+    }
+
+    #[test]
+    fn the_description_says_which_packages_python_has() {
+        let (charts, none) = python_note(Some(String::new()));
+        assert!(charts.is_empty() && none.contains("only its standard library"));
+        let (charts, some) = python_note(Some("numpy, matplotlib".into()));
+        assert!(charts.contains("plt.savefig") && some.ends_with("only numpy, matplotlib."));
+        assert!(python_note(None).1.is_empty(), "nothing is known");
+        if cfg!(target_os = "linux") && languages().contains(&"python") {
+            let text = definition_with(&Bench::default(), false)
+                .unwrap()
+                .description;
+            assert!(text.contains("standard library"), "{text}");
+        }
     }
 
     #[tokio::test]
@@ -925,6 +996,22 @@ mod permission_tests {
     use super::*;
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn code_does_not_start_with_the_network_once_privado_is_on() {
+        let dir = crate::chat::egress::private_folder(false);
+        let env = agent_env(dir.path(), "agent-a", true).unwrap();
+        let args = json!({ "language": "bash", "code": "echo started" });
+        let attached = Attachments::default();
+        let bench = Bench::default();
+        let run = |env| run_in(&bench, dir.path(), "c1", &args, env, false, &attached);
+        let refused = run(Some(&env)).await;
+        assert!(
+            refused.is_error && refused.text == NOW_PRIVATE,
+            "{}",
+            refused.text
+        );
+    }
+
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
         // On Linux the runs of this test are isolated or refused.

@@ -84,11 +84,8 @@ fn browser_in(folder: &Path) -> Option<PathBuf> {
 /// Whether the download may happen: refused with Privado on. A settings file that cannot be read
 /// counts as Privado on.
 pub(super) fn may_fetch(config_dir: &Path) -> Result<(), ChatError> {
-    let private = egress::private_in(config_dir);
-    for source in SOURCES {
-        egress::decide(private, false, egress::Purpose::ProgramDownload, source)?;
-    }
-    Ok(())
+    let pass = egress::Pass::new(config_dir, egress::Purpose::ProgramDownload);
+    SOURCES.iter().try_for_each(|source| pass.check(source))
 }
 
 /// The installed copy, downloaded first when there is none.
@@ -126,6 +123,8 @@ pub(super) async fn ensure(config_dir: &Path, node: &Path) -> Result<Installed, 
         SOURCES[0],
     ]);
     finish(install, "the renderer").await?;
+    // Asked again: the first download can take minutes.
+    may_fetch(config_dir)?;
     let mut browser = fetcher(node, &made, &home);
     browser
         .arg(script_in(&made))

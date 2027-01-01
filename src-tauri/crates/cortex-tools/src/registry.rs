@@ -2,8 +2,10 @@ mod connector;
 mod dispatch;
 mod handle;
 mod policies;
+mod switch;
 pub use handle::ConnectorHandle;
 use handle::ConnectorOperation;
+pub use switch::Switch;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
 
@@ -58,7 +60,7 @@ pub struct ToolRegistry {
     /// Tool results too long for a reply, kept for `read_tool_result`.
     pub result_store: Arc<super::result_store::ResultStore>,
     connectors: RwLock<HashMap<String, Arc<ConnectorHandle>>>,
-    state: RwLock<ConnectorState>,
+    state: Arc<RwLock<ConnectorState>>,
     activity: RwLock<HashMap<String, Activity>>,
     operations: RwLock<HashMap<String, Arc<ConnectorOperation>>>,
     approval_gate: RwLock<Option<Arc<dyn ApprovalGate>>>,
@@ -74,7 +76,7 @@ impl ToolRegistry {
         Self {
             result_store: Arc::new(super::result_store::ResultStore::default()),
             connectors: RwLock::new(HashMap::new()),
-            state: RwLock::new(ConnectorState::default()),
+            state: Default::default(),
             activity: RwLock::new(HashMap::new()),
             operations: RwLock::new(HashMap::new()),
             approval_gate: RwLock::new(None),
@@ -140,8 +142,12 @@ impl ToolRegistry {
 
     pub fn register<C: Connector + 'static>(&self, connector: C) {
         let id = connector.id().to_string();
+        let switch = Switch::of(self.state.clone(), id.clone());
+        if let Some(own) = connector.switch() {
+            own.join(&switch);
+        }
         let mut map = self.connectors.write().expect("registry lock poisoned");
-        map.insert(id, Arc::new(ConnectorHandle::new(connector)));
+        map.insert(id, Arc::new(ConnectorHandle::new(connector, switch)));
     }
 
     /// Evicts a connector and marks it retired, returning it so its session can be closed.
@@ -181,6 +187,16 @@ impl ToolRegistry {
             if let Some(session) = handle.as_session() {
                 session.drop_session().await;
             }
+        }
+    }
+
+    /// Closes the session a connector holds, if any, and keeps the connector and its credentials.
+    pub async fn close_session(&self, connector_id: &str) {
+        let Some(connector) = self.get(connector_id) else {
+            return;
+        };
+        if let Some(session) = connector.as_session() {
+            session.drop_session().await;
         }
     }
 
@@ -432,6 +448,11 @@ impl ToolRegistry {
         let mut wrote = Stored::Nothing;
         let operation = self.connector_operation(connector_id);
         let mut cancelled = false;
+        // The person may sign in to one that is off, before turning it on; nothing is started.
+        let only_signs_in = mode == Interactive::Yes
+            && credentialed.is_some()
+            && !self.is_connector_enabled(connector_id);
+        let mut opened = true;
         let outcome: Result<(), ConnectError> = tokio::select! {
             biased;
             _ = operation.cancelled(attempt_id) => {
@@ -439,10 +460,20 @@ impl ToolRegistry {
                 Err(AuthError::Cancelled.into())
             }
             result = async {
+                // Asked right before each, since signing in may take minutes: what the person
+                // turned off meanwhile is not started.
+                if !only_signs_in {
+                    self.must_be_on(connector_id)?;
+                }
                 if let Some(credentialed) = credentialed {
                     wrote = credentialed.authenticate(input, mode).await?;
                 }
                 if let Some(session) = session {
+                    if only_signs_in && !self.is_connector_enabled(connector_id) {
+                        opened = false;
+                        return Ok(());
+                    }
+                    self.must_be_on(connector_id)?;
                     session.ensure().await?;
                 }
                 Ok(())
@@ -450,7 +481,10 @@ impl ToolRegistry {
         };
 
         match &outcome {
-            Ok(()) => self.record_success(connector_id),
+            Ok(()) if opened => self.record_success(connector_id),
+            Ok(()) => {}
+            // Turned off: nothing failed, and a credential just given is kept for later.
+            Err(ConnectError::Session(ToolError::ConnectorDisabled)) => {}
             // Startup cannot prompt for missing credentials; unfinished setup is not a failure.
             Err(ConnectError::Auth(AuthError::RequiresSetup)) if mode == Interactive::No => {}
             Err(e) => {
@@ -474,6 +508,13 @@ impl ToolRegistry {
                 .remove(attempt_id);
         }
         outcome
+    }
+
+    fn must_be_on(&self, connector_id: &str) -> Result<(), ToolError> {
+        match self.is_connector_enabled(connector_id) {
+            true => Ok(()),
+            false => Err(ToolError::ConnectorDisabled),
+        }
     }
 
     /// Drops any live session and erases the stored credentials.

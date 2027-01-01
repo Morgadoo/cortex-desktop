@@ -240,8 +240,14 @@ async fn a_sure_first_result_skips_the_reranker_only_when_the_setting_says_so() 
             libraries::add_text(dir.path(), &lib.id, name, text).unwrap();
         }
         // The fake model puts the contract far ahead of the bakery: a sure first result.
-        let (found, note) =
-            embeddings::search_via(&fake, dir.path(), &[], "Como cancelo isto?", 2).await;
+        let (found, note) = embeddings::retrieval_tests::search_via(
+            &fake,
+            dir.path(),
+            &[],
+            "Como cancelo isto?",
+            2,
+        )
+        .await;
         assert_eq!((found[0].document.as_str(), note), ("contrato.txt", None));
         let reranked = fake.reranks.lock().unwrap().len();
         assert_eq!(reranked, usize::from(!skip), "skip {skip}");

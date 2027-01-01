@@ -454,12 +454,17 @@ pub(in crate::chat) async fn ablate(
 }
 
 /// A rated-down answer becomes a case in the regressions suite: the prompt that led to it, and
-/// the answer that was wrong in its note. It waits for the user to add what a right answer does.
+/// the answer that was wrong in its note. It waits for the user to add what a right answer does. A
+/// chat that `stays` on this computer gives none: a suite runs on any model.
 pub(in crate::chat) fn regression_from_rating(
     config_dir: &Path,
     conversation: &crate::chat::store::Conversation,
     answer_index: usize,
+    stays: &crate::chat::artifact_gate::Ask,
 ) -> Result<(), ChatError> {
+    if stays.stays() {
+        return Ok(());
+    }
     let prompt = conversation.messages[..answer_index.min(conversation.messages.len())]
         .iter()
         .rev()

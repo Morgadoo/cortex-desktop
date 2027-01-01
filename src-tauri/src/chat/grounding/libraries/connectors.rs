@@ -28,6 +28,7 @@ pub(in crate::chat) async fn sync_connectors(
     connectors: &[std::sync::Arc<dyn crate::tools::registry::Connector>],
 ) -> Result<SyncReport, ChatError> {
     let mut library = load(config_dir, library_id)?;
+    let before = library.documents.clone();
     let docs = docs_dir(config_dir, library_id)?;
     std::fs::create_dir_all(&docs).map_err(ChatError::internal)?;
     let mut report = SyncReport::default();
@@ -86,12 +87,10 @@ pub(in crate::chat) async fn sync_connectors(
         if still {
             keep.push(doc);
         } else {
-            drop_document_files(&docs, &doc.id);
             report.removed += 1;
         }
     }
     library.documents = keep;
-    let mut old = Vec::new();
     for (connector_id, items) in &offered {
         let (Some(items), Some(connector)) =
             (items, connectors.iter().find(|c| c.id() == connector_id))
@@ -118,7 +117,7 @@ pub(in crate::chat) async fn sync_connectors(
                 if library.documents[i].modified == Some(fingerprint) {
                     continue;
                 }
-                old.push(library.documents.remove(i));
+                library.documents.remove(i);
                 report.updated += 1;
             } else {
                 report.added += 1;
@@ -136,9 +135,7 @@ pub(in crate::chat) async fn sync_connectors(
             library.documents.push(doc);
         }
     }
-    library.synced_at = Some(Utc::now());
-    save(config_dir, &library)?;
-    old.iter().for_each(|d| drop_document_files(&docs, &d.id));
+    save_synced(config_dir, &before, library)?;
     Ok(report)
 }
 
@@ -149,11 +146,12 @@ pub(in crate::chat) fn set_connector(
     connector_id: &str,
     on: bool,
 ) -> Result<Library, ChatError> {
-    let mut library = load(config_dir, library_id)?;
-    library.connectors.retain(|c| c != connector_id);
-    if on {
-        library.connectors.push(connector_id.to_string());
-    }
-    save(config_dir, &library)?;
+    let (library, ()) = change(config_dir, library_id, |library| {
+        library.connectors.retain(|c| c != connector_id);
+        if on {
+            library.connectors.push(connector_id.to_string());
+        }
+        Ok(())
+    })?;
     Ok(library)
 }

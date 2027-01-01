@@ -8,7 +8,8 @@
 //! answered there. Discord shows the text of those to a bot without the privileged Message
 //! Content intent, so none is needed. Only Discord users paired with a one-time code are answered.
 
-use crate::chat::platform;
+use crate::chat::egress::{Key, Pass, Purpose};
+use crate::chat::platform::{self, Reply};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -72,11 +73,7 @@ fn api_base() -> String {
 }
 
 pub async fn token() -> Option<String> {
-    crate::chat::providers::api_key(TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())
+    crate::chat::providers::token(TOKEN).await
 }
 
 pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
@@ -92,19 +89,27 @@ pub(in crate::chat) async fn set_token(token: &str) -> Result<(), String> {
     }
 }
 
+/// When something may be sent to Discord, once it is set up.
+pub(super) fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Discord", |dir| load(dir).enabled)
+}
+
 async fn call(
+    pass: &Pass,
     token: &str,
     method: reqwest::Method,
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let client = crate::support::http::client(Duration::from_secs(30))?;
+    let base = api_base();
+    pass.check(&base)?;
+    let key = Key::new(token, &base).ok_or("There is no Discord token.")?;
+    let client = pass.client(&base, Duration::from_secs(30))?;
     let mut request = client
-        .request(method, format!("{}{path}", api_base()))
-        .header("Authorization", format!("Bot {token}"))
+        .request(method, format!("{base}{path}"))
+        .key("authorization", "Bot ", &key)
         .header(
-            "User-Agent",
+            "user-agent",
             "DiscordBot (https://github.com/Morgadoo/cortex-desktop, 1) Cortex",
         );
     if let Some(body) = body {
@@ -132,7 +137,8 @@ async fn call(
 
 /// Checks the token; returns the bot's name.
 pub async fn check(token: &str) -> Result<String, String> {
-    let me = call(token, reqwest::Method::GET, "/users/@me", None).await?;
+    let pass = &Pass::app(Purpose::Messaging);
+    let me = call(pass, token, reqwest::Method::GET, "/users/@me", None).await?;
     if me.get("bot").and_then(Value::as_bool) != Some(true) {
         return Err("That is not a bot token (Developer Portal → your application → Bot).".into());
     }
@@ -240,16 +246,23 @@ impl platform::Connection for Discord {
 
 /// One Gateway connection, until Discord closes it or the bot is turned off.
 async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
-    let gateway = call(token, reqwest::Method::GET, "/gateway/bot", None).await?;
+    let pass = pass(config_dir);
+    let gateway = call(&pass, token, reqwest::Method::GET, "/gateway/bot", None).await?;
     let url = gateway
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Discord gave no Gateway address.")?;
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
-    let (ws, _) = tokio_tungstenite::connect_async(format!("{url}/?v=10&encoding=json"))
-        .await
-        .map_err(|e| format!("could not connect: {e}"))?;
+    let keyed = pass.when(crate::chat::egress::check_key);
+    let address = format!("{url}/?v=10&encoding=json");
+    let ws = keyed.socket(
+        address
+            .as_str()
+            .into_client_request()
+            .map_err(|e| e.to_string())?,
+    );
+    let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     let mut seq: Option<u64> = None;
     let mut bot_id = String::new();
@@ -265,10 +278,8 @@ async fn session(app: &AppHandle, config_dir: &Path, token: &str) -> Result<(), 
                 continue;
             }
             _ = checks.tick() => {
-                if !load(config_dir).enabled {
-                    let _ = tx.send(Ws::Close(None)).await;
-                    return Ok(());
-                }
+                // Nothing is sent any more: the connection need not stay either.
+                keyed.check(&address)?;
                 continue;
             }
         };
@@ -359,25 +370,27 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    let pass = pass(config_dir);
     let mut settings = load(config_dir);
-    let reply = match decide(&settings, &message, bot_id) {
+    let reply: Reply = match decide(&settings, &message, bot_id) {
         Action::Ignore => return,
-        Action::Reply(t) => t,
+        Action::Reply(t) => t.into(),
         Action::Pair(user) => {
             if !settings.paired.contains(&user) {
                 settings.paired.push(user);
             }
             settings.pairing_code = None;
             let _ = save(config_dir, &settings);
-            "Paired. Ask me anything.".into()
+            "Paired. Ask me anything.".to_string().into()
         }
         Action::Reset => {
             settings.chats.retain(|(c, _)| *c != channel);
             let _ = save(config_dir, &settings);
-            "Started a fresh conversation.".into()
+            "Started a fresh conversation.".to_string().into()
         }
         Action::Ask(question) => {
             let _ = call(
+                &pass,
                 token,
                 reqwest::Method::POST,
                 &format!("/channels/{channel}/typing"),
@@ -404,30 +417,35 @@ async fn handle(app: &AppHandle, config_dir: &Path, token: &str, bot_id: &str, m
                 s.chats.push((channel.clone(), id));
                 let _ = save(config_dir, &s);
             }
-            answer.unwrap_or_else(|e| e)
+            answer
         }
     };
-    for (i, piece) in crate::chat::telegram::chunks_of(&reply, MAX_MESSAGE)
-        .into_iter()
-        .enumerate()
-    {
-        let mut body = json!({ "content": piece, "allowed_mentions": { "parse": [] } });
-        if i == 0 && !message_id.is_empty() {
-            body["message_reference"] =
-                json!({ "message_id": message_id, "fail_if_not_exists": false });
-        }
-        if let Err(e) = call(
-            token,
-            reqwest::Method::POST,
-            &format!("/channels/{channel}/messages"),
-            Some(body),
-        )
-        .await
+    let (pass, channel, message_id) = (&pass, &channel, &message_id);
+    let send = |text: String| async move {
+        for (i, piece) in crate::chat::telegram::chunks_of(&text, MAX_MESSAGE)
+            .into_iter()
+            .enumerate()
         {
-            log::warn!("discord: could not reply: {e}");
-            break;
+            let mut body = json!({ "content": piece, "allowed_mentions": { "parse": [] } });
+            if i == 0 && !message_id.is_empty() {
+                body["message_reference"] =
+                    json!({ "message_id": message_id, "fail_if_not_exists": false });
+            }
+            if let Err(e) = call(
+                pass,
+                token,
+                reqwest::Method::POST,
+                &format!("/channels/{channel}/messages"),
+                Some(body),
+            )
+            .await
+            {
+                log::warn!("discord: could not reply: {e}");
+                break;
+            }
         }
-    }
+    };
+    reply.deliver(config_dir, send).await;
 }
 
 #[cfg(test)]

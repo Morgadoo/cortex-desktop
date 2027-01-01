@@ -47,6 +47,7 @@ const methods = {
           // The model's instruction, in English whatever the interface language: one string, not interface text.
           "This is a prompt the user is about to send to an AI assistant. Rewrite it as a clearer, more complete prompt: state the goal, the useful context and constraints the user implied, and the form of the answer wanted. Keep the user's language, voice and every detail; do not answer it, and do not invent facts or requirements. Keep {{placeholders}}, /commands and @mentions as they are. Keep it short when the request is simple.",
         context: null,
+        conversationId: this.conversationId,
       });
       if (this.textarea.value !== before) return; // The user kept typing: leave their text.
       this.setText(after);
@@ -84,7 +85,7 @@ const methods = {
     this.suggestionTimer = window.setTimeout(() => {
       if (suggestActions.get() || this.textarea.value !== typed) return;
       const seq = ++this.suggestionSeq;
-      void invoke<string>('chat_complete_prompt', { model: state.model, text: typed })
+      void invoke<string>('chat_complete_prompt', { model: state.model, text: typed, id: this.conversationId })
         .then((continuation) => {
           // Only while the text is as it was when asked.
           if (seq !== this.suggestionSeq || this.textarea.value !== typed || !continuation.trim()) return;

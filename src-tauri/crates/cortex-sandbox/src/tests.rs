@@ -813,6 +813,30 @@ async fn a_read_cannot_follow_a_link_out_of_the_workspace() {
     assert!(err.contains("leaves the workspace"), "{err}");
 }
 
+/// The app may take the network back while a tool runs: the second request is refused.
+#[tokio::test]
+async fn a_running_tool_asks_the_app_before_each_request() {
+    let caps = Capabilities {
+        http_hosts: vec!["tool.invalid".into()],
+        ..Default::default()
+    };
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = asked.clone();
+    let gate: HostGate = std::sync::Arc::new(move |url: &str| {
+        seen.lock().unwrap().push(url.to_string());
+        Err("Private is on".to_string())
+    });
+    let script = "function main() { return fetch('GET', 'https://tool.invalid/x', ''); }";
+    let secrets = (Default::default(), Some(gate));
+    let run = run_with_secrets(script, "{}", &caps, Limits::default(), None, None, secrets);
+    let refused = run.await.0.unwrap_err();
+    assert!(
+        matches!(&refused, SandboxError::Script(m) if m.contains("denied: Private is on")),
+        "{refused:?}"
+    );
+    assert_eq!(*asked.lock().unwrap(), ["https://tool.invalid/x"]);
+}
+
 /// Credentials: only for the host they were granted for, and only when the value is known.
 #[test]
 fn a_credential_goes_only_to_its_host() {

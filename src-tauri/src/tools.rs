@@ -78,7 +78,14 @@ pub async fn swap_account(app_handle: &AppHandle, account: Option<AccountId>) {
                 registry.register(connectors::browser::BrowserConnector::new());
                 match connector_state::load_connector_state(app_handle, &account) {
                     Ok(state) => registry.set_state(state),
-                    Err(e) => error!("failed to load connector state: {e}"),
+                    Err(e) => {
+                        error!("failed to load connector state: {e}");
+                        let built_in = registry.connectors();
+                        let ids = (built_in.iter().map(|c| c.id()))
+                            .chain(mcp.iter().map(|c| c.id()))
+                            .map(str::to_string);
+                        registry.set_state(ConnectorState::unreadable(ids));
+                    }
                 }
                 for connector in mcp {
                     registry.register(connector);
@@ -105,7 +112,12 @@ fn warm_up_all(app_handle: &AppHandle) {
         .map(|status| status.available)
         .unwrap_or(false);
 
-    for connector in app_handle.state::<ToolRegistry>().connectors() {
+    let registry = app_handle.state::<ToolRegistry>();
+    for connector in registry.connectors() {
+        // One the person turned off, or never turned on, runs and connects nothing.
+        if !registry.is_connector_enabled(connector.id()) {
+            continue;
+        }
         // Without secure storage a credentialed connector cannot read what it needs, but a stdio
         // MCP server that declares no secrets has nothing to read and would otherwise be left
         // looking broken.
@@ -116,23 +128,46 @@ fn warm_up_all(app_handle: &AppHandle) {
             );
             continue;
         }
-        let handle = app_handle.clone();
-        let connector_id = connector.id().to_string();
-        tauri::async_runtime::spawn(async move {
-            let registry = handle.state::<ToolRegistry>();
-            match registry
-                .connect(&connector_id, None, auth::Interactive::No)
-                .await
-            {
-                Ok(()) => emit_connector_changed(&handle, &connector_id),
-                // A connector the user has not set up, and one with nothing to connect, are both
-                // ordinary outcomes of sweeping every connector at startup.
-                Err(ConnectError::NothingToConnect(_))
-                | Err(ConnectError::Auth(AuthError::RequiresSetup)) => {}
-                Err(e) => warn!("warm-up failed for {connector_id}: {}", e.kind()),
-            }
-        });
+        warm_up(app_handle, connector.id());
     }
+}
+
+/// Ends the sessions of the servers on another machine, once Privado is on. The gate already
+/// refuses what they would send (`connectors/mcp/gated.rs`); this closes what they left open.
+pub async fn close_remote_sessions(connectors: Vec<Arc<registry::ConnectorHandle>>) {
+    let away = connectors.iter().filter_map(|connector| {
+        let auth::AuthMechanism::McpServer {
+            transport: auth::McpTransportInfo::Http { url },
+        } = connector.descriptor().auth
+        else {
+            return None;
+        };
+        (!crate::chat::egress::on_this_computer(&url))
+            .then(|| connector.as_session())
+            .flatten()
+    });
+    // Each waits for the call under way on it, not for another server's.
+    futures::future::join_all(away.map(|session| session.drop_session())).await;
+}
+
+/// Attempts one connector on a task of its own.
+fn warm_up(app_handle: &AppHandle, connector_id: &str) {
+    let handle = app_handle.clone();
+    let connector_id = connector_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        let registry = handle.state::<ToolRegistry>();
+        match registry
+            .connect(&connector_id, None, auth::Interactive::No)
+            .await
+        {
+            Ok(()) => emit_connector_changed(&handle, &connector_id),
+            // A connector the user has not set up, and one with nothing to connect, are both
+            // ordinary outcomes of sweeping every connector at startup.
+            Err(ConnectError::NothingToConnect(_))
+            | Err(ConnectError::Auth(AuthError::RequiresSetup)) => {}
+            Err(e) => warn!("warm-up failed for {connector_id}: {}", e.kind()),
+        }
+    });
 }
 
 /// Persists connector health to whichever account is signed in when the write happens, and

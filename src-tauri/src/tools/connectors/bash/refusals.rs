@@ -15,7 +15,8 @@ pub(crate) fn is_timeout(text: &str) -> bool {
 
 /// Whether it says that nothing here could isolate a command that must be.
 pub(crate) fn is_not_isolated(text: &str) -> bool {
-    text.strip_prefix("access denied: ") == Some(NOT_ISOLATED)
+    text.strip_prefix("access denied: ")
+        .is_some_and(|said| said.starts_with(NOT_ISOLATED))
 }
 
 /// What the model is told when a command is stopped at its time limit: what to do next, and the

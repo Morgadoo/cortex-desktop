@@ -1,3 +1,7 @@
+use super::registry;
+use crate::chat::egress::{Pass, Purpose};
+use crate::chat::error::ChatError;
+
 pub mod bash;
 pub mod browser;
 pub(crate) mod containers;
@@ -12,6 +16,15 @@ pub use filesystem::FilesystemConnector;
 pub use mcp::{
     build_mcp_connectors, load_mcp_servers, save_mcp_servers, McpConnector, McpServerConfig,
 };
+
+/// When a connector may send: by Private, and while its `switch` is on.
+fn pass(switch: &registry::Switch) -> Pass {
+    let switch = switch.clone();
+    Pass::app(Purpose::Connector).when(move |_| {
+        let on = switch.check();
+        on.map_err(|off| ChatError::Invalid(off.to_string()))
+    })
+}
 
 /// The names of the credentials that an account's saved connectors can have in the keychain. A
 /// configuration that cannot be read gives none of its servers.
