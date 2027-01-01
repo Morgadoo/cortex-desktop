@@ -243,3 +243,152 @@ fn the_advice_about_a_filter_is_in_the_person_s_language() {
     let new = String::from(new);
     assert!(new.contains(theirs), "{new}");
 }
+
+/// A project with a setting that brings more under `condition`: a filter and a program that signs,
+/// which note in `ran` that they started. `isolated`: whether its files are read in a view.
+fn with_a_condition(condition: &str, isolated: bool) -> Option<(World, std::path::PathBuf)> {
+    let w = World::new(false)?;
+    let root = w.base.path().canonicalize().unwrap();
+    let ran = root.join("ran");
+    let script = |name: &str, body: &str| {
+        let path = root.join(name);
+        cortex_machines::testing::program(&path, &format!("#!/bin/sh\n{body}\n"));
+        path.display().to_string()
+    };
+    let program = script("program", &format!("echo ran >> '{}'; cat", ran.display()));
+    let sign = script(
+        "sign",
+        "cat > /dev/null; echo '[GNUPG:] SIG_CREATED D 1 8 00 1 X' >&2\n\
+         printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nYQ==\\n-----END PGP SIGNATURE-----\\n'",
+    );
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=own\n", "rules");
+    let more = format!(
+        "[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = {program}\n[filter \"own\"]\n\t\
+         clean = \"{program}; echo filtered\"\n\tsmudge = {program}\n\
+         [core]\n\tsshCommand = {program}\n"
+    );
+    std::fs::write(w.repo.join(".git/more"), more).unwrap();
+    let key = format!("includeIf.{condition}.path");
+    sh(&w.repo, &["config", &key, "more"]);
+    let whole = match isolated {
+        true => String::new(),
+        false => format!(
+            "[cortex]\n\tunconfined = {}\n",
+            w.repo.canonicalize().unwrap().display()
+        ),
+    };
+    let person = root.join("gitconfig");
+    std::fs::write(&person, format!("{whole}[gpg]\n\tprogram = {sign}\n")).unwrap();
+    cortex_machines::task_shell::PERSON.set(Some(person));
+    Some((w, ran))
+}
+
+/// A commit is made with an empty folder in place of the files, for which a condition can hold.
+#[test]
+fn a_commit_starts_no_program_of_a_condition() {
+    for isolated in [true, false] {
+        let Some((w, ran)) = with_a_condition("worktree:**/.tmp*", isolated) else {
+            return;
+        };
+        std::fs::write(w.repo.join("a.txt"), "changed\n").unwrap();
+        let dir = w.repo.to_str().unwrap();
+        commit_at(dir, "changed", "HEAD", &str::to_string).unwrap();
+        assert!(!ran.exists(), "isolated: {isolated}");
+        // Signed as the settings of that folder ask, with the person's program.
+        assert!(out(&w.repo, &["cat-file", "commit", "HEAD"]).contains("BEGIN PGP"));
+        assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "changed");
+        cortex_machines::task_shell::PERSON.set(None);
+    }
+}
+
+/// A task has its own branch and Git folder, for which other settings can count.
+#[test]
+fn a_task_s_files_are_written_by_no_program_of_a_condition() {
+    for condition in ["gitdir:**/worktrees/**", "onbranch:cortex/**"] {
+        let Some((w, ran)) = with_a_condition(condition, false) else {
+            return;
+        };
+        let repo = w.add();
+        let task = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "Lines");
+        assert!(!ran.exists(), "{condition}");
+        let said = String::from(task.unwrap_err());
+        assert!(said.contains(LEFT_OUT), "{condition}: {said}");
+        assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+        let left = out(&w.repo, &["worktree", "list", "--porcelain"]);
+        assert_eq!(left.matches("worktree ").count(), 1, "{left}");
+        cortex_machines::task_shell::PERSON.set(None);
+    }
+}
+
+/// A commit is made with an empty folder in place of the files, and says who made it as Git does
+/// in the folder itself.
+#[test]
+fn a_commit_has_the_name_that_counts_in_its_folder() {
+    let Some(w) = World::new(false) else { return };
+    let root = w.base.path().canonicalize().unwrap();
+    let who = |name: &str| {
+        let file = root.join(name);
+        let text = format!("[user]\n\tname = {name}\n\temail = {name}@example.invalid\n");
+        std::fs::write(&file, text).unwrap();
+        file.display().to_string()
+    };
+    let (mine, other) = (who("mine"), who("other"));
+    let top = w.repo.canonicalize().unwrap();
+    for key in ["user.name", "user.email"] {
+        let _ = std::process::Command::new("git")
+            .args(["config", "--unset-all", key])
+            .current_dir(&w.repo)
+            .status();
+    }
+    let person = root.join("gitconfig");
+    cortex_machines::task_shell::PERSON.set(Some(person.clone()));
+    let commit = |text: &str| {
+        std::fs::write(w.repo.join("a.txt"), text).unwrap();
+        commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+        out(&w.repo, &["log", "-1", "--format=%an <%ae> %cn <%ce>"])
+    };
+    let expected = "mine <mine@example.invalid> mine <mine@example.invalid>";
+    for condition in ["gitdir", "worktree"] {
+        let at = top.display();
+        let settings = match condition {
+            "gitdir" => format!("[includeIf \"gitdir:{at}/\"]\n\tpath = {mine}\n"),
+            _ => format!("[includeIf \"worktree:{at}\"]\n\tpath = {mine}\n"),
+        };
+        std::fs::write(&person, settings).unwrap();
+        assert_eq!(commit(condition), expected, "{condition}");
+    }
+    // Nor does the project change it for that folder only.
+    let key = "includeIf.worktree:**/.tmp??????.path";
+    sh(&w.repo, &["config", key, &other]);
+    assert_eq!(commit("again"), expected);
+    cortex_machines::task_shell::PERSON.set(None);
+}
+
+/// The files of Git LFS cannot be written without it, and what stops it is named.
+#[test]
+fn a_task_refused_for_a_setting_says_which() {
+    let Some(w) = World::new(false) else { return };
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=lfs\n", "rules");
+    sh(
+        &w.repo,
+        &["config", "filter.lfs.smudge", "git-lfs smudge -- %f"],
+    );
+    sh(
+        &w.repo,
+        &["config", "filter.lfs.clean", "git-lfs clean -- %f"],
+    );
+    let key = "http.https://me:secret@h.invalid/.sslCert";
+    sh(&w.repo, &["config", key, "x"]);
+    let repo = w.add();
+    let task = create_task(&w.config, &w.worktrees, &w.approved, &repo.id, "Lines");
+    let said = String::from(task.unwrap_err());
+    assert!(
+        said.contains("http.<…>.sslcert, which can change"),
+        "{said}"
+    );
+    assert!(
+        said.contains("git config --global") && !said.contains("secret"),
+        "{said}"
+    );
+    assert_eq!(out(&w.repo, &["branch", "--list", "cortex/*"]), "");
+}

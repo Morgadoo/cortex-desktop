@@ -106,6 +106,11 @@ impl World {
         })
     }
 
+    /// The one address that a push goes to, as the person agreed.
+    pub(super) fn to(&self) -> Vec<String> {
+        vec![self.remote.to_str().unwrap().into()]
+    }
+
     pub(super) fn add(&self) -> Repo {
         add_repo(
             &self.config,

@@ -265,17 +265,9 @@ fn worktree_setup(dir: &Path, id: &str) -> Result<(Setup, ToolRegistry), String>
             .map_err(|e| e.to_string())?;
     }
     let base = git(&repo, &["rev-parse", "HEAD"])?.trim().to_owned();
-    git(
-        &repo,
-        &[
-            "worktree",
-            "add",
-            "-b",
-            &format!("cortex/{id}"),
-            &tree.to_string_lossy(),
-            &base,
-        ],
-    )?;
+    let branch = format!("cortex/{id}");
+    let args = ["-b", &branch, &tree.to_string_lossy(), &base];
+    crate::chat::code::add_worktree(&repo, &tree, &args).map_err(String::from)?;
     if !crate::chat::code::list_repos(&real)
         .iter()
         .any(|r| Path::new(&r.path) == repo && r.skip_dependencies)

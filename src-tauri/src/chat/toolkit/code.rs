@@ -86,10 +86,20 @@ pub(in crate::chat) fn what_to_do(
     said: &str,
     ui_text: &dyn Fn(&str) -> String,
 ) -> Option<String> {
-    let Some(name) = cortex_machines::task_shell::missing_filter(said) else {
+    let filter = cortex_machines::task_shell::missing_filter(said);
+    if filter.is_some() || said.contains("transport 'http") {
+        if let Some(setting) = cortex_machines::task_shell::unclear_setting(dir, &[]) {
+            return Some(unclear_note(ui_text).replace("{0}", &setting));
+        }
+    }
+    let Some(name) = filter else {
         return folder_git::way_out(dir, args, said, ui_text);
     };
     Some(filter_note(ui_text).replace("{0}", name))
+}
+
+fn unclear_note(ui_text: &dyn Fn(&str) -> String) -> String {
+    ui_text("Cortex stopped here because this project’s own Git settings have {0}, which can change where your data goes or who can read it: if you trust it, move it to your own Git settings with “git config --global” and try again.")
 }
 
 fn filter_note(ui_text: &dyn Fn(&str) -> String) -> String {
@@ -104,7 +114,7 @@ pub(in crate::chat) fn in_their_words(config_dir: &Path, error: ChatError) -> Ch
     };
     let notes = |ui_text: &dyn Fn(&str) -> String| {
         let mut notes = folder_git::notes(ui_text);
-        notes.push(filter_note(ui_text));
+        notes.extend([filter_note(ui_text), unclear_note(ui_text)]);
         notes
     };
     let theirs = notes(&crate::chat::ui_language::shown_text(config_dir));
