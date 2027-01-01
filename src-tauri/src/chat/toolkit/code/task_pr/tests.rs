@@ -194,7 +194,6 @@ fn routes_follow_the_remote_and_the_installed_clis() {
     let task = w.task(&repo, "Fix it");
     let d = draft(&w.config, &task.id, &none).unwrap();
     assert_eq!(d.route, PrRoute::Browser);
-    assert_eq!(d.remote.as_deref(), w.remote.to_str());
 }
 
 /// A fake `gh` next to its state: `pr.json` is what `pr view` prints, `merged.json` what it
@@ -249,6 +248,7 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
         &task.id,
         "Add a login page",
         "The body.\n\nMore.",
+        w.to(),
         &tools,
     )
     .unwrap();
@@ -284,7 +284,7 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
         }
     );
     // A second PR for the same task is refused.
-    assert!(open_pr(&w.config, &task.id, "Again", "", &tools).is_err());
+    assert!(open_pr(&w.config, &task.id, "Again", "", w.to(), &tools).is_err());
 
     // The check fails: refreshing says so, and "Corrigir CI" carries its log's end.
     let failed = r#"{"name":"lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/me/app/actions/runs/5/job/99"}"#;
@@ -352,7 +352,7 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     let task = w.task(&repo, "Fix it");
     let dir = Path::new(&task.worktree);
     w.commit(dir, "f.txt", "f", "Fix");
-    let opened = open_pr(&w.config, &task.id, "Fix it", "", &tools).unwrap();
+    let opened = open_pr(&w.config, &task.id, "Fix it", "", w.to(), &tools).unwrap();
     assert!(opened.task.pr.is_none());
     assert_eq!(
         opened.note,
@@ -370,7 +370,7 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     assert_eq!(unpushed_of(&w.config, &task.id), 0);
     w.commit(dir, "g.txt", "g", "More");
     assert_eq!(unpushed_of(&w.config, &task.id), 1);
-    push(&w.config, &task.id).unwrap();
+    push(&w.config, &task.id, w.to()).unwrap();
     assert_eq!(unpushed_of(&w.config, &task.id), 0);
 }
 
@@ -421,7 +421,7 @@ esac"#,
     let repo = w.add();
     let task = w.task(&repo, "Fix it");
     w.commit(Path::new(&task.worktree), "f.txt", "f", "Fix");
-    let opened = open_pr(&w.config, &task.id, "Fix it", "Body", &tools).unwrap();
+    let opened = open_pr(&w.config, &task.id, "Fix it", "Body", w.to(), &tools).unwrap();
     let pr = opened.task.pr.unwrap();
     assert_eq!(
         (pr.forge, pr.number, pr.ci),
@@ -435,4 +435,116 @@ esac"#,
         "{log}"
     );
     assert_eq!(task.merged.unwrap().commit, "abc");
+}
+
+/// The branch of a task on `origin`, which has a second address for pushes.
+#[test]
+fn a_push_goes_only_to_the_addresses_the_person_was_shown() {
+    let Some(w) = World::new(true) else { return };
+    let other = w.base.path().canonicalize().unwrap().join("other.git");
+    sh(&w.repo, &["init", "-q", "--bare", other.to_str().unwrap()]);
+    let task = w.task(&w.add(), "Fix it");
+    let dir = Path::new(&task.worktree);
+    w.commit(dir, "f.txt", "f", "Fix");
+    let branch = format!("refs/heads/{}", task.branch);
+    let has = |at: &Path| !out(at, &["--git-dir=.", "for-each-ref", &branch]).is_empty();
+    let tools = w.no_forges();
+    let ui_text = &str::to_string;
+    // Git reads from one address and pushes to another.
+    let instead = format!("url.{}.pushInsteadOf", other.display());
+    sh(&w.repo, &["config", &instead, w.remote.to_str().unwrap()]);
+    let asks = |said: ChatError, to: &[&Path]| {
+        let to: Vec<_> = to.iter().map(|at| at.to_str().unwrap()).collect();
+        assert_eq!(String::from(said), format!("[push-to]\n{}", to.join("\n")));
+        assert!(!has(&other) && !has(&w.remote));
+    };
+    let ask = |to| push_agreed(&w.config, &task.id, to, false).unwrap_err();
+    asks(ask(None), &[&other]);
+    asks(ask(Some(w.to())), &[&other]);
+    asks(push(&w.config, &task.id, w.to()).unwrap_err(), &[&other]);
+    let opened = open_pr(&w.config, &task.id, "Fix it", "", w.to(), &tools);
+    asks(opened.unwrap_err(), &[&other]);
+    for to in [None, Some(w.to())] {
+        let opened = super::super::open_pull_request(&task.worktree, "Fix it", to, ui_text);
+        asks(opened.unwrap_err(), &[&other]);
+    }
+    // All of them, in the order that Git takes.
+    sh(&w.repo, &["config", "--unset", &instead]);
+    for at in [&w.remote, &other] {
+        let at = at.to_str().unwrap();
+        sh(
+            &w.repo,
+            &["remote", "set-url", "--add", "--push", "origin", at],
+        );
+    }
+    asks(ask(Some(w.to())), &[&w.remote, &other]);
+    let both = vec![w.to().remove(0), other.to_str().unwrap().into()];
+    push(&w.config, &task.id, both).unwrap();
+    assert!(has(&other) && has(&w.remote));
+}
+
+#[test]
+fn an_address_is_shown_without_its_password() {
+    let Some(w) = World::new(true) else { return };
+    let task = w.task(&w.add(), "Fix it");
+    let url = "https://me:secret@h.invalid/x.git";
+    sh(&w.repo, &["remote", "set-url", "--push", "origin", url]);
+    let said = push_agreed(&w.config, &task.id, None, false).unwrap_err();
+    assert_eq!(String::from(said), "[push-to]\nhttps://h.invalid/x.git");
+}
+
+/// Git takes a group of remotes with that name before the remote itself.
+#[test]
+fn a_group_in_place_of_the_remote_is_refused() {
+    let Some(w) = World::new(true) else { return };
+    let task = w.task(&w.add(), "Fix it");
+    w.commit(Path::new(&task.worktree), "f.txt", "f", "Fix");
+    let other = w.base.path().join("other.git");
+    sh(&w.repo, &["init", "-q", "--bare", other.to_str().unwrap()]);
+    sh(
+        &w.repo,
+        &["remote", "add", "other", other.to_str().unwrap()],
+    );
+    sh(&w.repo, &["config", "remotes.origin", "other"]);
+    let said = push(&w.config, &task.id, w.to()).unwrap_err();
+    assert!(String::from(said).contains("remotes.origin"));
+    assert_eq!(out(&other, &["--git-dir=.", "for-each-ref"]), "");
+}
+
+/// A question that Git cannot answer is not a repository with nowhere to push to.
+#[test]
+fn an_address_that_cannot_be_read_is_an_error() {
+    let Some(w) = World::new(false) else { return };
+    let none = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    assert_eq!(none.unwrap(), Vec::<String>::new());
+    std::fs::write(w.repo.join(".git/config"), "[broken\n").unwrap();
+    let said = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    let said = String::from(said.unwrap_err());
+    assert!(!said.contains("[push-to]"), "{said}");
+}
+
+/// A chat's pull request asks with the same question, before it makes a branch.
+#[test]
+fn a_chat_s_pull_request_changes_nothing_before_the_person_agreed() {
+    let Some(w) = World::new(true) else { return };
+    let dir = w.repo.to_str().unwrap();
+    let before = out(&w.repo, &["for-each-ref"]);
+    for to in [None, Some(vec!["elsewhere".to_string()])] {
+        let asked = super::super::open_pull_request(dir, "Fix it", to, &str::to_string);
+        assert!(String::from(asked.unwrap_err()).starts_with("[push-to]"));
+        assert_eq!(out(&w.repo, &["for-each-ref"]), before);
+        assert_eq!(out(&w.repo, &["symbolic-ref", "HEAD"]), "refs/heads/main");
+    }
+}
+
+/// White space at the end is part of an address, so the question has it.
+#[test]
+fn an_address_keeps_the_white_space_at_its_end() {
+    let Some(w) = World::new(true) else { return };
+    for end in [" ", "\t", "\r"] {
+        let at = format!("/srv/a{end}");
+        sh(&w.repo, &["config", "remote.origin.url", &at]);
+        let asked = agreed(&w.repo, None, None, &str::to_string).unwrap_err();
+        assert_eq!(String::from(asked), format!("[push-to]\n{at}"));
+    }
 }
