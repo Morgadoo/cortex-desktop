@@ -983,6 +983,12 @@ def chat_of(text):
     return found[0]
 
 
+def as_shown(chat, index):
+    """What a window that shows the chat as it is saved sends for the message at `index`."""
+    t = next(t for t in invoke(d, "chat_get_conversation", {"id": chat})["turns"] if t["index"] == index)
+    return {"index": index, "time": t["time"], "text": " ".join(p["text"] for p in t["parts"] if p["kind"] == "text")}
+
+
 def messages(chat):
     """What is saved, by message: its index and its text."""
     return {t["index"]: " ".join(p.get("text", "") for p in t["parts"]) for t in invoke(d, "chat_get_conversation", {"id": chat})["turns"]}
@@ -1046,7 +1052,7 @@ def _():
     js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
     until(lambda: typed() == both, "both editors again", 10)
     # As another window would: the first message goes with its answer, whose editor is open.
-    invoke(d, "chat_delete_exchange", {"id": chat, "index": 0})
+    invoke(d, "chat_delete_exchange", {"id": chat, "shown": as_shown(chat, 0)})
     click_text(d, "Save without reply", ".transcript .edit-box")
     until(lambda: messages(chat).get(0, "").endswith("Please"), "the edit saved in its message", 10)
     # What was written for the answer that is gone is not lost.
@@ -1062,7 +1068,7 @@ def _():
     composer().send_keys(Keys.DELETE)
     box = edit("EDIT-B")
     box.send_keys(" MINE")
-    invoke(d, "chat_rewrite_message", {"id": chat, "index": 0, "text": "Written elsewhere"})
+    invoke(d, "chat_rewrite_message", {"id": chat, "shown": as_shown(chat, 0), "text": "Written elsewhere"})
     # The chat is read again, here when the next reply ends.
     send("And a stone")
     until(lambda: composer().get_attribute("value").endswith(" MINE"), "the text in the message box", 10)
@@ -1093,6 +1099,185 @@ def _():
     assert messages(chat) == before, messages(chat)
     js("[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent === 'Cancel').click()")
     until(lambda: not typed(), "the editor to close", 10)
+
+
+@j.step("a window that shows an older chat deletes and edits nothing, says so and shows it again")
+def _():
+    new_chat()
+    for text in ("First bird", "Second bird", "Third bird"):
+        send(text)
+        until(lambda: js("return [...document.querySelectorAll('.turn-user')].pop()?.textContent.includes(arguments[0])", text), text, 20)
+        reply(d, "Hello from the test model")
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    turns = lambda: invoke(d, "chat_get_conversation", {"id": chat})["turns"]
+    sent = lambda: [t["parts"][0]["text"] for t in turns() if t["role"] == "user"]
+    drawn = lambda: js("return [...document.querySelectorAll('.turn-user .bubble-text')].map((e) => e.innerText.trim())")
+    old = turns()
+    says = "Nothing was done: this chat has changed. It is shown again."
+
+    def press(nth, title):
+        js("document.querySelectorAll('.turn-user')[arguments[0]].querySelector(`button[title='${arguments[1]}']`).click()", nth, title)
+
+    def delete(nth):
+        press(nth, "Delete this message and its reply")
+        until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+
+    main = d.current_window_handle
+    invoke(d, "chat_open_chat_window", {"id": chat})
+    until(lambda: len(d.window_handles) > 1, "the chat's own window")
+    second = [h for h in d.window_handles if h != main][-1]
+    d.switch_to.window(second)
+    try:
+        until(lambda: len(drawn()) == 3, "the chat in its own window", 30)
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Second bird", "Third bird"], "the first message to go", 10)
+        d.switch_to.window(second)
+        assert len(drawn()) == 3, "the second window does not show the older chat"
+        delete(1)
+        until(lambda: js("return document.querySelector('.toast')?.textContent.includes(arguments[0])", says), "the refusal", 10)
+        until(lambda: drawn() == ["Second bird", "Third bird"], "the chat to be shown again", 10)
+        screenshot(d, j.out / "older-window.png")
+        assert sent() == ["Second bird", "Third bird"], sent()
+        # The same for an edit: what was typed is not lost.
+        d.switch_to.window(main)
+        delete(0)
+        until(lambda: sent() == ["Third bird"], "the second message to go", 10)
+        d.switch_to.window(second)
+        press(0, "Edit")
+        js("document.querySelector('.edit-area').value = 'Typed bird'")
+        click_text(d, "Send", ".edit-box")
+        until(lambda: js("return document.querySelector('textarea.composer-input').value") == "Typed bird", "what was typed in the message box", 10)
+        until(lambda: drawn() == ["Third bird"], "the chat to be shown again", 10)
+        assert not js("return !!document.querySelector('.send-btn.stop')"), "a reply started"
+        assert sent() == ["Third bird"], sent()
+        # Every command that takes a message refuses one from the older view.
+        shown = {"index": old[2]["index"], "time": old[2]["time"], "text": old[2]["parts"][0]["text"]}
+        request = {"conversationId": chat, "text": "No", "model": invoke(d, "chat_get_conversation", {"id": chat})["model"]}
+        accepted = []
+        for command, args in {
+            "chat_delete_exchange": {"shown": shown},
+            "chat_delete_exchanges": {"shown": [shown]},
+            "chat_rewrite_message": {"shown": shown, "text": "No"},
+            "chat_bookmark": {"shown": shown, "on": True},
+            "chat_rate_reason": {"shown": shown, "reason": "No"},
+            "chat_correct_route": {"shown": shown, "profile": "fast"},
+            "chat_fork_conversation": {"upto": shown},
+            "chat_set_conversation": {"update": {"id": chat, "rating": [shown, 1]}},
+            "chat_send": {"request": request, "edited": shown},
+        }.items():
+            try:
+                invoke(d, command, {"id": chat, **args})
+                accepted.append(command)
+            except AssertionError as e:
+                if says not in str(e):
+                    accepted.append(f"{command}: {e}")
+        assert not accepted, accepted
+        assert sent() == ["Third bird"], sent()
+    finally:
+        if second in d.window_handles:
+            d.switch_to.window(second)
+            d.close()
+        d.switch_to.window(main)
+
+
+@j.step("a failed reply leaves the screen with its question, by the button and by selecting messages")
+def _():
+    def fails(text):
+        new_chat()
+        until(lambda: not js("return !!document.querySelector('.turn')"), "a new chat", 10)
+        send(f"{text} [mock:cut 3]")
+        until(lambda: "Continue" in text_of(d, ".error-card"), "the card", 40)
+
+    def gone():
+        js("document.querySelector('.dialog-small .btn-danger').click()")
+        until(lambda: not js("return !!document.querySelector('.chat-column .turn, .chat-column .error-card')"), "the failed reply to go", 10)
+
+    asks = lambda: until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
+    fails("Plan the hedge by the wall")
+    js("document.querySelector(\".turn-user button[title='Delete this message and its reply']\").click()")
+    asks()
+    gone()
+    fails("Plan the hedge by the gate")
+    js("localStorage.setItem('cortex.showAdvanced', 'on'); document.querySelector('.crumb-title').click()")
+    try:
+        click_text(d, "More…", ".menu")
+        until(lambda: "Select messages" in text_of(d, ".menu"), "the menu", 10)
+        click_text(d, "Select messages", ".menu")
+        until(lambda: js("return !!document.querySelector('.select-bar')"), "the bar", 10)
+        click_text(d, "All", ".select-bar")
+        click_text(d, "Delete", ".select-bar")
+        asks()
+        gone()
+    finally:
+        js("localStorage.setItem('cortex.showAdvanced', 'off')")
+
+
+@j.step("a half-written answer to a question stays when the chat is drawn again, and after another chat")
+def _():
+    new_chat()
+    send("[mock:ask] Plan it ASK-1")
+    field = ".question-card textarea"
+    until(lambda: js("return document.activeElement.matches(arguments[0])", field), "the keyboard in the question's field", 30)
+    here = "const a = document.activeElement; return a.matches(arguments[0]) && [a.value, a.selectionStart, a.selectionEnd]"
+    d.switch_to.active_element.send_keys("The week after", Keys.ARROW_LEFT, Keys.ARROW_LEFT)
+    typed = js(here, field)
+    assert typed == ["The week after", 12, 12], typed
+    chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
+    js("window.left = 0; new MutationObserver((all) => all.forEach((m) => m.removedNodes.forEach((n) => { if (n.querySelector?.('.question-input')) window.left++; }))).observe(document.querySelector('.composer-overlay'), { childList: true })")
+    js("document.querySelector('.conv-link.active').click()")
+    time.sleep(1)
+    screenshot(d, j.out / "question-drawn-again.png")
+    assert js(here, field) == typed, (typed, js(here, field), js("return document.querySelector(arguments[0])?.value", field))
+    assert js("return window.left") == 0, "the field left the page for a moment"
+    new_chat()
+    until(lambda: not js("return !!document.querySelector('.question-card')"), "the other page", 10)
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: js(here, field) == typed, "the same text with the keyboard", 10)
+    d.switch_to.active_element.send_keys(Keys.RETURN)
+    until(lambda: not js("return !!document.querySelector('.question-card, .send-btn.stop')"), "the reply to end", 30)
+    assert "The week after" in str(invoke(d, "chat_get_conversation", {"id": chat})["turns"])
+
+
+@j.step("an unfolded message and the keyboard on a button stay when the chat is drawn again")
+def _():
+    def send_long(name):
+        # Put in at once: a key for each of its letters takes minutes.
+        js("const b = arguments[0]; b.value = arguments[1]; b.dispatchEvent(new Event('input', { bubbles: true }))", composer(), name + " A long message." * 90)
+        composer().send_keys(Keys.RETURN)
+
+    new_chat()
+    for n in (1, 2, 3):
+        send_long(f"FOLD-{n}")
+        until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == n, "the answer", 30)
+    held = "const a = document.activeElement; return [a.closest('.turn')?.dataset.index, a.getAttribute('aria-label')]"
+
+    def delete(text):
+        """Deletes a message as its button does. The dialog gives the keyboard back to where it was."""
+        js("""const t = [...document.querySelectorAll('.turn-user')].find((t) => t.textContent.includes(arguments[0]));
+              window.old = t; t.querySelector('[aria-label="Delete this message and its reply"]').click()""", text)
+        until(lambda: js("return !!document.querySelector('.modal')"), "the question", 10)
+        click_text(d, "Delete", ".modal")
+        until(lambda: js("return !window.old.isConnected"), "the chat drawn again", 10)
+        time.sleep(1)
+
+    js("""document.querySelector('.turn-user .fold-toggle').click();
+          document.querySelector('.turn-assistant [aria-label="Bad reply"]').focus()""")
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-3")
+    folded = js("return [...document.querySelectorAll('.turn-user')].map((t) => !!t.querySelector('.folded') + ' ' + t.querySelector('.fold-toggle').textContent)")
+    assert folded == ["false Show less", "true Show more"], folded
+    assert js(held) == ["1", "Bad reply"], js(held)
+    delete("FOLD-2")
+    # This answer is the last now, with one more button before that one.
+    assert js("return !!document.querySelector('.turn-assistant [aria-label=Regenerate]')") and js(held) == ["1", "Bad reply"], js(held)
+    send_long("FOLD-4")
+    until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == 2, "the answer", 30)
+    js("document.querySelector('.turn-user [aria-label=Copy]').focus()")
+    delete("FOLD-1")
+    # The next message took its place: the keyboard is not for that one.
+    assert js("return document.querySelectorAll('.turn-user').length") == 1 and js(held)[0] is None, js(held)
 
 
 d.quit()

@@ -9,6 +9,10 @@ pub(in crate::chat::turn::engine) const PRIVATE_OFFLINE: &str =
 pub(in crate::chat::turn::engine) const PRIVATE_IMAGE: &str =
     "Private is on, so the container image for this code was not downloaded.";
 
+/// Said when a tool gave the chat something confidential, from when on the chat counts as that.
+pub(in crate::chat::turn::engine) const READ_CONFIDENTIAL: &str =
+    "This chat looked up something confidential, so it stays on this computer from now on.";
+
 pub(super) const PRIVATE_NOTES: [&str; 2] = [PRIVATE_OFFLINE, PRIVATE_IMAGE];
 
 impl Runner<'_> {
@@ -38,7 +42,7 @@ impl Runner<'_> {
         }
     }
 
-    fn note(&self, text: &str) {
+    pub(super) fn note(&self, text: &str) {
         let mut notes = self.auto_notes.lock().unwrap_or_else(|e| e.into_inner());
         if !notes.iter().any(|said| said == text) {
             notes.push(text.into());

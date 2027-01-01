@@ -3,7 +3,8 @@ use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub fn development_tools(tree: &Path) -> Vec<OsString> {
+/// `with_store`: the command has a way to the package store.
+pub fn development_tools(tree: &Path, with_store: bool) -> Vec<OsString> {
     let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
     };
@@ -14,7 +15,11 @@ pub fn development_tools(tree: &Path) -> Vec<OsString> {
         cargo: located("CARGO_HOME", &home, ".cargo"),
         rustup: located("RUSTUP_HOME", &home, ".rustup"),
     };
-    mounts(tree, &home, &rust, env::split_paths(&path))
+    let mut args = mounts(tree, &home, &rust, env::split_paths(&path));
+    if with_store {
+        args.extend(super::packages::over_own_tools());
+    }
+    args
 }
 
 /// Where rustup keeps Cargo and the toolchains: `CARGO_HOME` and `RUSTUP_HOME` when set to an

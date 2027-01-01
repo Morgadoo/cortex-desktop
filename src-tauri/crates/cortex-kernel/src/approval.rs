@@ -163,7 +163,15 @@ fn input_text(input: &Value) -> String {
     }
     let mut text = String::new();
     texts(input, &mut text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    joined(&text)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `text` with each line that ends in a `\` joined to the next, as a shell reads it.
+fn joined(text: &str) -> String {
+    text.replace("\\\n", "")
 }
 
 /// Why a call that changes something must ask in every mode: it names one of the `protected`

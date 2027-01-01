@@ -47,7 +47,7 @@ impl Shared {
     }
 
     /// Changes the item of `rel` with the shared key.
-    fn edit(&self, rel: &str, change: impl FnOnce(&mut serde_json::Value)) {
+    pub(super) fn edit(&self, rel: &str, change: impl FnOnce(&mut serde_json::Value)) {
         let plain = open(&self.key, &self.copy(rel)).unwrap();
         let mut item: serde_json::Value = serde_json::from_slice(&plain).unwrap();
         change(&mut item);
@@ -325,16 +325,16 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     let item = shared.item(MEMORIES);
     let id = item.file_stem().unwrap().to_string_lossy();
     let names = [
+        format!("{id} (1).cortex"),
         format!("{id} (conflicted copy 2026-12-31).cortex"),
         format!("{id}.sync-conflict-20261231-101500-ABCDEFG.cortex"),
     ];
-    for name in &names {
+    // From the middle: some disks list files as they were made, others the newest first.
+    for name in names[1..].iter().chain(&names[..1]) {
         std::fs::write(item.with_file_name(name), &of_b).unwrap();
     }
     write(&a, CHAT, "[1]");
-    let mut extra = shared.sync(&a).extra;
-    extra.sort();
-    assert_eq!(extra, names);
+    assert_eq!(shared.sync(&a).extra, names);
     let report = shared.sync(&b);
     assert_eq!(report.kept.len(), 1, "both versions are here: {report:?}");
     assert_eq!(text(b.path(), &report.kept[0]).unwrap(), "[\"b\"]");
@@ -346,7 +346,7 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     shared.put_back(newer, &shared.copy(MEMORIES));
     shared.edit(newer, |item| item["path"] = newer.into());
     let report = shared.sync(&a);
-    assert_eq!(report.extra.len(), 2, "{report:?}");
+    assert_eq!(report.extra.len(), 3, "{report:?}");
     assert!(shared.item(newer).exists() && text(a.path(), newer).is_none());
     // One in the place of another item still stops it: that item is not missing.
     std::fs::copy(&item, shared.item(CHAT)).unwrap();
@@ -677,5 +677,83 @@ fn what_the_tools_of_a_chat_read_survives_an_earlier_cortex() {
             assert!(found.iter().all(|c| c.contains(READ)), "{found:?}");
         }
         assert_eq!(shared.sync(&b), Report::default(), "settled");
+    }
+}
+
+/// Messages deleted on one device, while the other did nothing or went on with the chat.
+#[test]
+fn deleted_messages_go_on_the_other_device_unless_it_went_on() {
+    use crate::chat::store;
+    use rig_core::completion::message::Message;
+    const READ: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
+    let add = |chat: &mut store::Conversation, text: &str| {
+        chat.times.push((chat.messages.len(), chrono::Utc::now()));
+        chat.messages.push(Message::user(text));
+        chat.messages.push(Message::assistant(text));
+    };
+    let asked = |dir: &tempfile::TempDir, id: &str| -> Vec<String> {
+        let chat = store::load_conversation(dir.path(), id).unwrap();
+        // What the tools read for a deleted message still decides which model may read the chat.
+        assert!(chat.tools_read.artifacts.contains(READ));
+        let turns = store::view(&chat).turns.into_iter();
+        turns
+            .filter(|t| t.role == "user")
+            .map(|t| match &t.parts[0] {
+                store::Part::Text { text } => text.clone(),
+                _ => String::new(),
+            })
+            .collect()
+    };
+    for (deleted, goes_on, left, chats) in [
+        ("a", false, &["b", "c"][..], 1),
+        ("c", false, &["a", "b"], 1),
+        // As a file that is deleted here and changed there: the longer chat stays.
+        ("c", true, &["a", "b", "c", "d"], 1),
+        // Neither has all that the other one says: both are kept.
+        ("a", true, &["a", "b", "c", "d"], 2),
+    ] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[]), device(&[]));
+        let mut chat = store::Conversation::new("c1".into(), None, None);
+        chat.tools_read.artifacts.insert(READ.into());
+        ["a", "b", "c"].iter().for_each(|text| add(&mut chat, text));
+        store::save_conversation(a.path(), &chat).unwrap();
+        shared.sync(&a);
+        shared.sync(&b);
+        let turns = store::view(&chat).turns;
+        let at = ["a", "b", "c"].iter().position(|t| *t == deleted).unwrap();
+        let shown = store::Shown {
+            index: turns[2 * at].index,
+            time: turns[2 * at].time,
+            text: deleted.into(),
+        };
+        store::edit_conversation::<_, StoreError>(a.path(), "c1", |chat| {
+            store::check_shown(chat, &[&shown])?;
+            store::delete_exchange(chat, shown.index)
+        })
+        .unwrap();
+        if goes_on {
+            store::edit_conversation::<_, StoreError>(b.path(), "c1", |chat| {
+                add(chat, "d");
+                Ok(())
+            })
+            .unwrap();
+        }
+        // The third time takes a second chat to where the message was deleted.
+        for dir in [&a, &b, &a, &b, &a, &b] {
+            shared.sync(dir);
+        }
+        for dir in [&a, &b] {
+            let ids: Vec<String> = cortex_store::index::list(dir.path())
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
+            let all: BTreeSet<Vec<String>> = ids.iter().map(|id| asked(dir, id)).collect();
+            assert_eq!(all.len(), chats, "{deleted} {goes_on}: {all:?}");
+            assert!(all.iter().any(|one| one == left), "{deleted}: {all:?}");
+            if chats == 2 {
+                assert!(all.iter().any(|one| *one == ["b", "c"]), "{all:?}");
+            }
+        }
     }
 }

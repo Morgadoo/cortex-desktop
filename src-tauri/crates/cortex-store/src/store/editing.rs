@@ -28,6 +28,48 @@ pub(super) fn is_prompt(message: &Message) -> bool {
         && !is_app_check(message)
 }
 
+/// A message as the window shows it: its number can be another message's by now.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
+pub struct Shown {
+    pub index: usize,
+    pub time: Option<DateTime<Utc>>,
+    /// Compared only without a time: ticking a box changes the text.
+    pub text: String,
+}
+
+/// The window knows this one, and loads the chat again.
+pub const CHAT_CHANGED: &str = "Nothing was done: this chat has changed. It is shown again.";
+
+/// Refuses unless every message in `shown` is still the one at its number.
+pub fn check_shown(conversation: &Conversation, shown: &[&Shown]) -> Result<(), StoreError> {
+    let turns = turns(conversation);
+    let same = |t: &Turn, s: &Shown| t.time == s.time && (t.time.is_some() || said(t) == s.text);
+    let is_there = |s: &&Shown| turns.iter().any(|t| t.index == s.index && same(t, s));
+    let all = shown.iter().all(is_there).then_some(());
+    all.ok_or_else(|| StoreError::Invalid(CHAT_CHANGED.into()))
+}
+
+fn said(turn: &Turn) -> String {
+    let texts = turn.parts.iter().filter_map(|p| match p {
+        Part::Text { text } => Some(text.as_str()),
+        _ => None,
+    });
+    texts.collect::<Vec<_>>().join(" ")
+}
+
+/// Notes what the messages in `going`, which are about to go, refer to: what was saved from the chat
+/// still follows it.
+fn let_go(conversation: &mut Conversation, going: std::ops::Range<usize>) {
+    let said = References::said(&conversation.messages[going]);
+    let earlier = (!said.is_empty()).then(|| Box::new(said));
+    let read = std::mem::take(&mut conversation.tools_read);
+    conversation.tools_read = read.with(References {
+        earlier,
+        ..References::default()
+    });
+}
+
 /// Removes the message the user typed at `prompt` and the reply to it (everything up to the
 /// next typed message), with any other versions of it. Refused inside the summarized part.
 pub fn delete_exchange(conversation: &mut Conversation, prompt: usize) -> Result<(), StoreError> {
@@ -63,6 +105,7 @@ pub fn rewrite_message(
     }
     match conversation.messages.get(index) {
         Some(m) if is_prompt(m) => {
+            let_go(conversation, index..index + 1);
             if let Some(Message::User { content }) = conversation.messages.get_mut(index) {
                 let mut replaced = false;
                 let items: Vec<UserContent> = std::mem::take(content);
@@ -128,10 +171,7 @@ pub fn tick(
     migrate(conversation);
     let end = conversation.messages.len().min(index.saturating_add(1));
     // This answer's messages only: an earlier one may say the same.
-    let start = conversation.messages[..end]
-        .iter()
-        .rposition(is_prompt)
-        .map_or(0, |i| i + 1);
+    let start = exchange_range(conversation, end.saturating_sub(1)).map_or(0, |r| r.start);
     let text = conversation.messages[start..end]
         .iter_mut()
         .rev()
@@ -177,18 +217,7 @@ pub fn set_bookmark(
             .into_iter()
             .find(|t| t.index == index)
             .ok_or_else(|| StoreError::Invalid("That message no longer exists.".into()))?;
-        let text: String = turn
-            .parts
-            .iter()
-            .filter_map(|p| {
-                if let Part::Text { text } = p {
-                    Some(text.as_str())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        let text = said(&turn);
         // Attached files and Markdown marks are noise in a list.
         let text = text.split("<attachment").next().unwrap_or_default();
         let flat: String = text
@@ -290,6 +319,12 @@ pub(super) fn strip_attachments(text: &str) -> String {
     out.trim_end().to_string()
 }
 
+/// Whether an exchange starts at message `index`. A nudge goes on with the reply before it, if any.
+fn starts_exchange(conversation: &Conversation, index: usize) -> bool {
+    let goes_on = || index > 0 && !starts_exchange(conversation, index - 1);
+    is_prompt(&conversation.messages[index]) && !(is_nudge(conversation, index) && goes_on())
+}
+
 /// The messages of the exchange holding message `index`: from the prompt the user typed up to the
 /// next one. Tool results and follow-up answers stay with it.
 pub(super) fn exchange_range(
@@ -299,17 +334,10 @@ pub(super) fn exchange_range(
     if index >= conversation.messages.len() {
         return None;
     }
-    let start = conversation.messages[..=index]
-        .iter()
-        .rposition(is_prompt)
-        .unwrap_or(0);
-    let end = conversation
-        .messages
-        .iter()
-        .skip(start + 1)
-        .position(is_prompt)
-        .map_or(conversation.messages.len(), |p| start + 1 + p);
-    Some(start..end)
+    let len = conversation.messages.len();
+    let starts = |i: &usize| starts_exchange(conversation, *i);
+    let start = (0..=index).rev().find(starts).unwrap_or(0);
+    Some(start..(start + 1..len).find(starts).unwrap_or(len))
 }
 
 /// Moves a branch point and those inside its stored branches back by `by` messages.
@@ -360,6 +388,7 @@ pub fn delete_exchanges(
         .is_some_and(|r| r.end < conversation.messages.len());
     for range in ranges.into_iter().rev() {
         let (start, end) = (range.start, range.end);
+        let_go(conversation, start..end);
         conversation.messages.drain(start..end);
         shift_all(&mut conversation.times, start, end);
         shift_all(&mut conversation.ratings, start, end);
@@ -444,6 +473,7 @@ pub fn keep_branch(conversation: &mut Conversation, from: usize, kind: &str) {
     if tail.is_empty() {
         return;
     }
+    let_go(conversation, from..conversation.messages.len());
     let inner = take_inner(conversation, from);
     let mut point = match conversation.branches.iter().position(|v| v.start() == from) {
         Some(i) => conversation.branches.remove(i),
@@ -535,6 +565,7 @@ pub fn select_version(
     }
     let mut point = conversation.branches.remove(index);
     point.nested.resize(point.others.len(), Vec::new());
+    let_go(conversation, start..conversation.messages.len());
     let live = conversation.messages.split_off(start);
     let live_inner = take_inner(conversation, start);
     let at = point.current.min(point.others.len());

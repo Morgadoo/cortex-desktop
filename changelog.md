@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
 - The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
@@ -63,6 +64,15 @@
 - A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
+- With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
+- With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
+- When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.
+- A button on a message acts on the message you see. If the chat changed on another device or in another window, Cortex does nothing, says so and shows the chat again. Before, it could delete or edit another message.
+- Deleting a message after you pressed Continue now removes the question and the whole reply. Before, half of the reply stayed in the chat. A reply that failed also leaves the screen when you delete it. A box in the first half can now be ticked too.
+- Settings now says what encryption leaves out: agents’ browser profiles, with their sign-ins, agents’ homes, with what they install and save, files that code works on, skills and usage statistics. It also names what Cortex itself keeps unencrypted, such as your settings and the index of your notes folder, and any file that could not be encrypted, with the reason.
+- If your data is from a newer Cortex, this version no longer changes anything in it, also with encryption on.
+- If Cortex can’t set old data aside or write in its folder, it now says why and what to do, instead of starting and leaving chats out of sight later.
 - When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
@@ -118,6 +128,7 @@
 - Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
 - What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
 - What a mini app asks to send follows the class of the app and of its chat. For an ordinary app, the request on Telegram says what it is about, and the activity log shows what was sent; for a confidential one, both leave it out. Before, every app's request counted as confidential, while another line of the log kept the words of confidential ones too.
+- A memory or a knowledge page can be confidential, and then only a model on this computer reads it. A new one takes the classification you chose for new artifacts and follows the chat it came from, also after you delete that chat. You see it and change it in Library and in the project, and a chat that looks one up says so and stays on this computer. Memories and pages you already have stay as they are, unless the chat they came from is known and confidential; for pages from before this version it is not known. On a device that still has an older Cortex you no longer see a confidential memory or page there; it is not lost, and it is back once that device has this version. With sync, a new mark counts on your other devices only once they have synced, which can take up to five syncs when both changed something: until then the other device can still treat it as it was. If you delete a confidential one on one device while you change another on a second device, it can come back, still confidential.
 - A confidential task list is read only by a model on this computer, also when you delegate one of its tasks. A model elsewhere can still add a task. A list that cannot be read is no longer taken for an empty one and written over: Cortex says so and leaves it as it is.
 - With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
@@ -159,6 +170,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
 - Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
 - A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place. The earlier versions of each, and the version of a workflow that you marked as production, stay on every device.

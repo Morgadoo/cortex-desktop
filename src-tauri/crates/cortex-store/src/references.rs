@@ -39,6 +39,10 @@ pub struct References {
     pub artifacts: BTreeSet<String>,
     pub libraries: BTreeSet<String>,
     pub chats: BTreeSet<String>,
+    /// What messages referred to that the person deleted or replaced: it counts for what was saved
+    /// from the chat, and not for the chat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<Box<Self>>,
 }
 
 impl References {
@@ -58,7 +62,19 @@ impl References {
         self.artifacts.extend(other.artifacts);
         self.libraries.extend(other.libraries);
         self.chats.extend(other.chats);
+        self.earlier = match (self.earlier, other.earlier) {
+            (Some(one), Some(other)) => Some(Box::new(one.with(*other))),
+            (one, other) => one.or(other),
+        };
         self
+    }
+
+    /// With what counts only for what was saved from the chat.
+    pub fn and_earlier(mut self) -> Self {
+        match self.earlier.take() {
+            Some(earlier) => self.with(*earlier),
+            None => self,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -68,7 +84,13 @@ impl References {
     pub fn of(chat: &Conversation) -> Self {
         let mut out = chat.tools_read.clone();
         out.confidential = chat.confidential;
-        for message in &chat.messages {
+        out.with(Self::said(&chat.messages))
+    }
+
+    /// What the person refers to in `messages`.
+    pub fn said(messages: &[Message]) -> Self {
+        let mut out = Self::default();
+        for message in messages {
             if matches!(message, Message::User { .. }) {
                 out.add(&cortex_kernel::context::message_text(message));
             }

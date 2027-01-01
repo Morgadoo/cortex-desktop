@@ -18,9 +18,18 @@ A version published less than the chosen number of days ago (7 at first) SHALL b
 - **WHEN** the newest version is one day old and an older one fits
 - **THEN** the install succeeds with the older one and no card is shown
 
-#### Scenario: Nothing else fits
-- **WHEN** the only version that fits is one day old
+#### Scenario: Nothing of a package can be shown
+- **WHEN** every version of a package waits, or a tool asks for the file of a version that is one day old
 - **THEN** a card says how old it is and offers to use it in this project
+
+#### Scenario: The command fails
+- **WHEN** a command fails after versions were left out because they wait, as when only one of them fits the range it asked for
+- **THEN** its result names the newest of each package and until when it waits, and a card offers to use it in this project
+- **AND** neither says that waiting was the cause, and the command is not held up
+
+#### Scenario: The command ends well
+- **WHEN** a command succeeds after versions were left out because they wait
+- **THEN** nothing is said of them
 
 #### Scenario: A correction that is waiting
 - **WHEN** a version that is still waiting corrects a known vulnerability of the one in use
@@ -37,6 +46,17 @@ A version in the project's last committed lockfile, with the same checksum where
 - **WHEN** the assistant writes a version published yesterday into the task's `package-lock.json` and runs `npm ci`
 - **THEN** the version is not served under this rule
 
+### Requirement: What was decided holds for one project
+The rules SHALL be applied to every version shown and every file served, with the facts of the command's own project, also when the answer or the file is already stored and with Privado on.
+
+#### Scenario: Another project's lockfile
+- **WHEN** a young version is stored because one project has it in its committed lockfile, and another project asks for it
+- **THEN** the other project does not get it
+
+#### Scenario: A lockfile that is not on this computer
+- **WHEN** the project is a partial clone without its committed lockfile's contents
+- **THEN** nothing is fetched for it, and its versions follow the other rules
+
 ### Requirement: New packages are asked about
 The store SHALL ask the person before the first use in a project of a package first published less than 30 days ago, or at a time that is not known. The card SHALL say what is doubtful in everyday words.
 
@@ -49,7 +69,7 @@ The store SHALL ask the person before the first use in a project of a package fi
 - **THEN** the package is refused and the result says why
 
 ### Requirement: Invented names and long lists of names are stopped
-The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 30 new names a day in a project it SHALL ask the person.
+The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 140 new names a day in a project it SHALL ask the person.
 
 #### Scenario: Names that do not exist
 - **WHEN** a command asks for a sixth name that does not exist
@@ -58,6 +78,17 @@ The store SHALL count names that do not exist and names that no package or commi
 #### Scenario: A large project
 - **WHEN** a project with 800 packages in its committed lockfile is installed for the first time
 - **THEN** no card about the number of names is shown
+
+### Requirement: All commands together have limits
+The store SHALL limit, over all commands, how much it hashes and reads at the same time and how much disk it fills, and SHALL stop a command's work when its connection closes.
+
+#### Scenario: The store is full
+- **WHEN** the stored files reach their limit and a command asks for one that is not stored
+- **THEN** nothing is fetched, the result says that the store is full, and stored packages are still served
+
+#### Scenario: A command that is stopped
+- **WHEN** a command is stopped while a file is fetched for it
+- **THEN** the request to the registry ends and nothing is left of the file
 
 ### Requirement: Install scripts run only in the isolation
 npm install scripts SHALL be off by default for isolated commands, and the result SHALL list the packages that have one. Any code that a package runs on installation SHALL have the isolation of the command that installs it.

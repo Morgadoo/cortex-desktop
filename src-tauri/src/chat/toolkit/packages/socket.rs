@@ -8,11 +8,6 @@
 //! Each command has its own socket, connections and limits, so a tool that is slow or says nothing
 //! holds up only itself.
 
-#![cfg_attr(
-    not(test),
-    allow(dead_code, reason = "no command is given a way to the store yet")
-)]
-
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::fs::{File, Permissions};
@@ -56,6 +51,8 @@ const LIFE: Duration = Duration::from_secs(60 * 60);
 /// The most bytes and lines before a request's end.
 const HEAD: usize = 16 << 10;
 const LINES: usize = 64;
+/// Headers with which a tool sends what opens a private registry. Only that one is there is known.
+const KEYS: [&str; 4] = ["authorization", "proxy-authorization", "cookie", "npm-otp"];
 
 /// The SELinux label with which a confined container may connect. It goes on the socket itself; the
 /// file of its name is relabelled by Podman.
@@ -112,11 +109,11 @@ impl Words {
 const FOLDER: &str = "cortex-packages-";
 
 impl Shop {
-    /// A way for one command in `folder`, asked for in the work of its chat. Without one, which is
-    /// told, the command still runs.
-    pub(crate) fn way(&self, folder: &Path) -> (Option<Way>, Words) {
+    /// A way for one command in `folder`, which is of `project`, asked for in the work of its chat.
+    /// Without one, which is told, the command still runs.
+    pub(crate) fn way(&self, folder: &Path, project: String) -> (Option<Way>, Words) {
         let words = Words {
-            visit: Arc::new(Visit::new(&self.config_dir)),
+            visit: Arc::new(Visit::new(&self.config_dir, project, folder)),
             reached: Arc::default(),
             folder: folder.to_path_buf(),
             unreached: self.unreached.clone(),
@@ -242,8 +239,11 @@ async fn listen(
 async fn connection(mut tool: UnixStream, (store, tls, visit): Counter) -> Option<()> {
     let host = match timeout(OPENING, target(&mut tool)).await.ok()?.ok()? {
         Ok(host) => host,
-        Err(why) => {
-            let text = why.to_string();
+        Err(elsewhere) => {
+            if let Some(host) = elsewhere {
+                visit.asked_elsewhere(&host);
+            }
+            let text = Refused::Host.to_string();
             let head = "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length:";
             let answer = format!("{head} {}\r\n\r\n{text}", text.len());
             return timeout(OPENING, tool.write_all(answer.as_bytes()))
@@ -274,8 +274,8 @@ async fn connection(mut tool: UnixStream, (store, tls, visit): Counter) -> Optio
         .ok()
 }
 
-/// The host that a tool asks to be connected to.
-async fn target(tool: &mut UnixStream) -> io::Result<Result<&'static str, Refused>> {
+/// The host that a tool asks to be connected to, or the one that is not served.
+async fn target(tool: &mut UnixStream) -> io::Result<Result<&'static str, Option<String>>> {
     let mut head = Vec::with_capacity(1024);
     while egress::head_end(&head).is_none() {
         if head.len() > HEAD || tool.read_buf(&mut head).await? == 0 {
@@ -285,9 +285,9 @@ async fn target(tool: &mut UnixStream) -> io::Result<Result<&'static str, Refuse
     // All that came: a tool waits for the answer before it says more, so more is refused.
     Ok(match egress::parse(&head) {
         Ok(head) if head.kind == Kind::Tunnel => {
-            connects_to(&format!("{}:{}", head.host, head.port))
+            connects_to(&format!("{}:{}", head.host, head.port)).map_err(|_| Some(head.host))
         }
-        _ => Err(Refused::Host),
+        _ => Err(None),
     })
 }
 
@@ -303,6 +303,9 @@ async fn answer(
     let is_named = named.next().is_some_and(|name| same(name.as_bytes()));
     if !is_named || named.next().is_some() || request.uri().authority().is_some() {
         return Err(Refused::Host.into());
+    }
+    if KEYS.iter().any(|key| request.headers().contains_key(*key)) {
+        visit.had_key();
     }
     let path = request.uri().path_and_query();
     let path = path.map_or("", |path| path.as_str());
@@ -327,7 +330,8 @@ fn response(served: Result<Served, No>) -> Response<Body> {
                     "the registry has no such file".into(),
                 ),
                 No::Refused(why) => (StatusCode::FORBIDDEN, why),
-                No::Failed(why) => (StatusCode::BAD_GATEWAY, why.into()),
+                No::Ask(question) => (StatusCode::FORBIDDEN, question.sentence()),
+                No::Failed(why) | No::CannotAsk(why) => (StatusCode::BAD_GATEWAY, why.into()),
             };
             let (size, body) = (text.len() as u64, Body::from(text));
             let kind = "text/plain; charset=utf-8";

@@ -426,7 +426,8 @@ pub(crate) async fn prepare(
     let offline = !request.network || backends.podman.is_none();
     let shop = places.packages.as_ref();
     let shop = shop.filter(|_| offline && backends.any());
-    let (way, words) = shop.map(|shop| shop.way(request.folder.path())).unzip();
+    let way = shop.map(|shop| caches::way(shop, request.folder));
+    let (way, words) = way.transpose()?.unzip();
     let way = way.flatten();
     let folder = way.as_ref().map(|way| way.folder());
     let mut prepared = prepare_with(places, backends, told, request, folder).await?;
@@ -638,7 +639,10 @@ fn bubblewrap(
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
     let mount = git.as_ref().map(KeptGit::path);
     let mut args = task_shell::bwrap_args(spec, mount, &cache, view);
-    task_shell::add_mounts(&mut args, task_shell::development_tools(spec.worktree));
+    task_shell::add_mounts(
+        &mut args,
+        task_shell::development_tools(spec.worktree, spec.packages.is_some()),
+    );
     let linked = task_git(
         spec.worktree,
         &places.shell_dir(),

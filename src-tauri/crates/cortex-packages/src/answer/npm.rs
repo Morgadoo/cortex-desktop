@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
-use serde_json::value::RawValue;
+use serde_json::value::{RawValue, Value};
 
 use super::object::{as_text, quoted, written, Object};
 use super::{time, Announced, BadAnswer, Found};
@@ -36,6 +36,15 @@ struct Dist {
     tarball: String,
     integrity: Option<String>,
     shasum: Option<String>,
+}
+
+/// What a version needs. Another name for a package is written `npm:name@range`.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Needs {
+    dependencies: Value,
+    optional_dependencies: Value,
+    peer_dependencies: Value,
 }
 
 pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Packument<'a>, BadAnswer> {
@@ -86,6 +95,23 @@ pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Packument<'a>
 }
 
 impl Packument<'_> {
+    pub fn needed(&self, shown: &[bool]) -> HashSet<String> {
+        let shown = self.versions.iter().zip(shown).filter(|(_, shown)| **shown);
+        let needs = shown.filter_map(|((_, e), _)| serde_json::from_str::<Needs>(e.get()).ok());
+        let all =
+            needs.flat_map(|n| [n.dependencies, n.optional_dependencies, n.peer_dependencies]);
+        let name = |(name, range): (&String, &Value)| {
+            let other = range.as_str().and_then(|range| range.strip_prefix("npm:"));
+            let other = other.map(|o| o.rfind('@').filter(|at| *at > 0).map_or(o, |at| &o[..at]));
+            other.unwrap_or(name).to_owned()
+        };
+        let mut names = HashSet::new();
+        for needs in all {
+            names.extend(needs.as_object().into_iter().flatten().map(name));
+        }
+        names
+    }
+
     pub fn showing(&self, files: &[Announced], shown: &[bool]) -> String {
         let shown: HashSet<&str> = files
             .iter()
