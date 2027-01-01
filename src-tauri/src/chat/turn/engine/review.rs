@@ -131,38 +131,12 @@ impl TurnSteps<'_> {
             .and_then(|i| self.conversation.messages.get(i))
             .map(context::message_text)
             .unwrap_or_default();
-        let call = rig_core::completion::CompletionRequest::new(Message::user(prompt(
-            &task, &diff, &new_files,
-        )));
-        crate::chat::connect::record_egress(
-            &self.config_dir,
-            "review",
-            self.id,
-            Some(self.run),
-            &self.request.model,
-            &call,
-            Vec::new(),
-        );
-        // Streamed: the reviewer thinks for a minute or more before its list, and a connection
-        // silent that long is dropped on the way (seen: 49 reviews ended in a 504 after 90 s).
-        let model = &self.model;
-        let streamed = async {
-            let mut stream = model.stream(call).ok()?;
-            while stream.next().await.is_some() {}
-            stream.finish().await.ok()
+        let call = CompletionRequest::new(Message::user(prompt(&task, &diff, &new_files)));
+        // As long as the run has: a reviewer that thinks can take minutes before its list.
+        let Some(response) = self.ask_aside(call, std::time::Duration::MAX).await else {
+            return;
         };
-        let reply = tokio::select! {
-            _ = cancelled(&mut self.cancel) => return,
-            reply = streamed => reply,
-        };
-        let found = match reply {
-            Some(response) => findings(&response.text()),
-            None => {
-                warn!("chat turn: the review could not run");
-                None
-            }
-        };
-        let Some(found) = found else {
+        let Some(found) = findings(&self.redactions.restore(&response.text())) else {
             return;
         };
         info!("chat turn: the review listed possible gaps");
