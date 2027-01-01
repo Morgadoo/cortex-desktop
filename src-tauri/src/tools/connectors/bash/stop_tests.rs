@@ -229,12 +229,18 @@ fn endless_words(tag: &str) -> String {
 }
 
 /// Podman, where its plain image is already here (a test never downloads one).
+/// Without it, the log says which test did not run there.
 pub(super) fn podman_here() -> Option<Backends> {
-    let prefix = crate::chat::workbench::podman_prefix()?;
-    let asked = ["image", "exists", DEFAULT_IMAGE];
-    let there = PrefixRunner(prefix).podman(&asked, Duration::from_secs(30));
-    there.is_ok_and(|ran| ran.ok).then(|| Backends {
-        podman: Some(prefix.to_vec()),
+    let prefix = crate::chat::workbench::podman_prefix().filter(|prefix| {
+        let asked = ["image", "exists", DEFAULT_IMAGE];
+        let there = PrefixRunner(prefix).podman(&asked, Duration::from_secs(30));
+        there.is_ok_and(|ran| ran.ok)
+    });
+    if prefix.is_none() {
+        cortex_machines::testing::skipped("no Podman with the plain image");
+    }
+    Some(Backends {
+        podman: Some(prefix?.to_vec()),
         ..Default::default()
     })
 }
@@ -242,7 +248,6 @@ pub(super) fn podman_here() -> Option<Backends> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_container_stopped_at_any_moment_is_gone() {
     let Some(backends) = podman_here() else {
-        eprintln!("SKIP: no Podman with the plain image");
         return;
     };
     let mut started = 0;
