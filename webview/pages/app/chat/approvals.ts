@@ -14,7 +14,22 @@ import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePrevie
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { askedAgain, reasonLines } from './approval-reasons';
 
+/** The living card of each question: a new drawing takes it, with what is typed in it. */
+const questions = new WeakMap<object, HTMLElement>();
+
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
+  const card = questions.get(q) ?? drawQuestion(conversationId, q);
+  questions.set(q, card);
+  const at = card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : card.isConnected ? null : card.querySelector('textarea');
+  // Never from under an app being used: a game that captured the mouse would leave the keys, and
+  // the Esc that releases it, to the chat.
+  setTimeout(() => {
+    if (!document.activeElement?.matches('iframe.app-frame')) at?.focus();
+  });
+  return card;
+}
+
+function drawQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
     void api.answer(q.callId, text);
     const live = state.live.get(conversationId);
@@ -63,11 +78,6 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     if (e.target === input) return;
     const n = Number(e.key);
     if (n >= 1 && n <= q.options.length) answer(q.options[n - 1]!);
-  });
-  // Never from under an app being used: a game that captured the mouse would leave the keys, and
-  // the Esc that releases it, to the chat.
-  setTimeout(() => {
-    if (!document.activeElement?.matches('iframe.app-frame')) input.focus();
   });
   return card;
 }
