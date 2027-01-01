@@ -24,8 +24,6 @@ pub struct Facts {
     /// It is in the project's committed lockfile, with the same checksum where that has one
     /// ([`Committed::has`](crate::lockfile::Committed::has)).
     pub is_locked: bool,
-    /// The widely used package whose name is almost this one's.
-    pub looks_like: Option<String>,
     /// When the package's first version was published; `None` when no time of it is known.
     pub first_published: Option<DateTime<Utc>>,
     /// When this version was. One that is not known counts as young.
@@ -76,8 +74,6 @@ pub enum Decision {
 /// What is doubtful about a package.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Question {
-    /// Its name is almost that of this one, which is widely used.
-    LooksLike(String),
     /// It was first published a short time ago, or nobody says when.
     IsNew,
 }
@@ -101,9 +97,6 @@ pub fn decide(facts: &Facts) -> Decision {
     let is_young = facts.is_younger(facts.published, facts.wait);
     if facts.is_locked {
         return Decision::Allowed { recent: is_young };
-    }
-    if let Some(known) = &facts.looks_like {
-        return Decision::Ask(Question::LooksLike(known.clone()));
     }
     if facts.is_younger(facts.first_published, NEW) {
         return Decision::Ask(Question::IsNew);
@@ -224,7 +217,6 @@ mod tests {
             },
             bytes,
             is_locked: false,
-            looks_like: None,
             first_published: ago(400),
             published: ago(100),
             now: now(),
@@ -246,8 +238,7 @@ mod tests {
     #[test]
     fn the_rules_decide_in_their_order() {
         let malicious = || Decision::Refused(Refusal::Malicious(vec!["MAL-1".into()]));
-        let like = || Decision::Ask(Question::LooksLike("left".into()));
-        for mix in 0..64 {
+        for mix in 0..32 {
             let is = |rule: u32| mix & (1 << rule) != 0;
             let reports: &[&str] = if is(0) { &["MAL-1"] } else { &[] };
             let bytes = if is(1) {
@@ -257,17 +248,15 @@ mod tests {
             };
             let facts = Facts {
                 is_locked: is(2),
-                looks_like: is(3).then(|| "left".into()),
-                first_published: if is(4) { ago(29) } else { ago(400) },
-                published: if is(5) { ago(6) } else { ago(100) },
+                first_published: if is(3) { ago(29) } else { ago(400) },
+                published: if is(4) { ago(6) } else { ago(100) },
                 ..facts(reports, bytes)
             };
-            let expected = match (0..6).find(|rule| is(*rule)) {
+            let expected = match (0..5).find(|rule| is(*rule)) {
                 Some(0) => malicious(),
                 Some(1) => Decision::Refused(Refusal::NotAsAnnounced),
-                Some(2) => Decision::Allowed { recent: is(5) },
-                Some(3) => like(),
-                Some(4) => Decision::Ask(Question::IsNew),
+                Some(2) => Decision::Allowed { recent: is(4) },
+                Some(3) => Decision::Ask(Question::IsNew),
                 Some(_) => Decision::Waits,
                 None => LET_IN,
             };

@@ -45,7 +45,6 @@ fn decision(version: &str, bytes: Bytes) -> Decision {
         reports,
         bytes,
         is_locked: false,
-        looks_like: None,
         first_published: long_ago,
         published: long_ago,
         now: Utc::now(),
