@@ -756,7 +756,7 @@ pub use request::*;
 use results::*;
 use retry::{gave_up, units, FailedCalls, FailedModels, Next, RetryNotice};
 use routing::*;
-pub(crate) use routing::{answer_stays, text_stays};
+pub(crate) use routing::{answer_stays, speech_stays, text_stays, Place};
 use runner::*;
 pub(in crate::chat) use scheduled::*;
 use steps::*;

@@ -1,4 +1,6 @@
 /** Local dictation: each audio range has one final, independent of repeated words. */
+import { joinWavs } from './wav';
+
 export type Phrase = { start: number; wav: Blob; closed: boolean };
 export type Recognize = (audio: Blob, live: boolean, history: string) => Promise<string>;
 
@@ -72,12 +74,15 @@ export function phrases(read: (finish: boolean, preview: boolean) => Phrase[], r
       stopped = true;
       pending.length = 0;
     },
+    /** What was said and is not text yet. */
+    unheard: () => joinWavs(pending.map((p) => p.wav)),
     async finish() {
       if (stopped || finishing) return '';
       finishing = true;
       pending.push(...read(true, false));
       if (running) await running.catch(() => {});
-      if (pending.length && !stopped) await flush();
+      // After a failure it can be asked for again: what is pending is still here.
+      if (pending.length && !stopped) await flush().finally(() => (finishing = !pending.length));
       return stopped ? '' : committed;
     },
   };

@@ -45,8 +45,10 @@ source. What another agent or a worker is told counts for what it was made from.
 version, what the tools read is not known.
 
 A messenger gets no more of the answer of such a chat, but one sentence that says to open it in Cortex. Read
-aloud uses a voice of this computer for it. Dictation is not told the chat: with a speech service elsewhere,
-what you say goes to it.
+aloud uses a voice of this computer for it. What you say there, and the sound of a file you attach, becomes
+text only with a speech model on this computer: the same rule as for a message you write. With no model here,
+Cortex keeps the recording and offers the download. The wake word and dictation in other apps belong to no
+chat. They follow Privado only: with it off and a speech service elsewhere, what you say goes to it.
 
 With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
 messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
@@ -67,7 +69,7 @@ computer. Changing the address of a service removes its key, and Settings asks f
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
 | Cloud model services | Chat replies, requests other apps make through the local API, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does; testing one in Settings is refused too |
-| Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works |
+| Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works, and takes over when it is here |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |

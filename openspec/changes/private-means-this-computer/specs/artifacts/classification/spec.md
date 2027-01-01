@@ -91,6 +91,25 @@ The text of a confidential chat, and a text whose chat is not known, SHALL be re
 - **WHEN** a confidential answer cannot be read because this computer has no voice, and an answer of another chat ends after it
 - **THEN** the other answer is read aloud
 
+### Requirement: Speech becomes text where its message would be answered
+What a person says in a chat, and the sound of a file attached there, SHALL go to a speech service elsewhere only when a message written there could go elsewhere, asked again right before each request. Otherwise a speech model on this computer SHALL turn it into text. With none, the app SHALL say why and how to get one, SHALL download nothing without a yes, and SHALL keep the recording until it is text or the person removes it. Speech that belongs to no chat SHALL follow Privado alone.
+
+#### Scenario: Dictation in a confidential chat
+- **WHEN** the person dictates in a confidential chat and the speech service set up is elsewhere
+- **THEN** the service gets no request, and the speech model on this computer writes the text
+
+#### Scenario: The chat becomes confidential while the person speaks
+- **WHEN** a chat becomes confidential, or Privado is turned on, after a recording began and before it is sent, and there is no speech model here
+- **THEN** nothing is sent, the person is told why, and the recording waits with the draft of its chat
+
+#### Scenario: Only the project's notebook is confidential
+- **WHEN** the person dictates in an ordinary chat of a project whose notebook is confidential
+- **THEN** the speech goes where a written message of that chat may go
+
+#### Scenario: The wake word with Privado on
+- **WHEN** Privado is on, the speech service is elsewhere and there is no speech model here
+- **THEN** the person is told once why the wake word is not heard
+
 ### Requirement: What cannot be read counts as confidential
 When a chat, a library or an artifact is there and its classification cannot be read, the app SHALL treat it as confidential, and so a decision log whose content cannot be read. Only when there is no such chat SHALL a message start a new one; a chat that cannot be read SHALL NOT be answered as a new one nor written over.
 

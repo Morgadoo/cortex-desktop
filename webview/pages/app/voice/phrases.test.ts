@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { agreement, phrases } from './phrases';
 import { segments } from './segments';
+import { encodeWav } from './wav';
 import { micFeedback, shouldWarm } from './feedback';
 
 const half = new Float32Array(8000);
@@ -103,4 +104,26 @@ test('startup opt-out still allows interactive warming and providers never prelo
   assert.equal(shouldWarm('builtin', true, false), false);
   assert.equal(shouldWarm('builtin', false, false), true);
   assert.equal(shouldWarm('provider', false), false);
+});
+
+test('after a failure, what is not text yet is one recording and can be asked for again', async () => {
+  const at = (value: number) => encodeWav(new Float32Array(1600).fill(value), 16000);
+  const said = [0.25, 0.5, 0.75].map((value, start) => ({ start, wav: at(value), closed: true }));
+  let here = 1;
+  const session = phrases(
+    () => said.splice(0),
+    async (wav) => {
+      if (!here--) throw Error();
+      return String(Math.round((new DataView(await wav.arrayBuffer()).getInt16(44, true) / 0x7fff) * 100));
+    },
+    () => {}
+  );
+  assert.equal(await session.finish().catch(() => 'failed'), 'failed');
+  const rest = encodeWav(
+    Float32Array.from({ length: 3200 }, (_, i) => (i < 1600 ? 0.5 : 0.75)),
+    16000
+  );
+  assert.deepEqual(await session.unheard().arrayBuffer(), await rest.arrayBuffer());
+  here = 2;
+  assert.equal(await session.finish(), '25 50 75');
 });

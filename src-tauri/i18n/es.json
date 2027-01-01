@@ -5894,5 +5894,9 @@
  "This is the last answer, written before the last changes:": "Esta es la última respuesta, escrita antes de los últimos cambios:",
  "The click was lost: the app replaced the button while it was pressed": "El clic se perdió: la app sustituyó el botón mientras estaba pulsado",
  "The field stopped taking letters while the text was written": "El campo dejó de aceptar letras mientras se escribía el texto",
- "Something is drawn over it, so it cannot be clicked": "Hay algo encima, así que no se puede hacer clic"
+ "Something is drawn over it, so it cannot be clicked": "Hay algo encima, así que no se puede hacer clic",
+ "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Se quedó en este ordenador, pero no se pasó a texto. Revisa el modelo de voz en Configuración → Voz.",
+ "Private is on and there is no speech model here. Get one in Settings → Model.": "Privado está activado y aquí no hay un modelo de voz. Descarga uno en Configuración → Modelo.",
+ "This is confidential and there is no speech model here. Get one in Settings → Model.": "Esto es confidencial y aquí no hay un modelo de voz. Descarga uno en Configuración → Modelo.",
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Lo que dices aquí se queda en este ordenador, así que un modelo de voz de aquí tiene que pasarlo a texto."
 }

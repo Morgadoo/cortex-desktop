@@ -458,6 +458,33 @@ pub(crate) fn text_stays(
     reading.ask()
 }
 
+/// Where a message goes: its chat, the project of one not saved yet, and its text so far.
+#[derive(Default, serde::Deserialize)]
+pub struct Place {
+    chat: Option<String>,
+    project: Option<String>,
+    text: String,
+}
+
+/// Whether what is said for `place` stays on this computer: when a message written there would
+/// ([`Reading`]). Of no chat, only Private keeps it here.
+pub(crate) fn speech_stays(
+    chats: &crate::chat::ChatState,
+    dir: &std::path::Path,
+    place: Option<Place>,
+) -> Ask {
+    let place = place.unwrap_or_default();
+    let reading = Reading {
+        cache: chats.part(),
+        dir: dir.to_path_buf(),
+        chat: None,
+        id: place.chat,
+        new_in: place.project,
+        text: place.text,
+    };
+    reading.ask()
+}
+
 /// Whether the answer that the last turn of the chat `id` wrote stays on this computer: for what the
 /// chat holds, or for what that turn was `given`.
 pub(crate) fn answer_stays(
