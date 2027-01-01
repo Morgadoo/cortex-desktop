@@ -45,8 +45,11 @@ export class FakeNode {
     return all[all.indexOf(this) + 1] ?? null;
   }
   insertBefore(node: FakeNode, before: FakeNode | null) {
-    const rest = before ? this.childNodes.splice(this.childNodes.indexOf(before)) : [];
-    this.append(node, ...rest.filter((n) => n !== node));
+    if (node === before) return;
+    this.append(node);
+    if (!before) return;
+    this.childNodes.pop();
+    this.childNodes.splice(this.childNodes.indexOf(before), 0, node);
   }
   contains(other: unknown): boolean {
     return other === this || this.childNodes.some((c) => c.contains(other));

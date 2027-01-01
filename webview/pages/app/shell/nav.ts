@@ -4,13 +4,16 @@ import { clearDraft } from '../chat/drafts';
 import { conversationMenu } from '../chat/conversation-menu';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
-import { isWorking, navigate, state } from '../core/state';
+import { changed, isWorking, navigate, state } from '../core/state';
 import { codeSessionCount, pillarView, type NavConditions, type Pillar } from '../core/pillars';
 import { programmer, showAdvanced } from '../core/prefs';
 import { isWaiting } from '../chat/approval-scope';
 import { activity } from '../ui/activity';
 
-import { projectBadge } from '../ui/chat-project';
+import { projectBadge, projectName } from '../ui/chat-project';
+import { pressed } from '../ui/kept-row';
+import type { ConversationSummary } from '../core/generated/ipc';
+import { draggable, type sidebarOrder } from './sidebar-drag';
 
 export const sidebar = h('aside', { class: 'sidebar' });
 
@@ -66,27 +69,37 @@ export function sectionHeading(label: string, action?: HTMLElement): HTMLElement
   return h('div', { class: 'section-heading' }, h('span', {}, label), action ?? null);
 }
 
-export function conversationLink(id: string, title: string, pinned: boolean, nested = false): HTMLElement {
+/**
+ * A chat's row, made again only when something it shows is different. `order` is the list it can
+ * be dragged in, and `title` what it is called where its own title must not show.
+ */
+export function chatRow(c: ConversationSummary, { nested = false, title = c.title, order }: { nested?: boolean; title?: string; order?: ReturnType<typeof sidebarOrder> } = {}) {
+  const { id, pinned, unread } = c;
   const active = state.view.kind === 'chat' && state.view.id === id;
-  const more = h('button', { class: 'icon-btn tiny row-more', title: 'More' }, icon('more', 16));
-  more.addEventListener('click', (e) => {
-    e.stopPropagation();
-    conversationMenu(more, id, title, pinned);
-  });
   const running = isWorking(id);
+  // An approval waits in this chat; its card is drawn there only (`approval-scope.ts`).
+  const waiting = isWaiting(state.approvals, id);
   // Hovering shows the title and how the conversation left off.
-  const chat = state.conversations.find((c) => c.id === id);
-  const preview = chat?.confidential ? null : chat?.preview;
-  return h(
-    'div',
-    { class: `conv-link${active ? ' active' : ''}${nested ? ' nested' : ''}`, 'data-chat-id': id, on: { click: () => navigate({ kind: 'chat', id }) }, title: preview ? `${title}\n\n${preview}` : title },
-    pinned ? icon('pin', 13) : null,
-    h('button', { class: 'conv-title chat-link-title', dir: 'auto' }, title),
-    nested ? null : projectBadge(chat?.projectId),
-    chat?.unread ? h('span', { class: 'unread-dot' }) : null,
-    running ? activity('task') : null,
-    // An approval waits in this chat; its card is drawn there only (`approval-scope.ts`).
-    isWaiting(state.approvals, id) ? h('span', { class: 'task-badge app-text needs', title: 'Waiting for you to approve a step.' }, 'Needs you') : null,
-    more
-  );
+  const tip = c.preview && !c.confidential ? `${title}\n\n${c.preview}` : title;
+  const project = nested ? null : c.projectId;
+  const make = () => {
+    const more = h('button', { class: 'icon-btn tiny row-more', title: 'More' }, icon('more', 16));
+    more.onclick = (e) => {
+      e.stopPropagation();
+      conversationMenu(pressed(e), id, title, pinned);
+    };
+    const row = h(
+      'div',
+      { class: `conv-link${active ? ' active' : ''}${nested ? ' nested' : ''}`, 'data-chat-id': id, on: { click: () => navigate({ kind: 'chat', id }) }, title: tip },
+      pinned ? icon('pin', 13) : null,
+      h('button', { class: 'conv-title chat-link-title', dir: 'auto' }, title),
+      projectBadge(project),
+      unread ? h('span', { class: 'unread-dot' }) : null,
+      running ? activity('task') : null,
+      waiting ? h('span', { class: 'task-badge app-text needs', title: 'Waiting for you to approve a step.' }, 'Needs you') : null,
+      more
+    );
+    return order ? draggable(row, { id, chat: id, order }, changed) : row;
+  };
+  return { key: [order?.group, id].join(), fields: [title, tip, pinned, unread, active, running, waiting, project && projectName(project)], make };
 }
