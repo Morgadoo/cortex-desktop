@@ -51,6 +51,9 @@ impl Entry for Memory {
     fn class_mut(&mut self) -> &mut EntryClass {
         &mut self.class
     }
+    fn text(&self) -> String {
+        self.text.clone()
+    }
     /// Those of its earlier texts too: a correction does not open it.
     fn chats(&self) -> Vec<&str> {
         let earlier = self.previous.iter().map(|p| &p.conversation);

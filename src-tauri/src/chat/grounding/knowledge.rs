@@ -52,6 +52,9 @@ impl Entry for Page {
     fn class_mut(&mut self) -> &mut EntryClass {
         &mut self.class
     }
+    fn text(&self) -> String {
+        format!("{}\n{}", self.title, self.body)
+    }
     /// Among its sources, as references: an earlier Cortex keeps them when it saves the page.
     fn chats(&self) -> Vec<&str> {
         let all = self.sources.iter().filter_map(|s| CHAT.captures(s)?.get(1));

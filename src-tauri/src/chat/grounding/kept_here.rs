@@ -47,6 +47,8 @@ pub(crate) trait Entry: Clone + PartialEq + Serialize + DeserializeOwned {
     fn class_mut(&mut self) -> &mut EntryClass;
     /// The chats it came from.
     fn chats(&self) -> Vec<&str>;
+    /// What the model reads of it.
+    fn text(&self) -> String;
     fn stays(&self) -> bool {
         self.class().now().stays_here()
     }
@@ -223,11 +225,14 @@ pub(crate) fn set_apart<T: Entry>(dir: &Path, gate: &Gate, items: &mut Vec<T>) -
     apart
 }
 
-/// Remembers that the reader of `gate`, which may read it, was given `item`.
+/// Remembers that the reader of `gate`, which may read it, was given `item`: by a tool, and not with
+/// the prompt. What the chats it came from had read from outside counts with it.
 pub(crate) fn gave<T: Entry>(gate: &Gate, item: &T) {
     gate.pass("", item.class().now(), ());
     for chat in item.chats() {
-        gate.gave(Given::Chat(store::owner_chat(chat).to_string()));
+        let chat = store::owner_chat(chat);
+        gate.note_chat(chat, &item.text());
+        gate.gave(Given::Chat(chat.to_string()));
     }
 }
 

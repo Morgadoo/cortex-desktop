@@ -283,3 +283,92 @@ async fn leaving_a_page_out_does_not_mix_up_the_others() {
     let all = asked(&host, CLOUD, vec![says("Done.")]).await;
     assert!(all[0].contains("ZEBRA") && !all[0].contains(SECRET) && !all[0].contains(TITLE));
 }
+
+/// What a tool reads brings both marks of the chat it came from: its class, and that it had read
+/// content from outside. What is in every prompt brings none.
+#[tokio::test]
+async fn an_entry_read_by_a_tool_keeps_both_marks() {
+    let from = ["<chat id=\"other\"/>".to_string()];
+    for (tool, args) in [
+        (builtins::RECALL, json!({ "query": "salary" })),
+        (builtins::KNOWLEDGE_SEARCH, json!({ "query": "salary" })),
+        (builtins::KNOWLEDGE_READ, json!({ "page": TITLE })),
+    ] {
+        for outside in [true, false] {
+            let host = Arc::new(TestHost::new());
+            let mut other = from_other(&host);
+            let dir = host.dir.path();
+            let body = format!("The salary is {SECRET}.");
+            knowledge::write(dir, None, TITLE, &body, "assistant", &from).unwrap();
+            other.confidential = true;
+            store::save_conversation(dir, &other).unwrap();
+            if outside {
+                host.registry.record_outside("other", None);
+            }
+            let seen = || host.registry.outside("chat-1").seen();
+            asked(&host, HERE, vec![says("Done.")]).await;
+            assert_eq!(seen(), 0, "the prompt alone");
+            for turn in 0..2 {
+                let read = calls(tool, args.clone());
+                let all = asked(&host, HERE, vec![read, says("Done.")]).await;
+                assert!(all[1].contains(SECRET), "{tool}");
+                assert_eq!(seen(), u32::from(outside), "{tool} {turn}");
+            }
+            assert!(saved(&host).confidential, "{tool}");
+        }
+    }
+}
+
+/// Nothing that lasts is changed in Plan, or by a run that may not change anything: neither list, and
+/// not by replacing or forgetting a confidential one either.
+#[tokio::test]
+async fn what_may_not_be_saved_changes_neither_list() {
+    for (tool, args) in [
+        (builtins::REMEMBER, json!({ "fact": "Nothing" })),
+        (
+            builtins::REMEMBER,
+            json!({ "fact": "Nothing", "replaces": "" }),
+        ),
+        (builtins::FORGET, json!({ "id": "" })),
+        (
+            builtins::KNOWLEDGE_WRITE,
+            json!({ "title": TITLE, "content": "Nothing" }),
+        ),
+    ] {
+        for (mode, changes) in [
+            (ApprovalMode::Auto, true),
+            (ApprovalMode::Plan, false),
+            (ApprovalMode::Unattended, false),
+        ] {
+            let host = Arc::new(TestHost::new());
+            let dir = host.dir.path().to_path_buf();
+            let fact = salary(&host, Confidential);
+            page(&host, Confidential);
+            let mut args = args.clone();
+            for key in ["replaces", "id"] {
+                if args[key].is_string() {
+                    args[key] = fact.clone().into();
+                }
+            }
+            let files = || {
+                let lists = ["memories", "knowledge"];
+                let open = lists.map(|l| std::fs::read(dir.join(format!("chat/{l}.json"))).ok());
+                let kept = lists.map(|l| {
+                    std::fs::read(dir.join(format!("chat/canvases/confidential-{l}.json"))).ok()
+                });
+                (open, kept)
+            };
+            let before = files();
+            let model = MockCompletionModel::from_stream_turns(vec![
+                calls(tool, args.clone()),
+                says("Done."),
+                says("Done."),
+            ]);
+            host.model(HERE, model.erase());
+            let mut turn = request("Note it", mode);
+            turn.model = HERE.into();
+            run(&host, &turn).await.unwrap();
+            assert_eq!(files() != before, changes, "{tool} {args} in {mode:?}");
+        }
+    }
+}

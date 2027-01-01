@@ -16,6 +16,8 @@ A change reads, edits and writes under one lock that another Cortex on the same 
 
 **D4. One gate.** The prompt, `recall`, `knowledge_read`, `knowledge_search`, "Search everything" and "Improve" ask `artifact_gate::Gate`. What a tool gave keeps the chats it came from with the chat that read it, as for any source. What came with the prompt does not: a few facts go with every message, and one chat would close all the others.
 
+**Content from outside.** An entry that a tool gave also brings the mark that `approvals-cover-what-runs` keeps: when a chat it came from had read content from outside, the chat that reads it counts as having read it too, once for each text. What comes with the prompt still brings none, as that change decided, since one fact would mark every chat. Saving, replacing and forgetting go through the same refusals in Plan and in a run that may not change anything, before the lock is taken and for both lists.
+
 **D5. Confidential entries do not come by themselves into an open chat.** They come with the prompt only in a chat that is confidential already. In another chat on a model here the prompt says how many there are, with none of their words or titles. Looking one up marks the chat, and the chat says so. A model elsewhere is told nothing of them.
 
 **D6. What was there stays as it was.** An entry with no class and no known chat is Internal until the person changes it.
