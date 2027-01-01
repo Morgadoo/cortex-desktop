@@ -1693,6 +1693,7 @@ dependencies = [
  "glob",
  "gtk",
  "hmac 0.12.1",
+ "html5ever 0.29.1",
  "iana-time-zone",
  "image",
  "ironcalc_base",

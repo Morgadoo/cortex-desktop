@@ -274,7 +274,7 @@ pub(in crate::chat) fn read_text(path: &Path) -> Result<String, ChatError> {
         )?,
         "html" | "htm" => {
             let raw = crate::chat::at_rest::read_to_string(path).map_err(ChatError::internal)?;
-            let doc = scraper::Html::parse_document(&raw);
+            let doc = crate::support::html::document(&raw);
             let body = scraper::Selector::parse("body").expect("selector");
             doc.select(&body)
                 .next()
