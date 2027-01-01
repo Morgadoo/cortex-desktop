@@ -256,9 +256,12 @@ pub(in crate::chat::turn) async fn execute(
     let Some(connector_id) = connector_id else {
         return Outcome::err("This tool is handled by the app.");
     };
+    // Before anything else is read of the tool: what changes after this is not what is let through.
+    let pin = (call.pin.map(str::to_string)).or_else(|| facts::pin(call));
     let fresh = with_fresh_effects(call.host, call.tool);
     let call = &Call {
         tool: &fresh,
+        pin: pin.as_deref(),
         ..*call
     };
     let (host, tool) = (call.host, call.tool);
@@ -289,6 +292,7 @@ pub(in crate::chat::turn) async fn execute(
         frame_always,
         confirmed: admitted.confirmed,
         place: place.as_deref(),
+        pin: pin.as_deref(),
         ..CallContext::default()
     };
     // The registry's per-tool policy still asks about a reading tool the person set to ask,
@@ -345,13 +349,15 @@ async fn taken_back(call: &Call<'_>, folder: &std::path::Path) {
 }
 
 /// [`execute`] for a call from a mini app or an MCP interface (`app_calls.rs`): always in Ask
-/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`].
+/// mode, under the frame's scope. `frame_always` is [`CallContext::frame_always`]. `pin`: what the
+/// person allowed a mini app to use the tool as.
 pub(in crate::chat::turn) async fn execute_from_frame(
     host: &dyn Host,
     tool: &ChatTool,
     mut input: Value,
     scope: &str,
     frame_always: bool,
+    pin: Option<&str>,
 ) -> Outcome {
     if let Some(arguments) = input.as_object_mut() {
         keep_offered(tool, arguments);
@@ -374,6 +380,7 @@ pub(in crate::chat::turn) async fn execute_from_frame(
         isolated: false,
         quiet: false,
         confidential: false,
+        pin,
     };
     let opinions = Opinions {
         notes: &Default::default(),
@@ -419,9 +426,18 @@ async fn dispatch_connector(
 }
 
 /// `tool` with a written tool's effect read now, not when the turn began: access granted
-/// mid-turn makes it change something from that call on.
+/// mid-turn makes it change something from that call on. So does what an MCP server says of a tool
+/// that only read when the turn began.
 fn with_fresh_effects<'a>(host: &dyn Host, tool: &'a ChatTool) -> std::borrow::Cow<'a, ChatTool> {
     use crate::chat::script_tools;
+    let connector = tool.connector_id.as_deref().unwrap_or_default();
+    if tool.read_only && connector.starts_with("mcp-") {
+        let now = host.registry().tool(connector, &tool.tool_name);
+        return std::borrow::Cow::Owned(ChatTool {
+            read_only: now.is_some_and(|now| now.read_only == Some(true)),
+            ..tool.clone()
+        });
+    }
     if let (Some(script_tools::CONNECTOR), Ok(dir)) =
         (tool.connector_id.as_deref(), host.config_dir())
     {
@@ -492,7 +508,7 @@ pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
 use arguments::keep_offered;
 pub(in crate::chat::turn) use arguments::keep_offered_in;
 pub(in crate::chat) use facts::went_outside;
-pub(in crate::chat::turn) use facts::{only_reads, page_place, sites_open, Call};
+pub(in crate::chat::turn) use facts::{only_reads, page_of, page_place, sites_open, Call};
 use on_machine::on_machine;
 #[cfg(test)]
 pub(in crate::chat::turn) use task_commands::GRANT as TASK_GRANT;

@@ -37,8 +37,13 @@ pub enum Outward {
 pub enum Effect {
     /// Reads, searches or shows something, a command that is proven to only read included.
     Read,
-    /// The assistant's own notes, plan, canvas and proposals, which the person edits in the app.
+    /// The assistant's own plan, canvas, tasks and proposals, which the person has in front of them.
     Note,
+    /// Keeps something that later chats read (a memory, a page, an agent's notebook), or has a
+    /// service that may be elsewhere make an image or a video.
+    Keeps,
+    /// Sets another agent to work, with that agent's own tools, folders and permissions.
+    Handover,
     /// Changes files or the app's own things. `undo`: the app can put it back by itself.
     Change {
         undo: bool,
@@ -192,6 +197,7 @@ pub enum Reason {
     Outside(Outward),
     Protected(&'static str),
     Authority,
+    Handover,
     Unknown,
     Raised(Raised),
 }
@@ -220,6 +226,9 @@ impl Reason {
             Reason::Outside(Outward::Send) => Some(Outbound::Sends.why()),
             Reason::Outside(Outward::Pay) => Some(Outbound::Pays.why()),
             Reason::Protected(why) => Some(why),
+            Reason::Handover => {
+                Some("it sets another agent to work, with that agent's own permissions")
+            }
             Reason::Unknown => Some("Cortex cannot tell what it does"),
             Reason::Raised(raised) => raised.why(),
         }
@@ -343,6 +352,12 @@ fn rules(facts: &Facts) -> Verdict {
         }
         Effect::Outside(Outward::Send) | Effect::Act if by_itself => Verdict::Run,
         Effect::Outside(what) => ask(Reason::Outside(what), Keep::Never),
+        // The person who watches asked for it and can undo it on its page.
+        Effect::Keeps if facts.presence == Presence::Watching || held.tool => Verdict::Run,
+        Effect::Keeps if facts.mode == Mode::Auto => Verdict::Run,
+        Effect::Keeps => ask(Reason::Mode, Keep::Tool),
+        Effect::Handover if held.tool => Verdict::Run,
+        Effect::Handover => ask(Reason::Handover, Keep::Tool),
         Effect::Unknown if held.tool => Verdict::Run,
         Effect::Unknown => ask(Reason::Unknown, Keep::Tool),
         Effect::Act if held.act && facts.read_outside => {

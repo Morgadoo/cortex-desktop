@@ -73,6 +73,7 @@ async fn step_in(host: &TestHost, chat: &str, input: &Value, mode: ApprovalMode)
         isolated: false,
         quiet: false,
         confidential: false,
+        pin: None,
     };
     let scope = crate::tools::session_scope::SessionScope::global();
     let gate = tools::admit(&call, &scope, None, &|_| None, None);

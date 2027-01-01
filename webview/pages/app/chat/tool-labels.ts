@@ -227,7 +227,8 @@ export function toolLabel(name: string, running = false): { connector: string; a
  * isolated commands of the chat's folder (`task_commands`; `agent_task_commands` also answers an
  * agent that asks first), the isolated commands with a network (`network_commands`), or a
  * permission of `automatic-scope`: to work without isolation, on one website (`site:<host>`) or on
- * websites from an agent's machine (`machine:<agent>`).
+ * websites from an agent's machine (`machine:<agent>`), or to set an agent to work
+ * (`message_agent:<agent>`).
  */
 const GRANTS: Record<string, string> = {
   task_commands: 'Isolated commands in the chat’s folder',
@@ -252,6 +253,7 @@ const GRANTS: Record<string, string> = {
   email__send_email: 'Send emails',
   schedule_task: 'Create routines',
   manage_agents: 'Change your agents',
+  message_agent: 'Set another agent to work',
   remember: 'Save to knowledge',
   knowledge_write: 'Save to knowledge',
 };
@@ -301,6 +303,7 @@ export const WANTS: Record<string, string> = {
   email__send_email: 'Wants to send an email',
   schedule_task: 'Wants to create a routine',
   manage_agents: 'Wants to change your agents',
+  message_agent: 'Wants to set another agent to work',
   remember: 'Wants to save to knowledge',
   knowledge_write: 'Wants to save to knowledge',
 };

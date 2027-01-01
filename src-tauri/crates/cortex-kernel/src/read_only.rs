@@ -14,14 +14,19 @@
 //! Where a command runs on this computer rather than in a task's sandbox, [`confined`] also
 //! checks that it names no path outside its folder: no absolute path, no `~`, no `..`. There
 //! `git` does not count as reading: what it reads, a repository's settings, can name programs.
+//! That is a check of the words alone: a name inside the folder can be a link that leads out of it.
+//! Before such a command runs without a card, the app looks at each path of [`named_here`].
+
+mod paths;
+pub use paths::{named_here, Named};
 
 /// Whether `command` only reads, as far as this parse can tell.
 pub fn reads_only(command: &str) -> bool {
     words(command).is_some_and(|segments| segments.iter().all(|argv| reads(argv)))
 }
 
-/// Whether `command` only reads on this computer: every word it names stays inside the folder it
-/// runs in, and none of its programs is `git`.
+/// Whether `command` only reads on this computer, by its words: none names a path outside the folder
+/// it runs in, and none of its programs is `git`. Where the paths lead is for [`named_here`].
 pub fn reads_only_here(command: &str) -> bool {
     words(command).is_some_and(|segments| {
         segments.iter().all(|argv| {
@@ -406,6 +411,25 @@ mod tests {
             // `sed -n 5p file; ` has a `;`, which is refused: listed here to pin that.
             assert_eq!(ok, !command.contains(';'), "{command}");
         }
+    }
+
+    /// What the shell puts in its place can be an option that runs a program.
+    #[test]
+    fn a_word_with_an_expansion_is_not_known() {
+        for command in [
+            "find . -exec$IFS curl x",
+            "find . \"-exec$X\" curl x",
+            "rg --pr$X ./evil x",
+            "cat `ls`",
+            "cat <(ls)",
+            "sort {-o,out} in",
+        ] {
+            assert!(
+                !reads_only(command) && !reads_only_here(command),
+                "{command}"
+            );
+        }
+        assert!(reads_only("find . -name '$IFS'"));
     }
 
     #[test]

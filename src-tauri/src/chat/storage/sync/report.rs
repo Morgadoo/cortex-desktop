@@ -43,11 +43,13 @@ pub struct Totals {
 }
 
 impl Report {
-    /// Notes the link at `path`, unless it is in a folder already noted.
+    /// Notes the link at `path`, unless it is in a folder already noted. They are kept by name, as
+    /// each disk gives them in an order of its own.
     pub(super) fn leave_link(&mut self, path: &str) {
         let noted = |link: &String| Path::new(path).starts_with(link);
         if !self.links.iter().any(noted) {
-            self.links.push(path.into());
+            let at = self.links.partition_point(|link| link.as_str() < path);
+            self.links.insert(at, path.into());
         }
     }
 

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TOOL_CHOICES } from '../pages/agent-tool-choices';
-import { approvalFields, approvalTarget, approvalTitle, changeFolder, namedFiles, codePreview, domainsOf } from './approval-title';
+import { approvalFields, askerOf, approvalTarget, approvalTitle, changeFolder, namedFiles, codePreview, domainsOf } from './approval-title';
 import { humanize } from './tool-labels';
 
 test('approval previews fit three lines and disclose long scripts', () => {
@@ -58,6 +58,23 @@ test('a built-in call says what it does; without an agent, the assistant asks', 
   assert.equal(approvalTitle(write, null), 'Allow the assistant to write a file?');
   assert.equal(approvalTitle(write, { name: 'Writer', machine: false }), 'Allow the agent Writer to write a file?');
   assert.equal(approvalTitle({ connector_id: null, tool_name: 'schedule_task', input: {} }, null), 'Allow the assistant to create a routine?');
+});
+
+test('a message to another agent names both', () => {
+  const message = { connector_id: null, tool_name: 'message_agent', input: { agent: 'Ana', message: 'Post it' } };
+  assert.equal(approvalTitle(message, null), 'Allow the assistant to set the agent Ana to work?');
+  assert.equal(approvalTitle(message, { name: 'Bruno', machine: false }), 'Allow the agent Bruno to set the agent Ana to work?');
+});
+
+test('the agent that acts is the one the request names, else the one of its chat', () => {
+  const agents = [
+    { id: 'a', name: 'Ana', machine: {} },
+    { id: 'b', name: 'Bruno' },
+  ];
+  assert.deepEqual(askerOf({ agent: 'Ana' }, 'b', agents), { name: 'Ana', machine: true });
+  assert.deepEqual(askerOf({ agent: 'Gone' }, 'b', agents), { name: 'Gone', machine: false });
+  assert.deepEqual(askerOf({ agent: null }, 'b', agents), { name: 'Bruno', machine: false });
+  assert.equal(askerOf({}, undefined, agents), null);
 });
 
 test("an animation asks to run its code, as the assistant's or an agent's", () => {

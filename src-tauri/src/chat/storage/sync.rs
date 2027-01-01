@@ -1034,6 +1034,16 @@ mod tests {
         is_untouched();
     }
 
+    /// Whatever order the disk gives them in, the person reads the same list.
+    #[test]
+    fn links_are_named_in_order() {
+        for found in [["skills/b", "skills/a/c.md"], ["skills/a/c.md", "skills/b"]] {
+            let mut report = Report::default();
+            found.iter().for_each(|link| report.leave_link(link));
+            assert_eq!(report.links, ["skills/a/c.md", "skills/b"]);
+        }
+    }
+
     /// Nothing behind a link is sent, and a link in the place of a synced file is not a deletion.
     #[cfg(unix)]
     #[test]

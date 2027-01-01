@@ -47,6 +47,15 @@ pub(super) fn folder_files(
     Ok(out)
 }
 
+/// A file's name on one line and without hidden characters: whoever sent the file chose it.
+fn shown(name: &str) -> String {
+    let line = |c: char| match c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+        true => ' ',
+        false => c,
+    };
+    cortex_tools::hidden_text::strip(&name.chars().map(line).collect::<String>())
+}
+
 /// The folder tasks whose folders have new, settled files: each with the prompt naming them.
 pub(in crate::chat::automation) fn take_new_files(
     config_dir: &Path,
@@ -90,7 +99,7 @@ pub(in crate::chat::automation) fn take_new_files(
         let mut run = task.clone();
         let list: Vec<String> = fresh
             .iter()
-            .map(|n| format!("- {}", Path::new(folder).join(n).display()))
+            .map(|n| format!("- {}", Path::new(folder).join(shown(n)).display()))
             .collect();
         run.prompt = format!(
             "{}\n\nNew files in `{folder}`:\n{}",
