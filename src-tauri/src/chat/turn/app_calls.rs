@@ -515,6 +515,36 @@ mod tests {
         assert_eq!(app_scope("0190"), "app:0190");
     }
 
+    /// A permission covers the later versions, and the words of their calls follow the class that the
+    /// app has now, not the one it had when it was allowed.
+    #[tokio::test]
+    async fn a_later_version_is_allowed_and_follows_the_class_of_the_app() {
+        use crate::chat::{artifacts::ArtifactStore, audit, canvas::write_kind, store};
+        use cortex_artifacts::Classification::{Confidential, Internal};
+        for (class, said) in [(Internal, true), (Confidential, false)] {
+            let host = TestHost::new();
+            *host.answer.lock().unwrap() = ApprovalDecision::Once;
+            host.registry
+                .register(FakeConnector::new("mcp-news").listing(&["post"]));
+            let dir = host.config_dir().unwrap();
+            store::save_conversation(&dir, &store::Conversation::new("c".into(), None, None))
+                .unwrap();
+            let app = testing::allowed_app(&dir, "news");
+            write_kind(&dir, "c", Some(&app), None, "<b>", "assistant", Some("app")).unwrap();
+            ArtifactStore::local(&dir)
+                .set_classification(&app.parse().unwrap(), class)
+                .unwrap();
+            let calls = ConnectionCalls::default();
+            let input = json!({ "text": "synthetic words" });
+            let answer = app_call(&host, &calls, (&app, 2), None, "post", input).await;
+            assert!(matches!(answer, Ok(ConnectionAnswer::Answered { .. })));
+            assert_eq!(host.approvals.lock().unwrap().len(), 1, "{class:?}");
+            let lines = audit::entries(&dir, None);
+            let line = lines.iter().find(|e| e.kind == audit::Kind::Tool).unwrap();
+            assert_eq!(line.arguments.contains("synthetic words"), said);
+        }
+    }
+
     /// The log's line of a call that a server's interface makes follows the chat it is shown in.
     #[tokio::test]
     async fn an_interface_s_call_is_as_confidential_as_its_chat() {
