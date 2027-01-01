@@ -144,6 +144,7 @@ pub(super) fn waiting(root: &Path, files: &[PathBuf]) -> Vec<String> {
 pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Result<Sealed> {
     let finished = all && is_finished(root)?;
     let mut done = Sealed::default();
+    let mut left = false;
     for file in covered_or_why_not(root, all) {
         let (path, sealed) = match file {
             Ok(path) => {
@@ -164,14 +165,23 @@ pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Re
             Ok(_) => {}
             // An audit pending head can be promoted after enumeration.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) if is_ours(root, &path) => done.failed.push(Failed {
-                path: named(root, &path),
-                reason: e.to_string(),
-            }),
-            Err(e) => log::warn!("{} was not encrypted: {e}", path.display()),
+            Err(e) => {
+                // One that is never asked about is said too, but does not keep the conversion
+                // open: files from elsewhere would then be encrypted without asking.
+                let ours = is_ours(root, &path);
+                left |= ours;
+                if !ours && !all {
+                    log::warn!("{} was not encrypted: {e}", path.display());
+                    continue;
+                }
+                done.failed.push(Failed {
+                    path: named(root, &path),
+                    reason: e.to_string(),
+                });
+            }
         }
     }
-    if all && !finished && done.failed.is_empty() {
+    if all && !finished && !left {
         let mark = Marker {
             finished: true,
             ..read_marker(root)?.unwrap_or_default()
@@ -480,3 +490,35 @@ pub(super) mod tests {
         assert!(status(root).failed.is_empty() && is_finished(root).unwrap());
     }
 }
+    #[test]
+    fn a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !alone("a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let left = root.join("chat/workbench/run-1.env");
+        let folder = left.parent().unwrap();
+        fs::create_dir_all(folder).unwrap();
+        fs::write(&left, "TOKEN=x").unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o500)).unwrap();
+        if fs::write(folder.join("probe"), "").is_ok() {
+            return; // An administrator can write anywhere.
+        }
+        assert!(enable_with(root, KEY).is_err());
+        // The rest is finished: a file from elsewhere still waits for the person.
+        fs::write(root.join(NOTES), "from elsewhere").unwrap();
+        for _ in 0..2 {
+            let now = status(root);
+            assert_eq!(now.failed.len(), 1);
+            assert_eq!(now.failed[0].path, "chat/workbench/run-1.env");
+            assert_eq!(now.waiting, [NOTES]);
+            unlock(root.to_owned(), Some(KEY));
+        }
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+        unlock(root.to_owned(), Some(KEY));
+        assert!(is_sealed(&left) && status(root).failed.is_empty());
+    }
+
+    #[cfg(unix)]
