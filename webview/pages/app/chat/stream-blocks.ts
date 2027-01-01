@@ -118,6 +118,7 @@ export function partKey(part: Part, seconds: string, extra = ''): string {
     case 'text':
     case 'reasoning':
     case 'notice':
+    case 'draft':
       return [part.kind, part.text.length, seconds].join(':');
     case 'tool':
       return ['tool', part.callId, part.name, JSON.stringify(part.arguments).length, part.output === null ? '-' : part.output.length, part.isError, seconds, extra].join(':');

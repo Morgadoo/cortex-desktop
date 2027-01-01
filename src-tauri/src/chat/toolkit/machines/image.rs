@@ -297,9 +297,11 @@ pub(super) fn context_dir(config_dir: &Path) -> PathBuf {
     chat_dir(config_dir).join("machines").join("image")
 }
 
-/// The machines' relay folders (R6.12), one per agent, each mounted into its machine.
+/// The machines' relay folders (R6.12), one per agent, each mounted into its machine. It was
+/// `net` while a machine did not say which installation made it: one of those has no folder that
+/// the app opens a proxy on.
 pub(super) fn net_root(config_dir: &Path) -> PathBuf {
-    chat_dir(config_dir).join("machines").join("net")
+    chat_dir(config_dir).join("machines").join("relay")
 }
 
 fn exists_args(tag: &str) -> Vec<OsString> {
@@ -309,8 +311,12 @@ fn exists_args(tag: &str) -> Vec<OsString> {
 /// The build context has a fixed location in this installation's data folder. Keep its
 /// path out of the image metadata, including when it contains non-UTF-8 bytes.
 fn install_label(dir: &Path) -> String {
-    let id = Sha256::digest(dir.as_os_str().as_encoded_bytes());
-    format!("cortex.install={id:x}")
+    format!("cortex.install={}", install_id(dir))
+}
+
+/// Which installation of the app this is, by where `dir`, its build context, lies.
+pub(super) fn install_id(dir: &Path) -> String {
+    format!("{:x}", Sha256::digest(dir.as_os_str().as_encoded_bytes()))
 }
 
 /// The arguments after `podman` that build `tag` from the context in `dir`. The base image is
@@ -367,6 +373,11 @@ async fn run_build(
     tag: &str,
     on_event: &mut (dyn FnMut(ImageEvent) + Send),
 ) -> ImageStatus {
+    if let Err(blocked) = crate::chat::egress::check_image() {
+        return ImageStatus::Failed {
+            error: blocked.message(),
+        };
+    }
     let mut log = match write_context(dir) {
         Ok(log) => log,
         Err(e) => {

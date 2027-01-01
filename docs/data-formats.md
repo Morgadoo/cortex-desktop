@@ -16,7 +16,8 @@ sealed:
   "writtenBy": "1.0.0",
   "formats": { "settings": 1, "connections": 1, "conversations": 2, "library": 2, "automation": 1,
                "toolkit": 1, "models": 1, "integrations": 1, "activity": 1, "artifactStore": 1,
-               "machines": 1, "encryption": 1, "liveRuns": 1 }
+               "machines": 1, "encryption": 1, "liveRuns": 1,
+               "packages": 1 }
 }
 ```
 
@@ -83,6 +84,17 @@ version inside the files themselves, which must equal the manifest's.
 | `machines` | `machines/containers.json`, `chat/agent-runs/` | `cortex-machines`, `automation/` | 1 | — |
 | `encryption` | `chat/encryption.json` | `cortex-store::at_rest` | 1 | `enabled`, and `finished` once every file is encrypted; without it the next start goes on encrypting |
 | `liveRuns` | `chat/live-runs/` | `automation/live_runs/` | 1 | `run.json`: `formatVersion` (1); `events.jsonl`, `control.jsonl`: `v` per line (1). Both logs seal each line separately (`at_rest::seal_line`). Only the window appends commands, with increasing `seq`; the executor records the result. Turning encryption on or off skips the folder; its runs last a day ([`execucoes-partilhadas.md`](execucoes-partilhadas.md) §2) |
+| `packages` | `chat/packages/state.json` (choices for a version in one repository, when the list was last updated), `list.gz` (the list of reported packages, when newer than the app's own) | `toolkit/packages/` | 1 | `state.json`: `formatVersion` (1); `list.gz`: the second word of its first line (1), then the date of its newest record. A list that cannot be read is not used: the app's own is. The packages of a repository are read from its lockfiles each time and not kept |
+
+A skill is on unless something says otherwise. `chat/skills.json` holds what the person chose on
+this computer and is not synced; it wins. Without a choice there, `enabled: false` in the front
+matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill that an import set
+aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
+Cortex from before this line ignores it.
+
+The question before an imported skill takes a name waits in memory for an hour at most, and not over
+a restart. A replacement that fails is undone; one cut short by the end of Cortex is not, and the
+earlier skill is then in `skills/<name>-old/`.
 
 Also in the data folder, and not formats of their own:
 
@@ -101,7 +113,7 @@ Also in the data folder, and not formats of their own:
 
 | Where | What | Version |
 |---|---|---|
-| The OS keychain, service `io.github.morgadoo.cortex-desktop` (on Windows, DPAPI files under `%LOCALAPPDATA%\…\secrets`) | provider keys, connector credentials, the at-rest key | Not files Cortex lays out: one secret per name. The names are the format (rule 9). The old folder set aside before v1 stays readable, because the same at-rest key is kept |
+| The OS keychain, service `io.github.morgadoo.cortex-desktop` (on Windows, DPAPI files under `%LOCALAPPDATA%\…\secrets`) | provider keys, connector credentials (the email password with the servers and username it was given for, after `cortex-email-v2:`), the at-rest key | Not files Cortex lays out: one secret per name. The names are the format (rule 9). The old folder set aside before v1 stays readable, because the same at-rest key is kept |
 | The local data folder (`~/.local/share/…`, `%LOCALAPPDATA%\…`, `~/Library/Application Support/…`) | local models, code tasks' worktrees, logs | Downloads, git checkouts and logs: not moved with the data folder and not migrated |
 | The window's local storage (in the local data folder) | per-device conveniences: theme, language, "welcome done", panel widths (`core/prefs.ts`, keys `cortex.*`) | None: each value is checked when read and falls back to its default (`choice`, `flag`) |
 

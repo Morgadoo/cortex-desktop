@@ -68,8 +68,12 @@
 #               reads from somewhere else, a permission taken back
 #   automatic-routines  what a routine and Telegram may send with nobody at the app, against
 #               stand-ins of a mail tool and of Telegram; a routine that sent by itself is asked about
+#   private-and-keys  an imported agent's program runs only once it is turned on; a tool server
+#               elsewhere and a command's network end when Private is turned on
 #   allowed-folders  the folders kept by an earlier version: one question about a folder that was
 #               allowed through a link, the list in Settings, and a folder with a link in its place
+#   code-packages    what is known against the packages each repository uses, with no connection;
+#               the page's states, its line on a project's page, and a task that waits for a yes
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -93,7 +97,8 @@
 #   CORTEX_TEST_PROVIDERS=path/to/providers.json DEEPSEEK_API_KEY=… e2e/user-journeys/run.sh checklist
 #
 # CORTEX_TEST_PROVIDERS is a chat/providers.json naming the model to use (its defaultModel); the
-# key goes in the provider's usual environment variable. Each journey starts from an empty profile
+# key goes in the provider's usual environment variable, or in CORTEX_TEST_KEY when the file gives the
+# OpenAI service another address. Each journey starts from an empty profile
 # in a temporary folder, removed at the end; screenshots, results, the app's log and the test
 # model's log go to $OUT (default: e2e/user-journeys/out). CORTEX_DRIVER_PORT (default 4444) is
 # tauri-driver's port; the native driver takes the next one. Both must be free: a run stops, saying
@@ -105,7 +110,7 @@
 # example), else gnome-keyring-daemon in a throwaway folder. Without either, no artifact is saved.
 #
 # Needs: xvfb-run, dbus-run-session, WebKitWebDriver (webkit2gtk-driver), tauri-driver
-# (cargo install tauri-driver), python3 with selenium, gnome-keyring (or CORTEX_E2E_SECRETS), and a
+# (cargo install tauri-driver), python3 with selenium, gnome-keyring (or CORTEX_E2E_SECRETS), secret-tool, and a
 # debug build (npm run build:webview && (cd src-tauri && cargo build)).
 set -euo pipefail
 
@@ -117,7 +122,7 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines allowed-folders folder-points first-use"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points first-use"
     "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
@@ -148,7 +153,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|allowed-folders|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -246,6 +251,18 @@ start_mock() {
     export CORTEX_MOCK_URL="http://127.0.0.1:$(cat "$OUT/mock-port")"
 }
 
+# Saves key $2 for service $1 as Settings does, in the run's own keychain. One in the environment goes
+# only to the service's own address, never to a test model or a gateway.
+save_key() {
+    [ -n "$secrets" ] || { echo "This journey saves a key and there is no Secret Service: see the message above." >&2; exit 1; }
+    command -v secret-tool > /dev/null || {
+        echo "secret-tool is missing: install libsecret-tools (Debian, Ubuntu) or libsecret (Fedora)." >&2
+        exit 1
+    }
+    printf '%s' "$2" | secret-tool store --label=journey target default service io.github.morgadoo.cortex-desktop \
+        username "connector:local:llm-provider:$1" application rust-keyring || exit 1
+}
+
 # An empty profile. `profile mock-new` points the OpenAI service at the test model without
 # setting it up, as for a person who has not connected one yet; `profile mock` sets it up.
 # `profile real` is for the journeys against a real model, and alone reads CORTEX_TEST_PROVIDERS.
@@ -271,7 +288,8 @@ profile() {
         mock-new)
             printf '{"providers":{"openai":{"baseUrl":"%s/v1"}}}\n' "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
         mock)
-            printf '{"providers":{"openai":{"enabled":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
+            save_key openai sk-test-model
+            printf '{"providers":{"openai":{"enabled":true,"hasKey":true,"baseUrl":"%s/v1","customModels":["test-model"]}},"defaultModel":"openai/test-model"}\n' \
                 "$CORTEX_MOCK_URL" > "$dir/chat/providers.json" ;;
         local)
             # As if downloaded: local_server.py reads no file, the server behind it has the model.
@@ -281,6 +299,7 @@ profile() {
             printf '{"providers":{},"defaultModel":"local/%s"}\n' "$CORTEX_REAL_MODEL" > "$dir/chat/providers.json"
             export CORTEX_LLAMA_SERVER="$here/local_server.py" CORTEX_REAL_LOG="$OUT/model.jsonl" ;;
         real)
+            [ -z "${CORTEX_TEST_KEY:-}" ] || save_key openai "$CORTEX_TEST_KEY"
             cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
 }
@@ -351,23 +370,18 @@ fi
 if wants image-endpoint; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=synthetic-local-fixture
     start_driver
     python3 "$here/image_endpoint.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     sleep 3
     python3 "$here/image_endpoint.py" "$OUT" after-restart | tee -a "$OUT/summary.txt" || status=1
     stop_driver image-endpoint
-    unset OPENAI_API_KEY
 fi
 if wants everyday; then
     start_mock
     profile mock
-    # The service is set up with a key from the environment, as the README's gateway setup is.
-    export OPENAI_API_KEY=sk-test-model
     start_driver
     python3 "$here/everyday.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver everyday
-    unset OPENAI_API_KEY
 fi
 if wants chat-images; then
     start_mock
@@ -385,7 +399,7 @@ if wants draft-recovery; then
     # The app closes in the middle of a reply and opens again on the same profile.
     profile mock
     for phase in first reopened; do
-        OPENAI_API_KEY=sk-test-model start_driver
+        start_driver
         if ! python3 "$here/waiting_messages.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt"; then
             status=1
             stop_driver "waiting-messages-$phase"
@@ -492,7 +506,6 @@ if wants app-storage; then
 fi
 if wants reset; then
     start_mock
-    export OPENAI_API_KEY=sk-test-model
     for encryption in on off; do
         profile mock
         for visit in before after later gone back; do
@@ -505,7 +518,6 @@ if wants reset; then
             stop_driver "reset-$encryption-$visit"
         done
     done
-    unset OPENAI_API_KEY
 fi
 if wants app-downloads; then
     start_mock
@@ -533,7 +545,6 @@ if [ "$which" = package ]; then
     # which leaves an old folder alone, and a release build ignores it.
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     for visit in draw older newer back reset kept-1 kept-2; do
         # The reset starts from a profile with a service set up: the one before was left clean.
         [ "$visit" = reset ] && profile mock
@@ -543,19 +554,16 @@ if [ "$which" = package ]; then
         [ "$visit" = newer ] || stop_driver "package-$visit"
         unset CORTEX_PRE_V1
     done
-    unset OPENAI_API_KEY
 fi
 if [ "$which" = package-isolation ]; then
     # What a package's commands can reach (../package-smoke/isolation.py).
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     python3 "$here/code_fixture.py" > /dev/null
     export PATH="$HOME/bin:$PATH"
     start_driver
     python3 "$here/../package-smoke/isolation.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver package-isolation
-    unset OPENAI_API_KEY
 fi
 if [ "$which" = package-local ]; then
     # smoke.py on a throwaway profile: no model, then a real local one. package-smoke/run.sh
@@ -563,18 +571,17 @@ if [ "$which" = package-local ]; then
     : "${CORTEX_SMOKE_MODEL:?a small GGUF file that stands in for a downloaded model}"
     start_mock
     profile mock
-    CORTEX_SMOKE_THROWAWAY_HOME=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
+    # `profile mock` saved a key, so the Secret Service on this run's bus is the run's own.
+    CORTEX_SMOKE_THROWAWAY_HOME=1 CORTEX_SMOKE_THROWAWAY_KEYCHAIN=1 python3 "$here/../release-smoke/smoke.py" --app "$CORTEX_APP" --out "$OUT" \
         --model "$CORTEX_SMOKE_MODEL" --phases welcome,chat,nomodel,private \
         --native-driver "$(command -v WebKitWebDriver)" || status=1
 fi
 if wants live-runs; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     start_driver
     python3 "$here/live_runs.py" "$OUT" ${CORTEX_E2E_SHOTS:+"$CORTEX_E2E_SHOTS"} | tee -a "$OUT/summary.txt" || status=1
     stop_driver live-runs
-    unset OPENAI_API_KEY
 fi
 
 if wants local-day; then
@@ -662,24 +669,20 @@ fi
 if wants parallel; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
-    python3 "$here/code_fixture.py" > /dev/null
+    python3 "$here/code_fixture.py" api > /dev/null
     export PATH="$HOME/bin:$PATH"
     start_driver
     python3 "$here/parallel.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver parallel
-    unset OPENAI_API_KEY
 fi
 if wants attempt-check; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     python3 "$here/code_fixture.py" > /dev/null
     export PATH="$HOME/bin:$PATH"
     start_driver
     python3 "$here/attempt_check.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver attempt-check
-    unset OPENAI_API_KEY
 fi
 if wants automatic; then
     start_mock
@@ -695,7 +698,7 @@ if wants automatic; then
             done
         fi
         # The website's cards come before a browser starts, and this one opens nothing.
-        OPENAI_API_KEY=sk-test-model CORTEX_BROWSER=/bin/true PATH="$HOME/bin:$usual_path" start_driver
+        CORTEX_BROWSER=/bin/true PATH="$HOME/bin:$usual_path" start_driver
         python3 "$here/automatic.py" "$OUT" "$place" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "automatic-$place"
     done
@@ -706,24 +709,41 @@ if wants automatic-routines; then
     python3 "$here/automatic_routines.py" "$OUT" prepare
     CORTEX_TELEGRAM_API="http://127.0.0.1:$(python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 0)); print(s.getsockname()[1])")"
     export CORTEX_TELEGRAM_API
-    OPENAI_API_KEY=sk-test-model start_driver
+    start_driver
     python3 "$here/automatic_routines.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver automatic-routines
     unset CORTEX_TELEGRAM_API
+fi
+if wants private-and-keys; then
+    start_mock
+    # A model that counts as on this computer: with Private on no other one answers.
+    profile mock-local
+    python3 "$here/code_fixture.py" > /dev/null
+    PATH="$HOME/bin:$PATH" start_driver
+    python3 "$here/private_and_keys.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver private-and-keys
 fi
 if wants allowed-folders; then
     start_mock
     profile mock
     python3 "$here/allowed_folders.py" "$OUT" prepare
-    OPENAI_API_KEY=sk-test-model start_driver
+    start_driver
     python3 "$here/allowed_folders.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver allowed-folders
+fi
+if wants code-packages; then
+    start_mock
+    profile mock-local
+    python3 "$here/code_packages.py" "$OUT" prepare
+    start_driver
+    python3 "$here/code_packages.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver code-packages
 fi
 if wants folder-points; then
     start_mock
     profile mock
     python3 "$here/folder_points.py" "$OUT" prepare
-    OPENAI_API_KEY=sk-test-model start_driver
+    start_driver
     python3 "$here/folder_points.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver folder-points
 fi
@@ -733,7 +753,7 @@ if wants turn-limit; then
     python3 "$here/code_fixture.py" > /dev/null
     # Keep one disposable profile and mock, but restart the driver and app together.
     for phase in first reopened; do
-        OPENAI_API_KEY=sk-test-model OPENAI_BASE_URL="$CORTEX_MOCK_URL/v1" PATH="$HOME/bin:$PATH" start_driver
+        PATH="$HOME/bin:$PATH" start_driver
         if ! python3 "$here/turn_limit.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt"; then
             status=1
             stop_driver "turn-limit-$phase"
@@ -751,33 +771,27 @@ fi
 if [ "$which" = suite-return ]; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     for phase in before after private; do
         start_driver
         python3 "$here/suite_return.py" "$OUT" "$phase" | tee -a "$OUT/summary.txt" || status=1
         stop_driver "suite-return-$phase"
     done
-    unset OPENAI_API_KEY
 fi
 if [ "$which" = suite-knows ]; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     start_driver
     python3 "$here/suite_knows.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-knows
-    unset OPENAI_API_KEY
 fi
 if [ "$which" = suite-hands ]; then
     start_mock
     profile mock
-    export OPENAI_API_KEY=sk-test-model
     python3 "$here/code_fixture.py" > /dev/null
     export PATH="$HOME/bin:$PATH"
     start_driver
     python3 "$here/suite_hands.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver suite-hands
-    unset OPENAI_API_KEY
 fi
 if [ "$which" = suite-real ]; then
     rm -f "$OUT/model.jsonl" "$OUT/carried.json"

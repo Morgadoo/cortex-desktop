@@ -32,8 +32,10 @@ export const REASON: Record<RouteReason, string> = {
 export const STAY_HERE_ERRORS = [
   'Not sent: this message has personal data and Private keeps it on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.',
   'Not sent: this message has personal data, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or remove the personal data.',
-  // R5.10: a chat whose history holds a confidential artifact (`artifact_gate::STOPPED`).
-  'Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.',
+  // R5.10: a chat or a message that holds or refers to confidential content (`artifact_gate::STOPPED`).
+  'Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.',
+  // It became confidential after the message was written (`egress::send::CONTENT_STAYS`).
+  'Not sent: what this would send is confidential now, and stays on this computer.',
 ];
 
 /**
@@ -129,6 +131,9 @@ export const LEFT_OUT_NOTICES = ['Left out: “{0}” is confidential and stays 
  * pattern.
  */
 export const ROUTE_NOTICES = ['Sent from {0}', 'Cortex handed this chat to {0}.'];
+
+/** The engine's line about an answer it corrected (`proof.rs`), translated by its pattern. */
+export const CORRECTED_NOTICE = 'Cortex checked this answer before the end and corrected: {0}';
 
 function profileOf(id: string): Profile | null {
   return (PROFILES as readonly string[]).includes(id) ? (id as Profile) : null;

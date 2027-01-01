@@ -70,13 +70,20 @@ fn made(host: &TestHost) -> String {
     crate::chat::outputs::all(host.dir.path())[0].id.clone()
 }
 
+const FIRST: &str = "The clock shows the hour in large figures and the date below it, and it changes by itself every \
+    second. I have not opened it, so look at it once before you put it on the wall of the kitchen. It keeps the \
+    choice of 12 or 24 hours.";
+const LAST: &str =
+    "The clock shows the hour in large figures and the date below it. It changes by itself every \
+    second and keeps the choice of 12 or 24 hours.";
+
 #[tokio::test]
 async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends() {
     let look = Look {
         pictures: vec![vec![1, 2, 3]],
         ..broken("tick is not defined")
     };
-    let turns = vec![clock(), says("Here is it."), says("The clock is ready.")];
+    let turns = vec![clock(), says(FIRST), says(LAST)];
     let (host, model) = host(vec![look], turns);
     let ask = request("Make me a clock for the kitchen.", ApprovalMode::Auto);
     assert_eq!(run(&host, &ask).await, Ok(false));
@@ -93,6 +100,12 @@ async fn an_app_is_looked_at_and_held_against_the_request_before_the_turn_ends()
     );
     assert!(last.contains("AQID"), "the picture goes with the result");
     assert!(host.approvals.lock().unwrap().is_empty(), "nobody is asked");
+    // Both replies say what was made: the chat shows the last one, with the first among the steps.
+    let c = store::load_conversation(host.dir.path(), &ask.conversation_id).unwrap();
+    let said: Vec<_> = store::turns(&c).pop().unwrap().parts;
+    let has = |part: store::Part| said.contains(&part);
+    assert!(has(store::Part::Draft { text: FIRST.into() }));
+    assert!(has(store::Part::Text { text: LAST.into() }));
 }
 
 /// A turn that changes the chat's app once for every one of `looks`, which say how it opens after
@@ -488,6 +501,30 @@ async fn the_calls_of_a_step_that_make_something_run_in_their_order() {
     assert_eq!(run(&host, &ask).await, Ok(false));
     let app = canvas::load(host.dir.path(), &made(&host)).unwrap();
     assert!(app.content().contains("new"), "{}", seen(&model, 1));
+}
+
+/// A model that saves the app and sends steps for it in one call gets both answers.
+#[tokio::test]
+async fn an_app_saved_with_steps_is_tried_at_once() {
+    let steps = json!([{ "wait": 1 }]);
+    let page = json!({ "kind": "app", "title": "Clock", "content": "<b>12</b>", "try": steps });
+    let turns = vec![
+        calls(builtins::CANVAS, page),
+        says("Here it is."),
+        says("Ready."),
+    ];
+    let (host, model) = host(vec![broken("late is null"), Look::default()], turns);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    assert_eq!(
+        *host.tried.lock().unwrap(),
+        vec![vec![json!({ "wait": 1 })], vec![]]
+    );
+    let told = seen(&model, 1);
+    assert!(
+        told.contains("late is null") && told.contains(&made(&host)),
+        "{told}"
+    );
 }
 
 #[test]

@@ -58,13 +58,16 @@ pub enum Format {
     /// The live-run registry: `chat/live-runs/<id>/` (`run.json`'s `formatVersion`, a `v` per
     /// line of `events.jsonl`).
     LiveRuns,
+    /// Code packages: `chat/packages/` (`state.json`'s `formatVersion`; the layout of the list of
+    /// reports in its first line).
+    Packages,
 }
 
 /// A version per format.
 pub type Versions = BTreeMap<Format, u32>;
 
 impl Format {
-    pub const ALL: [Format; 13] = [
+    pub const ALL: [Format; 14] = [
         Format::Settings,
         Format::Connections,
         Format::Conversations,
@@ -78,6 +81,7 @@ impl Format {
         Format::Machines,
         Format::Encryption,
         Format::LiveRuns,
+        Format::Packages,
     ];
 
     /// Its key in the manifest.
@@ -96,6 +100,7 @@ impl Format {
             Format::Machines => "machines",
             Format::Encryption => "encryption",
             Format::LiveRuns => "liveRuns",
+            Format::Packages => "packages",
         }
     }
 

@@ -1,6 +1,7 @@
 //! The built-ins that act: saving and using skills, calendars and contacts, libraries, the plan, and scheduling tasks.
 
 use super::*;
+use crate::chat::artifact_gate::Given;
 
 /// `SAVE_SKILL`.
 pub(super) async fn save_skill(config_dir: &Path, args: &Value) -> Outcome {
@@ -143,6 +144,7 @@ pub(super) async fn search_library(
         &only,
         &query,
         if since.is_some() { 30 } else { 6 },
+        &gate.question(),
     )
     .await;
     let hits: Vec<_> = match since {
@@ -198,11 +200,15 @@ pub(super) async fn use_skill(
     let classes = crate::chat::skill_manifest::classifications(config_dir);
     let class = classes.clone();
     let readable = crate::chat::skill_manifest::readable_by(classes, gate);
-    if let Some(skill) = skills::find(config_dir, &str_arg("name")) {
+    if let Some(skill) = skills::find(config_dir, &str_arg("name")).filter(|s| s.enabled) {
         let class = class.get(&skill.name).copied().unwrap_or_default();
         // Loading it is reading it: the gate marks a confidential read here.
         if gate.pass(&skill.name, class, ()).is_none() {
             return err(gate.sentence().unwrap_or_default());
+        }
+        // Its artifact counts for the later turns of the chat too.
+        if let Some(from) = crate::chat::skill_manifest::origin(config_dir, &skill.name) {
+            gate.gave(Given::Artifact(from.artifact_id));
         }
     }
     match skills::find(config_dir, &str_arg("name"))

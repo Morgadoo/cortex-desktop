@@ -15,11 +15,13 @@ installFakeDom();
 
 type Asked = { sheets: [string, string[][]][] };
 const asked: Asked[] = [];
+const saved: string[] = [];
 let answer: (a: Asked) => SheetValues = () => ({ cells: [], problem: null });
 Object.assign(globalThis, {
   window: {
     __TAURI_INTERNALS__: {
       invoke: async (command: string, args: Asked) => {
+        if (command === 'chat_save_canvas') return void saved.push((args as unknown as { content: string }).content);
         assert.equal(command, 'chat_calculate_sheet');
         asked.push(structuredClone(args));
         return answer(args);
@@ -189,4 +191,20 @@ test('rows and columns keep the places that formulas name', () => {
   const rows = [[''], ['=A1']];
   assert.deepEqual(splitSheets(toCsv(rows))[0]!.rows, rows);
   assert.deepEqual(splitSheets('```csv\na,b\n```')[0]!.rows, [['a', 'b']]);
+});
+
+test('a sheet alone keeps its name, which can say what is missing, when an edit is saved', async () => {
+  const name = '## Sheet: Sales (first 5000 of 12000 rows)\n';
+  for (const heading of [name, '']) {
+    const root = card(`${heading}Item,Cost\nRent,1200`);
+    const cost = td(root, 1, 1);
+    cost.fire('focus');
+    type(cost, '1300');
+    cost.fire('blur');
+    byTag(root, 'button')
+      .find((b) => b.textContent.trim() === 'Save')!
+      .fire('click');
+    await settle();
+    assert.equal(saved.pop(), `${heading}Item,Cost\nRent,1300`);
+  }
 });

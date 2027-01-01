@@ -21,7 +21,7 @@ pub(in crate::chat::turn::engine) async fn independent_answer(
 ) -> Option<String> {
     // After a confidential read here, a reviewer elsewhere is not handed the draft (R5.10).
     let reviewer = match reviewer_reference(r.config_dir, &r.request.model)
-        .filter(|reference| r.gate.fallback_allowed(reference))
+        .filter(|reference| r.gate.fallback_allowed(r.config_dir, reference))
     {
         Some(reference) => r
             .host
@@ -58,8 +58,9 @@ pub(in crate::chat::turn::engine) fn reviewer_reference(
     // With Privado on, a reviewer elsewhere is not handed the draft; the chat's model reviews.
     let private = file.profiles.private;
     file.review_model
+        .clone()
         .filter(|m| m != chat_model)
-        .filter(|m| !private || crate::chat::profiles::runs_here(m))
+        .filter(|m| !private || crate::chat::profiles::runs_here(&file, m))
 }
 
 /// What a review may take, thinking included: about twice the most that one took in 87 checks of a

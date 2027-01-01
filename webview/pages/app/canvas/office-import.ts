@@ -47,6 +47,8 @@ export function leftSentence(left: LeftOut): string {
       return plural(n, { one: '1 formula was imported as its value.', other: '{0} formulas were imported as their values.' });
     case 'truncated':
       return 'The file is larger than Cortex imports; the rest was left out.';
+    case 'sheets':
+      return plural(n, { one: '1 sheet could not be read and is empty here.', other: '{0} sheets could not be read and are empty here.' });
   }
 }
 
@@ -59,6 +61,8 @@ export function refusalSentence(reason: ImportRefusal): string {
       return 'This file is too large to import.';
     case 'damaged':
       return 'This file is damaged or is not a Word, PowerPoint or Excel file.';
+    case 'unreadable':
+      return 'The file is too large or damaged.';
     case 'protected':
       return 'This file is protected with a password or saved in an old Office format. Save it as .docx, .pptx or .xlsx and try again.';
     case 'unsafe':

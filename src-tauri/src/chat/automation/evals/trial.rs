@@ -58,7 +58,7 @@ impl Drop for TrialFolder {
 
 /// Removes trial copies a crash or a quit left behind; run at start, before any trial.
 pub(crate) fn sweep_trials(config_dir: &Path) {
-    let _ = std::fs::remove_dir_all(config_dir.join("cache").join("trials"));
+    let _ = std::fs::remove_dir_all(crate::chat::providers::trials(config_dir));
 }
 
 pub(in crate::chat) fn trial_folder(config_dir: &Path) -> Result<TrialFolder, ChatError> {
@@ -110,9 +110,7 @@ pub(in crate::chat) fn trial_folder(config_dir: &Path) -> Result<TrialFolder, Ch
         Ok(())
     }
     let folder = TrialFolder {
-        dir: config_dir
-            .join("cache")
-            .join("trials")
+        dir: crate::chat::providers::trials(config_dir)
             .join(uuid::Uuid::new_v4().simple().to_string()),
     };
     copy(config_dir, &folder.dir, config_dir)

@@ -356,6 +356,7 @@ async fn a_blocked_domain_is_put_to_the_person_and_the_model_is_told() {
             image: &image,
             image_dir: dir.join("image"),
             net_root: dir.join("net"),
+            install: "test".into(),
         };
         ensure_network(dir, &m, "a1", true);
         let live = machines
@@ -449,6 +450,7 @@ async fn sites_blocked_together_are_one_card() {
         image: &image,
         image_dir: dir.join("image"),
         net_root: dir.join("net"),
+        install: "test".into(),
     };
     crate::chat::agents::machine::ensure_network(dir, &m, "a1", true);
     let live = machines.net.get("a1").unwrap();
@@ -483,6 +485,7 @@ async fn a_run_with_nobody_skips_a_blocked_site() {
         image: &image,
         image_dir: dir.join("image"),
         net_root: dir.join("net"),
+        install: "test".into(),
     };
     crate::chat::agents::machine::ensure_network(dir, &m, "a1", true);
     let live = machines.net.get("a1").unwrap();
@@ -519,6 +522,7 @@ async fn a_run_with_nobody_skips_a_blocked_site() {
         image: &image,
         image_dir: dir.join("image"),
         net_root: dir.join("net"),
+        install: "test".into(),
     };
     let runs = host
         .state

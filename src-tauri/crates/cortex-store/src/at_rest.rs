@@ -464,6 +464,7 @@ fn covered_or_why_not(config_dir: &Path, all: bool) -> Vec<Result<PathBuf, (Path
         // The audit writer owns the temporary file until it persists the sealed
         // bytes. Replacing the empty file here would detach its open handle.
         if entry.file_type().is_file()
+            && !unsealed::is_lock(entry.path())
             && !(entry.path().starts_with(&audit)
                 && entry.file_name().to_string_lossy().starts_with(".tmp"))
         {

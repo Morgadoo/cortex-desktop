@@ -1,0 +1,265 @@
+## Context
+
+- `cortex-machines::task_shell` builds the bubblewrap and Podman command lines. Neither has a network by default, and both mount one cache at `/cache` for Cargo, npm, pip, uv and Go.
+- `src-tauri/src/chat/models/egress.rs` is the one gate for connections, with a closed `Purpose`.
+- `src-tauri/src/chat/toolkit/canvas/frames.rs` serves the libraries built in for apps.
+- `docs/armazem-de-bibliotecas.md` compares twelve options. This design records the decisions and marks what the trial of 30 December **[tried]**. The trial used a throwaway Python script, bubblewrap with the app's isolation flags, npm 10.9.9, uv 0.11.26, pip 26.3.1 and cargo 1.100.1. Everything else here is still to be proved.
+
+## Goals / Non-Goals
+
+**Goals:** isolated work can use packages without a network; one stored copy of each download; no question in the normal case; a person who is not technical can see whether anything needs them.
+
+**Non-Goals:** proving that a package is safe; replacing the isolation; what the proposal lists as out of scope.
+
+## Decisions
+
+### D1. Build a small store in Rust
+
+| | Embed git-pkgs/proxy | Embed NORA | Build it |
+|---|---|---|---|
+| Cooldown | Hides young versions **[tried]** | Lists them, then refuses, so `npm install` and `cargo` fail **[tried]** | Hides them **[tried]** |
+| Rules by project and lockfile | No | No | Yes |
+| Asking a person | No | No | Yes |
+| Privado and the activity log | A second way out, outside the gate | Same | The one gate |
+| Address in npm's lockfile | The store's own **[tried]** | The store's own, by its configuration | The official one **[tried]** |
+| Malicious versions | A deny list we would write | A deny list we would write | A local list |
+| Added size | 19.5 MB compressed | 31.7 MB | Small; measured in package 3 |
+| Cost | Another program to follow and update | Same, with 14 security advisories so far | Three registry formats and a security-sensitive part to maintain |
+
+Either program would still need the rules, the questions, the list and the page, which are most of the work.
+
+**What would change this:** needing five or more languages soon; the three registries changing format several times a year; or git-pkgs/proxy accepting a policy for each request, official addresses and a Unix socket. The store takes its upstream as a parameter, so a proxy can go behind it without changing the rules.
+
+### D2. One socket is the only way out
+
+The network namespace stays empty. The app listens on a Unix socket made for that one command and mounts it at `/run/cortex-packages.sock`. Because each command has its own, the store knows which project asks without trusting anything the command says.
+
+Package tools do not speak HTTP over a Unix socket. A small static helper, mounted read-only, starts inside the isolation, listens on `127.0.0.1` in that namespace, passes bytes to the socket and then runs the command. **[tried]** with a script in its place, for npm, pip, uv and cargo. The command can stop the helper, which only takes the store away from itself.
+
+- **bubblewrap:** `--ro-bind` of the helper, `--bind` of the socket.
+- **Podman with SELinux:** a container could not connect until the socket was created with the `container_t` label (`/proc/thread-self/attr/sockcreate`) and its file relabelled. Then it worked with confinement on **[tried]**. For a person's own folder the container already runs with `label=disable`, which also works **[tried]**.
+- **Path length:** a socket's path stops at 108 bytes, so it lives in the runtime folder, not under the project.
+- **Network on:** the tools still use the store. A direct connection is possible then, and the page says that such packages were not checked on entry.
+
+The keeper that ends a command also closes its socket.
+
+### D3. The tools keep the official addresses
+
+The helper is given to the tools as `HTTPS_PROXY`. The store answers `CONNECT` for a fixed list of hosts (`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`, `index.crates.io`, `static.crates.io`) and refuses every other. It ends TLS itself, with a certificate for those names from an authority made at each start of the app.
+
+- The authority's key stays in the app's memory. Its public certificate is mounted in the isolation and named in `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `PIP_CERT` and `CARGO_HTTP_CAINFO`. It is never added to the system or to a person's settings.
+- Lockfiles then hold the official addresses, so the project works for people without Cortex **[tried]** for npm, uv and cargo.
+
+The alternative is to give each tool the store as its registry. It needs no certificate, but npm wrote the local address into `package-lock.json` **[tried]**. It remains the fallback for a tool that ignores the proxy. A tool that ignores both has no network and fails; nothing leaks.
+
+### D4. The store asks its own questions
+
+The command's request is never forwarded. The store reads an ecosystem, a name and a version from it, checks them against that registry's grammar, and makes a new `GET` with fixed headers. Queries, bodies, cookies, credentials and other methods are refused. A file is fetched only at an address that the registry's own metadata announced, and only from the listed hosts, also after a redirect.
+
+Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits of size and time.
+
+### D5. What is kept, and what is shared
+
+```
+<app cache>/packages/files/sha256/<hash>      the package as published, mode 0444
+<app cache>/packages/meta/…                   registry answers, for offline use
+<app cache>/task-shell/projects/<key>/…       a project's own tool caches and build output
+<app data>/packages/…                         choices, inventory, alerts (format `packages`, v1)
+```
+
+- **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served; a damaged one is dropped and fetched again.
+- **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
+- **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key.
+- **Compiled output is never shared between projects.** It depends on features, flags, target and toolchain, and it is made by code that ran.
+
+A download is kept once, but each project has its own unpacked copy. To save that space later, the app could unpack each package once and let projects clone it. Trial with 4,000 files: hard links and reflinks used no more space, copies used 33 MB. Writing through a hard link changed the original, even one that had been read-only, because the owner can change the mode back. Writing to a reflink or a copy did not. So hard links are ruled out. Reflinks work from a read-only mount to a writable one on Btrfs **[tried]**, and other file systems need copies. This comes after v1, once the space it saves is measured.
+
+**The present cache.** The folder and the Podman volume shared by all tasks stop being mounted. Nothing is imported, because no record says where its content came from. Packages are downloaded again when needed, and the old folder and volume are removed once no running command uses them.
+
+### D6. Checksums
+
+| Registry | Announced | Publication time |
+|---|---|---|
+| npm | `dist.integrity` (sha512), or `shasum` (sha1) in old packages | `time` in the full metadata |
+| PyPI | sha256 in the Simple JSON, also for the separate metadata file | `upload-time` |
+| crates.io | `cksum` (sha256) in the index | `pubtime` in the index |
+
+The store records its own sha256 at the first download. If a registry later announces other bytes for the same version, the store refuses them and shows an alert. A package that has only sha1 is accepted and marked in advanced options.
+
+A checksum shows that the file is what the registry announced. It says nothing about who published it. Signatures and provenance are later work.
+
+### D7. The rules
+
+In this order, for a project and a version:
+
+1. **Reported as malicious (`MAL-`), and the report not withdrawn:** refused. There is no button to allow it.
+2. **Bytes differ from the checksum:** refused.
+3. **In the project's committed lockfile, with the same checksum where the lockfile has one:** allowed, even when young, and marked "recent".
+4. **The package itself is new** (first version under 30 days ago) or its name is one edit away from a widely used one: a person is asked.
+5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
+6. **Otherwise:** allowed.
+
+A known vulnerability does not block. Blocking would often leave no version to use, and many do not affect the project. It is shown, with the version that corrects it.
+
+**Lockfiles.** Rule 3 reads the lockfile from the last commit of the main checkout, never from the task's working copy, which the assistant can edit. An entry that the assistant added is a new choice and follows the other rules. In the trial `npm ci` asked for the file directly, without its metadata, so for an unknown address the store looks up the metadata itself before deciding. For `cargo`, the versions of the lockfile are also listed.
+
+**A correction still waiting.** When a version under 7 days corrects a known vulnerability of the version in use, the package's page offers to use it now, for that project.
+
+**An unknown time.** A missing or unreadable publication time counts as young. For crates.io the file's `Last-Modified` is tried first.
+
+**Asking.** The request waits while the card is open, up to the tool's own limit. After that the command fails with a sentence for the assistant, and a later answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
+
+The first use of the store ever asks once whether Cortex may fetch packages. Until a yes, only stored packages are served.
+
+### D8. Names as a way out
+
+A command could send data by choosing which names to ask for. Registries see the names, and anyone can publish packages and watch their public download counts. The limits, for each project:
+
+- Names that come from the metadata of a package already given, or from the committed lockfile, are free. A large install needs hundreds.
+- Other names are new roots: 30 a day, then a person is asked.
+- Names that do not exist: 5 in a run. Then only stored packages are served until the run ends, and the result tells the assistant to check the name instead of trying variants.
+- After a chat has read confidential content, only stored packages are served, as other outside calls are refused then (`docs/network.md`).
+
+This narrows the channel and does not close it. The numbers are starting points; package 4 checks them against real projects.
+
+### D9. Install scripts
+
+npm's scripts are off (`npm_config_ignore_scripts`), and the result lists the packages that have one. The assistant can run them for named packages, in the same isolation. `setup.py` and `build.rs` cannot be separated from many installs and run in the isolation, with no network but the store. pip and uv are given built packages first.
+
+Turning scripts off removes code that runs on installation. It does not remove the package's own code, which runs when the project uses it. The real limit is the isolation. ▶ Executar, Testes and the Terminal panel run on this computer with the person's access, and the page says so.
+
+### D10. The list of reports
+
+An API that answers "is this package safe?" would learn what a person uses. So the list is local, from OSV's public files for npm, PyPI and crates.io. Measured on 30 December 2026: 270 MB to download, 238,542 malicious records, 27 MB as a compact database, about 2.4 MB compressed. That was the malicious records alone, without their words.
+
+- **In the app:** each release carries the compact list, so watching works before any connection. `scripts/build-package-list.py` makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences. One job of the release makes it once, with vulnerabilities (3.5 MB), and every package of that release carries the same file. If OSV's files cannot be fetched, or give a list far too short, the job takes the one of the last release and says so. The list is never committed.
+- **Updates:** `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
+- **After a long gap** (more than 30 days or 5,000 records) the app offers the full download and says its size.
+- **When:** once a day while the app is open, only after the person allowed the store or pressed "Update the list". It uses `Purpose::PackageReports`. Privado stops it, and the page shows the list's age.
+
+Version ranges are compared with each ecosystem's own rules. A record that cannot be understood counts as "not known", never as "fine".
+
+**The format** is text, one line for each package with its reports, sorted by name and compressed with gzip. The script's first lines describe it.
+
+- *Text and not a database.* A database took 27 MB on disk for the malicious records alone. This is one file, the same for the same input, that `zcat` and `grep` can read, and that is searched in memory without an index. It takes 14 MB of memory while a report is made.
+- *Gzip.* The app and Python both have it already. The measured gain of the others is about 1 MB, for one more dependency.
+- *Ranges stay ranges.* OSV also lists each affected version of Python packages, 1.4 million in all. Only those outside every range are kept. The others would be repeated, and a list of versions says nothing of one published later.
+- *What the script does not understand is marked `?`*, and the app says "not known" for that report. On 31 December that was 55 of 264,332 reports: they name only commits, no versions at all, or versions that follow no rule of Python's. It is kept even where another database understood the same thing: for `torch` that means "not known" beside what is known, at every version.
+- *Words.* A malicious record has none, because all say the same. The others keep at most 160 characters. They are in English, from the report.
+- *One thing reported by two databases* names both, so the app shows it once.
+- *Withdrawn records* are left out. A later update may mark one with `W`.
+
+Measured on 31 December 2026, with the records of that day:
+
+| | Packages | Reports | Text | gzip | zstd 19 | xz |
+|---|---|---|---|---|---|---|
+| With vulnerabilities | 245,468 | 264,332 | 14.2 MB | **3.5 MB** | 2.7 MB | 2.5 MB |
+| Malicious only | 238,566 | 238,567 | 10.2 MB | 2.3 MB | 1.9 MB | 1.7 MB |
+
+An AppImage cannot compress it again, so it grows by the size of the file. Vulnerabilities cost 1.2 MB, and without them the page could not say which version corrects what a project uses.
+
+**Compared with OSV's own answer** on 31 December (`scripts/compare-package-list.py`, by hand): 1,133 packages at 1,801 versions, from widely used packages at the versions where a report begins or ends, reported packages picked by chance, and two public lockfiles. 666 of them had a report. 1,799 answers were the same. The two others are meant to differ:
+
+- `torch 2.6.0+cu124`, a version made locally. Here it is held as 2.6.0, as PEP 440 says for ranges. OSV puts it after 2.6.0 and leaves out three reports up to 2.6.0.
+- `transformers v4.49.0-SmolVLM-2`, which is no Python version. OSV guesses an order; here it is "not known".
+
+### D11. A stored version is reported later
+
+After each update every stored file and every project's inventory is compared again, on this computer.
+
+1. The file is no longer served to any project.
+2. Hoje shows an alert with the package, the projects and since when.
+3. The page says what is known: only stored, installed in a project, or in a project that also ran on this computer. It never says that the computer is infected or clean.
+4. The main action opens a Code task that replaces the version. The person reviews the changes as in any task. If the project ran on this computer, the advice includes changing the passwords and keys that it could read.
+5. Nothing is deleted from a project without a yes. A withdrawn report clears the alert and says so.
+
+### D12. Space, Privado and the activity log
+
+- **Space:** 5 GB by default. What no project's lockfile has used for 90 days goes first. When only packages in use are left, the app asks before removing any.
+- **Privado and no internet:** stored metadata and files are served, and versions are chosen among those stored **[tried]**. What is missing fails with a sentence that names it and says why.
+- **Activity log:** one entry for each command: registry, project, how many, and the names on opening it. For a temporary chat it shows no names or project. Refusals and answers to cards are entries too.
+
+### D13. What must fit the cloud
+
+`cortex-packages` has no network, window or clock of its own, so a hosted Cortex can run the same rules for each workspace. For its shared cache of public packages, git-pkgs/proxy with PostgreSQL and S3 is the present choice. It has no accounts for downloads, so only the rules in front of it may reach it. Dependably, which has separate organizations, is looked at again then.
+
+- **May be shared, when a person turns sync on:** chosen rules and exceptions, and that person's own alerts, sealed as in `appwrite-shared-projects`.
+- **Same for everyone:** the public list, and public packages by checksum.
+- **Never crosses workspaces:** inventories, requests, activity, tokens, private packages, and whether someone else already asked for a package.
+
+Appwrite holds accounts and sealed rows. It is not the package registry.
+
+### D14. The page
+
+The app already uses "Biblioteca" for a person's documents, so the interface says "Code packages" ("Pacotes de código").
+
+**Simple.** `pageHeader`, then one sentence of state, what needs the person, and the projects.
+
+| State | What it says |
+|---|---|
+| Fine | "All good. 48 packages in 3 projects, compared with today's list." |
+| Needs you | "One package needs you", with its card first |
+| Old list | "The list is 12 days old", with Update; never the colour of "All good" |
+| Not known | "2 projects could not be read", with why |
+| Empty | When packages will appear here |
+| Off | What allowing it does, with Allow |
+| Private | "Private is on. Only stored packages are used." |
+
+- **A project:** packages with something to say come first. The rest are one closed line ("45 with nothing to report"). Each says whether the project chose it or another package brought it.
+- **A package:** one sentence on what it is, the version in each project, what is known against it in words, and one button with the next step. "…" has the rest.
+- **Advanced:** report numbers with links, checksums, dates, the dependency tree, refusals and why, days to wait, exceptions, space and cleaning.
+
+Each state has a word and an icon as well as a colour. Text from a registry is shown as plain text with `dir="auto"`, and never reaches a model as an instruction. Cards follow "A card that waits for an answer" in `docs/design-system.md`.
+
+### D15. Layers
+
+| Where | Layer | What |
+|---|---|---|
+| `src-tauri/crates/cortex-packages/` | crate | Names, versions, lockfiles, metadata filters, the list, the rules, the files |
+| `src-tauri/crates/cortex-packages/src/bin/` | helper | The relay inside the isolation; static, no other dependency |
+| `src-tauri/crates/cortex-machines/src/task_shell.rs` | crate | Mounts, variables, a project's cache |
+| `src-tauri/src/chat/toolkit/packages/` | 1 | Sockets, certificate, fetching through the gate, updating the list |
+| `src-tauri/src/chat/turn/` | 2 | The cards, as facts for `approval/decide.rs` |
+| `src-tauri/src/chat/commands/packages_commands.rs` | 3 | What the window calls |
+| `webview/pages/app/pages/packages*.ts` | window | The page, with its model apart |
+
+## Approval and sandbox
+
+The store runs in the app and executes nothing. Code from packages runs only in the isolation of the command that installed it, or where the person runs the project. The grant to fetch packages is one for the app, given on a card, listed in Settings and revoked there. A refusal by rule 1 or 2 cannot be granted. The assistant has no tool to change the rules, the exceptions or the list.
+
+## Rows suggested for the plan
+
+For `docs/plano-de-implementacao.md`, section "Versão pessoal 1", between V1.3L and V1.4. The totals are not edited here.
+
+| ID · nome | Entrega | Dep. | Tam. | Verificação | Est. |
+|---|---|---|---|---|---|
+| V1.7 `builtin-three` | Three.js incluído para as aplicações do chat | — | S | Um jogo 3D pedido no chat abre sem rede | `[ ]` |
+| V1.8 `package-watch` | Pacotes de cada projeto, comparados com a lista incluída, e a página simples | — | M | Um lockfile com uma versão denunciada mostra o aviso, sem rede | `[ ]` |
+| V1.9 `package-store` | O armazém e as caches por projeto, desligado por defeito | V1.8 | L | npm, pip, uv e cargo instalam numa caixa sem rede; com o Privado, só o guardado | `[ ]` |
+| V1.10 `package-rules` | Espera de 7 dias, lockfiles, nomes, limites e cartões; o armazém liga-se | V1.9 | M | A tabela de regras da proposta, caso a caso | `[ ]` |
+| V1.11 `package-alerts` | Atualizar a lista e tratar denúncias tardias | V1.10 | M | Uma denúncia nova retira o pacote e avisa no Hoje | `[ ]` |
+| V1.12 `package-page` | Vista avançada, espaço, limpeza e percurso completo | V1.11 | M | Uma pessoa sem conhecimentos técnicos diz o que precisa dela | `[ ]` |
+
+V1.4 then depends on V1.12, so that the walk covers the page. V1.7 can go into the owner's test build (V1.5). After v1: `package-clones`, `package-private-registries`, `package-more-languages`, `package-signatures`, and the Flatpak store with V1.3F.
+
+## Risks / Trade-offs
+
+- **An attack that nobody reported passes.** → Seven days, the isolation, and the page's own words about it.
+- **We maintain part of three registries' formats.** → Recorded answers in tests, a weekly live check outside CI, and an upstream that can be replaced (D1).
+- **Ending TLS inside the app looks alarming.** → Five hosts, a key that never leaves memory, a certificate seen only in the isolation, and a test that no system or user trust store changes.
+- **The store reads hostile input** from commands and registries. → Strict grammars, size limits, fuzz tests for the parsers, and a security review before it is turned on.
+- **An older version may have a known vulnerability that the waiting one corrects.** → Shown, with one action to use it now.
+- **A false report blocks a good package.** → Withdrawn reports clear at the next update. There is no way to force it before that.
+- **Other tools** (pnpm, Yarn, Poetry) were not tried. → Package 3 tries them and lists what works.
+- **v1 gets later.** → V1.7 and V1.8 are useful alone if the rest has to wait.
+
+## Open Questions
+
+For the owner, each with the default used if he does not answer:
+
+1. **Do all six packages come before v1?** Default: yes. The smallest useful set is V1.7 and V1.8.
+2. **How many days does a new version wait?** Default: 7.
+3. **Is one yes enough for Cortex to fetch packages in every project?** Default: yes, once, and it can be taken back.
+4. **Are npm's install scripts off?** Default: yes; the assistant can run named ones in the isolation.
+5. **What is it called on the screen?** Default: "Pacotes de código".
+6. **How much space may it use?** Default: 5 GB.

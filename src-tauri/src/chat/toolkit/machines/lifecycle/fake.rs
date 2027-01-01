@@ -41,7 +41,12 @@ pub(crate) struct Fake {
     pub(crate) reflink: bool,
     /// Every copy fails.
     pub(crate) copy_fails: bool,
+    /// Podman's calls of these verbs fail.
+    pub(crate) broken: Mutex<Vec<&'static str>>,
     pub(crate) calls: Mutex<Vec<Vec<String>>>,
+    /// The titles of a machine's open windows, the one in front first ("" when none is), or none
+    /// when its window manager is gone.
+    pub(crate) windows: Mutex<Option<Vec<&'static str>>>,
     /// The machine's end of each relay `pipe` started (R6.5): what the test reads is what
     /// reached the machine's VNC; what it writes is the machine's screen.
     pub(crate) vnc: Mutex<Vec<tokio::io::DuplexStream>>,
@@ -58,8 +63,29 @@ impl Fake {
             free: Mutex::new(100 << 30),
             reflink: true,
             copy_fails: false,
+            broken: Mutex::new(Vec::new()),
             calls: Mutex::new(Vec::new()),
+            windows: Mutex::new(Some(vec!["Search - Chromium"])),
             vnc: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// What a command inside a running machine prints, as in the real image (31/12/2026).
+    fn inside(&self, command: &str) -> Result<String, ChatError> {
+        let windows = self.windows.lock().unwrap().clone();
+        let failed = || ChatError::Internal("X Error of failed request".into());
+        let open = windows.clone().unwrap_or_default();
+        match command {
+            "xdotool getactivewindow getwindowname" => {
+                let front = open.first().filter(|title| !title.is_empty());
+                front.map(|t| format!("{t}\n")).ok_or_else(failed)
+            }
+            "wmctrl -m" => windows.map(|_| "Name: Openbox\n".into()).ok_or_else(failed),
+            "wmctrl -l" => {
+                let line = |t: &&str| format!("0x0040000c  0 host {t}\n");
+                Ok(open.iter().map(line).collect())
+            }
+            _ => Ok(String::new()),
         }
     }
 
@@ -136,13 +162,15 @@ impl Fake {
         });
     }
 
-    fn ps_json(&self) -> String {
+    fn ps_json(&self, filter: &str) -> String {
+        let label = filter.strip_prefix("label=").unwrap();
+        let (key, value) = label.split_once('=').unwrap();
         let rows: Vec<serde_json::Value> = self
             .containers
             .lock()
             .unwrap()
             .iter()
-            .filter(|c| c.labels.iter().any(|(k, _)| k == AGENT_LABEL))
+            .filter(|c| c.labels.iter().any(|(k, v)| k == key && v == value))
             .map(|c| {
                 let labels: serde_json::Map<String, serde_json::Value> = c
                     .labels
@@ -203,11 +231,14 @@ impl Runner for Fake {
         let a: Vec<String> = args.iter().map(|a| a.to_string_lossy().into()).collect();
         self.calls.lock().unwrap().push(a.clone());
         let last = a.last().cloned().unwrap_or_default();
+        if self.broken.lock().unwrap().iter().any(|verb| a[0] == *verb) {
+            return Err(ChatError::Internal("podman gave no answer".into()));
+        }
         let mut containers = self.containers.lock().unwrap();
         match a[0].as_str() {
             "ps" => {
                 drop(containers);
-                Ok(self.ps_json())
+                Ok(self.ps_json(&a[3]))
             }
             "create" => {
                 let flag = |name: &str| a.iter().position(|x| x == name).map(|i| a[i + 1].clone());
@@ -324,11 +355,7 @@ impl Runner for Fake {
             // Inside a machine (R6.4): only a running one answers; the window's title for the
             // per-app rules, nothing for xdotool's actions.
             "exec" => match find(&mut containers, &a[1]) {
-                Some(c) if c.state == "running" => Ok(if a.iter().any(|x| x == "getwindowname") {
-                    "Search - Chromium\n".into()
-                } else {
-                    String::new()
-                }),
+                Some(c) if c.state == "running" => self.inside(&a[2..].join(" ")),
                 _ => Err(ChatError::Internal("container state improper".into())),
             },
             other => Err(ChatError::Internal(format!("unexpected podman {other}"))),

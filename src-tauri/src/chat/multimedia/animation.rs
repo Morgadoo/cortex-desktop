@@ -288,6 +288,8 @@ async fn run(config_dir: &Path, conversation_id: &str, job: &Job) -> Result<Stri
         .map_err(ChatError::internal)?;
     let drawn = scratch.path().join(format!("out.{}", job.format));
     let (command, keeper) = command(config_dir, job, &folder, scratch.path()).await?;
+    // Again: the renderer may have been downloaded meanwhile.
+    privado_allows(config_dir, job)?;
     let started = std::time::Instant::now();
     let output = finish(command, keeper).await?;
     // Only a file the render itself wrote: a link could name any file of the user's.

@@ -26,11 +26,13 @@ import type { CardContext, Cards, Drawn } from './card';
 import { timeLabel } from '../core/clock';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
+import { PRIVATE_CHAT } from '../chat/route-reason';
 import { privateOffSends } from '../core/prefs';
 import { blockedSentence } from '../core/privado';
-import { MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
+import { keyLeft, MODEL_REFRESH_FAILED, providerSaveMessage } from '../core/provider-save';
 import { modelIds, toggleModel } from './model-choices';
 import { spentMonthRow } from './spent-month';
+import { onThisComputer as isHere } from '../core/remote-services';
 
 /** The model a reply switches to, once, when its own fails before answering. */
 export async function backupModelCard(): Promise<HTMLElement> {
@@ -305,14 +307,17 @@ export function providerCard(provider: Provider): HTMLElement {
   };
   showStatus();
   const compatible = provider.vendor === 'openai';
+  // Ollama and the others count as here only while their address is this computer.
+  const address = provider.settings.baseUrl;
+  const here = provider.local && (!address || isHere(address));
   details.append(
     h(
       'summary',
       {},
-      icon(provider.local ? 'monitor' : 'globe', 18),
+      icon(here ? 'monitor' : 'globe', 18),
       // Written here too, so its "or" is translated; the others are names.
       h('strong', {}, compatible ? 'OpenAI-compatible server' : provider.vendor === 'llamacpp' ? 'llama.cpp, LM Studio or vLLM' : provider.label),
-      provider.local ? h('span', { class: 'tag' }, 'on this device') : null,
+      here ? h('span', { class: 'tag' }, 'on this device') : null,
       h('span', { class: 'spacer' }),
       status,
       test
@@ -347,10 +352,12 @@ export function providerCard(provider: Provider): HTMLElement {
       return;
     }
     result.classList.remove('error-text');
+    const keyless = keyLeft(provider.settings.hasKey && !clearKey, saved.settings.hasKey);
     Object.assign(provider, saved);
     key.value = '';
     key.placeholder = saved.settings.hasKey ? '•••••••• saved in keychain' : 'API key';
     showStatus();
+    if (keyless) toast(keyless);
     try {
       await reloadModels();
       result.textContent = saved.ready ? plural(state.models.filter((m) => m.vendor === provider.vendor).length, { one: 'Saved. {0} model available.', other: 'Saved. {0} models available.' }) : 'Saved.';
@@ -379,7 +386,7 @@ export function providerCard(provider: Provider): HTMLElement {
       const reply = await api.testModel(model.reference);
       result.textContent = `✓ ${model.name} answered: “${reply.trim().slice(0, 80)}”`;
     } catch (e) {
-      result.textContent = blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.';
+      result.textContent = e === PRIVATE_CHAT ? PRIVATE_CHAT : (blockedSentence(e) ?? 'Could not test the model. Check the server address, model name and API key.');
       result.classList.add('error-text');
       details.open = true;
     }

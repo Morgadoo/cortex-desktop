@@ -134,14 +134,15 @@ fn mirrored(folders: &[String], report: &mut SyncReport) -> (Vec<Folder>, Vec<Mi
 /// The text of `file`, read from the file that is held, and when that one last changed.
 fn read(folder: &Folder, file: &Mirrored) -> Result<(String, Option<i64>), ChatError> {
     use std::io::Read as _;
+    let failed = |e| about(Path::new(&file.source), ChatError::internal(e));
     let held = folder.hold(&file.relative).map_err(|e| match is_link(&e) {
         true => ChatError::Invalid(format!(
             "{} is a link now, so it was not read.",
             file.source
         )),
-        false => ChatError::internal(e),
+        false => failed(e),
     })?;
-    let meta = held.metadata().map_err(ChatError::internal)?;
+    let meta = held.metadata().map_err(failed)?;
     if !meta.is_file() {
         return Err(ChatError::Invalid(format!(
             "{} is no longer a file.",
@@ -151,7 +152,7 @@ fn read(folder: &Folder, file: &Mirrored) -> Result<(String, Option<i64>), ChatE
     let mut bytes = Vec::new();
     held.read()
         .and_then(|mut file| file.read_to_end(&mut bytes))
-        .map_err(ChatError::internal)?;
+        .map_err(failed)?;
     Ok((
         extract(Path::new(&file.source), bytes)?,
         modified_secs(&meta),
@@ -162,15 +163,16 @@ fn read(folder: &Folder, file: &Mirrored) -> Result<(String, Option<i64>), ChatE
 /// ones re-read, and files that are gone (or folders no longer mirrored) leave the library.
 pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, ChatError> {
     let mut library = load(config_dir, library_id)?;
+    let before = library.documents.clone();
     let docs = docs_dir(config_dir, library_id)?;
     std::fs::create_dir_all(&docs).map_err(ChatError::internal)?;
     let mut report = SyncReport::default();
-    let (folders, files) = mirrored(&library.folders, &mut report);
-    let present: HashMap<&str, Option<i64>> = files
-        .iter()
-        .map(|file| (file.source.as_str(), file.modified))
-        .collect();
-    // Gone, or changed: the old copy goes.
+    let (folders, mut files) = mirrored(&library.folders, &mut report);
+    // Once each: a folder and one inside it can both be mirrored.
+    let mut present = HashMap::new();
+    files.retain(|f| present.insert(f.source.clone(), f.modified).is_none());
+    // The copy of one that is gone or changed goes in `save_synced`, once the library is saved.
+    let mut old = Vec::new();
     let mut keep = Vec::new();
     for doc in std::mem::take(&mut library.documents) {
         // Documents from connectors are kept in step by `sync_connectors`.
@@ -182,7 +184,7 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             keep.push(doc);
             continue;
         };
-        let now = present.get(source.as_str());
+        let now = present.get(&source);
         let unread = || {
             let of = |folder: &String| Path::new(&source).starts_with(folder);
             now.is_none() && report.replaced.iter().any(of)
@@ -191,9 +193,8 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             keep.push(doc);
             continue;
         }
-        drop_document_files(&docs, &doc.id);
         if now.is_some() {
-            report.updated += 1;
+            old.push(doc);
         } else {
             report.removed += 1;
         }
@@ -228,20 +229,58 @@ pub(crate) fn sync(config_dir: &Path, library_id: &str) -> Result<SyncReport, Ch
             Err(e)
                 if e.to_string().contains("no readable text")
                     || e.to_string().contains("no text layer") => {}
-            Err(e) => report.errors.push(e.to_string()),
+            Err(e) => {
+                // With its old time too, so the next sync tries again.
+                let same = |d: &mut Document| d.source.as_ref() == Some(&file.source);
+                library.documents.extend(old.extract_if(.., same));
+                report.errors.push(e.to_string());
+            }
         }
     }
     // A document re-read after a change was counted as added too.
+    report.updated = old.len();
     report.added = report.added.saturating_sub(report.updated);
-    library.synced_at = Some(Utc::now());
     // The sync that runs by itself has nobody to tell: the library's page does.
     library.not_read = report.replaced.clone();
     library.left_links = report.links.clone();
-    save(config_dir, &library)?;
+    save_synced(config_dir, &before, library)?;
     for folder in &report.replaced {
         log::warn!("{folder}: a link is in the place of this mirrored folder; it was not read");
     }
     Ok(report)
+}
+
+/// Saves what a sync changed in the documents it started from (`before`), into the library as it is
+/// now: a sync takes minutes, in which the person may have changed the rest.
+pub(super) fn save_synced(
+    config_dir: &Path,
+    before: &[Document],
+    synced: Library,
+) -> Result<(), ChatError> {
+    let has = |documents: &[Document], id: &str| documents.iter().any(|d| d.id == id);
+    let (_, mut gone) = change(config_dir, &synced.id, |now| {
+        let mut gone = Vec::new();
+        now.documents.retain(|d| {
+            let leaves = has(before, &d.id) && !has(&synced.documents, &d.id);
+            leaves.then(|| gone.push(d.id.clone()));
+            !leaves
+        });
+        for doc in synced.documents.iter().filter(|d| !has(before, &d.id)) {
+            // Another sync brought the same file at the same time.
+            match now.documents.iter().any(|d| d.source == doc.source) {
+                true => gone.push(doc.id.clone()),
+                false => now.documents.push(doc.clone()),
+            }
+        }
+        now.synced_at = Some(Utc::now());
+        now.not_read = synced.not_read.clone();
+        now.left_links = synced.left_links.clone();
+        Ok(gone)
+    })?;
+    let docs = docs_dir(config_dir, &synced.id)?;
+    gone.drain(..)
+        .for_each(|id| drop_document_files(&docs, &id));
+    Ok(())
 }
 
 /// Removes a document's text and its embeddings.

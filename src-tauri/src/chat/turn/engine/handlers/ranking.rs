@@ -6,16 +6,18 @@ use super::*;
 pub(crate) type ToolVectors = std::sync::Mutex<std::collections::HashMap<String, Vec<f32>>>;
 
 /// The deferrable tools ranked by meaning against `query`, when the user set up an embedding
-/// model: the registry's semantic search. Tool descriptions are embedded once while the app runs.
+/// model: the registry's semantic search. A query that `stays` goes to no model elsewhere. Tool descriptions are embedded once while the app runs.
 pub(super) async fn semantic_tool_ranking(
     vectors: &ToolVectors,
     config_dir: &std::path::Path,
     offered: &[ChatTool],
     query: &str,
+    stays: bool,
 ) -> Option<Vec<String>> {
     use crate::chat::embeddings;
     let settings = embeddings::load(config_dir);
-    if !embeddings::ready(&settings) {
+    let elsewhere = !embeddings::local::on_this_computer(&settings.base_url);
+    if !embeddings::ready(&settings) || (stays && elsewhere) {
         return None;
     }
     rank_by_meaning(vectors, offered, query, &settings.model, |texts| async {

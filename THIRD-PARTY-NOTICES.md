@@ -259,3 +259,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## Reports about code packages
+
+The list of reported packages is made by `scripts/build-package-list.py` from the public files of [OSV](https://google.github.io/osv.dev/data/) for npm, PyPI and crates.io. Cortex shortens the records: it keeps the package, the versions, the ids, the severity and one line of each report. The records come from:
+
+- [GitHub Advisory Database](https://github.com/github/advisory-database), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Python Packaging Advisory Database](https://github.com/pypa/advisory-database), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages), [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [RustSec Advisory Database](https://github.com/rustsec/advisory-db), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the advisories it imports from GitHub are under CC BY 4.0.
+- [OSS-Fuzz vulnerabilities](https://github.com/google/oss-fuzz-vulns) and the [Erlang Ecosystem Foundation CNA](https://cna.erlef.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Global Security Database](https://github.com/cloudsecurityalliance/gsd-database), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+No endorsement by any of them is implied.

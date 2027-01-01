@@ -224,12 +224,9 @@ pub(crate) fn load(config_dir: &Path, name: &str) -> Option<ScriptTool> {
 }
 
 pub fn list(config_dir: &Path) -> Vec<ScriptTool> {
-    let mut out: Vec<ScriptTool> = std::fs::read_dir(dir(config_dir))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let text = crate::chat::at_rest::read_to_string(e.path()).ok()?;
+    let mut out: Vec<ScriptTool> = crate::chat::store::record_files(&dir(config_dir))
+        .filter_map(|path| {
+            let text = crate::chat::at_rest::read_to_string(path).ok()?;
             serde_json::from_str(&text).ok()
         })
         .collect();

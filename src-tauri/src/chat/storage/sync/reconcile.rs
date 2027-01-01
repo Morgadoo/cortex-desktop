@@ -1,6 +1,6 @@
 //! Reconcile each local snapshot with the remote item and the last synced version.
 
-use super::kept::{joined, keep, went_on, with_ours};
+use super::kept::{joined, keep, knowing_reads, went_on, with_ours};
 use super::versions::{step, Step, Version};
 use super::whole;
 use super::{
@@ -322,31 +322,29 @@ impl Files<'_> {
                     self.take(&item.holding(&bytes), report)?;
                     return Ok(taken(there.hash));
                 }
-                match went_on(path, &local.bytes, &remote) {
-                    Some(Ordering::Greater) => {
-                        return self.send(path, all.next(&self.id), report).map(Some)
-                    }
-                    Some(Ordering::Less) => {
-                        self.take(item, report)?;
-                        return Ok(taken(there.hash));
-                    }
-                    Some(Ordering::Equal) if theirs => {
-                        self.take(item, report)?;
-                        return Ok(taken(there.hash));
-                    }
-                    Some(Ordering::Equal) => {
-                        return self.send(path, all.next(&self.id), report).map(Some)
-                    }
-                    None => {}
-                }
+                let went_on = went_on(path, &local.bytes, &remote);
+                let theirs = match went_on {
+                    Some(Ordering::Greater) => false,
+                    Some(Ordering::Less) => true,
+                    Some(Ordering::Equal) | None => theirs,
+                };
                 let (stays, other) = match theirs {
                     true => (&remote, &local.bytes),
                     false => (&local.bytes, &remote),
                 };
-                // Before anything takes its place.
-                let kept = keep(self.config_dir, &self.here, path, other, stays)?;
-                report.conflicts.push(path.into());
-                report.kept.push(kept);
+                if went_on.is_none() {
+                    // Before anything takes its place.
+                    let reads = knowing_reads(path, other, stays);
+                    let other = reads.as_ref().unwrap_or(other);
+                    let kept = keep(self.config_dir, &self.here, path, other, stays)?;
+                    report.conflicts.push(path.into());
+                    report.kept.push(kept);
+                }
+                if let Some(bytes) = knowing_reads(path, stays, other) {
+                    // Sent by the next sync, as above.
+                    self.take(&item.holding(&bytes), report)?;
+                    return Ok(taken(there.hash));
+                }
                 if theirs {
                     self.take(item, report)?;
                     return Ok(taken(there.hash));

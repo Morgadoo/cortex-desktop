@@ -2,31 +2,38 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::support::archive::{Archive, Limits, Refusal, SOME_PARTS};
 
 /// Office documents (Word, PowerPoint, OpenDocument text and slides) by their zipped XML.
 pub const OFFICE_EXTENSIONS: &[&str] = &["docx", "pptx", "odt", "odp"];
 
 /// The text of an Office document: paragraphs on their own lines, slides in order.
 pub(in crate::chat) fn office_text(bytes: &[u8], ext: &str) -> Result<String, ChatError> {
-    use std::io::Read as _;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|_| "The document could not be opened (not an Office file?).".to_string())
-        .map_err(ChatError::Invalid)?;
+    office_text_within(bytes, ext, &mut SOME_PARTS.total.clone())
+}
+
+/// [`office_text`] that unpacks at most `left`, for a document inside an archive.
+pub(super) fn office_text_within(
+    bytes: &[u8],
+    ext: &str,
+    left: &mut u64,
+) -> Result<String, ChatError> {
+    let mut archive = Archive::open(bytes, SOME_PARTS)?;
+    let names = archive.names();
     let mut parts: Vec<String> = match ext {
         "docx" => {
-            let mut names = vec!["word/document.xml".to_string()];
-            names.extend(
-                zip.file_names()
-                    .filter_map(Result::ok)
+            let mut parts = vec!["word/document.xml".to_string()];
+            parts.extend(
+                names
+                    .iter()
                     .filter(|n| n.starts_with("word/footnotes") && n.ends_with(".xml"))
-                    .map(|n| n.into_owned()),
+                    .cloned(),
             );
-            names
+            parts
         }
         "pptx" => {
-            let mut slides: Vec<(u32, String)> = zip
-                .file_names()
-                .filter_map(Result::ok)
+            let mut slides: Vec<(u32, String)> = names
+                .iter()
                 .filter_map(|n| {
                     n.strip_prefix("ppt/slides/slide")
                         .and_then(|r| r.strip_suffix(".xml"))
@@ -39,17 +46,13 @@ pub(in crate::chat) fn office_text(bytes: &[u8], ext: &str) -> Result<String, Ch
         }
         _ => vec!["content.xml".to_string()],
     };
-    parts.retain(|n| zip.by_name(n).is_ok());
+    parts.retain(|n| archive.has(n));
     if parts.is_empty() {
         return Err(ChatError::Invalid("The document has no text part.".into()));
     }
     let mut out = Vec::new();
     for (i, name) in parts.iter().enumerate() {
-        let mut xml = String::new();
-        zip.by_name(name)
-            .map_err(ChatError::internal)?
-            .read_to_string(&mut xml)
-            .map_err(ChatError::internal)?;
+        let xml = String::from_utf8(archive.read(name, left)?).map_err(|_| Refusal::Damaged)?;
         let text = xml_text(&xml);
         if ext == "pptx" {
             out.push(format!("Slide {}:\n{}", i + 1, text.trim()));
@@ -120,7 +123,8 @@ pub(super) fn decode_entities(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        let Some(end) = tail.find(';').filter(|e| *e <= 10) else {
+        // Looked for only as far as an entity goes: a file can hold a million `&` and no `;`.
+        let Some(end) = tail.bytes().take(11).position(|b| b == b';') else {
             out.push('&');
             rest = &tail[1..];
             continue;
@@ -148,54 +152,44 @@ pub(super) fn decode_entities(s: &str) -> String {
     out
 }
 
+/// Why a ZIP archive was not opened.
+pub(super) fn not_opened(refusal: Refusal) -> ChatError {
+    match refusal {
+        Refusal::Damaged => ChatError::Invalid("That is not a ZIP archive.".into()),
+        other => other.into(),
+    }
+}
+
 /// The text files in a ZIP archive, each under its path, until `budget` characters (OpenBot's ZIP
 /// attachments). Office documents inside are read too; binaries are listed but skipped.
 pub(in crate::chat) fn zip_text(bytes: &[u8], budget: usize) -> Result<String, ChatError> {
-    use std::io::Read as _;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|_| "That is not a ZIP archive.".to_string())
-        .map_err(ChatError::Invalid)?;
+    let limits = Limits {
+        part: 20 * 1024 * 1024,
+        ..SOME_PARTS
+    };
+    let mut archive = Archive::open(bytes, limits).map_err(not_opened)?;
+    let mut left = limits.total;
     let mut out = String::new();
     let mut skipped = Vec::new();
-    // A name that is not valid text cannot be opened by name; leave it out.
-    let names: Vec<String> = zip
-        .file_names()
-        .filter_map(Result::ok)
-        .map(|n| n.into_owned())
-        .collect();
-    let mut names: Vec<String> = names
-        .into_iter()
-        .filter(|n| {
-            !n.ends_with('/')
-                && !n.starts_with("__MACOSX/")
-                && !n.split('/').any(|p| p.starts_with('.'))
-        })
-        .collect();
+    let mut names = archive.names();
+    names.retain(|n| !n.starts_with("__MACOSX/") && !n.split('/').any(|p| p.starts_with('.')));
     names.sort();
     for name in &names {
         if out.len() >= budget {
             skipped.push(name.clone());
             continue;
         }
-        let mut file = match zip.by_name(name) {
-            Ok(f) if f.size() <= 20 * 1024 * 1024 => f,
-            _ => {
-                skipped.push(name.clone());
-                continue;
-            }
-        };
-        let mut data = Vec::new();
-        if file.read_to_end(&mut data).is_err() {
+        let Ok(data) = archive.read(name, &mut left) else {
             skipped.push(name.clone());
             continue;
-        }
+        };
         let ext = std::path::Path::new(name)
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
         let text = if OFFICE_EXTENSIONS.contains(&ext.as_str()) {
-            office_text(&data, &ext).ok()
+            office_text_within(&data, &ext, &mut left).ok()
         } else if data.iter().take(8000).any(|b| *b == 0) {
             None
         } else {
@@ -300,6 +294,16 @@ fn text_of(path: &Path, bytes: Vec<u8>) -> Result<String, ChatError> {
     Ok(text)
 }
 
+/// `e`, with the file it is about: among many, the person needs to know which one it was.
+pub(super) fn about(path: &Path, e: ChatError) -> ChatError {
+    let (file, said) = (path.display().to_string(), e.to_string());
+    if said.contains(&file) {
+        e
+    } else {
+        ChatError::Invalid(format!("{file}: {said}"))
+    }
+}
+
 /// The text of `bytes`, read from the file that `path` names, by its kind and tidied for indexing
 /// ([`tidy`]).
 pub(in crate::chat::grounding) fn extract(
@@ -311,7 +315,7 @@ pub(in crate::chat::grounding) fn extract(
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let text = text_of(path, bytes)?;
+    let text = text_of(path, bytes).map_err(|e| about(path, e))?;
     let text = tidy(&text);
     if text.trim().is_empty() {
         return Err(if ext == "pdf" {
@@ -328,3 +332,6 @@ pub(in crate::chat::grounding) fn extract(
     }
     Ok(text)
 }
+
+#[cfg(test)]
+mod tests;

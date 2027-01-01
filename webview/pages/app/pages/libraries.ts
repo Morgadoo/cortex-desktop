@@ -7,7 +7,7 @@ import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
-import { translate } from '../core/i18n';
+import { translateFailure } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 import { classificationBadge, classificationItems, classifies } from '../canvas/classification';
@@ -257,7 +257,7 @@ export class LibrariesPage {
       try {
         const result = await reported(api.add(lib.id));
         if (result) {
-          if (result.errors.length) toast(result.errors.map((e) => translate(e) ?? e).join(' '), 'error');
+          if (result.errors.length) toast(result.errors.map(translateFailure).join(' '), 'error');
           else toast('Documents added.');
         }
       } catch {
@@ -273,7 +273,7 @@ export class LibrariesPage {
       toast(parts.length ? `Synced: ${parts.join(', ')}.` : 'Already up to date.');
       // One at a time on screen: what the person has to do comes before what was left out.
       if (r.replaced.length) toast(`A link is in the place of the mirrored folder ${r.replaced[0]!}, so it was not read. Its documents stay. To go on, choose the folder again.`, 'error');
-      else if (r.errors.length) toast(r.errors.slice(0, 3).join(' '), 'error');
+      else if (r.errors.length) toast(r.errors.slice(0, 3).map(translateFailure).join(' '), 'error');
       else if (r.links.length)
         toast(plural(r.links.length, { one: '{0} link leads outside the mirrored folder, so it was left out: {1}', other: '{0} links lead outside the mirrored folder, so they were left out: {1}' }, r.links.slice(0, 3).join(', ')), 'info');
     };
@@ -301,7 +301,7 @@ export class LibrariesPage {
         if (r) {
           toast(
             r.skipped.length
-              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).join('; '))
+              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).map(translateFailure).join('; '))
               : plural(r.added, { one: 'Added {0} page.', other: 'Added {0} pages.' }),
             r.added ? 'info' : 'error'
           );

@@ -71,6 +71,11 @@ pub enum Part {
     Notice {
         text: String,
     },
+    /// What a reply said before the engine had the turn go on, once an answer followed it. The
+    /// answer is the whole of it, so this is folded with the steps, and is no part of the text.
+    Draft {
+        text: String,
+    },
     Reasoning {
         text: String,
         /// How long the model thought, in milliseconds, when measured.

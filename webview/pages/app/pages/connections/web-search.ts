@@ -3,6 +3,7 @@ import { h } from '../../ui/h';
 import { toast } from '../../ui/overlay';
 import { card } from '../../ui/ui';
 import { call, invoke } from '../../core/call';
+import { keyLeft } from '../../core/provider-save';
 import { privateNow } from '../../chat/composer/private-badge';
 import { searchKeyGuide } from './search-key-guide';
 
@@ -45,10 +46,13 @@ export async function searchCard(): Promise<HTMLElement> {
   sync();
   const save = h('button', { class: 'btn btn-primary' }, 'Save');
   save.addEventListener('click', async () => {
+    const had = current.hasKey;
     try {
       current = await call<SearchSettings>('chat_save_search_settings', { settings: { engine: engine.value, baseUrl: baseUrl.value, hasKey: current.hasKey }, key: key.value.trim() || null });
       key.value = '';
       key.placeholder = current.hasKey ? 'Saved in the keychain' : 'API key';
+      const keyless = keyLeft(had, current.hasKey);
+      if (keyless) return void toast(keyless);
       toast('Saved. If this search engine fails, the search without a key answers instead.');
     } catch {
       // Already shown.

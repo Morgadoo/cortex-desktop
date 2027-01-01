@@ -40,6 +40,8 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub restore_point: bool,
     /// Why what the call changes in such a folder could not be saved.
     pub unsaved: Option<NoPoint>,
+    /// It is a command that could change a repository inside the folder ([`super::saved`]).
+    pub repository: bool,
     /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
     /// start isolated. Read from the launch, never guessed: without it the call runs here.
     pub isolated: bool,
@@ -63,6 +65,10 @@ pub(in crate::chat::turn) fn gather(
     let (mode, presence) = who(call, now, effect);
     let in_task =
         named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
+    let own = raised(call, now, place, effect).first().copied();
+    // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last, and no
+    // model's opinion takes the place of the others.
+    let first = own.filter(|raised| *raised != Raised::AskFirst);
     Facts {
         mode,
         presence,
@@ -76,8 +82,7 @@ pub(in crate::chat::turn) fn gather(
         },
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
         held: held(call, now, place, presence),
-        // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
-        raised: opinion.or(raised(call, now, place, effect).first().copied()),
+        raised: first.or(opinion).or(own),
     }
 }
 
@@ -406,7 +411,7 @@ pub(in crate::chat::turn) fn sites_open(dir: &Path, chat: &str, input: &Value) -
 /// what kind of chat it is. `isolated_only` then keeps it there.
 pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     let online = now.scope.network == Network::Open;
-    let shell_online = online || always_online(now);
+    let shell_online = online || always_online(call, now);
     match named(call.tool) {
         (Some("bash"), _) => match bash::place(&now.scope, call.dir, call.input) {
             bash::Place::Isolated => Place::Isolated,
@@ -438,9 +443,9 @@ pub(super) fn place(call: &Call<'_>, now: &Current) -> Place {
     }
 }
 
-/// "Network for code task commands: Always on", which is not about a folder added to a chat.
-fn always_online(now: &Current) -> bool {
-    now.code.shell_network == code::ShellNetwork::Always && bash::added_folder(&now.scope).is_none()
+/// "Network for code task commands: Always on", unless Privado keeps them offline.
+fn always_online(call: &Call<'_>, now: &Current) -> bool {
+    bash::always_online(&now.scope, call.dir) && !crate::chat::egress::private_in(call.dir)
 }
 
 /// Whether the commands of the chat's folder are isolated here, but for one that asks to leave.
@@ -591,7 +596,7 @@ fn held(call: &Call<'_>, now: &Current, place: Place, presence: Presence) -> Hel
     let network = (now.scope.network == Network::Open
         || (place != Place::Host
             && matches!(connector, Some("bash" | "terminal"))
-            && always_online(now)))
+            && always_online(call, now)))
         && !(left_running && asks_network(call.input));
     Held {
         folder,
@@ -636,6 +641,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
         (stated, Raised::Stated),
+        (call.repository, Raised::Repository),
         (more(), Raised::AskMore),
         (
             call.unsaved.is_some(),

@@ -92,8 +92,7 @@ export async function privateNow(): Promise<boolean> {
  */
 export async function setPrivate(on: boolean): Promise<void> {
   if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
-  const view = await api.modelProfiles();
-  await api.setModelProfiles({ ...view.settings, private: on });
+  await api.setPrivate(on);
   window.dispatchEvent(new Event(PRIVATE_CHANGED));
 }
 

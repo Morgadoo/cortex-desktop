@@ -29,6 +29,27 @@ fn file_with(vendor: &str, custom: &[&str]) -> ProvidersFile {
     file
 }
 
+/// [`super::pick_local`] for a person with these profile settings and no address of their own.
+fn pick_local(p: Profile, settings: &ProfileSettings, models: &[ModelView]) -> Option<String> {
+    super::pick_local(p, &with_profiles(settings), models)
+}
+
+fn pick_private(
+    p: Profile,
+    settings: &ProfileSettings,
+    models: &[ModelView],
+    here: Here,
+) -> Option<String> {
+    super::pick_private(p, &with_profiles(settings), models, here)
+}
+
+fn with_profiles(settings: &ProfileSettings) -> ProvidersFile {
+    ProvidersFile {
+        profiles: settings.clone(),
+        ..Default::default()
+    }
+}
+
 fn picks(file: &ProvidersFile, vendor: &str, models: &[ModelView]) -> [Option<String>; 3] {
     Profile::ALL.map(|p| pick_cloud(p, file, vendor, models))
 }
@@ -504,6 +525,67 @@ fn an_installed_agent_program_is_never_the_default_on_its_own() {
     );
 }
 
+/// `file` with `vendor`'s server at `address`.
+fn at(vendor: &str, address: &str) -> ProvidersFile {
+    let mut file = file_with(vendor, &["m"]);
+    file.set_provider_address(vendor, Some(address.into()));
+    file
+}
+
+#[test]
+fn a_model_runs_here_only_while_its_address_is_this_computer() {
+    for vendor in ["ollama", "llamacpp"] {
+        let model = format!("{vendor}/m");
+        assert!(runs_here(&ProvidersFile::default(), &model), "{vendor}");
+        for here in ["", "http://127.0.0.1:8080/v1", "http://localhost:11434"] {
+            assert!(runs_here(&at(vendor, here), &model), "{vendor} {here:?}");
+        }
+        for elsewhere in [
+            "http://192.168.1.10:11434",
+            "http://box.lan:11434/v1",
+            "https://localhost.example/v1",
+            "box.lan:11434",
+        ] {
+            let file = at(vendor, elsewhere);
+            assert!(!runs_here(&file, &model), "{vendor} {elsewhere}");
+        }
+    }
+    assert!(runs_here(
+        &at("ollama", "http://box.lan"),
+        "local/qwen3.5-4b"
+    ));
+    // A service's own address is not this computer.
+    for service in ["openai/m", "anthropic/m"] {
+        assert!(!runs_here(&ProvidersFile::default(), service), "{service}");
+    }
+    // A compatible server may be a gateway, whatever its address.
+    assert!(!runs_here(
+        &at("openai", "http://127.0.0.1:8080/v1"),
+        "openai/m"
+    ));
+    for unresolved in ["profile/fast", "auto/router", "acp/goose", "ollama"] {
+        assert!(!runs_here(&ProvidersFile::default(), unresolved));
+    }
+}
+
+#[test]
+fn private_passes_over_a_server_on_another_machine() {
+    let mut file = at("ollama", "http://192.168.1.10:11434");
+    file.profiles.private = true;
+    file.profiles.local.fast = Some("ollama/m".into());
+    let models = [model("ollama", "m"), model("local", "qwen3.5-4b")];
+    for p in Profile::ALL {
+        for here in [Here::Unknown, Here::Model("qwen3.5-2b")] {
+            assert_eq!(
+                super::pick_private(p, &file, &models, here),
+                Some("local/qwen3.5-4b".into()),
+                "{p:?}"
+            );
+        }
+        assert_eq!(super::pick_local(p, &file, &models[..1]), None, "{p:?}");
+    }
+}
+
 /// The window reads this view: a person who never turned Privado on is told why it is on.
 #[tokio::test]
 async fn settings_that_cannot_be_read_show_privado_on_and_say_why() {
@@ -517,6 +599,6 @@ async fn settings_that_cannot_be_read_show_privado_on_and_say_why() {
     std::fs::write(dir.path().join("chat/providers.json"), "{ damaged").unwrap();
     assert_eq!(shown().await, (true, true));
     // Choosing again writes a file that can be read.
-    providers::save(dir.path(), &ProvidersFile::default()).unwrap();
+    crate::chat::egress::set_private(dir.path(), false);
     assert_eq!(shown().await, (false, false));
 }

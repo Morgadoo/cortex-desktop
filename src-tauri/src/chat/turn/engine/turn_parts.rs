@@ -30,14 +30,15 @@ pub(super) fn with_breaks(
     }
 }
 
-/// What runs `model`, when that is on this computer.
+/// What runs `model`, when that is on this computer, for the words of an error; what may be sent
+/// there is `profiles::runs_here`'s to say.
 pub(super) fn runs_here(config_dir: &std::path::Path, model: &str) -> Option<Here> {
-    use crate::chat::{egress, models::own_server::OwnServer};
+    use crate::chat::models::own_server::OwnServer;
     if crate::chat::local_models::is_built_in(model) {
         return Some(Here::BuiltIn);
     }
     let own = OwnServer::of(&providers::load(config_dir), model)?;
-    egress::on_this_computer(own.address()).then_some(Here::OwnServer)
+    own.is_here().then_some(Here::OwnServer)
 }
 
 /// A missed routine can resume at startup and surface its failure outside the chat.
@@ -135,6 +136,7 @@ pub(super) fn turn_scope(
         let grants = granted(state.dir(), &conversation.id);
         crate::chat::scope::allow_changes(&mut scope, &grants);
     }
+    crate::chat::scope::keep_here(&mut scope, state.dir());
     scope
 }
 
@@ -362,6 +364,7 @@ pub(super) fn apply_request(
         conversation.times.retain(|(i, _)| *i < index);
         conversation.ratings.retain(|(i, _)| *i < index);
         conversation.cut_thoughts.retain(|(i, _)| *i <= index);
+        conversation.drafts.retain(|(i, _)| *i < index);
         if conversation
             .summary
             .as_ref()
@@ -549,7 +552,7 @@ pub(super) async fn read_stream(
                         if let Some((_, end @ None)) = &mut thinking {
                             *end = Some(std::time::Instant::now());
                         }
-                        let text = if filter { restore_streamed(redactions, &mut held, &text) } else { text };
+                        let text = if filter { privacy::restore_streamed(redactions, &mut held, &text) } else { text };
                         streamed_text.push_str(&text);
                         notice.shown.text += units(&text);
                         if !text.is_empty() {

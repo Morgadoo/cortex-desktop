@@ -95,41 +95,64 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
     else {
         return Ok(None);
     };
+    let paths = paths.into_iter().filter_map(|p| p.into_path().ok());
+    let errors = add_files(&dir, &id, paths.collect()).await?;
+    Ok(Some(AddResult {
+        library: crate::chat::libraries::load(&dir, &id)?,
+        errors,
+    }))
+}
+
+/// Reads each file into library `id`: what could not be read, and why. A reason that holds for
+/// several photos comes first, on its own so that the window translates it, and then their names.
+async fn add_files(
+    dir: &std::path::Path,
+    id: &str,
+    paths: Vec<std::path::PathBuf>,
+) -> Result<Vec<String>, String> {
     let mut errors: Vec<String> = Vec::new();
+    let mut unseen: Vec<(String, Vec<String>)> = Vec::new();
     for path in paths {
-        let Ok(path) = path.into_path() else { continue };
+        // For each file: a long list may outlast a change of the classification.
+        let class = crate::chat::libraries::load(dir, id)?.classification;
+        // And again before a request that comes after a wait.
+        let open = crate::chat::libraries::open_now(dir, vec![id.to_string()]);
         // Photos and scans of documents: a model that can see reads their text, here when Privado
         // or the classification asks (`image_reader`).
         if let Some(media_type) = crate::chat::libraries::is_image(&path) {
             let name = path
                 .file_name()
                 .map_or_else(|| "image".into(), |n| n.to_string_lossy().into_owned());
-            match crate::chat::image_reader::read_text(&dir, &path, media_type).await {
+            let read = crate::chat::image_reader::read_text(dir, &path, media_type, class);
+            match crate::chat::egress::only_while(open, read).await {
                 Ok(text) => {
-                    if let Err(e) = crate::chat::libraries::add_text(&dir, &id, &name, &text) {
+                    if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                         errors.push(e.to_string());
                     }
                 }
-                // Said once, on its own, so the window translates it.
                 Err(e) if crate::chat::image_reader::refused(&e.to_string()) => {
-                    if !errors.contains(&e.to_string()) {
-                        errors.insert(0, e.to_string());
+                    let reason = e.to_string();
+                    match unseen.iter_mut().find(|(said, _)| *said == reason) {
+                        Some((_, names)) => names.push(name),
+                        None => unseen.push((reason, vec![name])),
                     }
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),
             }
             continue;
         }
-        // A Tika or Docling server reads the file when one is set; the built-in readers otherwise.
-        let engine = crate::chat::extraction::load(&dir);
-        if engine.external() {
+        // A Tika or Docling server reads the file when one is set and the file may go there; the
+        // built-in readers otherwise.
+        let engine = crate::chat::extraction::load(dir);
+        if engine.may_read(class) {
             let name = path
                 .file_name()
                 .map_or_else(|| "document".into(), |n| n.to_string_lossy().into_owned());
             if let Ok(bytes) = std::fs::read(&path) {
-                match crate::chat::extraction::convert(&engine, &name, bytes).await {
+                let read = crate::chat::extraction::convert(&engine, &name, bytes);
+                match crate::chat::egress::only_while(open, read).await {
                     Ok(text) => {
-                        if let Err(e) = crate::chat::libraries::add_text(&dir, &id, &name, &text) {
+                        if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                             errors.push(e.to_string());
                         }
                         continue;
@@ -139,8 +162,8 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
             }
         }
         if let Err(e) = tokio::task::spawn_blocking({
-            let dir = dir.clone();
-            let id = id.clone();
+            let dir = dir.to_path_buf();
+            let id = id.to_string();
             move || crate::chat::libraries::add(&dir, &id, &path)
         })
         .await
@@ -149,10 +172,9 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
             errors.push(e.to_string());
         }
     }
-    Ok(Some(AddResult {
-        library: crate::chat::libraries::load(&dir, &id)?,
-        errors,
-    }))
+    let unseen = unseen.into_iter();
+    let unseen = unseen.flat_map(|(reason, names)| [reason, format!("({})", names.join(", "))]);
+    Ok(unseen.chain(errors).collect())
 }
 
 #[tauri::command]
@@ -162,6 +184,7 @@ pub async fn chat_delete_library_folder(
     folder: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::remove_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?
@@ -174,6 +197,7 @@ pub async fn chat_sync_library(
     id: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     let (d, i) = (dir.clone(), id.clone());
     let mut report = tokio::task::spawn_blocking(move || crate::chat::libraries::sync(&d, &i))
         .await
@@ -227,6 +251,7 @@ pub async fn chat_set_library_connector(
     on: bool,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     crate::chat::libraries::set_connector(&dir, &id, &connector_id, on)?;
     let report = crate::chat::libraries::sync_connectors(
         &dir,
@@ -379,36 +404,42 @@ pub async fn chat_save_embedding_settings(
     let dir = config_dir(&app)?;
     let mut settings = settings;
     let saved = crate::chat::embeddings::load(&dir);
-    settings.has_key = saved.has_key;
-    settings.has_rerank_key = saved.has_rerank_key;
-    settings.has_qdrant_key = saved.has_qdrant_key;
-    if let Some(key) = qdrant_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::QDRANT_SECRET, &key)
-            .await?;
-        settings.has_qdrant_key = true;
-    }
-    if let Some(key) = rerank_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::RERANK_SECRET, &key)
-            .await?;
-        settings.has_rerank_key = true;
-    }
-    if clear_key {
-        secrets()?.delete(crate::chat::embeddings::SECRET).await?;
-        settings.has_key = false;
-    }
-    if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-        secrets()?
-            .store(crate::chat::embeddings::SECRET, &key)
-            .await?;
-        settings.has_key = true;
+    let secrets = secrets()?;
+    // The built-in models take no key.
+    let address = |url: &str| {
+        let url = url.trim().to_string();
+        (!url.is_empty() && url != crate::chat::embeddings::BUILTIN).then_some(url)
+    };
+    for (name, was, now, (new, clear)) in [
+        (
+            crate::chat::embeddings::SECRET,
+            (&saved.base_url, saved.has_key),
+            (&settings.base_url, &mut settings.has_key),
+            (key, clear_key),
+        ),
+        (
+            crate::chat::embeddings::RERANK_SECRET,
+            (&saved.rerank_url, saved.has_rerank_key),
+            (&settings.rerank_url, &mut settings.has_rerank_key),
+            (rerank_key, false),
+        ),
+        (
+            crate::chat::embeddings::QDRANT_SECRET,
+            (&saved.qdrant_url, saved.has_qdrant_key),
+            (&settings.qdrant_url, &mut settings.has_qdrant_key),
+            (qdrant_key, false),
+        ),
+    ] {
+        let (was, had) = (address(was.0), was.1);
+        let (to, has) = now;
+        *has = crate::chat::egress::Key::settle(
+            &secrets,
+            name,
+            (was.as_deref(), had),
+            address(to).as_deref(),
+            (new.as_deref(), clear),
+        )
+        .await?;
     }
     crate::chat::embeddings::save(&dir, &settings)?;
     Ok(crate::chat::embeddings::load(&dir))
@@ -453,7 +484,8 @@ fn project_library(
         .find(|p| p.id == project_id)
         .ok_or("No such project.")?;
     if let Some(id) = &project.library_id {
-        if let Ok(library) = crate::chat::libraries::load(dir, id) {
+        // One that cannot be read is not replaced: its files may be confidential.
+        if let Some(library) = crate::chat::libraries::find(dir, id)? {
             return Ok(library);
         }
     }
@@ -576,5 +608,103 @@ mod tests {
         assert_eq!((again.id, again.name), (made.id, made.name));
         assert_eq!(crate::chat::libraries::list(dir.path()).len(), 1);
         assert!(project_library(dir.path(), "other").is_err());
+    }
+    /// The paths a fake server was asked for: it answers as Tika, and as a model that sees.
+    type Asked = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    async fn server() -> (u16, Asked) {
+        let asked = Asked::default();
+        let seen = asked.clone();
+        let app = axum::Router::new().fallback(move |uri: axum::http::Uri| async move {
+            seen.lock().unwrap().push(uri.path().to_string());
+            if uri.path() == "/tika" {
+                return "Read elsewhere".to_string();
+            }
+            serde_json::json!({
+                "id": "1", "object": "chat.completion", "created": 0, "model": "sees",
+                "choices": [{ "index": 0, "finish_reason": "stop",
+                    "message": { "role": "assistant", "content": "Read elsewhere" } }],
+                "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 }
+            })
+            .to_string()
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (port, asked)
+    }
+
+    /// Adds `file` to a new library of `class`: what was not read, and the text it keeps.
+    async fn added(
+        dir: &std::path::Path,
+        class: cortex_artifacts::Classification,
+        file: &str,
+    ) -> (Vec<String>, Option<String>) {
+        use crate::chat::libraries;
+        let path = dir.join(file);
+        std::fs::write(&path, "Read here").unwrap();
+        let library = libraries::create(dir, "Papers", "").unwrap();
+        libraries::set_classification(dir, &library.id, class).unwrap();
+        let errors = add_files(dir, &library.id, vec![path]).await.unwrap();
+        let library = libraries::load(dir, &library.id).unwrap();
+        let text = library
+            .documents
+            .first()
+            .map(|d| libraries::document_text(dir, &library.id, &d.id, 100).unwrap());
+        (errors, text)
+    }
+
+    #[tokio::test]
+    async fn a_confidential_librarys_documents_are_read_on_this_computer() {
+        use cortex_artifacts::Classification::{Confidential, Internal, Restricted};
+        let (port, asked) = server().await;
+        let dir = tempfile::tempdir().unwrap();
+        let tika = |host: &str| {
+            let engine = crate::chat::extraction::Extraction {
+                engine: "tika".into(),
+                url: format!("http://{host}:{port}"),
+            };
+            crate::chat::extraction::save(dir.path(), &engine).unwrap();
+        };
+        // The same server, at an address that counts as another machine.
+        tika("0.0.0.0");
+        for class in [Confidential, Restricted] {
+            let (errors, text) = added(dir.path(), class, "pay.txt").await;
+            assert_eq!((errors.len(), text.as_deref()), (0, Some("Read here")));
+        }
+        // One that the readers here cannot read is said, and not sent.
+        let (errors, text) = added(dir.path(), Confidential, "scan.pdf").await;
+        assert_eq!((errors.len(), text), (1, None));
+        assert_eq!(*asked.lock().unwrap(), Vec::<String>::new());
+
+        // Nothing changes for other libraries, nor for a server on this computer.
+        let (_, text) = added(dir.path(), Internal, "pay.txt").await;
+        assert_eq!(text.as_deref(), Some("Read elsewhere"));
+        tika("127.0.0.1");
+        let (_, text) = added(dir.path(), Confidential, "pay.txt").await;
+        assert_eq!(text.as_deref(), Some("Read elsewhere"));
+        assert_eq!(asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_confidential_librarys_photos_are_read_on_this_computer() {
+        use cortex_artifacts::Classification::{Confidential, Internal};
+        let (port, asked) = server().await;
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = providers::ProvidersFile::default();
+        file.set_provider_address("llamacpp", Some(format!("http://0.0.0.0:{port}/v1")));
+        file.providers.get_mut("llamacpp").unwrap().enabled = true;
+        file.default_model = Some("llamacpp/sees".into());
+        providers::save(dir.path(), &file).unwrap();
+        let sent = || {
+            let asked = asked.lock().unwrap();
+            asked.iter().filter(|p| p.ends_with("completions")).count()
+        };
+        let (errors, _) = added(dir.path(), Confidential, "scan.png").await;
+        let why = crate::chat::image_reader::CONFIDENTIAL_NO_EYES;
+        assert_eq!(errors, [why, "(scan.png)"]);
+        assert_eq!(sent(), 0);
+        let (errors, _) = added(dir.path(), Internal, "scan.png").await;
+        assert_eq!((errors, sent()), (Vec::new(), 1));
     }
 }

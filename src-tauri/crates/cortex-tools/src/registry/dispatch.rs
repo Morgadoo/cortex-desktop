@@ -96,11 +96,7 @@ impl ToolRegistry {
 
         // A connector the user switched off still runs where it is on for the session (D4 of
         // `sandboxed-background`: a code task's sandboxed `run`).
-        if !self.is_connector_enabled(connector_id)
-            && !context.scope.is_some_and(|scope| connector.on_in(scope))
-        {
-            return Err(ToolError::ConnectorDisabled);
-        }
+        self.on_for(&connector, context.scope)?;
 
         let readiness = match context.scope {
             Some(scope) => connector.readiness_in(scope),
@@ -185,6 +181,18 @@ impl ToolRegistry {
         }
     }
 
+    /// Refuses a connector the user switched off, unless it is on for the session `scope`.
+    fn on_for(
+        &self,
+        connector: &ConnectorHandle,
+        scope: Option<&SessionScope>,
+    ) -> Result<(), ToolError> {
+        match scope {
+            Some(scope) if connector.on_in(scope) => Ok(()),
+            _ => self.must_be_on(connector.id()),
+        }
+    }
+
     /// Re-establishes a session that turned out to be dead and retries the call once.
     ///
     /// Applies to a transport failure on a connector with a session; every other failure is
@@ -198,6 +206,9 @@ impl ToolRegistry {
         scope: Option<&SessionScope>,
     ) -> Result<Value, ToolError> {
         let invoke = |input| async move {
+            // Asked again right before it runs: the person may have turned it off while the card
+            // was open, or during a call that is about to be repeated.
+            self.on_for(connector, scope)?;
             match (scope, read_only) {
                 (Some(scope), true) => connector.invoke_read_only_in(tool_name, input, scope).await,
                 (Some(scope), false) => connector.invoke_in(tool_name, input, scope).await,

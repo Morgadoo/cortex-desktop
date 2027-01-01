@@ -110,7 +110,11 @@ impl AppModels for Installed<'_> {
         let response = tokio::time::timeout(Duration::from_secs(120), connected.call(request))
             .await
             .map_err(|_| ChatError::Invalid("The model did not answer in time.".into()))?
-            .map_err(|e| ChatError::Invalid(cortex_kernel::context::short_error(&e.to_string())))?;
+            .map_err(|e| {
+                ChatError::Invalid(cortex_kernel::context::short_error(
+                    &crate::chat::egress::rig_reason(&e),
+                ))
+            })?;
         Ok(response.text())
     }
 }
@@ -232,13 +236,13 @@ pub(in crate::chat) async fn ask(
     let rapido = models
         .rapido()
         .await
-        .filter(|m| Gate::for_model(m).admits(class));
+        .filter(|m| Gate::for_model(config_dir, m).admits(class));
     let reference = match rapido {
         Some(m) => m,
         None => models.here().await.unwrap_or_default(),
     };
     // The app's text is its own content: the gate decides, as for any artifact.
-    let gate = Gate::for_model(&reference);
+    let gate = Gate::for_model(config_dir, &reference);
     let text = crate::support::text::clip(text, MAX_CHARS);
     let Some(text) = gate
         .pass_artifact(&envelope.id.to_string(), &envelope.title, class, text)
@@ -250,7 +254,11 @@ pub(in crate::chat) async fn ask(
         ));
     };
     let max_tokens = max_tokens.unwrap_or(1_000).clamp(1, MAX_TOKENS);
-    let answer = models.complete(&reference, text, max_tokens).await?;
+    let answer = crate::chat::egress::only_while(
+        gate.given().open(config_dir),
+        models.complete(&reference, text, max_tokens),
+    )
+    .await?;
     Ok(AppAnswer::Answered {
         text: answer,
         model: reference,

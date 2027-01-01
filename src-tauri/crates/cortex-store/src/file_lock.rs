@@ -43,6 +43,25 @@ impl Drop for FileLock {
     }
 }
 
+/// Does `change`, which reads `file`, changes it and writes it back, while nobody else does, also in
+/// another process. Not across an `await`.
+pub fn one_at_a_time<T>(file: &std::path::Path, change: impl FnOnce() -> T) -> std::io::Result<T> {
+    let lock = file.with_extension("lock");
+    if let Some(folder) = lock.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let lock = std::fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock)?;
+    lock.lock()?;
+    let answer = change();
+    // By name: a program started meanwhile keeps a copy of the open file until it runs.
+    let _ = lock.unlock();
+    Ok(answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

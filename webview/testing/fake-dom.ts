@@ -57,7 +57,7 @@ export class FakeText extends FakeNode {
 export class FakeElement extends FakeNode {
   readonly attributes = new Map<string, string>();
   readonly dataset: Record<string, string> = {};
-  readonly listeners = new Map<string, (() => void)[]>();
+  readonly listeners = new Map<string, ((event?: unknown) => void)[]>();
   readonly style = {
     props: new Map<string, string>(),
     setProperty(k: string, v: string) {
@@ -97,12 +97,12 @@ export class FakeElement extends FakeNode {
   getAttribute(k: string): string | null {
     return k === 'class' ? this.className : (this.attributes.get(k) ?? null);
   }
-  addEventListener(type: string, fn: () => void) {
+  addEventListener(type: string, fn: (event?: unknown) => void) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
   }
   /** Runs the element's `type` listeners, as a click would. */
-  fire(type: string) {
-    for (const fn of this.listeners.get(type) ?? []) fn();
+  fire(type: string, event?: unknown) {
+    for (const fn of this.listeners.get(type) ?? []) fn(event);
   }
   remove() {
     this.parentNode?.childNodes.splice(this.parentNode.childNodes.indexOf(this), 1);

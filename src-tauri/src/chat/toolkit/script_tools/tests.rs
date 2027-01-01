@@ -42,6 +42,11 @@ async fn a_tool_is_written_tested_promoted_and_pinned() {
         Some("active".into())
     );
 
+    // The copy that a save makes beside the tool is not another tool.
+    let saved = path(d, "count_words").unwrap();
+    std::fs::copy(&saved, saved.with_extension("json.tmp")).unwrap();
+    assert_eq!(list(d).len(), 1);
+
     // A script changed behind the approval is refused.
     let mut tampered = load(d, "count_words").unwrap();
     tampered.script = "function main() { return 'changed'; }".into();

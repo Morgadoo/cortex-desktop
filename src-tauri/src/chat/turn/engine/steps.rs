@@ -3,6 +3,7 @@
 use super::limits::{note, note_warnings, stopped_unpaid};
 use super::*;
 use crate::chat::error::ChatError;
+mod aside;
 mod call;
 use call::{
     count_broken, keep_reply, keep_streamed, price_and_trace, record_end, reply_of, sent_out,
@@ -10,6 +11,7 @@ use call::{
 };
 mod loops;
 mod pages;
+mod proof;
 mod request;
 use loops::{guard_call, stopped_stuck};
 pub(super) use request::{carried, remind, with_summary};
@@ -77,6 +79,17 @@ pub(super) struct TurnSteps<'a> {
 }
 
 impl TurnSteps<'_> {
+    /// The whole turn; whether the person stopped it. No request elsewhere starts once something it
+    /// was given, or refers to, is confidential.
+    pub(super) async fn run_to_end(&mut self, max_steps: usize) -> Result<bool, ChatError> {
+        let given = self.gate.given();
+        given.also(super::routing::messages_stay(&self.config_dir, self.id));
+        let open = given.open(&self.config_dir);
+        let running = cortex_kernel::agent_loop::run(self, max_steps);
+        let ended = crate::chat::egress::only_while(open, running).await;
+        ended.map_err(ChatError::Invalid)
+    }
+
     /// Before a model call: the notice at 80% of the cost cap, once, and, with the money gone,
     /// the end of the turn without the call (change `shared-turn-budget`). `true` when it ended.
     fn spend_checked(&mut self, last: bool) -> Result<bool, ChatError> {
@@ -111,6 +124,8 @@ impl TurnSteps<'_> {
         let check_over = self.check_over().filter(|_| last);
         let notes = self.notes_now();
         self.go_on = false;
+        self.filter |=
+            privacy::applies(&self.config_dir, &self.model_ref, self.fallback.as_deref());
         let TurnSteps {
             host,
             request,
@@ -180,7 +195,7 @@ impl TurnSteps<'_> {
         // After confidential content went to a model here, only a model here takes over.
         if fallback
             .as_deref()
-            .is_some_and(|f| !gate.fallback_allowed(f))
+            .is_some_and(|f| !gate.fallback_allowed(config_dir, f))
         {
             *fallback = None;
         }
@@ -235,6 +250,8 @@ impl TurnSteps<'_> {
         calls: &[ToolCall],
         quiet: bool,
     ) -> Vec<Option<tools::Outcome>> {
+        // What the request itself was given is not in the chat's history; what the tools read is.
+        self.gate.newly_given(&mut Default::default());
         let agent = self.agent.as_ref();
         let shared = self
             .budget
@@ -278,6 +295,7 @@ impl TurnSteps<'_> {
         runner.record_auto_notes(&mut self.conversation);
         self.budget.check_batch(&runner.shared);
         runner.account_workers(&mut self.conversation.usage, self.window);
+        self.gate.newly_given(&mut self.conversation.tools_read);
         outcomes
     }
 }
@@ -294,6 +312,83 @@ pub(super) fn emit_starts(host: &dyn Host, id: &str, calls: &[ToolCall]) {
     }
 }
 
+/// An error, with what a failed call had said taken back, once Privado keeps the model out.
+fn still_open(
+    config_dir: &std::path::Path,
+    conversation: &mut Conversation,
+    model_ref: &str,
+    notice: &mut RetryNotice<'_>,
+) -> Result<(), String> {
+    if crate::chat::connect::may_take_over(config_dir, model_ref) {
+        return Ok(());
+    }
+    notice.end();
+    let id = conversation.id.clone();
+    keep_streamed(config_dir, &id, conversation, StreamRead::default())?;
+    Err(crate::chat::connect::PRIVATE_CHAT.into())
+}
+
+/// Puts `call` through the personal-data filter when it was turned on after the call was made.
+fn filter_from_now(
+    config_dir: &std::path::Path,
+    model_ref: &str,
+    call: &mut CompletionRequest,
+    redactions: &mut privacy::Redactions,
+    filter: &mut bool,
+) {
+    if !*filter && privacy::applies(config_dir, model_ref, None) {
+        *redactions = privacy::filter(config_dir, model_ref, call, true);
+        *filter = true;
+    }
+}
+
+impl TurnSteps<'_> {
+    /// Adds what a call used to the chat's count and tells the window; the budget's warnings go to
+    /// the step that follows, when one does.
+    async fn count_usage(
+        &mut self,
+        usage: &rig_core::completion::Usage,
+        estimate: f64,
+        next_step: Option<usize>,
+    ) {
+        let (host, dir) = (self.host, self.config_dir.as_path());
+        let conversation = &mut self.conversation;
+        conversation.usage.add(usage);
+        conversation.usage.estimated_cost += estimate;
+        self.window = window_after(host, dir, &self.model_ref, conversation, self.window).await;
+        if next_step.is_some() {
+            note_warnings(
+                &mut self.budget,
+                host,
+                self.id,
+                conversation,
+                dir,
+                next_step,
+            );
+        }
+        tell_usage(host, conversation, self.window);
+    }
+
+    /// Ends the step with an answer: checked, saved, and nothing partial left of it.
+    async fn answered(
+        &mut self,
+        step: usize,
+        last: bool,
+        cut: bool,
+        replied: bool,
+    ) -> Result<Reply, String> {
+        let answered = self.conversation.messages.len() - 1;
+        self.conversation.times.push((answered, Utc::now()));
+        let reply = self.answer(last, cut, replied);
+        if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
+            self.judge_and_review(last, replied).await;
+        }
+        store::save_conversation(&self.config_dir, &self.conversation)?;
+        crate::chat::partials::clear(&self.config_dir, self.id);
+        Ok(self.checked(reply, step, last).await)
+    }
+}
+
 #[async_trait::async_trait]
 impl Steps for TurnSteps<'_> {
     async fn call_model(&mut self, step: usize, last: bool) -> Result<Reply, String> {
@@ -301,7 +396,11 @@ impl Steps for TurnSteps<'_> {
         if self.spend_checked(last)? {
             return Ok(Reply::Answered);
         }
-        let call = self.prepare_request(last).await?;
+        // Privado may have been turned on since the last step.
+        if !crate::chat::connect::may_take_over(&self.config_dir, &self.model_ref) {
+            return Err(crate::chat::connect::PRIVATE_CHAT.into());
+        }
+        let mut call = self.prepare_request(last).await?;
         let retries = self.retries();
         let TurnSteps {
             host,
@@ -319,7 +418,7 @@ impl Steps for TurnSteps<'_> {
             gate,
             ..
         } = self;
-        let (host, id, run, window, filter) = (*host, *id, *run, *known_window, *filter);
+        let (host, id, run, window) = (*host, *id, *run, *known_window);
         let config_dir = config_dir.as_path();
         // Transient failures (dropped connections, rate limits, overloaded servers) are retried
         // with backoff: `FailedCalls` says how often.
@@ -331,18 +430,26 @@ impl Steps for TurnSteps<'_> {
         let mut thought_ms: Option<u32>;
         let mut estimate: f64;
         let response = loop {
+            // Or during the wait before another try; what the failed one had said is taken back.
+            still_open(config_dir, conversation, model_ref, &mut notice)?;
+            filter_from_now(config_dir, model_ref, &mut call, redactions, filter);
             sent_out(config_dir, id, run, model_ref, &call, gate);
             let ordered = strict.ordered(call.clone(), model_ref);
             let mut stream = model
                 .stream(prompt_cache(ordered, model_ref))
                 .map_err(ChatError::internal)?;
-            let read = read_stream(&mut stream, cancel, filter, redactions, &mut notice).await;
+            let read = read_stream(&mut stream, cancel, *filter, redactions, &mut notice).await;
             if read.cancelled {
                 keep_streamed(config_dir, id, conversation, read)?;
                 return Ok(Reply::Cancelled);
             }
             thought_ms = thought_millis(read.thinking);
             let mut finished = stream.finish().await;
+            if let Some(why) = (finished.as_ref().err()).and_then(crate::chat::egress::refusal) {
+                notice.end();
+                keep_streamed(config_dir, id, conversation, read)?;
+                return Err(why);
+            }
             record_end(host, model_ref, finished.as_ref().err());
             let took = call_started.elapsed().as_millis() as u64;
             estimate = price_and_trace(config_dir, run, step, model_ref, took, &mut finished);
@@ -376,9 +483,11 @@ impl Steps for TurnSteps<'_> {
                     let backup = fallback.take().unwrap_or_default();
                     let e = gave_up(host, id, model_ref, &failed, &e);
                     warn!("model call failed ({e}); switching to {backup}");
+                    // The filter was settled for where the backup model was then.
+                    let filtered = *filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {
-                        Ok(next) => {
-                            gate.switch_reader(&backup);
+                        Ok(next) if filtered => {
+                            gate.switch_reader(config_dir, &backup);
                             scheduled::watch_gate(host, gate);
                             *model = next;
                             failed.unanswered = 0;
@@ -387,8 +496,8 @@ impl Steps for TurnSteps<'_> {
                             model_ref.clone_from(&backup);
                         }
                         // Once more with the model there is, and then the long wait.
-                        Err(_) if retries.work_done => notice.withdraw(),
-                        Err(_) => {
+                        _ if retries.work_done => notice.withdraw(),
+                        _ => {
                             keep_streamed(config_dir, id, conversation, read)?;
                             return Err(e);
                         }
@@ -414,31 +523,16 @@ impl Steps for TurnSteps<'_> {
                 return Ok(Reply::Cancelled);
             }
         };
-        conversation.usage.add(&response.usage);
-        conversation.usage.estimated_cost += estimate;
-        let window = window_after(host, config_dir, model_ref, conversation, window).await;
-        *known_window = window;
-        if !last {
-            let after = Some(step + 1);
-            note_warnings(&mut self.budget, host, id, conversation, config_dir, after);
-        }
-        tell_usage(host, conversation, window);
-        let (message, calls) = reply_of(&response, filter, redactions);
-        super::widget_gate::prepare_calls(conversation, &calls);
-        let replied = keep_reply(conversation, message, thought_ms);
+        let (message, calls) = reply_of(&response, *filter, redactions);
+        self.count_usage(&response.usage, estimate, (!last).then_some(step + 1))
+            .await;
+        super::widget_gate::prepare_calls(&mut self.conversation, &calls);
+        let replied = keep_reply(&mut self.conversation, message, thought_ms);
 
         let cut = response.finish_reason() == Some(FinishReason::Length);
         let calls = self.or_keep_page(calls, !last && replied, cut).await;
         if calls.is_empty() {
-            let answered = self.conversation.messages.len() - 1;
-            self.conversation.times.push((answered, Utc::now()));
-            let reply = self.answer(last, cut, replied);
-            if matches!(reply, Reply::Answered) && !self.go_on && !self.halted() {
-                self.judge_and_review(last, replied).await;
-            }
-            store::save_conversation(&self.config_dir, &self.conversation)?;
-            crate::chat::partials::clear(&self.config_dir, self.id);
-            return Ok(self.checked(reply, step, last).await);
+            return self.answered(step, last, cut, replied).await;
         }
         store::save_conversation(&self.config_dir, &self.conversation)?;
         crate::chat::partials::clear(&self.config_dir, self.id);
@@ -654,20 +748,4 @@ fn track_loaded_tools(
                 .retain(|t| !gone.contains(&t.as_str()));
         }
     }
-}
-
-/// Restores placeholders in streamed text. A placeholder can arrive split across chunks, so an
-/// unclosed `[` is held back until its `]` arrives (or it is clearly not a placeholder).
-pub(super) fn restore_streamed(
-    redactions: &privacy::Redactions,
-    held: &mut String,
-    chunk: &str,
-) -> String {
-    held.push_str(chunk);
-    let cut = match held.rfind('[') {
-        Some(open) if !held[open..].contains(']') && held.len() - open < 24 => open,
-        _ => held.len(),
-    };
-    let ready: String = held.drain(..cut).collect();
-    redactions.restore(&ready)
 }

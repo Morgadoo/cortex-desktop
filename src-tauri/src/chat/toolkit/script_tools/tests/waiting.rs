@@ -163,3 +163,32 @@ async fn the_list_says_until_when_the_access_lasts() {
     std::fs::write(path(d, "dated").unwrap(), text).unwrap();
     assert_eq!(until(), None);
 }
+
+/// An approval and Private are two questions, and neither answers the other: a tool that waits does
+/// not run because Private keeps it here, and one approved again with the hosts that were shown
+/// reaches none of them while Private is on.
+#[tokio::test]
+async fn an_approval_and_private_are_both_asked() {
+    let dir = crate::chat::egress::private_folder(false);
+    let d = dir.path();
+    // The sandbox looks at the host first and then refuses the method, so nothing is looked up or
+    // sent, also where the host is allowed.
+    let script = "function main() { return fetch('PUT', 'https://tool.invalid/', ''); }";
+    let draft = json!({ "name": "rates", "description": "Rates.", "script": script, "http_hosts": ["tool.invalid"], "new_anyway": true });
+    create(d, "", &draft).await.unwrap();
+    promote(d, "rates", None).await.unwrap();
+    close(d);
+    let said = async || {
+        let refused = call(d, "rates", &json!({}), None).await.unwrap_err();
+        refused.to_string()
+    };
+    let waiting = said().await;
+    assert!(waiting.contains("waits for approval"), "{waiting}");
+    approve_again(d, "rates", &seen(d, "rates")).await.unwrap();
+    let private = said().await;
+    assert!(private.contains("no http capability"), "{private}");
+    // Private off, it is the tool that was approved.
+    crate::chat::egress::set_private(d, false);
+    let allowed = said().await;
+    assert!(allowed.contains("method `PUT` is not allowed"), "{allowed}");
+}

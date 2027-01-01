@@ -200,6 +200,31 @@ fn finish(out: Outcome) -> Result<Value, ChatError> {
     app_connections::result_of(&out.text, false)
 }
 
+/// An app that the person allowed to use a server, for tests of what the server is then sent.
+#[cfg(test)]
+pub(crate) mod testing {
+    use super::*;
+
+    pub(crate) fn allowed_app(dir: &std::path::Path, server: &str) -> String {
+        use crate::chat::canvas::{app_model, write_kind};
+        let app = write_kind(dir, "c", None, None, "<p>", "assistant", Some("app"));
+        let app = app.unwrap().id;
+        app_model::request(dir, &app, &[format!("connection:{server}")]).unwrap();
+        app_connections::grant(dir, (&app, 1), server).unwrap();
+        app
+    }
+
+    /// Calls `name` as version 1 of `app`, which has to be allowed.
+    pub(crate) async fn call(host: &dyn Host, app: &str, name: &str) -> Result<(), ChatError> {
+        let calls = ConnectionCalls::default();
+        let answer = app_call(host, &calls, (app, 1), None, name, serde_json::json!({})).await;
+        match answer? {
+            ConnectionAnswer::Answered { .. } => Ok(()),
+            asks => Err(ChatError::Invalid(format!("{asks:?}"))),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

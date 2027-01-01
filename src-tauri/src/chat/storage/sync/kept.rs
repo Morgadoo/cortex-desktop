@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use cortex_artifacts::Timestamp;
+use cortex_store::references::References;
 use serde_json::{Map, Value};
 
 use super::{named, sha256, Place, StoreError};
@@ -141,6 +142,28 @@ pub(super) fn went_on(path: &str, one: &[u8], other: &[u8]) -> Option<Ordering> 
         .any(|part| shorter.get(*part) == Some(&Value::Bool(true)));
     let whole = OF_THE_PERSON.iter().all(|part| has(part)) && (stood_in || has("title"));
     whole.then_some(order)
+}
+
+/// The version `one` of the chat at `path`, when `other` knows of something that the tools read and
+/// `one` does not: with that too. An earlier Cortex drops it from a chat it saves, and the text that
+/// was read is still in the messages.
+pub(super) fn knowing_reads(path: &str, one: &[u8], other: &[u8]) -> Option<Vec<u8>> {
+    if !path.starts_with(CHATS) {
+        return None;
+    }
+    let read = |bytes| serde_json::from_slice::<Map<String, Value>>(bytes).ok();
+    let reads = |chat: &Map<String, Value>| match chat.get("toolsRead") {
+        Some(reads) => serde_json::from_value::<References>(reads.clone()).ok(),
+        None => Some(References::default()),
+    };
+    let (mut one, other) = (read(one)?, read(other)?);
+    let known = reads(&one)?;
+    let all = known.clone().with(reads(&other)?);
+    if all == known {
+        return None;
+    }
+    one.insert("toolsRead".into(), serde_json::to_value(all).ok()?);
+    serde_json::to_vec_pretty(&one).ok()
 }
 
 /// Keeps `bytes`, the version of `path` that `stays` is chosen over, and says under which name the

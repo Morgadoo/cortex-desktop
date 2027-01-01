@@ -8,6 +8,7 @@
 //! one; with Privado on, the three profiles use models on this computer and never the cloud.
 
 use crate::chat::error::ChatError;
+use crate::chat::models::own_server::OwnServer;
 use crate::chat::providers::{self, ModelView, ProvidersFile};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -274,18 +275,27 @@ fn same_model(id: &str, family: &str, billions: f64) -> bool {
     compact.contains(family) && size(id) == Some(billions)
 }
 
+/// The model the person chose for `profile` with Privado on, while it runs on this computer.
+fn chosen_here(profile: Profile, file: &ProvidersFile) -> Option<String> {
+    let chosen = file.profiles.local.get(profile)?;
+    runs_here(file, chosen).then(|| chosen.to_string())
+}
+
 /// The model `profile` uses with Privado on, among `models` (those on this computer): the user's
 /// choice, else the profile's default if it is there, else by size: the smallest for
 /// Rápido, the largest for Inteligente, the middle one for Equilibrado. Never a cloud model.
-pub fn pick_local(
+pub(crate) fn pick_local(
     profile: Profile,
-    settings: &ProfileSettings,
+    file: &ProvidersFile,
     models: &[ModelView],
 ) -> Option<String> {
-    if let Some(reference) = settings.local.get(profile) {
-        return Some(reference.to_string());
+    if let Some(reference) = chosen_here(profile, file) {
+        return Some(reference);
     }
-    let mut local: Vec<&ModelView> = models.iter().filter(|m| is_local(m)).collect();
+    let mut local: Vec<&ModelView> = models
+        .iter()
+        .filter(|m| runs_here(file, &m.reference))
+        .collect();
     if local.is_empty() {
         return None;
     }
@@ -336,20 +346,20 @@ fn is_model(entry: &crate::chat::local_models::Entry, model: &ModelView) -> bool
 /// `None` when the table has no model for the profile on this computer.
 pub(crate) fn pick_private(
     profile: Profile,
-    settings: &ProfileSettings,
+    file: &ProvidersFile,
     models: &[ModelView],
     here: Here,
 ) -> Option<String> {
-    if let Some(reference) = settings.local.get(profile) {
-        return Some(reference.to_string());
+    if let Some(reference) = chosen_here(profile, file) {
+        return Some(reference);
     }
     let id = match here {
-        Here::Unknown => return pick_local(profile, settings, models),
+        Here::Unknown => return pick_local(profile, file, models),
         Here::Unavailable => return None,
         Here::Model(id) => id,
     };
     let found = crate::chat::local_models::entry(id).and_then(|entry| {
-        let local = || models.iter().filter(|m| is_local(m));
+        let local = || models.iter().filter(|m| runs_here(file, &m.reference));
         // The built-in copy first, then a local server's.
         local()
             .find(|m| m.vendor == crate::chat::local_models::VENDOR && is_model(entry, m))
@@ -357,7 +367,7 @@ pub(crate) fn pick_private(
     });
     match found {
         Some(m) => Some(m.reference.clone()),
-        None => pick_local(profile, settings, models),
+        None => pick_local(profile, file, models),
     }
 }
 
@@ -379,18 +389,16 @@ pub(crate) async fn here(profile: Profile, detect: bool) -> Here {
     }
 }
 
-/// A model that runs on this computer: a local server's or a built-in one.
-fn is_local(model: &ModelView) -> bool {
-    model.vendor == crate::chat::local_models::VENDOR
-        || providers::info(&model.vendor).is_some_and(|p| p.local)
-}
-
-/// Whether the model `reference` (`vendor/model`) runs on this computer: the built-in runtime or
-/// a local server. What a chat on such a model says can then stay on the computer.
-pub(crate) fn runs_here(reference: &str) -> bool {
+/// Whether the model `reference` (`vendor/model`) runs on this computer: the one function that
+/// decides, for Privado, confidential content, the privacy filter, the record of what left and
+/// the price. The built-in runtime does; Ollama and the local servers do while the address `file`
+/// gives them is this computer. An OpenAI-compatible server does not, even at such an address: it
+/// may be a gateway that hands the text on.
+pub(crate) fn runs_here(file: &ProvidersFile, reference: &str) -> bool {
     providers::split_reference(reference).is_some_and(|(vendor, _)| {
         vendor == crate::chat::local_models::VENDOR
             || providers::info(vendor).is_some_and(|p| p.local)
+                && OwnServer::of(file, reference).is_some_and(|server| server.is_here())
     })
 }
 
@@ -431,7 +439,7 @@ pub(crate) async fn local_models(file: &ProvidersFile) -> Vec<ModelView> {
 pub(crate) async fn local_choice(config_dir: &Path, profile: Profile) -> Option<String> {
     let file = providers::load(config_dir);
     let models = local_models(&file).await;
-    pick_private(profile, &file.profiles, &models, here(profile, true).await)
+    pick_private(profile, &file, &models, here(profile, true).await)
 }
 
 pub(crate) const NO_LOCAL: &str = "There is no model on this computer for this profile yet. Download the one Settings → Model offers for this computer, or turn off Private.";
@@ -443,7 +451,7 @@ pub async fn resolve(config_dir: &Path, profile: Profile) -> Result<String, Chat
     if file.profiles.private {
         let models = local_models(&file).await;
         let here = here(profile, true).await;
-        return pick_private(profile, &file.profiles, &models, here).ok_or_else(|| {
+        return pick_private(profile, &file, &models, here).ok_or_else(|| {
             ChatError::Invalid(
                 if here == Here::Unavailable {
                     crate::chat::local_models::NOT_HERE
@@ -568,7 +576,7 @@ pub async fn view(config_dir: &Path) -> ProfilesView {
         let here = here(p, file.profiles.private).await;
         local.push(choice(
             p,
-            pick_private(p, &file.profiles, &local_models, here),
+            pick_private(p, &file, &local_models, here),
             &local_models,
         ));
         here_models.push(here_model(p, here));

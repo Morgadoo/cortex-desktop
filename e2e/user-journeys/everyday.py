@@ -10,6 +10,7 @@ because its instructions carry `[mock:fail]`, which the test model refuses; the 
 from the test model's `canvas` call, asked for by `[mock:document]`. Each step prints `pass` or
 `FAIL`, with a screenshot after it in OUT."""
 import os
+import pathlib
 import re
 import shutil
 import sys
@@ -21,7 +22,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
 from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
-from mock_model import CODE_REPLY, PAGE, PAGE_REPLY, PAGE_TITLE
+from mock_model import CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -69,8 +70,12 @@ def turn_on_private():
 @j.step("attachment receipts stay local and a late read stays in its own draft")
 def _():
     new_chat()
+    first = len(model_calls())
     send('Start a synthetic chat')
     reply(d, 'Hello from the test model')
+    # What the chat itself asks after an answer, its title and the next questions, comes before the count.
+    asked = lambda what: any(c["user"].startswith(what) for c in model_calls()[first:])
+    until(lambda: asked("Write a title") and asked("Suggest three"), "the title and the next questions")
     before = len(model_calls())
     js('''
         const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
@@ -501,6 +506,10 @@ def _():
     return "drawn with both labels"
 
 
+# Set by the step below.
+sandboxed_here = False
+
+
 @j.step("code in an answer runs, and its output, file and picture show in the chat")
 def _():
     new_chat()
@@ -522,12 +531,28 @@ def _():
     assert not js("return document.querySelector(arguments[0]).open", code), "the code opened by itself"
     js("document.querySelector(arguments[0] + ' > summary').click()", code)
     assert "import" in text_of(d, code + " pre"), text_of(d, run)
-    sandboxed = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
+    global sandboxed_here
+    sandboxed = sandboxed_here = js("return !!document.querySelector(arguments[0] + ' .run-time[title=sandboxed]')", run)
     if sandboxed:
         lines = shown.splitlines()
         folders = next(line for line in lines if line.startswith("folders ")).split()
         assert "run user" in lines and not {"boot", "media", "mnt", "srv"} & set(folders), shown
     return "in the sandbox" if sandboxed else "approved, as there is no sandbox here"
+
+
+@j.step("a wrong total in an answer is corrected before the end, and the chat says so")
+def _():
+    new_chat()
+    send("What did the week cost? [mock:figures]")
+    until(lambda: FIGURES_WRONG in text_of(d, ".transcript") or FIGURES_RIGHT in text_of(d, ".transcript"), "the answer", 30)
+    until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the turn to end", 60)
+    if not sandboxed_here:
+        return "nothing is checked, as there is no sandbox here"
+    until(lambda: "Cortex checked this answer before the end and corrected" in text_of(d, ".transcript"), "the line about the correction", 10)
+    answer = js("return [...document.querySelectorAll('.turn-assistant .markdown')].at(-1).innerText")
+    assert FIGURES_RIGHT in answer and FIGURES_WRONG not in answer, answer
+    assert not js("return !!document.querySelector('.approval-card')"), "the check asked for something"
+    screenshot(d, j.out / "answer-corrected.png")
 
 
 def kept_app(prompt, shot):
@@ -797,6 +822,42 @@ if shutil.which("xdotool"):
         kept = invoke(d, "chat_get_conversation", {"id": chat}).get("folders", [])
         assert not kept, f"the reply saved the folder again: {kept}"
         return f"added: {added} / taken off: {taken}"
+
+
+    @j.step("an imported skill takes the place of another only after a yes, and the other stays whole")
+    def _():
+        mine, theirs = "Ask for the numbers first.", "Use the numbers of last week."
+        folder = pathlib.Path(tempfile.mkdtemp(prefix="skill-"))
+        file = folder / "SKILL.md"
+        file.write_text(f"---\nname: weekly-report\ndescription: Use for the weekly report.\n---\n{theirs}\n")
+        invoke(d, "chat_save_skill", {"name": "weekly-report", "description": "Use for my weekly report.", "body": mine})
+        invoke(d, "chat_skill_write_file", {"name": "weekly-report", "path": "template.md", "text": "My template"})
+        skills = lambda: {s["name"]: s for s in invoke(d, "chat_list_skills") if s["origin"] == "user"}
+        d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, "k")
+        time.sleep(1)
+        d.switch_to.active_element.send_keys("Skills", Keys.RETURN)
+        until(lambda: "weekly-report" in text_of(d, ".skill-list"), "the Skills page", 15)
+
+        def bring_in():
+            click_text(d, "Import")
+            click_text(d, "From a file…", ".menu")
+            pick(file, "Import a skill")
+            return until(lambda: "Replace this skill?" in text_of(d, ".modal") and text_of(d, ".modal"), "the question", 15)
+
+        said = bring_in()
+        assert "weekly-report-old" in said and list(skills()) == ["weekly-report"], (said, list(skills()))
+        assert skills()["weekly-report"]["body"] == mine, "it was replaced before the answer"
+        screenshot(d, j.out / "replace-skill.png")
+        click_text(d, "Cancel", ".modal")
+        until(lambda: not js("return !!document.querySelector('.modal-backdrop')"), "the question to close", 10)
+        assert skills()["weekly-report"]["body"] == mine and list(skills()) == ["weekly-report"], skills()
+        bring_in()
+        click_text(d, "Replace", ".modal")
+        until(lambda: "weekly-report-old" in text_of(d, ".skill-list"), "both skills in the list", 15)
+        new, old = skills()["weekly-report"], skills()["weekly-report-old"]
+        assert (new["body"], new["files"], new["enabled"]) == (theirs, [], True), new
+        assert (old["body"], old["files"], old["enabled"]) == (mine, ["template.md"], False), old
+        return "Cancel changed nothing; after Replace the first one is there, turned off, with its file"
 
 
 @j.step("an edited message replaces the old one and its answer at once")

@@ -36,6 +36,8 @@ mod mcp_apps_commands;
 pub(crate) use mcp_apps_commands::*;
 mod decision_commands;
 pub(crate) use decision_commands::*;
+mod packages_commands;
+pub(crate) use packages_commands::*;
 mod notebook_commands;
 pub(crate) use notebook_commands::*;
 mod project_task_commands;
@@ -63,7 +65,7 @@ pub(crate) use vault_commands::*;
 mod writing_commands;
 pub use writing_commands::*;
 
-fn config_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+fn config_dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<std::path::PathBuf, String> {
     crate::settings::get_config_dir(app)
 }
 
@@ -73,6 +75,9 @@ fn secrets() -> Result<crate::tools::auth::Secrets, String> {
 
 /// Only for provider key operations: never forward the platform diagnostic to the window.
 fn provider_key_error(error: String) -> &'static str {
+    if error == crate::chat::egress::key::NO_ENCRYPTION {
+        return "key-needs-https";
+    }
     keychain_code(crate::chat::at_rest::keychain_reason(&error))
 }
 
@@ -198,6 +203,8 @@ pub enum SpeechOut {
         text: String,
         rate: f32,
         voice: String,
+        /// Only by a voice that works on this computer.
+        here: bool,
     },
     /// Only a service the person has not chosen for voice could read it: the page uses the
     /// computer's voice, or asks before anything is sent.
@@ -346,6 +353,7 @@ pub async fn chat_add_library_folder(
     };
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::add_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?
@@ -486,6 +494,8 @@ fn conversation_markdown(
                 store::Part::Image { .. } => text.push_str("_[image]_\n\n"),
                 store::Part::Reasoning { .. } => {}
                 store::Part::Notice { text: t } => text.push_str(&format!("> {t}\n\n")),
+                // The answer that follows it says it whole.
+                store::Part::Draft { .. } => {}
             }
         }
     }
@@ -586,6 +596,10 @@ pub(crate) fn setup(app: &tauri::App) {
     });
 }
 
+#[cfg(test)]
+mod errand_tests;
+#[cfg(test)]
+pub(crate) mod testing;
 #[cfg(test)]
 mod tests {
     use super::*;

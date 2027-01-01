@@ -228,6 +228,20 @@
       })
       .map((el) => label(el) + (systems(el) ? " (a select keeps the system's light background unless it has appearance: none)" : ''))
       .slice(0, 12);
+  // What reaches past the right edge of the frame, the outermost of each, where the page has to be
+  // moved sideways to see it.
+  const sideways = () => {
+    if (document.documentElement.scrollWidth <= innerWidth + 1) return [];
+    const past = [...(document.body?.querySelectorAll('*') ?? [])].filter((el) => {
+      const at = el.getBoundingClientRect();
+      return at.width > 2 && at.height > 2 && at.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed';
+    });
+    const outer = past.filter((el) => !past.includes(el.parentElement));
+    return outer.slice(0, 3).map((el) => {
+      const name = el.id ? `#${el.id}` : el.classList[0] ? `.${el.classList[0]}` : '';
+      return `<${el.tagName.toLowerCase()}>${short(name, 40)} (${Math.round(el.getBoundingClientRect().right)} px)`;
+    });
+  };
   // The words at the end of the last step: what comes between two steps counts for the second.
   let last = null;
   addEventListener('message', async (e) => {
@@ -252,6 +266,8 @@
       }
     }
     if (m.cortex === 'faint') say({ faint: faint() });
+    // Not when the frame did not take that width: nothing would be known.
+    if (m.cortex === 'fit' && Math.abs(innerWidth - m.width) <= 1) say({ fit: innerWidth, over: Math.max(0, document.documentElement.scrollWidth - innerWidth), past: sideways() });
     if (m.cortex === 'read')
       say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, again, wide: document.documentElement.scrollWidth > innerWidth + 1 });
   });

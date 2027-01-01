@@ -79,6 +79,13 @@ pub(super) fn is_ours(root: &Path, path: &Path) -> bool {
         && !crate::data_folder::SYSTEM_FILES.contains(&&*name)
 }
 
+/// A file that only keeps two writers apart (`file_lock::one_at_a_time`). It holds nothing, and
+/// encrypting it would put another file in its place, which no longer keeps them apart.
+pub(super) fn is_lock(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "lock")
+        && std::fs::metadata(path).is_ok_and(|m| m.len() == 0)
+}
+
 fn is_finished(root: &Path) -> io::Result<bool> {
     Ok(read_marker(root)?.is_some_and(|m| m.enabled && m.finished))
 }
@@ -347,6 +354,33 @@ mod tests {
             assert_eq!(read(&path).unwrap(), b"x", "{rel}");
         }
         assert!(status(root).waiting.is_empty());
+    }
+
+    /// What only keeps two writers apart holds nothing. Encrypted, it would be another file, and a
+    /// writer that holds the old one would no longer keep the others out.
+    #[test]
+    fn a_lock_is_neither_encrypted_nor_counted() {
+        if !alone("a_lock_is_neither_encrypted_nor_counted") {
+            return;
+        }
+        let (dir, _) = encrypted();
+        let root = dir.path();
+        let files = [
+            "chat/providers.json",
+            "chat/openapi/servers.json",
+            "chat/libraries/one/library.json",
+        ];
+        for file in files {
+            crate::file_lock::one_at_a_time(&root.join(file), || ()).unwrap();
+        }
+        let before = status(root);
+        unlock(root.to_owned(), Some(KEY));
+        let now = status(root);
+        assert_eq!((before.plain, now.plain, now.encrypted_at_start), (0, 0, 0));
+        for file in files {
+            let lock = root.join(file).with_extension("lock");
+            assert_eq!(fs::read(lock).unwrap(), b"", "{file}");
+        }
     }
 
     #[test]

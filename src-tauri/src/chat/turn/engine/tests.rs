@@ -219,7 +219,7 @@ fn streamed_placeholders_are_restored_across_chunks() {
     let mut held = String::new();
     let mut out = String::new();
     for chunk in ["Writing to [EM", "AIL_1", "] now, [see] notes"] {
-        out.push_str(&restore_streamed(&r, &mut held, chunk));
+        out.push_str(&privacy::restore_streamed(&r, &mut held, chunk));
     }
     out.push_str(&r.restore(&held));
     assert_eq!(out, "Writing to ana@x.pt now, [see] notes");

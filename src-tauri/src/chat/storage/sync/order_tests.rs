@@ -624,3 +624,50 @@ fn a_chat_that_is_answering_waits_for_the_next_sync() {
     let chats = all(&a, "chat/conversations").join("");
     assert!(chats.contains("from a") && chats.contains("from b"));
 }
+
+/// An earlier Cortex does not know what a chat's tools read, and drops it from the chats it saves.
+/// The text is still in the messages, so the chat that stays and the one set aside both keep the ids.
+#[test]
+fn what_the_tools_of_a_chat_read_survives_an_earlier_cortex() {
+    const READ: &str = "01890a5d-ac96-774b-bcce-b302099a8057";
+    let knows = |text: &str| {
+        text.replacen(
+            "\"messages\"",
+            &format!(r#""toolsRead":{{"artifacts":["{READ}"]}},"messages""#),
+            1,
+        )
+    };
+    let went_on = chat("Trip", &["hi", "the plan", "more"]);
+    let other = chat("Trip", &["hi", "the plan", "other"]);
+    let ours = chat("Trip", &["hi", "the plan"]);
+    for (mine, theirs, chats) in [
+        (knows(&ours), went_on.clone(), 1),
+        (went_on.clone(), knows(&ours), 1),
+        (knows(&ours), ours.clone(), 1),
+        (knows(&went_on), other.clone(), 2),
+        (went_on.clone(), knows(&other), 2),
+    ] {
+        let shared = Shared::new();
+        let a = device(&[(CHAT, &chat("Trip", &["hi"]))]);
+        shared.sync(&a);
+        write(&a, CHAT, &mine);
+        shared.edit(CHAT, |item| {
+            item.as_object_mut().unwrap().remove("counts");
+            item["modified"] = (now_ms() + 60_000).into();
+            item["hash"] = sha256(theirs.as_bytes()).into();
+            item["content"] = base64::engine::general_purpose::STANDARD
+                .encode(&theirs)
+                .into();
+        });
+        let b = device(&[]);
+        for dir in [&a, &a, &b, &a] {
+            shared.sync(dir);
+        }
+        for dir in [&a, &b] {
+            let found = all(dir, "chat/conversations");
+            assert_eq!(found.len(), chats, "{mine} / {theirs}");
+            assert!(found.iter().all(|c| c.contains(READ)), "{found:?}");
+        }
+        assert_eq!(shared.sync(&b), Report::default(), "settled");
+    }
+}

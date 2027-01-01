@@ -271,8 +271,7 @@ def _():
 def _():
     js("document.querySelector(\".sidebar [data-nav='new']\").click()")
     box = until(lambda: d.find_element(By.CSS_SELECTOR, 'textarea.composer-input'), 'the message box')
-    view = invoke(d, 'chat_model_profiles')['settings']
-    invoke(d, 'chat_set_model_profiles', {'settings': {**view, 'private': True}})
+    invoke(d, 'chat_set_private', {'on': True})
     js("window.dispatchEvent(new Event('cortex:private-changed'))")
     until(lambda: js("return !!document.querySelector('.composer .model-btn.no-local')"), 'no local model', 30)
     before = len(model_calls())

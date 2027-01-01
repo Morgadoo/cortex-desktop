@@ -3,6 +3,11 @@
 
 use super::*;
 
+const A1: Owner<'static> = Owner {
+    install: "0123456789abcdef",
+    agent: "a1",
+};
+
 fn row(name: &str, labels: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "Name": name,
@@ -24,17 +29,12 @@ fn point(number: u32, trigger: PointTrigger) -> RestorePoint {
 
 #[test]
 fn a_point_is_named_and_labelled_after_its_agent_and_number() {
-    assert_eq!(home_volume("a1"), "cortex-agent-a1-home");
-    assert_eq!(point_volume("a1", 3), "cortex-agent-a1-snap-3");
+    assert_eq!(A1.home(), "cortex-agent-0123456789ab-a1-home");
+    assert_eq!(A1.point(3), "cortex-agent-0123456789ab-a1-snap-3");
     assert_eq!(
-        labels(
-            "a1",
-            3,
-            PointTrigger::Manual,
-            "  Before the upgrade \n",
-            320
-        ),
+        labels(A1, 3, PointTrigger::Manual, "  Before the upgrade \n", 320),
         [
+            "cortex.machine.install=0123456789abcdef",
             "cortex.machine.agent=a1",
             "cortex.machine.snapshot=3",
             "cortex.machine.snapshot.trigger=manual",
@@ -67,12 +67,13 @@ fn every_trigger_reads_back_from_its_label() {
 
 #[test]
 fn the_list_holds_the_home_and_the_points_newest_first() {
-    let agent = serde_json::json!({ "cortex.machine.agent": "a1" });
+    let agent =
+        serde_json::json!({ "cortex.machine.install": A1.install, "cortex.machine.agent": "a1" });
     let snap = |n: u32, trigger: &str, name: &str| {
         row(
-            &point_volume("a1", n),
+            &A1.point(n),
             serde_json::json!({
-                "cortex.machine.agent": "a1", "cortex.machine.snapshot": n.to_string(),
+                "cortex.machine.install": A1.install, "cortex.machine.agent": "a1", "cortex.machine.snapshot": n.to_string(),
                 "cortex.machine.snapshot.trigger": trigger,
                 "cortex.machine.snapshot.name": name, "cortex.machine.snapshot.size": "42",
             }),
@@ -80,14 +81,14 @@ fn the_list_holds_the_home_and_the_points_newest_first() {
     };
     let json = serde_json::json!([
         snap(1, "manual", "First"),
-        row("cortex-agent-a1-home", agent.clone()),
+        row("cortex-agent-0123456789ab-a1-home", agent.clone()),
         snap(4, "before_restore", ""),
     ])
     .to_string();
-    let disk = read_disk(&json, "a1").unwrap();
+    let disk = read_disk(&json, A1).unwrap();
     assert_eq!(
         disk.home.as_ref().unwrap().mountpoint,
-        "/vols/cortex-agent-a1-home/_data"
+        "/vols/cortex-agent-0123456789ab-a1-home/_data"
     );
     let list = disk.list();
     assert_eq!(list.iter().map(|p| p.number).collect::<Vec<_>>(), [4, 1]);
@@ -96,33 +97,44 @@ fn the_list_holds_the_home_and_the_points_newest_first() {
     assert_eq!(list[0].trigger, PointTrigger::BeforeRestore);
     assert_eq!(list[0].created_at, "2026-12-18T00:47:19.8Z");
     assert_eq!(disk.next_number(), 5);
-    assert_eq!(disk.point(1).unwrap().1.name, "cortex-agent-a1-snap-1");
+    assert_eq!(
+        disk.point(1).unwrap().1.name,
+        "cortex-agent-0123456789ab-a1-snap-1"
+    );
     assert!(disk.point(2).is_none());
-    assert_eq!(read_disk("", "a1").unwrap().next_number(), 1);
-    assert!(read_disk("{", "a1").is_err());
+    assert_eq!(read_disk("", A1).unwrap().next_number(), 1);
+    assert!(read_disk("{", A1).is_err());
 }
 
 #[test]
 fn volumes_that_are_not_this_agents_points_are_left_out() {
-    let labelled = |agent: &str, n: &str| serde_json::json!({ "cortex.machine.agent": agent, "cortex.machine.snapshot": n });
+    let labelled = |agent: &str, n: &str| serde_json::json!({ "cortex.machine.install": A1.install, "cortex.machine.agent": agent, "cortex.machine.snapshot": n });
     let json = serde_json::json!([
         // Someone else's volume with a point's name: no label.
-        row("cortex-agent-a1-snap-9", serde_json::json!({})),
+        row("cortex-agent-0123456789ab-a1-snap-9", serde_json::json!({})),
         // Another agent's point.
-        row("cortex-agent-b2-snap-1", labelled("b2", "1")),
+        row("cortex-agent-0123456789ab-b2-snap-1", labelled("b2", "1")),
         // A name that disagrees with its number, and a number that is not one.
-        row("cortex-agent-a1-snap-3", labelled("a1", "4")),
-        row("cortex-agent-a1-snap-x", labelled("a1", "x")),
+        row("cortex-agent-0123456789ab-a1-snap-3", labelled("a1", "4")),
+        row("cortex-agent-0123456789ab-a1-snap-x", labelled("a1", "x")),
         // A labelled volume that is neither the home nor a point.
         row(
-            "cortex-agent-a1-other",
-            serde_json::json!({ "cortex.machine.agent": "a1" })
+            "cortex-agent-0123456789ab-a1-other",
+            serde_json::json!({ "cortex.machine.install": A1.install, "cortex.machine.agent": "a1" })
+        ),
+        // Another installation's, whatever its name.
+        row(
+            "cortex-agent-0123456789ab-a1-snap-5",
+            serde_json::json!({ "cortex.machine.install": "0123456789abffff", "cortex.machine.agent": "a1", "cortex.machine.snapshot": "5" })
         ),
         // A home without the label is not the home.
-        row("cortex-agent-a1-home", serde_json::json!({})),
+        row("cortex-agent-0123456789ab-a1-home", serde_json::json!({})),
     ])
     .to_string();
-    assert_eq!(read_disk(&json, "a1").unwrap(), Disk::default());
+    assert_eq!(read_disk(&json, A1).unwrap(), Disk::default());
+    // What goes with the machine is everything of its owner, and nothing else.
+    let mine = volumes_of(&json, A1).unwrap();
+    assert_eq!(mine.len(), 3, "{mine:?}");
 }
 
 #[test]

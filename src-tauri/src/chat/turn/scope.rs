@@ -113,6 +113,13 @@ pub(in crate::chat::turn) fn allow_changes(scope: &mut SessionScope, grants: &[G
     scope.roots.sort_by_key(|root| !root.shell);
 }
 
+/// With Privado on, isolated code has no network, whatever the agent or the settings allow.
+pub(in crate::chat::turn) fn keep_here(scope: &mut SessionScope, dir: &std::path::Path) {
+    if scope.network == Network::Open && crate::chat::egress::private_in(dir) {
+        scope.network = Network::Off;
+    }
+}
+
 /// Where a session's code runs: the workbench when it is on, else the sandbox.
 pub(in crate::chat::turn) fn runtime(workbench: bool) -> Runtime {
     if workbench {
@@ -245,6 +252,11 @@ mod tests {
         assert_eq!(scope(Some(&agent)).network, Network::Off);
         agent.code_network = true;
         assert_eq!(scope(Some(&agent)).network, Network::Open);
+        // Nor does that agent's, with Privado on.
+        let mut allowed = scope(Some(&agent));
+        let dir = crate::chat::egress::private_folder(false);
+        keep_here(&mut allowed, dir.path());
+        assert_eq!(allowed.network, Network::Off);
     }
 
     /// Creating a code task is all it takes for its chat to work in its worktree, and in no other

@@ -121,7 +121,11 @@ export function privacySummary() {
       control.append(
         row(
           'Private (on this computer)',
-          view.unreadable ? UNREADABLE : view.settings.privateWebSearch ? 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.' : 'Keep messages and files on this computer.',
+          view.unreadable
+            ? UNREADABLE
+            : view.settings.private && view.settings.privateWebSearch
+              ? 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.'
+              : 'Keep messages and files on this computer.',
           toggle
         )
       );

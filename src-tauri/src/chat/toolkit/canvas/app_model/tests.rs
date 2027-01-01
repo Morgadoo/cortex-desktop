@@ -14,6 +14,8 @@ struct Fake {
     rapido: Option<&'static str>,
     here: Option<&'static str>,
     sent: Mutex<Vec<(String, String)>>,
+    /// What happens while the request waits, before it asks the gate.
+    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Fake {
@@ -22,6 +24,7 @@ impl Fake {
             rapido,
             here,
             sent: Mutex::new(Vec::new()),
+            meanwhile: Mutex::default(),
         }
     }
 
@@ -39,6 +42,11 @@ impl AppModels for Fake {
         self.here.map(str::to_string)
     }
     async fn complete(&self, model: &str, text: String, _: u64) -> Result<String, ChatError> {
+        if let Some(change) = self.meanwhile.lock().unwrap().take() {
+            change();
+            use crate::chat::egress::{Pass, Purpose};
+            Pass::app(Purpose::Model).check("https://api.example.com")?;
+        }
         self.sent.lock().unwrap().push((model.to_string(), text));
         Ok(format!("answer from {model}"))
     }
@@ -304,4 +312,45 @@ async fn b13_on_still_keeps_a_confidential_app_here() {
     let no_local = Fake::new(Some(CLOUD_RAPIDO), None);
     assert!(call(dir.path(), &no_local, &app.id).await.is_err());
     assert!(no_local.sent().is_empty());
+}
+
+/// The permission of a version says that the app may ask, not where its text may go: what becomes
+/// confidential after the yes and before the request is not sent.
+#[tokio::test]
+async fn an_allowed_version_sends_nothing_once_the_app_is_confidential() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path().to_path_buf();
+    let _here = crate::chat::egress::in_folder(&d);
+    let app = make_app(&d, &["model"]);
+    grant(&d, &app.id, 1).unwrap();
+    change(&d, &app, "v2");
+    let fake = Fake::new(Some(CLOUD_RAPIDO), None);
+    let (at, id) = (d.clone(), app.id.parse::<Uuid7>().unwrap());
+    *fake.meanwhile.lock().unwrap() = Some(Box::new(move || {
+        let store = ArtifactStore::local(&at);
+        store
+            .set_classification(&id, Classification::Confidential)
+            .unwrap();
+    }));
+    let refused = call_from(&d, &fake, (&app.id, 2)).await.unwrap_err();
+    assert!(
+        refused.to_string().contains("confidential now"),
+        "{refused}"
+    );
+    assert!(fake.sent().is_empty());
+}
+
+/// That everything stays on this computer is no reason to ask for less: a version that no
+/// permission covers asks with Private on too.
+#[tokio::test]
+async fn private_does_not_stand_in_for_a_permission() {
+    let dir = crate::chat::egress::private_folder(false);
+    let d = dir.path();
+    let app = make_app(d, &["model"]);
+    change(d, &app, "v2");
+    grant(d, &app.id, 2).unwrap();
+    let fake = Fake::new(Some(HERE), Some(HERE));
+    let first = call_from(d, &fake, (&app.id, 1)).await.unwrap();
+    assert!(matches!(first, AppAnswer::NeedsApproval { .. }));
+    assert!(fake.sent().is_empty());
 }

@@ -37,6 +37,10 @@ impl World for Fake {
     fn record(&self, request: NetRequest) {
         self.records.lock().unwrap().push(request);
     }
+
+    fn pass(&self) -> Pass {
+        Pass::app(Purpose::Connector)
+    }
 }
 
 const PUBLIC: &str = "93.184.215.14";
@@ -443,4 +447,73 @@ async fn privado_keeps_an_agent_machine_on_this_computer() {
         "{e}"
     );
     assert!(world.resolve("localhost", 80).await.is_ok());
+}
+
+/// A world where looking up a name never ends, and what it logged.
+#[derive(Default)]
+struct Slow(Mutex<Vec<NetRequest>>);
+
+#[async_trait::async_trait]
+impl World for Slow {
+    async fn resolve(&self, _host: &str, _port: u16) -> std::io::Result<Vec<IpAddr>> {
+        std::future::pending().await
+    }
+    async fn dial(&self, _to: SocketAddr) -> std::io::Result<tokio::net::TcpStream> {
+        panic!("the proxy was closed")
+    }
+    fn record(&self, request: NetRequest) {
+        self.0.lock().unwrap().push(request);
+    }
+
+    fn pass(&self) -> Pass {
+        Pass::app(Purpose::Connector)
+    }
+}
+
+/// A request that was let in and is not connected yet goes no further once the proxy closes.
+#[tokio::test(start_paused = true)]
+async fn closing_the_proxy_ends_a_request_that_is_being_connected() {
+    let live = live(MachineNetwork::Approved, &["example.org"]);
+    let (_machine, proxy) = tokio::io::duplex(1024);
+    let first = b"CONNECT example.org:443 HTTP/1.1\r\nHost: example.org:443\r\n\r\n".to_vec();
+    let world = Slow::default();
+    let serving = serve(proxy, first, &live, &world);
+    tokio::pin!(serving);
+    assert!(futures::poll!(&mut serving).is_pending());
+    live.stop.send(true).unwrap();
+    let ended = tokio::time::timeout(Duration::from_millis(1), serving).await;
+    assert_eq!(ended, Ok(None));
+    let logged = world.0.lock().unwrap();
+    assert_eq!(logged.len(), 1, "a request that was let in is in the log");
+    assert_eq!(logged[0].host, "example.org");
+    assert!(matches!(logged[0].outcome, NetOutcome::Failed { .. }));
+}
+
+/// A tunnel stays open for the machine's next requests: with Private on they go no further.
+#[tokio::test]
+async fn an_open_tunnel_carries_nothing_more_once_private_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let _here = crate::chat::egress::in_folder(dir.path());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut world, _) = fake(&[("example.com", &[PUBLIC])]).await;
+    Arc::get_mut(&mut world).unwrap().server = listener.local_addr().unwrap();
+    let live = live(MachineNetwork::Approved, &["example.com"]);
+    let (mut machine, proxy) = tokio::io::duplex(64 * 1024);
+    let first = b"CONNECT example.com:443 HTTP/1.1\r\n\r\n".to_vec();
+    let talking = async {
+        let (mut server, _) = listener.accept().await.unwrap();
+        let mut buf = [0; 256];
+        let _ = machine.read(&mut buf).await.unwrap();
+        machine.write_all(b"one").await.unwrap();
+        assert_eq!(server.read(&mut buf).await.unwrap(), 3);
+        crate::chat::egress::set_private(dir.path(), true);
+        machine.write_all(b"two").await.unwrap();
+        assert_eq!(
+            server.read(&mut buf).await.unwrap(),
+            0,
+            "nothing, and the end"
+        );
+        drop((server, machine));
+    };
+    tokio::join!(serve(proxy, first, &live, &*world), talking);
 }

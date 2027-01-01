@@ -17,7 +17,7 @@ struct Setup {
     dir: tempfile::TempDir,
 }
 
-const HOME: &str = "cortex-agent-a1-home";
+const HOME: &str = "cortex-agent-test-a1-home";
 
 impl Setup {
     fn new(fake: Fake) -> Self {
@@ -36,6 +36,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().to_path_buf(),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 
@@ -59,7 +60,7 @@ impl Setup {
     }
 
     fn state(&self) -> &'static str {
-        self.fake.container("cortex-agent-a1").unwrap().state
+        self.fake.container("cortex-agent-test-a1").unwrap().state
     }
 }
 
@@ -73,24 +74,31 @@ fn numbers(points: &[RestorePoint]) -> Vec<u32> {
     points.iter().map(|p| p.number).collect()
 }
 
+const A1: rules::Owner<'static> = rules::Owner {
+    install: "test",
+    agent: "a1",
+};
+
 #[test]
 fn the_command_lines() {
     assert_eq!(
-        strings(list_args("a1")),
+        strings(list_args("test")),
         [
             "volume",
             "ls",
             "--filter",
-            "label=cortex.machine.agent=a1",
+            "label=cortex.machine.install=test",
             "--format",
             "json"
         ]
     );
     assert_eq!(
-        strings(point_args("a1", 2, PointTrigger::GiveBack, "", 7)),
+        strings(point_args(A1, 2, PointTrigger::GiveBack, "", 7)),
         [
             "volume",
             "create",
+            "--label",
+            "cortex.machine.install=test",
             "--label",
             "cortex.machine.agent=a1",
             "--label",
@@ -101,7 +109,7 @@ fn the_command_lines() {
             "cortex.machine.snapshot.name=",
             "--label",
             "cortex.machine.snapshot.size=7",
-            "cortex-agent-a1-snap-2",
+            "cortex-agent-test-a1-snap-2",
         ]
     );
     assert_eq!(
@@ -136,17 +144,19 @@ async fn a_point_is_a_labelled_volume_that_holds_the_home() {
     );
     assert_eq!(point.bytes, "report.txt".len() as u64);
     assert_eq!(
-        s.fake.files("cortex-agent-a1-snap-1").unwrap(),
+        s.fake.files("cortex-agent-test-a1-snap-1").unwrap(),
         "report.txt"
     );
     let volumes = s.fake.volumes.lock().unwrap().clone();
-    let snap = volumes.iter().find(|v| v.name == "cortex-agent-a1-snap-1");
+    let snap = volumes
+        .iter()
+        .find(|v| v.name == "cortex-agent-test-a1-snap-1");
     let agent = "cortex.machine.agent=a1".to_string();
     assert!(snap.unwrap().labels.contains(&agent));
     // The home changes; the point does not.
     s.fake.write(HOME, "garbage");
     assert_eq!(
-        s.fake.files("cortex-agent-a1-snap-1").unwrap(),
+        s.fake.files("cortex-agent-test-a1-snap-1").unwrap(),
         "report.txt"
     );
     let listed = s.manager().points("a1").await.unwrap();
@@ -182,7 +192,7 @@ async fn a_failed_copy_unfreezes_the_machine_and_leaves_no_volume() {
         .await;
     assert!(made.is_err());
     assert_eq!(s.state(), "running");
-    assert!(s.fake.files("cortex-agent-a1-snap-1").is_none());
+    assert!(s.fake.files("cortex-agent-test-a1-snap-1").is_none());
     assert_eq!(s.manager().points("a1").await.unwrap(), []);
 }
 
@@ -194,7 +204,10 @@ async fn without_shared_blocks_the_copy_is_full_if_there_is_room() {
     };
     let s = Setup::with_machine(fake, false, "files").await;
     s.point("", PointTrigger::Manual).await;
-    assert_eq!(s.fake.files("cortex-agent-a1-snap-1").unwrap(), "files");
+    assert_eq!(
+        s.fake.files("cortex-agent-test-a1-snap-1").unwrap(),
+        "files"
+    );
     let copies = s.fake.calls_to("unshare");
     let modes: Vec<&str> = copies
         .iter()
@@ -216,7 +229,7 @@ async fn without_shared_blocks_the_copy_is_full_if_there_is_room() {
             needed: rules::RESERVE + 8192
         }
     );
-    assert!(s.fake.files("cortex-agent-a1-snap-2").is_none());
+    assert!(s.fake.files("cortex-agent-test-a1-snap-2").is_none());
 }
 
 #[tokio::test]
@@ -270,9 +283,12 @@ async fn going_back_saves_the_current_state_first_and_can_be_undone() {
     assert_eq!(undo.trigger, PointTrigger::BeforeRestore);
     // The home is the point's; what was there is the new point's; the old point is untouched.
     assert_eq!(s.fake.files(HOME).unwrap(), "report.txt");
-    assert_eq!(s.fake.files("cortex-agent-a1-snap-2").unwrap(), "garbage");
     assert_eq!(
-        s.fake.files("cortex-agent-a1-snap-1").unwrap(),
+        s.fake.files("cortex-agent-test-a1-snap-2").unwrap(),
+        "garbage"
+    );
+    assert_eq!(
+        s.fake.files("cortex-agent-test-a1-snap-1").unwrap(),
         "report.txt"
     );
     // The machine was stopped before the copy, and its container removed for a fresh one.
@@ -280,13 +296,13 @@ async fn going_back_saves_the_current_state_first_and_can_be_undone() {
     let stop = calls.iter().position(|c| c[0] == "stop").unwrap();
     let saved = calls
         .iter()
-        .position(|c| c.last().unwrap() == "cortex-agent-a1-snap-2");
+        .position(|c| c.last().unwrap() == "cortex-agent-test-a1-snap-2");
     assert!(stop < saved.unwrap());
-    assert!(s.fake.container("cortex-agent-a1").is_none());
+    assert!(s.fake.container("cortex-agent-test-a1").is_none());
     // The home keeps the agent's label, so destroy still finds it.
     let volumes = s.fake.volumes.lock().unwrap().clone();
     let home = volumes.iter().find(|v| v.name == HOME).unwrap();
-    assert_eq!(home.labels, ["cortex.machine.agent=a1"]);
+    assert_eq!(home.labels, A1.labels());
     // Undo: back to the point made first.
     let again = s.manager().restore("a1", 2).await.unwrap();
     let undone = matches!(
@@ -305,7 +321,7 @@ async fn going_back_saves_the_current_state_first_and_can_be_undone() {
 async fn a_frozen_machine_is_unfrozen_before_it_is_stopped() {
     let s = Setup::with_machine(Fake::new(), true, "x").await;
     s.point("", PointTrigger::Manual).await;
-    let id = s.fake.container("cortex-agent-a1").unwrap().id;
+    let id = s.fake.container("cortex-agent-test-a1").unwrap().id;
     assert!(s.fake.succeeds(&args(&["pause", &id])).await);
     let went = s.manager().restore("a1", 1).await.unwrap();
     assert!(matches!(went, WentBack::Done { .. }));
@@ -315,12 +331,15 @@ async fn a_frozen_machine_is_unfrozen_before_it_is_stopped() {
 async fn a_point_that_is_gone_or_someone_elses_is_refused() {
     let s = Setup::with_machine(Fake::new(), false, "x").await;
     // A volume with a point's name but without the label is not the app's.
-    let foreign = args(&["volume", "create", "cortex-agent-a1-snap-7"]);
+    let foreign = args(&["volume", "create", "cortex-agent-test-a1-snap-7"]);
     s.fake.output(&foreign).await.unwrap();
-    s.fake.write("cortex-agent-a1-snap-7", "theirs");
+    s.fake.write("cortex-agent-test-a1-snap-7", "theirs");
     assert!(s.manager().restore("a1", 7).await.is_err());
     assert!(s.manager().delete_point("a1", 7).await.is_err());
-    assert_eq!(s.fake.files("cortex-agent-a1-snap-7").unwrap(), "theirs");
+    assert_eq!(
+        s.fake.files("cortex-agent-test-a1-snap-7").unwrap(),
+        "theirs"
+    );
     assert_eq!(s.fake.files(HOME).unwrap(), "x");
     assert_eq!(s.manager().points("a1").await.unwrap(), []);
 }
@@ -391,7 +410,7 @@ async fn destroying_the_machine_removes_its_points_and_no_one_elses() {
     s.point("", PointTrigger::GiveBack).await;
     let config = MachineConfig::default();
     s.manager().create("b2", &config, &mut |_| {}).await;
-    s.fake.write("cortex-agent-b2-home", "b");
+    s.fake.write("cortex-agent-test-b2-home", "b");
     let other = s
         .manager()
         .create_point("b2", "", PointTrigger::Manual)
@@ -400,7 +419,10 @@ async fn destroying_the_machine_removes_its_points_and_no_one_elses() {
     s.manager().destroy("a1").await.unwrap();
     let volumes = s.fake.volumes.lock().unwrap();
     let left: Vec<&str> = volumes.iter().map(|v| v.name.as_str()).collect();
-    assert_eq!(left, ["cortex-agent-b2-home", "cortex-agent-b2-snap-1"]);
+    assert_eq!(
+        left,
+        ["cortex-agent-test-b2-home", "cortex-agent-test-b2-snap-1"]
+    );
 }
 
 #[test]
@@ -410,4 +432,43 @@ fn a_chat_is_first_once_per_agent() {
     assert!(!chats.first("a1", "c1"));
     assert!(chats.first("a1", "c2"));
     assert!(chats.first("b2", "c1"));
+}
+
+/// The person stops the machine while a point of it is made: the end of the copy does not give
+/// the machine back to the agent.
+#[tokio::test]
+async fn a_stop_asked_during_a_point_holds_when_the_copy_ends() {
+    let s = Setup::with_machine(Fake::new(), true, "x").await;
+    let controls = &s.machines.controls;
+    let asked = controls.pause_for_a_moment("a1").unwrap();
+    let (m, held) = (s.manager(), s.machines.changing.lock().await);
+    let stop = m.stop("a1");
+    tokio::pin!(stop);
+    assert!(futures::poll!(&mut stop).is_pending(), "it waits its turn");
+    controls.resume_after("a1", asked);
+    assert_eq!(controls.control("a1"), Control::Paused);
+    drop(held);
+    assert_eq!(stop.await, MachineState::Stopped);
+    assert_eq!(controls.control("a1"), Control::Agent);
+}
+
+#[tokio::test]
+async fn going_back_leaves_who_did_not_hold_the_machine_waiting() {
+    let s = Setup::with_machine(Fake::new(), true, "x").await;
+    s.point("", PointTrigger::Manual).await;
+    let controls = &s.machines.controls;
+    controls.apply("a1", Change::Pause);
+    s.manager().restore("a1", 1).await.unwrap();
+    assert_eq!(controls.control("a1"), Control::Paused);
+    controls.apply("a1", Change::Resume);
+    // One that fails half way, too.
+    *s.fake.broken.lock().unwrap() = vec!["unshare"];
+    assert!(s.manager().restore("a1", 1).await.is_err());
+    assert_eq!(controls.control("a1"), Control::Agent, "nothing had begun");
+    s.fake.broken.lock().unwrap().clear();
+    let config = MachineConfig::default();
+    s.manager().start("a1", &config, &mut |_| {}).await;
+    *s.fake.broken.lock().unwrap() = vec!["rm"];
+    assert!(s.manager().restore("a1", 1).await.is_err());
+    assert_eq!(controls.control("a1"), Control::Paused);
 }

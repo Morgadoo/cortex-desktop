@@ -103,7 +103,7 @@ function useProfile(profile: Profile, again: (model: string) => void) {
 
 async function turnOff(then: (provider: string | null) => void) {
   const view = await reported(api.modelProfiles());
-  await reported(api.setModelProfiles({ ...view.settings, private: false }));
+  await reported(api.setPrivate(false));
   window.dispatchEvent(new Event(PRIVATE_CHANGED));
   then(view.provider);
 }

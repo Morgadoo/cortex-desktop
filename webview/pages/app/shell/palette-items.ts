@@ -83,6 +83,8 @@ export function pageItems(input: PaletteInput): PaletteItem[] {
     ...input.pillars.map((p) => page(p, PILLAR_ITEM[p].title, PILLAR_ITEM[p].icon, { kind: 'pillar', pillar: p }, { shortcut: p, suggested: p === 'agents' })),
     page('activity', 'Activity', 'checklist', { kind: 'page', page: 'activity' }, { keywords: ['Needs you', 'runs'], suggested: true }),
     page('scheduled', 'Routines', 'clock', { kind: 'page', page: 'scheduled' }, { keywords: ['scheduled', 'tasks', 'reminders'] }),
+    // Offered where Code is: the same condition decides both.
+    ...(input.pillars.includes('code') ? [page('packages', 'Code packages', 'outputs', { kind: 'page', page: 'packages' }, { keywords: ['dependencies', 'libraries', 'vulnerabilities', 'security', 'npm', 'pip', 'cargo'] })] : []),
     page('library', 'Library', 'library', { kind: 'library' }),
     page('memories', 'Memories', 'sparkle', { kind: 'library', tab: 'memories' }),
     page('instructions', 'Instructions', 'edit', { kind: 'library', tab: 'instructions' }),

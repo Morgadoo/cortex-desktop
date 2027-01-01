@@ -284,7 +284,7 @@ pub fn approve_code_folder(app_handle: &AppHandle, place: AllowedFolder) -> Resu
     Ok(())
 }
 
-pub fn get_config_dir(app_handle: &AppHandle) -> Result<PathBuf, String> {
+pub fn get_config_dir<R: tauri::Runtime>(app_handle: &AppHandle<R>) -> Result<PathBuf, String> {
     app_handle
         .path()
         .app_config_dir()

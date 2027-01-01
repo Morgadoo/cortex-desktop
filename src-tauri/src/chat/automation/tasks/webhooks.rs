@@ -217,17 +217,11 @@ fn destination(dir: &Path, address: &str) -> Option<url::Url> {
         return None;
     }
     // With settings that cannot be read nothing is posted, not even to this computer.
-    let profiles = SettingsFile::<providers::ProvidersFile>::sealed("chat/providers.json")
-        .try_load(dir)
-        .ok()?
-        .profiles;
-    if let Err(blocked) = egress::decide(
-        profiles.private,
-        profiles.private_web_search,
-        egress::Purpose::Webhook,
-        url.as_str(),
-    ) {
-        log::info!("{blocked}");
+    if providers::unreadable(dir) {
+        return None;
+    }
+    if let Err(why) = egress::Pass::new(dir, egress::Purpose::Webhook).check(url.as_str()) {
+        log::info!("{why}");
         return None;
     }
     Some(url)
@@ -250,14 +244,16 @@ pub(in crate::chat) async fn notify_webhook(dir: &Path, run: WebhookRun<'_>) {
     // No redirect (including 307/308) may replay this body. Even a local target must
     // stay on this computer when a system proxy is set.
     let timeout = Duration::from_secs(15);
-    let client = if egress::on_this_computer(url.as_str()) {
-        crate::support::http::loopback_client(timeout)
-    } else {
-        crate::support::http::direct_client(timeout)
-    };
-    let Ok(client) = client else {
+    let folder = dir.to_path_buf();
+    let pass = egress::Pass::new(dir, egress::Purpose::Webhook).when(move |url| {
+        let still = destination(&folder, url);
+        let gone = || ChatError::Invalid("the webhook may not be told now".into());
+        still.map(|_| ()).ok_or_else(gone)
+    });
+    let Ok(client) = pass.client(url.as_str(), timeout) else {
         return;
     };
+    let client = client.direct();
     // reqwest errors may contain the full URL, including a secret path or query.
     match client.post(url).json(&payload).send().await {
         Ok(r) if r.status().is_success() => {}

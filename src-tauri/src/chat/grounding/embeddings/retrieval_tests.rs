@@ -26,6 +26,17 @@ pub(in crate::chat::grounding) struct Fake {
     pub serves: bool,
 }
 
+/// [`search`] with the models served by `local`, for a question that may leave.
+pub(in crate::chat::grounding) async fn search_via(
+    local: &dyn LocalServer,
+    config_dir: &Path,
+    only: &[String],
+    query: &str,
+    k: usize,
+) -> (Vec<Passage>, Option<String>) {
+    search_kept(local, config_dir, only, (query, &Ask::new(|| false)), k).await
+}
+
 /// The meaning of a text, as the fake model sees it: ending an agreement, bread, or else.
 fn vector(text: &str, width: usize) -> Vec<f32> {
     let t = text.to_lowercase();
@@ -376,7 +387,7 @@ async fn without_a_reranker_the_search_order_stands_and_nothing_is_said() {
     assert_eq!(docs(&found), docs(&plain));
     assert!(fake.reranks.lock().unwrap().is_empty());
     // Through the app's own seam, with no models folder: the same.
-    let (found, note) = search(dir.path(), &[], "contrato", 3).await;
+    let (found, note) = search_via(&Sidecars, dir.path(), &[], "contrato", 3).await;
     assert_eq!((docs(&found), note), (docs(&plain), None));
 }
 

@@ -350,7 +350,7 @@ jobs:
             build-essential pkg-config cmake libssl-dev \
             libvulkan-dev glslc libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev libxdo-dev \
-            xvfb xauth dbus webkit2gtk-driver gnome-keyring imagemagick xdotool fonts-dejavu-core \
+            xvfb xauth dbus webkit2gtk-driver gnome-keyring libsecret-tools imagemagick xdotool fonts-dejavu-core \
             python3-venv
       - name: Keep the system packages (hosted runner)
         if: env.SAVE_CACHES == 'true' && runner.environment == 'github-hosted' && steps.packages.outputs.cache-hit != 'true' && matrix.shard == 1
@@ -496,7 +496,6 @@ jobs:
       - name: Where the models and the recording go
         run: |
           echo "CORTEX_TEST_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
-          echo "CORTEX_FETCH_MODELS=$HOME/cortex-test-models" >> "$GITHUB_ENV"
           echo "CORTEX_TEST_WAV=$HOME/jfk.wav" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       # The build with `local-models`, the restored cache and the models outgrow a hosted runner's
@@ -550,7 +549,8 @@ jobs:
       # Built with `local-models`: the candle chat and MiniLM live tests exist only with it.
       - name: Download the models (with the app's own downloader)
         working-directory: src-tauri
-        run: cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
+        # Only this step may leave the computer: the test program refuses to without the variable.
+        run: CORTEX_FETCH_MODELS="$CORTEX_TEST_MODELS" cargo test --features test-utils,local-models --lib fetch_models_for_live_tests -- --ignored --nocapture
       - name: A speech recording (whisper.cpp's sample, "ask not what your country can do for you")
         run: curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -o "$CORTEX_TEST_WAV" https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
       - name: Wait for Qdrant and Tika

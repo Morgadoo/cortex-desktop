@@ -34,7 +34,7 @@ export type PaletteAction =
   /** Adds the query as a task to a list, with Undo. */
   | { kind: 'addTask'; projectId: string; listName: string | null; title: string }
   | { kind: 'pillar'; pillar: Pillar }
-  | { kind: 'page'; page: Extract<Page, 'activity' | 'scheduled'> }
+  | { kind: 'page'; page: Extract<Page, 'activity' | 'scheduled' | 'packages'> }
   | { kind: 'library'; tab?: LibraryTab }
   | { kind: 'connections'; group?: ConnectionGroup }
   | { kind: 'settings'; section: SettingsSection; setting?: SettingId };

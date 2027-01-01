@@ -153,6 +153,7 @@ async fn gpu_works(tag: &str) -> bool {
     c.args([
         "run",
         "--rm",
+        "--pull=never",
         "--network",
         "none",
         "--security-opt",
@@ -211,6 +212,12 @@ pub async fn build(bench: &Bench, config_dir: &Path) -> Status {
     match status(bench).await {
         Status::Unavailable { .. } | Status::Building => return status(bench).await,
         _ => {}
+    }
+    // Not kept as the workbench's state: with Privado off it can be prepared.
+    if let Err(blocked) = crate::chat::egress::check_image() {
+        return Status::Failed {
+            error: blocked.message(),
+        };
     }
     bench.remember(&Status::Building);
     let result = async {
@@ -277,6 +284,7 @@ pub(in crate::chat::toolkit) fn run_args(run: &Run<'_>, tag: &str) -> Vec<OsStri
     let mut args: Vec<OsString> = [
         "run",
         "--rm",
+        "--pull=never",
         // A small init as the first process: `timeout` cannot run as process 1 (it needs a
         // process group of its own), and the init also reaps what the program leaves behind.
         "--init",
@@ -421,6 +429,7 @@ mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         let joined = args.join(" ");
+        assert!(joined.starts_with("run --rm --pull=never "));
         assert!(joined.contains("--network none"));
         assert!(joined.contains("--userns=keep-id"));
         assert!(joined.contains("--init"));

@@ -47,6 +47,8 @@ Of two versions the later one by its date stays in place. The other one becomes 
 
 **Other files in the sync folder.** Only names that Cortex gives to items are read. A copy that the sync service set aside is passed over and named in Settings: the version in it is still on the device that wrote it. An item of a kind that only a newer Cortex syncs is left alone and not named, since it is not one to delete.
 
+**What the tools of a chat read.** A chat keeps the ids of what its tools gave the text of (`private-means-this-computer`), and is not sent elsewhere while one of them is confidential. An earlier Cortex drops those ids when it saves the chat, but the text stays in the messages. So whenever two versions meet, the one that stays and the one set aside both get the ids of either.
+
 **A chat that is answering** is left for the next sync, because a turn saves the whole chat. This covers turns in the window's process and those of other processes that record a live run.
 
 **The first sync after updating.** The hashes of the earlier state are kept without counts. A chat that only went on stays one chat.
@@ -57,6 +59,10 @@ Of two versions the later one by its date stays in place. The other one becomes 
 
 A start says what it did: files it finished encrypting, files it could not encrypt and why, and files it refused, with "Encrypt and use them". A settings file that is refused counts as one that cannot be read, which is the strict choice: Private on, the privacy filter on, new artifacts confidential. The rule is that of `private-means-this-computer`; its words also say to decide about the files that wait first, since saving over them is refused. Restoring an old plain backup is the ordinary cause of the last. After "Encrypt and use them" Cortex starts again, because some files are read only at start. A migration that needs a refused file waits. A refused chat can be deleted, and stays plain in the trash; "Export all data" takes refused files along as they are.
 
+An eval runs on a copy of the data folder, without the files that wait. Its privacy settings are those of the folder it was copied from, as its Private switch is, so a file that waits does not turn the filter off there.
+
+An empty `.lock` file only keeps two writers apart. It is neither encrypted nor counted: encrypting puts another file in its place, and a writer that holds the old one would no longer keep the others out.
+
 Files that programs keep under `chat/` (browser profiles, homes of agents, build folders, the trace database), empty files and leftovers of a save that was cut short are treated as before.
 
 ## Layers
@@ -65,6 +71,7 @@ Files that programs keep under `chat/` (browser profiles, homes of agents, build
 
 ## Limits
 
+- A chat that an earlier Cortex saved and that meets no version with the ids of what its tools read counts only for what its messages refer to.
 - An app frame that loads another version of itself still speaks as the version it was made for. Saved app data is not covered: an older version is kept from saving by the script in the page, as before.
 - A tool's older signed state is accepted when the key is there but the record of latest signatures is not, as before.
 - On macOS, Windows and Linux before 5.6 links are looked for just before opening, so a change in between is not seen. Hard links are not told apart.
