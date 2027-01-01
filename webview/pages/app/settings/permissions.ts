@@ -291,7 +291,7 @@ export function privacyCard(): HTMLElement {
     why,
     row(
       'Hide personal data from cloud models',
-      'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a request leaves this device, and put back in the reply. Local models (Ollama, llama.cpp) are never filtered.',
+      'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a chat goes to a cloud model, and put back in the reply. Not covered: what tools return, and what goes to other coding agents, to a search service, or to make speech, images or video.',
       toggle
     )
   );

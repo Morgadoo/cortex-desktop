@@ -124,12 +124,16 @@
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
 - Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
+- The filter for personal data and Private are now looked at right before more of the requests that Cortex makes beside a chat.
+- What the second reading of a run's changes costs is now counted with the run.
+- In a clone without every file (`git clone --filter`), you can push from Cortex after pulling someone else's commits. Git's error used to come instead of the question.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
 - A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
 - The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
 - Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
 - "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
+- "Hide personal data from cloud models" also covers the calls a model makes to tools, and the tools still get what you wrote. Settings now says what the filter does not cover.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
