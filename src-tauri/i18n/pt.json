@@ -5987,5 +5987,16 @@
  "Confidential pages": "Páginas confidenciais",
  "Cortex cannot read this and found no good copy in the sync folder. It was left as it is and not sent, so your other devices keep theirs. The rest synced.": "O Cortex não consegue ler isto e não encontrou uma cópia boa na pasta de sincronização. Ficou como está e não foi enviado, por isso os teus outros dispositivos mantêm o deles. O resto foi sincronizado.",
  "Damaged on this device:": "Danificado neste dispositivo:",
- "This was damaged on this device, so the copy from your other devices is in use. What you changed here since the last sync may be missing. The damaged file was set aside:": "Isto estava danificado neste dispositivo, por isso está em uso a cópia dos teus outros dispositivos. O que mudaste aqui desde a última sincronização pode faltar. O ficheiro danificado foi posto de lado:"
+ "This was damaged on this device, so the copy from your other devices is in use. What you changed here since the last sync may be missing. The damaged file was set aside:": "Isto estava danificado neste dispositivo, por isso está em uso a cópia dos teus outros dispositivos. O que mudaste aqui desde a última sincronização pode faltar. O ficheiro danificado foi posto de lado:",
+ "Cortex kept an earlier test of this tool, but cannot check that nobody changed it outside Cortex. It does not rely on that test, and asks you before it replaces it.": "O Cortex guardou um teste anterior desta ferramenta, mas não consegue verificar que ninguém o alterou fora do Cortex. Não se fia nesse teste e pergunta-te antes de o substituir.",
+ "If you changed the result on purpose, replace the test. If not, keep it and correct the script.": "Se mudaste o resultado de propósito, substitui o teste. Se não, mantém-no e corrige o script.",
+ "It is saved, and stays off until it gives that result.": "Está guardada e fica desligada até dar esse resultado.",
+ "Keep the test": "Manter o teste",
+ "Replace the earlier test?": "Substituir o teste anterior?",
+ "Replace the test": "Substituir o teste",
+ "Test not checked": "Teste não verificado",
+ "The tool no longer gives the result of an earlier test. Cortex cannot check that nobody changed that test outside Cortex, so it does not rely on it.": "A ferramenta já não dá o resultado de um teste anterior. O Cortex não consegue verificar que ninguém alterou esse teste fora do Cortex, por isso não se fia nele.",
+ "The tool no longer gives the result of its test. Correct the script, or bring back an earlier one from Versions, and then choose “Test and save” again.": "A ferramenta já não dá o resultado do teste. Corrige o script, ou recupera um anterior em Versões, e depois escolhe “Testar e guardar” outra vez.",
+ "The tool was not turned on": "A ferramenta não foi ligada",
+ "With {0}, it now gives {1} instead of {2}.": "Com {0}, dá agora {1} em vez de {2}."
 }

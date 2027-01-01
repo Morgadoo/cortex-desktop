@@ -212,10 +212,11 @@ pub(crate) async fn create(
             last_signed(config_dir, &name)
         }
     });
-    let checks = signed_previous
-        .as_ref()
-        .map(|t| t.checks.clone())
-        .unwrap_or_default();
+    let (checks, unchecked) = match (&signed_previous, &previous) {
+        (Some(t), _) => (t.checks.clone(), t.unchecked.clone()),
+        (None, Some(t)) => (Vec::new(), all_checks(t)),
+        (None, None) => Default::default(),
+    };
     let tool = ScriptTool {
         name: name.clone(),
         description: draft.description.trim().to_string(),
@@ -235,6 +236,7 @@ pub(crate) async fn create(
         provenance: (!conversation.is_empty()).then(|| conversation.to_string()),
         checks,
         pending_check: None,
+        unchecked,
         granted_until: None,
         signature: None,
         expires: Default::default(),
@@ -284,7 +286,7 @@ pub(crate) async fn create(
         Err(e) => json!({ "ok": false, "error": e.to_string() }),
     };
     // A rewrite must keep passing the checks the tool already had.
-    let regressions = failing_checks(&tool.script, &tool.checks).await;
+    let regressions = failing_checks(&tool.script, &all_checks(&tool)).await;
     Ok(json!({
         "saved": name,
         "status": "candidate",
