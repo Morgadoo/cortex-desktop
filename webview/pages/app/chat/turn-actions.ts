@@ -26,6 +26,7 @@ import { readAloudButton } from './speech';
 import { openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { linkProjectCitations, markDecision } from './decision-actions';
+import { keepRuns, savedReply } from './snippet-runs';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
 import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
@@ -422,6 +423,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
   const durations = isLast ? stepDurations.get(conversation.id) : undefined;
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
+  keepRuns(el, savedReply(conversation, turn), turn.at);
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);
   linkNotes(el, turn.parts, conversation.projectId);
