@@ -512,6 +512,7 @@ async fn an_app_saved_with_steps_is_tried_at_once() {
         calls(builtins::CANVAS, page),
         says("Here it is."),
         says("Ready."),
+        says("It fails late."),
     ];
     let (host, model) = host(vec![broken("late is null"), Look::default()], turns);
     let ask = request("Make me a clock.", ApprovalMode::Auto);
@@ -560,4 +561,110 @@ async fn a_check_that_ends_in_a_written_call_leaves_the_answer_before_it() {
     let saved = store::load_conversation(host.dir.path(), "chat-1").unwrap();
     let last = context::message_text(saved.messages.last().unwrap());
     assert!(last.contains("“Clock”") && last.ends_with(FIRST), "{last}");
+}
+
+const MEND: &str = "Your last trial of the app showed this";
+
+/// A turn that makes an app, uses it with a step, and goes on with `then`, which is given its id.
+async fn used(
+    looks: Vec<Look>,
+    minutes: u64,
+    then: impl Fn(&str) -> Vec<Vec<MockStreamEvent>>,
+) -> (Arc<TestHost>, MockCompletionModel) {
+    let (host, _) = host(looks, Vec::new());
+    *host.look_takes.lock().unwrap() = std::time::Duration::from_secs(minutes * 60);
+    let id = with_app(&host);
+    let model = MockCompletionModel::from_stream_turns(then(&id));
+    host.model("mock/main", model.clone().erase());
+    let ask = request("Make the number bigger.", ApprovalMode::Auto);
+    assert_eq!(run(&host, &ask).await, Ok(false));
+    (host, model)
+}
+
+/// A change with a step that uses the app.
+fn edit_and_use(id: &str, from: &str, to: &str) -> Vec<MockStreamEvent> {
+    let edit = json!({ "op": "replace", "find": from, "with": to });
+    let steps = json!([{ "click": "Go" }]);
+    calls(
+        builtins::CANVAS,
+        json!({ "id": id, "edits": [edit], "try": steps }),
+    )
+}
+
+#[tokio::test]
+async fn a_fault_the_last_trial_showed_is_mended_before_the_answer() {
+    let looks = vec![broken("far is undefined"), Look::default(), Look::default()];
+    let (_, model) = used(looks, 0, |id| {
+        vec![
+            edit_and_use(id, "<b>0</b>", "<b>1</b>"),
+            says("Done. It may stop at the end."),
+            edit_and_use(id, "<b>1</b>", "<b>2</b>"),
+            says("Done."),
+        ]
+    })
+    .await;
+    assert!(!seen(&model, 1).contains(MEND));
+    let told = seen(&model, 2);
+    assert!(
+        told.contains(MEND) && told.contains("- far is undefined"),
+        "{told}"
+    );
+    assert_eq!(seen(&model, 3).matches(MEND).count(), 1);
+    assert_eq!(model.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn a_fault_that_stays_or_was_changed_since_is_not_told_again() {
+    let stays = vec![
+        broken("far is undefined"),
+        Look::default(),
+        broken("far is undefined"),
+        Look::default(),
+    ];
+    let (_, model) = used(stays, 0, |id| {
+        vec![
+            edit_and_use(id, "<b>0</b>", "<b>1</b>"),
+            says("Done."),
+            edit_and_use(id, "<b>1</b>", "<b>2</b>"),
+            says("It fails at the end."),
+        ]
+    })
+    .await;
+    assert_eq!(model.requests().len(), 4, "told once");
+    let changed = vec![broken("far is undefined"), Look::default()];
+    let (_, model) = used(changed, 0, |id| {
+        vec![
+            edit_and_use(id, "<b>0</b>", "<b>1</b>"),
+            edit(id, "<b>1</b>", "<b>2</b>"),
+            says("Done."),
+        ]
+    })
+    .await;
+    assert_eq!(model.requests().len(), 3);
+    assert!(!seen(&model, 2).contains(MEND));
+}
+
+/// The check had its share and its time: the fault that its last trial showed still gets three replies.
+#[tokio::test(start_paused = true)]
+async fn a_check_that_ends_on_a_fault_has_its_tools_once_more() {
+    let use_it = json!({ "try": [{ "click": "Go" }] });
+    let mend = json!({ "op": "replace", "find": "id=t>12", "with": "id=t>13" });
+    let turns = vec![
+        clock(),
+        says("Here is it."),
+        calls("get_datetime", json!({})),
+        calls(builtins::CANVAS, use_it),
+        calls(builtins::CANVAS, json!({ "edits": [mend] })),
+        says("Ready."),
+    ];
+    let looks = vec![Look::default(), broken("far is undefined"), Look::default()];
+    let (host, model) = host(looks, turns);
+    *host.look_takes.lock().unwrap() = std::time::Duration::from_secs(6 * 60);
+    let ask = request("Make me a clock.", ApprovalMode::Auto);
+    run(&host, &ask).await.unwrap();
+    let after = seen(&model, 4);
+    assert!(after.contains(FINISH) && after.contains(MEND), "{after}");
+    assert!(!model.requests()[4].tools.is_empty());
+    let app = canvas::load(&host.config_dir().unwrap(), &made(&host)).unwrap();
+    assert_eq!(app.versions.len(), 2, "it was mended");
 }
