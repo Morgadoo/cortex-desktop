@@ -4922,6 +4922,7 @@
  "The message and the reply to it are removed from the chat.",
  "The message has not left this computer. Send it when you are ready.",
  "The message to send",
+ "The message you were editing was changed or is no longer in this chat. What you wrote is in the message box.",
  "The microphone is not available: {0}",
  "The model chosen in the composer",
  "The model could not be reached. Check your connection, then press Continue.",
