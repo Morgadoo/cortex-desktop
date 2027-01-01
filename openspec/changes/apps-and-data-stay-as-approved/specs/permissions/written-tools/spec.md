@@ -19,6 +19,10 @@ Cortex SHALL offer and run a written tool only when it can check that the tool i
 - **WHEN** Cortex starts again and the keychain gives the key
 - **THEN** the tools are approved as before, without a question
 
+#### Scenario: Changed in the reply in which it was approved
+- **WHEN** the assistant writes a tool again in the same reply in which the person approved it, and calls it
+- **THEN** it does not run until the person approves it as it is now
+
 ### Requirement: A tool that waits is kept and can be approved again
 A tool that waits for approval SHALL stay listed in "Your tools" with its script and what it may reach. The list SHALL say why it waits and what to do, and SHALL offer to approve it. Approving SHALL NOT extend access that was given until a date.
 

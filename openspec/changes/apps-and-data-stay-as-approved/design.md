@@ -18,6 +18,8 @@ Without the key, no saved tool counts as signed. What the app saves in that sess
 
 When the keychain answers without a key, a new one is made as before. Tools signed with the lost key then wait for approval; they are not asked to be written again. "Your tools" says why and what to do, and shows the script and the access before approving. Approving keeps the dates on which access ends.
 
+A tool approved during a reply can be used in that reply. Each call still checks the saved tool: written again in the same reply, it is a candidate until the person approves it as it is now. Private is asked at each call too.
+
 ### D3. Links
 
 A library opens its folder once and reaches every file from there (`support/folder.rs`), without following links. A link that leads inside needs no following: its target is found at its own place. One that leads outside is left out and named in the result of the sync. The folder itself may be reached by a link: a link that a program can change is resolved when the person chooses the folder; if one is in its place later, the documents stay and the person is asked to choose again.
@@ -72,8 +74,8 @@ Files that programs keep under `chat/` (browser profiles, homes of agents, build
 ## Limits
 
 - A chat that an earlier Cortex saved and that meets no version with the ids of what its tools read counts only for what its messages refer to.
-- An app frame that loads another version of itself still speaks as the version it was made for. Saved app data is not covered: an older version is kept from saving by the script in the page, as before.
-- A tool's older signed state is accepted when the key is there but the record of latest signatures is not, as before.
+- A permission goes by the version that a frame was made for. Saved app data has no permission of its own, as before.
+- Which signed state of a tool is the latest is known from a record of its own in the keychain, as before.
 - On macOS, Windows and Linux before 5.6 links are looked for just before opening, so a change in between is not seen. Hard links are not told apart.
 - A device that never synced cannot know that a copy is old: it has nothing of its own to lose.
 - An earlier Cortex on another device does not say what its copies came after. Until it is updated too, what it deletes comes back, and a file that it changes, other than a chat that only went on, is kept in two versions. The same holds once, at the first sync after updating, for what changed on another device since the last sync.
@@ -89,4 +91,4 @@ Files that programs keep under `chat/` (browser profiles, homes of agents, build
 - An earlier Cortex cannot read the new state of the sync. Going back to one, its sync stops and says so.
 - Hooks in a refused `hooks.json` do not run until the file is accepted. The start says that files wait.
 - Moving a chat to the trash goes by name after the check, on Linux too. `keycheck.json` and the folder of the sync itself may be links: the person chose them.
-- Someone who can write in the data folder can set `finished` back. Plain files are then encrypted at the next start, which says so. Live run logs, restore points and, with encryption off, the artifacts are not covered.
+- The mark `finished` is not protected by itself; a start that encrypts files always says so. Live run logs, restore points and, with encryption off, the artifacts are not covered.
