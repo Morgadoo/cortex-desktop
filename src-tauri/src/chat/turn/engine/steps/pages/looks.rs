@@ -36,6 +36,11 @@ const AGAIN: &str = "Above is how the app opens now, after your changes. Fix wha
 const FINISH: &str = "This check has had its time: look for nothing more, and add nothing new to the app. Where you \
     have found the cause of something that fails, finish that mend with `edits` and use `try` on it once. Then give \
     your final answer: what the app does and how to use it, and in one line what you know to be missing or to fail.";
+/// What the model is told, once, of a fault that its last trial showed.
+const MEND: &str = "Your last trial of the app showed this, and the app was not changed since:\n{faults}\n\nDo not \
+    hand it over like this. Find the cause, mend it with `edits` and use `try` on it once. Then give your final \
+    answer: what the app does and how to use it, with no word about this check. If it cannot be mended, say in the \
+    answer what fails and when.";
 /// What the model is told with the request that offers no tools.
 const OVER: &str = "\n\nThe time to check the app is over. Give your final answer now: what the app does and how to \
     use it, and in one line what you know to be missing or to fail. No tool runs now: the earlier calls appear as \
@@ -64,6 +69,10 @@ pub(in crate::chat::turn::engine) struct Looks {
     faults: Vec<String>,
     /// The version that opened best, and what was wrong as it opened.
     best: Option<(u64, Vec<String>)>,
+    /// What went wrong when its newest version was last used, and whether the model was told of
+    /// such a fault in this turn. What is wrong as it opens has a round of its own.
+    known: Vec<String>,
+    told: bool,
     /// Times the model was shown it.
     rounds: usize,
     check: Option<Check>,
@@ -125,10 +134,12 @@ impl Looks {
                 app,
                 rounds: self.rounds,
                 check: self.check,
+                told: self.told,
                 readings: std::mem::take(&mut self.readings),
                 ..Self::default()
             };
         }
+        self.known.clear();
         self.version = saved["version"].as_u64().unwrap_or_default();
         self.made |= self.version == 1;
     }
@@ -137,8 +148,11 @@ impl Looks {
     /// in the steps says nothing about how the app opens.
     pub(super) fn tried(&mut self, steps: &Value, report: &str) {
         self.readings.trial(report);
+        let faults = canvas::trial::faults_in(report);
         if steps.as_array().is_some_and(Vec::is_empty) {
-            self.opened_with(canvas::trial::faults_in(report));
+            self.opened_with(faults);
+        } else {
+            self.known = faults;
         }
     }
 
@@ -155,6 +169,20 @@ impl Looks {
     fn over(&self) -> bool {
         let finishing = self.check.and_then(|check| check.finishing);
         finishing.is_some_and(|(told, left)| left == 0 || told.elapsed() >= MENDING)
+    }
+
+    /// What the model is told of a fault its last trial showed. It has the replies for a mend
+    /// again, also where the check had its share.
+    fn take_mend(&mut self) -> Option<String> {
+        if self.known.is_empty() || std::mem::replace(&mut self.told, true) {
+            return None;
+        }
+        if let Some(check) = &mut self.check {
+            let again = (Instant::now(), TO_FINISH);
+            check.finishing = check.finishing.map(|_| again);
+        }
+        let faults = format!("- {}", self.known.join("\n- "));
+        Some(MEND.replace("{faults}", &faults))
     }
 
     /// Before the turn ends. `may`: the model can still be asked. A change to an app the person
@@ -267,6 +295,21 @@ impl TurnSteps<'_> {
             check.finishing = Some((Instant::now(), TO_FINISH));
             self.pages.task = Some(FINISH.into());
         }
+        if self.pages.looks.over() && !self.budget.spent(cost) {
+            self.pages.task = self.pages.looks.take_mend().or(self.pages.task.take());
+        }
+    }
+
+    /// Before the turn ends with an answer: has the model mend a fault its last trial showed.
+    pub(super) fn mends_what_it_knows(&mut self) -> bool {
+        let Some(task) = self.pages.looks.take_mend() else {
+            return false;
+        };
+        info!("chat turn: the last trial of the app showed a fault");
+        self.pages.task = Some(task);
+        self.go_on = true;
+        self.answers_again();
+        true
     }
 
     /// What the next request tells the model besides the conversation, each at its place in it.

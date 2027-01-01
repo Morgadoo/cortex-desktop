@@ -5937,7 +5937,11 @@
  "The final summary is missing, but this is saved in the chat: {0}.": "Die abschließende Zusammenfassung fehlt, aber das ist im Chat gespeichert: {0}.",
  "The final summary is missing, but what the steps above did is kept.": "Die abschließende Zusammenfassung fehlt, aber was die Schritte oben getan haben, bleibt erhalten.",
  "This is the last answer, written before the last changes:": "Das ist die letzte Antwort, geschrieben vor den letzten Änderungen:",
- "The click was lost: the app replaced the button while it was pressed": "Der Klick ging verloren: Die App hat die Schaltfläche ersetzt, während sie gedrückt war",
+ "The click was lost: the app drew the button again while it was pressed": "Der Klick ging verloren: Die App hat die Schaltfläche neu gezeichnet, während sie gedrückt war",
  "The field stopped taking letters while the text was written": "Das Feld nahm keine Buchstaben mehr an, während der Text geschrieben wurde",
- "Something is drawn over it, so it cannot be clicked": "Etwas liegt darüber, deshalb kann man nicht darauf klicken"
+ "Something is drawn over it, so it cannot be clicked": "Etwas liegt darüber, deshalb kann man nicht darauf klicken",
+ "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Auf diesem Computer geblieben, aber nicht in Text umgewandelt. Prüfe das Sprachmodell unter Einstellungen → Stimme.",
+ "Private is on and there is no speech model here. Get one in Settings → Model.": "Privat ist an und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
+ "This is confidential and there is no speech model here. Get one in Settings → Model.": "Das ist vertraulich und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln."
 }

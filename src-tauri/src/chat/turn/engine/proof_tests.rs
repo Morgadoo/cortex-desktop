@@ -167,3 +167,26 @@ async fn a_check_never_asks_the_person() {
         assert!(host.approvals.lock().unwrap().is_empty());
     }
 }
+
+/// The service refuses a level the model does not have, and the check would end without a word.
+#[tokio::test]
+async fn the_check_asks_for_an_effort_that_the_model_takes() {
+    for (model, level) in [
+        ("mistral/zai-glm-5-3-flash", Effort::Low),
+        ("anthropic/claude-sonnet-5-5", Effort::Medium),
+    ] {
+        let ask = TurnRequest {
+            model: model.into(),
+            speed: Speed::Think,
+            ..auto()
+        };
+        let (host, mock) = host_with(vec![says(ANSWER), adds(), right()]);
+        if !isolated(&host) {
+            return;
+        }
+        host.model(model, mock.clone().erase());
+        assert_eq!(run(&host, &ask).await, Ok(false));
+        let asked = mock.requests()[1].options.reasoning;
+        assert_eq!(asked, Some(level.into()), "{model}");
+    }
+}

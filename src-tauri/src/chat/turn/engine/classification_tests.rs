@@ -358,6 +358,51 @@ async fn a_confidential_or_damaged_notebook_is_left_out_of_a_chat_of_its_project
     }
 }
 
+/// Speech follows the written message: a confidential notebook is left out of both and keeps neither
+/// here, and what keeps a message here keeps speech here, asked again each time.
+#[tokio::test]
+async fn speech_stays_when_a_message_written_there_would() {
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    notebook_with_secret(&host, Classification::Confidential);
+    let mut chat = project_chat(&host, "chat-1", CLOUD, &[]);
+    store::save_conversation(dir, &Conversation::new("closed".into(), None, None)).unwrap();
+    let refers = r#"Like <chat id="closed"/>"#;
+    let places = [
+        (Some("chat-1"), None, "Plan"),
+        (None, Some(PROJECT), "Plan"),
+        (None, None, refers),
+    ];
+    let speech = places.map(|(chat, project, text)| {
+        let place = json!({ "chat": chat, "project": project, "text": text });
+        speech_stays(&host.state, dir, serde_json::from_value(place).unwrap())
+    });
+    let written = async |(chat, project, text): (Option<&str>, Option<&str>, &str)| {
+        let mut turn = request(text, ApprovalMode::Auto);
+        turn.model = CLOUD.into();
+        turn.conversation_id = chat.unwrap_or("new").into();
+        turn.project_id = project.map(Into::into);
+        let routed = classification_route_on(&host, turn, &Here(None)).await;
+        routed.is_err()
+    };
+    for (place, speech) in places.into_iter().zip(&speech) {
+        assert_eq!((written(place).await, speech.stays()), (false, false));
+    }
+    chat.confidential = true;
+    store::save_conversation(dir, &chat).unwrap();
+    let mut closed = Conversation::new("closed".into(), None, None);
+    closed.confidential = true;
+    store::save_conversation(dir, &closed).unwrap();
+    for ((place, speech), stays) in places.into_iter().zip(&speech).zip([true, false, true]) {
+        assert_eq!(
+            (written(place).await, speech.stays()),
+            (stays, stays),
+            "{place:?}"
+        );
+    }
+    assert!(!speech_stays(&host.state, dir, None).stays());
+}
+
 /// Cuts the end off the manifest that holds `mark`, which then still says whose it was.
 fn damage_manifest(host: &TestHost, mark: &str) {
     let all = ArtifactStore::local(host.dir.path()).manifests();
