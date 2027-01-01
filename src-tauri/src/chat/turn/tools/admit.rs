@@ -23,6 +23,7 @@ use crate::chat::models::decisor::Decisor;
 use crate::chat::scheduled_runs::StepLeftOut;
 use crate::chat::turn::scope::current::{current, Current};
 use crate::chat::{agents, grants, sandbox, store};
+use crate::tools::error::ToolError;
 use crate::tools::registry::ApprovalDecision;
 use crate::tools::session_scope::SessionScope;
 
@@ -118,6 +119,7 @@ pub(in crate::chat::turn) async fn admit(
     if let Some(why) = facts::folder_refused(call, &now) {
         return Err(Outcome::err(why));
     }
+    still_on(call, &now.scope)?;
     let mut verdict = decide(&facts);
     let local = locality(call, &now, &facts);
     let mut heard = Heard::default();
@@ -190,7 +192,9 @@ pub(in crate::chat::turn) async fn admit(
         repository: super::saved::could_change_a_repository(call, turn).await,
         ..*call
     };
-    let (_, again) = read(call, turn, heard.raised()).await;
+    let (after, again) = read(call, turn, heard.raised()).await;
+    // No rule reads the switches, so the verdict is the same for a connection that is off.
+    still_on(call, &after.scope)?;
     let covered = [false, facts.read_outside].into_iter().any(|read_outside| {
         let again = Facts {
             read_outside,
@@ -226,6 +230,20 @@ pub(in crate::chat::turn) async fn admit(
         shown: content,
         about,
     })
+}
+
+/// Refuses a call whose tool or connection the person has turned off.
+fn still_on(call: &Call<'_>, scope: &SessionScope) -> Result<(), Outcome> {
+    let Some(connector) = call.tool.connector_id.as_deref() else {
+        return Ok(());
+    };
+    let servers = call.host.chat_state().part::<crate::chat::openapi::Off>();
+    if servers.has(call.dir, connector) {
+        return Err(super::told(ToolError::ConnectorDisabled));
+    }
+    let (registry, gate) = (call.host.registry(), super::gate_id(connector, call.target));
+    let on = registry.still_on(gate, &call.tool.tool_name, Some(scope));
+    on.map_err(super::told)
 }
 
 /// The mode the call is read in: a routine that waits for the person is a chat of theirs.

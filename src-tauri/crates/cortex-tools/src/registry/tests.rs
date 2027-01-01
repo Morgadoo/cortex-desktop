@@ -621,6 +621,45 @@ fn always_is_for_the_tool_that_the_card_was_about() {
     assert_eq!(policy(), ToolPolicy::Ask, "nothing was kept");
 }
 
+/// The person turns the connection off while the card waits, and then says "always".
+struct TurnsOff(std::sync::Weak<ToolRegistry>);
+
+#[async_trait]
+impl ApprovalGate for TurnsOff {
+    async fn request(
+        &self,
+        connector_id: &str,
+        _tool_name: &str,
+        _input: &Value,
+        _reason: Option<&ApprovalReason>,
+        _conversation: Option<&str>,
+    ) -> ApprovalDecision {
+        let registry = self.0.upgrade().unwrap();
+        registry.set_connector_enabled(connector_id, false);
+        ApprovalDecision::Always
+    }
+}
+
+#[test]
+fn always_keeps_nothing_for_a_connection_turned_off_meanwhile() {
+    let registry = Arc::new(ToolRegistry::new());
+    let notes = FakeConnector::new("mcp-notes")
+        .unvetted()
+        .listing(&["post"]);
+    let state = notes.state();
+    registry.register(notes);
+    registry.set_approval_gate(Arc::new(TurnsOff(Arc::downgrade(&registry))));
+    let result = block_on(registry.dispatch("mcp-notes", "post", json!({})));
+    assert!(
+        matches!(result, Err(ToolError::ConnectorDisabled)),
+        "{result:?}"
+    );
+    assert!(state.invoked().is_empty());
+    registry.set_connector_enabled("mcp-notes", true);
+    let policy = registry.get_tool_policy("mcp-notes", "post");
+    assert_eq!(policy, ToolPolicy::Ask, "nothing was kept");
+}
+
 #[test]
 fn a_tool_the_connector_does_not_list_asks() {
     let registry = ToolRegistry::new();
