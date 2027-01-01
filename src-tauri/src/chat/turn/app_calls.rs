@@ -20,15 +20,13 @@ use crate::chat::canvas::app_connections::{
 };
 use crate::chat::error::ChatError;
 use crate::chat::mcp_views::McpViews;
+use crate::chat::remote_approval::{confidential, APP_SCOPE};
 use crate::tools::registry::ToolDefinition;
 
 /// The scope of mini app `id`'s calls: their exposure, their approval cards, their audit lines.
 pub(crate) fn app_scope(id: &str) -> String {
     format!("{APP_SCOPE}{id}")
 }
-
-/// The prefix of a mini app's scope; the window draws those cards in a dialog.
-const APP_SCOPE: &str = "app:";
 
 /// Runs `tool` of `connector_id` for a frame, through the model's gate. `always_ask` makes even a
 /// read-only tool show its card (a confidential app's calls: their arguments may carry its data).
@@ -48,7 +46,7 @@ pub(crate) async fn run(
         tool_name: tool.name.clone(),
         read_only: tool.read_only == Some(true) && !always_ask,
     };
-    let arguments = input.to_string();
+    let arguments = input.clone();
     let started = Instant::now();
     // "Always allow" covers a live panel's tool only when the person chose so (advanced
     // setting), and never for a confidential app, whose calls all ask.
@@ -58,7 +56,7 @@ pub(crate) async fn run(
             .is_ok_and(|dir| crate::chat::privacy::load(&dir).always_allow_live_panels);
     let outcome = tools::execute_from_frame(host, &chat_tool, input, scope, frame_always).await;
     if let Ok(dir) = host.config_dir() {
-        use crate::chat::audit::{Entry, Kind, Outcome};
+        use crate::chat::audit::{self, Entry, Kind, Outcome};
         let tool = format!(
             "{} (called by {})",
             chat_tool.name,
@@ -73,15 +71,17 @@ pub(crate) async fn run(
         } else {
             Outcome::Ok
         };
-        crate::chat::audit::record(
-            &dir,
-            Entry {
-                arguments,
-                detail: format!("{} characters back", outcome.text.chars().count()),
-                millis: started.elapsed().as_millis() as u64,
-                ..Entry::new(Kind::Tool, ended, scope, &tool)
-            },
-        );
+        let entry = Entry {
+            arguments: arguments.to_string(),
+            detail: format!("{} characters back", outcome.text.chars().count()),
+            millis: started.elapsed().as_millis() as u64,
+            ..Entry::new(Kind::Tool, ended, scope, &tool)
+        };
+        if confidential(&dir, scope) {
+            audit::record_confidential_tool(&dir, entry, &arguments, &outcome.text);
+        } else {
+            audit::record(&dir, entry);
+        }
     }
     outcome
 }
@@ -513,5 +513,105 @@ mod tests {
     #[test]
     fn an_app_s_scope_is_its_own() {
         assert_eq!(app_scope("0190"), "app:0190");
+    }
+
+    /// The log's line of a call that a server's interface makes follows the chat it is shown in.
+    #[tokio::test]
+    async fn an_interface_s_call_is_as_confidential_as_its_chat() {
+        use crate::chat::{audit, store};
+        for confidential in [false, true] {
+            let host = TestHost::new();
+            let dir = host.config_dir().unwrap();
+            let mut chat = store::Conversation::new("chat-1".into(), None, None);
+            chat.confidential = confidential;
+            store::save_conversation(&dir, &chat).unwrap();
+            let (views, token) = views_for(&host).await;
+            let input = json!({ "q": "synthetic words" });
+            view_call(&host, &views, &token, "chat-1", "headlines", input)
+                .await
+                .unwrap();
+            let lines = audit::entries(&dir, None);
+            let line = lines.iter().find(|e| e.kind == audit::Kind::Tool).unwrap();
+            assert_eq!(line.arguments.contains("synthetic words"), !confidential);
+        }
+    }
+
+    /// The card of an app's call and both lines of the activity log follow the class of the app
+    /// and of its chat; an app that cannot be read counts as confidential.
+    #[tokio::test]
+    async fn an_app_s_call_is_as_confidential_as_the_app_and_its_chat() {
+        use crate::chat::{approval::Receipt, artifacts::ArtifactStore, audit, store};
+        use cortex_artifacts::Classification::{Confidential, Internal};
+        for (case, class, chat_confidential, confidential) in [
+            ("ordinary", Internal, false, false),
+            ("confidential app", Confidential, false, true),
+            ("confidential chat", Internal, true, true),
+            ("temporary chat", Internal, false, true),
+            ("chat gone", Internal, false, false),
+            ("damaged chat", Internal, false, true),
+            ("damaged app", Internal, false, true),
+            ("app gone", Internal, false, true),
+        ] {
+            let mut host = TestHost::new();
+            let dir = host.config_dir().unwrap();
+            let mut chat = store::Conversation::new("c".into(), None, None);
+            chat.confidential = chat_confidential;
+            store::save_conversation(&dir, &chat).unwrap();
+            let app = crate::chat::canvas::write_kind(
+                &dir,
+                "c",
+                None,
+                Some("Panel"),
+                "<p>",
+                "assistant",
+                Some("app"),
+            )
+            .unwrap();
+            let artifacts = ArtifactStore::local(&dir);
+            let id = app.id.parse().unwrap();
+            artifacts.set_classification(&id, class).unwrap();
+            let chat_file = dir.join("chat/conversations/c.json");
+            let app_folder = || {
+                let years = std::fs::read_dir(artifacts.root().join("artifacts")).unwrap();
+                years.flatten().next().unwrap().path().join(&app.id)
+            };
+            match case {
+                "temporary chat" => audit::mark_temporary(&dir, "c"),
+                "chat gone" => std::fs::remove_file(&chat_file).unwrap(),
+                "damaged chat" => std::fs::write(&chat_file, "{").unwrap(),
+                "damaged app" => std::fs::write(app_folder().join("artifact.json"), "{").unwrap(),
+                "app gone" => std::fs::remove_dir_all(app_folder()).unwrap(),
+                _ => {}
+            }
+            let scope = app_scope(&app.id);
+            host.audit_approvals_for = Some(scope.clone());
+            *host.answer.lock().unwrap() = ApprovalDecision::Once;
+            host.registry
+                .register(FakeConnector::new("mcp-news").listing(&["post"]));
+            let tool = definition(&host, "mcp-news", "post");
+            let input = json!({ "text": "synthetic words" });
+            let out = run(&host, &scope, "mcp-news", &tool, input.clone(), false).await;
+            assert!(!out.is_error, "{case}: {}", out.text);
+
+            let asked = ChatTool {
+                name: "mcp-news__post".into(),
+                description: String::new(),
+                parameters: Value::Null,
+                connector_id: Some("mcp-news".into()),
+                tool_name: "post".into(),
+                read_only: false,
+            };
+            let why = crate::chat::approval::Why::default();
+            let (card, _) = Receipt::prepare(Some(&dir), "r", &asked, &input, &why, Some(&scope));
+            assert_eq!(card.confidential, confidential, "{case}");
+            let title = (!confidential).then_some("Panel");
+            assert_eq!(card.task.as_deref(), title, "{case}");
+            let lines = audit::entries(&dir, None);
+            for kind in [audit::Kind::Approval, audit::Kind::Tool] {
+                let line = lines.iter().find(|e| e.kind == kind).expect(case);
+                let said = line.arguments.contains("synthetic words");
+                assert_eq!(said, !confidential, "{case}: {kind:?} {}", line.arguments);
+            }
+        }
     }
 }

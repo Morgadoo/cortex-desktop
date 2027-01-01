@@ -19,6 +19,7 @@ import { PlanPanel } from './plan-panel';
 import { textOf } from './transcript';
 import { bookmarked, scrollToTurn } from './turn-actions';
 import { autoPlay } from './speech';
+import { followEdits } from './open-edits';
 import { LiveTurnView } from './live-turn';
 import { FollowBottom } from './follow-bottom';
 import { readBack } from './history-window';
@@ -167,6 +168,7 @@ export class ChatView {
       }
       if (generation !== this.generation) return;
       this.conversation = saved;
+      followEdits(saved);
       if (saved.temporary) temporaryChats.add(this.id);
       if (!state.usage.has(this.id)) state.usage.set(this.id, { usage: saved.usage, window: 0 });
       // A turn running since before this window opened (or reloaded): what it streamed so far.

@@ -416,3 +416,222 @@ async fn with_privado_on_a_reminder_is_added_and_fires_without_leaving_the_compu
         .iter()
         .any(|e| e.kind == Kind::Tool && e.tool == builtins::ADD_TODO));
 }
+
+const SECRET: &str = "Renegotiate the salary of 4711";
+
+/// One turn of the chat `chat-clients` on `model` that makes `call`: what the model was sent, or why
+/// the turn did not run.
+async fn sent_to(host: &Arc<TestHost>, model: &str, call: (&str, Value)) -> Result<String, String> {
+    let mock = MockCompletionModel::from_stream_turns(vec![calls(call.0, call.1), says("Done.")]);
+    host.model(model, mock.clone().erase());
+    let mut turn = request("Trata disto", ApprovalMode::Auto);
+    turn.project_id = Some("clients".into());
+    turn.conversation_id = "chat-clients".into();
+    turn.model = model.into();
+    run(host, &turn).await?;
+    Ok(format!("{:?}", mock.requests()))
+}
+
+/// The list of `clients` with one task, and the task's id.
+fn clients_list(host: &TestHost) -> (Project, String) {
+    let clients = project(host, "clients");
+    let id = by_hand(host, Owner::Project(&clients), |list| {
+        list.add(
+            SECRET,
+            Details::default(),
+            AddedBy::Person,
+            chrono::Utc::now(),
+        )
+        .unwrap()
+    });
+    (clients, id)
+}
+
+fn list_envelope(host: &TestHost, owner: &str) -> cortex_artifacts::Envelope {
+    let all = ArtifactStore::local(host.dir.path()).list();
+    all.into_iter()
+        .find(|e| stored::is_list_of(e, owner))
+        .unwrap()
+}
+
+/// A confidential list is read and changed only for a model on this computer, whose chat then counts
+/// as confidential. Any chat may still add to it: the answer says only what the model wrote.
+#[tokio::test]
+async fn a_confidential_list_goes_through_the_gate() {
+    use super::classification_tests::{classify, CLOUD, HERE};
+    use cortex_artifacts::Classification::{Confidential, Internal};
+    for (model, class) in [
+        (CLOUD, Internal),
+        (CLOUD, Confidential),
+        (HERE, Confidential),
+    ] {
+        for name in [
+            builtins::LIST_TODOS,
+            builtins::COMPLETE_TODO,
+            builtins::UPDATE_TODO,
+            builtins::DELETE_TODO,
+            builtins::PROPOSE_TODOS,
+            builtins::ADD_TODO,
+        ] {
+            let host = Arc::new(TestHost::new());
+            *host.answer.lock().unwrap() = ApprovalDecision::Once;
+            let (_, id) = clients_list(&host);
+            let before = list_of(&host, "clients");
+            classify(
+                &host,
+                &list_envelope(&host, "clients").id.to_string(),
+                class,
+            );
+            let arguments = match name {
+                builtins::ADD_TODO => json!({ "title": "Call Rui" }),
+                builtins::PROPOSE_TODOS => json!({ "tasks": [{ "title": "Call Rui" }] }),
+                _ => json!({ "id": id, "note": "soon" }),
+            };
+            let sent = sent_to(&host, model, (name, arguments)).await.unwrap();
+            let withheld = model == CLOUD && class == Confidential && name != builtins::ADD_TODO;
+            let case = format!("{name} on {model}, {class:?}");
+            let answers = !matches!(name, builtins::ADD_TODO | builtins::PROPOSE_TODOS);
+            assert_eq!(sent.contains(SECRET), answers && !withheld, "{case}");
+            if name != builtins::LIST_TODOS {
+                assert_eq!(list_of(&host, "clients") == before, withheld, "{case}");
+            }
+            let chat = store::load_conversation(host.dir.path(), "chat-clients").unwrap();
+            let read = model == HERE && name != builtins::ADD_TODO;
+            assert_eq!(chat.confidential, read, "{case}");
+        }
+    }
+}
+
+/// The next message of the chat `turn` was in, sent to [`CLOUD`](super::classification_tests::CLOUD)
+/// as the app does, which chooses the model first: whether `model` got a request for it.
+async fn next_is_sent(
+    host: &Arc<TestHost>,
+    turn: &TurnRequest,
+    model: &MockCompletionModel,
+) -> bool {
+    let before = model.requests().len();
+    let mut next = turn.clone();
+    next.text = "And now?".into();
+    let cancel = host.state.begin(&next.conversation_id).unwrap();
+    run_turn_on(host.clone(), next, cancel).await;
+    model.requests().len() > before
+}
+
+/// A chat that read the list counts as confidential while the list does.
+#[tokio::test]
+async fn a_chat_that_read_the_list_follows_its_class() {
+    use super::classification_tests::{classify, CLOUD};
+    use cortex_artifacts::Classification::{Confidential, Internal};
+    let host = Arc::new(TestHost::new());
+    clients_list(&host);
+    let list = calls(builtins::LIST_TODOS, json!({}));
+    let model = MockCompletionModel::from_stream_turns(vec![list, says("Two."), says("More.")]);
+    host.model(CLOUD, model.clone().erase());
+    let mut turn = request("What is there to do?", ApprovalMode::Auto);
+    turn.project_id = Some("clients".into());
+    turn.model = CLOUD.into();
+    run(&host, &turn).await.unwrap();
+    assert!(format!("{:?}", model.requests()).contains(SECRET));
+    let list = list_envelope(&host, "clients").id.to_string();
+    classify(&host, &list, Confidential);
+    assert!(!next_is_sent(&host, &turn, &model).await);
+    classify(&host, &list, Internal);
+    assert!(next_is_sent(&host, &turn, &model).await);
+}
+
+/// A list that is there and cannot be read is neither empty nor replaced, the person's own included.
+#[tokio::test]
+async fn a_damaged_list_is_neither_read_nor_written_over() {
+    for owner in ["clients", ""] {
+        for contents in [false, true] {
+            let host = Arc::new(TestHost::new());
+            clients_list(&host);
+            if owner.is_empty() {
+                by_hand(&host, Owner::Person, |list| {
+                    list.add(
+                        SECRET,
+                        Details::default(),
+                        AddedBy::Person,
+                        chrono::Utc::now(),
+                    )
+                    .unwrap()
+                });
+            }
+            let artifacts = ArtifactStore::local(host.dir.path());
+            let envelope = list_envelope(&host, owner);
+            if contents {
+                use crate::chat::artifacts::{ContentFile, Save};
+                let damaged = ContentFile {
+                    path: envelope.source.path.as_str().try_into().unwrap(),
+                    media_type: envelope.source.media_type.clone(),
+                    bytes: b"{\"tasks\": [".to_vec(),
+                };
+                let save = Save {
+                    source: envelope.source.clone(),
+                    files: vec![damaged],
+                    author: cortex_artifacts::Actor::local_user(),
+                    message: None,
+                    title: None,
+                };
+                artifacts.save(&envelope.id, save).unwrap();
+            } else {
+                let manifests = artifacts.manifests();
+                let id = envelope.id.to_string();
+                let of = |m: &&std::path::PathBuf| m.display().to_string().contains(&id);
+                let manifest = manifests.iter().find(of).unwrap();
+                let whole = std::fs::read_to_string(manifest).unwrap();
+                std::fs::write(manifest, &whole[..whole.rfind('}').unwrap()]).unwrap();
+            }
+            let files = artifacts.manifests().len();
+            let of = Some(owner).filter(|o| !o.is_empty());
+            for (name, arguments) in [
+                (builtins::LIST_TODOS, json!({})),
+                (builtins::ADD_TODO, json!({ "title": "Call Rui" })),
+            ] {
+                let (out, failed) =
+                    turn_with(&host, of, ApprovalMode::Auto, (name, arguments)).await;
+                assert!(failed, "{owner:?} {contents} {name}: {out}");
+                assert!(out.as_str().unwrap().contains("[task:unread]"), "{out}");
+            }
+            assert_eq!(artifacts.manifests().len(), files, "no second list");
+            assert!(stored::load(&artifacts, owner).is_err());
+            let other = if owner.is_empty() { "clients" } else { "" };
+            assert!(
+                stored::load(&artifacts, other).is_ok(),
+                "the other list is not it"
+            );
+        }
+    }
+}
+
+/// The chat a task was delegated in holds the task, so it follows the list's class from then on.
+#[tokio::test]
+async fn a_chat_a_task_was_delegated_in_follows_the_list() {
+    use super::classification_tests::{classify, CLOUD};
+    use cortex_artifacts::Classification::{Confidential, Internal};
+    let host = Arc::new(TestHost::new());
+    let (_, task) = clients_list(&host);
+    let role = agents::templates().remove(0);
+    let mut turn = request(SECRET, ApprovalMode::Ask);
+    turn.model = CLOUD.into();
+    turn.project_id = Some("clients".into());
+    let origin = store::ProjectRun {
+        revision: None,
+        project_task_id: Some(task),
+        project_id: "clients".into(),
+        agent_id: role.id.clone(),
+        repo_id: None,
+        task_id: None,
+        harness: "Cortex".into(),
+    };
+    turn.project_agent = Some((origin, role));
+    let model = MockCompletionModel::from_stream_turns(vec![says("Done."), says("Again.")]);
+    host.model(CLOUD, model.clone().erase());
+    run(&host, &turn).await.unwrap();
+    assert_eq!(model.requests().len(), 1);
+    let list = list_envelope(&host, "clients").id.to_string();
+    classify(&host, &list, Confidential);
+    assert!(!next_is_sent(&host, &turn, &model).await);
+    classify(&host, &list, Internal);
+    assert!(next_is_sent(&host, &turn, &model).await);
+}

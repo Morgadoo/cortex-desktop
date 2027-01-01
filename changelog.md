@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
 - When the last thing Cortex saw of an app it made was an error or a freeze, it tries once to mend it before it answers.
@@ -116,17 +117,23 @@
 - An approval button in Telegram decides nothing after you turn those approvals off, or while Private is on.
 - Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
 - What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
+- What a mini app asks to send follows the class of the app and of its chat. For an ordinary app, the request on Telegram says what it is about, and the activity log shows what was sent; for a confidential one, both leave it out. Before, every app's request counted as confidential, while another line of the log kept the words of confidential ones too.
+- A confidential task list is read only by a model on this computer, also when you delegate one of its tasks. A model elsewhere can still add a task. A list that cannot be read is no longer taken for an empty one and written over: Cortex says so and leaves it as it is.
 - With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
 - Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
+- The filter for personal data and Private are now looked at right before more of the requests that Cortex makes beside a chat.
+- What the second reading of a run's changes costs is now counted with the run.
+- In a clone without every file (`git clone --filter`), you can push from Cortex after pulling someone else's commits. Git's error used to come instead of the question.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
 - A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
 - The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
 - Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
 - "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
+- "Hide personal data from cloud models" also covers the calls a model makes to tools, and the tools still get what you wrote. Settings now says what the filter does not cover.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.

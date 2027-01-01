@@ -162,6 +162,8 @@ pub(super) struct Runner<'a> {
     pub(super) offered: &'a [ChatTool],
     pub(super) images: &'a media::ImageTurn,
     pub(super) model: &'a DynModel<Completion>,
+    /// Its name: another than the request's once the backup took over.
+    pub(super) model_ref: &'a str,
     pub(super) request: &'a TurnRequest,
     pub(super) id: &'a str,
     pub(super) agent: Option<&'a agents::Agent>,
