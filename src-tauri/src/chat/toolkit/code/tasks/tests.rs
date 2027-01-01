@@ -491,22 +491,54 @@ fn what_an_archived_task_built_is_deleted() {
     let (done, active) = (w.task(&repo, "Done"), w.task(&repo, "Active"));
     let cache = w.base.path().join("cache");
     // Where a command of the task has its `target`, seen from outside the sandbox.
-    let built = |task: &CodeTask| {
+    let built_in = |key: &str, task: &CodeTask| {
         let env = cortex_machines::task_shell::environment(Path::new(&task.worktree));
         let target = env.iter().find(|(name, _)| name == "CARGO_TARGET_DIR");
         let inside = Path::new(&target.unwrap().1).strip_prefix("/").unwrap();
-        cache.join("task-shell").join(inside)
+        let inside = inside.strip_prefix("cache").unwrap();
+        ["container", "bubblewrap"].map(|isolation| {
+            let project = cache.join("task-shell/projects").join(key);
+            project.join(isolation).join(inside)
+        })
     };
+    let built = |task: &CodeTask| built_in("0123", task);
+    // Another project, with a folder of the same last two names.
+    let other = built_in("4567", &done);
+    let all = |task: &CodeTask, there: bool| built(task).iter().all(|at| at.exists() == there);
     let forget = || crate::tools::connectors::bash::remove_built(&cache, &w.config);
     forget();
-    for task in [&done, &active] {
-        std::fs::create_dir_all(built(task).join("debug")).unwrap();
+    for at in [built(&done), built(&active), other.clone()].concat() {
+        std::fs::create_dir_all(at.join("debug")).unwrap();
     }
+    let says = |key: &str, path: &str| {
+        std::fs::write(
+            cache.join("task-shell/projects").join(key).join("folder"),
+            path,
+        )
+        .unwrap();
+    };
+    says("0123", &repo.path);
+    says("4567", "/elsewhere/app");
     forget();
-    assert!(built(&done).exists() && built(&active).exists());
+    assert!(all(&done, true) && all(&active, true));
     archive_task(&w.config, &done.id, true).unwrap();
+    // A repository can be added by a linked worktree of it: the caches name its main checkout.
+    let linked = w.base.path().canonicalize().unwrap().join("linked");
+    let to = linked.to_str().unwrap();
+    sh(&w.repo, &["worktree", "add", "-q", "--detach", to]);
+    let mut repos = list_repos(&w.config);
+    repos[0].path = to.into();
+    let file = store::chat_dir(&w.config).join("repos.json");
+    let as_added = std::fs::read(&file).unwrap();
+    store::write_json(&file, &repos).unwrap();
+    let (_, gone) = super::super::task_folders(&w.config, Path::new(&repo.path));
+    assert_eq!(gone, [Path::new(&done.worktree)]);
+    std::fs::write(&file, as_added).unwrap();
+    // Also when the repository is not there any more.
+    std::fs::rename(&w.repo, w.base.path().join("moved")).unwrap();
     forget();
-    assert!(!built(&done).exists() && built(&active).exists());
+    assert!(all(&done, false) && all(&active, true));
+    assert!(other.iter().all(|at| at.exists()));
 }
 
 #[test]

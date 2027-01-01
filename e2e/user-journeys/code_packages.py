@@ -36,7 +36,7 @@ def keep_list(days):
     """The list, as if made `days` ago."""
     date = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
     rows = sorted(REPORTS)
-    head = f"cortex-package-list\t1\t{date:%Y-%m-%dT%H:%M:%SZ}\t{len(rows)}\t{len(rows)}"
+    head = f"cortex-package-list\t2\t{date:%Y-%m-%dT%H:%M:%SZ}\t{len(rows)}\t{len(rows)}\tattacks"
     LIST.parent.mkdir(parents=True, exist_ok=True)
     LIST.write_bytes(gzip.compress("\n".join([head, *rows, ""]).encode()))
 

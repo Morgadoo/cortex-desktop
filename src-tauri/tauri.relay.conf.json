@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "cortex-package-relay": "cortex-package-relay"
+    }
+  }
+}

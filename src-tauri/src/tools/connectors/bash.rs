@@ -3,18 +3,24 @@
 //! other sessions' run on this computer, each behind the approval prompt (`place`, `host`).
 
 mod background;
+mod caches;
 mod host;
 mod isolation;
+#[cfg(all(test, target_os = "linux"))]
+mod package_tests;
 mod place;
 mod refusals;
 mod run;
 #[cfg(all(test, target_os = "linux"))]
 mod stop_tests;
 
-pub(crate) use background::{in_task_sandbox, Isolated};
+#[cfg(test)]
+pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox_apart, Isolated};
+pub(crate) use caches::{remove_built, tidy_caches};
 pub(crate) use host::{on_their_path, shell_line};
 pub(crate) use isolation::Backends;
-pub(crate) use isolation::{cargo_note, remove_built, remove_left};
+pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
@@ -92,6 +98,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: crate::chat::packages::shop(),
             }),
             ..Self::new(enabled, allowed_roots)
         }
@@ -114,6 +121,7 @@ impl BashConnector {
             .map(|(config_dir, cache_dir)| isolation::Places {
                 config_dir,
                 cache_dir,
+                packages: crate::chat::packages::shop(),
             });
         Self {
             places,
@@ -242,6 +250,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: None,
             }),
             ..Self::new(false, Vec::new())
         }
@@ -730,6 +739,9 @@ impl BashConnector {
         {
             return Err(refused(&roots[0], Refused::Replaced));
         }
+        if let Some(words) = &prepared.words {
+            prepared.notices.extend(words.told(!status.success()));
+        }
         let mut out = report(&call, &cwd, ran);
         out["isolation"] = prepared.isolation.as_str().into();
         if !prepared.notices.is_empty() {
@@ -1049,6 +1061,7 @@ mod tests {
             places: Some(isolation::Places {
                 config_dir: base.join("config"),
                 cache_dir: base.join("cache"),
+                packages: None,
             }),
             ..connector
         }
@@ -1321,9 +1334,11 @@ mod tests {
         }
         assert!(left_behind.is_empty(), "{left_behind:?}");
         // Nothing of the environment files is left either.
-        let left = std::fs::read_dir(base.path().join("cache").join("task-shell"))
-            .map(|d| d.count())
-            .unwrap_or(0);
-        assert_eq!(left, 0);
+        let left = std::fs::read_dir(base.path().join("cache").join("task-shell")).unwrap();
+        let left = left.flatten().map(|entry| entry.file_name());
+        let left: Vec<_> = left
+            .filter(|name| name.to_string_lossy().ends_with(".env"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 }

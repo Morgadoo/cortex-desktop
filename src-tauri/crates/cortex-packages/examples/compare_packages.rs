@@ -25,6 +25,7 @@ fn main() {
             version: Some(version.into()),
             origin: PackageOrigin::Registry,
             chosen: None,
+            checksums: Vec::new(),
         });
         let ids: Vec<_> = compared.findings.iter().flat_map(|f| &f.ids).collect();
         let answer = serde_json::json!({ "ids": ids, "doubts": compared.doubts });

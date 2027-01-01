@@ -19,12 +19,15 @@ trap 'rm -rf "$tmp"' EXIT
 whole() { # a list that opens to its end, of the layout the app reads, with enough reports
     gzip -t "$1" 2>/dev/null || return 1
     zcat "$1" | awk -F '\t' -v least="$least" \
-        'NR == 1 { good = $1 == "cortex-package-list" && $2 == 1 && $5 >= least; rows = $4 } END { exit !(good && NR == rows + 1) }'
+        'NR == 1 { good = $1 == "cortex-package-list" && $2 == 2 && $5 >= least; rows = $4 } END { exit !(good && NR == rows + 1) }'
 }
 
 for try in 1 2 3; do
     if python3 "$here/build-package-list.py" --download --from "$tmp/osv" --out "$tmp/new.gz" && whole "$tmp/new.gz"; then
         mv "$tmp/new.gz" "$out"
+        if zcat "$out" | awk 'NR == 1 { missing = $NF == "no-attacks" } END { exit !missing }'; then
+            echo "::warning::ENISA's file could not be used, so this list does not say what is already used in attacks."
+        fi
         exit 0
     fi
     echo "release-package-list: try $try gave no whole list" >&2

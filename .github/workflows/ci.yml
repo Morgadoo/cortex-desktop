@@ -261,7 +261,10 @@ jobs:
       - name: Tests with self-improvement
         if: matrix.part == 'features'
         working-directory: src-tauri
-        run: cargo test -p cortex --features cortex/test-utils,cortex/self-improvement --lib
+        # The package store's tests start its helper, which only a build of the workspace brings.
+        run: |
+          cargo build -p cortex-packages
+          cargo test -p cortex --features cortex/test-utils,cortex/self-improvement --lib
       - name: Tests of the media-extra feature
         if: matrix.part == 'features' && needs.changes.outputs.media == 'true'
         working-directory: src-tauri

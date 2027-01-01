@@ -137,6 +137,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- Each project has its own package caches for the isolated commands of Code, so what a command of one project leaves there no longer reaches another. The first build of each project downloads its packages again, and takes more space on the disk. The cache of a project that no command used for 90 days is removed when Cortex starts, and so is the old one that all projects shared.
 - In a folder of Code that has another Git repository inside, Cortex asks before each command that could change files, and says why. Only the folder’s own repository is protected from commands. Commands that only read do not ask.
 - A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.

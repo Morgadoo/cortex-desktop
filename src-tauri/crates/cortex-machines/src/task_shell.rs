@@ -33,11 +33,16 @@ impl Keeper {
         match self.0 {}
     }
 
+    pub fn hold(&self, _held: Box<dyn Send>) {
+        match self.0 {}
+    }
+
     pub fn wait(&self, _limit: Duration) {
         match self.0 {}
     }
 }
 mod linked;
+pub mod packages;
 mod programs;
 #[cfg(any(test, feature = "test-utils"))]
 pub use linked::PERSON;
@@ -82,8 +87,6 @@ pub use tools::development_tools;
 /// workbench and of the agent machines (report 07 §5.1), pinned by its multi-architecture index
 /// digest (`skopeo inspect`, 2026-12-17) so an update upstream never changes it silently.
 pub const DEFAULT_IMAGE: &str = "registry.fedoraproject.org/fedora:44@sha256:e0424fff30d20f5f27be631a340380aec495eee8779858b6c636f588ba642329";
-/// The named volume that holds the package caches, shared by the tasks.
-pub const CACHE_VOLUME: &str = "cortex-task-cache";
 /// Where the caches are inside the container or the bubblewrap sandbox.
 pub const CACHE: &str = "/cache";
 /// `HOME`: a path that does not exist and cannot be made, so `~/x` fails (Debian's `nobody`
@@ -150,6 +153,9 @@ pub struct TaskShell<'a> {
     pub program: Program<'a>,
     pub timeout_secs: u64,
     pub checked: Checked<'a>,
+    /// The folder with this command's own way to the package store ([`packages`]). `None`: it has
+    /// none, and starts as if there were no store.
+    pub packages: Option<&'a Path>,
 }
 
 impl TaskShell<'_> {
@@ -157,7 +163,10 @@ impl TaskShell<'_> {
     /// left in it, a working directory outside the worktree, and a character Podman's `--volume`
     /// syntax gives a meaning to.
     pub fn check_paths(&self) -> Result<(), String> {
-        for path in [self.worktree, self.workdir] {
+        for path in [self.worktree, self.workdir]
+            .into_iter()
+            .chain(self.packages)
+        {
             check_mount_path(path)?;
         }
         if !self.workdir.starts_with(self.worktree) {
@@ -183,6 +192,9 @@ impl TaskShell<'_> {
 
     fn command(&self) -> Vec<OsString> {
         let mut command = self.checked.before_the_command();
+        if self.packages.is_some() {
+            command.extend(packages::before_the_command());
+        }
         match self.program {
             Program::Shell(line) => command.extend(["sh", "-c", line].map(OsString::from)),
             Program::Argv(program, args) => {
@@ -316,11 +328,12 @@ fn task_key(worktree: &Path) -> String {
 }
 
 /// The arguments after `podman`: a fresh, locked-down container (design D3). `git` is the
-/// worktree's `.git` from [`TaskShell::check`]; `env_file` holds [`environment`] and the
+/// worktree's `.git` from [`TaskShell::check`]; `cache` is the project's own; `env_file` holds [`environment`] and the
 /// secrets the user granted, written by the caller with owner-only permissions.
 pub fn podman_args(
     shell: &TaskShell<'_>,
     git: Option<&Path>,
+    cache: &Path,
     image: &str,
     name: &str,
     env_file: &Path,
@@ -369,8 +382,17 @@ pub fn podman_args(
     if let Some(git) = git {
         volume(bind(git, "ro"), &mut args);
     }
-    // `U`: owned by the user inside, as `--userns=keep-id` runs the command as the user.
-    volume(format!("{CACHE_VOLUME}:{CACHE}:U").into(), &mut args);
+    if let Some(folder) = shell.packages {
+        for spec in packages::volumes(folder, shell.made_here) {
+            volume(spec, &mut args);
+        }
+    }
+    let mut own = OsString::from(cache);
+    own.push(format!(
+        ":{CACHE}:{}",
+        if shell.made_here { "z" } else { "rw" }
+    ));
+    volume(own, &mut args);
     args.push("--env-file".into());
     args.push(env_file.into());
     args.push("--workdir".into());
@@ -483,6 +505,9 @@ pub fn bwrap_args(
         own.extend(shell.checked.mount(false, git));
     }
     own.extend(["--bind".into(), cache.into(), CACHE.into()]);
+    if let Some(folder) = shell.packages {
+        own.extend(packages::mounts(folder));
+    }
     own.extend(["--chdir".into(), shell.workdir.into()]);
     add_mounts(&mut args, own);
     args.push("--".into());
