@@ -354,11 +354,12 @@ pub(in crate::chat) fn merge_task(
 /// not merged; otherwise archived (uncommitted changes kept in a snapshot first), its branch
 /// deleted here and on `origin` when everything on it is merged there too and no snapshot was
 /// needed, and its restore points deleted. Files of which no copy is kept, and commits that are
-/// on no branch, need `confirmed`. The caller has stopped what ran in the worktree.
+/// on no branch, need `confirmed`; `origin` is reached only at `to`. The caller has stopped the work.
 pub(in crate::chat) fn cleanup_task(
     config_dir: &Path,
     task_id: &str,
     confirmed: bool,
+    to: Vec<String>,
 ) -> Result<Cleanup, ChatError> {
     let task = load_task(config_dir, task_id)?;
     if task.state == TaskState::Archived {
@@ -399,11 +400,10 @@ pub(in crate::chat) fn cleanup_task(
             exists(&top, &local) && run(&top, &["branch", "-D", &task.branch], &[]).is_ok();
         let remote = format!("refs/remotes/origin/{}", task.branch);
         if exists(&top, &remote) && not_in(&top, &remote, &merged_set(&top, &merged, true)) == 0 {
-            match run(
-                &top,
-                &["push", "origin", "--delete", &task.branch],
-                &[("GIT_TERMINAL_PROMPT", std::ffi::OsStr::new("0"))],
-            ) {
+            let delete = ["push", "origin", "--delete", &task.branch];
+            let quiet = [("GIT_TERMINAL_PROMPT", std::ffi::OsStr::new("0"))];
+            let same = super::push_agreed(config_dir, task_id, Some(to), true);
+            match same.and_then(|_| run(&top, &delete, &quiet)) {
                 Ok(_) => remote_branch_deleted = true,
                 Err(e) => log::warn!("the task's remote branch was not deleted: {e}"),
             }

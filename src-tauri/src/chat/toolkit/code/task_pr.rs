@@ -19,59 +19,13 @@ use super::{
     compare_page, find_repo, link_from_push, load_task, parse_gh_pr, parse_glab_mr,
     remote_location, save_task, Check, CheckState, CodeTask, PrStatus, Repo, TaskState,
 };
-use crate::chat::egress::{Pass, Purpose};
 use crate::chat::error::ChatError;
 
+mod forges;
 mod types;
+pub(super) use forges::cli;
+pub(crate) use forges::Forges;
 pub use types::*;
-
-/// The forge CLIs to run; tests point them at scripts.
-#[derive(Clone)]
-pub(crate) struct Forges {
-    pub gh: String,
-    pub glab: String,
-    /// Asked before each run of one, for what nobody asked for ([`Forges::by_itself`]).
-    pub may: Option<(Pass, String)>,
-}
-
-impl Default for Forges {
-    fn default() -> Self {
-        Self {
-            gh: "gh".into(),
-            glab: "glab".into(),
-            may: None,
-        }
-    }
-}
-
-impl Forges {
-    /// For what the app reads by itself about `url`: nothing with Private on.
-    pub(crate) fn by_itself(config_dir: &Path, url: &str) -> Self {
-        let pass = Pass::new(config_dir, Purpose::Connector);
-        Self {
-            may: Some((pass, url.into())),
-            ..Self::default()
-        }
-    }
-
-    /// When to look again after waiting `wait`, while the gate lets nothing be read: that says nothing
-    /// of the forge.
-    pub(crate) fn paused(&self, wait: Duration) -> Option<Duration> {
-        let (pass, url) = self.may.as_ref()?;
-        pass.check(url).is_err().then(|| wait.max(POLL_MIN))
-    }
-
-    fn program(&self, forge: Forge) -> &str {
-        match forge {
-            Forge::Github => &self.gh,
-            Forge::Gitlab => &self.glab,
-        }
-    }
-
-    fn installed(&self, forge: Forge) -> bool {
-        cli(self, forge, Path::new("."), &["--version"]).is_ok()
-    }
-}
 
 /// Commits and files listed in a drafted body at most, and characters of a body sent.
 const BODY_LINES: usize = 30;
@@ -82,52 +36,6 @@ const LOG_CHARS: usize = 6_000;
 /// The shortest and longest wait between two reads of a PR.
 pub(crate) const POLL_MIN: Duration = Duration::from_secs(10);
 pub(crate) const POLL_MAX: Duration = Duration::from_secs(300);
-
-/// Runs a forge CLI in `dir`, never waiting on a prompt; its output, or its error message.
-pub(super) fn cli(
-    forges: &Forges,
-    forge: Forge,
-    dir: &Path,
-    args: &[&str],
-) -> Result<String, ChatError> {
-    if let Some((pass, url)) = &forges.may {
-        pass.check(url)?;
-    }
-    let program = forges.program(forge);
-    let mut command = super::pull_requests::forge(program, dir);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
-        .env("GLAB_NO_PROMPT", "1")
-        .env("NO_COLOR", "1");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    // A program just written (a test's script, a CLI being updated) can be briefly busy.
-    let mut tries = 0;
-    let out = loop {
-        match command.output() {
-            Err(e) if e.raw_os_error() == Some(26) && tries < 50 => {
-                tries += 1;
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            other => break other.map_err(|e| ChatError::Invalid(format!("{program}: {e}")))?,
-        }
-    };
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    } else {
-        Err(ChatError::Invalid(if out.stderr.trim_ascii().is_empty() {
-            format!("{program} failed.")
-        } else {
-            super::said(program, &out.stderr, None)
-        }))
-    }
-}
 
 /// The checks taken together.
 pub(crate) fn ci_of(checks: &[Check]) -> CiState {
@@ -200,6 +108,46 @@ fn folder(task: &CodeTask, repo: &Repo) -> PathBuf {
     } else {
         PathBuf::from(&repo.path)
     }
+}
+
+/// `to` when a push from `dir` goes to those addresses alone, else an answer with those of now,
+/// without credentials, for `push-to.ts`; one for large files of `branch` alone is after a tab.
+pub(in crate::chat) fn agreed(
+    dir: &Path,
+    to: Option<Vec<String>>,
+    branch: Option<&str>,
+    ui_text: &dyn Fn(&str) -> String,
+) -> Result<Vec<String>, ChatError> {
+    // Git takes a group of that name before the remote, and `get-url` does not say so.
+    if run(dir, &["config", "--get-all", "remotes.origin"], &[]).is_ok() {
+        return Err(ChatError::Invalid(ui_text("This project’s Git settings have remotes.origin, which sends a push to other remotes than origin. Remove it and try again.")));
+    }
+    let mut now = Vec::new();
+    let remotes = run(dir, &["remote"], &[])?;
+    if remotes.lines().any(|name| name == "origin") {
+        let all = ["remote", "get-url", "--push", "--all", "origin"];
+        let read = run(dir, &all, &[])?;
+        now.extend(read.split_terminator('\n').map(super::without_credentials));
+        let files = branch.map(|branch| super::lfs::apart(dir, branch, ui_text));
+        now.extend(files.transpose()?.flatten().map(|at| format!("\t{at}")));
+    }
+    to.filter(|to| *to == now)
+        .ok_or_else(|| ChatError::Invalid(format!("[push-to]\n{}", now.join("\n"))))
+}
+
+/// [`agreed`] for the task's branch: a push of it, or its deletion by a clean-up.
+pub(in crate::chat) fn push_agreed(
+    config_dir: &Path,
+    task_id: &str,
+    to: Option<Vec<String>>,
+    cleanup: bool,
+) -> Result<Vec<String>, ChatError> {
+    let task = load_task(config_dir, task_id)?;
+    let repo = find_repo(config_dir, &task.repo_id)?;
+    let dir = cleanup.then(|| PathBuf::from(&repo.path));
+    let dir = dir.unwrap_or_else(|| folder(&task, &repo));
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    agreed(&dir, to, (!cleanup).then_some(&task.branch), &ui_text)
 }
 
 /// `origin`'s address, as git has it.
@@ -370,7 +318,6 @@ pub(in crate::chat) fn draft(
         body: pr_body(&task, &base, &commits, &files),
         branch: task.branch.clone(),
         route: route(remote.as_deref(), tools),
-        remote: remote.as_deref().map(super::without_credentials),
         base,
         commits: commits.len() as u32,
         uncommitted,
@@ -378,11 +325,18 @@ pub(in crate::chat) fn draft(
     })
 }
 
-/// `git push -u origin <branch>`; what git printed (hosts print a new-PR link there).
-fn push_branch(config_dir: &Path, dir: &Path, task: &CodeTask) -> Result<String, ChatError> {
+/// `git push -u origin <branch>`, only to `to`; what git printed (hosts print a new-PR link).
+fn push_branch(
+    config_dir: &Path,
+    dir: &Path,
+    task: &CodeTask,
+    to: Vec<String>,
+) -> Result<String, ChatError> {
     let ui_text = crate::chat::ui_language::shown_text(config_dir);
     let range = super::lfs::Range::Made(Some(&task.base_commit));
+    let to = agreed(dir, Some(to), Some(&task.branch), &ui_text)?;
     super::lfs::send(dir, &task.branch, range, &ui_text)?;
+    agreed(dir, Some(to), Some(&task.branch), &ui_text)?;
     let branch = task.branch.as_str();
     let out = cortex_machines::task_shell::worktree_git(dir, &["push", "-u", "origin", branch])
         .env("LC_ALL", "C")
@@ -534,6 +488,7 @@ pub(in crate::chat) fn open_pr(
     task_id: &str,
     title: &str,
     body: &str,
+    to: Vec<String>,
     tools: &Forges,
 ) -> Result<Opened, ChatError> {
     let title = title.trim();
@@ -557,7 +512,7 @@ pub(in crate::chat) fn open_pr(
     })?;
     let base = target_branch(&task, &repo);
     reviewed_files(&dir, &task)?;
-    let pushed = push_branch(config_dir, &dir, &task)?;
+    let pushed = push_branch(config_dir, &dir, &task, to)?;
     let mut errors = Vec::new();
     for forge in candidates(&remote) {
         if !tools.installed(forge) {
@@ -587,14 +542,18 @@ pub(in crate::chat) fn open_pr(
 }
 
 /// Pushes the task's branch again (after new commits), as the user confirmed.
-pub(in crate::chat) fn push(config_dir: &Path, task_id: &str) -> Result<CodeTask, ChatError> {
+pub(in crate::chat) fn push(
+    config_dir: &Path,
+    task_id: &str,
+    to: Vec<String>,
+) -> Result<CodeTask, ChatError> {
     let (task, repo) = active(config_dir, task_id)?;
     let dir = folder(&task, &repo);
     if origin(&dir).is_none() {
         return Err(ChatError::Invalid("This repository has no remote.".into()));
     }
     reviewed_files(&dir, &task)?;
-    push_branch(config_dir, &dir, &task)?;
+    push_branch(config_dir, &dir, &task, to)?;
     Ok(task)
 }
 

@@ -52,6 +52,23 @@ impl Here {
     }
 }
 
+/// A page in a mirrored folder is read from the file that is held, and within the limits of any
+/// page: past them its tags are left out, and its text stays.
+#[test]
+fn a_page_of_a_mirrored_folder_is_read_within_the_limits_of_a_page() {
+    let here = Here::new();
+    // Where a table is read as one, text after its rows comes before them.
+    let table = "<table><tr><td>first </td></tr>second </table>";
+    let page = format!("{}{table}{}", "<div>".repeat(400), "</div>".repeat(400));
+    here.write("notes/deep.html", &page);
+    let report = here.add("notes");
+    assert!(report.errors.is_empty(), "{report:?}");
+    let (names, text) = here.kept();
+    assert_eq!(names, ["deep.html"]);
+    let words: Vec<&str> = text.split_whitespace().collect();
+    assert_eq!(words, ["first", "second"]);
+}
+
 #[test]
 fn links_that_lead_outside_are_left_and_named() {
     let here = Here::new();

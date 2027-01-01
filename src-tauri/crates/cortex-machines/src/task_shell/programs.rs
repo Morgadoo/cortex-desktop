@@ -15,11 +15,16 @@
 //!   `git add` goes there whatever it is told, so the app leaves them out of it.
 //! - As the person has it, else Git's own or none: `filter.<name>`, `diff.external`,
 //!   `diff.<name>`, `merge.<name>`, `gpg`, `core.sshCommand`, `core.askPass`,
-//!   `core.alternateRefsCommand`, `credential`, `remote.<name>.vcs`, `protocol.ext`, Git LFS's
-//!   extensions and transfers, and any other whose name ends as a command's does.
-//! - `remote.<name>.uploadpack` and `receivepack`: Git takes the first value, so nothing can
-//!   come after them. They matter for a remote on this computer, which is then not reached.
-//!   `core.gitProxy` is the same, and has an environment variable that comes first.
+//!   `core.alternateRefsCommand`, `remote.<name>.vcs`, and any other whose name ends as a
+//!   command's does.
+//! - What reaches the network or a secret (`http`, `credential`, `lfs`, `remote.<name>.proxy`):
+//!   all but the few of [`HARMLESS`]. Where no value is as if there was none, nothing goes over
+//!   `http` ([`unclear`]).
+//! - An address `<x>::…` or `<x>://…` starts `git-remote-<x>`: only the transports of
+//!   [`TRANSPORTS`], and those that the person allows (`protocol.<x>.allow`).
+//! - `remote.<name>.uploadpack` and `receivepack`, and `core.gitProxy`: Git takes the first value,
+//!   so nothing can come after them. Where that is the repository's, that remote is refused, on
+//!   this computer or over `ssh`, or else `git://`.
 //! - `gc.recentObjectsHook` only adds up, so with one there the run leaves upkeep for later.
 //! - A remote inside the folder has hooks of its own, so nothing is pushed there.
 //! - `include.path` and `includeIf` bring more settings of the repository, listed with them.
@@ -35,7 +40,8 @@
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// What every run is told.
 const ALWAYS: &[(&str, &str)] = &[
@@ -77,8 +83,25 @@ const HOOKS: &[&str] = &[
     "reference-transaction",
     "update",
 ];
-/// Commands that only read names, commits and the index: with nothing fetched for them, no
-/// setting names a program they start, and the settings are not listed.
+/// The transports that any repository may use.
+const TRANSPORTS: [&str; 5] = ["file", "git", "http", "https", "ssh"];
+/// What a repository may say itself in the sections that reach the network or a secret. Helpers
+/// have a rule of their own ([`known`]), and where Git LFS sends is asked before it does.
+const HARMLESS: [(&str, &str); 3] = [
+    (
+        "http",
+        "keepalivecount keepaliveidle keepaliveinterval lowspeedlimit lowspeedtime maxrequests \
+         maxretries maxretrytime minsessions postbuffer retryafter version",
+    ),
+    ("credential", "helper usehttppath username"),
+    (
+        "lfs",
+        "access activitytimeout allowincompletepush batchsize concurrenttransfers dialtimeout \
+         fetchexclude fetchinclude keepalive locksverify maxretries maxretrydelay pushurl \
+         repositoryformatversion setlockablereadonly skipdownloaderrors tlstimeout url",
+    ),
+];
+/// Commands that only read names, commits and the index: nothing is fetched for them.
 const PLAIN: &[&str] = &[
     "check-ignore",
     "check-ref-format",
@@ -134,45 +157,88 @@ pub(super) fn limit(
 ) {
     let mut told = always();
     if verb.is_some_and(|verb| PLAIN.contains(&verb)) {
-        tell(git, &told);
         git.env("GIT_NO_LAZY_FETCH", "1");
-        return;
     }
     let filters = match verb {
         Some("status" | "diff") => Filters::Skip,
         _ => Filters::Require,
     };
+    let since = Instant::now();
     let listed = match settings {
         Some(_) => None,
         None => settings_of(make()),
     };
     let Some(settings) = settings.or(listed.as_deref()) else {
+        if since.elapsed() >= LISTING {
+            // Git would not end either: for a folder that cannot be there it only says why.
+            *git = Command::new("git");
+            git.arg("-C").arg(format!("/dev/null/{TOO_LONG}"));
+            return;
+        }
         // Git then fails: for what is wrong in the settings, or else for this.
         git.env("GIT_CONFIG_COUNT", "unknown");
         return;
     };
     told.extend(instead(settings, filters));
-    let theirs = |key: &str| settings.iter().any(|s| s.theirs && s.key == key);
-    let mut only_here = settings
-        .iter()
-        .map(|s| s.key.as_str())
-        .filter(|key| !theirs(key));
-    if only_here.clone().any(|key| key == "core.gitproxy") {
-        git.env("GIT_PROXY_COMMAND", "");
-    }
-    let other_side = only_here.any(|key| {
-        key.starts_with("remote.")
-            && (key.ends_with(".uploadpack") || key.ends_with(".receivepack"))
-    });
     if verb == Some(ANY_BY_OTHERS) {
         let submodules = submodules(&make);
         told.extend(submodules.map(|name| (format!("submodule.{name}.ignore"), "all".into())));
     }
+    let mut refused = Vec::new();
     let pushes = matches!(verb, Some("push" | ANY_BY_OTHERS));
-    if other_side || pushes && pushes_inside(folder, &make) {
-        told.push(("protocol.file.allow".into(), "never".into()));
+    let receives = pushes || verb.is_none();
+    told.extend(other_sides(settings, receives).map(|vcs| (vcs, NO_SIDE.into())));
+    if pushes && pushes_inside(folder, &make) {
+        refused.push("file");
+    }
+    if reaches_proxy(settings) && std::env::var_os("GIT_PROXY_COMMAND").is_none() {
+        if settings.iter().any(|s| s.theirs && s.key == PROXY) {
+            refused.push("git");
+        } else {
+            git.env("GIT_PROXY_COMMAND", "");
+        }
+    }
+    if unclear(settings).is_some() {
+        refused.extend(["http", "https"]);
+    }
+    told.extend(refused.iter().map(|name| (allow(name), "never".into())));
+    // The person's list of transports, which Git takes in place of these settings.
+    if let Ok(list) = std::env::var("GIT_ALLOW_PROTOCOL") {
+        let kept = list.split(':').filter(|name| !refused.contains(name));
+        git.env("GIT_ALLOW_PROTOCOL", kept.collect::<Vec<_>>().join(":"));
     }
     tell(git, &told);
+}
+
+/// The transport of a remote that is refused. There is none of this name, and Git says it.
+const NO_SIDE: &str = "program-named-by-the-repository";
+
+/// `remote.<name>.vcs` of the remotes for which Git would take the repository's program for the
+/// other side: for what they send, which any command may need, and with `receives` what they get.
+fn other_sides(settings: &[Setting], receives: bool) -> impl Iterator<Item = String> + '_ {
+    let mut seen = BTreeSet::new();
+    let first = settings.iter().filter(move |s| seen.insert(&s.key));
+    first.filter_map(move |s| {
+        let (name, last) = s.key.rsplit_once('.')?;
+        let usual = match last {
+            "uploadpack" => "git-upload-pack",
+            "receivepack" if receives => "git-receive-pack",
+            _ => return None,
+        };
+        (name.starts_with("remote.") && !s.theirs && s.value != usual)
+            .then(|| format!("{name}.vcs"))
+    })
+}
+
+const PROXY: &str = "core.gitproxy";
+
+/// Whether Git could get to a proxy for `git://` that the repository names. It takes the first
+/// rule that fits the host, so none after one of the person's for every host.
+fn reaches_proxy(settings: &[Setting]) -> bool {
+    let rules = settings.iter().filter(|s| s.key == PROXY);
+    rules
+        .take_while(|s| !s.theirs || s.value.contains(" for "))
+        .any(|s| !s.theirs)
 }
 
 /// The submodules that `.gitmodules` names, in each place Git may read it from. It can ask for
@@ -205,11 +271,63 @@ fn submodules(make: &impl Fn() -> Command) -> impl Iterator<Item = String> {
     names.into_iter()
 }
 
-/// The settings that count for `git`; `None` when it could not read them all.
+/// How long Git may take to list settings. They can include a file on a disk that does not answer,
+/// or a pipe.
+const LISTING: Duration = Duration::from_secs(10);
+const TOO_LONG: &str = "the settings of this Git repository could not be read in time";
+
+/// The settings that count for `git`; `None` when it could not read them all in time.
 pub(super) fn settings_of(mut git: Command) -> Option<Vec<Setting>> {
     git.args(["config", "--list", "--show-scope", "-z"]);
-    let out = git.output().ok()?;
-    out.status.success().then(|| parse(&out.stdout))
+    let mut child = start(&git).ok()?;
+    let mut out = child.stdout.take()?;
+    let (say, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut all = Vec::new();
+        let read = std::io::Read::read_to_end(&mut out, &mut all);
+        let _ = say.send(read.map(|_| all));
+    });
+    // After `timeout`, which then ended Git too.
+    let Ok(listed) = heard.recv_timeout(LISTING + Duration::from_secs(1)) else {
+        let _ = child.kill();
+        // Elsewhere, as a process that waits for a disk ends only when that answers.
+        std::thread::spawn(move || child.wait());
+        return None;
+    };
+    child.wait().ok().filter(|status| status.success())?;
+    listed.ok().map(|all| parse(&all))
+}
+
+/// Starts `git` under `timeout`, which ends it also when the app is gone by then; where there is
+/// none, only the app does. (To have the system end it with the app would copy the app's memory
+/// tables at every start.)
+fn start(git: &Command) -> std::io::Result<Child> {
+    let run = |new: Command| {
+        let mut git = like(git, new);
+        git.stdin(Stdio::null()).stdout(Stdio::piped());
+        git.stderr(Stdio::null()).spawn()
+    };
+    if cfg!(target_os = "linux") {
+        let mut limited = Command::new("timeout");
+        limited.args(["-s", "KILL", &LISTING.as_secs().to_string()]);
+        limited.arg(git.get_program());
+        if let Ok(child) = run(limited) {
+            return Ok(child);
+        }
+    }
+    run(Command::new(git.get_program()))
+}
+
+/// `new` with the arguments and the environment of `git` as well.
+pub(super) fn like(git: &Command, mut new: Command) -> Command {
+    new.args(git.get_args());
+    for (name, value) in git.get_envs() {
+        match value {
+            Some(value) => new.env(name, value),
+            None => new.env_remove(name),
+        };
+    }
+    new
 }
 
 /// Whether the repository that `git` finds names a filter that is left out. A file that needs it
@@ -280,24 +398,73 @@ fn parse(listed: &[u8]) -> Vec<Setting> {
     settings
 }
 
+/// Whether the repository may not say `key` itself, as it reaches the network or a secret. Then
+/// the value that is as if it was not set, if there is one, for Git and for Git LFS.
+fn guarded(settings: &[Setting], key: &str) -> Option<Option<&'static str>> {
+    let (section, rest) = key.split_once('.')?;
+    let last = rest.rsplit('.').next()?;
+    let harmless = HARMLESS.iter().find(|(name, _)| *name == section);
+    if harmless.map_or(
+        section != "remote" || !last.starts_with("proxy"),
+        |(_, names)| names.split(' ').any(|name| name == last),
+    ) {
+        return None;
+    }
+    // Theirs may be for another address, and only Git can tell which one counts.
+    let is_it = |own: &str| own.starts_with("http.") && own.rsplit('.').next() == Some(last);
+    let theirs = settings.iter().any(|s| s.theirs && is_it(&s.key));
+    let mut names = std::env::vars_os().map(|(name, _)| name.to_ascii_lowercase());
+    Some(match (section, last) {
+        ("credential", "interactive" | "protectprotocol" | "sanitizeprompt") => Some("true"),
+        ("lfs", _) => Some(""),
+        _ if theirs => None,
+        (_, "sslverify") => Some("true"),
+        (_, "savecookies") => Some("false"),
+        (_, "cookiefile") => Some(""),
+        // An empty one also leaves out the proxy of their environment.
+        (_, "proxy") if !names.any(|n| n.to_string_lossy().ends_with("_proxy")) => Some(""),
+        _ => None,
+    })
+}
+
+/// The repository's setting that cannot be taken back: the person has none in its place, or both
+/// would count (headers and addresses add up).
+pub(super) fn unclear(settings: &[Setting]) -> Option<&str> {
+    let one = |key: &str| !key.ends_with(".extraheader") && !key.ends_with(".curloptresolve");
+    let theirs = |key: &str| one(key) && settings.iter().any(|s| s.theirs && s.key == key);
+    let mut keys = settings.iter().filter(|s| !s.theirs).map(|s| &*s.key);
+    keys.find(|key| guarded(settings, key) == Some(None) && !theirs(key))
+}
+
+fn allow(transport: &str) -> String {
+    format!("protocol.{transport}.allow")
+}
+
 /// What to say in place of the repository's settings that name a program.
 fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
     let theirs = |key: &str| {
-        let own = settings.iter().rev().find(|s| s.theirs && s.key == key);
+        // Two names of one setting: Git takes the last of either.
+        let openpgp = ["gpg.program", "gpg.openpgp.program"];
+        let is_it = |name: &str| name == key || openpgp.contains(&key) && openpgp.contains(&name);
+        let own = settings.iter().rev().find(|s| s.theirs && is_it(&s.key));
         own.map(|s| s.value.clone())
     };
     let named: BTreeSet<&str> = settings
         .iter()
-        .filter(|s| !s.theirs && !known(&s.key, &s.value))
+        .filter(|s| !s.theirs && (!known(&s.key, &s.value) || theirs(&s.key).is_some()))
         .map(|s| s.key.as_str())
         .collect();
     let mut told = Vec::new();
     for key in named {
-        let Some(nothing) = nothing_for(key) else {
+        let nothing = guarded(settings, key).map(Option::unwrap_or_default);
+        let Some(nothing) = nothing.or_else(|| nothing_for(key)) else {
             continue;
         };
+        // An empty one would keep Git from the person's in the environment.
+        let ask = std::env::var_os("SSH_ASKPASS").filter(|_| key == "core.askpass");
+        let nothing = ask.map_or(nothing.into(), |ask| text(ask.as_encoded_bytes()));
         // Without a `process` of the person's, an empty one leaves out the whole filter.
-        told.push((key.to_string(), theirs(key).unwrap_or(nothing.into())));
+        told.push((key.to_string(), theirs(key).unwrap_or(nothing)));
         let (name, last) = key.rsplit_once('.').unwrap_or_default();
         if key.starts_with("filter.") {
             let required = format!("{name}.required");
@@ -315,9 +482,43 @@ fn instead(settings: &[Setting], filters: Filters) -> Vec<(String, String)> {
             told.push(("gc.auto".into(), "0".into()));
         }
     }
-    // An address `ext::<command>` starts the command.
-    let ext = theirs("protocol.ext.allow").or_else(|| theirs("protocol.allow"));
-    told.push(("protocol.ext.allow".into(), ext.unwrap_or("never".into())));
+    let last = |key: &str| {
+        let any = settings.iter().rev().find(|s| s.key == key);
+        any.map(|s| s.value.clone())
+    };
+    let all = "protocol.allow";
+    let general = theirs(all);
+    // Only the person allows another transport by its name.
+    let usual = TRANSPORTS.map(allow);
+    let named = settings.iter().map(|s| s.key.clone());
+    let named = named.filter(|key| key.starts_with("protocol.") && key.ends_with(".allow"));
+    for key in named.chain([all.into()]).chain(usual.clone()) {
+        let git_s = if key == usual[0] { "user" } else { "always" };
+        let given = || last(&key).or_else(|| last(all)).unwrap_or(git_s.into());
+        let own = theirs(&key).or_else(|| general.clone());
+        let own = own.or_else(|| usual.contains(&key).then(given));
+        told.push((key, own.unwrap_or("never".into())));
+    }
+    if unclear(settings).is_some() {
+        // Git LFS connects by itself, so Git does not start it either.
+        for s in settings {
+            let key = s
+                .key
+                .strip_prefix("filter.")
+                .and_then(|k| k.rsplit_once('.'));
+            let of_lfs = |name: &str| name == "lfs" || s.value.contains("lfs");
+            if let Some((name, _)) = key.filter(|(name, _)| of_lfs(name)) {
+                let require = (filters == Filters::Require).to_string();
+                told.push((format!("filter.{name}.process"), String::new()));
+                told.push((format!("filter.{name}.required"), require));
+            }
+        }
+    }
+    // Said in every run: a project's `.lfsconfig` can have it too, and Git's settings come first.
+    let to = theirs("lfs.gitprotocol").unwrap_or("https".into());
+    told.push(("lfs.gitprotocol".into(), to));
+    // Nor can a repository take back the person's wish to check signatures.
+    told.extend(theirs("merge.verifysignatures").map(|own| ("merge.verifysignatures".into(), own)));
     let helper = |s: &&Setting| s.key.starts_with("credential.") && s.key.ends_with(".helper");
     let mine = |s: &&Setting| s.theirs || known(&s.key, &s.value);
     if !settings.iter().filter(helper).all(|s| mine(&s)) {
@@ -341,8 +542,7 @@ fn nothing_for(key: &str) -> Option<&'static str> {
         | ("diff", "external" | "command" | "textconv")
         | ("core", "askpass")
         | ("gc", "recentobjectshook")
-        | ("remote", "vcs")
-        | ("lfs", "clean" | "smudge" | "path" | "standalonetransferagent") => "",
+        | ("remote", "vcs") => "",
         // Says there is a conflict, which leaves both sides for the person.
         ("merge", "driver") => "false",
         ("gpg", "program") => match name {
@@ -389,7 +589,8 @@ fn known(key: &str, value: &str) -> bool {
                 "store",
                 "wincred",
             ];
-            plain_words(value) && helpers.contains(&value.split(' ').next().unwrap_or_default())
+            // With an option it could keep passwords elsewhere.
+            key.ends_with(".helper") && helpers.contains(&value)
         }
         _ => false,
     }

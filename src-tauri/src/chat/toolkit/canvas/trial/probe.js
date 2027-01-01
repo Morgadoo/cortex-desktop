@@ -33,6 +33,9 @@
 
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const CONTROLS = 'button, a[href], [role=button], input, select, textarea, summary';
+  const FIELDS = 'input, select, textarea';
+  // The fields a person fills letter by letter; a date, a colour or a slider is set whole.
+  const WRITTEN = `textarea, ${['text', 'search', 'url', 'tel', 'password', 'email', 'number'].map((t) => `input[type=${t}]`).join(', ')}, input:not([type])`;
   const label = (el) => {
     const own = 'labels' in el && el.labels?.length ? [...el.labels[0].childNodes].filter((n) => !n.contains(el)).map((n) => n.textContent).join(' ') : '';
     return short(own, 60) || short(el.tagName === 'SELECT' ? el.selectedOptions[0]?.text : el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || el.title || el.id, 60);
@@ -58,12 +61,12 @@
     const side = /^(Shift|Control|Alt|Meta)$/.test(k) ? k + 'Left' : k;
     const code = /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : k === ' ' ? 'Space' : side;
     const held = { shiftKey: k === 'Shift' && type === 'keydown', ctrlKey: k === 'Control' && type === 'keydown' };
-    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
+    return (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
   };
   const mouse = (type, el, x, y, button, moved = [0, 0]) => {
     const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
     const buttons = type.endsWith('down') ? (button === 2 ? 2 : 1) : 0;
-    el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
+    return el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   // Long enough for the app to draw a few times: without the graphics card one picture can take
@@ -119,6 +122,41 @@
     }
     return [x, y];
   };
+  const called = (el) => { const own = el.closest(CONTROLS); return own ? `"${label(own)}"` : `<${el.tagName.toLowerCase()}>`; };
+  // Down, a while and up, as a hand does. The click goes to what holds both places, and to nothing
+  // when the app took away what was pressed. An app that answers to the press itself may do that.
+  const tap = async (at, n, { press, seconds, away } = {}) => {
+    const el = away ?? under(...at);
+    const took = ['pointerdown', 'mousedown'].map((type) => mouse(type, el, ...at, n)).at(-1);
+    const field = el.closest(FIELDS);
+    if (took && field) field.focus();
+    else if (took && !captured && document.activeElement?.matches(FIELDS)) document.activeElement.blur();
+    await wait(0);
+    const answered = !el.isConnected;
+    await (press ? hold(seconds, 0.15) : wait(100));
+    const up = away?.isConnected ? away : under(...at);
+    for (const type of ['pointerup', 'mouseup']) mouse(type, up, ...at, n);
+    if (n !== 0 || answered) return;
+    let both = el.isConnected ? el : null;
+    while (both && !both.contains(up)) both = both.parentElement;
+    if (both) mouse('click', both, ...at, n);
+    else throw new Error(`the click was lost, as it is for the user: the app replaced ${called(el)} while the mouse was down on it`);
+  };
+  // In the place of what the field has, to whatever has the focus after each letter: a pause lets
+  // the app draw. The end of a long text goes without one, to stay within the time of a step.
+  const write = async (el, letters) => {
+    el.select();
+    const until = performance.now() + 1200;
+    for (const [n, letter] of letters.entries()) {
+      if (!document.activeElement?.matches(WRITTEN))
+        throw new Error(`the field lost the focus after "${letters.slice(0, n).join('')}": the app drew it again, so the user has to click it for each letter`);
+      const k = letter === '\n' ? 'Enter' : letter;
+      if (key('keydown', k)) document.execCommand('insertText', false, letter);
+      key('keyup', k);
+      if (performance.now() < until) await wait(20);
+    }
+    document.activeElement?.dispatchEvent(new Event('change', { bubbles: true }));
+  };
   const STEPS = {
     async click(name, _, __, n) {
       if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
@@ -126,8 +164,16 @@
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
       const seen = spot(el);
       lands(n, seen);
-      if (seen) pointer = seen;
-      el.click();
+      if (!seen) {
+        const box = el.getBoundingClientRect();
+        return tap([box.left + box.width / 2, box.top + box.height / 2], 0, { away: el });
+      }
+      const over = under(...seen);
+      const same = el.contains(over) || over.contains(el) || [...(el.labels ?? [])].some((l) => l.contains(over));
+      if (!same) throw new Error(`${called(over)} is drawn over "${short(name, 60)}", so the user cannot click it`);
+      pointer = seen;
+      for (const type of ['pointermove', 'mousemove']) mouse(type, over, ...seen, 0);
+      await tap(seen, 0, { away: over !== el && over.contains(el) ? el : null });
     },
     async key(name, step, before) {
       const k = named(name);
@@ -151,7 +197,9 @@
     async type(text, step) {
       const el = step.into ? find(step.into) : document.activeElement;
       if (!el || !('value' in el)) throw new Error('there is no field to write in');
+      if (el.disabled || el.readOnly) throw new Error('the field takes no text now');
       el.focus();
+      if (text !== '' && el.matches(WRITTEN)) return write(el, [...String(text)]);
       const option = el.tagName === 'SELECT' && [...el.options].find((o) => short(o.text).toLowerCase() === short(text).toLowerCase());
       if (option) text = option.value;
       const proto = Object.getPrototypeOf(el);
@@ -168,14 +216,8 @@
         const over = under(toX, toY);
         for (const type of ['pointermove', 'mousemove']) mouse(type, over, toX, toY, 0);
       }
-      const [x, y] = here();
-      const el = under(x, y);
-      const n = /right/i.test(button) ? 2 : 0;
-      lands(at, [x, y]);
-      for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
-      await hold(step?.seconds, 0.15);
-      for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
-      if (n === 0) mouse('click', el, x, y, n);
+      lands(at, here());
+      await tap(here(), /right/i.test(button) ? 2 : 0, { press: true, seconds: step?.seconds });
     },
     // Points across and down, a little at a time, as a hand does.
     async move(by, _, __, n) {

@@ -104,12 +104,21 @@ are taken one by one, without the empty ones between. The first 5,000 rows are r
 the columns of the sheet; where that is more than two million cells, a line ends at its last value.
 Other documents are read in the app, each within its limits: several windows add up.
 
+A web page is read by `support/html.rs`, and `scripts/check-layers.py` keeps the HTML parser out of
+every other file. At most 128 tags are open at once, and tags that a page leaves open are opened
+again only up to a cost; past that the tags are left out and the text stays. After 10 seconds the
+rest is not read, and the text begins by saying so, in English; what needs the title or the links
+too reads the page two or three times. A page saved to a library shows this
+when it is opened, not when it is saved; the side-panel reader, which shows only the article, does
+not show it. The reader's own search for the article has no limit: a page of 4.5 MB with 60,000
+paragraphs, each 100 tags deep, took it 13 seconds.
+
 ### The rest of the app crate: `src-tauri/src/`
 
 | Module | Role |
 |---|---|
 | `app.rs`, `handlers.rs` | Startup and the command list (`handlers.rs` is generated) |
-| `support/` | Services below everything: settings files, HTTP clients, slugs, ZIP archives read under limits |
+| `support/` | Services below everything: settings files, HTTP clients, slugs, ZIP archives and web pages read under limits |
 | `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |

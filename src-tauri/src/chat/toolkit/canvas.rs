@@ -391,7 +391,6 @@ pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Canvas, ChatError> {
 
 /// A conversation's canvases, oldest first, with their current text. Turns get them through
 /// the turn state cache (`TurnState::canvases_for`), which keeps each artifact between turns.
-#[cfg(test)]
 pub(in crate::chat) fn list_for(config_dir: &Path, conversation_id: &str) -> Vec<Canvas> {
     oldest_first(canvases(config_dir, |e| of_chat(e, conversation_id)))
 }

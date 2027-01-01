@@ -42,8 +42,8 @@ mod programs;
 #[cfg(any(test, feature = "test-utils"))]
 pub use linked::PERSON;
 pub use linked::{
-    attributes_base, host_git_at, leaves_out_filters, limit_programs, private_excludes, settings,
-    worktree_git, worktree_git_at, worktree_git_knowing, Linked,
+    attributes_base, git_of, host_git_at, leaves_out_filters, limit_programs, private_excludes,
+    settings, unclear_setting, worktree_git, worktree_git_at, worktree_git_knowing, Linked,
 };
 pub use programs::{missing_filter, Setting};
 

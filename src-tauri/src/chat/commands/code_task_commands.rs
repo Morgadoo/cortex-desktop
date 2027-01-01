@@ -7,6 +7,7 @@
 use super::*;
 use crate::chat::code::{self, Forges};
 use crate::chat::terminal::Terminals;
+use tokio::task::block_in_place;
 
 /// Makes the suggested test command, as the user was shown it, the check of a task and of the
 /// repository's next ones.
@@ -134,11 +135,13 @@ pub(crate) async fn chat_task_pr_open(
     task_id: String,
     title: String,
     body: String,
+    to: Option<Vec<String>>,
 ) -> Result<code::Opened, String> {
     let config = config_dir(&app)?;
+    let to = block_in_place(|| code::push_agreed(&config, &task_id, to, false))?;
     stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
     let opened =
-        blocking(move || code::open_pr(&config, &task_id, &title, &body, &Forges::default()))
+        blocking(move || code::open_pr(&config, &task_id, &title, &body, to, &Forges::default()))
             .await?;
     changed(&app, &opened.task);
     Ok(opened)
@@ -150,10 +153,12 @@ pub(crate) async fn chat_task_push(
     app: AppHandle,
     state: State<'_, ChatState>,
     task_id: String,
+    to: Option<Vec<String>>,
 ) -> Result<code::CodeTask, String> {
     let config = config_dir(&app)?;
+    let to = block_in_place(|| code::push_agreed(&config, &task_id, to, false))?;
     stop_task_writers(&config, &state, &code::load_task(&config, &task_id)?).await?;
-    let task = blocking(move || code::push(&config, &task_id)).await?;
+    let task = blocking(move || code::push(&config, &task_id, to)).await?;
     changed(&app, &task);
     Ok(task)
 }
@@ -214,11 +219,13 @@ pub(crate) async fn chat_task_cleanup(
     state: State<'_, ChatState>,
     task_id: String,
     confirmed: bool,
+    to: Option<Vec<String>>,
 ) -> Result<code::Cleanup, String> {
     let config = config_dir(&app)?;
+    let to = block_in_place(|| code::push_agreed(&config, &task_id, to, true))?;
     stop_task_work(&state, &code::load_task(&config, &task_id)?)?;
     let id = task_id.clone();
-    let done = blocking(move || code::cleanup_task(&config, &id, confirmed)).await?;
+    let done = blocking(move || code::cleanup_task(&config, &id, confirmed, to)).await?;
     if let Ok(task) = code::load_task(&config_dir(&app)?, &task_id) {
         changed(&app, &task);
     }

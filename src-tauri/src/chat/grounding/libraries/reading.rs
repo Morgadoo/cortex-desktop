@@ -277,7 +277,7 @@ fn text_of(path: &Path, bytes: Vec<u8>) -> Result<String, ChatError> {
         e if OFFICE_EXTENSIONS.contains(&e) => office_text(&bytes, e)?,
         "html" | "htm" => {
             let raw = String::from_utf8(bytes).map_err(ChatError::internal)?;
-            let doc = scraper::Html::parse_document(&raw);
+            let doc = crate::support::html::document(&raw);
             let body = scraper::Selector::parse("body").expect("selector");
             doc.select(&body)
                 .next()
