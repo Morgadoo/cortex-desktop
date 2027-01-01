@@ -104,6 +104,18 @@ Private registries are later work (`package-private-registries`).
   - *At most 1 GB, the oldest first.* It counts within the 5 GB of the whole store (D12) and leaves four fifths for the packages, which are what an install without a network needs. They are kept compressed: three small packages took 7 to 10 KB each, and the largest answers of npm have some 80 MB before that.
   - *With Privado on, for a chat with confidential content, or when a registry cannot be reached,* an answer of any age is used. The tools are shown only versions whose file is stored, and the command's result says why and how old the oldest answer used is. A registry that could not be reached is tried again after a minute. One that answers with an error is not taken for one that cannot be reached.
   - *One function chooses* between the registry, the kept answer and what is stored, from plain facts (`choice.rs`).
+- **With encryption on** (`other-programs-files-stay-readable`) each of the store's files is of one of these kinds:
+
+  | What | Where | With encryption on | A plain copy put there later |
+  |---|---|---|---|
+  | The newer list of reports | `<app data>/chat/packages/list.gz` | Encrypted | Waits for the person. Until then the app's own list is used, and with neither the store does not start |
+  | What a person allowed, and when the list was updated | `<app data>/chat/packages/state.json` | Encrypted. Nothing writes it before 4.5 | Waits for the person, and is neither used nor written over |
+  | Package files, the record of the first time, registries' answers | `<app cache>/packages/` | Plain, as it is outside the data folder | Nobody is asked. A package file is hashed each time, and every rule is applied to an answer again. Who can write there can change a record or an answer, as before |
+  | The projects' caches and build output | `<app cache>/task-shell/projects/` | Plain: the tools read them | Nobody is asked |
+  | The socket, the certificate and the helper of a command | The runtime folder, until the command's first connection | Plain: the tools read them | Nobody is asked |
+  | The rules, the counts of names and of space, the questions, the certificate's key | In memory only | In no file | There is none |
+
+  The store has no lock file: it locks folders of the cache and the runtime folder, and writes nothing in them for it. The caches say which packages a person uses, also with encryption on, and the text in Settings that lists what stays plain does not name them yet. That has to be said before the store is turned on (4.7).
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key, which is the same one when the folder is the repository's main checkout.
 - **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. A limit: the main checkout is found by the folder's name, so a worktree replaced by one of another repository, in the same moment in which its key is made, gets the key of that one. Where the file system keeps no such numbers (a USB stick), only the path counts.

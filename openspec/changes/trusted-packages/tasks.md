@@ -64,7 +64,7 @@ Off in release builds until package 4 is merged.
 - [x] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer. Look again at the 140 new names a day, and at a limit of a day for names that do not exist (design D8)
 - [ ] 4.6 npm scripts off, and the list of those not run
-- [ ] 4.7 Security review of packages 3 and 4
+- [ ] 4.7 Security review of packages 3 and 4. Before it, the encryption setting says that the cache of packages stays plain (design D5)
 - [ ] 4.8 [owner] Turn the store on for isolated commands on Linux. Only after the owner has read the review of 4.7 and what the store does, and a person has said yes to turning it on: no earlier yes counts for this, and no agent decides it. Then a user journey that installs a package from a registry on this computer
 - [ ] 4.9 Run the checks listed in CONTRIBUTING.md under "Before you push"
 

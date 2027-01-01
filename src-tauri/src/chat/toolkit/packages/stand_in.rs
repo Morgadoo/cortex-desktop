@@ -172,7 +172,7 @@ fn list(rows: &str) -> List {
     List::read(&packed(rows)).unwrap()
 }
 
-fn packed(rows: &str) -> Vec<u8> {
+pub(super) fn packed(rows: &str) -> Vec<u8> {
     use std::io::Write as _;
     let count = rows.lines().count();
     let head = format!("cortex-package-list\t2\t2026-12-31T00:00:00Z\t{count}\t{count}\tattacks\n");
