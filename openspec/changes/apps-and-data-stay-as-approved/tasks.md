@@ -35,4 +35,4 @@
 
 ## 7. Checks
 
-- [ ] 7.1 Everything under "Before you push" in CONTRIBUTING.md
+- [x] 7.1 Everything under "Before you push" in CONTRIBUTING.md
