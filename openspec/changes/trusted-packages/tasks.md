@@ -43,7 +43,7 @@ Off in release builds until package 4 is merged.
 
 - [x] 4.1 The rules of design D7 as one function without I/O; a test for each rule and for their order
 - [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
-- [ ] 4.3 New packages and names like well-known ones; a list of well-known names made with the script of 2.3. Done: how old a package is, and comparing names. Missing: the list itself
+- [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
 - [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
@@ -69,4 +69,5 @@ Off in release builds until package 4 is merged.
 - [ ] 6.4 The review checklist of `docs/design-system.md`: keyboard, 360 px, both themes, Arabic
 - [ ] 6.5 [owner] A person who is not technical says, from the page alone, whether something needs them and what they would do
 - [ ] 6.6 Update `docs/versao-pessoal-1.md`, `docs/network.md`, `changelog.md` and the plan
-- [ ] 6.7 Run the checks listed in CONTRIBUTING.md under "Before you push"
+- [ ] 6.7 Read layout 13 of `pnpm-lock.yaml`, once pnpm 13 is out and the layout is final. Until then the page says that it does not know the file
+- [ ] 6.8 Run the checks listed in CONTRIBUTING.md under "Before you push"

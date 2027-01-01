@@ -131,7 +131,7 @@ In this order, for a project and a version:
 1. **Reported as malicious (`MAL-`), and the report not withdrawn:** refused. There is no button to allow it.
 2. **Bytes differ from the checksum:** refused.
 3. **In the project's committed lockfile, with the same checksum where the lockfile has one:** allowed, even when young, and marked "recent".
-4. **The package itself is new** (first version under 30 days ago) or its name is one edit away from a widely used one: a person is asked.
+4. **The package itself is new** (first version under 30 days ago): a person is asked.
 5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
 6. **Otherwise:** allowed.
 
@@ -149,7 +149,7 @@ A known vulnerability does not block, also when it is already used in attacks. B
 
 The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. One that is there as something else than text, or is longer than 512 bytes, is not understood, which is not the same as having none. The longest found in real lockfiles has 191. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing. So does a linked worktree when its main checkout and it do not name each other: its own branch is one that the assistant writes. A limit that comes with it: a submodule, or a checkout whose Git folder is elsewhere, also has a file as its `.git`, so it gives nothing here and its versions follow the other rules.
 
-**Names.** One edit is a letter more, less or another, or two neighbours in each other's place, between names in their registry's one form. A widely used package is never doubtful for its own name.
+**Names like those of widely used packages are not asked about.** It was measured on 1 January 2027 with limits fixed before: one edit from the 5,000 most used, not among the 15,000 most used, first published less than a year ago. It asked about 1 of 18,754 names in 52 public lockfiles, so it was seldom wrong, but it added little. The list already refuses all 1,510 malicious packages with such a name. Of the 621 whose first day is known, the question about packages under 30 days old would have come on that day for every one, and 90 stayed unreported for longer than that, 66 of them from one campaign. So no list of widely used names is made or shipped.
 
 **A correction still waiting.** When a version under 7 days corrects a known vulnerability of the version in use, the package's page offers to use it now, for that project.
 
@@ -282,6 +282,8 @@ Each state has a word and an icon as well as a colour. Text from a registry is s
 | Folders inside folders | 12 |
 | Files of packages read in a repository | the first 500 by path |
 | One lockfile | 16 MiB, 50,000 packages, 1,500,000 values |
+| A project's own folder in `package-lock.json` | 32 levels, 1,024 bytes |
+| Checksums that old `Cargo.lock` and `poetry.lock` layouts keep apart | 100,000,000 for packages times entries |
 | One manifest (`package.json`, `pyproject.toml`, `Cargo.toml`) | 4 MiB, 1,500,000 values |
 | One TOML file, of either kind | a cost of 3,000,000, counted over the text before it is read: 1 for each piece of it, 20 for one that can begin a table or a list |
 | Different packages in a repository | 100,000 |
