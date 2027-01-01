@@ -45,6 +45,10 @@
 
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
+- When the last thing Cortex saw of an app it made was an error or a freeze, it tries once to mend it before it answers.
+- When Cortex tries an app, it notices a button that does not hear your click because the app keeps writing its label again.
+- When Cortex tries an app that loads itself again, what the app saved is still there, as it is for you. It no longer says that your progress is lost.
+- The check of an answer with figures or code also runs with models that do not have a medium level of effort.
 - “~4,000 € in winter and ~8,000 € in summer” is shown as written. Only text between two tildes on each side is struck through, in answers, documents and exports.
 - Run on a block of code asks first on a computer where Cortex cannot isolate the code, and says what the code could reach there. Where it is isolated, it runs as before.
 - Importing a skill with the name of one you have asks before it takes its place. Yours stays in your skills under another name, turned off, with its files and earlier versions, and the new one has only its own files.
@@ -111,6 +115,8 @@
 - An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex. A linked chat that cannot be read is no longer replaced by a new one without a word.
 - An approval button in Telegram decides nothing after you turn those approvals off, or while Private is on.
 - Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
+- What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
+- With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
 - A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
 - A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
 - When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.

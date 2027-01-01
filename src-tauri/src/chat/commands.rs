@@ -221,6 +221,8 @@ pub enum SpeechOut {
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
     pub attachment_destination: Option<String>,
+    /// The speech stays here, and the service chosen is elsewhere: the model here hears it.
+    pub stays: bool,
     pub settings: crate::chat::audio::AudioSettings,
     /// What the `provider` engines resolve to now.
     pub provider_speech_model: Option<String>,

@@ -35,6 +35,13 @@ test('steps are read as the engine reads them', () => {
   assert.equal(stepsOf([{ wait: 1 }, { key: 'w' }]).length, 2);
   assert.equal(stepsOf('[{"click":"Go"}]').length, 1);
   assert.equal(stepsOf({ click: 'Go' }).length, 1);
+  assert.deepEqual(
+    stepsOf([
+      { press: 'left', wait: 1 },
+      { wait: 2, click: null },
+    ]),
+    [{ press: 'left' }, { wait: 1 }, { click: null, wait: 2 }]
+  );
   for (const none of [[], {}, '', 'click Go', true, undefined, ['a']]) assert.deepEqual(stepsOf(none), []);
 });
 
@@ -101,6 +108,7 @@ test('a trial without steps says how the app opened', () => {
 test("a step that a person could not make says so in the app's words", () => {
   const says = (why: string) => outcome(`failed: ${why}`)?.says[0]?.text;
   assert.match(says('the click was lost, as it is for the user: the app replaced "Sell" while the mouse was down on it') ?? '', /^The click was lost/);
+  assert.match(says('the click was lost, as it is for the user: the app writes the text of "Save" again while it is pressed') ?? '', /drew the button again/);
   assert.match(says('the field lost the focus after "A": the app drew it again') ?? '', /^The field stopped/);
   assert.match(says('<p> is drawn over "Sell", so the user cannot click it') ?? '', /^Something is drawn over/);
 });

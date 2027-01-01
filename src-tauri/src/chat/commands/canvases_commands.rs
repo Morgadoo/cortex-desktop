@@ -695,11 +695,12 @@ pub fn chat_open_preview(app: AppHandle, url: String) -> Result<(), String> {
 
 /// A video attachment as frames and a soundtrack transcript (ffmpeg).
 #[tauri::command]
-pub async fn chat_read_video(
-    app: AppHandle,
+pub async fn chat_read_video<R: tauri::Runtime>(
+    app: AppHandle<R>,
     name: String,
     data: String,
     approved: String,
+    place: Option<engine::Place>,
 ) -> Result<crate::chat::video::Digest, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -712,15 +713,15 @@ pub async fn chat_read_video(
         .extension()
         .and_then(|e| e.to_str())
         .filter(|e| e.chars().all(|c| c.is_ascii_alphanumeric()))
-        .unwrap_or("mp4")
-        .to_string();
+        .unwrap_or("mp4");
     // A private temporary file, removed once read.
-    let path = std::env::temp_dir().join(format!(
-        "cortex-video-{}.{ext}",
-        uuid::Uuid::new_v4().simple()
-    ));
+    let file = format!("cortex-video-{}.{ext}", uuid::Uuid::new_v4().simple());
+    let path = std::env::temp_dir().join(file);
     crate::chat::at_rest::write(&path, bytes).map_err(|e| e.to_string())?;
-    let digest = crate::chat::video::digest(&config_dir(&app)?, &path, &approved).await;
+    let dir = config_dir(&app)?;
+    let open = engine::speech_stays(&app.state::<ChatState>(), &dir, place).open();
+    let reading = crate::chat::video::digest(&dir, &path, &approved);
+    let digest = crate::chat::egress::only_while(open, reading).await;
     let _ = std::fs::remove_file(&path);
     digest.map_err(String::from)
 }
