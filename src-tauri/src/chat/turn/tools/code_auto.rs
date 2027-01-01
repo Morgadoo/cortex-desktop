@@ -156,6 +156,69 @@ pub(super) fn locate(
     Location::Outside
 }
 
+/// The most names a pattern may stand for in a command that runs without a card.
+const MOST_NAMES: usize = 5_000;
+
+/// Whether a command that only reads by its words opens nothing outside `roots`, with every link
+/// followed. Asked for the decision, and again after a card: what a program changes in the moment
+/// before the command starts is not seen.
+pub(super) fn reads_inside(
+    roots: &[PathBuf],
+    scratch: Option<&Path>,
+    command: &str,
+    workdir: &str,
+) -> bool {
+    let Some(first) = roots.first() else {
+        return false;
+    };
+    let Some(named) = cortex_kernel::read_only::named_here(command, &first.join(workdir)) else {
+        return false;
+    };
+    let inside = |path: &Path| {
+        let place = locate(roots, scratch, false, path);
+        matches!(place, Location::Root | Location::Inside)
+    };
+    named.iter().all(|name| {
+        let itself = name.from.join(&name.path);
+        let matched = match name.pattern {
+            true => expanded(&name.from, &name.path),
+            false => Some(Vec::new()),
+        };
+        // A file whose name starts with a dash would be read as an option.
+        let option = |path: &Path| {
+            let own = path.strip_prefix(&name.from).unwrap_or(path);
+            own.to_string_lossy().starts_with('-')
+        };
+        matched.is_some_and(|paths| {
+            !paths.iter().any(|path| option(path))
+                && paths.iter().chain([&itself]).all(|path| {
+                    inside(path)
+                        && (!name.opens_folder
+                            || !path.is_dir()
+                            || std::fs::read_dir(path).is_ok_and(|entries| {
+                                entries.flatten().all(|entry| inside(&entry.path()))
+                            }))
+                })
+        })
+    })
+}
+
+/// What the shell may put in place of `pattern` in `from`, or more; `None` for too much of it.
+fn expanded(from: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
+    let part = |part: &str| match part {
+        // Which brackets were quoted is not known here.
+        part if part.contains(['[', ']', '\\']) || part.contains("**") => "*".to_string(),
+        part => part.to_string(),
+    };
+    let parts: Vec<String> = pattern.split('/').map(part).collect();
+    let folder = glob::Pattern::escape(from.to_str()?);
+    let found = glob::glob(&format!("{folder}/{}", parts.join("/"))).ok()?;
+    let paths: Vec<PathBuf> = (found.take(MOST_NAMES + 1))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    (paths.len() <= MOST_NAMES).then_some(paths)
+}
+
 pub(in crate::chat::turn) type Notes = std::sync::Mutex<Vec<String>>;
 
 /// The local Decisor's word on a command whose effect the reader cannot place: a level when it is

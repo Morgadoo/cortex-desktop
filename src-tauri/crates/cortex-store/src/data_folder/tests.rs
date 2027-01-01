@@ -370,3 +370,80 @@ fn library_v2_preserves_memories_and_switches_and_runs_once() {
         0
     );
 }
+
+/// The folder's parent, where nothing can be made or renamed while this lives. `None` for an
+/// administrator, who can write anywhere.
+#[cfg(unix)]
+struct ReadOnly(PathBuf);
+
+#[cfg(unix)]
+impl ReadOnly {
+    fn new(dir: &Path) -> Option<Self> {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
+        let held = Self(dir.to_path_buf());
+        fs::write(dir.join("probe"), "").is_err().then_some(held)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for ReadOnly {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_moved_or_marked_is_not_ready() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = data_dir(&root);
+    let current = current_versions();
+    let go = |policy| prepare(&dir, policy, TODAY, &current, APP);
+    {
+        let Some(_held) = ReadOnly::new(root.path()) else {
+            return;
+        };
+        let new = go(BeforeV1::SetAside);
+        assert!(matches!(new, Prepared::NotMarked(_)) && !new.is_ready());
+        assert!(!dir.exists());
+    }
+    // With what stopped it gone, the next start is an ordinary first one.
+    assert!(go(BeforeV1::SetAside).is_ready());
+
+    fs::remove_file(dir.join(MANIFEST)).unwrap();
+    beta_folder(&dir);
+    let before = snapshot(&dir);
+    {
+        let _held = ReadOnly::new(root.path()).unwrap();
+        let old = go(BeforeV1::SetAside);
+        assert!(matches!(old, Prepared::NotMoved(_)) && !old.is_ready());
+    }
+    {
+        let _held = ReadOnly::new(&dir).unwrap();
+        let adopted = go(BeforeV1::Adopt);
+        assert!(matches!(adopted, Prepared::NotMarked(_)) && !adopted.is_ready());
+    }
+    assert_eq!(snapshot(&dir), before);
+    assert!(matches!(go(BeforeV1::SetAside), Prepared::SetAside(_)));
+}
+
+#[test]
+fn an_old_folder_goes_back_when_the_new_one_cannot_be_marked() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = data_dir(&root);
+    beta_folder(&dir);
+    let before = snapshot(&dir);
+    for made in [false, true] {
+        let mark = || {
+            if made {
+                fs::create_dir(&dir).unwrap();
+            }
+            Err("disk full".to_string())
+        };
+        assert_eq!(set_aside(&dir, TODAY, mark), Err("disk full".into()));
+        assert_eq!(snapshot(&dir), before);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+}

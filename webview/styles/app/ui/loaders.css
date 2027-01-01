@@ -73,7 +73,7 @@ img.img-wait { background: var(--bg-hover); animation: ld-breathe var(--dur-loop
 .boot-splash.leaving { animation: fade-out var(--dur-exit) var(--ease) both; }
 
 /* Everything saved is locked (shell/data-locked.ts): one page in place of the whole interface. */
-.data-locked { flex: 1; height: 100vh; overflow-y: auto; display: grid; padding: 40px 24px; background: var(--bg); color: var(--text); }
+.data-locked { flex: 1; height: var(--page-height); overflow-y: auto; display: grid; padding: 40px 24px; background: var(--bg); color: var(--text); }
 .data-locked-text { width: min(560px, 100%); margin: auto; display: flex; flex-direction: column; gap: 14px; }
 .data-locked-text > .icon { color: var(--accent); }
 .data-locked :is(h1, h2, p, ol, dl, dd) { margin: 0; }

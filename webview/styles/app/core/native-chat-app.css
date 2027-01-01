@@ -42,5 +42,5 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; width: 100%
 ::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-hover); }
 ::-webkit-scrollbar-track { background: transparent; }
 
-.app { display: flex; height: 100vh; }
+.app { display: flex; height: var(--page-height); }
 

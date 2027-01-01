@@ -38,7 +38,7 @@ import { api, type ChatEvent, type ContextInUse, type Conversation, type Project
 import { inUseItems, leftOutNote } from '../core/context-in-use';
 import { plural } from '../core/plural';
 import { actionFor } from '../core/shortcuts';
-import { clear, h } from '../ui/h';
+import { arrange, clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { popover, toast } from '../ui/overlay';
@@ -58,7 +58,7 @@ import { dateTime } from '../core/locale';
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
   readonly key: string;
-  private conversation: Conversation | null = null;
+  conversation: Conversation | null = null;
   private header = h('header', { class: 'chat-header' });
   /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
   private machineScreen = new ChatMachineScreen(
@@ -653,7 +653,7 @@ export class ChatView {
     // Only this chat's approvals; another chat that waits gets a pointer, never its card.
     const approval = renderApprovals(this.id, true, true);
     const question = live?.question ? renderQuestion(this.id, live.question) : null;
-    keepingCardFocus(this.overlay, () => clear(this.overlay, queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question));
+    keepingCardFocus(this.overlay, () => arrange(this.overlay, [queueNotice(this.id), taskAgentLine(this.id), approvalPointer(this.id), approval, question]));
     composer.el.classList.toggle('hidden', Boolean(question));
     composer.renderBar();
     this.follow.redrawn();

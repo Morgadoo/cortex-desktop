@@ -22,7 +22,7 @@ def page(theme, rtl):
     data-theme="{theme}" data-motion="reduced"><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>{css}
-    main {{ padding: 20px; }}
+    main {{ padding: 20px; box-sizing: border-box; height: var(--page-height); overflow: hidden; }}
     main, .sample-stack {{ display: grid; gap: 16px; }}
     .sample-row {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }}
     * {{ transition: none !important; animation: none !important; caret-color: transparent !important; }}
@@ -41,7 +41,7 @@ def capture(bundle, output, theme, width=680, rtl=False):
     Gdk.Screen.get_default().set_resolution(96)
     loop = GLib.MainLoop()
     window = Gtk.Window()
-    size = (width, 940)
+    size = (width, 1010)
     window.set_default_size(*size)
     view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
     view.get_settings().set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)

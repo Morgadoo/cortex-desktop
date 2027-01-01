@@ -48,7 +48,7 @@ fn copies(root: &Path) -> impl Iterator<Item = io::Result<PathBuf>> {
         })
 }
 
-fn is_gone(error: &walkdir::Error) -> bool {
+pub(super) fn is_gone(error: &walkdir::Error) -> bool {
     error
         .io_error()
         .is_some_and(|e| e.kind() == io::ErrorKind::NotFound)

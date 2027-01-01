@@ -192,6 +192,7 @@ async fn enable_from(config_dir: &Path, store: &dyn SecretStore) -> Result<usize
     tokio::task::spawn_blocking(move || {
         let _profile = profile;
         let count = enable_with(&dir, key);
+        crate::chat::traces::clear_reasons_when_on(&dir);
         convert_in_background(dir);
         count
     })
@@ -310,6 +311,7 @@ pub(crate) fn unlock_at_start() {
         let store = crate::chat::secrets::local()?;
         let key = load_or_create(&config_dir, store.as_ref()).await?;
         unlock(config_dir.clone(), Some(key));
+        crate::chat::traces::clear_reasons_when_on(&config_dir);
         Ok::<(), StoreError>(())
     });
     if let Err(e) = result {

@@ -131,6 +131,7 @@ pub fn chat_send(
     app: AppHandle,
     state: State<'_, ChatState>,
     mut request: TurnRequest,
+    edited: Option<Shown>,
     storage_checked: Option<bool>,
 ) -> Result<(), String> {
     if !store::valid_id(&request.conversation_id) {
@@ -143,6 +144,11 @@ pub fn chat_send(
     let dir = config_dir(&app)?;
     if storage_checked != Some(true) && crate::chat::at_rest::lock_reason(&dir).is_some() {
         return Err(STORAGE_LOCKED.into());
+    }
+    if let Some(shown) = edited {
+        request.edit_index = Some(shown.index);
+        let chat = store::load_conversation(&dir, &request.conversation_id)?;
+        store::check_shown(&chat, &[&shown])?;
     }
     request.folders = admitted_folders(&app, &state, &dir, &request)?;
     let lock = state.part::<project_ownership::Ownership>();
@@ -260,23 +266,27 @@ pub fn chat_set_conversation(
             }
             conversation.share_with_project = share;
         }
-        if let Some((index, rating)) = update.rating {
-            conversation.ratings.retain(|(i, _)| *i != index);
+        if let Some((shown, rating)) = update.rating {
+            store::check_shown(conversation, &[&shown])?;
+            conversation.ratings.retain(|(i, _)| *i != shown.index);
             if rating != 0 {
-                conversation.ratings.push((index, rating.signum()));
+                conversation.ratings.push((shown.index, rating.signum()));
             }
             // A rated-down answer waits in the regressions suite for the user's expectations.
             if rating < 0 {
-                if let Err(e) =
-                    crate::chat::evals::regression_from_rating(&dir, conversation, index, &stays)
-                {
+                if let Err(e) = crate::chat::evals::regression_from_rating(
+                    &dir,
+                    conversation,
+                    shown.index,
+                    &stays,
+                ) {
                     log::warn!("could not keep a regression case: {e}");
                 }
             }
             crate::chat::traces::feedback(
                 &dir,
                 &conversation.id,
-                index,
+                shown.index,
                 rating.signum() as i64,
                 conversation.model.as_deref(),
                 conversation.agent_id.as_deref(),
@@ -314,6 +324,7 @@ pub fn chat_delete_conversation(
     state.cancel(&id);
     let dir = config_dir(&app)?;
     store::delete_conversation(&dir, &id).map_err(String::from)?;
+    crate::chat::traces::clear_reasons(&dir, Some(&id));
     // It waits for a reply that is still being stopped.
     std::thread::spawn(move || crate::chat::folder_points::remove_chat(&dir, &id));
     Ok(())
@@ -428,7 +439,7 @@ pub fn chat_rewrite_message(
     app: AppHandle,
     state: State<'_, ChatState>,
     id: String,
-    index: usize,
+    shown: Shown,
     text: String,
 ) -> Result<(), String> {
     if state.is_running(&id) {
@@ -436,7 +447,8 @@ pub fn chat_rewrite_message(
     }
     let dir = config_dir(&app)?;
     let mut conversation = store::load_conversation(&dir, &id)?;
-    store::rewrite_message(&mut conversation, index, &text)?;
+    store::check_shown(&conversation, &[&shown])?;
+    store::rewrite_message(&mut conversation, shown.index, &text)?;
     store::save_conversation(&dir, &conversation).map_err(String::from)
 }
 
@@ -452,12 +464,13 @@ pub fn chat_conversation_text(app: AppHandle, id: String) -> Result<String, Stri
     Ok(crate::chat::store::chat_transcript(&conversation, 60_000))
 }
 
-/// Bookmarks a message (the turn ending at `index`) or removes its bookmark.
+/// Bookmarks a message or removes its bookmark.
 #[tauri::command]
-pub fn chat_bookmark(app: AppHandle, id: String, index: usize, on: bool) -> Result<(), String> {
+pub fn chat_bookmark(app: AppHandle, id: String, shown: Shown, on: bool) -> Result<(), String> {
     let dir = config_dir(&app)?;
     store::edit_conversation(&dir, &id, |conversation| {
-        Ok(store::set_bookmark(conversation, index, on)?)
+        store::check_shown(conversation, &[&shown])?;
+        Ok(store::set_bookmark(conversation, shown.index, on)?)
     })
 }
 
@@ -482,19 +495,22 @@ pub async fn chat_widget_state(
 pub fn chat_rate_reason(
     app: AppHandle,
     id: String,
-    index: usize,
+    shown: Shown,
     reason: String,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
     let reason: String = crate::support::text::clip(reason.trim(), 500);
     store::edit_conversation(&dir, &id, |conversation| {
-        conversation.rating_reasons.retain(|(i, _)| *i != index);
+        store::check_shown(conversation, &[&shown])?;
+        conversation
+            .rating_reasons
+            .retain(|(i, _)| *i != shown.index);
         // The reason also joins the rating in the trace, where the learning loop reads signals.
-        crate::chat::traces::feedback_reason(&dir, &id, index, &reason);
+        crate::chat::traces::feedback_reason(&dir, &id, shown.index, &reason);
         if !reason.is_empty() {
-            conversation.rating_reasons.push((index, reason));
+            conversation.rating_reasons.push((shown.index, reason));
         }
-        Ok(())
+        Ok::<_, String>(())
     })
 }
 
@@ -505,12 +521,13 @@ pub fn chat_rate_reason(
 pub(crate) fn chat_correct_route(
     app: AppHandle,
     id: String,
-    index: usize,
+    shown: Shown,
     profile: String,
 ) -> Result<Option<String>, String> {
     let dir = config_dir(&app)?;
     let kind = store::edit_conversation(&dir, &id, |conversation| {
-        crate::chat::decisor::routing::correct(&dir, conversation, index, &profile)
+        store::check_shown(conversation, &[&shown])?;
+        crate::chat::decisor::routing::correct(&dir, conversation, shown.index, &profile)
     })?;
     Ok(kind.map(|k| {
         match k {
@@ -563,14 +580,17 @@ pub fn chat_context_breakdown(
 #[tauri::command]
 pub fn chat_fork_conversation(
     app: AppHandle,
+    registry: State<'_, crate::tools::registry::ToolRegistry>,
     id: String,
-    upto: Option<usize>,
+    upto: Option<Shown>,
     without_files: Option<bool>,
     agent_id: Option<String>,
 ) -> Result<String, String> {
     let dir = config_dir(&app)?;
     let mut c = store::load_conversation(&dir, &id)?;
-    store::branch_copy(&mut c, upto, without_files.unwrap_or(false))?;
+    store::check_shown(&c, upto.as_ref().as_slice())?;
+    let end = upto.map(|shown| shown.index);
+    store::branch_copy(&mut c, end, without_files.unwrap_or(false))?;
     // Handed to an agent (LobeHub's forward to another assistant): it carries on from here.
     let handed = agent_id.as_deref().is_some_and(|a| !a.is_empty());
     if let Some(agent) = agent_id.filter(|a| !a.is_empty()) {
@@ -608,6 +628,8 @@ pub fn chat_fork_conversation(
     c.created_at = chrono::Utc::now();
     c.updated_at = c.created_at;
     store::save_conversation(&dir, &c)?;
+    // It holds what that chat read, so its next steps ask as that one's would.
+    registry.continue_exposure(&id, &c.id);
     Ok(c.id)
 }
 
@@ -667,21 +689,32 @@ pub fn chat_set_params(
     })
 }
 
+/// Deletes from a chat, and the reasons of its ratings from the statistics.
+fn delete_shown<T>(
+    dir: &std::path::Path,
+    id: &str,
+    shown: &[&Shown],
+    delete: impl FnOnce(&mut store::Conversation) -> Result<T, crate::support::error::StoreError>,
+) -> Result<T, String> {
+    let edit = |chat: &mut _| store::check_shown(chat, shown).and_then(|()| delete(chat));
+    let done = store::edit_conversation(dir, id, edit)?;
+    crate::chat::traces::clear_reasons(dir, Some(id));
+    Ok(done)
+}
+
 /// Removes a message the user sent and the reply to it.
 #[tauri::command]
 pub fn chat_delete_exchange(
     app: AppHandle,
     state: State<'_, ChatState>,
     id: String,
-    index: usize,
+    shown: Shown,
 ) -> Result<(), String> {
     if state.is_running(&id) {
         return Err("Wait for the reply to finish.".into());
     }
-    let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    store::delete_exchange(&mut conversation, index)?;
-    store::save_conversation(&dir, &conversation).map_err(String::from)
+    let delete = |chat: &mut _| store::delete_exchange(chat, shown.index);
+    delete_shown(&config_dir(&app)?, &id, &[&shown], delete)
 }
 
 /// Deletes the exchanges (prompt and answer) holding the given messages; returns how many went.
@@ -690,16 +723,15 @@ pub fn chat_delete_exchanges(
     app: AppHandle,
     state: State<'_, ChatState>,
     id: String,
-    indices: Vec<usize>,
+    shown: Vec<Shown>,
 ) -> Result<usize, String> {
     if state.is_running(&id) {
         return Err("Wait for the reply to finish.".into());
     }
-    let dir = config_dir(&app)?;
-    let mut conversation = store::load_conversation(&dir, &id)?;
-    let count = store::delete_exchanges(&mut conversation, &indices)?;
-    store::save_conversation(&dir, &conversation)?;
-    Ok(count)
+    let indices: Vec<usize> = shown.iter().map(|s| s.index).collect();
+    let delete = |chat: &mut _| store::delete_exchanges(chat, &indices);
+    let shown: Vec<&Shown> = shown.iter().collect();
+    delete_shown(&config_dir(&app)?, &id, &shown, delete)
 }
 
 /// Deletes one conversation from the trash for good, or empties it.
@@ -708,87 +740,116 @@ pub fn chat_delete_forever(app: AppHandle, id: Option<String>) -> Result<(), Str
     crate::chat::backup::delete_forever(&config_dir(&app)?, id.as_deref()).map_err(String::from)
 }
 
-/// A continuation for the message being typed (Open WebUI's autocomplete): a few words, or
-/// nothing when the message reads as finished. What is typed in a confidential chat (`id`) goes to
-/// no model elsewhere.
-#[tauri::command]
-pub async fn chat_complete_prompt<R: tauri::Runtime>(
-    app: AppHandle<R>,
-    state: State<'_, ChatState>,
-    model: String,
-    text: String,
-    id: Option<String>,
-) -> Result<String, String> {
-    let text: String = text
-        .chars()
-        .rev()
-        .take(2_000)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    if text.trim().chars().count() < 8 {
-        return Ok(String::new());
-    }
-    let prompt = format!(
-        "The user is typing a message to an AI assistant. Suggest how their sentence most likely \
-         continues: at most 12 words, in their language and voice, continuing exactly where the text \
-         stops (start with a space when the next word is new). Reply with the continuation only, no \
-         quotes. If the message already reads as complete, reply with nothing.\n\n<typed>{text}</typed>"
-    );
-    let request = rig_core::completion::CompletionRequest::new(
-        rig_core::completion::message::Message::user(prompt),
-    )
-    .max_tokens(600u64);
-    let dir = config_dir(&app)?;
-    let stays = engine::text_stays(&state, &dir, id.as_deref(), &text);
-    let Ok((model, gate)) = crate::chat::artifact_gate::for_chat(&dir, &model, "", stays).await
-    else {
-        return Ok(String::new());
-    };
-    let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 10, Some(&gate));
-    let out = match crate::chat::audit::from("typing", "", None, asked).await {
-        Ok(out) => out,
-        Err(e) if e.to_string().contains("no text") || crate::chat::connect::skipped(&e) => {
-            return Ok(String::new())
-        }
-        Err(e) => return Err(e.into()),
-    };
-    let out = out
-        .trim_end()
-        .trim_start_matches(['"', '\''])
-        .trim_end_matches(['"', '\''])
-        .to_string();
-    // A continuation, not a new message: keep it short and on one line.
-    let out: String = out
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .split_whitespace()
-        .take(14)
-        .collect::<Vec<_>>()
-        .join(" ");
-    if out.is_empty() {
-        return Ok(String::new());
-    }
-    let joined = if text.ends_with(' ') || out.starts_with([',', '.', '?', '!', ';', ':']) {
-        out
-    } else {
-        format!(" {out}")
-    };
-    Ok(joined)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[test]
-fn a_limit_stop_suppresses_the_follow_up_prompt() {
     use rig_core::completion::message::Message;
 
-    let mut chat = store::Conversation::new("chat".into(), None, None);
-    chat.messages = vec![Message::user("question"), Message::assistant("answer")];
-    assert!(follow_up_request_prompt(&chat, None).is_some());
-    chat.limit_stop = Some(store::LimitStop {
-        limit: store::TurnLimit::Monthly,
-        at: 1,
-    });
-    assert_eq!(follow_up_request_prompt(&chat, None), None);
+    /// A chat with the exchanges a, b and c. With `timed`, its messages have the time they were sent.
+    fn three_exchanges(dir: &std::path::Path, timed: bool) -> store::Conversation {
+        let mut chat = store::Conversation::new("chat".into(), None, None);
+        for text in ["a", "b", "c"] {
+            chat.messages.push(Message::user(text));
+            chat.messages
+                .push(Message::assistant(format!("reply {text}")));
+        }
+        if timed {
+            let at = |i| chrono::Utc::now() + chrono::Duration::seconds(i as i64);
+            chat.times = (0..6).map(|i| (i, at(i))).collect();
+        }
+        store::save_conversation(dir, &chat).unwrap();
+        chat
+    }
+
+    /// The messages as a window shows them, by what it sends for each.
+    fn window(chat: &store::Conversation) -> Vec<Shown> {
+        let turns = store::view(chat).turns.into_iter();
+        let shown = turns.map(|turn| {
+            let mut sent = serde_json::to_value(&turn).unwrap();
+            sent["text"] = sent["parts"][0]["text"].clone();
+            serde_json::from_value(sent).unwrap()
+        });
+        shown.collect()
+    }
+
+    fn one(dir: &std::path::Path, shown: &Shown) -> Result<(), String> {
+        let index = shown.index;
+        let delete = |chat: &mut _| store::delete_exchange(chat, index);
+        delete_shown(dir, "chat", &[shown], delete)
+    }
+
+    #[test]
+    fn deleting_a_message_refuses_an_old_number_and_clears_its_reason() {
+        use crate::chat::traces;
+
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let chat = three_exchanges(d, true);
+        let since = chrono::Utc::now() - chrono::Duration::hours(1);
+        traces::feedback(d, "chat", 3, -1, None, None);
+        traces::feedback_reason(d, "chat", 3, "wrong year");
+        let messages = || store::load_conversation(d, "chat").unwrap().messages;
+        let shown = window(&chat);
+        // An answer, and a number past the end.
+        let mut past = shown[4].clone();
+        past.index = 6;
+        for (old, why) in [
+            (&shown[3], "not a message you sent"),
+            (&past, store::CHAT_CHANGED),
+        ] {
+            let refused = one(d, old).unwrap_err();
+            assert!(refused.contains(why), "{refused}");
+            assert_eq!(messages(), chat.messages);
+            assert_eq!(traces::rating_reasons(d, since).len(), 1);
+        }
+        one(d, &shown[2]).unwrap();
+        let left = [&chat.messages[..2], &chat.messages[4..]].concat();
+        assert_eq!(messages(), left);
+        assert!(traces::rating_reasons(d, since).is_empty());
+    }
+
+    #[test]
+    fn two_windows_on_one_chat_act_only_on_the_messages_they_show() {
+        let window_knows = include_str!("../../../../webview/pages/app/chat/shown.ts");
+        assert!(window_knows.contains(store::CHAT_CHANGED));
+        for timed in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let d = dir.path();
+            let chat = three_exchanges(d, timed);
+            let messages = || store::load_conversation(d, "chat").unwrap().messages;
+            let (first, second) = (window(&chat), window(&chat));
+            one(d, &first[0]).unwrap();
+            let left = chat.messages[2..].to_vec();
+            assert_eq!(messages(), left);
+            // The second window still shows b at 2, where c is now.
+            assert_eq!(one(d, &second[2]).unwrap_err(), store::CHAT_CHANGED);
+            // Of several, one that is not the same refuses all. The first is at its number.
+            let current = window(&store::load_conversation(d, "chat").unwrap());
+            let several = [&current[0], &second[2]];
+            let delete = |chat: &mut _| store::delete_exchanges(chat, &[0, 2]);
+            let refused = delete_shown(d, "chat", &several, delete).unwrap_err();
+            assert_eq!(refused, store::CHAT_CHANGED);
+            // Any other change by number.
+            let rewrite = |chat: &mut _| store::rewrite_message(chat, 2, "changed");
+            let refused = delete_shown(d, "chat", &[&second[2]], rewrite).unwrap_err();
+            assert_eq!(refused, store::CHAT_CHANGED);
+            assert_eq!(messages(), left, "timed {timed}");
+            // Shown again, it is the right one.
+            one(d, &current[0]).unwrap();
+            assert_eq!(messages(), chat.messages[4..]);
+        }
+    }
+
+    #[test]
+    fn a_limit_stop_suppresses_the_follow_up_prompt() {
+        let mut chat = store::Conversation::new("chat".into(), None, None);
+        chat.messages = vec![Message::user("question"), Message::assistant("answer")];
+        assert!(follow_up_request_prompt(&chat, None).is_some());
+        chat.limit_stop = Some(store::LimitStop {
+            limit: store::TurnLimit::Monthly,
+            at: 1,
+        });
+        assert_eq!(follow_up_request_prompt(&chat, None), None);
+    }
 }

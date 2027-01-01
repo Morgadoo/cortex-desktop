@@ -54,6 +54,7 @@ fn read(
         isolated: false,
         quiet: false,
         confidential: false,
+        pin: None,
     };
     gather(&call, &current(&s.host, call.dir, chat, &task.scope), None)
 }
@@ -105,7 +106,12 @@ fn each_mode_asks_about_what_it_says() {
         (fetch(json!({ "url": site, "method": "POST" })), "AANANN"),
         (own(SCHEDULE_TASK, json!({ "title": "News" })), "AANRNR"),
         (own(DELETE_TODO, json!({ "id": "x" })), "AANANN"),
-        (own(REMEMBER, json!({ "fact": "x" })), "RRRRRR"),
+        (own(REMEMBER, json!({ "fact": "x" })), "RRNRNR"),
+        (own(UPDATE_PLAN, json!({ "steps": [] })), "RRRRRR"),
+        (
+            own(agents::MESSAGE_AGENT, json!({ "agent": "Ana" })),
+            "AANANN",
+        ),
         (own(ASK_USER, json!({ "question": "Which?" })), "RRRRRR"),
     ] {
         let said: String = modes
@@ -148,6 +154,7 @@ fn the_place_is_where_the_call_will_run() {
             isolated,
             quiet: false,
             confidential: false,
+            pin: None,
         };
         let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
         gather(&call, &now, None).place
@@ -338,7 +345,16 @@ fn a_hand_added_servers_hints_open_nothing() {
             keep: Keep::Tool
         }
     );
-    grants::grant(s.host.dir.path(), &s.alpha.chat, &list.name, None);
+    // For the server and the tool as they were, and not for whatever has its name.
+    let pin = s.host.registry.pin("mcp-mine", "list_notes");
+    let keep = |pin: Option<&str>| {
+        grants::grant_pinned(s.host.dir.path(), &s.alpha.chat, &list.name, None, pin);
+    };
+    for other in [None, Some("another address")] {
+        keep(other);
+        assert_ne!(verdict(), Verdict::Run, "{other:?}");
+    }
+    keep(pin.as_deref());
     assert_eq!(verdict(), Verdict::Run);
 }
 
@@ -405,6 +421,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             isolated: false,
             quiet: false,
             confidential: false,
+            pin: None,
         };
         let facts = gather(
             &call,
@@ -794,6 +811,7 @@ fn an_opinion_does_not_hide_a_repository_or_what_cannot_be_saved() {
             isolated: false,
             quiet: false,
             confidential: false,
+            pin: None,
         };
         let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
         let facts = gather(&call, &now, Some(Raised::Decisor));

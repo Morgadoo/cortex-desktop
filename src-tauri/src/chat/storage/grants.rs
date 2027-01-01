@@ -40,6 +40,11 @@ pub(crate) fn machine(id: &str) -> String {
     format!("machine:{id}")
 }
 
+/// The grant to set the agent `id` to work with a message.
+pub(crate) fn handover(id: &str) -> String {
+    format!("{}:{id}", crate::chat::tool_names::MESSAGE_AGENT)
+}
+
 /// One grant.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +59,10 @@ pub(crate) struct Grant {
     /// modes that ask about each command wait for "Always allow".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
+    /// What the tool of a connected server ([`pin`](crate::tools::registry::ToolRegistry::pin)), or
+    /// one that the assistant wrote, was when the person allowed it: the grant is for that alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// The folder of [`CHANGE_FOLDER`], as it was when the person allowed it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<AllowedFolder>,
@@ -92,17 +101,37 @@ pub(crate) fn allowed(config_dir: &Path, conversation: &str, tool: &str) -> bool
 
 /// Lets `tool` run without asking in `conversation` until revoked, and records it.
 pub(crate) fn grant(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>) {
-    keep(config_dir, conversation, tool, agent, false);
+    grant_pinned(config_dir, conversation, tool, agent, None);
+}
+
+/// The same for the tool as it is now ([`Grant::pin`]).
+pub(crate) fn grant_pinned(
+    dir: &Path,
+    conversation: &str,
+    tool: &str,
+    agent: Option<&str>,
+    pin: Option<&str>,
+) {
+    keep(dir, conversation, tool, agent, pin, false);
 }
 
 /// The same with "Continue" on a card of Automatic ([`Grant::automatic`]).
 pub(crate) fn grant_in_automatic(dir: &Path, conversation: &str, tool: &str, agent: Option<&str>) {
-    keep(dir, conversation, tool, agent, true);
+    keep(dir, conversation, tool, agent, None, true);
 }
 
-fn keep(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>, automatic: bool) {
+fn keep(
+    config_dir: &Path,
+    conversation: &str,
+    tool: &str,
+    agent: Option<&str>,
+    pin: Option<&str>,
+    automatic: bool,
+) {
     let _one_writer = cortex_store::file_lock::hold(&path(config_dir));
     let mut grants = list(config_dir);
+    // One for the tool as it was before says nothing of it as it is.
+    grants.retain(|g| g.conversation != conversation || g.tool != tool || g.pin.as_deref() == pin);
     if let Some(held) = grants
         .iter_mut()
         .find(|g| g.conversation == conversation && g.tool == tool)
@@ -124,6 +153,7 @@ fn keep(config_dir: &Path, conversation: &str, tool: &str, agent: Option<&str>, 
         agent: agent.map(str::to_string),
         at: Utc::now(),
         automatic,
+        pin: pin.map(str::to_string),
         folder: None,
     });
     if let Err(e) = save(config_dir, &grants) {
@@ -157,6 +187,7 @@ pub(crate) fn allow_changes(
         agent: agent.map(str::to_string),
         at: Utc::now(),
         automatic: false,
+        pin: None,
         folder: Some(folder.clone()),
     });
     save(config_dir, &grants)?;

@@ -121,6 +121,9 @@
    (scripts/check-tokens.mjs), and --fs-2xs is the smallest text. The colour pairs are held to
    WCAG AA by theme/tokens.test.ts. */
 :root {
+  /* The strip of a notice while there is one (ui/overlay.ts), and what is left of the window above it. */
+  --notice: 0px;
+  --page-height: calc(100vh - var(--notice));
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;

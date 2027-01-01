@@ -2474,6 +2474,15 @@ export type ShellNetwork = "agent" | "always";
  */
 export type ShellPrograms = "computer" | "image";
 
+/**
+ * A message as the window shows it: its number can be another message's by now.
+ */
+export type Shown = { index: number, time: string | null, 
+/**
+ * Compared only without a time: ticking a box changes the text.
+ */
+text: string, };
+
 export type Skill = { name: string, description: string, body: string, 
 /**
  * `user` or `builtin`.
@@ -2491,7 +2500,11 @@ export type SkillImport = { "kind": "imported", name: string, } | { "kind": "exi
 /**
  * The name the person's own skill gets; `None` when only a built-in one has the name.
  */
-keptAs: string | null, };
+keptAs: string | null, 
+/**
+ * The file or the address the new one was read from, with hidden characters made visible.
+ */
+from: string, };
 
 /**
  * Who made a skill, as Competências says it.
@@ -2590,6 +2603,11 @@ backupDays: number, newestBackup: string | null,
 bytes: number, keepDays: number, };
 
 export type SuggestedWhy = "only" | "known" | "newest" | "middlePrice";
+
+/**
+ * How much a sync did, for the window, which says it in its language.
+ */
+export type SyncTotals = { sent: number, received: number, deleted: number, conflicts: number, errors: number, };
 
 export type SyntaxKind = "keyword" | "name" | "string" | "value" | "comment";
 

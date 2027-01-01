@@ -1,7 +1,7 @@
 //! A tool's life after it is written: review, promotion with the access the user saw, demotion, revoking, extending, restoring a version, re-checking and reverting.
 
 use super::*;
-use crate::chat::error::ChatError;
+use crate::chat::{code, error::ChatError};
 
 /// What the approval card shows for a promotion: the script, the description the model will read
 /// and the capabilities asked for.
@@ -223,7 +223,8 @@ pub(super) async fn promote_with(
 
 /// The person approves again, from the list of their tools, one that waits ([`waits`]): exactly the
 /// state they were shown (`seen`, its [`digest`]). It gets the access that was shown and no more:
-/// what was given until a date still ends then.
+/// what was given until a date still ends then. A refusal is a sentence for that person, with
+/// the exact cause marked under it ([`code::said`]).
 pub(crate) async fn approve_again(
     config_dir: &Path,
     name: &str,
@@ -232,14 +233,15 @@ pub(crate) async fn approve_again(
     sandbox::cache_in(config_dir);
     #[cfg(not(test))]
     ensure_signing_key(config_dir).await;
+    let ui_text = crate::chat::ui_language::shown_text(config_dir);
+    let because = |advice: String, cause: &str| {
+        ChatError::Invalid(code::said(name, cause.as_bytes(), Some(&advice)))
+    };
     let as_shown = || {
         load(config_dir, name)
             .filter(|tool| digest(tool) == seen)
             .ok_or_else(|| {
-                ChatError::Invalid(
-                    "This tool changed after it was shown, so it was not approved. Open it again."
-                        .into(),
-                )
+                ChatError::Invalid(ui_text("The tool changed after you opened it. Close it and open it again to see it as it is now."))
             })
     };
     let mut tool = as_shown()?;
@@ -247,13 +249,13 @@ pub(crate) async fn approve_again(
     if waits(config_dir, &tool).is_none() {
         return Ok(());
     }
-    take_vouched(config_dir, &mut tool)?;
+    take_vouched(config_dir, &mut tool).map_err(|_| {
+        ChatError::Invalid(ui_text("The tool's file was changed outside Cortex, and there is no earlier copy to compare it with. In “Your tools”, choose Edit, check the script, and then choose “Test and save”."))
+    })?;
     let failing = failing_checks(&tool.script, &tool.checks).await;
     if !failing.is_empty() {
-        return Err(ChatError::Invalid(format!(
-            "`{name}` fails its regression checks, so it was not promoted: {}",
-            failing.join("; ")
-        )));
+        let advice = ui_text("Cortex tried the tool again, and it no longer gives the result of its test. In “Your tools”, choose Edit to correct the script or to bring back an earlier one from Versions, and then choose “Test and save”.");
+        return Err(because(advice, &failing.join("\n")));
     }
     as_shown()?;
     let now = Utc::now();
@@ -263,7 +265,10 @@ pub(crate) async fn approve_again(
     tool.approved_at = Some(now);
     let approved = approval_hash(&tool);
     tool.set_aside.retain(|h| h != &approved);
-    save_resigned(config_dir, &tool)
+    save_resigned(config_dir, &tool).map_err(|e| {
+        let advice = ui_text("Cortex could not save your approval. Check that the disk has free space, and approve the tool again.");
+        because(advice, &e.to_string())
+    })
 }
 
 /// Takes a tool off offer until it is promoted again: the lifecycle does this to one that keeps

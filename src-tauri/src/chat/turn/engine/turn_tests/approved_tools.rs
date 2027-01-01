@@ -164,6 +164,129 @@ async fn a_tool_changed_in_the_same_reply_asks_again_and_private_still_holds() {
     assert!(sent.contains("Gives newer rates.") && !sent.contains("Gives rates."));
 }
 
+/// A yes to a call is for the version that the card was about: one written while it waited does not
+/// run with it.
+#[tokio::test]
+async fn a_tool_changed_while_its_card_waits_does_not_run() {
+    use crate::chat::script_tools;
+    let written = |gives: u8| {
+        let script = format!("function main() {{ return {gives}; }}");
+        json!({ "name": "rates", "description": "Gives rates.", "script": script, "http_hosts": ["tool.invalid"] })
+    };
+    for changes in [false, true] {
+        let (host, _) = host_with(vec![calls("script__rates", json!({})), says("Done.")]);
+        let dir = host.dir.path();
+        script_tools::create(dir, "", &written(1)).await.unwrap();
+        script_tools::promote(dir, "rates", None).await.unwrap();
+        *host.answer.lock().unwrap() = ApprovalDecision::Once;
+        if changes {
+            let change = |host: &TestHost| {
+                let mut tool = script_tools::load(host.dir.path(), "rates").unwrap();
+                tool.script = "function main() { return 2; }".into();
+                script_tools::save(host.dir.path(), &tool).unwrap();
+            };
+            *host.meanwhile.lock().unwrap() = Some(Box::new(change));
+        }
+        run(&host, &request("Use it", ApprovalMode::Ask))
+            .await
+            .unwrap();
+        assert_eq!(host.approvals.lock().unwrap().len(), 1);
+        let (said, failed) = tool_ends(&host).remove(0);
+        assert_eq!(failed, changes, "{said}");
+        assert_eq!(said.contains("the tool changed"), changes, "{said}");
+    }
+}
+
+/// Writes and approves the tool `rates`, which gives `gives` and may use the network. Every version
+/// gives the same in its test run, which the next one has to pass too.
+async fn approve_rates(host: &TestHost, gives: u8) {
+    use crate::chat::script_tools;
+    let dir = host.dir.path();
+    let script = format!("function main(a) {{ if (a.test) return 0; return {gives}; }}");
+    let tool = json!({ "name": "rates", "description": "Gives rates.", "script": script,
+        "http_hosts": ["tool.invalid"], "test_args": { "test": true } });
+    script_tools::create(dir, "", &tool).await.unwrap();
+    script_tools::promote(dir, "rates", None).await.unwrap();
+}
+
+/// A message of `chat-1` that uses the tool: how many cards it showed, and what the tool gave. What
+/// the chat read is put aside, which asks by a rule of its own.
+async fn use_rates(host: &Arc<TestHost>) -> (usize, String) {
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    host.registry.set_state(Default::default());
+    let steps = vec![calls("script__rates", json!({})), says("Done.")];
+    let model = MockCompletionModel::from_stream_turns(steps).erase();
+    host.model("mock/main", model);
+    let before = host.approvals.lock().unwrap().len();
+    run(host, &request("Use it", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let cards = host.approvals.lock().unwrap().len() - before;
+    (cards, tool_ends(host).pop().unwrap().0)
+}
+
+#[tokio::test]
+async fn always_allow_covers_a_written_tool_as_it_was() {
+    let host = Arc::new(TestHost::new());
+    approve_rates(&host, 1).await;
+    assert_eq!(use_rates(&host).await, (1, "1".into()));
+    assert_eq!(use_rates(&host).await, (0, "1".into()));
+}
+
+/// The person approved the new version, and not its calls.
+#[tokio::test]
+async fn always_allow_does_not_cover_the_next_version_of_a_written_tool() {
+    let host = Arc::new(TestHost::new());
+    approve_rates(&host, 1).await;
+    use_rates(&host).await;
+    approve_rates(&host, 2).await;
+    assert_eq!(use_rates(&host).await, (1, "2".into()));
+    assert_eq!(use_rates(&host).await, (0, "2".into()));
+    let kept = crate::chat::grants::list(host.dir.path());
+    assert_eq!(kept.len(), 1, "the last yes replaces the other: {kept:?}");
+}
+
+#[tokio::test]
+async fn always_allow_does_not_cover_a_written_tool_brought_back_from_history() {
+    use crate::chat::script_tools::{self, Status};
+    let host = Arc::new(TestHost::new());
+    let dir = host.dir.path();
+    approve_rates(&host, 1).await;
+    use_rates(&host).await;
+    let first = script_tools::load(dir, "rates").unwrap();
+    approve_rates(&host, 2).await;
+    script_tools::restore_version(dir, first).unwrap();
+    let back = script_tools::load(dir, "rates").unwrap();
+    assert_eq!(back.status, Status::Active);
+    assert_eq!(use_rates(&host).await, (1, "1".into()));
+}
+
+/// Kept before a yes said which version it was for.
+#[tokio::test]
+async fn an_always_allow_without_a_version_asks_once_more() {
+    let host = Arc::new(TestHost::new());
+    approve_rates(&host, 1).await;
+    crate::chat::grants::grant(host.dir.path(), "chat-1", "script__rates", None);
+    assert_eq!(use_rates(&host).await, (1, "1".into()));
+    assert_eq!(use_rates(&host).await, (0, "1".into()));
+}
+
+#[tokio::test]
+async fn a_written_tool_that_cannot_be_checked_is_nothing_to_say_yes_to() {
+    use crate::chat::script_tools;
+    let host = TestHost::new();
+    let dir = host.dir.path();
+    assert_eq!(script_tools::pin(dir, "rates"), None, "there is none");
+    approve_rates(&host, 1).await;
+    assert!(script_tools::pin(dir, "rates").is_some());
+    let file = script_tools::dir(dir).join("rates.json");
+    let text = crate::chat::at_rest::read_to_string(&file).unwrap();
+    crate::chat::at_rest::write(&file, text.replace("return 1;", "return 3;")).unwrap();
+    assert_eq!(script_tools::pin(dir, "rates"), None, "changed outside");
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(script_tools::pin(dir, "rates"), None, "damaged");
+}
+
 /// Declined, the tool stays a candidate and is never offered.
 #[tokio::test]
 async fn a_declined_tool_is_never_offered() {

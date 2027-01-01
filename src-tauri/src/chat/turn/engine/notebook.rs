@@ -192,13 +192,25 @@ pub(crate) fn project_context(
     );
     let mut rows = hidden.cards(rows);
     rows.retain(|(chat, _)| gate.source_chat(state.dir(), &chat.id, &chat.title));
-    crate::chat::project_notebook::project_context(
+    let context = crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
         notebook.as_deref(),
         &rows,
         model.starts_with("local/"),
-    )
+    );
+    for (summary, card) in &rows {
+        if context.used.chats.iter().any(|chat| chat.id == summary.id) {
+            let said = crate::chat::chat_cards::said(card);
+            gate.note_chat(&summary.id, &format!("{}\n{said}", summary.title));
+        }
+    }
+    let shown = context.notebook.as_deref().unwrap_or_default();
+    let sections = notebook.iter().flat_map(|n| n.written_from());
+    for (section, chat) in sections.filter(|(section, _)| shown.contains(&section.body)) {
+        gate.note_chat(&chat, &format!("{}\n{}", section.heading, section.body));
+    }
+    context
 }
 
 /// Consolidates `project_id`'s notebook from its shared cards (`mode` says which) and returns

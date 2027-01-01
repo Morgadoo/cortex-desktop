@@ -15,7 +15,7 @@ import time
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_css, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
 
 FAILED = "Plan the picnic"
 STOPPED = "Choose a film"
@@ -533,17 +533,16 @@ def run(d, out, phase):
             pictures("failed-reopened", SPENT, "Usar outro modelo")
             before = len(model_calls())
             button("Use another model")
-            picked = lambda name: d.find_element(By.CSS_SELECTOR, f".model-menu button[title='{name}']")
             # The picker opens at once and says that it is looking until the models are known.
             until(lambda: js("return [...document.querySelectorAll('.model-menu button')].some(b => b.title === 'test-model-2' || b.textContent.includes('More models'))"), "the picker's models", 10)
             if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
                 js("[...document.querySelectorAll('.model-menu button')].find(b => b.textContent.includes('More models')).click()")
-            failed = picked("test-model")
-            assert not failed.is_enabled() and "Just failed" in failed.get_attribute("textContent")
+            failed = js("const b = document.querySelector(\".model-menu button[title='test-model']\"); return [b.disabled, b.textContent]")
+            assert failed[0] and "Just failed" in failed[1], failed
             time.sleep(0.5)
             screenshot(d, j.out / "failed-reopened-picker.png")
             assert len(model_calls()) == before, "sent before the person chose"
-            picked("test-model-2").click()
+            click_css(d, ".model-menu button[title='test-model-2']")
             until(lambda: not js("return !!document.querySelector(arguments[0])", card), "the failed card to go", 30)
             reply(d, "Hello from the test model")
             assert [c["model"] for c in model_calls()[before:] if c["stream"] and SPENT in c["user"]] == ["test-model-2"]

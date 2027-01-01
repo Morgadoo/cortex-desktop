@@ -59,6 +59,11 @@ pub trait Host: Send + Sync {
     }
     /// The agent the turn runs as, once it is known: its approvals name it in the activity log.
     fn act_as(&self, _agent: Option<&str>) {}
+    /// The chat whose routine or messenger the turn in `chat` is part of: `chat` itself, unless an
+    /// agent there set this one to work.
+    fn run_chat(&self, chat: &str) -> String {
+        chat.to_owned()
+    }
     /// The turn starts (`Some`) or stops (`None`) waiting for the user, for its code task's
     /// status ("Precisa de ti"). [`Host::approve`] calls it around every approval card.
     fn waiting(&self, _why: Option<crate::chat::code::Waiting>) {}
@@ -224,10 +229,8 @@ impl Host for TauriHost {
         // The card names its chat; the task waiting is told here, for its status.
         self.waiting(Some(crate::chat::code::Waiting::Approval));
         self.tell_paused();
-        let mut why = why.clone();
-        if why.agent.is_none() {
-            why.agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        }
+        let agent = self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let why = why.asked_by(agent);
         let decision = crate::chat::approval::request_approval(
             &self.app,
             tool,
@@ -272,6 +275,8 @@ pub(crate) mod testing {
 
     use super::*;
 
+    type Meanwhile = Box<dyn FnOnce(&TestHost) + Send>;
+
     pub struct TestHost {
         pub dir: tempfile::TempDir,
         pub state: ChatState,
@@ -289,6 +294,8 @@ pub(crate) mod testing {
         /// Each approval as the window gets it ([`crate::chat::approval::shown`]).
         pub shown: Mutex<Vec<Value>>,
         pub answer: Mutex<ApprovalDecision>,
+        /// What happens while a card waits for its answer.
+        pub meanwhile: Mutex<Option<Meanwhile>>,
         /// When set, nobody can answer a card ([`Host::can_answer`]).
         pub nobody: std::sync::atomic::AtomicBool,
         /// What [`Host::code_folders`] answers.
@@ -322,6 +329,7 @@ pub(crate) mod testing {
                 cards: Mutex::new(Vec::new()),
                 shown: Mutex::new(Vec::new()),
                 answer: Mutex::new(ApprovalDecision::Deny),
+                meanwhile: Mutex::default(),
                 nobody: Default::default(),
                 code_folders: Mutex::new(Vec::new()),
                 waits: Mutex::new(Vec::new()),
@@ -351,6 +359,9 @@ pub(crate) mod testing {
             self.shown.lock().unwrap().push(shown);
             let said = why.summary().unwrap_or_default();
             self.reasons.lock().unwrap().push(said);
+            if let Some(change) = self.meanwhile.lock().unwrap().take() {
+                change(self);
+            }
             let answer = *self.answer.lock().unwrap();
             self.waiting(None);
             answer

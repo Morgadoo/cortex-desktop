@@ -137,6 +137,28 @@ pub(crate) fn shown_text(config_dir: &Path) -> impl Fn(&str) -> String {
     move |english| all.get(english).cloned().unwrap_or_else(|| english.into())
 }
 
+/// [`shown_text`] for a start that stops before the data is opened: where the language cannot be
+/// read, or was never kept, it is the system's.
+pub(crate) fn text_before_data(config_dir: &Path) -> impl Fn(&str) -> String {
+    let kept = SHOWN.path(config_dir).is_file();
+    let code = match SHOWN.try_load(config_dir) {
+        Ok(shown) if kept => shown.code,
+        _ => ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .find(|locale| !locale.is_empty())
+            .map_or_else(String::new, |locale| language_of(&locale)),
+    };
+    let all = translations(config_dir, &code);
+    move |english| all.get(english).cloned().unwrap_or_else(|| english.into())
+}
+
+/// The language in a locale such as `pt_PT.UTF-8`.
+fn language_of(locale: &str) -> String {
+    let end = locale.find(['_', '.', '@']).unwrap_or(locale.len());
+    locale[..end].into()
+}
+
 /// `english`, then its translation in each language that has one, for finding what the app named
 /// while the window was in another language.
 pub(in crate::chat) fn in_every_language(config_dir: &Path, english: &str) -> Vec<String> {
@@ -420,5 +442,25 @@ mod tests {
         m.insert("Save".to_string(), "Guardar".to_string());
         save(dir.path(), "pt", &m).unwrap();
         assert_eq!(load(dir.path(), "pt")["Save"], "Guardar");
+    }
+
+    #[test]
+    fn a_start_that_stops_speaks_the_language_of_the_system() {
+        let name = "a_start_that_stops_speaks_the_language_of_the_system";
+        let locale = [("LC_ALL", "pt_PT.UTF-8")];
+        if !crate::chat::audit::isolated_with_env(name, &locale) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let close = || text_before_data(dir.path())("Close");
+        assert_eq!(close(), "Fechar", "a first start");
+        remember_shown(dir.path(), "de");
+        assert_eq!(close(), "Schließen");
+        remember_shown(dir.path(), "");
+        assert_eq!(close(), "Close", "English was chosen");
+        // It is encrypted, and the folder was not opened.
+        let sealed = [crate::chat::at_rest::MAGIC, &[0; 40][..]].concat();
+        std::fs::write(dir.path().join("chat/ui-language.json"), sealed).unwrap();
+        assert_eq!(close(), "Fechar");
     }
 }

@@ -64,7 +64,7 @@ The number of the last reading, in `exposure::outside`, already answers "has it 
 - Where the chat has read private data as well as content from outside, the check that stands behind the decision asks about each message, as in any chat, so a yes there keeps nothing and the card does not promise more.
 - The answer of a web request that sends is content from outside too, so a second request in the same run asks.
 - What counts is what counts in R13.8a, D4a. In addition, the titles and links of the new items that start a feed routine are in its first message, so its run starts as having read them. So does a run that a program starts through the local API with an input of its own: the program is the person's, but what it passes on may be a form or a message that anyone wrote.
-- The path of a new file that starts a folder routine, and the files of its folder, do not count, as in R13.8a.
+- The path of a new file that starts a folder routine, and the files of its folder, did not count here. Since `approvals-cover-what-runs` every run of such a routine counts from its start: what arrives there can be a download or an attachment.
 - A follow-up that continues a chat has read what that chat read.
 
 **What this costs.** "Every morning read my mail and send me a summary" reads mail and then sends, so each run asks. With "Pause and notify me", which is the default, it is one card per run; with "Refuse and continue" it does not send. The switch fully answers a routine that works from its folder, its commands, its notes and one website. Two things make this less than it looks: a run's result already reaches its person without the assistant sending anything (the notification, the chat, and the routine's own webhook), and an exact rule can lift it later. If the instructions name the recipient ("send it to ana@example.com") and the call goes to that recipient and nobody else, content from outside cannot have chosen the destination. The app can compare the two by itself. It needs a reader of recipients per service, so it is left for R13.8a4, together with the easier half: the app itself delivering a run's result to the messenger or address that the person chose in the routine.
@@ -136,5 +136,5 @@ Nothing runs in a new place. The change removes a permission from "Allow changes
 
 1. A "Refuse and continue" routine is held at its first send until its person answers: yes (D6).
 2. Recipients named in the instructions are a package of its own after R13.8b: R13.8a4, which also covers delivering a run's result to its person (D4).
-3. Files that arrive in a watched folder do not count as content from outside, as in R13.8a: one rule.
+3. Files that arrive in a watched folder do not count as content from outside, as in R13.8a: one rule. Replaced by `approvals-cover-what-runs`: every run of such a routine counts from its start.
 4. A messenger's chat that has read a page asks there when it may (D8). `/new` is the fallback.

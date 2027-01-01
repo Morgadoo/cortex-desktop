@@ -612,7 +612,9 @@ pub(crate) fn chat_app_grant(
         None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id, version),
         Some(other) => match other.strip_prefix("connection:") {
             Some(server) => {
-                crate::chat::canvas::app_connections::grant(&dir, (&id, version), server)
+                let registry = app.state::<crate::tools::registry::ToolRegistry>();
+                let app = (id.as_str(), version);
+                crate::chat::canvas::app_connections::grant(&dir, &registry, app, server)
             }
             None => Err(crate::chat::error::ChatError::Invalid(format!(
                 "`{other}` is not a capability an app can be given."

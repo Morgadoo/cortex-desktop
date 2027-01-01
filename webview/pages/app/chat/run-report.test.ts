@@ -37,6 +37,10 @@ test('a call the person stopped is told apart from one that failed', () => {
 test('a command that ended with an error failed, although the tool itself worked', () => {
   assert.equal(runEnd({ isError: false }, { exit_code: 0, timed_out: false }), 'ok');
   assert.equal(runEnd({ isError: false }, { exit_code: 2, timed_out: false }), 'failed');
+  const said = (exit_code: number, stdout = '', stderr = '') => runEnd({ isError: false }, { exit_code, timed_out: false, stdout, stderr });
+  assert.equal(said(1), 'nothing', 'grep without a match');
+  assert.deepEqual([said(1, '2 tests failed'), said(1, '', 'no such file'), said(2)], ['failed', 'failed', 'failed']);
+  assert.equal(runEnd({ isError: true }, { exit_code: 1, timed_out: false }), 'failed', 'the tool itself says so');
   assert.equal(runEnd({ isError: false }, { exit_code: null, timed_out: false }), 'failed', 'ended by a signal');
   assert.equal(runEnd({ isError: false }, { exit_code: null, timed_out: true }), 'timed-out');
   assert.equal(runEnd({ isError: true }, null), 'failed');

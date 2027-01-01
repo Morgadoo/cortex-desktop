@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// Whether the tools are an MCP server's, which can change them, or be another server, under the
+/// person's feet.
+fn is_mcp(connector_id: &str) -> bool {
+    connector_id.starts_with("mcp-")
+}
+
 impl ToolRegistry {
     pub fn set_connector_enabled(&self, connector_id: &str, enabled: bool) {
         let mut state = self.state.write().expect("state lock poisoned");
@@ -24,9 +30,28 @@ impl ToolRegistry {
     /// Stores every choice explicitly, AutoApprove included: an absent entry means the tool's
     /// declared default, which may be Ask.
     pub fn set_tool_policy(&self, connector_id: &str, tool_name: &str, policy: ToolPolicy) {
-        let pin = (policy == ToolPolicy::AutoApprove)
-            .then(|| self.pinnable(connector_id, tool_name))
-            .flatten();
+        self.keep_policy(
+            connector_id,
+            tool_name,
+            policy,
+            self.pin(connector_id, tool_name),
+        );
+    }
+
+    /// [`set_tool_policy`](Self::set_tool_policy) for the tool that `pin` is of.
+    pub(super) fn keep_policy(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        policy: ToolPolicy,
+        pin: Option<String>,
+    ) {
+        let pin = pin.filter(|_| policy == ToolPolicy::AutoApprove);
+        let unlisted = is_mcp(connector_id) && pin.is_none();
+        let policy = match policy {
+            ToolPolicy::AutoApprove if unlisted => ToolPolicy::Ask,
+            chosen => chosen,
+        };
         let mut state = self.state.write().expect("state lock poisoned");
         state
             .tool_policies
@@ -50,7 +75,7 @@ impl ToolRegistry {
     /// content. Choosing any policy afterwards withdraws this.
     pub fn always_allow(&self, connector_id: &str, tool_name: &str) {
         self.set_tool_policy(connector_id, tool_name, ToolPolicy::AutoApprove);
-        let pin = self.pinnable(connector_id, tool_name).unwrap_or_default();
+        let pin = self.pin(connector_id, tool_name).unwrap_or_default();
         self.state
             .write()
             .expect("state lock poisoned")
@@ -73,21 +98,26 @@ impl ToolRegistry {
         else {
             return false;
         };
-        self.pinnable(connector_id, tool_name)
-            .is_none_or(|current| current == pinned)
+        !is_mcp(connector_id) || self.pin(connector_id, tool_name) == Some(pinned)
     }
 
-    /// The fingerprint to pin an approval to: MCP tools only, whose servers can change them
-    /// under the user's feet.
-    pub(super) fn pinnable(&self, connector_id: &str, tool_name: &str) -> Option<String> {
-        if !connector_id.starts_with("mcp-") {
+    /// What an approval of the tool is for, and lapses with: where its server is, or which program
+    /// it is, and what it says the tool does. `None` for a built-in tool, and for one that its
+    /// server does not list, which has no approval.
+    pub fn pin(&self, connector_id: &str, tool_name: &str) -> Option<String> {
+        let connector = self.get(connector_id)?;
+        self.pin_on(&connector, tool_name)
+    }
+
+    pub(super) fn pin_on(&self, connector: &ConnectorHandle, tool_name: &str) -> Option<String> {
+        use sha2::{Digest, Sha256};
+        if !is_mcp(connector.id()) {
             return None;
         }
-        self.get(connector_id)?
-            .tools()
-            .into_iter()
-            .find(|tool| tool.name == tool_name)
-            .map(|tool| tool.fingerprint())
+        let mut tools = connector.tools().into_iter();
+        let tool = tools.find(|tool| tool.name == tool_name)?;
+        let what = format!("{}\n{}", connector.destination(), tool.fingerprint());
+        Some(format!("{:x}", Sha256::digest(what.as_bytes())))
     }
 
     /// The user's choice if they made one, else the policy the connector declares for the tool.
@@ -107,10 +137,9 @@ impl ToolRegistry {
             })
     }
 
-    /// An auto-approval of an MCP tool counts only while the tool is as it was when the user
-    /// approved it. Approvals saved before pinning are pinned to the tool as first seen, and the
-    /// pin is saved at once: re-pinning on every launch would carry the approval over to
-    /// whatever the server says next.
+    /// An auto-approval of an MCP tool counts only while its [`pin`](Self::pin) is the one it was
+    /// given for: with another one the tool goes back to what it declares. One saved before pinning
+    /// does not say what it was for, so it asks, whatever the tool declares.
     pub(super) fn saved_tool_policy(
         &self,
         connector_id: &str,
@@ -118,40 +147,19 @@ impl ToolRegistry {
     ) -> Option<ToolPolicy> {
         let (saved, pinned) = {
             let state = self.state.read().expect("state lock poisoned");
-            let saved = state
-                .tool_policies
-                .get(connector_id)
-                .and_then(|tools| tools.get(tool_name))
-                .copied()?;
-            let pinned = state
-                .approved_tools
-                .get(connector_id)
-                .and_then(|tools| tools.get(tool_name))
-                .cloned();
-            (saved, pinned)
+            let policies = state.tool_policies.get(connector_id)?;
+            let pins = state.approved_tools.get(connector_id);
+            let pinned = pins.and_then(|tools| tools.get(tool_name)).cloned();
+            (policies.get(tool_name).copied()?, pinned)
         };
-        if saved != ToolPolicy::AutoApprove {
+        if saved != ToolPolicy::AutoApprove || !is_mcp(connector_id) {
             return Some(saved);
         }
-        let Some(current) = self.pinnable(connector_id, tool_name) else {
-            return Some(saved);
-        };
+        // A tool that is not listed has no approval.
+        let current = self.pin(connector_id, tool_name)?;
         match pinned {
-            Some(pinned) if pinned != current => None,
-            Some(_) => Some(saved),
-            None => {
-                let pinned = {
-                    let mut state = self.state.write().expect("state lock poisoned");
-                    state
-                        .approved_tools
-                        .entry(connector_id.to_string())
-                        .or_default()
-                        .insert(tool_name.to_string(), current);
-                    state.clone()
-                };
-                self.persist(&pinned);
-                Some(saved)
-            }
+            None => Some(ToolPolicy::Ask),
+            Some(pinned) => (pinned == current).then_some(saved),
         }
     }
 
