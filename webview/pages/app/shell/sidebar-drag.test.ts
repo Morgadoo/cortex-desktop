@@ -91,14 +91,15 @@ test('navigation moves stay in their group, survive reload and reset independent
   assert.equal(sidebarOrder('projects').manual(), true);
 });
 
-test('a row that stays for many drawings is dropped into the list as it is now', () => {
+test('a row that stays for many drawings takes a drop into the list as it is now', () => {
   const order = sidebarOrder('kept');
   const draw = (...ids: string[]) => order.sort(ids.map((id) => ({ id }))).map((r) => r.id);
   draw('a', 'b');
-  const a = draggable(row(), { id: 'a', order }, () => {});
   const b = draggable(row(), { id: 'b', order }, () => {});
+  // A chat that came after the row of `b` was made goes below it.
   draw('new', 'a', 'b');
-  a.dispatchEvent(Object.assign(new Event('dragstart'), { dataTransfer: { setData() {} } }));
+  const late = draggable(row(), { id: 'new', order }, () => {});
+  late.dispatchEvent(Object.assign(new Event('dragstart'), { dataTransfer: { setData() {} } }));
   b.dispatchEvent(Object.assign(new Event('drop'), { clientY: 19 }));
-  assert.deepEqual(draw('new', 'a', 'b'), ['new', 'b', 'a']);
+  assert.deepEqual(draw('new', 'a', 'b'), ['a', 'b', 'new']);
 });
