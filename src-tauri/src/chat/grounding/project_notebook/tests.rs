@@ -5,6 +5,7 @@
 use chrono::{Duration, TimeZone};
 
 use super::*;
+use crate::chat::kept_here::Chats;
 use crate::chat::store::{CardItem, CardSource, Conversation};
 
 fn now() -> DateTime<Utc> {

@@ -15,9 +15,10 @@
 //! Each section Cortex wrote remembers the chats it was built from, so [`retract`] can drop the
 //! sections built only from chats that no longer share (R4.4, design D4 of `decision-log`).
 
+mod origins;
 pub mod stored;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
@@ -25,7 +26,6 @@ use cortex_kernel::prompt::tokens;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::chat::kept_here::Chats;
 use crate::chat::store::{ChatCard, ConversationSummary, Project, ShareMode};
 use crate::support::text::clip;
 
@@ -152,26 +152,6 @@ pub(crate) fn same_heading(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
-/// Letters of a line by which it is known in another section: fewer say nothing, as "Nothing yet".
-const KNOWN_BY: usize = 16;
-
-/// What `text` says by its letters: all of it, and each of its lines. A link says its name.
-fn said(text: &str) -> (String, HashSet<String>) {
-    let mut plain = text.to_string();
-    for link in cortex_vault::parse(text).links.into_iter().rev() {
-        let name = link.alias.filter(|a| !a.is_empty()).unwrap_or(link.target);
-        plain.replace_range(link.range, &name);
-    }
-    let letters = |s: &str| -> String {
-        let letters = s.chars().filter(|c| c.is_alphanumeric());
-        letters.flat_map(char::to_lowercase).collect()
-    };
-    let whole = letters(&plain);
-    let lines = plain.lines().map(letters).chain([whole.clone()]);
-    let lines = lines.filter(|l| !l.is_empty()).collect();
-    (whole, lines)
-}
-
 /// A section's fingerprint: the SHA-256 of its letters and digits, lower-cased. What the editor
 /// changes when it saves (list marks, escapes, blank lines) leaves it as it was; changing any word
 /// does not.
@@ -218,70 +198,6 @@ impl Record {
             same_heading(&w.heading, &section.heading)
                 && w.fingerprint == fingerprint(&section.body)
         })
-    }
-
-    /// The chats that the section `heading` came from.
-    pub(crate) fn chats(&self, heading: &str) -> BTreeSet<String> {
-        let written = (self.cortex.iter()).filter(|w| same_heading(&w.heading, heading));
-        let other = self.origins.get(&norm(heading)).into_iter().flatten();
-        let all = written.flat_map(|w| &w.sources).chain(other);
-        all.cloned().collect()
-    }
-
-    fn came_from(&mut self, heading: &str, chats: impl IntoIterator<Item = String>) {
-        let mut chats = chats.into_iter().peekable();
-        if chats.peek().is_some() {
-            self.origins.entry(norm(heading)).or_default().extend(chats);
-        }
-    }
-
-    /// Whether the section `heading` stays on this computer for the chats it came from.
-    pub(crate) fn stays(&self, heading: &str, chats: &Chats) -> bool {
-        chats.stay(self.chats(heading).iter().map(String::as_str))
-    }
-
-    /// Notes what the person took from one section to another between `before` and `after`: a line that
-    /// was copied or moved, a short text that left its section whole, and all of one whose heading went
-    /// when another came, keep their chats.
-    pub(crate) fn trace(&mut self, before: &str, after: &str) {
-        if before == after {
-            return;
-        }
-        let (before, after) = (Notebook::parse(before), Notebook::parse(after));
-        let is_in = |book: &Notebook, h: &str| h.is_empty() || book.find(h).is_some();
-        let was: Vec<_> = before.parts().map(|(h, text)| (h, said(text))).collect();
-        let still = |heading: &str, line: &str| {
-            let mut parts = after.parts().filter(|(h, _)| same_heading(h, heading));
-            parts.any(|(_, text)| said(text).1.contains(line))
-        };
-        for (heading, body) in after.parts() {
-            let (same, others): (Vec<_>, Vec<_>) =
-                was.iter().partition(|(h, _)| same_heading(h, heading));
-            let mut new = said(body).1;
-            new.retain(|line| !same.iter().any(|(_, (_, lines))| lines.contains(line)));
-            for (old, (whole, lines)) in others {
-                let known = |line: &String| {
-                    line.chars().count() >= KNOWN_BY || line == whole && !still(old, line)
-                };
-                let renamed = !is_in(&before, heading) && !is_in(&after, old);
-                if renamed || lines.intersection(&new).any(known) {
-                    let chats = self.chats(old);
-                    self.came_from(heading, chats);
-                }
-            }
-        }
-    }
-
-    /// Gives each proposal a heading of its own where a section of `markdown` that stays here has it:
-    /// the model that wrote it was not told of that one.
-    pub(crate) fn beside(&self, markdown: &str, of: &[Proposal], chats: &Chats) -> Vec<Proposal> {
-        let (notebook, mut proposals) = (Notebook::parse(markdown), of.to_vec());
-        for p in &mut proposals {
-            while notebook.find(&p.heading).is_some() && self.stays(&p.heading, chats) {
-                p.heading.push_str(" (2)");
-            }
-        }
-        proposals
     }
 
     fn is_dismissed(&self, heading: &str) -> bool {
@@ -755,21 +671,6 @@ pub struct NotebookText {
 }
 
 impl NotebookText {
-    /// Takes out the sections that stay on this computer for the chats they came from, and gives how
-    /// many there were.
-    pub(crate) fn set_apart(&mut self, chats: &Chats) -> usize {
-        let (record, mut notebook) = (self.record.clone(), Notebook::parse(&self.markdown));
-        let before = notebook.sections.len();
-        (notebook.sections).retain(|s| !record.stays(&s.heading, chats));
-        let apart = before - notebook.sections.len();
-        if record.stays("", chats) {
-            notebook.preamble.clear();
-        }
-        self.markdown = notebook.render();
-        (self.record.dismissed).retain(|h| !record.stays(h, chats));
-        apart
-    }
-
     /// Each section that is still as Cortex wrote it, with a chat whose card it was built from.
     pub(crate) fn written_from(&self) -> Vec<(Section, String)> {
         let sections = Notebook::parse(&self.markdown).sections.into_iter();
