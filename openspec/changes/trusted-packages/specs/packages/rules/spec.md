@@ -68,8 +68,39 @@ The store SHALL ask the person before the first use in a project of a package fi
 - **WHEN** the same happens in a run with nobody to answer
 - **THEN** the package is refused and the result says why
 
+### Requirement: One card for each command
+When a command needs answers about packages, the app SHALL ask once, after the command, with a list of what the command needs. The list SHALL have at most 20 packages and say how many more there are. An answer SHALL hold only for the project, versions and checksums that this card showed, and SHALL NOT be kept when package protection was turned off meanwhile.
+
+#### Scenario: Several versions that wait
+- **WHEN** a command fails because four packages have only versions that wait
+- **THEN** one card lists the four, and nothing that was left out but not needed
+
+#### Scenario: More packages than a card lists
+- **WHEN** a command needs 25 versions that wait, and the person allows what the card shows
+- **THEN** the 20 that were listed may enter, and the other 5 are asked about again
+
+#### Scenario: Two commands at once
+- **WHEN** two commands of a project ask for the same version and the person answers one card
+- **THEN** the answer is not applied to the other card
+
+#### Scenario: Reported while the card waits
+- **WHEN** a version on the card is reported as malicious before the person allows it
+- **THEN** it is not kept as allowed and does not enter
+
+#### Scenario: A file of the project that cannot be understood
+- **WHEN** a manifest in the folder is damaged, is a link, or is larger than is read
+- **THEN** nothing is run or followed to read it, and the card lists such a package only when the tool's output names it
+
+#### Scenario: Turned off while the card waits
+- **WHEN** the person turns package protection off, and then allows what the card asks
+- **THEN** nothing is kept
+
+#### Scenario: The file changed
+- **WHEN** a version that was allowed has another checksum later
+- **THEN** it does not enter under that answer
+
 ### Requirement: Invented names and long lists of names are stopped
-The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 140 new names a day in a project it SHALL ask the person.
+The store SHALL count names that do not exist and names that no package or committed lockfile brought. Past 5 missing names in a run it SHALL serve only stored packages for the rest of the run. Past 20 missing names a day in a project it SHALL ask the person, saying that many of the names do not exist. Past 140 new names a day in a project it SHALL ask the person.
 
 #### Scenario: Names that do not exist
 - **WHEN** a command asks for a sixth name that does not exist

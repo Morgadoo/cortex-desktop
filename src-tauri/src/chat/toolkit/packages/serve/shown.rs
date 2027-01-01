@@ -83,7 +83,7 @@ impl Store {
             }
         }
         let needed = answer.needed(&files);
-        self.names_of(project, |names| names.bring(ecosystem, needed));
+        self.names_of(project, |names| names.bring(ecosystem, &needed));
         // These are the registry's words and no version that is understood: only what can be one.
         let plain = |v: &&String| {
             v.len() <= 40
