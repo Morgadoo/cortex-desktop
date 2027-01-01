@@ -372,3 +372,70 @@ async fn what_may_not_be_saved_changes_neither_list() {
         }
     }
 }
+
+/// What becomes of the messages of a chat leaves the class of what was saved from it as it was, also
+/// when what a message referred to becomes confidential only afterwards.
+#[test]
+fn a_change_of_its_chat_leaves_the_class_of_an_entry() {
+    let from = ["<chat id=\"other\"/>".to_string()];
+    for way in ["delete", "rewrite", "edit", "another version", "branch"] {
+        for before in [true, false] {
+            let host = TestHost::new();
+            let dir = host.dir.path();
+            from_other(&host);
+            knowledge::write(dir, None, TITLE, SECRET, "assistant", &from).unwrap();
+            let plan = crate::chat::canvas::write(dir, "x", None, Some("Pay"), "x", "user");
+            let plan = plan.unwrap().id;
+            let said = format!("About <artifact id=\"{plan}\" title=\"Pay\"/>");
+            project_chat(&host, "other", CLOUD, &[&said, "Noted.", "And?", "Yes."]);
+            let classes = || {
+                let facts = memory::load(dir).items.into_iter().map(|m| m.class.now());
+                let pages = knowledge::load(dir).into_iter().map(|p| p.class.now());
+                facts.chain(pages).collect::<Vec<_>>()
+            };
+            let class = |class| super::classification_tests::classify(&host, &plan, class);
+            if before {
+                class(Confidential);
+                kept_here::settle(dir).unwrap();
+                assert_eq!(classes(), [Confidential; 2]);
+            }
+            let mut chat = store::load_conversation(dir, "other").unwrap();
+            let edit = TurnRequest {
+                edit_index: Some(0),
+                ..TurnRequest::default()
+            };
+            match way {
+                "delete" => store::delete_exchange(&mut chat, 0).unwrap(),
+                "rewrite" => store::rewrite_message(&mut chat, 0, "Hello").unwrap(),
+                "edit" => apply_request(&mut chat, &edit, "Hello").unwrap(),
+                "another version" => {
+                    // The one that refers to it is the second, and the first is shown again.
+                    chat.messages[0] = Message::user("Hello");
+                    apply_request(&mut chat, &edit, &said).unwrap();
+                    store::select_version(&mut chat, 0, 0).unwrap();
+                }
+                _ => {
+                    store::branch_copy(&mut chat, Some(1), false).unwrap();
+                    chat.id = "copy".into();
+                }
+            }
+            store::save_conversation(dir, &chat).unwrap();
+            class(Confidential);
+            assert_eq!(classes(), [Confidential; 2], "{way}, before: {before}");
+            kept_here::settle(dir).unwrap();
+            for list in ["memories", "knowledge"] {
+                let open = dir.join(format!("chat/{list}.json"));
+                let open = crate::chat::at_rest::read_to_string(open).unwrap();
+                assert!(!open.contains(SECRET), "{way} {list}");
+            }
+            // The chat itself counts for what its messages say now.
+            let stays = crate::chat::references::saved_chat_stays(dir, "other");
+            assert_eq!(stays, way == "branch", "{way}");
+            // And it is open again with what it followed, also from the trash.
+            store::delete_conversation(dir, "other").unwrap();
+            assert_eq!(classes(), [Confidential; 2], "{way}");
+            class(Internal);
+            assert_eq!(classes(), [Internal; 2], "{way}");
+        }
+    }
+}

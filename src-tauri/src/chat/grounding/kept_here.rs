@@ -70,7 +70,7 @@ fn look<T: Entry>(dir: &Path, items: &mut [T]) {
     for item in items {
         let mut stays = |id: &str| {
             let id = store::owner_chat(id).to_string();
-            let now = || references::chat_or_deleted_stays(dir, &id);
+            let now = || references::saved_from_stays(dir, &id);
             *seen.entry(id.clone()).or_insert_with(now)
         };
         let chats: Vec<Option<bool>> = item.chats().into_iter().map(&mut stays).collect();

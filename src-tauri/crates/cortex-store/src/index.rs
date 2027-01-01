@@ -24,7 +24,7 @@ use crate::store::{
 };
 
 /// Bumped when the index's own shape changes; an older index is rebuilt.
-const INDEX_VERSION: u32 = 14;
+const INDEX_VERSION: u32 = 15;
 /// Characters of text kept per conversation for search.
 const MAX_TEXT: usize = 400_000;
 

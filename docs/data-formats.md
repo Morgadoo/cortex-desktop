@@ -102,7 +102,12 @@ record has `classification` (`null` is Internal; one that is not known counts as
 `byChat`, true while a chat it came from is confidential or was when it was last there. A page names
 those chats among its `sources`, as `<chat id="…"/>`. The files are
 in this folder because an earlier Cortex syncs it and takes nothing from them: there the person does
-not see these entries, and they are not lost.
+not see these entries, and they are not lost. The copy of each day, `chat/backups/<date>/state/`, has both
+under the same names.
+
+In a conversation, `toolsRead.earlier` has the ids of what messages referred to that were deleted or
+replaced since: they count for the memories and pages saved from it. A Cortex from before ignores it and
+drops it when it saves the conversation.
 
 `chat/sync.json` has how much the last sync did as counts, `lastTotals`. A file from before has a
 sentence in English instead, `lastReport`: it opens, and the window shows the time alone until the next
