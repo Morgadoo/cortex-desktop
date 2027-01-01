@@ -113,6 +113,33 @@ fn a_deleted_chat_leaves_its_class() {
     assert_eq!(now(dir, &id), Internal);
 }
 
+/// The clean-up at start leaves old deleted chats while a memory would lose its class with them.
+#[test]
+fn an_old_deleted_chat_waits_for_its_memories() {
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    chat(dir, "one", false);
+    let id = add(dir, "Earns MARKER", Some("one"));
+    chat(dir, "one", true);
+    store::delete_conversation(dir, "one").unwrap();
+    let deleted = dir.join("chat/trash/one.json");
+    let days = |n: u64| std::time::SystemTime::now() - std::time::Duration::from_secs(n * 86_400);
+    let file = std::fs::File::options().write(true).open(&deleted);
+    file.unwrap().set_modified(days(31)).unwrap();
+    let old_backup = dir.join("chat/backups/2020-01-01");
+    std::fs::create_dir_all(&old_backup).unwrap();
+
+    std::fs::create_dir_all(dir.join(KEPT)).unwrap();
+    daily(dir);
+    assert!(deleted.exists(), "it waits");
+    assert!(!old_backup.exists(), "the rest of the day's work is done");
+    assert_eq!(now(dir, &id), Confidential);
+    std::fs::remove_dir(dir.join(KEPT)).unwrap();
+    daily(dir);
+    assert!(!deleted.exists(), "the next start");
+    assert_eq!(now(dir, &id), Confidential);
+}
+
 /// The first write or the second one fails, as on a full disk or when Cortex is stopped there.
 #[cfg(unix)]
 #[test]

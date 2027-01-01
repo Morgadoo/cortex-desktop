@@ -156,6 +156,11 @@ pub fn before_overwrite(config_dir: &Path, path: &Path) {
 
 /// Once a day: copies the state files and removes backups and trash past [`KEEP_DAYS`].
 pub fn daily(config_dir: &Path) {
+    daily_and(config_dir, true);
+}
+
+/// [`daily`]; the deleted conversations past their days stay when `old_chats` may not go yet.
+pub fn daily_and(config_dir: &Path, old_chats: bool) {
     let chat = chat_dir(config_dir);
     let state = backups_dir(config_dir).join(today()).join("state");
     // A previous attempt may have stopped halfway through the directory.
@@ -173,7 +178,7 @@ pub fn daily(config_dir: &Path) {
         }
     }
     if let Err(e) = under_mode(&chat, || {
-        prune(config_dir);
+        prune(config_dir, old_chats);
         Ok(())
     }) {
         log::warn!("could not prune backups and trash: {e}");
@@ -181,7 +186,7 @@ pub fn daily(config_dir: &Path) {
     crate::partials::prune_orphans(config_dir);
 }
 
-fn prune(config_dir: &Path) {
+fn prune(config_dir: &Path, old_chats: bool) {
     let cutoff = Local::now().date_naive() - chrono::Duration::days(KEEP_DAYS);
     for entry in std::fs::read_dir(backups_dir(config_dir))
         .into_iter()
@@ -196,6 +201,9 @@ fn prune(config_dir: &Path) {
         if old {
             let _ = std::fs::remove_dir_all(entry.path());
         }
+    }
+    if !old_chats {
+        return;
     }
     let expired = SystemTime::now() - Duration::from_secs(KEEP_DAYS as u64 * 86_400);
     for entry in std::fs::read_dir(trash_dir(config_dir))

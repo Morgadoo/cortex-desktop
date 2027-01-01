@@ -78,10 +78,18 @@ fn look<T: Entry>(dir: &Path, items: &mut [T]) {
     }
 }
 
+/// What `file` holds. Why it cannot be read may quote a memory, so the log only says that.
+fn read<V: Default + Serialize + DeserializeOwned>(file: &SettingsFile<V>, dir: &Path) -> V {
+    file.try_load(dir).unwrap_or_else(|_| {
+        log::warn!("{} could not be read", file.path(dir).display());
+        V::default()
+    })
+}
+
 /// Both files as one list; where both have an entry, the one that stays here counts.
 pub(crate) fn load<L: List>(dir: &Path) -> L {
-    let mut list = L::OPEN.load(dir);
-    let kept = L::KEPT.load(dir);
+    let mut list: L = read(&L::OPEN, dir);
+    let kept = read(&L::KEPT, dir);
     let only_open = |o: &L::Item| !kept.iter().any(|k| k.id() == o.id());
     list.items().retain(only_open);
     list.items().extend(kept);
@@ -147,11 +155,20 @@ pub(crate) fn settle(dir: &Path) -> Result<(), ChatError> {
     change::<super::memory::Memories, _>(dir, |_| Ok(())).map(drop)
 }
 
-/// [`settle`] now and then, and before old chats go.
-pub(crate) fn settle_or_log(dir: &Path) {
-    if let Err(e) = settle(dir) {
-        log::warn!("could not settle the classification of the memories: {e}");
+/// [`settle`] now and then; whether it was done. What went wrong may quote a memory, so it is not
+/// logged.
+pub(crate) fn settle_or_log(dir: &Path) -> bool {
+    let done = settle(dir).is_ok();
+    if !done {
+        log::warn!("the classification of the memories could not be settled; it is tried again");
     }
+    done
+}
+
+/// The daily backup. Deleted chats past their days go only once what came from them is settled, and
+/// wait for the next start otherwise.
+pub(crate) fn daily(dir: &Path) {
+    crate::chat::backup::daily_and(dir, settle_or_log(dir));
 }
 
 /// Deletes the chat `id`, or all in the trash, for good: not before what came from them is settled.
