@@ -92,7 +92,7 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 - **Registry answers are kept as they came**, in `meta/`, by the fetching part (3.3), with when they came. They are read and filtered again each time, so a new report also counts offline.
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key, which is the same one when the folder is the repository's main checkout.
-- **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. Where the file system keeps no such numbers (a USB stick), only the path counts.
+- **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. A limit: the main checkout is found by the folder's name, so a worktree replaced by one of another repository, in the same moment in which its key is made, gets the key of that one. Where the file system keeps no such numbers (a USB stick), only the path counts.
 - **One folder for each kind of isolation**, `container` and `bubblewrap`: what was built with the computer's libraries may not start with those of an image.
 - **A folder that holds Cortex's caches, or is inside them, has no isolated commands**, as its commands could write those of every project.
 - **Compiled output is never shared between projects.** It depends on features, flags, target and toolchain, and it is made by code that ran.
@@ -106,9 +106,9 @@ A download is kept once, but each project has its own unpacked copy. To save tha
 - Podman itself refuses to remove a volume that a container has, and is never told to force it;
 - a failure is only logged;
 - one limit is left: Podman has no step that looks and removes at once, so an older Cortex that starts in the instant between the look for another one and the removal can find the volume gone. It makes a new, empty one, and packages are downloaded again;
-- a profile that is new, or whose cache folder was emptied, leaves the volume. Its folder gets its name only with the mark that says so already in it, so a crash between the two does not make it look like one from before. Podman has one volume for all profiles, so a trial with another profile must not remove the person's. `podman volume rm cortex-task-cache` removes it by hand.
+- a profile that is new, or whose cache folder is there and empty, leaves the volume. Its folder gets its name only with the mark that says so already in it, so a crash between the two does not make it look like one from before. Podman has one volume for all profiles, so a trial with another profile must not remove the person's. `podman volume rm cortex-task-cache` removes it by hand.
 
-**Space, until the page of V1.12.** Each project now has its own downloads, and nothing in the app shows how much they take. So a cache that no command used for 90 days (D12) is removed when the app starts. Its time is that of the last command that started, commands end with the app, and none starts while caches are being chosen for removal. While another Cortex is open none is removed, as a command of that one can have run for longer. What an archived task built goes at once, now for containers too, and only from the caches of its own repository, found by the path in `folder` (below): a task of another repository can have the same folder names. Each cache has a file, `folder`, that says which project it is of, so a person can look in `<app cache>/task-shell/projects/` and delete any of them when no command runs.
+**Space, until the page of V1.12.** Each project now has its own downloads, and nothing in the app shows how much they take. So a cache that no command used for 90 days (D12) is removed when the app starts. Its time is that of the last command that started, commands end with the app, and none starts while caches are being chosen for removal. While another Cortex is open none is removed, as a command of that one can have run for longer. What an archived task built goes at once, now for containers too, and only from the caches of its own repository, found by the path in `folder` (below): a task of another repository can have the same folder names. A limit: another repository put later at the same path is taken for the first one, and can lose build output, which is made again. Before Linux 5.6 folders are opened by name, so there the clean-up also changes a folder's mode by name, and a link put in its place at that moment would be followed. Each cache has a file, `folder`, that says which project it is of, so a person can look in `<app cache>/task-shell/projects/` and delete any of them when no command runs.
 
 ### D6. Checksums
 
@@ -147,7 +147,7 @@ A known vulnerability does not block, also when it is already used in attacks. B
 
 **Lockfiles.** Rule 3 reads the lockfile from the last commit of the main checkout, never from the task's working copy, which the assistant can edit. An entry that the assistant added is a new choice and follows the other rules. In the trial `npm ci` asked for the file directly, without its metadata, so for an unknown address the store looks up the metadata itself before deciding. For `cargo`, the versions of the lockfile are also listed.
 
-The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. One that is there as something else than text, or is longer than 512 bytes, is not understood, which is not the same as having none. The longest found in real lockfiles has 191. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing. So does a linked worktree when its main checkout and it do not name each other: its own branch is one that the assistant writes.
+The checksum in the lockfile has to be one that the registry announces now. When it is of another kind (the SHA-1 of an old lockfile beside today's SHA-512) or is not understood, the version follows the other rules. One that is there as something else than text, or is longer than 512 bytes, is not understood, which is not the same as having none. The longest found in real lockfiles has 191. Yarn 2 and later write only the checksum of an archive they make themselves, so there the version alone counts. A lockfile that is a link, or that cannot be read, gives nothing. So does a linked worktree when its main checkout and it do not name each other: its own branch is one that the assistant writes. A limit that comes with it: a submodule, or a checkout whose Git folder is elsewhere, also has a file as its `.git`, so it gives nothing here and its versions follow the other rules.
 
 **Names.** One edit is a letter more, less or another, or two neighbours in each other's place, between names in their registry's one form. A widely used package is never doubtful for its own name.
 
@@ -273,6 +273,20 @@ Each state has a word and an icon as well as a colour. Text from a registry is s
 | `src-tauri/src/chat/turn/` | 2 | The cards, as facts for `approval/decide.rs` |
 | `src-tauri/src/chat/commands/packages_commands.rs` | 3 | What the window calls |
 | `webview/pages/app/pages/packages*.ts` | window | The page, with its model apart |
+
+**Limits of the page.** A repository can come from a stranger, so what the report keeps is bounded. Where a limit is reached, the page says that not everything was looked at, and never that all is good.
+
+| What | Limit |
+|---|---|
+| Files and folders looked at in a repository | 200,000, by name; one in a path longer than 256 bytes counts as several |
+| Folders inside folders | 12 |
+| Files of packages read in a repository | the first 500 by path |
+| One file | 16 MiB, 50,000 packages, 1,500,000 values |
+| Different packages in a repository | 100,000 |
+| Text kept from all repositories together | 256 MiB, by an estimate for each file |
+| Reports and doubts of all repositories together | 100,000 |
+
+The last two are spent in the order in which the repositories were added.
 
 ### D16. Conditions for fetching (3.3)
 
