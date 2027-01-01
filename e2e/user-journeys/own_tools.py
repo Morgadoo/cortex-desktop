@@ -1,6 +1,7 @@
 """A tool the person wrote, whose test was signed with a key that the keychain no longer has: the
 test is kept, marked as not checked, and replaced only after the person says so. With no keychain at
-all nothing is saved, and the tool and its test stay as they were.
+all nothing is saved, and the tool and its test stay as they were. Last, two things that were
+cut or turned around: a folder's path in Arabic and the buttons of a page in a narrow window.
 
     python3 own_tools.py OUT
 
@@ -142,6 +143,40 @@ def _():
     until(lambda: tool()["status"] == "active", "the tool on", 15)
     assert not tool()["uncheckedTest"]
     until(lambda: "Test not checked" not in text_of(d, CARD), "the mark to go", 10)
+
+
+@j.step("in Arabic a folder's path begins with its first slash")
+def _():
+    folder = Path(os.environ["HOME"]) / "sync"
+    folder.mkdir(exist_ok=True)
+    invoke(d, "chat_save_sync_settings", {"folder": str(folder), "everyMinutes": 0, "passphrase": "a long passphrase"})
+    reload("ar")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.CONTROL, ",")
+    path = until(lambda: js("""const e = [...document.querySelectorAll('.settings .root-path')].find((e) => e.textContent === arguments[0]);
+        if (!e) return null; e.scrollIntoView({ block: 'center' });
+        const at = (i) => { const r = document.createRange(); r.setStart(e.firstChild, i); r.setEnd(e.firstChild, i + 1); return r.getBoundingClientRect().left };
+        return [at(0), at(1), at(2)]""", str(folder)), "the folder of the sync", 15)
+    assert path[0] < path[1] < path[2], f"the first slash is not first: {path}"
+    time.sleep(1)
+    js("[...document.querySelectorAll('.settings .root-path')].find((e) => e.textContent === arguments[0]).scrollIntoView({ block: 'center' })", str(folder))
+    time.sleep(0.5)
+    j.shot("path")
+    d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
+
+
+@j.step("in a narrow window every button of Skills can be seen")
+def _():
+    for language in ("pt", "ar", "en"):
+        reload(language)
+        d.set_window_size(620, 840)
+        js("document.querySelector('.sidebar [data-nav=library]').click()")
+        until(lambda: js("return !!document.querySelector('.library-page')"), "the Library", 15)
+        js("[...document.querySelectorAll('.library-page [role=tab]')].find((t) => [...arguments].includes(t.textContent.trim().replace(/\\s*\\d+$/, ''))).click()",
+           {"pt": "Competências", "ar": "المهارات", "en": "Skills"}[language])
+        seen = until(lambda: js("""const all = [...document.querySelectorAll('.library-body .page-header .page-actions .btn')];
+            return all.length === 3 && all.map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, r.left >= 0 && r.right <= innerWidth && b.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)) && b.contains(document.elementFromPoint(r.right - 4, r.top + r.height / 2))] })"""), "the buttons", 10)
+        assert all(ok for _, ok in seen), f"{language}: {seen}"
+        j.shot(f"skills-{language}")
 
 
 d.quit()

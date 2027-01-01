@@ -28,7 +28,8 @@
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   activity-gaps    with no keychain the activity log says it records nothing; with one, one entry
 #               says between which times activity is missing
-#   own-tools  a tool of the person's whose test cannot be checked: kept, marked, replaced after a yes
+#   own-tools  a tool of the person's whose test cannot be checked: kept, marked, replaced after a yes;
+#               a path in Arabic and the buttons of a page in a narrow window
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse

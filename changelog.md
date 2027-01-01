@@ -138,6 +138,7 @@
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
 - When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
 - When a changed tool of yours no longer gives the result of its test, “Test and save” says so in plain words. If your system's keychain does not give the key that shows the test is as it was, Cortex keeps the test, marks it as not checked, and asks you before it replaces it.
+- In Arabic, a folder's path starts with its first slash. In a narrow window, the buttons at the top of Skills are no longer cut off.
 - "Replace this skill?" says which file or address the new skill comes from.
 - A notice at the bottom no longer covers what is under it. While it stays, the page, windows and menus end above it, and Tab reaches its button from an open window.
 - When a step needs a connection that is off, Cortex says so and where to turn it on.
