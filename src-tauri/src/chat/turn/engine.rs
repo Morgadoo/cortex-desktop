@@ -802,6 +802,8 @@ mod cut_thought_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]
+mod entry_tests;
+#[cfg(test)]
 mod filter_tests;
 #[cfg(test)]
 mod finish_tests;

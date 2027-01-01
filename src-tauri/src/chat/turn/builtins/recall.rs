@@ -2,18 +2,33 @@
 
 use super::*;
 use crate::chat::artifact_gate::Gate;
+use crate::chat::kept_here;
+use cortex_artifacts::Classification;
 
-fn visible(m: &memory::Memory, args: &Value) -> bool {
-    memory::applies(m, args["_project"].as_str(), args["_agent"].as_str())
+fn visible(m: &memory::Memory, args: &Value, gate: &Gate) -> bool {
+    gate.admits(m.class.now())
+        && memory::applies(m, args["_project"].as_str(), args["_agent"].as_str())
         && !args["_facts_off"]
             .as_array()
             .is_some_and(|ids| ids.iter().any(|id| id == &m.id))
 }
 
+/// The id of the fact that `key` names, when the reader of `gate` may see it.
+fn named(
+    memories: &memory::Memories,
+    key: &str,
+    args: &Value,
+    gate: &Gate,
+) -> Result<String, ChatError> {
+    memory::resolve(memories, key)
+        .filter(|m| visible(m, args, gate))
+        .map(|m| m.id.clone())
+        .ok_or_else(|| ChatError::Invalid("No saved fact has that id.".into()))
+}
+
 /// `REMEMBER`.
-pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn remember(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let mut memories = memory::load(config_dir);
     let filing = memory::Filing {
         category: str_arg("category"),
         importance: match str_arg("importance").as_str() {
@@ -38,57 +53,45 @@ pub(super) async fn remember(config_dir: &Path, args: &Value) -> Outcome {
         _ => None,
     };
     let filing = memory::Filing { scope, ..filing };
-    if let Some(reason) = memory::refuse_sensitive(&memories, &str_arg("fact")) {
+    if let Some(reason) = memory::refuse_sensitive(&memory::load(config_dir), &str_arg("fact")) {
         return err(reason);
     }
-    let result = if let Some(target) = args.get("replaces") {
-        let Some(id) = memory::resolve(&memories, target.as_str().unwrap_or_default())
-            .filter(|m| visible(m, args))
-            .map(|m| m.id.clone())
-        else {
-            return err("No saved fact has that id.");
-        };
-        memory::replace(
-            &mut memories,
-            &id,
-            &str_arg("fact"),
-            "assistant",
-            filing.conversation,
-            filing.inferred,
-        )
-    } else {
-        memory::add_filed(&mut memories, &str_arg("fact"), "assistant", filing)
-    };
-    match result {
-        Ok(m) => match memory::save(config_dir, &memories) {
-            Ok(()) => ok(format!("Saved as {:.8}.", m.id)),
-            Err(e) => err(e),
-        },
+    let fact = str_arg("fact");
+    let saved = kept_here::change(config_dir, |memories| match args.get("replaces") {
+        Some(target) => {
+            let id = named(memories, target.as_str().unwrap_or_default(), args, gate)?;
+            let (chat, inferred) = (filing.conversation, filing.inferred);
+            memory::replace(memories, &id, &fact, "assistant", chat, inferred)
+        }
+        None => memory::add_filed(memories, &fact, "assistant", filing),
+    });
+    match saved {
+        // The id would tell a model elsewhere that this was known, and is confidential.
+        Ok((_, m)) if gate.admits(Classification::Confidential) => {
+            ok(format!("Saved as {:.8}.", m.id))
+        }
+        Ok(_) => ok("Saved."),
         Err(e) => err(e),
     }
 }
 
 /// `FORGET`.
-pub(super) async fn forget(config_dir: &Path, args: &Value) -> Outcome {
-    let str_arg = |key: &str| text_arg(args, key);
-    let mut memories = memory::load(config_dir);
-    let Some(id) = memory::resolve(&memories, &str_arg("id"))
-        .filter(|m| visible(m, args))
-        .map(|m| m.id.clone())
-    else {
-        return err("No saved fact has that id.");
-    };
-    memory::remove(&mut memories, &id);
-    match memory::save(config_dir, &memories) {
-        Ok(()) => ok("Forgotten."),
+pub(super) async fn forget(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
+    let forgotten = kept_here::change(config_dir, |memories| {
+        let id = named(memories, &text_arg(args, "id"), args, gate)?;
+        memory::remove(memories, &id);
+        Ok(())
+    });
+    match forgotten {
+        Ok(_) => ok("Forgotten."),
         Err(e) => err(e),
     }
 }
 
 /// `KNOWLEDGE_WRITE`.
-pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_write(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let sources: Vec<String> = args
+    let mut sources: Vec<String> = args
         .get("sources")
         .and_then(Value::as_array)
         .map(|a| {
@@ -98,7 +101,17 @@ pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome 
                 .collect()
         })
         .unwrap_or_default();
+    let chat = str_arg("conversation");
+    if !chat.is_empty() {
+        sources.push(format!("<chat id=\"{chat}\"/>"));
+    }
     let id = str_arg("id");
+    let pages = crate::chat::knowledge::load(config_dir);
+    let named = [id.clone(), str_arg("title")];
+    let mut named = (named.iter()).filter_map(|key| crate::chat::knowledge::find(&pages, key));
+    if named.any(|page| !gate.admits(page.class.now())) {
+        return err("That page cannot be changed from here. Use another title.");
+    }
     if let Some(reason) = memory::refuse_sensitive(
         &memory::load(config_dir),
         &format!("{}\n{}", str_arg("title"), str_arg("content")),
@@ -119,31 +132,35 @@ pub(super) async fn knowledge_write(config_dir: &Path, args: &Value) -> Outcome 
 }
 
 /// `KNOWLEDGE_READ`.
-pub(super) async fn knowledge_read(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_read(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let pages = crate::chat::knowledge::load(config_dir);
+    let mut pages = crate::chat::knowledge::load(config_dir);
+    pages.retain(|p| gate.admits(p.class.now()));
     match crate::chat::knowledge::find(&pages, &str_arg("page")) {
-        Some(page) => ok(format!(
-            "# {}\n\n{}\n\nSources: {}",
-            page.title,
-            page.body,
-            if page.sources.is_empty() {
-                "none".into()
-            } else {
-                page.sources.join("; ")
-            }
-        )),
+        Some(page) => {
+            kept_here::gave(gate, page);
+            let sources = match page.named_sources() {
+                none if none.is_empty() => "none".into(),
+                some => some.join("; "),
+            };
+            ok(format!(
+                "# {}\n\n{}\n\nSources: {sources}",
+                page.title, page.body
+            ))
+        }
         None => err("There is no knowledge page with that id or title."),
     }
 }
 
 /// `KNOWLEDGE_SEARCH`.
-pub(super) async fn knowledge_search(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn knowledge_search(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
-    let pages = crate::chat::knowledge::load(config_dir);
+    let mut pages = crate::chat::knowledge::load(config_dir);
+    pages.retain(|p| gate.admits(p.class.now()));
     let hits: Vec<Value> = crate::chat::knowledge::rank(&pages, &str_arg("query"))
             .into_iter()
             .take(5)
+            .inspect(|(p, _)| kept_here::gave(gate, *p))
             .map(|(p, _)| json!({ "id": &p.id[..8], "title": p.title, "excerpt": crate::support::text::clip(&p.body, 400) }))
             .collect();
     if hits.is_empty() {
@@ -313,10 +330,10 @@ pub(super) fn propose_decision(config_dir: &Path, args: &Value) -> Outcome {
 }
 
 /// `RECALL` and its original name `MEMORY_SEARCH`.
-pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
+pub(super) async fn memory_search(config_dir: &Path, args: &Value, gate: &Gate) -> Outcome {
     let str_arg = |key: &str| text_arg(args, key);
     let mut memories = memory::load(config_dir);
-    memories.items.retain(|m| visible(m, args));
+    memories.items.retain(|m| visible(m, args, gate));
     let project = Some(str_arg("_project")).filter(|p| !p.is_empty());
     let agent = Some(str_arg("_agent")).filter(|a| !a.is_empty());
     let found: Vec<String> = memory::search(
@@ -327,6 +344,7 @@ pub(super) async fn memory_search(config_dir: &Path, args: &Value) -> Outcome {
     )
     .into_iter()
     .take(15)
+    .inspect(|m| kept_here::gave(gate, *m))
     .map(|m| {
         format!(
             "- {:.8}: {} [{}; {}; {}]",

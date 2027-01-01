@@ -68,6 +68,10 @@ pub struct Settings {
     pub last_extra: Vec<String>,
     /// Folders of the artifacts that could not be read whole, when deletions wait for them.
     pub last_unread: Vec<String>,
+    /// Damaged files here that the last sync left as they are and did not send.
+    pub last_damaged: Vec<String>,
+    /// Where damaged files were set aside, the last time a good copy took the place of any.
+    pub last_mended: Vec<String>,
     /// Why something did not sync the last time.
     pub last_errors: Vec<String>,
 }
@@ -550,14 +554,19 @@ impl Snapshot {
     }
 }
 
-/// The files that sync on this device, and each one's hash and contents.
+/// The files that sync on this device, each one's hash and contents, and those that are damaged.
 fn read_local(
     config_dir: &Path,
     place: &Place,
+    state: &State,
     report: &mut Report,
-) -> (BTreeSet<String>, BTreeMap<String, Snapshot>) {
+) -> (
+    BTreeSet<String>,
+    BTreeMap<String, Snapshot>,
+    BTreeMap<String, Snapshot>,
+) {
     let local = local_files(place, report);
-    let mut local_hashes = BTreeMap::new();
+    let (mut local_hashes, mut damaged) = (BTreeMap::new(), BTreeMap::new());
     for rel in &local {
         match Snapshot::read(config_dir, &config_dir.join(rel)) {
             Ok(snapshot) => {
@@ -572,8 +581,16 @@ fn read_local(
                     report.unread.push(folder.into());
                     continue;
                 }
-                if whole::is_blob(rel) && snapshot.bytes.is_empty() {
-                    report.errors.push(format!("{rel}: it is damaged"));
+                // Opening every stored file of the artifacts takes long: only what is new here.
+                let known = state.files.get(rel).and_then(|v| v.hash.as_ref());
+                let passes = whole::is_blob(rel)
+                    && known == Some(&snapshot.hash)
+                    && !snapshot.bytes.is_empty();
+                if !passes && whole::is_damaged(rel, &snapshot.bytes) {
+                    match whole::is_blob(rel) {
+                        true => report.errors.push(format!("{rel}: it is damaged")),
+                        false => drop(damaged.insert(rel.clone(), snapshot)),
+                    }
                     continue;
                 }
                 local_hashes.insert(rel.clone(), snapshot);
@@ -581,7 +598,7 @@ fn read_local(
             Err(e) => report.errors.push(format!("{rel}: {e}")),
         }
     }
-    (local, local_hashes)
+    (local, local_hashes, damaged)
 }
 
 /// What the file in `item` holds, after checking its hash.
@@ -723,6 +740,10 @@ pub(crate) async fn run(
     s.last_extra = report.extra.clone();
     s.last_unread = report.unread.clone();
     s.last_errors = report.errors.clone();
+    s.last_damaged = report.damaged.clone();
+    if !report.mended.is_empty() {
+        s.last_mended = report.mended.clone();
+    }
     if !report.kept.is_empty() {
         s.last_kept = report.kept.clone();
     }
@@ -730,6 +751,9 @@ pub(crate) async fn run(
     info!("sync: {}", report.summary());
     for e in &report.errors {
         warn!("sync: {e}");
+    }
+    for path in report.damaged.iter().chain(&report.mended) {
+        warn!("sync: {path} is damaged");
     }
     Ok(report)
 }
@@ -763,6 +787,8 @@ pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
     });
 }
 
+#[cfg(test)]
+mod damaged_tests;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]

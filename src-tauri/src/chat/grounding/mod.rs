@@ -8,6 +8,7 @@ pub mod decision_log;
 pub mod embeddings;
 pub mod extraction;
 pub(super) mod favicon;
+pub(crate) mod kept_here;
 pub mod knowledge;
 pub mod libraries;
 pub mod memory;

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 
 installFakeDom();
-const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: true };
+const quiet = { folder: '/sync', everyMinutes: 5, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastDamaged: [], lastMended: [], lastErrors: [], hasPassphrase: true };
 let view: object = quiet;
 const asked: string[] = [];
 const invoke = async (name: string) => {
@@ -54,4 +54,14 @@ test('the last sync is said from its counts, and with the time alone where there
   assert.match((await drawn({ lastSync, lastTotals })).textContent!, /Last sync [^:]+:\d\d[^:]*: 2 sent · 1 received/);
   const before = byTag(await drawn({ lastSync, lastReport: '2 sent, 1 received.' }), 'p').find((p) => /Last sync/.test(p.textContent!))!;
   assert.match(before.textContent!, /^Last sync .*\d\d( [AP]M)?$/);
+});
+
+test('a damaged list is named in plain words, left or replaced by a good one', async () => {
+  const left = await drawn({ lastDamaged: ['chat/knowledge.json', 'chat/canvases/confidential-memories.json'] });
+  assert.match(left.textContent!, /Damaged on this device: Pages, Confidential memories.*not sent/);
+  assert.ok(!/copy from your other devices/.test(left.textContent!));
+  const mended = await drawn({ lastMended: ['chat/sync-kept/0123456789ab/chat/canvases/confidential-knowledge.json'] });
+  assert.match(mended.textContent!, /copy from your other devices is in use.*set aside: Confidential pages/);
+  assert.ok(byTag(mended, 'button').some((b) => b.textContent === 'Open the folder'));
+  assert.ok(!/amaged/.test((await drawn({})).textContent!));
 });

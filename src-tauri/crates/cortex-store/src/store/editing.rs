@@ -58,6 +58,18 @@ fn said(turn: &Turn) -> String {
     texts.collect::<Vec<_>>().join(" ")
 }
 
+/// Notes what the messages in `going`, which are about to go, refer to: what was saved from the chat
+/// still follows it.
+fn let_go(conversation: &mut Conversation, going: std::ops::Range<usize>) {
+    let said = References::said(&conversation.messages[going]);
+    let earlier = (!said.is_empty()).then(|| Box::new(said));
+    let read = std::mem::take(&mut conversation.tools_read);
+    conversation.tools_read = read.with(References {
+        earlier,
+        ..References::default()
+    });
+}
+
 /// Removes the message the user typed at `prompt` and the reply to it (everything up to the
 /// next typed message), with any other versions of it. Refused inside the summarized part.
 pub fn delete_exchange(conversation: &mut Conversation, prompt: usize) -> Result<(), StoreError> {
@@ -93,6 +105,7 @@ pub fn rewrite_message(
     }
     match conversation.messages.get(index) {
         Some(m) if is_prompt(m) => {
+            let_go(conversation, index..index + 1);
             if let Some(Message::User { content }) = conversation.messages.get_mut(index) {
                 let mut replaced = false;
                 let items: Vec<UserContent> = std::mem::take(content);
@@ -375,6 +388,7 @@ pub fn delete_exchanges(
         .is_some_and(|r| r.end < conversation.messages.len());
     for range in ranges.into_iter().rev() {
         let (start, end) = (range.start, range.end);
+        let_go(conversation, start..end);
         conversation.messages.drain(start..end);
         shift_all(&mut conversation.times, start, end);
         shift_all(&mut conversation.ratings, start, end);
@@ -459,6 +473,7 @@ pub fn keep_branch(conversation: &mut Conversation, from: usize, kind: &str) {
     if tail.is_empty() {
         return;
     }
+    let_go(conversation, from..conversation.messages.len());
     let inner = take_inner(conversation, from);
     let mut point = match conversation.branches.iter().position(|v| v.start() == from) {
         Some(i) => conversation.branches.remove(i),
@@ -550,6 +565,7 @@ pub fn select_version(
     }
     let mut point = conversation.branches.remove(index);
     point.nested.resize(point.others.len(), Vec::new());
+    let_go(conversation, start..conversation.messages.len());
     let live = conversation.messages.split_off(start);
     let live_inner = take_inner(conversation, start);
     let at = point.current.min(point.others.len());

@@ -100,13 +100,18 @@ def in_view(text):
                                if (!e) return false; e.scrollIntoView({ block: 'center' }); return true;""", text), text, 10)
 
 
-def push_is_declined():
+def push_is_declined(lines=("git push origin HEAD",), name="push"):
     before, count = remote_branches(), len(asked())
-    ui.send("[mock:run git push origin HEAD] Publish it.")
+    # A line break in the message box, where Enter alone sends.
+    box = d.find_element(By.CSS_SELECTOR, "textarea.composer-input")
+    for line in ("[mock:run " + "\n".join(lines)).split("\n")[:-1]:
+        box.send_keys(line)
+        box.send_keys(Keys.SHIFT, Keys.ENTER)
+    ui.send(f"{lines[-1] if len(lines) > 1 else '[mock:run ' + lines[0]}] Publish it.")
     said = card(PUSHES)
     assert buttons() == ["Decline", "Continue"], buttons()
     assert MISSING not in said, said
-    both_themes(f"automatic-{PLACE}-push")
+    both_themes(f"automatic-{PLACE}-{name}")
     answer("Decline")
     reply(d, RUN_REPLY)
     assert remote_branches() == before == ["main"], remote_branches()
@@ -183,6 +188,10 @@ if PLACE == "isolated":
     def _():
         return push_is_declined()
 
+    @j.step("a push in a command of several lines asks too")
+    def _():
+        return push_is_declined(("# publish the work", "git push origin HEAD"), "push-lines")
+
 else:
 
     @j.step(f"the same {len(WORK)} steps take one card, which says what a yes covers")
@@ -203,6 +212,10 @@ else:
     @j.step("the yes does not cover a push: it asks, and Decline sends nothing")
     def _():
         return push_is_declined()
+
+    @j.step("nor a push in a command of several lines")
+    def _():
+        return push_is_declined(("# publish the work", "git push origin HEAD"), "push-lines")
 
     @j.step("after a document from outside the next command asks once more, and a yes covers the rest")
     def _():

@@ -420,6 +420,21 @@ fn turn_project_context(
     shared
 }
 
+/// Tells a model here how many entries were set apart, with none of their words.
+fn note_apart(
+    prompt: &mut crate::chat::prompt::Prompt,
+    gate: &Gate,
+    on: bool,
+    facts: impl Iterator,
+    pages: usize,
+) {
+    use crate::chat::prompt::ESSENTIAL;
+    let apart = facts.count() + pages;
+    if on && apart > 0 && gate.admits(cortex_artifacts::Classification::Confidential) {
+        prompt.push("memories", ESSENTIAL, format!("\n\n({apart} more saved facts or pages are confidential and not shown. Only when the user's question needs them, find them with `recall` or `knowledge_search`: the chat then stays on this computer.)"));
+    }
+}
+
 /// The turn's system prompt: the persona, the user's instructions, project, memories, knowledge
 /// pages, skills, canvases and tool guidance, cut to fit the model's window. Records what was
 /// loaded for attribution, and which sections made it (`prompt_parts`, for the context view).
@@ -450,14 +465,13 @@ pub(super) fn system_prompt(
     };
     let all_memories = state.memories();
     let mut memories = all_memories.clone();
-    if !request.facts_off.is_empty() {
-        Arc::make_mut(&mut memories)
-            .items
-            .retain(|m| !request.facts_off.contains(&m.id));
-    }
+    let facts = &mut Arc::make_mut(&mut memories).items;
+    facts.retain(|m| !request.facts_off.contains(&m.id));
+    let facts_apart = crate::chat::kept_here::set_apart(config_dir, gate, facts);
     let all_pages = state.pages();
     let mut pages = (*all_pages).clone();
     pages.retain(|p| !request.pages_off.contains(&p.id));
+    let pages_apart = crate::chat::kept_here::set_apart(config_dir, gate, &mut pages);
     let mut skill_list = state.skills_readable_by(gate);
     if let Some(agent) = agent.as_ref().filter(|a| !a.skills.is_empty()) {
         skill_list.retain(|s| agent.skills.contains(&s.name));
@@ -483,7 +497,7 @@ pub(super) fn system_prompt(
         state
             .memory_index(project_id, agent_id)
             .for_value(&all_memories)
-            .filter(|_| request.facts_off.is_empty())
+            .filter(|_| request.facts_off.is_empty() && facts_apart.is_empty())
             .unwrap_or_else(|| Arc::new(memory::index(&memories, project_id, agent_id)))
     });
     let recalled = if !memories.enabled {
@@ -492,7 +506,7 @@ pub(super) fn system_prompt(
         match state
             .page_index()
             .for_value(&all_pages)
-            .filter(|_| request.pages_off.is_empty())
+            .filter(|_| request.pages_off.is_empty() && pages_apart.is_empty())
         {
             Some(index) => knowledge::recalled_in(&pages, &index, &latest_prompt),
             None => knowledge::recalled(&pages, &latest_prompt),
@@ -552,6 +566,8 @@ pub(super) fn system_prompt(
         .clone()
         .unwrap_or_else(|| (*state.ui_language()).clone());
     use crate::chat::prompt::ESSENTIAL;
+    let here = (facts_apart.iter()).filter(|m| memory::applies(m, project_id, agent_id));
+    note_apart(&mut prompt, gate, memories.enabled, here, pages_apart.len());
     prompt.push("app context", ESSENTIAL, prompt::app_context(&code));
     // An agent on its machine narrates between actions: in the interface's language.
     if agent.as_ref().is_some_and(|a| a.machine.is_some()) {

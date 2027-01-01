@@ -404,6 +404,8 @@ jobs:
           workspaces: src-tauri
           shared-key: cortex-e2e${{ runner.environment == 'github-hosted' && '-hosted' || '' }}
           save-if: ${{ env.SAVE_CACHES == 'true' && matrix.shard == 1 }}
+      - name: Refresh Sherpa native libraries after cache restore
+        run: bash scripts/refresh-sherpa-libs.sh
       - name: tauri-driver
         uses: actions/cache@v4
         id: driver

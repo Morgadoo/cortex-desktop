@@ -112,6 +112,8 @@ pub(in crate::chat) fn trial_folder(config_dir: &Path) -> Result<TrialFolder, Ch
         }
         Ok(())
     }
+    // The copy has no chats to ask.
+    crate::chat::kept_here::settle(config_dir)?;
     let folder = TrialFolder {
         dir: crate::chat::providers::trials(config_dir)
             .join(uuid::Uuid::new_v4().simple().to_string()),
