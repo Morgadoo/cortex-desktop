@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use cortex_artifacts::{BlobKey, ContentHash, Envelope};
-use cortex_store::artifacts::ArtifactStore;
+use cortex_store::artifacts::{is_whole_blob, ArtifactStore};
 
 use super::versions::{step, State, Step, Version};
 use super::{named, Item, Snapshot};
@@ -50,8 +50,39 @@ pub(super) fn damaged<'a>(path: &'a str, bytes: &[u8]) -> Option<&'a str> {
     let folder = path.strip_suffix(MANIFEST)?.strip_suffix('/')?;
     let in_years = folder.strip_prefix(STORE)?.strip_prefix("artifacts/")?;
     let is_manifest = in_years.split('/').count() == 2;
-    let whole = serde_json::from_slice::<serde::de::IgnoredAny>(bytes).is_ok();
-    (is_manifest && !whole).then_some(folder)
+    (is_manifest && !is_json(bytes)).then_some(folder)
+}
+
+/// Whether `bytes` are a whole JSON list or object. Not which fields it has: a newer Cortex may write
+/// others, and its file is not damaged.
+fn is_json(bytes: &[u8]) -> bool {
+    let starts = bytes.trim_ascii_start().first();
+    let text = std::str::from_utf8(bytes).ok();
+    matches!(starts, Some(b'{' | b'['))
+        && text.is_some_and(|t| serde_json::from_str::<serde::de::IgnoredAny>(t).is_ok())
+}
+
+/// Whether `bytes` cannot be what the file at `path` is to hold. A text that was cut short and the
+/// other files of a skill may be anything, so they never are.
+pub(super) fn is_damaged(path: &str, bytes: &[u8]) -> bool {
+    let is_text = || !bytes.contains(&0) && std::str::from_utf8(bytes).is_ok();
+    if is_blob(path) {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        return bytes.is_empty() || name.len() == 64 && !is_whole_blob(name, bytes);
+    }
+    if path.starts_with("skills/") {
+        let is_main = path.ends_with("/SKILL.md") && path.matches('/').count() == 2;
+        return is_main && (bytes.trim_ascii().is_empty() || !is_text());
+    }
+    // What is beside a manifest is the person's own, as they made it.
+    if path.starts_with("chat/artifact-store/artifacts/") {
+        return damaged(path, bytes).is_some();
+    }
+    match path.ends_with(".json") {
+        true => !is_json(bytes),
+        // An agent can empty its notebook.
+        false => path.ends_with(".md") && !is_text(),
+    }
 }
 
 /// Whether `path` is a file in an artifact's folder that the manifest there names, or may name

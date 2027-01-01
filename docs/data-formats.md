@@ -113,6 +113,9 @@ drops it when it saves the conversation.
 sentence in English instead, `lastReport`: it opens, and the window shows the time alone until the next
 sync. No step is needed.
 
+It also has `lastDamaged`, the damaged files that were not sent, and `lastMended`, where those are whose
+place a good copy took. An earlier Cortex ignores both.
+
 The question before an imported skill takes a name waits in memory for an hour at most, and not over
 a restart. A replacement that fails is undone; one cut short by the end of Cortex is not, and the
 earlier skill is then in `skills/<name>-old/`.
