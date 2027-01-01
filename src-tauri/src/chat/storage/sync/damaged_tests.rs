@@ -6,11 +6,12 @@ use super::tests::{device, text};
 use super::*;
 
 const CONFIDENTIAL: &str = "chat/canvases/confidential-memories.json";
-const LISTS: [&str; 10] = [
+const LISTS: [&str; 11] = [
     "chat/memories.json",
     "chat/knowledge.json",
     CONFIDENTIAL,
     "chat/canvases/confidential-knowledge.json",
+    "chat/canvases/confidential-chats.json",
     "chat/projects.json",
     "chat/agents.json",
     "chat/instructions.json",

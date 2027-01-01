@@ -57,3 +57,4 @@ The id is written when the person deletes the chat, and for all that is in "Rece
 - After a sync, an entry can be there before its chat is. Until the chat arrives, its class is not known and the entry counts as open.
 - A task that was made from a decision before this version does not know its chat. A section that the person edited, and that Cortex then updated around, lost its chats before this version.
 - A chat that was deleted for good before this version left no id.
+- When the list of D3 is damaged, every chat that is gone counts as confidential until a good copy from another device takes its place. An id that only the damaged file had, of a chat that was deleted for good since the last sync, is then lost, and what came from that chat counts as open. The damaged file is set aside, and the copy of the day may have the id.

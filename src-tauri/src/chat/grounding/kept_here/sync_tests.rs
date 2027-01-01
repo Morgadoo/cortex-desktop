@@ -521,3 +521,61 @@ fn ids_added_on_two_devices_are_joined() {
         assert!(chat_stays(dir, "one") && chat_stays(dir, "two"));
     }
 }
+
+/// The list was damaged: until it is whole again each chat that is gone counts as confidential, and the
+/// good copy of the other device takes its place. A chat still in the trash is added to it again.
+#[test]
+fn a_damaged_list_of_chats_opens_nothing_and_is_mended() {
+    for damage in ["", "[{\"id\""] {
+        let shared = Shared::new();
+        let (a, b) = (device(), device());
+        save_chat(a.path(), "one", true);
+        kept_here::delete_chat(a.path(), "one").unwrap();
+        kept_here::delete_chats_forever(a.path(), None).unwrap();
+        shared.sync(&a);
+        shared.sync(&b);
+        save_chat(a.path(), "two", true);
+        kept_here::delete_chat(a.path(), "two").unwrap();
+        std::fs::write(a.path().join(CHATS), damage).unwrap();
+        assert!(["one", "two", "gone"].iter().all(|id| chat_stays(&a, id)));
+        assert!(kept_here::delete_chats_forever(a.path(), None).is_err());
+        let mended = shared.sync(&a).mended;
+        assert!(
+            mended.len() == 1 && mended[0].ends_with(CHATS),
+            "{mended:?}"
+        );
+        assert!(chat_stays(&a, "one") && chat_stays(&a, "two") && !chat_stays(&a, "gone"));
+        kept_here::delete_chats_forever(a.path(), None).unwrap();
+        shared.sync(&a);
+        shared.sync(&b);
+        for dir in [&a, &b] {
+            assert!(chat_stays(dir, "one") && chat_stays(dir, "two"));
+        }
+    }
+}
+
+#[test]
+fn the_list_of_chats_is_encrypted_with_the_rest() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("the_list_of_chats_is_encrypted_with_the_rest") {
+        return;
+    }
+    let dir = device();
+    let root = dir.path();
+    let go = |id: &str| {
+        save_chat(root, id, true);
+        kept_here::delete_chat(root, id).unwrap();
+        kept_here::delete_chats_forever(root, None).unwrap();
+    };
+    go("one");
+    at_rest::enable_with(root, [7; 32]).unwrap();
+    let sealed = || {
+        std::fs::read(root.join(CHATS))
+            .unwrap()
+            .starts_with(at_rest::MAGIC)
+    };
+    assert!(sealed() && chat_stays(&dir, "one"));
+    go("two");
+    assert!(sealed() && at_rest::status(root).waiting.is_empty());
+    assert!(chat_stays(&dir, "one") && chat_stays(&dir, "two") && !chat_stays(&dir, "gone"));
+}
