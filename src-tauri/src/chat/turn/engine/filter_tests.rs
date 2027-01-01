@@ -204,3 +204,91 @@ async fn the_turn_s_own_model_reviews_by_what_counts_for_it_then() {
         assert_eq!(sent.contains("Write to [EMAIL_1]."), !private, "{sent}");
     }
 }
+
+/// A chat on `reference` with a canvas that has the person's address in it, and the canvas's id.
+fn with_canvas(reference: &str) -> (Arc<TestHost>, String) {
+    let host = Arc::new(TestHost::new());
+    filter_on(&host);
+    let dir = host.dir.path();
+    let mut chat = Conversation::new("chat-1".into(), None, Some(reference.into()));
+    chat.title = "The letter".into();
+    store::save_conversation(dir, &chat).unwrap();
+    let text = format!("Write to {MAIL}.");
+    let canvas = canvas::write(dir, "chat-1", None, Some("Letter"), &text, "user").unwrap();
+    (host, canvas.id)
+}
+
+fn edit(id: &str, mail: &str) -> Vec<rig_core::test_utils::MockStreamEvent> {
+    let edit = serde_json::json!({ "op": "replace", "find": mail, "with": format!("<{mail}>") });
+    let arguments = serde_json::json!({ "id": id, "edits": [edit] });
+    super::turn_tests::calls(builtins::CANVAS, arguments)
+}
+
+fn on(reference: &str, text: &str) -> TurnRequest {
+    let mut turn = request(text, ApprovalMode::Auto);
+    turn.model = reference.into();
+    turn
+}
+
+/// A model elsewhere reads its own calls with placeholders, in the turn that made them and in a
+/// later one, while the tool and the saved chat have the person's own data.
+#[tokio::test]
+async fn a_call_elsewhere_has_placeholders_and_its_tool_what_the_person_wrote() {
+    let (host, id) = with_canvas(CLOUD);
+    let model = MockCompletionModel::from_stream_turns(vec![
+        edit(&id, "[EMAIL_1]"),
+        says("Done."),
+        says("It is in the letter."),
+    ]);
+    host.model(CLOUD, model.clone().erase());
+    let asked = format!("Put {MAIL} in brackets");
+    run(&host, &on(CLOUD, &asked)).await.unwrap();
+    let changed = canvas::load(host.dir.path(), &id).unwrap();
+    assert_eq!(changed.content(), format!("Write to <{MAIL}>."));
+    let kept = serde_json::to_string(&super::turn_tests::saved(&host).messages).unwrap();
+    assert!(kept.contains(MAIL) && !kept.contains("[EMAIL_1]"), "{kept}");
+    run(&host, &on(CLOUD, "Where is it?")).await.unwrap();
+    let sent = model.requests();
+    assert_eq!(sent.len(), 3);
+    for request in &sent[1..] {
+        let calls = calls_of(request);
+        assert!(!calls.contains(MAIL), "{calls}");
+        assert!(calls.contains("<[EMAIL_1]>"), "{calls}");
+    }
+}
+
+/// The calls of the model in here are read by the backup elsewhere that takes over from it.
+#[tokio::test(start_paused = true)]
+async fn a_backup_elsewhere_reads_the_earlier_calls_with_placeholders() {
+    let (host, id) = with_canvas(HERE);
+    let mut here = vec![edit(&id, MAIL)];
+    here.extend((0..12).map(|_| super::turn_tests::refused(503)));
+    host.model(HERE, MockCompletionModel::from_stream_turns(here).erase());
+    let backup = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+    host.model(CLOUD, backup.clone().erase());
+    let mut file = providers::load(host.dir.path());
+    file.backup_model = Some(CLOUD.into());
+    providers::save(host.dir.path(), &file).unwrap();
+    run(&host, &on(HERE, "Put the address in brackets"))
+        .await
+        .unwrap();
+    let calls = calls_of(&backup.requests()[0]);
+    assert!(
+        !calls.contains(MAIL) && calls.contains("<[EMAIL_1]>"),
+        "{calls}"
+    );
+}
+
+/// The tool calls in `request`, as text.
+fn calls_of(request: &CompletionRequest) -> String {
+    use rig_core::completion::message::AssistantContent;
+    let messages = request.chat_history.iter().map(Arc::as_ref);
+    let parts = messages.flat_map(|m| match m {
+        Message::Assistant(reply) => reply.content.as_slice(),
+        _ => &[],
+    });
+    parts
+        .filter(|part| matches!(part, AssistantContent::ToolCall(_)))
+        .map(|part| serde_json::to_string(part).unwrap())
+        .collect()
+}
