@@ -14,7 +14,9 @@ mod run;
 #[cfg(all(test, target_os = "linux"))]
 mod stop_tests;
 
-pub(crate) use background::{in_task_sandbox, Isolated};
+#[cfg(test)]
+pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox_apart, Isolated};
 pub(crate) use caches::{remove_built, tidy_caches};
 pub(crate) use host::{on_their_path, shell_line};
 pub(crate) use isolation::Backends;

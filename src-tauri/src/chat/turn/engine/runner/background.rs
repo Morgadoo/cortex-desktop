@@ -165,15 +165,9 @@ impl Runner<'_> {
         // where the call's secrets are.
         let mut env = env.to_vec();
         env.extend(crate::chat::vault::current());
-        let (scope, command) = (self.scope.clone(), command.to_string());
-        let config = self.config_dir.to_path_buf();
-        tokio::task::spawn_blocking(move || {
-            let packages = crate::chat::packages::shop();
-            let packages = packages.as_deref();
-            bash::in_task_sandbox(&scope, &config, &cache, &command, &env, packages)
-        })
-        .await
-        .map_err(|e| ChatError::Invalid(e.to_string()))?
-        .map_err(|e| ChatError::Invalid(e.to_string()))
+        let (places, packages) = ((self.config_dir, &*cache), crate::chat::packages::shop());
+        bash::in_task_sandbox_apart(self.scope, places, command, env, packages)
+            .await
+            .map_err(|e| ChatError::Invalid(e.to_string()))
     }
 }

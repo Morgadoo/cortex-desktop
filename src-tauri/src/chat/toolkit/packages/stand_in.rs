@@ -89,6 +89,7 @@ impl StandIn {
         let runtime = base.join("r");
         Arc::new(Shop {
             store,
+            config_dir: base.join("config"),
             authority,
             relay,
             runtime,

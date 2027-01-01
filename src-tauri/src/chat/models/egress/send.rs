@@ -29,10 +29,11 @@ pub(crate) use guarded::Guarded;
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<Guarded>>;
 type Ask = Arc<dyn Fn(&str) -> Result<(), ChatError> + Send + Sync>;
+type MayLeave = Arc<dyn Fn() -> bool + Send + Sync>;
 
 tokio::task_local! {
     /// Whether what the work under way carries may leave this computer ([`only_while`]).
-    static CONTENT: Arc<dyn Fn() -> bool + Send + Sync>;
+    static CONTENT: MayLeave;
 }
 
 /// Said when what a request carries became confidential before it was sent.
@@ -50,12 +51,23 @@ pub(crate) async fn only_while<F: Future>(
     CONTENT.scope(Arc::new(both), work).await
 }
 
+/// `work` for another thread, with what holds for the work under way here ([`only_while`]).
+pub(crate) fn on_another_thread<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let around = CONTENT.try_with(Clone::clone).ok();
+    move || match around {
+        Some(around) => CONTENT.sync_scope(around, work),
+        None => work(),
+    }
+}
+
 /// When a request may start.
 #[derive(Clone)]
 pub(crate) struct Pass {
     asks: Vec<Ask>,
     /// Counts as another machine even at an address on this computer.
     elsewhere: bool,
+    /// What holds for the work it was made in, besides the work that asks.
+    made_in: Option<MayLeave>,
 }
 
 impl Pass {
@@ -63,6 +75,7 @@ impl Pass {
         Pass {
             asks: vec![Arc::new(ask)],
             elsewhere: false,
+            made_in: None,
         }
     }
 
@@ -107,6 +120,17 @@ impl Pass {
         self
     }
 
+    /// Also under what holds for the work under way now ([`only_while`]), for requests that start in
+    /// a task of their own.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only Linux has the package store")
+    )]
+    pub(crate) fn for_this_work(mut self) -> Self {
+        self.made_in = CONTENT.try_with(Clone::clone).ok();
+        self
+    }
+
     /// Carrying `key`: only to the server it is for, encrypted or on this computer.
     pub(crate) fn carrying(self, key: &Key) -> Self {
         let key = key.clone();
@@ -116,8 +140,9 @@ impl Pass {
     /// Whether a request to `url` may start now.
     pub(crate) fn check(&self, url: &str) -> Result<(), ChatError> {
         self.asks.iter().try_for_each(|ask| ask(url))?;
-        let stays = CONTENT.try_with(|may_leave| !may_leave());
-        if stays.unwrap_or(false) && (self.elsewhere || !on_this_computer(url)) {
+        let stays = CONTENT.try_with(|may_leave| !may_leave()).unwrap_or(false)
+            || self.made_in.as_ref().is_some_and(|may_leave| !may_leave());
+        if stays && (self.elsewhere || !on_this_computer(url)) {
             return Err(ChatError::Invalid(CONTENT_STAYS.into()));
         }
         Ok(())

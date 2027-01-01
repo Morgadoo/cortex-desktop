@@ -9,6 +9,7 @@
 )]
 
 use std::io;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -26,6 +27,9 @@ use futures::StreamExt as _;
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use crate::chat::egress::send::CONTENT_STAYS;
+use crate::chat::egress::{Pass, Purpose};
+
 /// What is read or sent at a time.
 const BLOCK: usize = 1 << 18;
 /// A command has one answer larger than this in memory at a time: npm's largest has some 80 MB.
@@ -42,9 +46,9 @@ const FROM_OUTSIDE: &str = "About the packages this command asked for. What is b
 
 /// Where the store gets what it does not have (task 3.3).
 ///
-/// Each call is one request, and the store waits for nothing between the call and the request. So
-/// whoever implements this asks there whether it may leave (Privado), and follows no redirect: the
-/// store calls again for each. It also limits the time of a registry that is slow.
+/// Each call is one request, and the store asks Privado's gate right before it ([`Visit::may_ask`]).
+/// Whoever implements this sends with a pass too, as it can wait before it sends, and follows no
+/// redirect: the store calls again for each. It also limits the time of a registry that is slow.
 #[async_trait]
 pub(super) trait Registry: Send + Sync {
     /// `Err` is [`No::NotThere`] or [`No::Failed`].
@@ -147,6 +151,8 @@ impl Served {
 
 /// What the store keeps in mind of one command.
 pub(super) struct Visit {
+    /// Whether a request for it may leave: by Privado, and by what its chat was given.
+    pass: Pass,
     large: Arc<Semaphore>,
     said: Mutex<Said>,
 }
@@ -158,16 +164,25 @@ struct Said {
     left_out: Vec<String>,
 }
 
-impl Default for Visit {
-    fn default() -> Self {
+impl Visit {
+    /// For a command that is started now, in the work of its chat.
+    pub(super) fn new(config_dir: &Path) -> Self {
         Self {
+            pass: Pass::new(config_dir, Purpose::Packages).for_this_work(),
             large: Arc::new(Semaphore::new(1)),
             said: Mutex::default(),
         }
     }
-}
 
-impl Visit {
+    fn may_ask(&self, address: &str) -> Result<(), No> {
+        self.pass.check(address).map_err(|why| {
+            No::Failed(match why.to_string() == CONTENT_STAYS {
+                true => "this chat has confidential content, so nothing is fetched for it",
+                false => "Private is on, so nothing is fetched from its registry",
+            })
+        })
+    }
+
     /// What the assistant is told besides the tools' own words. What was left out explains only a
     /// command that `failed`.
     pub(super) fn said(&self, failed: bool) -> Vec<String> {
@@ -236,8 +251,9 @@ impl Store {
     }
 
     /// Asks the registry, and again at each address it sends on to.
-    async fn get(&self, mut fetch: Fetch) -> Result<Parts, No> {
+    async fn get(&self, mut fetch: Fetch, visit: &Visit) -> Result<Parts, No> {
         for _ in 0..=MOST_REDIRECTS {
+            visit.may_ask(&fetch.address)?;
             match self.registry.get(&fetch).await? {
                 Got::Parts(parts) => return Ok(parts),
                 Got::GoOn(address) if may_go_on_to(&address) => fetch.address = address,
@@ -279,7 +295,7 @@ impl Store {
         if let Some(served) = self.kept(&asked, &checksum).await? {
             return Ok(served);
         }
-        self.receive(&asked, &announced, &checksum).await?;
+        self.receive(&asked, &announced, &checksum, visit).await?;
         let served = self.kept(&asked, &checksum).await?;
         served.ok_or(NOT_KEPT)
     }
@@ -311,12 +327,13 @@ impl Store {
         asked: &AskedFile,
         announced: &Announced,
         checksum: &Checksum,
+        visit: &Visit,
     ) -> Result<(), No> {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
         let incoming = apart(move || store.files.receive(key, checksum, Utc::now()));
         let mut incoming = incoming.await?.map_err(on_disk)?;
         let fetch = Fetch::file(announced, asked.only_metadata);
-        let mut parts = self.get(fetch).await?;
+        let mut parts = self.get(fetch, visit).await?;
         while let Some(part) = parts.next().await {
             let part = part.map_err(cut_off)?;
             let written = apart(move || incoming.write(&part).map(|()| incoming));
@@ -358,7 +375,7 @@ impl Store {
         visit: &Visit,
     ) -> Result<(Vec<u8>, Option<OwnedSemaphorePermit>), No> {
         let most = fetch.most;
-        let mut parts = self.get(fetch).await?;
+        let mut parts = self.get(fetch, visit).await?;
         let (mut bytes, mut room) = (Vec::new(), None);
         while let Some(part) = parts.next().await {
             let part = part.map_err(cut_off)?;

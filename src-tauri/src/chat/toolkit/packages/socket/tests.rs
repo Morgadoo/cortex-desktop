@@ -319,7 +319,8 @@ async fn stays(world: &World, opened: Opened, letters: bool) -> Duration {
     let (tool, store) = UnixStream::pair().unwrap();
     let shop = &world.shop;
     let acceptor = TlsAcceptor::from(shop.authority.server());
-    let counter = (shop.store.clone(), acceptor, Arc::default());
+    let visit = Arc::new(Visit::new(&shop.config_dir));
+    let counter = (shop.store.clone(), acceptor, visit);
     let served = tokio::spawn(async move {
         connection(store, counter).await;
         Instant::now()

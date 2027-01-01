@@ -221,6 +221,28 @@ async fn what_becomes_confidential_before_it_is_sent_stays() {
 }
 
 #[tokio::test]
+async fn a_pass_keeps_what_holds_for_the_work_it_was_made_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = Arc::new(AtomicBool::new(true));
+    let (now, config) = (open.clone(), dir.path().to_owned());
+    let made = only_while(move || now.load(Ordering::SeqCst), async move {
+        let pass = move || Pass::new(&config, Purpose::Packages);
+        let kept = pass().for_this_work();
+        let there = on_another_thread(move || pass().for_this_work());
+        let there = tokio::task::spawn_blocking(there).await.unwrap();
+        [kept, there]
+    });
+    for pass in made.await {
+        open.store(true, Ordering::SeqCst);
+        assert!(pass.check("https://x.example").is_ok());
+        open.store(false, Ordering::SeqCst);
+        let why = pass.check("https://x.example").unwrap_err();
+        assert_eq!(why.to_string(), CONTENT_STAYS);
+        assert!(pass.check("http://127.0.0.1:9").is_ok());
+    }
+}
+
+#[tokio::test]
 async fn a_server_of_this_computer_is_the_only_one_without_a_folder() {
     assert!(only_here().check("http://127.0.0.1:9/x").is_ok());
     assert!(only_here().check("https://example.org").is_err());

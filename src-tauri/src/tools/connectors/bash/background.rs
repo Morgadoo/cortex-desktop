@@ -24,6 +24,24 @@ pub(crate) struct Isolated {
     pub(crate) words: Option<Words>,
 }
 
+/// [`in_task_sandbox`] on a thread where it may block. The command's way to the package store asks
+/// what may leave the chat that this is called for.
+pub(crate) async fn in_task_sandbox_apart(
+    scope: &SessionScope,
+    (config_dir, cache_dir): (&Path, &Path),
+    command: &str,
+    env: Vec<(String, String)>,
+    packages: Option<Arc<Shop>>,
+) -> Result<Option<Isolated>, ToolError> {
+    let (scope, command) = (scope.clone(), command.to_string());
+    let (config, cache) = (config_dir.to_path_buf(), cache_dir.to_path_buf());
+    let start = crate::chat::egress::on_another_thread(move || {
+        in_task_sandbox(&scope, &config, &cache, &command, &env, packages.as_deref())
+    });
+    let started = tokio::task::spawn_blocking(start).await;
+    started.map_err(|e| ToolError::ExecutionFailed(e.to_string()))?
+}
+
 /// The process that runs `command` isolated in the session's folder, with an environment of its own
 /// (no variable of the app's) and `env` (a task's ports, the secrets granted to the chat's
 /// agent). `None` where the session has no such folder or bubblewrap cannot run here: the

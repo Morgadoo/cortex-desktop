@@ -64,6 +64,8 @@ const LABEL: &str = "system_u:system_r:container_t:s0";
 /// The package store as the isolated commands of the app are given it.
 pub(crate) struct Shop {
     pub(super) store: Arc<Store>,
+    /// Where the settings are, Privado among them.
+    pub(super) config_dir: PathBuf,
     pub(super) authority: Authority,
     /// The helper that runs inside, and a folder of this person only.
     pub(super) relay: PathBuf,
@@ -110,10 +112,11 @@ impl Words {
 const FOLDER: &str = "cortex-packages-";
 
 impl Shop {
-    /// A way for one command in `folder`. Without one, which is told, the command still runs.
+    /// A way for one command in `folder`, asked for in the work of its chat. Without one, which is
+    /// told, the command still runs.
     pub(crate) fn way(&self, folder: &Path) -> (Option<Way>, Words) {
         let words = Words {
-            visit: Arc::default(),
+            visit: Arc::new(Visit::new(&self.config_dir)),
             reached: Arc::default(),
             folder: folder.to_path_buf(),
             unreached: self.unreached.clone(),

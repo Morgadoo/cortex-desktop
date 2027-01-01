@@ -300,7 +300,7 @@ From the independent reading of 3.1 to 3.5 on 31 December 2026. What the decisio
 
 1. **The project goes with each request.** Its key is made with the command's way to the store, from the folder the app opened, and travels with every fetch, rule and log entry. It is never read from what the command sends.
 2. **A redirect stays with what was asked.** Metadata stays about the same package, and a file stays the one announced. Today only the host is checked. A `Location` with a query, a user name or another port is refused.
-3. **The gate is asked for each request**, also for each redirect, immediately before it leaves.
+3. **The gate is asked for each request**, also for each redirect, immediately before it leaves. The store asks it before each call to what fetches, with the command's own pass: Privado, and what its chat was given. What fetches sends with a pass too, because it can wait before it sends.
 4. **Time has limits** for connecting, for the first bytes, for silence and for the whole. Empty parts without end count as silence. A closed way ends its fetches.
 5. **An error is an error.** A status other than 200, or a kind of content that was not asked for, never becomes "there is no such package", an empty list or an allowed version.
 6. **`meta/` saves a request and proves nothing.** What is read from it goes through the same reading, rules and checksums. The time it was fetched is never the time of publication. One that is missing or damaged gives nothing. It is written whole or not at all, and has limits.

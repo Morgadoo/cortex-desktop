@@ -202,6 +202,45 @@ async fn a_background_command_has_a_way_too() {
     assert_eq!(app.runtime(), [""; 0].map(PathBuf::from));
 }
 
+/// Privado, and a chat with confidential content: `run` and a background command have a way, and
+/// nothing is fetched by it.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_fetched_for_a_command_when_its_chat_stays_here() {
+    use crate::chat::egress::{only_while, set_private};
+    let Some(relay) = relay() else { return };
+    for (private, why) in [(true, "Private is on"), (false, "confidential content")] {
+        for (name, backends) in backends() {
+            let registry = registry();
+            let app = app(|base| Some(registry.shop(base, relay.clone())));
+            set_private(&app.base.path().join("config"), private);
+            let line = format!("curl -sS {FILE}; exit 3");
+            let out = only_while(move || private, app.run(&backends, &line)).await;
+            assert_eq!(out["isolation"], name, "{out}");
+            assert!(notice(&out).contains(why), "{out}");
+            assert_eq!(registry.asked(), [""; 0], "{name}");
+            if name != "bubblewrap" {
+                continue;
+            }
+            let scope = task_scope(app.tree.path(), Network::Off);
+            let places = app.connector.places.clone().unwrap();
+            let started = only_while(move || private, async move {
+                let at = (&*places.config_dir, &*places.cache_dir);
+                in_task_sandbox_apart(&scope, at, &line, Vec::new(), places.packages).await
+            });
+            let Some(isolated) = started.await.unwrap() else {
+                continue;
+            };
+            let terminals = Arc::new(crate::chat::terminal::Terminals::default());
+            let id = terminals.start_isolated("chat", "curl", isolated).unwrap();
+            let view = || terminals.get(&id).unwrap();
+            let running = crate::chat::terminal::CommandStatus::Running;
+            assert!(soon(|| view().status != running).await);
+            assert!(view().output.contains(why), "{}", view().output);
+            assert_eq!(registry.asked(), [""; 0], "{name}");
+        }
+    }
+}
+
 /// One sentence, and not for each command: when there is no folder for the way, and when what is
 /// inside cannot connect, for which this helper stands.
 #[tokio::test(flavor = "multi_thread")]

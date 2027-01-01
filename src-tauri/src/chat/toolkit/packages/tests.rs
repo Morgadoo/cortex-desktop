@@ -643,3 +643,19 @@ fn only_the_last_commit_of_the_main_checkout_counts_as_what_a_project_had() {
 fn git_says(dir: &Path) -> String {
     crate::chat::code::git(dir, &["ls-tree", "-r", "HEAD"]).unwrap_or_default()
 }
+
+/// It is all on this computer, so Private changes nothing of it, nor do settings that cannot be read.
+#[test]
+fn the_page_says_the_same_with_private_on() {
+    let world = World::new();
+    world.write("package.json", ASKS);
+    world.write("package-lock.json", &npm(&[("left", "1.0.0")]));
+    let before = world.report();
+    assert_eq!(before.repositories[0].standing, Standing::Reported);
+    crate::chat::egress::set_private(&world.config(), true);
+    assert_eq!(world.report(), before);
+    let settings = store::chat_dir(&world.config()).join("providers.json");
+    fs::write(settings, "{ damaged").unwrap();
+    assert!(crate::chat::egress::private_in(&world.config()));
+    assert_eq!(world.report(), before);
+}

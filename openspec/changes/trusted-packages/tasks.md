@@ -29,12 +29,12 @@ Off in release builds until package 4 is merged.
 
 - [x] 3.1 Files by checksum: write, check, serve, and replace a damaged one
 - [x] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
-- [ ] 3.3 `Purpose::Packages`, rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
+- [ ] 3.3 Rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
 - [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
 - [x] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
 - [x] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
 - [x] 3.7 Refuse malicious versions and wrong checksums, with a sentence for the assistant
-- [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only
+- [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only. Done: with Privado on, or for a chat that holds or refers to confidential content, no registry is asked (`Purpose::Packages`). Missing: serving what is stored then, which needs the answers kept in `meta/` (3.3)
 - [ ] 3.9 The activity log's new kind
 - [ ] 3.10 Live check, run by hand: npm, pip, uv and cargo, then pnpm, Yarn and Poetry, in both backends; write what works in `docs/live-checks.md`
 - [ ] 3.11 Run the checks listed in CONTRIBUTING.md under "Before you push"

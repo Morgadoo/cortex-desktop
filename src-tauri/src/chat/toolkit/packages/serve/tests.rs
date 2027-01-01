@@ -27,9 +27,9 @@ impl World {
         registry.npm("left", &[("1.0.0", GOOD), ("1.1.0", BAD)]);
         Self {
             store: registry.store(folder.path(), REPORTS),
+            visit: Visit::new(folder.path()),
             folder,
             registry,
-            visit: Visit::default(),
         }
     }
 
@@ -192,7 +192,7 @@ async fn a_command_has_one_large_answer_in_memory_at_a_time() {
     assert!(timeout(soon, world.served("/two")).await.is_err());
     assert!(timeout(soon * 20, world.get("/left")).await.is_ok());
     // Nor does another command.
-    let other = Visit::default();
+    let other = Visit::new(world.folder.path());
     let two = asked("GET", HOST, "/two").unwrap();
     assert!(timeout(soon * 20, world.store.serve(two, &other))
         .await
@@ -399,4 +399,45 @@ async fn no_more_sentences_are_made_than_are_told() {
     let (bytes, _) = world.store.whole(fetch, &world.visit).await.unwrap();
     let (_, said) = world.store.shown(Ecosystem::Npm, "odd", &bytes).unwrap();
     assert_eq!(said.len(), MOST_SAID);
+}
+
+#[tokio::test]
+async fn with_private_on_no_registry_is_asked_also_for_a_command_that_runs() {
+    let world = World::new();
+    let file = "/left/-/left-1.0.0.tgz";
+    assert_eq!(world.get(file).await.unwrap(), GOOD);
+    assert_eq!(world.registry.asked().len(), 2);
+    crate::chat::egress::set_private(world.folder.path(), true);
+    for path in ["/left", file, "/left/-/left-1.1.0.tgz"] {
+        assert!(world.get(path).await.is_err(), "{path}");
+    }
+    assert_eq!(world.registry.asked(), [""; 0]);
+    let said = world.said();
+    assert!(said.contains("Private is on"), "{said}");
+    assert!(!said.contains("confidential"), "{said}");
+    crate::chat::egress::set_private(world.folder.path(), false);
+    assert_eq!(world.get(file).await.unwrap(), GOOD);
+}
+
+/// The requests start in a task of their own, where what holds for the chat is not around them.
+#[tokio::test]
+async fn each_request_asks_whether_the_chat_still_lets_it_leave() {
+    let mut world = World::new();
+    let on = Has::GoesOn(format!("{NPM}/b"));
+    world.registry.put(&format!("{NPM}/a"), on);
+    for (path, asked) in [("/a", "/a"), ("/left/-/left-1.0.0.tgz", "/left")] {
+        // Confidential after the first request.
+        let times = AtomicUsize::new(0);
+        let open = move || times.fetch_add(1, Ordering::SeqCst) == 0;
+        let config = world.folder.path().to_owned();
+        let made = async move { Visit::new(&config) };
+        world.visit = crate::chat::egress::only_while(open, made).await;
+        assert!(world.get(path).await.is_err(), "{path}");
+        assert_eq!(world.registry.asked(), [asked]);
+        let said = world.said();
+        assert!(
+            said.contains("this chat has confidential content"),
+            "{said}"
+        );
+    }
 }
