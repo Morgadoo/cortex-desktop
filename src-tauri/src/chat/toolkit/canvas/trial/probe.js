@@ -19,6 +19,8 @@
   // A file the app gives goes to the page around it (downloads.js), which would ask where to save it.
   if (window === top)
     addEventListener('message', (e) => {
+      // What the app saved (storage.js), for when it loads itself again.
+      if (e.data?.method === 'cortex/storage' && e.data.params?.values) say({ kept: e.data.params.values });
       if (e.data?.method !== 'cortex/download') return;
       const { name, bytes } = e.data.params;
       say({ file: short(name, 80) || 'download', size: bytes.byteLength, begins: short(new TextDecoder().decode(bytes.slice(0, 600)), 160) });

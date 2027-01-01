@@ -66,6 +66,9 @@ enum As {
     Page,
 }
 
+/// What an app saved in its `localStorage` since it was opened.
+type Kept = std::collections::BTreeMap<String, String>;
+
 /// Where the bundled libraries are read: the app's embedded files.
 type Assets = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
 
@@ -432,7 +435,12 @@ fn view(
         security.register_uri_scheme_as_secure(SCHEME);
     }
     let dir: PathBuf = config_dir.to_path_buf();
-    context.register_uri_scheme(SCHEME, move |request| serve(&dir, &assets, request));
+    // What the app saved in this opening: it loads itself again with it, as it does for the person.
+    let kept = Rc::new(RefCell::new(Kept::new()));
+    let saved = kept.clone();
+    context.register_uri_scheme(SCHEME, move |request| {
+        serve(&dir, &assets, &saved.borrow(), request);
+    });
 
     let noted = look.clone();
     let scripts = UserContentManager::new();
@@ -451,6 +459,10 @@ fn view(
             if let Some(stage) = stage.as_ref().and_then(|stage| stage.upgrade()) {
                 landed(&stage, &report, frame.get());
             }
+            return;
+        }
+        if let Ok(values) = Kept::deserialize(&report["kept"]) {
+            *kept.borrow_mut() = values;
             return;
         }
         let mut look = look.borrow_mut();
@@ -567,8 +579,8 @@ fn window_file(path: &str, assets: &Assets) -> tauri::http::Response<Vec<u8>> {
     answer
 }
 
-/// The same answer the app's own protocol gives, headers and all, with nothing saved yet.
-fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
+/// The same answer the app's own protocol gives, headers and all, with what it `kept`.
+fn serve(config_dir: &Path, assets: &Assets, kept: &Kept, request: &URISchemeRequest) {
     let uri = request.uri().unwrap_or_default();
     let (host, path) = uri
         .strip_prefix(&format!("{SCHEME}://"))
@@ -579,7 +591,7 @@ fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
         Some(name) => super::super::serve_library(name, |file| assets(file)),
         None => {
             let page = super::super::serve(config_dir, path);
-            super::super::storage::served_empty(config_dir, path, page)
+            super::super::storage::served_with(config_dir, path, page, kept.clone())
         }
     };
     let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
@@ -903,6 +915,40 @@ names();</script></body></html>"#;
             "gave [0,1,1,0,\"A\",\"Évora\",\"2027-01-11\",\"12.5\",\"Évora\"]",
         ] {
             assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
+    /// It loads itself again with what it saved, in its frame and as a page, and the next trial finds nothing of it.
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn an_app_that_loads_itself_again_keeps_what_it_saved() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><button onclick=\"localStorage.best = '12 </b>'; location.reload()\">Again</button>\
+             <p id='p'></p><script>p.textContent = 'Best: ' + (localStorage.best ?? 'none')</script></body></html>";
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Best"),
+            page,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "run": "return localStorage.best ?? 'none'" }),
+            json!({ "click": "Again" }),
+            json!({ "wait": 1 }),
+            json!({ "run": "return localStorage.best" }),
+        ];
+        let assets = built();
+        for how in [As::Framed, As::Page, As::Framed] {
+            let opening = open(dir.path(), &app.id, &steps, how, &assets, None);
+            let look = glib::MainContext::default().block_on(opening);
+            let text = super::super::report(&look, &steps);
+            assert!(text.contains("gave \"none\""), "{text}");
+            assert!(text.contains("gave \"12 </b>\""), "{text}");
         }
     }
 
