@@ -1815,6 +1815,7 @@
  "Thinking level": "مستوى التفكير",
  "Thinking…": "جارٍ التفكير…",
  "This asks even in the current mode: {0}.": "يُطلب هذا الإذن حتى في الوضع الحالي: {0}.",
+ "This connection is off. To use it, turn it on in Connections.": "هذا الاتصال متوقف. لاستخدامه، شغّله في «الاتصالات».",
  "This chat is already open.": "هذه المحادثة مفتوحة بالفعل.",
  "This chat is no longer available.": "لم تعد هذه المحادثة متاحة.",
  "This project source is no longer available.": "لم يعد هذا المصدر من المشروع متاحًا.",

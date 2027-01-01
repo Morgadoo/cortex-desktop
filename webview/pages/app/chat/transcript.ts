@@ -17,7 +17,7 @@ import { canvasStandsAlone, savesCanvas, stepTool } from '../canvas/canvas-state
 import { renderMcpView, showsView } from '../canvas/mcp-view';
 import '../canvas/diagrams';
 import { renderCodeRun, renderImage, renderVideo } from './coderun';
-import { renderCommand, RUN_COMMAND } from './run-output';
+import { ownWords, renderCommand, RUN_COMMAND } from './run-output';
 import { renderPlanStep } from './plan-panel';
 import { diffLines } from './changes';
 import { modal } from '../ui/overlay';
@@ -32,7 +32,7 @@ import { EARLIER_ANSWER, renderDraft, renderReasoning, seconds, thoughtTitle } f
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
 import { CORRECTED_NOTICE } from './route-reason';
-import { fromWikipedia, searchReasons } from './search-notice';
+import { fromWikipedia } from './search-notice';
 import { renderTrial, trialTime } from './trial-view';
 
 /**
@@ -207,9 +207,7 @@ function runRows(part: Extract<Part, { kind: 'tool' }>, running: boolean, quiet:
 }
 /** What went wrong in a call: the app's own sentences where it has them, else the program's words. */
 function errorText(output: string, most: number): HTMLElement {
-  const reasons = searchReasons(output);
-  if (reasons) return h('div', { class: 'app-text' }, ...reasons.map((reason) => h('p', {}, reason)));
-  return h('pre', { class: 'step-pre' }, output.length > most ? `${output.slice(0, most)}\n…` : output);
+  return ownWords(output) ?? h('pre', { class: 'step-pre' }, output.length > most ? `${output.slice(0, most)}\n…` : output);
 }
 /** What opens under a run of calls: with advanced options each call as it was made, else why the failed ones failed. */
 function runDetails(run: Extract<Part, { kind: 'tool' }>[], advanced: boolean): HTMLElement {

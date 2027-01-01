@@ -8,6 +8,7 @@ import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { showAdvanced } from '../core/prefs';
 import { parseRunReport, runEnd, streams, wasStopped, type RunReport } from './run-report';
+import { searchReasons } from './search-notice';
 import { argumentHint } from './tool-labels';
 
 /** The tool that runs one shell command. */
@@ -25,6 +26,15 @@ export function runRow(callId: string, ran: string, open: boolean, row: (Node | 
   const details = h('details', { class: 'run-code', open: opened.get(key) ?? open }, h('summary', { class: 'run-head' }, row), body);
   details.querySelector('summary')!.addEventListener('click', () => opened.set(key, !details.open));
   return details;
+}
+
+/** `ToolError::ConnectorDisabled`; what follows it in a step is for the assistant. */
+const CONNECTION_OFF = 'This connection is off. To use it, turn it on in Connections.';
+
+/** What went wrong in the app's own sentences, where it has them. */
+export function ownWords(output: string): HTMLElement | null {
+  const said = output.startsWith(CONNECTION_OFF) ? [CONNECTION_OFF] : searchReasons(output);
+  return said && h('div', {}, ...said.map((sentence) => h('p', { class: 'app-text' }, sentence)));
 }
 
 /** How a run ended, or the loader while it goes on. */
@@ -62,7 +72,7 @@ export function renderCommand(part: Extract<Part, { kind: 'tool' }>, running: bo
     : report
       ? (runOutput(report, failed) ?? h('p', { class: 'run-note muted app-text' }, 'It printed nothing.'))
       : // What the tool said instead of a report: refused, stopped or out of time.
-        h('div', { class: 'run-streams' }, wasStopped(part) ? h('p', { class: 'run-note muted app-text' }, 'Stopped before it finished') : h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? ''));
+        h('div', { class: 'run-streams' }, wasStopped(part) ? h('p', { class: 'run-note muted app-text' }, 'Stopped before it finished') : (ownWords(part.output ?? '') ?? h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? '')));
   return h(
     'div',
     { class: `run-card${failed ? ' failed' : ''}` },
