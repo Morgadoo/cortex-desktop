@@ -187,7 +187,7 @@ need_free_ports() {
 }
 
 # A virtual display, then a session bus of the run's own: nothing reaches the user's desktop or
-# keychain, and the bus ends with the run.
+# keychain, and the bus ends with the run. It starts no service by itself (bus.conf).
 if [ -z "${INSIDE_XVFB:-}" ]; then
     need_free_ports
     # `-n` before `-a`: xvfb-run reads them in order, and looks for a free display from that number
@@ -195,23 +195,34 @@ if [ -z "${INSIDE_XVFB:-}" ]; then
     INSIDE_XVFB=1 exec xvfb-run -n "${CORTEX_E2E_DISPLAY:-99}" -a -s "-screen 0 1440x900x24" "$0" "$@"
 fi
 if [ -z "${INSIDE_DBUS:-}" ]; then
-    INSIDE_DBUS=1 exec dbus-run-session -- "$0" "$@"
+    INSIDE_DBUS=1 exec dbus-run-session --config-file="$here/bus.conf" -- "$0" "$@"
 fi
 # This run's results only: a FAIL left from an earlier run must not fail this one.
 : > "$OUT/summary.txt"
 
 # What this run starts or makes, stopped and removed on the way out.
-driver="" secrets="" mock="" bus="" homes=()
+driver="" secrets="" watch="" mock="" homes=()
 cleanup() {
     stop_driver
     if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
-    if [ -n "$secrets" ]; then kill "$secrets" 2>/dev/null || true; fi
-    if [ -n "$bus" ]; then kill "$bus" 2>/dev/null || true; fi
+    stop_secrets
     for dir in "${homes[@]}"; do rm -rf "$dir"; done
 }
 trap cleanup EXIT
 
+# What the bus answers to question $1 about its names, with the rest as its arguments.
+ask_bus() {
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus "org.freedesktop.DBus.$1" "${@:2}"
+}
+
 start_secrets() {
+    # The keychain of the person who runs this must be out of reach, also when the run's own ends.
+    local names
+    names=$(ask_bus ListActivatableNames && ask_bus ListNames) || { echo "The run's session bus does not answer." >&2; exit 1; }
+    if grep -qE '"org\.(freedesktop\.secrets|gnome\.keyring|kde\.kwalletd)' <<< "$names"; then
+        echo "This session bus has a keychain, or can start one, that is not the run's: nothing was started." >&2
+        exit 1
+    fi
     if [ -n "${CORTEX_E2E_SECRETS:-}" ]; then
         "$CORTEX_E2E_SECRETS" > "$OUT/secrets.log" 2>&1 &
         secrets=$!
@@ -228,14 +239,42 @@ start_secrets() {
         return
     fi
     for _ in $(seq 1 50); do
-        if dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-            org.freedesktop.DBus.NameHasOwner string:org.freedesktop.secrets 2>/dev/null | grep -q 'boolean true'; then
+        if ask_bus NameHasOwner string:org.freedesktop.secrets 2>/dev/null | grep -q 'boolean true'; then
+            watch_secrets &
+            watch=$!
             return
         fi
         sleep 0.2
     done
     echo "The Secret Service did not start; see $OUT/secrets.log" >&2
     exit 1
+}
+
+# Ends the run when its keychain ends by itself: every later step would fail for that alone.
+trap 'exit 1' USR1
+watch_secrets() {
+    while kill -0 "$secrets" 2>/dev/null; do sleep 0.2; done
+    echo "FAIL  keychain: the test's own keychain ended during \`$which\`, so the run stops here. This is not a fault of the app; see $OUT/secrets.log" | tee -a "$OUT/summary.txt"
+    # The shell stops as soon as the journey it waits for does.
+    kill -USR1 $$
+    pkill -TERM -P $$ -x python3
+}
+
+stop_secrets() {
+    if [ -n "$watch" ]; then kill "$watch" 2>/dev/null || true; fi
+    if [ -n "$secrets" ]; then
+        kill "$secrets" 2>/dev/null || true
+        wait "$secrets" 2>/dev/null || true
+    fi
+    watch="" secrets=""
+}
+
+# For a journey that starts and stops the keychain itself, in this folder (`Keyring`, common.py).
+without_secrets() {
+    stop_secrets
+    CORTEX_E2E_KEYRING=$(mktemp -d)
+    homes+=("$CORTEX_E2E_KEYRING")
+    export CORTEX_E2E_KEYRING
 }
 
 # The test model, for the journeys that talk to one without a key.
@@ -411,68 +450,20 @@ fi
 if wants canvas-recovery; then
     start_mock
     profile mock-local
-    # A bus of its own with nothing to activate: the journey stops and starts the keyring itself,
-    # and an activated one would open the keyrings of the person running this.
-    CORTEX_E2E_KEYRING=$(mktemp -d)
-    homes+=("$CORTEX_E2E_KEYRING")
-    export CORTEX_E2E_KEYRING
-    cat > "$CORTEX_E2E_KEYRING/bus.conf" <<EOF
-<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig><type>session</type><listen>unix:dir=$CORTEX_E2E_KEYRING</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
-EOF
-    run_bus="$DBUS_SESSION_BUS_ADDRESS"
-    dbus-daemon --config-file="$CORTEX_E2E_KEYRING/bus.conf" --nofork --print-address=3 \
-        3> "$CORTEX_E2E_KEYRING/address" > "$OUT/canvas-bus.log" 2>&1 &
-    bus=$!
-    for _ in $(seq 1 50); do
-        [ -s "$CORTEX_E2E_KEYRING/address" ] && break
-        sleep 0.1
-    done
-    DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
-    if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-        echo "FAIL  canvas-recovery: no private bus; see $OUT/canvas-bus.log" | tee -a "$OUT/summary.txt"
-        status=1
-    else
-        start_driver
-        python3 "$here/canvas_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
-    fi
+    without_secrets
+    start_driver
+    python3 "$here/canvas_recovery.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver canvas-recovery
-    kill "$bus" 2>/dev/null || true
-    bus=""
-    DBUS_SESSION_BUS_ADDRESS="$run_bus"
+    start_secrets
 fi
 if wants activity-gaps; then
     start_mock
     profile mock-local
-    # A bus of its own with nothing to activate: the journey stops and starts the keyring itself,
-    # and an activated one would open the keyrings of the person running this.
-    CORTEX_E2E_KEYRING=$(mktemp -d)
-    homes+=("$CORTEX_E2E_KEYRING")
-    export CORTEX_E2E_KEYRING
-    cat > "$CORTEX_E2E_KEYRING/bus.conf" <<EOF
-<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig><type>session</type><listen>unix:dir=$CORTEX_E2E_KEYRING</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
-EOF
-    run_bus="$DBUS_SESSION_BUS_ADDRESS"
-    dbus-daemon --config-file="$CORTEX_E2E_KEYRING/bus.conf" --nofork --print-address=3 \
-        3> "$CORTEX_E2E_KEYRING/address" > "$OUT/gaps-bus.log" 2>&1 &
-    bus=$!
-    for _ in $(seq 1 50); do
-        [ -s "$CORTEX_E2E_KEYRING/address" ] && break
-        sleep 0.1
-    done
-    DBUS_SESSION_BUS_ADDRESS=$(cat "$CORTEX_E2E_KEYRING/address")
-    if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-        echo "FAIL  activity-gaps: no private bus; see $OUT/gaps-bus.log" | tee -a "$OUT/summary.txt"
-        status=1
-    else
-        start_driver
-        python3 "$here/activity_gaps.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
-    fi
+    without_secrets
+    start_driver
+    python3 "$here/activity_gaps.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver activity-gaps
-    kill "$bus" 2>/dev/null || true
-    bus=""
-    DBUS_SESSION_BUS_ADDRESS="$run_bus"
+    start_secrets
 fi
 if wants app-mouse; then
     start_mock

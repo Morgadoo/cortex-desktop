@@ -59,7 +59,7 @@ impl Nested {
     fn background(&self, dir: &Path, line: &str) -> Result<Isolated, String> {
         let (scope, data) = (self.scope(dir), self.s.host.dir.path());
         let cache = self.s._cache.path();
-        crate::tools::connectors::bash::in_task_sandbox(&scope, data, cache, line, &[])
+        crate::tools::connectors::bash::in_task_sandbox(&scope, data, cache, line, &[], None)
             .map(Option::unwrap)
             .map_err(|e| e.to_string())
     }

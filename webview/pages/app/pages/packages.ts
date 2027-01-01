@@ -21,7 +21,7 @@ import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { badge, button, emptyState, pageHeader } from '../ui/ui';
-import { badgeOf, doubtText, meaning, pageState, replacement, repositoryLine, sorted, whyText } from './packages-model';
+import { attackSource, badgeOf, correctionText, doubtText, meaning, pageState, replacement, repositoryLine, sorted, whyText } from './packages-model';
 
 /** Packages with nothing to say that are drawn when their list is opened; a large project has thousands. */
 const SHOWN = 300;
@@ -192,7 +192,8 @@ export class PackagesPage {
         { class: 'package-text' },
         h('div', { class: 'package-name' }, h('strong', {}, written(named(p))), badge(mark.label, mark.tone)),
         h('p', {}, meaning(p)),
-        p.correctedBy ? h('p', { class: 'muted' }, `Version ${p.correctedBy} corrects it.`) : null,
+        attackSource(p) ? h('p', { class: 'muted' }, attackSource(p)) : null,
+        correctionText(p) ? h('p', { class: 'muted' }, correctionText(p)) : null,
         h('p', { class: 'muted' }, broughtBy(p)),
         showAdvanced.get() ? this.details(p) : null
       ),

@@ -108,6 +108,7 @@ mod tests {
                 network: true,
                 program: Program::Argv("echo", &args),
                 timeout_secs: 60,
+                packages: None,
                 checked: Checked {
                     places: &places,
                     otherwise: "not the same folder",
@@ -157,6 +158,7 @@ mod tests {
         };
         let env = tree.join(".env-file-for-test");
         std::fs::write(&env, "").unwrap();
+        let cache = tempfile::tempdir_in(tree.parent().unwrap()).unwrap();
         compares(&tree, &|spec| {
             let name = format!("cortex-task-checked-{}", std::process::id());
             let git = tree.join(".git");
@@ -164,6 +166,7 @@ mod tests {
             command.args(&prefix[1..]).args(podman_args(
                 spec,
                 Some(&git),
+                cache.path(),
                 DEFAULT_IMAGE,
                 &name,
                 &env,

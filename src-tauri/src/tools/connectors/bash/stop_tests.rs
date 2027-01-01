@@ -60,7 +60,7 @@ impl Setup {
     }
 }
 
-fn only(bwrap: PathBuf) -> Backends {
+pub(super) fn only(bwrap: PathBuf) -> Backends {
     Backends {
         podman: None,
         bwrap: Some(bwrap),
@@ -70,16 +70,16 @@ fn only(bwrap: PathBuf) -> Backends {
 
 /// A command that does not end by itself or when it is asked to, with a process in a session of its
 /// own. All of it can be found by `tag`.
-fn endless(tag: &str) -> String {
+pub(super) fn endless(tag: &str) -> String {
     let apart = format!("setsid sh -c ': {tag}; sleep 300; :' &");
     format!(": {tag}; trap '' TERM INT HUP; echo x > started; {apart} while :; do sleep 300; done")
 }
 
-fn tag() -> String {
+pub(super) fn tag() -> String {
     format!("cortex-stop-{}", uuid::Uuid::new_v4().simple())
 }
 
-async fn soon(wanted: impl Fn() -> bool) -> bool {
+pub(super) async fn soon(wanted: impl Fn() -> bool) -> bool {
     let since = Instant::now();
     while since.elapsed() < Duration::from_secs(15) {
         if wanted() {
@@ -91,7 +91,7 @@ async fn soon(wanted: impl Fn() -> bool) -> bool {
 }
 
 /// What is left of the command after a moment. It is ended here, for the next test.
-async fn left(tag: &str) -> Vec<(i32, String)> {
+pub(super) async fn left(tag: &str) -> Vec<(i32, String)> {
     if soon(|| processes_with(tag).is_empty()).await {
         return Vec::new();
     }
@@ -167,7 +167,8 @@ async fn a_background_command_is_stopped_once_nothing_of_it_is_left() {
         for quits in [false, true] {
             let tag = tag();
             let line = endless(&tag);
-            let Some(isolated) = in_task_sandbox(&scope, &config, &cache, &line, &[]).unwrap()
+            let Some(isolated) =
+                in_task_sandbox(&scope, &config, &cache, &line, &[], None).unwrap()
             else {
                 return;
             };
@@ -228,7 +229,7 @@ fn endless_words(tag: &str) -> String {
 }
 
 /// Podman, where its plain image is already here (a test never downloads one).
-fn podman_here() -> Option<Backends> {
+pub(super) fn podman_here() -> Option<Backends> {
     let prefix = crate::chat::workbench::podman_prefix()?;
     let asked = ["image", "exists", DEFAULT_IMAGE];
     let there = PrefixRunner(prefix).podman(&asked, Duration::from_secs(30));
