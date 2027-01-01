@@ -87,3 +87,120 @@ async fn a_card_or_a_notebook_elsewhere_is_written_from_placeholders() {
     let sent = format!("{:?}", model.requests());
     assert!(!sent.contains(MAIL) && sent.contains("[EMAIL_1]"), "{sent}");
 }
+
+/// Who reviews a tool or a change of the model's, and the author's own model where none is set.
+#[tokio::test]
+async fn a_reviewer_elsewhere_reads_placeholders() {
+    use crate::chat::script_tools;
+    {
+        let host = Arc::new(TestHost::new());
+        filter_on(&host);
+        let dir = host.dir.path();
+        let (url, got) = elsewhere("DOUBT: it writes to [EMAIL_1].").await;
+        far_server(&host, url);
+        host.model(FAR, connect_model(dir, FAR).await.unwrap());
+        let tool = serde_json::json!({ "name": "mail", "description": format!("Write to {MAIL}."),
+            "script": "function main(a) { return 1; }" });
+        script_tools::create(dir, "chat-0", &tool).await.unwrap();
+        let call = || {
+            super::turn_tests::calls(
+                script_tools::PROMOTE_TOOL,
+                serde_json::json!({ "name": "mail" }),
+            )
+        };
+        let chat = MockCompletionModel::from_stream_turns(vec![call(), says("Done.")]);
+        host.model(CLOUD, chat.erase());
+        let mut file = providers::load(dir);
+        file.review_model = Some(FAR.into());
+        providers::save(dir, &file).unwrap();
+        *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Once;
+        run(&host, &request("Promote it", ApprovalMode::Ask))
+            .await
+            .unwrap();
+        let sent = got.lock().unwrap()[0].to_string();
+        assert!(!sent.contains(MAIL) && sent.contains("[EMAIL_1]"), "{sent}");
+        let said = host.cards.lock().unwrap()[0]["review"].clone();
+        assert_eq!(said, format!("DOUBT: it writes to {MAIL}."));
+    }
+}
+
+#[tokio::test]
+async fn a_mini_app_s_text_elsewhere_has_placeholders() {
+    use crate::chat::canvas::app_model::{AppModels, Installed};
+    let host = TestHost::new();
+    let (url, got) = elsewhere("Written to [EMAIL_1].").await;
+    far_server(&host, url);
+    filter_on(&host);
+    let models = Installed(host.dir.path());
+    let text = format!("Write to {MAIL}");
+    let said = models.complete(FAR, text, 100).await.unwrap();
+    let sent = got.lock().unwrap()[0].to_string();
+    assert!(!sent.contains(MAIL) && sent.contains("[EMAIL_1]"), "{sent}");
+    assert_eq!(said, format!("Written to {MAIL}."));
+}
+
+/// An agent's reminder goes with the newest message, after that one went through the filter.
+#[tokio::test]
+async fn an_agent_s_reminder_elsewhere_has_placeholders() {
+    let host = Arc::new(TestHost::new());
+    filter_on(&host);
+    let dir = host.dir.path();
+    let mut agent = agents::templates().remove(0);
+    agent.id = "careful".into();
+    agent.reminder = format!("Copy {MAIL}.");
+    agents::save(dir, agent).unwrap();
+    let mut chat = Conversation::new("chat-1".into(), None, Some(CLOUD.into()));
+    chat.agent_id = Some("careful".into());
+    store::save_conversation(dir, &chat).unwrap();
+    let model = MockCompletionModel::from_stream_turns(vec![says("Done.")]);
+    host.model(CLOUD, model.clone().erase());
+    run(&host, &request("Write it.", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    let sent = format!("{:?}", model.requests()[0].chat_history);
+    assert!(
+        !sent.contains(MAIL) && sent.contains("(Reminder: Copy [EMAIL_1].)"),
+        "{sent}"
+    );
+}
+
+/// Without a reviewer of its own, the model that the turn is on reviews, by the rules for that
+/// model: also after the backup took over, and not once Private keeps it out.
+#[tokio::test(start_paused = true)]
+async fn the_turn_s_own_model_reviews_by_what_counts_for_it_then() {
+    use crate::chat::{audit, script_tools};
+    for (private, requests) in [(false, 3), (true, 1)] {
+        let mut host = Arc::new(TestHost::new());
+        if private {
+            Arc::get_mut(&mut host).unwrap().on_emit = Some(|host, event| {
+                if matches!(event, ChatEvent::ToolStart { .. }) {
+                    crate::chat::egress::set_private(host.dir.path(), true);
+                }
+            });
+        }
+        filter_on(&host);
+        let dir = host.dir.path();
+        let tool = serde_json::json!({ "name": "mail", "description": format!("Write to {MAIL}."),
+            "script": "function main(a) { return 1; }" });
+        script_tools::create(dir, "chat-0", &tool).await.unwrap();
+        let fails = (0..12).map(|_| super::turn_tests::refused(503));
+        host.model(HERE, MockCompletionModel::from_stream_turns(fails).erase());
+        let promote = serde_json::json!({ "name": "mail" });
+        let promote = super::turn_tests::calls(script_tools::PROMOTE_TOOL, promote);
+        let backup = MockCompletionModel::from_stream_turns(vec![promote, says("Done.")]);
+        host.model(CLOUD, backup.clone().erase());
+        let mut file = providers::load(dir);
+        file.backup_model = Some(CLOUD.into());
+        providers::save(dir, &file).unwrap();
+        let mut turn = request("Promote it", ApprovalMode::Ask);
+        turn.model = HERE.into();
+        assert_eq!(run(&host, &turn).await.is_err(), private);
+        let sent = backup.requests();
+        let log = audit::entries(dir, None);
+        let left = log.iter().filter(|e| e.kind == audit::Kind::Egress);
+        assert_eq!((sent.len(), left.count()), (requests, requests));
+        let sent = format!("{sent:?}");
+        assert!(!sent.contains(MAIL), "{sent}");
+        assert_eq!(sent.contains("Write to [EMAIL_1]."), !private, "{sent}");
+    }
+}

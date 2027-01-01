@@ -240,8 +240,8 @@ pub(crate) fn chat_version_texts(
 
 /// A sample reply under unsaved instructions, for the instructions dialog's preview.
 #[tauri::command]
-pub(crate) async fn chat_preview_instructions(
-    app: AppHandle,
+pub(crate) async fn chat_preview_instructions<R: tauri::Runtime>(
+    app: AppHandle<R>,
     instructions: Instructions,
     model: String,
     prompt: String,
@@ -261,12 +261,14 @@ pub(crate) async fn chat_preview_instructions(
         &[],
     ))
     .max_tokens(400u64);
-    let request = crate::chat::connect::as_errand(&reference, request);
+    let mut request = crate::chat::connect::as_errand(&reference, request);
+    let redactions = crate::chat::privacy::filter(&dir, &reference, &mut request, false);
+    crate::chat::connect::record_egress(&dir, "errand", "", None, &reference, &request, Vec::new());
     let response = tokio::time::timeout(std::time::Duration::from_secs(60), model.call(request))
         .await
         .map_err(|_| "The provider did not answer in time.".to_string())?
         .map_err(|e| crate::chat::egress::rig_reason(&e))?;
-    Ok(response.text())
+    Ok(redactions.restore(&response.text()))
 }
 
 #[tauri::command]

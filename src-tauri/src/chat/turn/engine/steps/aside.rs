@@ -12,7 +12,7 @@ impl TurnSteps<'_> {
     /// The reply to `call`; `None` when it failed, took longer than `within`, the person stopped
     /// the turn or Private keeps the model out. The filter and Private count as they are now, so
     /// `call` comes as the chat has it.
-    pub(super) async fn ask_aside(
+    pub(in crate::chat::turn::engine) async fn ask_aside(
         &mut self,
         mut call: CompletionRequest,
         within: Duration,
