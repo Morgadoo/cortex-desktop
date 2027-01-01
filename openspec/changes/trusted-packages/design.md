@@ -146,7 +146,7 @@ In this order, for a project and a version:
 2. **Bytes differ from the checksum:** refused.
 3. **In the project's committed lockfile, with the same checksum where the lockfile has one:** allowed, even when young, and marked "recent".
 4. **The package itself is new** (first version under 30 days ago): a person is asked.
-5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. If no version fits, a person is asked.
+5. **The version is younger than 7 days:** left out of the answer, so the tool picks the previous one. A person is asked when nothing of the package can be shown, or when a tool asks for the file of that version.
 6. **Otherwise:** allowed.
 
 A report of malicious code whose versions cannot be understood counts for every version of that package in rule 1, and the refusal says that the report could not be read. So does one that is understood when the version asked for is not. What makes it such a report is its kind, or its `MAL-` name where the kind cannot be read. Only a part that is understood and is about the version says more: that the version is malicious.
@@ -167,7 +167,14 @@ The checksum in the lockfile has to be one that the registry announces now. When
 
 **A correction still waiting.** When a version under 7 days corrects a known vulnerability of the version in use, the package's page offers to use it now, for that project.
 
-**An unknown time.** A missing or unreadable publication time counts as young. For crates.io the file's `Last-Modified` is tried first.
+**An unknown time.** A missing or unreadable publication time counts as young, for crates.io too. All 869 versions of five widely used crates (`itoa`, `serde`, `rand`, `libc` and `tokio`) had their time in the index on 1 January 2027. The `Last-Modified` of a crate's file is not looked up: that would request the file of a version that may not be let in. If an old crate has no time, its versions are left out, except those in the project's committed lockfile. With no time at all the whole crate counts as new. The command's result then says that the time of publication is not known, and no day on which the wait ends, and that a person has to allow it. Once there are cards (4.5), the person is offered that version with the same words.
+
+**In the store.** `decide` is asked for each version that a tool is shown and for each file that it gets, with the facts of the command's own project. It is asked again at each use of a kept or stored answer, also with Privado on. What is stored is shared, and what was decided is not: a version that one project has in its lockfile waits in another.
+
+- *Facts.* The lockfile is read once for each command, from the last commit of the main checkout, when the first package is asked for. Git is not let fetch for it: in a partial clone a lockfile that is not on this computer gives nothing.
+- *A question is a value of its own:* the project, the package, the version and why, with the day on which a wait ends. Until the cards exist (4.5) it is a refusal, whose sentence says that a person has to allow it and that this cannot be done yet.
+- *Asked at once:* when nothing of a package can be shown, and when a tool asks for the file of a version that waits or of a new package.
+- *After a command that failed:* the store never sees the range that a tool looks for, so it does not know that only a waiting version fitted. It knows that the command failed and which versions it left out. For each package it keeps the newest one left out as a question, a pre-release only when nothing else was left out. The result names them, and does not say that waiting was the cause, as a command can fail for another reason. The cards offer them after the command, which is not held up. A command that ended well hears nothing of them.
 
 **Asking.** The request waits while the card is open, up to the tool's own limit. After that the command fails with a sentence for the assistant, and a later answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
 

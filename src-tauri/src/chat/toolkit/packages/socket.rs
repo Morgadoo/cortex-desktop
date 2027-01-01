@@ -113,7 +113,7 @@ impl Shop {
     /// Without one, which is told, the command still runs.
     pub(crate) fn way(&self, folder: &Path, project: String) -> (Option<Way>, Words) {
         let words = Words {
-            visit: Arc::new(Visit::new(&self.config_dir, project)),
+            visit: Arc::new(Visit::new(&self.config_dir, project, folder)),
             reached: Arc::default(),
             folder: folder.to_path_buf(),
             unreached: self.unreached.clone(),
@@ -330,6 +330,7 @@ fn response(served: Result<Served, No>) -> Response<Body> {
                     "the registry has no such file".into(),
                 ),
                 No::Refused(why) => (StatusCode::FORBIDDEN, why),
+                No::Ask(question) => (StatusCode::FORBIDDEN, question.sentence()),
                 No::Failed(why) | No::CannotAsk(why) => (StatusCode::BAD_GATEWAY, why.into()),
             };
             let (size, body) = (text.len() as u64, Body::from(text));

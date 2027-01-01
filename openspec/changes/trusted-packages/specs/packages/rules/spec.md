@@ -18,9 +18,18 @@ A version published less than the chosen number of days ago (7 at first) SHALL b
 - **WHEN** the newest version is one day old and an older one fits
 - **THEN** the install succeeds with the older one and no card is shown
 
-#### Scenario: Nothing else fits
-- **WHEN** the only version that fits is one day old
+#### Scenario: Nothing of a package can be shown
+- **WHEN** every version of a package waits, or a tool asks for the file of a version that is one day old
 - **THEN** a card says how old it is and offers to use it in this project
+
+#### Scenario: The command fails
+- **WHEN** a command fails after versions were left out because they wait, as when only one of them fits the range it asked for
+- **THEN** its result names the newest of each package and until when it waits, and a card offers to use it in this project
+- **AND** neither says that waiting was the cause, and the command is not held up
+
+#### Scenario: The command ends well
+- **WHEN** a command succeeds after versions were left out because they wait
+- **THEN** nothing is said of them
 
 #### Scenario: A correction that is waiting
 - **WHEN** a version that is still waiting corrects a known vulnerability of the one in use
@@ -36,6 +45,17 @@ A version in the project's last committed lockfile, with the same checksum where
 #### Scenario: The assistant edits the lockfile
 - **WHEN** the assistant writes a version published yesterday into the task's `package-lock.json` and runs `npm ci`
 - **THEN** the version is not served under this rule
+
+### Requirement: What was decided holds for one project
+The rules SHALL be applied to every version shown and every file served, with the facts of the command's own project, also when the answer or the file is already stored and with Privado on.
+
+#### Scenario: Another project's lockfile
+- **WHEN** a young version is stored because one project has it in its committed lockfile, and another project asks for it
+- **THEN** the other project does not get it
+
+#### Scenario: A lockfile that is not on this computer
+- **WHEN** the project is a partial clone without its committed lockfile's contents
+- **THEN** nothing is fetched for it, and its versions follow the other rules
 
 ### Requirement: New packages are asked about
 The store SHALL ask the person before the first use in a project of a package first published less than 30 days ago, or at a time that is not known. The card SHALL say what is doubtful in everyday words.

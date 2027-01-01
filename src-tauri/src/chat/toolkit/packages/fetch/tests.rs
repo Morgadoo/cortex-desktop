@@ -12,7 +12,7 @@ use crate::chat::egress::{only_while, set_private};
 const LEFT: &str = "registry.npmjs.org/left";
 
 fn visit(config: &Path) -> Visit {
-    Visit::new(config, "a project".into())
+    Visit::new(config, "a project".into(), config)
 }
 
 async fn all(got: Result<Got, No>) -> Result<Vec<u8>, String> {
