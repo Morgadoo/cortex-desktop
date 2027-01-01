@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
 - The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
