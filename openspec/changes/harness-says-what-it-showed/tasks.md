@@ -7,5 +7,5 @@
 
 ## 2. Close
 
-- [ ] 2.1 Measure the same five requests, two runs each
-- [ ] 2.2 Run the checks listed in CONTRIBUTING.md under "Before you push", `changelog.md` and `track.md`
+- [x] 2.1 Measure the same five requests, two runs each
+- [x] 2.2 Run the checks listed in CONTRIBUTING.md under "Before you push", `changelog.md` and `track.md`
