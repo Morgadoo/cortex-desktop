@@ -443,3 +443,28 @@ fn no_change_to_an_answer_makes_a_version_left_out_come_back() {
     }
     assert!(understood > 3_000, "{understood}");
 }
+
+/// A tool that is told of separate metadata asks for it, and the store serves none without a
+/// checksum.
+#[test]
+fn separate_metadata_is_announced_only_with_a_checksum_that_is_understood() {
+    let mut whole = json(INICONFIG);
+    let odd = [
+        serde_json::json!(true),
+        serde_json::json!({"md5": "0"}),
+        serde_json::json!({"sha256": "short"}),
+    ];
+    for odd in odd {
+        let first = &mut whole["files"][0];
+        first["core-metadata"] = odd.clone();
+        first["data-dist-info-metadata"] = odd;
+        let text = whole.to_string();
+        let shown = json(&without(&read(PyPi, "iniconfig", &text), &[]));
+        let first = &shown["files"][0];
+        assert!(first["hashes"]["sha256"].is_string());
+        assert!(first.get("core-metadata").is_none(), "{first}");
+        assert!(first.get("data-dist-info-metadata").is_none(), "{first}");
+        // The others are as they were.
+        assert_eq!(shown["files"][2], whole["files"][2]);
+    }
+}

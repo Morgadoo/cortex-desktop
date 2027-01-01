@@ -2,6 +2,20 @@ Each group is one package: one branch and one pull request, in this order. The a
 
 The owner asked for the store before version 1. The open questions of the design have a default each, which holds until he decides otherwise.
 
+## Order until version 1
+
+Packages 3 and 4, with 6.3, in five pull requests. Each needs the ones before it, and the store stays off in release builds until E. The sizes are estimates, in lines without tests.
+
+| | What | Tasks | Needs | Rust | Window |
+|---|---|---|---|---|---|
+| A | Fetching, and stored packages only | 3.3, 3.8 | 3.1–3.7 | 800 at most | none |
+| B | The rules applied in the store; limits on names, work and disk | 4.3b, 4.4 | A: the times and the project with each request | 300 | none |
+| C | The first-use card, the questions, Settings, and runs with nobody to answer | 4.5 | B: the cases in which a person is asked | 350 | 250 |
+| D | The limit of space, npm's scripts off, and the activity log | 6.3, 4.6, 3.9 | C: asking before something in use is removed | 230 | 60 |
+| E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D merged, the owner's reading, and a person's yes | 40 | none |
+
+Later: package 5 and the rest of package 6. Until package 5 the list of reports changes only with a new release of Cortex (design D10).
+
 ## 1. V1.7 `builtin-three` (S): 3D apps and games work offline
 
 Merged with PR #347 on 31 December 2026, before the rest of this proposal. In the repeated requests for 3D games no run stopped to ask for the library.
@@ -29,12 +43,12 @@ Off in release builds until package 4 is merged.
 
 - [x] 3.1 Files by checksum: write, check, serve, and replace a damaged one
 - [x] 3.2 Metadata filters for the three registries, on recorded answers; fuzz tests for the parsers
-- [ ] 3.3 Rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
+- [x] 3.3 Rows in `docs/network.md`, and fetching with fixed hosts and headers; tests for redirects, sizes and other methods. It also keeps the registries' answers in `meta/`, for use without a network (D5). The conditions are in D16
 - [x] 3.4 The certificate in memory; test that no trust store of the system or the person changes
 - [x] 3.5 The static helper, and a socket for each command, in bubblewrap and in Podman with SELinux enforcing
 - [x] 3.6 A project's own caches; stop mounting the shared folder and volume, then remove them
 - [x] 3.7 Refuse malicious versions and wrong checksums, with a sentence for the assistant
-- [ ] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only. Done: with Privado on, or for a chat that holds or refers to confidential content, no registry is asked (`Purpose::Packages`). Missing: serving what is stored then, which needs the answers kept in `meta/` (3.3)
+- [x] 3.8 Privado, no internet, and a chat that read confidential content: stored packages only, from the answers kept in `meta/`; the command's result says how old they are
 - [ ] 3.9 The activity log's new kind
 - [ ] 3.10 Live check, run by hand: npm, pip, uv and cargo, then pnpm, Yarn and Poetry, in both backends; write what works in `docs/live-checks.md`
 - [ ] 3.11 Run the checks listed in CONTRIBUTING.md under "Before you push"
@@ -45,11 +59,12 @@ Off in release builds until package 4 is merged.
 - [x] 4.2 Read the committed lockfile of the main checkout; test that an edit in the task's copy gives no exception
 - [x] 4.3 Ask about new packages, by how old the package is. Names like those of widely used packages were measured and left out: the list and this question already cover nearly all of them (design D7, with the numbers)
 - [x] 4.3a Mark in the list what is already used in attacks (ENISA's file, with CISA's list), and put it first on the page with its source
+- [ ] 4.3b Apply the rules in the store: `rules::decide` for each version that a tool is shown and each file that it gets, with the project of the request, its committed lockfile and the times that the registry says. Until then the store refuses only what is reported or does not match its checksum
 - [ ] 4.4 Limits on new and missing names; replay the lockfiles of ten public projects and adjust the numbers. Limits of work and disk over all commands (D16)
 - [ ] 4.5 The first-use card and the cards for doubtful cases; grants listed and revoked in Settings; runs with nobody to answer
 - [ ] 4.6 npm scripts off, and the list of those not run
 - [ ] 4.7 Security review of packages 3 and 4
-- [ ] 4.8 Turn the store on for isolated commands on Linux; a user journey that installs a package from a registry on this computer
+- [ ] 4.8 [owner] Turn the store on for isolated commands on Linux. Only after the owner has read the review of 4.7 and what the store does, and a person has said yes to turning it on: no earlier yes counts for this, and no agent decides it. Then a user journey that installs a package from a registry on this computer
 - [ ] 4.9 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
 ## 5. V1.11 `package-alerts` (M): reports that come later

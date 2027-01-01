@@ -84,7 +84,12 @@ export function encryptionCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Seal chats, knowledge, memories, agents, tasks, canvases, libraries, the search index and backups with XChaCha20-Poly1305, under a key kept in the OS keychain. Anyone who copies Cortex’s folder or reads a backup of the disk sees only ciphertext; exports you make are written in the clear. Code sandboxes and skills stay readable for the programs that run them.'
+        'Encrypts your chats, memories, knowledge, projects, agents, routines, artifacts, libraries and backups. The key is in your system’s keychain, so someone who copies Cortex’s folder can’t read them. Not encrypted: the browser profiles of agents, with their sign-ins, the homes of agents, with what they install and save, files that code works on, skills, and usage statistics, which hold no text from your chats. Other programs need to read those. What you export isn’t encrypted either.'
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'Also not encrypted: your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.'
       ),
       row(
         'Encrypt data',

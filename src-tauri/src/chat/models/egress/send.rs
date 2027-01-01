@@ -261,6 +261,18 @@ impl Client {
         self
     }
 
+    /// The same connections, asking `pass`.
+    #[cfg_attr(
+        not(target_os = "linux"),
+        allow(dead_code, reason = "only Linux has the package store")
+    )]
+    pub(crate) fn under(&self, pass: Pass) -> Self {
+        Client {
+            pass,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn request(&self, method: Method, url: impl AsRef<str>) -> Request {
         Request {
             request: self.http.request(method, url.as_ref()),

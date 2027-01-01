@@ -12,21 +12,13 @@ use super::{
     seal, sealed_header, sealed_path, Marker, KEYS,
 };
 
-/// Under the settings folder, kept by other programs, or by Cortex in the clear: never asked
-/// about.
-const OF_PROGRAMS: &[&str] = &[
-    "chat/acp-bin",
+/// Under the settings folder, encrypted, and never asked about: what Cortex first writes in the
+/// clear, or did before, and says nothing of the person or is gone after its run.
+const NOT_ASKED: &[&str] = &[
     "chat/activity-days.incomplete",
-    "chat/agent-envs",
     "chat/audit/temporary",
-    "chat/browser-profiles",
-    "chat/machines",
     "chat/repos/ports.lock",
     "chat/restore-points",
-    "chat/traces.db",
-    "chat/traces.db-journal",
-    "chat/traces.db-shm",
-    "chat/traces.db-wal",
     "chat/wikipedia-wait.json",
     "chat/workbench",
 ];
@@ -74,7 +66,7 @@ pub(super) fn is_ours(root: &Path, path: &Path) -> bool {
     rel.starts_with("chat")
         && sealed_path(root, path, true)
         && !not_converted(root, path)
-        && !OF_PROGRAMS.iter().any(|p| rel.starts_with(p))
+        && !NOT_ASKED.iter().any(|p| rel.starts_with(p))
         && !temporary
         && !crate::data_folder::SYSTEM_FILES.contains(&&*name)
 }
@@ -152,6 +144,7 @@ pub(super) fn waiting(root: &Path, files: &[PathBuf]) -> Vec<String> {
 pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Result<Sealed> {
     let finished = all && is_finished(root)?;
     let mut done = Sealed::default();
+    let mut left = false;
     for file in covered_or_why_not(root, all) {
         let (path, sealed) = match file {
             Ok(path) => {
@@ -172,17 +165,26 @@ pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Re
             Ok(_) => {}
             // An audit pending head can be promoted after enumeration.
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) if is_ours(root, &path) => done.failed.push(Failed {
-                path: named(root, &path),
-                reason: e.to_string(),
-            }),
-            Err(e) => log::warn!("{} was not encrypted: {e}", path.display()),
+            Err(e) => {
+                // One that is never asked about is said too, but does not keep the conversion
+                // open: files from elsewhere would then be encrypted without asking.
+                let ours = is_ours(root, &path);
+                left |= ours;
+                if !ours && !all {
+                    log::warn!("{} was not encrypted: {e}", path.display());
+                    continue;
+                }
+                done.failed.push(Failed {
+                    path: named(root, &path),
+                    reason: e.to_string(),
+                });
+            }
         }
     }
-    if all && !finished && done.failed.is_empty() {
+    if all && !finished && !left {
         let mark = Marker {
-            enabled: true,
             finished: true,
+            ..read_marker(root)?.unwrap_or_default()
         };
         if let Err(e) = save_mark(root, &mark) {
             done.failed.push(Failed {
@@ -251,7 +253,8 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use super::super::plain::{OF_PROGRAMS, PLAIN};
     use super::super::*;
     use super::*;
     use std::fs;
@@ -261,10 +264,14 @@ mod tests {
 
     /// The key is process-wide: runs the test `name` alone in a process of its own.
     fn alone(name: &str) -> bool {
+        alone_in("unsealed", name)
+    }
+
+    pub(in crate::at_rest) fn alone_in(module: &str, name: &str) -> bool {
         if std::env::var_os("CORTEX_UNSEALED_TEST").is_some() {
             return true;
         }
-        let name = format!("at_rest::unsealed::tests::{name}");
+        let name = format!("at_rest::{module}::tests::{name}");
         let ran = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &name])
             .env("CORTEX_UNSEALED_TEST", "1")
@@ -338,7 +345,7 @@ mod tests {
         fs::write(&notes, "").unwrap();
         assert_eq!(read(&notes).unwrap(), b"");
         write(&notes, "again").unwrap();
-        for rel in OF_PROGRAMS.iter().chain(super::super::PLAIN) {
+        for rel in OF_PROGRAMS.iter().chain(PLAIN).chain(NOT_ASKED) {
             let path = root.join(rel);
             if path.exists() {
                 continue;
@@ -354,6 +361,57 @@ mod tests {
             assert_eq!(read(&path).unwrap(), b"x", "{rel}");
         }
         assert!(status(root).waiting.is_empty());
+    }
+
+    /// What becomes of each kind of file when encryption is turned on over it, and of one that
+    /// something else puts there later. Nothing of Cortex's stays plain without a word.
+    #[test]
+    fn each_kind_of_file_has_its_rule() {
+        if !alone("each_kind_of_file_has_its_rule") {
+            return;
+        }
+        let asked = [
+            "chat/artifact-store/a.json",
+            "chat/conversations/c.json",
+            "chat/packages/list.gz",
+            "chat/packages/state.json",
+            "chat/project-notes/a.json",
+            "chat/sync-kept/0123/chat/memories.json",
+            "chat/sync-kept/artifacts/0123/manifest.json",
+            "chat/sync-state.json",
+            "chat/sync.json",
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let put = |rel: &str| {
+            let path = root.join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "words").unwrap();
+        };
+        let inside = |rel: &&str| match Path::new(rel).extension() {
+            Some(_) => rel.to_string(),
+            None => format!("{rel}/a.json"),
+        };
+        let not_asked: Vec<String> = NOT_ASKED.iter().map(inside).collect();
+        // From the middle: some disks list files as they were made, others the newest first.
+        let of_programs = || OF_PROGRAMS.iter().copied();
+        let of_cortex = || not_asked.iter().map(String::as_str);
+        let mixed = || asked[4..].iter().chain(&asked[..4]).copied();
+        let all = || mixed().chain(of_programs()).chain(of_cortex());
+        all().for_each(put);
+        enable_with(root, KEY).unwrap();
+        for rel in asked.into_iter().chain(of_cortex()) {
+            assert!(is_sealed(&root.join(rel)), "{rel}");
+        }
+        for _ in 0..2 {
+            all().for_each(put);
+            unlock(root.to_owned(), Some(KEY));
+            assert_eq!(status(root).waiting, asked);
+            assert!(of_cortex().all(|rel| is_sealed(&root.join(rel))));
+            for rel in of_programs() {
+                assert_eq!(fs::read(root.join(rel)).unwrap(), b"words", "{rel}");
+            }
+        }
     }
 
     /// What only keeps two writers apart holds nothing. Encrypted, it would be another file, and a
@@ -457,6 +515,38 @@ mod tests {
         accept(root, &["chat/a.json".into()]).unwrap();
         assert!(is_sealed(&files[1]) && status(root).failed.is_empty());
         assert!(read_marker(root).unwrap().unwrap().finished);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted() {
+        use std::os::unix::fs::PermissionsExt as _;
+        if !alone("a_file_that_is_never_asked_about_is_named_when_it_cannot_be_encrypted") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let left = root.join("chat/workbench/run-1.env");
+        let folder = left.parent().unwrap();
+        fs::create_dir_all(folder).unwrap();
+        fs::write(&left, "TOKEN=x").unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o500)).unwrap();
+        if fs::write(folder.join("probe"), "").is_ok() {
+            return; // An administrator can write anywhere.
+        }
+        assert!(enable_with(root, KEY).is_err());
+        // The rest is finished: a file from elsewhere still waits for the person.
+        fs::write(root.join(NOTES), "from elsewhere").unwrap();
+        for _ in 0..2 {
+            let now = status(root);
+            assert_eq!(now.failed.len(), 1);
+            assert_eq!(now.failed[0].path, "chat/workbench/run-1.env");
+            assert_eq!(now.waiting, [NOTES]);
+            unlock(root.to_owned(), Some(KEY));
+        }
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+        unlock(root.to_owned(), Some(KEY));
+        assert!(is_sealed(&left) && status(root).failed.is_empty());
     }
 
     #[cfg(unix)]

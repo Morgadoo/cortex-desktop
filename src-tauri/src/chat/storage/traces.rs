@@ -55,3 +55,74 @@ pub(in crate::chat) fn model_call(
     });
     cortex_traces::model_call(config_dir, run, step, model, millis, spent, error);
 }
+
+/// Why an answer was rated as it was, in the person's words. The database is never encrypted, so
+/// with encryption on they are only in the chat.
+pub(crate) fn feedback_reason(config_dir: &Path, conversation: &str, message: usize, reason: &str) {
+    let reason = match crate::chat::at_rest::marker(config_dir).enabled {
+        true => "",
+        false => reason,
+    };
+    cortex_traces::feedback_reason(config_dir, conversation, message, reason);
+}
+
+/// The same for the reasons that are there already. Not while the profile is locked: the database may
+/// still be encrypted then, and SQLite would delete its log.
+pub(crate) fn clear_reasons_when_on(config_dir: &Path) {
+    if crate::chat::at_rest::is_unlocked_for(config_dir) {
+        clear_reasons(config_dir, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_persons_words_are_not_in_the_database_with_encryption_on() {
+        use crate::chat::at_rest;
+        let name = "the_persons_words_are_not_in_the_database_with_encryption_on";
+        if !crate::chat::audit::isolated(name) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        at_rest::unlock(d.to_owned(), Some(at_rest::new_key()));
+        let since = chrono::Utc::now() - chrono::Duration::hours(1);
+        feedback(d, "c", 1, -1, None, None);
+        feedback_reason(d, "c", 1, "wrong year");
+        assert_eq!(rating_reasons(d, since).len(), 1);
+        at_rest::enable_with(d, at_rest::held_key().unwrap()).unwrap();
+        feedback_reason(d, "c", 1, "another year");
+        assert!(rating_reasons(d, since).is_empty());
+    }
+
+    #[test]
+    fn a_refused_key_costs_no_statistics() {
+        use crate::chat::at_rest;
+        if !crate::chat::audit::isolated("a_refused_key_costs_no_statistics") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let key = at_rest::new_key();
+        at_rest::enable_with(d, key).unwrap();
+        let notes = d.join("chat/memories.json");
+        at_rest::write(&notes, "ours").unwrap();
+        // A program that is killed here leaves its last work only in the log.
+        feedback(d, "c", 1, -1, None, None);
+        let files = ["traces.db", "traces.db-wal"].map(|name| d.join("chat").join(name));
+        let plain = files.each_ref().map(|file| std::fs::read(file).unwrap());
+        forget(d);
+        // An earlier version encrypted both.
+        for (file, bytes) in files.iter().zip(&plain) {
+            std::fs::write(file, at_rest::seal_for(&notes, bytes).unwrap()).unwrap();
+        }
+        let sealed = files.each_ref().map(|file| std::fs::read(file).unwrap());
+        at_rest::unlock(d.to_owned(), Some(at_rest::new_key()));
+        assert!(at_rest::is_locked(d));
+        clear_reasons_when_on(d);
+        forget(d);
+        assert!(files.each_ref().map(|file| std::fs::read(file).ok()) == sealed.map(Some));
+    }
+}

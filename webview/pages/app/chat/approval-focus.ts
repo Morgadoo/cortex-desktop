@@ -28,13 +28,17 @@ if (typeof document !== 'undefined') {
   );
 }
 
-/** Redraws `host` and leaves the focus where it was on a card that is still there. */
-export function keepingCardFocus(host: HTMLElement, redraw: () => void) {
-  const controls = 'button,summary';
+/** Redraws `host` and leaves the focus where it was on a card that is still there, and open what was open in it. */
+export function keepingCardFocus(host: HTMLElement, redraw: () => void, cards = '.approval-card', key = 'data-request') {
   const at = document.activeElement;
-  const card = at && host.contains(at) ? at.closest<HTMLElement>('.approval-card') : null;
-  const index = card && at ? [...card.querySelectorAll(controls)].indexOf(at) : -1;
+  const card = at && host.contains(at) ? at.closest(cards) : null;
+  const name = (el: Element) => el.getAttribute('aria-label') ?? el.textContent;
+  // By its name, as another button can come before it.
+  const alike = (of: Element) => [...of.querySelectorAll<HTMLElement>('button,summary')].filter((el) => name(el) === name(at!));
+  const index = card ? alike(card).indexOf(at as HTMLElement) : -1;
+  const open = [...host.querySelectorAll('.approval-card:has(details[open])')].map((c) => c.getAttribute('data-request'));
   redraw();
-  if (index < 0) return;
-  host.querySelector(`.approval-card[data-request="${card!.dataset.request}"]`)?.querySelectorAll<HTMLElement>(controls)[index]?.focus();
+  for (const c of host.querySelectorAll('.approval-card')) if (open.includes(c.getAttribute('data-request'))) c.querySelector('details')!.open = true;
+  const now = index < 0 ? undefined : [...host.querySelectorAll(cards)].find((c) => c.getAttribute(key) === card!.getAttribute(key));
+  if (now) alike(now)[index]?.focus({ preventScroll: true });
 }

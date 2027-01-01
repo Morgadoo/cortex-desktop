@@ -132,6 +132,12 @@ impl<'a> Answer<'a> {
         self.files.iter().find(|f| f.file == asked.file)
     }
 
+    /// Announces no separate metadata for the files that `has` does not accept.
+    pub fn only_metadata_of(&mut self, has: impl Fn(&Announced) -> bool) {
+        let without = self.files.iter_mut().filter(|file| !has(file));
+        without.for_each(|file| file.metadata_checksum = None);
+    }
+
     /// The answer with only the files that `let_in` accepts, and what follows from it: versions
     /// without a file, and npm's tags for a version that is not there. When `latest` is one of
     /// those, it becomes the newest one before it.

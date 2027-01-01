@@ -319,6 +319,26 @@ fn the_other_process() {
                 assert_eq!(whole(kept.unwrap()), bytes);
             }
         }
+        "answers" => {
+            let now = Utc::now();
+            for _ in 0..40 {
+                files
+                    .keep_answer(Ecosystem::Npm, "left", &bytes, now)
+                    .unwrap();
+                let kept = files.answer(Ecosystem::Npm, "left", usize::MAX).unwrap();
+                assert_eq!(kept.1, bytes);
+            }
+        }
+        "no room for an answer" => {
+            let noise: Vec<u8> = (0..20_000_u32)
+                .flat_map(|n| Sha256::digest(n.to_le_bytes()))
+                .collect();
+            let now = Utc::now();
+            assert!(files
+                .keep_answer(Ecosystem::Npm, "left", &noise, now)
+                .is_err());
+            assert!(files.answer(Ecosystem::Npm, "left", 1).is_none());
+        }
         "no room" => {
             let kept = keep(&files, "left-1.tgz", &bytes, announced(&bytes));
             assert!(matches!(kept, Err(NotKept::Disk(_))), "{kept:?}");
@@ -378,4 +398,58 @@ fn a_process_killed_half_way_leaves_no_file_to_serve() {
     assert!(matches!(world.open("left-1.tgz", &large()), Kept::NotHere));
     world.keep("left-1.tgz", &large()).unwrap();
     assert_eq!(whole(world.open("left-1.tgz", &large())), large());
+}
+
+/// An answer is there whole or not at all, whoever reads it at that moment.
+#[cfg(unix)]
+#[test]
+fn several_processes_can_keep_one_answer() {
+    let world = World::new();
+    let started: Vec<_> = (0..4)
+        .map(|_| other_process(&world.root(), "answers", "").spawn().unwrap())
+        .collect();
+    for process in started {
+        let ended = process.wait_with_output().unwrap();
+        assert!(ended.status.success(), "{ended:?}");
+    }
+    assert_eq!(world.all().len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_for_which_there_is_no_room_leaves_nothing_behind() {
+    let world = World::new();
+    let limit = "trap '' XFSZ; ulimit -f 100;";
+    let ended = other_process(&world.root(), "no room for an answer", limit).output();
+    let ended = ended.unwrap();
+    assert!(ended.status.success(), "{ended:?}");
+    assert_eq!(world.all(), Vec::<PathBuf>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_others_could_read_is_closed_to_them() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new();
+    world.keep("left-1.tgz", b"one").unwrap();
+    let all = ["", "files", "files/sha256", "first", "incoming"];
+    for folder in all {
+        let open = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(world.root().join(folder), open).unwrap();
+    }
+    world.keep("left-2.tgz", b"two").unwrap();
+    for folder in all {
+        let found = fs::metadata(world.root().join(folder)).unwrap();
+        assert_eq!(found.permissions().mode() & 0o777, 0o700, "{folder}");
+    }
+}
+
+#[test]
+fn a_file_is_known_to_be_here_until_it_goes() {
+    let world = World::new();
+    assert!(!world.files.has(&key("left-1.tgz")));
+    world.keep("left-1.tgz", b"one").unwrap();
+    assert!(world.files.has(&key("left-1.tgz")) && !world.files.has(&key("left-2.tgz")));
+    fs::remove_file(world.path_of(b"one")).unwrap();
+    assert!(!world.files.has(&key("left-1.tgz")));
 }
