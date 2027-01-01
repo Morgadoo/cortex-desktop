@@ -481,6 +481,38 @@ Actions are pinned to a commit. No pull request or push starts it. The key is a 
 
 **Size:** about 220 lines of Rust, 50 in the window and 90 for the workflow and its script, without tests: 360. The earlier 290 did not have Hoje or the comparison. If it has to be smaller, Hoje goes first (about 40): the page says the same.
 
+### D19. Proposal: updates (part F)
+
+Only a proposal. Nothing of it is built before it is agreed.
+
+**What a person sees,** on "Code packages", in each project: what its own packages could be updated to, in this order.
+
+1. *Corrects something known.* Also for a package that another one brought.
+2. *Small update:* the first number stays, or for 0.x the second one. For Python the first number, as its versions promise less, and the page says so.
+3. *Large update, which may break things.*
+
+The newest version that is at least 7 days old is offered. One that is reported is never offered. A younger one is named with the day on which its wait ends. When it corrects something known, it can be taken now with the person's yes (D7), which is kept as any other (D17).
+
+**One button for one update, and one for all the small ones of a project.** Each opens the dialog of a Code task, as "Update it…" does today: `replacement()` writes the request, from names and versions that were checked, never from a registry's text. The task works in its own copy, installs through the protection, runs the project's tests and shows the result and the changes. Nothing is merged, committed to the person's branch or pushed. When the tests fail the task says so, and the project was never touched. A project without tests is told that nothing checked the update.
+
+**Looking by itself,** once a day, is off until the person turns it on, for a reason that the switch says: "Asking npm, PyPI and crates.io for newer versions tells them which packages your projects use." A button looks once. Corrections need no request: the list on this computer names the version. It asks the gate with a `Purpose` of its own, has its row in `docs/network.md`, and does not ask with Private on or without internet. Answers go to `meta/` and are used again (D5). No file of the project is run to find updates.
+
+**What it uses that exists:** the readers of lockfiles, `Version`, the kept answers, Code tasks, and the reader of ranges of D17, which says whether an update fits what the project asks for or its file changes too. New are the order, the daily look and the rows of the page.
+
+**What it overlaps with.** D14 and 6.1: the same rows, each with one next step. 5.4: the same button, so it is done here and leaves package 5. Package 5's updates of the list are D18.
+
+**Size:** two pull requests. F1, seeing them: about 190 lines of Rust and 110 in the window. F2, the tasks and the daily look: about 120 and 70. The daily look could come later: without it the button still does all of it.
+
+**Three ideas from DevGuard,** weighed and not built now. Only the ideas and the behaviour of DevGuard and Renovate were looked at; both are AGPL-3.0, and no code or text of theirs is used.
+
+| Idea | What it gives | Cost, about | Recommendation |
+|---|---|---|---|
+| "This does not affect me", with a reason, kept and shown | The page can say "All good" again, and keeps why. Never for a harmful version; for one project, one report and one version, so a new report asks again | 70 Rust, 60 window | Yes, first after F. A warning that cannot be closed teaches people to pass over all of them |
+| A project's packages as a CycloneDX file | A standard list for a customer or another scanner. Most people here will not need it | 120 Rust, 15 window | After version 1, when somebody asks for it |
+| How likely an attack is (EPSS) | An order among vulnerabilities that nobody has seen used yet | 40 in the script, 20 Rust, a new layout of the list; its size was not measured | No for now. The lists of ENISA and CISA say what has happened, and a probability is hard to explain in plain words |
+
+Outside version 1: scanning containers, infrastructure files, licences or the person's own code, and compliance reports.
+
 ## Approval and sandbox
 
 The store runs in the app and executes nothing. Code from packages runs only in the isolation of the command that installed it, or where the person runs the project. The grant to fetch packages is one for the app, given on a card, listed in Settings and revoked there. A refusal by rule 1 or 2 cannot be granted. The assistant has no tool to change the rules, the exceptions or the list.

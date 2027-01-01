@@ -16,6 +16,8 @@ Packages 3 and 4, with 6.3, and the updates of the list, in seven pull requests.
 | U | The list of reports updated every day, signed with a key of its own | 5.1, 5.2, 5.3 | D; the public key, which the owner makes | 220, and 90 for the workflow | 50 |
 | E | The security review, turning the store on, and a journey | 3.10, 4.7, 4.8 | A to D and U merged, the owner's reading, and a person's yes | 40 | none |
 
+F, updates, comes after E. It is a proposal (design D19) in two pull requests, of about 300 and 190 lines, and no code of it is written before it is agreed.
+
 Later: the rest of packages 5 and 6.
 
 ## 1. V1.7 `builtin-three` (S): 3D apps and games work offline
@@ -74,7 +76,7 @@ Off in release builds until package 4 is merged.
 - [ ] 5.1 `Purpose::PackageReports`; a workflow that makes, signs and publishes the list once a day, and the app that checks it and replaces its own (design D18)
 - [ ] 5.2 Compare the repositories again after an update; stop serving what was reported
 - [ ] 5.3 The alert in Hoje and on the page; what is known and what is not; clear it when the report is withdrawn
-- [ ] 5.4 "Replace it" opens a Code task with the package, the versions and the report
+- [ ] 5.4 "Replace it" opens a Code task with the package, the versions and the report. The same button as 7.2
 - [ ] 5.5 Test the whole path with a made-up report, also with Privado on and after a restart
 - [ ] 5.6 Run the checks listed in CONTRIBUTING.md under "Before you push"
 
@@ -88,3 +90,10 @@ Off in release builds until package 4 is merged.
 - [ ] 6.6 Update `docs/versao-pessoal-1.md`, `docs/network.md`, `changelog.md` and the plan
 - [ ] 6.7 Read layout 13 of `pnpm-lock.yaml`, once pnpm 13 is out and the layout is final. Until then the page says that it does not know the file
 - [ ] 6.8 Run the checks listed in CONTRIBUTING.md under "Before you push"
+
+## 7. Part F `package-updates` (M): newer versions, a proposal
+
+- [ ] 7.1 What each project could be updated to, in the order of design D19, with what waits and until when
+- [ ] 7.2 One button for one update and one for all the small ones, each a Code task in its own copy with the project's tests
+- [ ] 7.3 The daily look, off until the person turns it on, with a `Purpose` of its own and its row in `docs/network.md`
+- [ ] 7.4 Run the checks listed in CONTRIBUTING.md under "Before you push"
