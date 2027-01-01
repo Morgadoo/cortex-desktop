@@ -437,6 +437,31 @@ fn the_members_of_a_lockfile_take_room() {
     );
 }
 
+/// Also beside a lockfile that is good: what the project asks for was not seen.
+#[test]
+fn a_manifest_over_a_limit_is_never_all_good() {
+    let world = World::new();
+    world.write("package-lock.json", &npm(&[("fine", "1.0.0")]));
+    world.write("package.json", "{}");
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    let spaces = |n: usize| format!("{{}}{}", " ".repeat(n - 2));
+    world.write("package.json", &spaces(4 << 20));
+    assert_eq!(world.shop().standing, Standing::NothingReported);
+    world.write("package.json", &spaces((4 << 20) + 1));
+    world.write("Cargo.lock", "version = 4\n");
+    world.write("Cargo.toml", &"=".repeat(3_000_000));
+    let shop = world.shop();
+    assert_eq!(shop.standing, Standing::NotKnown);
+    let unread = |reason| WhyNotKnown::Unread { reason };
+    assert_eq!(
+        why(&shop),
+        [
+            ("Cargo.toml", unread(Unread::TooMany)),
+            ("package.json", unread(Unread::TooLarge)),
+        ]
+    );
+}
+
 /// Of too many files the first by path are read, whatever the disk gives first.
 #[test]
 fn the_files_that_are_read_are_the_first_by_path() {

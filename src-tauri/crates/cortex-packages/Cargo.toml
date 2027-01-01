@@ -27,6 +27,8 @@ sha2 = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 toml = { version = "1.2.1", default-features = false, features = ["parse", "serde", "std"] }
+# What `toml` itself splits a text with, to know what a file costs before it is read.
+toml_parser = { version = "1.1.5", default-features = false, features = ["std"] }
 ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
 
 [features]

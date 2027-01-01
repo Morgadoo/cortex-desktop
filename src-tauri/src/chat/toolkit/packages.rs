@@ -369,10 +369,11 @@ fn without_versions(folder: &Folder, files: &[Found], locks: &[Lock]) -> Vec<Not
                     let members = lock.members.as_ref();
                     members.is_none_or(|members| manifest.is_in(below, members, beside))
                 });
-                if has || !manifest.asks {
-                    continue;
+                match manifest.over {
+                    Some(reason) => WhyNotKnown::Unread { reason },
+                    None if has || !manifest.asks => continue,
+                    None => WhyNotKnown::NoLockfile { ecosystem },
                 }
-                WhyNotKnown::NoLockfile { ecosystem }
             }
         };
         found.push(NotKnown {

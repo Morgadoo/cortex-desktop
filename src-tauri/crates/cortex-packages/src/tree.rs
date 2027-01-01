@@ -115,7 +115,25 @@ pub(crate) fn json(text: &str) -> Result<Node<'_>, Unread> {
     Ok(node)
 }
 
+/// The most that reading one TOML file may cost. Real lockfiles cost up to a third of it.
+const MOST_COST: usize = 3_000_000;
+
+/// Whether a TOML file costs more than that. Its text is walked, and nothing of it is kept.
+fn costs_too_much(text: &str) -> bool {
+    use toml_parser::lexer::TokenKind::{Dot, LeftCurlyBracket, LeftSquareBracket};
+    let mut left = MOST_COST;
+    toml_parser::Source::new(text).lex().any(|piece| {
+        // What can begin a table or a list counts for more.
+        let begins = matches!(piece.kind(), Dot | LeftCurlyBracket | LeftSquareBracket);
+        left = left.saturating_sub(if begins { 20 } else { 1 });
+        left == 0
+    })
+}
+
 pub(crate) fn toml(text: &str) -> Result<Node<'_>, Unread> {
+    if costs_too_much(text) {
+        return Err(Unread::TooMany);
+    }
     let room = Room::new();
     let reader = toml::Deserializer::parse(text).map_err(|_| Unread::Damaged)?;
     Seed(&room).deserialize(reader).map_err(|_| room.why())
@@ -276,6 +294,30 @@ mod tests {
         assert_eq!(yaml(&some), Err(Unread::Damaged));
         let steps: String = (0..500).map(|n| " ".repeat(n) + "a:\n").collect();
         assert_eq!(yaml(&steps), Err(Unread::Damaged));
+    }
+
+    /// None of these is TOML, which only its reader can say: it is not asked.
+    #[test]
+    fn a_toml_file_that_costs_too_much_is_refused_before_it_is_read() {
+        for (piece, cost) in [
+            (".", 20),
+            ("[", 20),
+            ("{", 20),
+            ("=", 1),
+            (",", 1),
+            ("\n=", 2),
+        ] {
+            let most = MOST_COST / cost;
+            assert_eq!(toml(&piece.repeat(most)), Err(Unread::TooMany), "{piece:?}");
+            assert_eq!(
+                toml(&piece.repeat(most - 2)),
+                Err(Unread::Damaged),
+                "{piece:?}"
+            );
+        }
+        // What is inside a text or a comment is one piece.
+        let quiet = format!("a = \"{0}\" # {0}\n", ".[{".repeat(MOST_COST / 3));
+        assert!(toml(&quiet).is_ok());
     }
 
     #[test]

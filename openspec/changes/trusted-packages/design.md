@@ -281,12 +281,14 @@ Each state has a word and an icon as well as a colour. Text from a registry is s
 | Files and folders looked at in a repository | 200,000, by name; one in a path longer than 256 bytes counts as several |
 | Folders inside folders | 12 |
 | Files of packages read in a repository | the first 500 by path |
-| One file | 16 MiB, 50,000 packages, 1,500,000 values |
+| One lockfile | 16 MiB, 50,000 packages, 1,500,000 values |
+| One manifest (`package.json`, `pyproject.toml`, `Cargo.toml`) | 4 MiB, 1,500,000 values |
+| One TOML file, of either kind | a cost of 3,000,000, counted over the text before it is read: 1 for each piece of it, 20 for one that can begin a table or a list |
 | Different packages in a repository | 100,000 |
 | Text kept from all repositories together | 256 MiB, by an estimate for each file |
 | Reports and doubts of all repositories together | 100,000 |
 
-The last two are spent in the order in which the repositories were added.
+The last two are spent in the order in which the repositories were added. A file over its limit is said to be too large to read, also beside a good lockfile. With these limits reading one file takes at most about 500 MB.
 
 ### D16. Conditions for fetching (3.3)
 
