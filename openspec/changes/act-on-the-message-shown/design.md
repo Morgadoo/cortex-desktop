@@ -28,6 +28,21 @@ When a reply fails again after Continue, the part drawn above the failed one has
 
 The window keeps a failed reply in memory until the next message. Both deletions go through `onDeleted`, which clears it once the program has deleted: the saved chat then says what is left, with the card of the failure if its question is still there. A refused deletion, a reply that is running and other chats keep what they have.
 
+### D4. With open editors, sync and what stays on this computer
+
+An open editor follows its message when an earlier one is deleted (`open-edits.ts`). Before it saves, the window reads the chat again and takes the number and the time that the message has now; the program then compares them with the change. Where the message is gone or has other words, the editor closes and what was typed goes to the message box.
+
+A deletion is a change of the chat, and sync treats it as one:
+
+| On the other device | Result |
+|---|---|
+| The chat did not change | The messages go there too |
+| It went on, and the last exchange was deleted here | The longer chat stays, so the deleted exchange comes back |
+| It went on, and an earlier exchange was deleted here | Both versions are kept, the second as "(2)" |
+| The chat is answering | It waits for the next sync |
+
+Deleting messages does not take back what the chat's tools read or that it read confidential content: those marks are of the chat. What only a deleted message referred to no longer counts.
+
 ## Layers
 
 `cortex-store::store::editing` (store), `commands` (commands), `webview/pages/app/chat/shown.ts` (interface).

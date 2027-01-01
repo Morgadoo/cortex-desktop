@@ -5,6 +5,7 @@
 - [x] 1.3 Five translations
 - [x] 1.4 An exchange with a reply that went on after Continue is deleted whole, also when it failed again; tests of both, and of a "Continue." that the person sent
 - [x] 1.5 A failed reply leaves the screen when it is deleted; a test, and a step in the `everyday` journey
+- [x] 1.6 With open editors and sync: an editor saves under the time its message has now, and deleted messages go to the other device unless it went on; tests of both
 
 ## 2. Checks
 
