@@ -256,7 +256,7 @@ async fn separate_metadata_of_python_is_announced_only_when_it_can_be_served() {
     assert!(simple().await.contains("core-metadata"));
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(super) fn sha256(bytes: &[u8]) -> String {
     use sha2::{Digest as _, Sha256};
     let sum = Sha256::digest(bytes);
     sum.iter().map(|byte| format!("{byte:02x}")).collect()

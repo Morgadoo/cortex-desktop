@@ -3,6 +3,8 @@ use super::*;
 const NOW: &str = "2026-12-31T10:00:00Z";
 /// Set in a process that a test starts: the root of its store, and what it does there.
 const CHILD: &str = "CORTEX_TEST_STORE";
+/// Somebody waits for the file.
+static WAITED: AtomicBool = AtomicBool::new(false);
 
 fn now() -> DateTime<Utc> {
     NOW.parse().unwrap()
@@ -48,7 +50,7 @@ impl World {
 
     fn open(&self, file: &str, bytes: &[u8]) -> Kept {
         self.files
-            .open(&key(file), &announced(bytes), now())
+            .open(&key(file), &announced(bytes), now(), &WAITED)
             .unwrap()
     }
 
@@ -168,7 +170,7 @@ fn a_file_that_is_too_large_is_not_taken_in() {
         .files
         .receive(key("left-1.tgz"), checksum, now())
         .unwrap();
-    incoming.size = LARGEST - 1;
+    incoming.place.1 = LARGEST - 1;
     incoming.write(b"o").unwrap();
     assert!(matches!(incoming.write(b"n"), Err(NotKept::TooLarge)));
     drop(incoming);
@@ -253,6 +255,39 @@ fn a_link_is_neither_followed_nor_written_through() {
 }
 
 #[test]
+fn the_packages_take_no_more_than_their_limit() {
+    let mut world = World::new();
+    world.keep("left-1.tgz", b"one").unwrap();
+    // Counted anew, as after another start.
+    world.files = Files::new(world.root());
+    world.files.most = 10;
+    let too_much = world.keep("left-2.tgz", b"eight by");
+    assert!(matches!(too_much, Err(NotKept::Full)), "{too_much:?}");
+    // What did not enter takes nothing, and the same one again no more.
+    world.keep("left-3.tgz", b"seven b").unwrap();
+    let full = world.keep("left-4.tgz", b"x");
+    assert!(matches!(full, Err(NotKept::Full)), "{full:?}");
+    assert_eq!(whole(world.open("left-1.tgz", b"one")), b"one");
+    world.files.most = 20;
+    for _ in 0..3 {
+        world.keep("left-3.tgz", b"seven b").unwrap();
+    }
+    let used = world.files.used.get().unwrap();
+    assert_eq!(used.load(Ordering::Relaxed), 10);
+}
+
+#[test]
+fn hashing_ends_when_nobody_waits_for_the_file() {
+    let world = World::new();
+    world.keep("left-1.tgz", b"one").unwrap();
+    let (key, checksum) = (key("left-1.tgz"), announced(b"one"));
+    let left = world
+        .files
+        .open(&key, &checksum, now(), &AtomicBool::new(true));
+    assert!(left.is_err());
+}
+
+#[test]
 fn a_file_says_when_it_was_last_used() {
     let world = World::new();
     world.keep("left-1.tgz", b"one").unwrap();
@@ -261,7 +296,7 @@ fn a_file_says_when_it_was_last_used() {
     let later = now() + TimeDelta::days(3);
     let kept = world
         .files
-        .open(&key("left-1.tgz"), &announced(b"one"), later);
+        .open(&key("left-1.tgz"), &announced(b"one"), later, &WAITED);
     assert!(matches!(kept, Ok(Kept::Whole { .. })));
     assert_eq!(DateTime::<Utc>::from(used().unwrap()), later);
 }
@@ -315,7 +350,7 @@ fn the_other_process() {
             for turn in 0..20 {
                 keep(&files, "left-1.tgz", &bytes, announced(&bytes)).unwrap();
                 keep(&files, &format!("{turn}.tgz"), b"one", announced(b"one")).unwrap();
-                let kept = files.open(&key("left-1.tgz"), &announced(&bytes), now());
+                let kept = files.open(&key("left-1.tgz"), &announced(&bytes), now(), &WAITED);
                 assert_eq!(whole(kept.unwrap()), bytes);
             }
         }
