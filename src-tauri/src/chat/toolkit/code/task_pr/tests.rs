@@ -590,43 +590,30 @@ fn an_address_keeps_the_white_space_at_its_end() {
 #[test]
 fn nothing_is_fetched_before_the_person_agreed_to_a_push() {
     let Some(w) = World::new(true) else { return };
-    let root = w.base.path().canonicalize().unwrap();
-    let from = format!("file://{}", w.remote.display());
-    for allow in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
-        sh(&w.remote, &["--git-dir=.", "config", allow, "true"]);
-    }
     w.commit(&w.repo, "a.txt", "two\n", "second");
     sh(&w.repo, &["push", "-q", "origin", "main"]);
-    std::fs::remove_dir_all(&w.repo).unwrap();
-    let here = w.repo.to_str().unwrap();
-    sh(&root, &["clone", "-q", "--filter=blob:none", &from, here]);
-    sh(&w.repo, &["config", "user.name", "Ana"]);
-    sh(&w.repo, &["config", "user.email", "ana@example.com"]);
+    w.make_partial();
     let task = w.task(&w.add(), "Fix it");
     let dir = Path::new(&task.worktree);
     w.commit(dir, "a.txt", "three\n", "Fix");
-    let missing = || {
-        let all = ["rev-list", "--objects", "--all", "--missing=print"];
-        let all = out(dir, &all);
-        all.lines().filter(|line| line.starts_with('?')).count()
-    };
     let asks = |lacks: usize| {
-        assert_eq!(missing(), lacks);
+        assert_eq!(w.missing(dir), lacks);
         draft(&w.config, &task.id, &w.no_forges()).unwrap();
-        assert_eq!(missing(), lacks, "for the draft");
+        assert_eq!(w.missing(dir), lacks, "for the draft");
         let said = push_agreed(&w.config, &task.id, None, false).unwrap_err();
-        assert_eq!(missing(), lacks, "for the question");
-        String::from(said)
+        assert_eq!(w.missing(dir), lacks, "for the question");
+        assert_eq!(
+            String::from(said),
+            format!("[push-to]\n{}", w.partial_from())
+        );
     };
-    assert_eq!(asks(1), format!("[push-to]\n{from}"));
-    // Somebody else goes on with the branch: only the last of their files comes with a pull.
-    sh(dir, &["push", "-q", "origin", &task.branch]);
-    let other = root.join("other");
-    let there = other.to_str().unwrap();
-    sh(&root, &["clone", "-q", "-b", &task.branch, &from, there]);
-    w.commit(&other, "b.txt", "old\n", "Theirs");
-    w.commit(&other, "b.txt", "new\n", "Theirs again");
-    sh(&other, &["push", "-q"]);
-    sh(dir, &["pull", "-q", "--ff-only", "origin", &task.branch]);
+    asks(1);
+    // Somebody else goes on with the branch: the question comes all the same.
+    w.pulls(dir, &task.branch, &[("b.txt", "old\n"), ("b.txt", "new\n")]);
     asks(2);
+    w.commit(dir, "a.txt", "four\n", "More");
+    push(&w.config, &task.id, vec![w.partial_from()]).unwrap();
+    let branch = format!("refs/heads/{}", task.branch);
+    let there = out(&w.remote, &["--git-dir=.", "rev-parse", &branch]);
+    assert_eq!(there, out(dir, &["rev-parse", "HEAD"]));
 }

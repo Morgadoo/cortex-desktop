@@ -117,6 +117,7 @@
 - Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
 - The filter for personal data and Private are now looked at right before more of the requests that Cortex makes beside a chat.
 - What the second reading of a run's changes costs is now counted with the run.
+- In a clone without every file (`git clone --filter`), you can push from Cortex after pulling someone else's commits. Git's error used to come instead of the question.
 - Making a library confidential deletes the search data that a service elsewhere made for it.
 - An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
 - A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
