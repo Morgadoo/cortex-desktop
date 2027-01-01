@@ -64,6 +64,7 @@
 - A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
 - A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
 - Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- A list, chat or skill that was damaged on one computer no longer replaces the good one on your others when they sync. Cortex takes the good copy and sets the damaged file aside. If there is no good copy, it leaves the file as it is and says in Settings which one is damaged. The rest syncs.
 - With encryption on, starting Cortex no longer breaks what agents use: their browser sign-ins, the packages they installed and the usage statistics. What an earlier version encrypted comes back the first time you open this one, unless the browser had already started afresh.
 - With encryption on, the usage statistics no longer keep what you wrote when you rated a reply. It stays in the chat.
 - When you delete a chat or a message, the reasons you gave with ratings in that chat also leave the usage statistics.

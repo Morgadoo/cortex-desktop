@@ -394,3 +394,54 @@ fn encryption_treats_them_as_the_ordinary_lists() {
     assert!(ours.iter().all(sealed) && at_rest::status(root).waiting.is_empty());
     assert_eq!(now(root, &one), STAYS);
 }
+
+/// A confidential list that was damaged is taken from the other device. What was marked here since the
+/// last sync is in no list then; it comes back from the versions, as confidential as it was.
+#[test]
+fn a_damaged_confidential_list_opens_nothing() {
+    use crate::chat::versions;
+    for damage in ["", "[{\"id\""] {
+        let shared = Shared::new();
+        let (a, b) = (device(), device());
+        let (one, two) = (add(a.path(), "Earns MARKER"), add(a.path(), "Owes MARKER"));
+        mark(a.path(), &one, Confidential);
+        shared.sync(&a);
+        shared.sync(&b);
+        let before = ["memories", "knowledge"].map(|kind| {
+            let id = if kind == "memories" { "all" } else { "pages" };
+            let all = versions::list(a.path(), kind, id).unwrap();
+            (kind, id, all.len())
+        });
+        mark(a.path(), &two, Confidential);
+        for rel in KEPT {
+            std::fs::write(a.path().join(rel), damage).unwrap();
+        }
+        assert_eq!(shared.sync(&a).mended.len(), 2);
+        shared.sync(&b);
+        for dir in [&a, &b] {
+            assert_eq!(now(dir.path(), &one), STAYS);
+            assert_eq!(now(dir.path(), &two), [None, None]);
+        }
+        // Each version from before the second mark.
+        for (kind, id, count) in before {
+            let all = versions::list(a.path(), kind, id).unwrap();
+            let earlier = all[all.len() - count..].iter();
+            let has_it = earlier.filter(|v| v.value.to_string().contains("Owes"));
+            let mut put_back = 0;
+            for version in has_it {
+                let value = version.value.clone();
+                let done = match kind {
+                    "memories" => {
+                        restore::<Memories>(a.path(), serde_json::from_value(value).unwrap())
+                    }
+                    _ => restore::<Vec<Page>>(a.path(), serde_json::from_value(value).unwrap()),
+                };
+                done.unwrap();
+                let class = now(a.path(), &two)[usize::from(kind == "knowledge")];
+                assert_eq!(class, Some(Confidential), "{kind}");
+                put_back += 1;
+            }
+            assert!(put_back > 0, "{kind}");
+        }
+    }
+}

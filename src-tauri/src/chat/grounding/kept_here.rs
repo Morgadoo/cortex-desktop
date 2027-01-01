@@ -181,16 +181,30 @@ pub(crate) fn delete_chats_forever(dir: &Path, id: Option<&str>) -> Result<(), C
     Ok(crate::chat::backup::delete_forever(dir, id)?)
 }
 
-/// Puts back an earlier version, whose entries keep the class that they have now: not while what is
-/// confidential now cannot be read.
+/// Puts back an earlier version, whose entries keep the class that they have now, or had last: not
+/// while what is confidential now cannot be read.
 pub(crate) fn restore<L: List>(dir: &Path, mut version: L) -> Result<(), ChatError> {
     let put = |list: &mut L| {
         L::KEPT.try_load(dir)?;
+        let (kind, id) = L::VERSIONS;
+        // The list as it is becomes the last version, so that the one before it is asked too.
+        crate::chat::versions::record(dir, kind, id, list)?;
+        let all = crate::chat::versions::list(dir, kind, id)?.into_iter();
+        let all = all.filter_map(|v| serde_json::from_value::<L>(v.value).ok());
+        let mut all: Vec<L> = all.collect();
+        let mut last = |id: &str| {
+            let mut entries = all.iter_mut().flat_map(|l| l.items().iter());
+            entries.find(|e| e.id() == id).map(|e| e.class().clone())
+        };
         for item in version.items() {
             match list.items().iter().find(|now| now.id() == item.id()) {
                 Some(now) => *item.class_mut() = now.class().clone(),
                 // Not new content: one with no class had none then either.
-                None => drop(item.class_mut().classification.get_or_insert_default()),
+                None => {
+                    let last = last(item.id());
+                    *item.class_mut() = last.unwrap_or_else(|| item.class().clone());
+                    item.class_mut().classification.get_or_insert_default();
+                }
             }
         }
         *list = version;

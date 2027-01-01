@@ -47,7 +47,7 @@ impl Shared {
     }
 
     /// Changes the item of `rel` with the shared key.
-    fn edit(&self, rel: &str, change: impl FnOnce(&mut serde_json::Value)) {
+    pub(super) fn edit(&self, rel: &str, change: impl FnOnce(&mut serde_json::Value)) {
         let plain = open(&self.key, &self.copy(rel)).unwrap();
         let mut item: serde_json::Value = serde_json::from_slice(&plain).unwrap();
         change(&mut item);

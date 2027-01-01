@@ -5982,5 +5982,10 @@
  "Cortex couldn’t set your old data aside": "لم يتمكن Cortex من وضع بياناتك القديمة جانبًا",
  "Your data is from an early version of Cortex, which this one can’t read. Cortex keeps it by giving its folder another name, and that failed, so it didn’t start. Your data is still there. Close other programs that use this folder, check that you can change the folder it is in, and open Cortex again.": "بياناتك من إصدار قديم من Cortex لا يستطيع هذا الإصدار قراءته. يحتفظ بها Cortex بإعطاء مجلدها اسمًا آخر، وقد فشل ذلك، لذلك لم يبدأ. بياناتك ما زالت موجودة. أغلق البرامج الأخرى التي تستخدم هذا المجلد، وتأكد من أنه يمكنك تعديل المجلد الذي يحتويه، ثم افتح Cortex مجددًا.",
  "Cortex couldn’t prepare its folder": "لم يتمكن Cortex من تجهيز مجلده",
- "Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again.": "لم يتمكن Cortex من الكتابة في المجلد الذي يحفظ فيه بياناتك، لذلك لم يبدأ ولم يحفظ شيئًا. تأكد من وجود مساحة خالية على القرص ومن أنه يمكنك تعديل هذا المجلد، ثم افتح Cortex مجددًا."
+ "Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again.": "لم يتمكن Cortex من الكتابة في المجلد الذي يحفظ فيه بياناتك، لذلك لم يبدأ ولم يحفظ شيئًا. تأكد من وجود مساحة خالية على القرص ومن أنه يمكنك تعديل هذا المجلد، ثم افتح Cortex مجددًا.",
+ "Confidential memories": "الذكريات السرية",
+ "Confidential pages": "الصفحات السرية",
+ "Cortex cannot read this and found no good copy in the sync folder. It was left as it is and not sent, so your other devices keep theirs. The rest synced.": "لا يستطيع Cortex قراءة هذا ولم يجد نسخة سليمة في مجلد المزامنة. تُرك كما هو ولم يُرسل، لذلك تحتفظ أجهزتك الأخرى بنسختها. تمت مزامنة الباقي.",
+ "Damaged on this device:": "تالف على هذا الجهاز:",
+ "This was damaged on this device, so the copy from your other devices is in use. What you changed here since the last sync may be missing. The damaged file was set aside:": "كان هذا تالفًا على هذا الجهاز، لذلك تُستخدم النسخة من أجهزتك الأخرى. قد يكون ما غيّرته هنا منذ آخر مزامنة مفقودًا. وُضع الملف التالف جانبًا:"
 }
