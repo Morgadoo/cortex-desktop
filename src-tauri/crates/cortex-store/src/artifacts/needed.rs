@@ -27,12 +27,15 @@ impl Needed {
     }
 }
 
-/// What is in `folder`: nothing where there is no such folder.
+/// What is in `folder`, by name: nothing where there is no such folder.
 fn inside(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    match std::fs::read_dir(folder) {
-        Err(e) if is_absent(&e) => Ok(Vec::new()),
-        entries => entries?.map(|entry| Ok(entry?.path())).collect(),
-    }
+    let entries = match std::fs::read_dir(folder) {
+        Err(e) if is_absent(&e) => return Ok(Vec::new()),
+        entries => entries?.map(|entry| Ok(entry?.path())),
+    };
+    let mut found = entries.collect::<io::Result<Vec<_>>>()?;
+    found.sort();
+    Ok(found)
 }
 
 fn is_absent(why: &io::Error) -> bool {

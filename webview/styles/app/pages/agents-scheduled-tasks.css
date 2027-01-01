@@ -46,7 +46,7 @@
 .day-picker { display: flex; gap: 6px; flex-wrap: wrap; }
 .day { padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
 .day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
-.task-editor, .agent-editor { width: min(640px, 92vw); max-height: calc(100vh - 80px); overflow-y: auto; }
+.task-editor, .agent-editor { width: min(640px, 92vw); max-height: calc(var(--page-height) - 80px); overflow-y: auto; }
 .avatar-input { width: 72px; text-align: center; font-size: var(--fs-xl); }
 .tool-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 8px; }
 .tool-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: var(--radius-pill); border: 1px solid var(--border-strong); font-size: var(--fs-sm); font-weight: var(--fw-medium); }

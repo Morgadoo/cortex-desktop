@@ -315,6 +315,44 @@ async fn a_written_tool_gets_what_the_person_wrote() {
     );
 }
 
+/// The card of a message to another agent shows the real values, as what that agent's chat keeps
+/// has them, while each model elsewhere reads placeholders.
+#[tokio::test]
+async fn a_message_to_an_agent_has_placeholders_only_for_the_models() {
+    let host = Arc::new(TestHost::new());
+    filter_on(&host);
+    let dir = host.dir.path();
+    let mut agent = agents::templates().remove(0);
+    (agent.id, agent.name) = ("rita".into(), "Rita".into());
+    agent.model = Some(CLOUD.into());
+    agents::save(dir, agent).unwrap();
+    let message = serde_json::json!({ "agent": "Rita", "message": "Write to [EMAIL_1]" });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        super::turn_tests::calls(agents::MESSAGE_AGENT, message),
+        says("I wrote to [EMAIL_1]."),
+        says("Done."),
+    ]);
+    host.model(CLOUD, model.clone().erase());
+    *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Once;
+    run(&host, &on(CLOUD, &format!("Ask Rita to write to {MAIL}")))
+        .await
+        .unwrap();
+    let card = host.shown.lock().unwrap()[0].to_string();
+    assert!(card.contains(MAIL) && !card.contains("[EMAIL_1]"), "{card}");
+    let hers = store::list_conversations(dir).into_iter();
+    let mut hers = hers.filter(|c| c.agent_id.as_deref() == Some("rita"));
+    let hers = store::load_conversation(dir, &hers.next().unwrap().id).unwrap();
+    let kept = serde_json::to_string(&hers.messages).unwrap();
+    assert!(kept.contains(MAIL) && !kept.contains("[EMAIL_1]"), "{kept}");
+    let sent = model.requests();
+    let asked = format!("{:?}", sent[1].chat_history);
+    assert!(
+        !asked.contains(MAIL) && asked.contains("[EMAIL_1]"),
+        "{asked}"
+    );
+    assert!(!calls_of(&sent[2]).contains(MAIL));
+}
+
 /// The tool calls in `request`, as text.
 fn calls_of(request: &CompletionRequest) -> String {
     use rig_core::completion::message::AssistantContent;

@@ -78,7 +78,9 @@ The table compares the app before group 5 with the app after it, read from the s
 | the same, on one the chat was allowed, after reading its pages | | `RRR-RNR` |
 | the same, and the chat has read from somewhere else since | | `KKK-RNK` |
 | delete a to-do | `RRR-RNA` | `AAA-NNA` |
-| the assistant's own notes and plan | `RRR-RRR` | `RRR-RRR` |
+| the assistant's own plan, canvas and tasks | `RRR-RRR` | `RRR-RRR` |
+| a memory, a page or its notebook (`approvals-cover-what-runs`) | `RRR-RRR` | `RRR-RNK` |
+| a message to another agent (`approvals-cover-what-runs`) | `RRR-RRR` | `KKK-NNK` |
 | animation, isolated | `MMM-RNA` | `RRR-RNK` |
 | animation, not isolated | `AAA-NNA` | `AKK-NNA` |
 

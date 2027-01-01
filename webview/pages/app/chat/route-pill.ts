@@ -5,6 +5,7 @@
 import type { Conversation, Turn } from '../core/api';
 import type { Profile } from '../core/generated/ipc';
 import { call, reported } from '../core/call';
+import { asShown, onShown } from './shown';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { popover, toast } from '../ui/overlay';
@@ -37,7 +38,7 @@ function openReason(anchor: HTMLElement, conversation: Conversation, turn: Turn,
   const pick = async (profile: Profile) => {
     close();
     try {
-      await reported(call<string | null>('chat_correct_route', { id: conversation.id, index: turn.index, profile }));
+      await onShown(reported(call<string | null>('chat_correct_route', { id: conversation.id, shown: asShown(turn), profile })));
     } catch {
       return;
     }

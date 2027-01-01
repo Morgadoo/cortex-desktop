@@ -204,6 +204,9 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -
         };
         return ok(json!({ "query": query, "conversations": [], "note": note }).to_string());
     }
+    for hit in &hits {
+        gate.note_chat(&hit.id, &format!("{}\n{}", hit.title, hit.snippet));
+    }
     let rows: Vec<Value> = hits
             .iter()
             .map(|h| json!({ "id": h.id, "title": h.title, "date": h.updated_at.format("%Y-%m-%d").to_string(), "snippet": h.snippet }))

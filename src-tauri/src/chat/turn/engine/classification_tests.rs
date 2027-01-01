@@ -20,7 +20,7 @@ pub(super) const SECRET: &str = "SALARY-TABLE-4711";
 pub(super) const CLOUD: &str = "mock/main";
 /// A local server's model: it runs on this computer, and gets tools like a cloud one.
 pub(super) const HERE: &str = "ollama/fake";
-const PROJECT: &str = "p";
+pub(super) const PROJECT: &str = "p";
 
 /// The paths a turn has from an artifact (or a chat that read one) to its model.
 #[derive(Debug, Clone, Copy)]
@@ -61,7 +61,7 @@ pub(super) fn classify(host: &TestHost, artifact: &str, class: Classification) {
         .unwrap();
 }
 
-fn project(host: &TestHost) -> Project {
+pub(super) fn project(host: &TestHost) -> Project {
     let project = Project {
         id: PROJECT.into(),
         name: "Payroll".into(),
@@ -1086,6 +1086,53 @@ async fn a_damaged_decision_log_counts_as_confidential() {
     }
 }
 
+/// What a turn of `chat-1` on `gate` gets back from `message_agent`, which the person allows.
+async fn message_from(
+    host: &Arc<dyn Host>,
+    dir: &std::path::Path,
+    message: &serde_json::Value,
+    scope: &crate::tools::session_scope::SessionScope,
+    gate: &Gate,
+) -> String {
+    let asked = request("Ask", ApprovalMode::Auto);
+    let offered = [ChatTool {
+        name: agents::MESSAGE_AGENT.into(),
+        description: String::new(),
+        parameters: json!({}),
+        connector_id: None,
+        tool_name: agents::MESSAGE_AGENT.into(),
+        read_only: false,
+    }];
+    let unused = MockCompletionModel::from_stream_turns(Vec::<
+        Vec<rig_core::test_utils::MockStreamEvent>,
+    >::new());
+    let runner = super::runner::Runner {
+        note_source: None,
+        auto_notes: Default::default(),
+        worker_usage: Default::default(),
+        shared: Arc::new(crate::chat::turn::shared_budget::SharedBudget::unlimited()),
+        host,
+        began: std::time::SystemTime::now(),
+        run: "run",
+        config_dir: dir,
+        offered: &offered,
+        images: &Default::default(),
+        model: &unused.erase(),
+        model_ref: CLOUD,
+        request: &asked,
+        id: "chat-1",
+        agent: None,
+        window: 100_000,
+        workdir: None,
+        scope,
+        reads: None,
+        quiet: false,
+        restore_point: false,
+        gate,
+    };
+    routing::message_agent(&runner, message).await.text
+}
+
 /// The class goes with the text to another agent and to a worker, and back with what they say.
 #[tokio::test]
 async fn agents_and_workers_ask_what_their_sender_was_given() {
@@ -1093,6 +1140,7 @@ async fn agents_and_workers_ask_what_their_sender_was_given() {
     use crate::chat::turn::subagents;
     use crate::tools::session_scope::SessionScope;
     let host = Arc::new(TestHost::new());
+    *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Once;
     let dir = host.dir.path().to_path_buf();
     let (url, got) =
         elsewhere("The dinners are planned for eight o'clock on Friday evening.").await;
@@ -1102,6 +1150,7 @@ async fn agents_and_workers_ask_what_their_sender_was_given() {
     let mut agent = agents::templates().remove(0);
     (agent.id, agent.name) = ("reader".into(), "Reader".into());
     (agent.machine, agent.model) = (None, Some(FAR.into()));
+    agent.tools.push(builtins::READ_CHAT.into());
     agents::save(&dir, agent).unwrap();
     let plan = canvas::write(&dir, "x", None, Some("Pay"), "Pasta.", "user").unwrap();
     let mention = format!("Read <artifact id=\"{}\" title=\"Pay\"/>", plan.id);
@@ -1139,9 +1188,7 @@ async fn agents_and_workers_ask_what_their_sender_was_given() {
                     );
                     subagents::render(&reports.await)
                 } else {
-                    routing::message_agent(on, dir, "chat-1", None, message, scope, auto, &gate)
-                        .await
-                        .text
+                    message_from(on, dir, message, scope, &gate).await
                 };
                 (gate, said)
             }
@@ -1157,10 +1204,30 @@ async fn agents_and_workers_ask_what_their_sender_was_given() {
         assert!(got.lock().unwrap().is_empty(), "worker {worker}: {said}");
         assert!(!said.contains("eight o'clock"));
 
-        // Nothing stays: it answers, and what it read counts for the sender from then on.
+        // Nothing stays: it answers, and what it read counts for the sender from then on. A
+        // reference that an agent writes to another is not filled in: that one reads for itself.
+        let reads = MockCompletionModel::from_stream_turns(vec![
+            calls(builtins::READ_CHAT, json!({ "id": "source" })),
+            says("The dinners are planned for eight o'clock on Friday evening."),
+        ]);
+        if !worker {
+            let mut source = Conversation::new("source".into(), None, None);
+            source.messages = vec![Message::user(mention.as_str())];
+            store::save_conversation(&dir, &source).unwrap();
+            host.model(FAR, reads.clone().erase());
+        }
         let (gate, said) = ask(Gate::new(Reader::Cloud)).await;
         assert!(said.contains("eight o'clock"), "worker {worker}: {said}");
-        assert!(!got.lock().unwrap().is_empty() && !gate.stays(&dir));
+        let sent = match worker {
+            true => got.lock().unwrap().len(),
+            false => reads.requests().len(),
+        };
+        assert!(sent > 0 && !gate.stays(&dir), "worker {worker}");
+        assert!(!format!("{:?}", reads.requests()).contains("Pasta."));
+        if !worker {
+            let far = crate::chat::engine::connect_model(&dir, FAR).await.unwrap();
+            host.model(FAR, far);
+        }
         classify(&host, &plan.id, Classification::Confidential);
         assert!(gate.stays(&dir), "worker {worker}");
         classify(&host, &plan.id, Classification::Internal);

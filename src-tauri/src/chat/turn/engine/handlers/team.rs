@@ -49,17 +49,7 @@ pub(super) fn on_message_agent<'a>(
 ) -> BoxFuture<'a, tools::Outcome> {
     Box::pin(async move {
         let name = call.function.name.as_str();
-        return message_agent(
-            r.host,
-            r.config_dir,
-            r.id,
-            r.agent,
-            &arguments,
-            r.scope,
-            r.request.approval,
-            r.gate,
-        )
-        .await;
+        return message_agent(r, &arguments).await;
     })
 }
 

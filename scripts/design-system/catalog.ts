@@ -1,4 +1,5 @@
 import { h } from '../../webview/pages/app/ui/h';
+import { actionToast } from '../../webview/pages/app/ui/overlay';
 import * as ui from '../../webview/pages/app/ui/ui';
 
 function check(ok: boolean, message: string) {
@@ -78,5 +79,9 @@ export async function render() {
     check(r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
       `Outside viewport: ${el.className || el.tagName} ${JSON.stringify(r)}`);
   }
+  actionToast(text('Chat deleted.', 'حُذفت الدردشة.'), text('Undo', 'تراجع'), noop, 60_000);
+  const notice = document.querySelector('.toast')!.getBoundingClientRect();
+  check(main.getBoundingClientRect().bottom <= notice.top && notice.bottom <= innerHeight, 'A notice covers nothing');
+  check(document.activeElement === name, 'A notice takes no focus');
   return getComputedStyle(document.body).backgroundColor;
 }

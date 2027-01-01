@@ -6,7 +6,7 @@ import { connectionName } from '../../core/connection-names';
 import { api } from '../../core/api';
 import { daysAgo } from '../../core/clock';
 import { clear } from '../../ui/h';
-import { popover, toast } from '../../ui/overlay';
+import { pageBottom, popover, toast } from '../../ui/overlay';
 import { editWorkflow, liveWorkflow, workflowsApi } from '../../pages/workflows';
 import { CONNECTOR_ICONS } from '../tool-labels';
 import { connectorsOff, newChatFolders, toolsOff, TOOL_GROUPS, setKnownConnectors } from '../send';
@@ -52,7 +52,7 @@ const methods = {
           clear(flyout, content);
           // Long lists near the bottom of the window open upward, so they stay on screen.
           const r = flyout.getBoundingClientRect();
-          const over = r.bottom - (window.innerHeight - 8);
+          const over = r.bottom - (pageBottom() - 8);
           if (over > 0) flyout.style.top = `${row.offsetTop - 6 - Math.min(over, r.top - 8)}px`;
           if (focus && !flyout.contains(document.activeElement)) flyout.querySelector<HTMLElement>('button, input')?.focus();
         }
@@ -230,9 +230,7 @@ const methods = {
                 entry('chat', c.title || 'Untitled', null, async () => {
                   try {
                     const text = await call<string>('chat_conversation_text', { id: c.id });
-                    this.attachments.push({ name: `Chat: ${c.title || 'Untitled'}`, text });
-                    this.renderChips();
-                    this.renderBar();
+                    this.attachText(`Chat: ${c.title || 'Untitled'}`, text, { chats: [c.id] });
                   } catch {
                     // Already shown.
                   }
@@ -353,7 +351,7 @@ const methods = {
           if (pop && before) {
             const after = pop.getBoundingClientRect();
             const above = before.bottom <= anchor.getBoundingClientRect().top + 1;
-            const top = above ? before.bottom - after.height : Math.min(after.top, window.innerHeight - 8 - after.height);
+            const top = above ? before.bottom - after.height : Math.min(after.top, pageBottom() - 8 - after.height);
             pop.style.top = `${Math.max(8, top)}px`;
           }
           rest.find((el) => el?.matches('button'))?.focus();

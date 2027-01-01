@@ -111,6 +111,16 @@ pub enum Unwatched {
     Container,
 }
 
+/// A text that one of the app's own buttons put in a message: the chats it was taken from, and
+/// whether others wrote some of it, as on a web page.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Carried {
+    pub text: String,
+    pub chats: Vec<String>,
+    pub outside: bool,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRequest {
@@ -135,8 +145,8 @@ pub struct TurnRequest {
     /// Images sent with the message, for models that can see.
     #[serde(default)]
     pub images: Vec<ImageInput>,
-    /// Replace the prompt at this message index with `text` and answer again from there.
-    #[serde(default)]
+    /// Answer again from the prompt at this index, with `text` in its place. `chat_send` sets it.
+    #[serde(skip)]
     pub edit_index: Option<usize>,
     /// Keep the conversation out of the history; it is deleted on the next start.
     #[serde(default)]
@@ -158,6 +168,9 @@ pub struct TurnRequest {
     /// folder picker (`chat_send` checks).
     #[serde(default)]
     pub folders: Vec<String>,
+    /// The texts that the app's own buttons put in this message.
+    #[serde(default)]
+    pub carried: Vec<Carried>,
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,
@@ -238,6 +251,18 @@ impl TurnRequest {
     /// An image alone is a new prompt, even before user_message supplies its question.
     pub(super) fn has_prompt(&self) -> bool {
         !self.images.is_empty() || !self.text.trim().is_empty()
+    }
+
+    /// Counts for the chat what the message brings from outside, itself or through other chats:
+    /// each text once, whatever the person writes around it and wherever else it is.
+    pub(super) fn note_sources(&self, registry: &crate::tools::registry::ToolRegistry) {
+        let own = store::owner_chat(&self.conversation_id);
+        let marked = |chat: &String| chat != own && registry.outside(chat).seen() > 0;
+        for carried in &self.carried {
+            if carried.outside || carried.chats.iter().any(marked) {
+                registry.record_text(&self.conversation_id, &carried.text);
+            }
+        }
     }
 
     /// Whether this turn leaves out the support `name`.

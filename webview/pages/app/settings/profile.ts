@@ -21,6 +21,8 @@ import { interfaceLanguage } from '../core/i18n';
 import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
 import { dateTime, formatWhen } from '../core/locale';
+import { syncTotals } from '../core/sync-totals';
+import type { SyncTotals } from '../core/generated/ipc';
 
 /** All of them, since the person accepts all of them. */
 const fileNames = (names: string[]): HTMLElement => h('pre', { class: 'step-pre no-translate', dir: 'ltr' }, names.join('\n'));
@@ -82,7 +84,12 @@ export function encryptionCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Seal chats, knowledge, memories, agents, tasks, canvases, libraries, the search index and backups with XChaCha20-Poly1305, under a key kept in the OS keychain. Anyone who copies Cortex’s folder or reads a backup of the disk sees only ciphertext; exports you make are written in the clear. Code sandboxes and skills stay readable for the programs that run them.'
+        'Encrypts your chats, memories, knowledge, projects, agents, routines, artifacts, libraries and backups. The key is in your system’s keychain, so someone who copies Cortex’s folder can’t read them. Not encrypted: the browser profiles of agents, with their sign-ins, the homes of agents, with what they install and save, files that code works on, skills, and usage statistics, which hold no text from your chats. Other programs need to read those. What you export isn’t encrypted either.'
+      ),
+      h(
+        'p',
+        { class: 'muted' },
+        'Also not encrypted: your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.'
       ),
       row(
         'Encrypt data',
@@ -393,8 +400,9 @@ function thing(path: string): HTMLElement {
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
 export function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastUnread: string[]; lastErrors: string[]; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
+  type Lists = Record<'lastLinks' | 'lastKept' | 'lastExtra' | 'lastUnread' | 'lastErrors', string[]>;
+  type View = Lists & { folder: string | null; everyMinutes: number; lastSync: string | null; lastTotals: SyncTotals | null; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastTotals: null, lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -430,7 +438,8 @@ export function syncCard(): HTMLElement {
         [60, 'Every hour'],
       ].map(([v, label]) => h('option', { value: String(v), selected: view.everyMinutes === v }, String(label)))
     );
-    const status = h('p', { class: 'muted small' }, view.lastSync ? `Last sync ${dateTime(view.lastSync)}: ${view.lastReport}` : view.folder ? 'Not synced yet.' : '');
+    const last = view.lastSync && (view.lastTotals ? `Last sync ${dateTime(view.lastSync)}: ${syncTotals(view.lastTotals)}` : `Last sync ${dateTime(view.lastSync)}`);
+    const status = h('p', { class: 'muted small' }, last || (view.folder ? 'Not synced yet.' : ''));
     const save = async () => {
       if (!folder) return toast('Choose the folder your sync service mirrors.', 'error');
       try {
@@ -444,8 +453,7 @@ export function syncCard(): HTMLElement {
     const syncNow = async () => {
       clear(status, activity('loading'), ' Syncing…');
       try {
-        const summary = await call<string>('chat_sync_now');
-        toast(summary);
+        toast(syncTotals(await call<SyncTotals>('chat_sync_now')));
         window.dispatchEvent(new Event('chat:conversations-changed'));
       } catch {
         // Already shown.

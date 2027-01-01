@@ -49,6 +49,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         stop_key: None,
         workdir: None,
         folders: Vec::new(),
+        carried: Vec::new(),
         connectors: None,
         project_review: None,
         project_task_id: None,

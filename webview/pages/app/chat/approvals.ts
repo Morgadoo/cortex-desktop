@@ -10,11 +10,26 @@ import { button } from '../ui/ui';
 import { plural } from '../core/plural';
 import { changed, navigate, state, type LiveTurn } from '../core/state';
 import { toolLabel } from './tool-labels';
-import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, namedFiles, domainsOf, type Asker } from './approval-title';
+import { approvalFields, approvalTarget, approvalTitle, changeFolder, codePreview, namedFiles, domainsOf, askerOf } from './approval-title';
 import { approvalsFor, waitingElsewhere } from './approval-scope';
 import { askedAgain, reasonLines } from './approval-reasons';
 
+/** The living card of each question: a new drawing takes it, with what is typed in it. */
+const questions = new WeakMap<object, HTMLElement>();
+
 export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
+  const card = questions.get(q) ?? drawQuestion(conversationId, q);
+  questions.set(q, card);
+  const at = card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : card.isConnected ? null : card.querySelector('textarea');
+  // Never from under an app being used: a game that captured the mouse would leave the keys, and
+  // the Esc that releases it, to the chat.
+  setTimeout(() => {
+    if (!document.activeElement?.matches('iframe.app-frame')) at?.focus();
+  });
+  return card;
+}
+
+function drawQuestion(conversationId: string, q: NonNullable<LiveTurn['question']>): HTMLElement {
   const answer = (text: string) => {
     void api.answer(q.callId, text);
     const live = state.live.get(conversationId);
@@ -64,11 +79,6 @@ export function renderQuestion(conversationId: string, q: NonNullable<LiveTurn['
     const n = Number(e.key);
     if (n >= 1 && n <= q.options.length) answer(q.options[n - 1]!);
   });
-  // Never from under an app being used: a game that captured the mouse would leave the keys, and
-  // the Esc that releases it, to the chat.
-  setTimeout(() => {
-    if (!document.activeElement?.matches('iframe.app-frame')) input.focus();
-  });
   return card;
 }
 
@@ -92,7 +102,7 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
   // An agent machine's proxy refused a domain (R6.12): the card names it and offers to allow it.
   const domains = fullName === 'machine__allow_domain' ? domainsOf(request.input) : null;
   const domain = domains ? (domains[0] ?? '') : null;
-  const asking = approvalTitle(request, askerOf(request.conversation_id));
+  const asking = approvalTitle(request, askerOf(request, state.conversations.find((c) => c.id === request.conversation_id)?.agentId ?? undefined, state.agents));
   const folder = changeFolder(request);
   const target = domains || folder || fullName === 'email__send_email' ? '' : approvalTarget(request.input);
   const files = request.connector_id === 'filesystem' ? namedFiles(request.input) : null;
@@ -181,13 +191,6 @@ export function renderApprovals(conversationId: string | null, unowned = true, f
     )
   );
   return card;
-}
-
-/** The agent the asking chat runs as, if any. */
-function askerOf(conversationId: string | null): Asker | null {
-  const agentId = state.conversations.find((c) => c.id === conversationId)?.agentId;
-  const agent = agentId ? state.agents.find((a) => a.id === agentId) : undefined;
-  return agent ? { name: agent.name, machine: Boolean(agent.machine) } : null;
 }
 
 /** A chat's title for the pointer: its own words, never translated. */

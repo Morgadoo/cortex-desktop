@@ -108,6 +108,13 @@ impl Off {
         Ok(saved)
     }
 
+    /// Whether `connector` is a server that is off now.
+    pub(crate) fn has(&self, config_dir: &Path, connector: &str) -> bool {
+        let id = connector.strip_prefix(PREFIX);
+        let off = |s: &Server| !s.enabled || self.ids().contains(&s.id);
+        id.is_some_and(|id| list(config_dir).iter().any(|s| s.id == id && off(s)))
+    }
+
     /// Whether server `id` may be asked now: on, and still at `base_url`.
     fn check(&self, config_dir: &Path, id: &str, base_url: &str) -> Result<(), ChatError> {
         let kept = list(config_dir);

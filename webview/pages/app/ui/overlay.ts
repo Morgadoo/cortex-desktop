@@ -14,6 +14,10 @@ function focusables(box: HTMLElement): HTMLElement[] {
 let dialogIds = 0;
 /** The open popover's close, so the next one to open closes it properly. */
 let closeOpenPopover: (() => void) | null = null;
+/** Puts the open popover in its place again. */
+let placeOpenPopover: (() => unknown) | null = null;
+/** The room above and below a notice, together. */
+const NOTICE_GAP = 24;
 
 /**
  * A modal dialog over the page. Resolves when closed. It is named by its first heading, keeps
@@ -63,20 +67,18 @@ export function modal(build: (close: () => void) => HTMLElement, wide = false, c
   });
 }
 
-/** Tab from the last control goes to the first, Shift+Tab from the first to the last. */
+/** Tab from the last control goes to the notice's, if there is one, and then to the first; Shift+Tab the other way. */
 function trapTab(box: HTMLElement, e: KeyboardEvent) {
-  const controls = focusables(box);
+  const own = focusables(box);
+  const notice = document.querySelector<HTMLElement>('.toast:not(.leaving)');
+  const controls = [...own, ...(notice ? focusables(notice) : [])];
   if (!controls.length) return;
-  const first = controls[0]!;
-  const last = controls[controls.length - 1]!;
-  const inside = box.contains(document.activeElement);
-  if (e.shiftKey && (document.activeElement === first || !inside)) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
-    e.preventDefault();
-    first.focus();
-  }
+  const at = controls.indexOf(document.activeElement as HTMLElement);
+  // Between two controls of the dialog the page's own order holds.
+  if (box.contains(document.activeElement) && at !== (e.shiftKey ? 0 : own.length - 1)) return;
+  e.preventDefault();
+  const next = e.shiftKey ? (at < 1 ? controls.length : at) - 1 : (at + 1) % controls.length;
+  controls[next]!.focus();
 }
 
 /** A one-field prompt in a modal; resolves to the trimmed value or null. `action` names what its button does ("Create", "Rename"). */
@@ -193,12 +195,18 @@ export function popoverSide(rect: { top: number; bottom: number }, height: numbe
   return room.above > room.below ? 'above' : 'below';
 }
 
+/** Where the page ends: above a notice, which covers nothing. */
+export function pageBottom(): number {
+  const notice = document.querySelector<HTMLElement>('.toast');
+  return window.innerHeight - (notice ? notice.offsetHeight + NOTICE_GAP : 0);
+}
+
 /** Puts an open menu next to `at`; called again when its contents change size. */
 export function placePopover(pop: HTMLElement, at: Element, wanted: 'below' | 'above') {
   const rect = at.getBoundingClientRect();
   const height = pop.offsetHeight;
-  const side = popoverSide(rect, height, window.innerHeight, wanted);
-  const top = side === 'above' ? rect.top - height - 6 : Math.min(rect.bottom + 6, window.innerHeight - height - 8);
+  const side = popoverSide(rect, height, pageBottom(), wanted);
+  const top = side === 'above' ? rect.top - height - 6 : Math.min(rect.bottom + 6, pageBottom() - height - 8);
   pop.style.top = `${Math.max(8, top)}px`;
   // It grows from the control that opened it, above or below.
   if (side === 'above') pop.dataset.side = 'above';
@@ -216,7 +224,7 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
   const at = options.beside ?? anchor;
   const left = Math.min(Math.max(8, at.getBoundingClientRect().left), window.innerWidth - pop.offsetWidth - 8);
   pop.style.left = `${left}px`;
-  placePopover(pop, at, placement);
+  (placeOpenPopover = () => pop.isConnected && placePopover(pop, at, placement))();
   // A menu says it is one, and its entries what they are; submenus filled in later too.
   menuRoles(pop);
   const roles = new MutationObserver(() => menuRoles(pop));
@@ -264,14 +272,17 @@ export function popover(anchor: HTMLElement, content: HTMLElement, placement: 'b
 
 let toastTimer: number | undefined;
 
-/** Puts a toast on the page: at the bottom, or above a message box that reaches down there. */
+/** Keeps the strip of a notice, `--notice` high: the page, the dialogs and the menus end above it (`--page-height`). */
+function keepRoom(): void {
+  document.documentElement.style.setProperty('--notice', `${window.innerHeight - pageBottom()}px`);
+  placeOpenPopover?.();
+}
+
 function showToast(el: HTMLElement): void {
   document.body.append(el);
-  const tops = [...document.querySelectorAll('.composer-box')]
-    .map((box) => box.getBoundingClientRect())
-    .filter((box) => box.height > 0 && box.bottom > window.innerHeight - 24 - el.offsetHeight)
-    .map((box) => box.top);
-  if (tops.length) el.style.bottom = `${window.innerHeight - Math.min(...tops) + 8}px`;
+  keepRoom();
+  // Its text wraps anew in another width, and its size is none once it is gone.
+  new ResizeObserver(keepRoom).observe(el);
 }
 export function toast(message: string, kind: 'info' | 'error' = 'info') {
   document.querySelector('.toast')?.remove();

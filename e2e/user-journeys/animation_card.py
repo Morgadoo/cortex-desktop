@@ -81,6 +81,12 @@ def card_then_decline(theme):
     assert whole.strip() == ANIMATION["source"].strip(), whole
     screenshot(d, j.out / f"animation-card-{theme}-whole.png")
     nothing_made()
+    # Another drawing of the chat: the page stays open, and the keyboard on its button.
+    js("window.card = document.querySelector('.approval-card'); [...card.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Decline').focus()")
+    js("document.querySelector('.conv-link.active').click()")
+    until(lambda: js("return !window.card.isConnected && !!document.querySelector('.approval-card')"), "the card drawn again", 10)
+    assert text_of(d, ".approval-card details[open] pre").strip() == ANIMATION["source"].strip(), "the page closed"
+    assert js("const a = document.activeElement; return a.textContent.trim() === 'Decline' && !!a.closest('.approval-card')"), "the keyboard left the card"
     js("[...document.querySelectorAll('.approval-card button')].find((b) => b.textContent.trim() === 'Decline').click()")
     reply(d, ANIMATION_REPLY)
     assert not js("return !!document.querySelector('.approval-card')"), "the card stayed"

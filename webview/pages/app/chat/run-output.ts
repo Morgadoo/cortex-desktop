@@ -8,10 +8,17 @@ import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { showAdvanced } from '../core/prefs';
 import { parseRunReport, runEnd, streams, wasStopped, type RunReport } from './run-report';
+import { searchReasons } from './search-notice';
 import { argumentHint } from './tool-labels';
 
 /** The tool that runs one shell command. */
 export const RUN_COMMAND = 'bash__run';
+
+/** Whether a call failed: a command counts by what it reported, as its tool works also when the command does not. */
+export function callFailed(part: Extract<Part, { kind: 'tool' }>): boolean {
+  const end = runEnd(part, part.name === RUN_COMMAND ? parseRunReport(part.output) : null);
+  return !wasStopped(part) && (end === 'failed' || end === 'timed-out');
+}
 
 /**
  * The runs the person opened or closed, so the redraws of a running reply keep them. By call and
@@ -27,15 +34,27 @@ export function runRow(callId: string, ran: string, open: boolean, row: (Node | 
   return details;
 }
 
+/** `ToolError::ConnectorDisabled`; what follows it in a step is for the assistant. */
+const CONNECTION_OFF = 'This connection is off. To use it, turn it on in Connections.';
+
+/** What went wrong in the app's own sentences, where it has them. */
+export function ownWords(output: string): HTMLElement | null {
+  const said = output.startsWith(CONNECTION_OFF) ? [CONNECTION_OFF] : searchReasons(output);
+  return said && h('div', {}, ...said.map((sentence) => h('p', { class: 'app-text' }, sentence)));
+}
+
 /** How a run ended, or the loader while it goes on. */
 export function runStatus(part: Extract<Part, { kind: 'tool' }>, report: RunReport | null, running: boolean): HTMLElement | null {
   if (running) return activity('tool');
   if (wasStopped(part)) return null;
+  const title = report?.exit_code != null ? `Exit code ${report.exit_code}` : undefined;
   switch (runEnd(part, report)) {
     case 'timed-out':
       return h('span', { class: 'step-badge app-text' }, 'timed out');
     case 'failed':
-      return h('span', { class: 'step-badge app-text', title: report?.exit_code != null ? `Exit code ${report.exit_code}` : undefined }, 'Failed');
+      return h('span', { class: 'step-badge app-text', title }, 'Failed');
+    case 'nothing':
+      return h('span', { class: 'step-badge quiet app-text', title }, 'No output');
     default:
       return h('span', { class: 'run-ok' }, icon('check', 14));
   }
@@ -55,14 +74,14 @@ export function runOutput(report: RunReport, failed: boolean): HTMLElement | nul
 /** A shell command: the command, what it printed and how it ended. `open` shows the output at once. */
 export function renderCommand(part: Extract<Part, { kind: 'tool' }>, running: boolean, open: boolean): HTMLElement {
   const report = parseRunReport(part.output);
-  const failed = !running && runEnd(part, report) !== 'ok' && !wasStopped(part);
+  const failed = !running && callFailed(part);
   const command = argumentHint({ command: part.arguments.command, script: part.arguments.script });
   const body = running
     ? null
     : report
       ? (runOutput(report, failed) ?? h('p', { class: 'run-note muted app-text' }, 'It printed nothing.'))
       : // What the tool said instead of a report: refused, stopped or out of time.
-        h('div', { class: 'run-streams' }, wasStopped(part) ? h('p', { class: 'run-note muted app-text' }, 'Stopped before it finished') : h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? ''));
+        h('div', { class: 'run-streams' }, wasStopped(part) ? h('p', { class: 'run-note muted app-text' }, 'Stopped before it finished') : (ownWords(part.output ?? '') ?? h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? '')));
   return h(
     'div',
     { class: `run-card${failed ? ' failed' : ''}` },
