@@ -36,7 +36,8 @@ details[open] > .settings-more-line small { display: none; }
 .setting-row > div { display: flex; flex-direction: column; }
 .setting-row small { font-size: var(--fs-sm); }
 .setting-row > div:not(.row-actions) > :is(.badge, .status-badge) { align-self: flex-start; }
-/* A tool that waits has one action more: in a narrow window they take a second line. */
+/* A tool that waits has one action more: where they do not fit beside its words, they take more lines. */
+.setting-row:has(> .row-actions):has(.status-badge) > div:first-child { flex: 1 0 60%; }
 .setting-row:has(.status-badge) > .row-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
 /* What a card has to say under its settings, each thing apart from the next. */
 .card-notes { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--space-3); margin-block: var(--space-3); overflow-wrap: anywhere; }
