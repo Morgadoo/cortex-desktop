@@ -354,12 +354,25 @@ mod tests {
         // What the older one does not know is not known, never zero.
         let unknown = "SELECT COUNT(*) FROM tool_calls WHERE run <> 'new' AND run_ms IS NULL AND wait_ms IS NULL AND outcome IS NULL";
         assert_eq!(with(d, |c| c.query_row(unknown, [], |r| r.get(0))), Some(2));
-        for (table, columns) in ADDED {
-            for column in *columns {
-                let name = column.split(' ').next().unwrap();
-                let sql = format!("SELECT COUNT({name}) FROM {table}");
-                assert!(with(d, |c| c.query_row(&sql, [], |_| Ok(()))).is_some());
-            }
+        // Written out, so that a column cannot leave the code and this test together.
+        for (table, columns) in [
+            ("feedback", "reason"),
+            (
+                "runs",
+                "parent, millis, model_ms, tool_ms, wait_ms, retry_ms, estimate, tokens",
+            ),
+            (
+                "model_calls",
+                "wait_before_ms, first_ms, cache_read, cache_write, counted, estimate, outcome",
+            ),
+            (
+                "tool_calls",
+                "run_ms, wait_ms, outcome, kind, bytes, place, nested",
+            ),
+        ] {
+            let sql = format!("SELECT {columns} FROM {table}");
+            let read = with(d, |c| c.prepare(&sql).map(|s| s.column_count()));
+            assert_eq!(read, Some(columns.split(',').count()), "{table}");
         }
         assert_eq!(
             with(d, |c| c.query_row("PRAGMA user_version", [], |r| r.get(0))),
@@ -406,6 +419,113 @@ mod tests {
         assert_eq!(waits, Some(1));
     }
 
+    /// A call as the clock will record it. Stopped and refused ones have `ok`, for an older Cortex.
+    fn timed(d: &Path, tool: &str, ran: Option<i64>, outcome: Option<&str>, kind: Option<&str>) {
+        let ok = outcome != Some("failed");
+        with(d, |c| {
+            c.execute(
+                "INSERT INTO tool_calls (run, tool, at, millis, ok, run_ms, outcome, kind) VALUES ('r1', ?1, ?2, 5000, ?3, ?4, ?5, ?6)",
+                params![tool, now(), ok, ran, outcome, kind],
+            )
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn a_tool_s_numbers_are_of_the_calls_that_ran_to_their_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let since = Utc::now() - chrono::Duration::days(1);
+        let stat = || tool_stat(d, "t", since, Utc::now() + chrono::Duration::seconds(1));
+        for i in (1..20).rev() {
+            timed(d, "t", Some(i * 10), Some("ok"), None);
+        }
+        let s = stat();
+        assert_eq!((s.median_ms, s.slowest_ms), (Some(100), Some(190)));
+        assert_eq!(s.p95_ms, None, "19 calls say nothing of the 95th");
+        timed(d, "t", Some(200), Some("failed"), Some("unreachable"));
+        // None of these may move a time: two that did not end, and one of an older Cortex.
+        timed(d, "t", Some(9999), Some("stopped"), None);
+        timed(d, "t", Some(9999), Some("not_run"), None);
+        timed(d, "t", None, None, None);
+        timed(d, "other", Some(1), Some("ok"), None);
+        let s = stat();
+        assert_eq!((s.calls, s.failures, s.stopped, s.not_run), (21, 1, 1, 1));
+        assert_eq!(s.median_ms, Some(100));
+        assert_eq!((s.p95_ms, s.slowest_ms), (Some(190), Some(200)));
+        assert_eq!(usage(d, since).tools[0], s, "one definition everywhere");
+    }
+
+    #[test]
+    fn a_tool_that_is_always_refused_is_seen_and_has_not_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        for _ in 0..3 {
+            timed(d, "refused", None, Some("not_run"), Some("refused"));
+        }
+        timed(d, "broken", Some(5), Some("failed"), Some("unreachable"));
+        timed(d, "broken", Some(5), Some("failed"), None);
+        model_call(d, "r1", 0, "m", 5, None, Some("busy"));
+        let since = Utc::now() - chrono::Duration::days(1);
+        let tools = usage(d, since).tools;
+        let refused = &tools[0];
+        assert_eq!(
+            (refused.calls, refused.failures, refused.not_run),
+            (0, 0, 3)
+        );
+        assert_eq!((refused.avg_ms, refused.median_ms), (None, None));
+        let report = failure_report(d, 7);
+        assert!(!report.contains("refused"), "{report}");
+        let kinds = failure_kinds(d, since);
+        let has = |of: &str, kind: &str| kinds.contains(&(of.into(), kind.into(), 1));
+        assert!(has("broken", "unreachable") && has("broken", "unknown") && has("m", "busy"));
+        assert_eq!(kinds.len(), 3);
+        assert!(report.contains("unreachable") && report.contains("busy"));
+    }
+
+    #[test]
+    fn an_empty_period_has_no_numbers_and_a_long_list_says_how_many_more() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let since = Utc::now() - chrono::Duration::days(1);
+        let none = tool_stat(d, "t", since, Utc::now());
+        assert_eq!((none.calls, none.avg_ms, none.p95_ms), (0, None, None));
+        let report = || serde_json::from_str::<serde_json::Value>(&usage_report(d, 7)).unwrap();
+        assert_eq!(report()["moreTools"], 0);
+        for i in 0..60 {
+            timed(d, &format!("tool_{i:02}"), Some(5), Some("ok"), None);
+        }
+        timed(d, "tool_59", Some(5), Some("ok"), None);
+        let report = report();
+        let tools = report["usage"]["tools"].as_array().unwrap();
+        assert_eq!((tools.len(), &report["moreTools"]), (20, &40.into()));
+        assert_eq!(tools[0]["tool"], "tool_59");
+        assert!(report.to_string().len() < 6_000);
+    }
+
+    #[test]
+    fn any_run_can_be_opened_however_old() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        for i in 0..250 {
+            start_run(d, &format!("run-{i:03}"), "chat-1", None, "m");
+        }
+        start_run(d, "run-0001", "chat-1", None, "m");
+        with(d, |c| c.execute("UPDATE runs SET started_at = rowid", []));
+        let opened = |id: &str| run_detail(d, id).map(|r| r.run.id);
+        assert_eq!(opened("run-002").as_deref(), Some("run-002"));
+        assert_eq!(opened("run-24").as_deref(), Some("run-249"), "the newest");
+        assert_eq!(
+            opened("run-000").as_deref(),
+            Some("run-000"),
+            "its own id first"
+        );
+        assert_eq!(
+            (opened("nope"), opened(""), opened("%")),
+            (None, None, None)
+        );
+    }
+
     #[test]
     fn a_run_is_traced_and_summed_without_its_content() {
         let dir = tempfile::tempdir().unwrap();
@@ -427,7 +547,7 @@ mod tests {
         assert_eq!((u.runs, u.failed_runs), (1, 1));
         assert_eq!(u.tools[0].tool, "web_search");
         assert_eq!((u.tools[0].calls, u.tools[0].failures), (2, 1));
-        assert_eq!(u.tools[0].avg_ms, 400);
+        assert_eq!(u.tools[0].avg_ms, Some(400));
         assert_eq!(u.models[0].input_tokens, 100);
         assert_eq!(u.models[0].failures, 1);
         assert!(failure_report(d, 7).contains("web_search"));

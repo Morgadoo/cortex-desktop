@@ -21,6 +21,8 @@ pub struct RunRow {
 /// Which runs to list.
 #[derive(Debug, Clone, Default)]
 pub struct RunFilter {
+    /// Only the run with this id, or whose id begins with it.
+    pub id: Option<String>,
     pub since: Option<DateTime<Utc>>,
     /// `done`, `unverified`, `stopped`, `cancelled` or `error`.
     pub outcome: Option<String>,
@@ -43,7 +45,8 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
                AND (?2 IS NULL OR r.outcome = ?2)
                AND (?3 IS NULL OR EXISTS (SELECT 1 FROM tool_calls t WHERE t.run = r.id AND t.tool = ?3))
                AND (?4 = 0 OR EXISTS (SELECT 1 FROM tool_calls t WHERE t.run = r.id AND t.ok = 0))
-             ORDER BY r.started_at DESC LIMIT ?5",
+               AND (?6 IS NULL OR substr(r.id, 1, length(?6)) = ?6)
+             ORDER BY r.id = ?6 DESC, r.started_at DESC LIMIT ?5",
         )?;
         let rows = stmt.query_map(
             params![
@@ -51,7 +54,8 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
                 filter.outcome,
                 filter.tool,
                 filter.failed_tools,
-                filter.limit.clamp(1, 200) as i64
+                filter.limit.clamp(1, 200) as i64,
+                filter.id
             ],
             |r| {
                 Ok(RunRow {
@@ -87,15 +91,13 @@ pub struct RunDetail {
 }
 
 pub fn run_detail(config_dir: &Path, run: &str) -> Option<RunDetail> {
-    let row = runs(
-        config_dir,
-        &RunFilter {
-            limit: 200,
-            ..RunFilter::default()
-        },
-    )
-    .into_iter()
-    .find(|r| r.id == run || r.id.starts_with(run))?;
+    let filter = RunFilter {
+        id: Some(run.to_string()).filter(|id| !id.is_empty()),
+        limit: 1,
+        ..RunFilter::default()
+    };
+    filter.id.as_ref()?;
+    let row = runs(config_dir, &filter).into_iter().next()?;
     let id = row.id.clone();
     with(config_dir, |c| {
         let mut stmt = c.prepare("SELECT step, model, millis, input_tokens, output_tokens, error FROM model_calls WHERE run = ?1 ORDER BY at")?;

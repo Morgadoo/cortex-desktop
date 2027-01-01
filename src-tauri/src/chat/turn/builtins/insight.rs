@@ -19,6 +19,7 @@ pub(super) async fn query_traces(config_dir: &Path, args: &Value) -> Outcome {
             .and_then(Value::as_bool)
             .unwrap_or(false),
         limit: args.get("limit").and_then(Value::as_u64).unwrap_or(20) as usize,
+        ..Default::default()
     };
     ok(
         serde_json::to_string_pretty(&crate::chat::traces::runs(config_dir, &filter))
