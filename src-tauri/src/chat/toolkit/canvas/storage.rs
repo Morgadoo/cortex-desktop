@@ -91,13 +91,18 @@ pub(crate) fn served(
     })
 }
 
-/// What [`served`] gives to a person who opens the app for the first time.
-pub(super) fn served_empty(
+/// What [`served`] gives to a person whose app saved only `values`: none, the first time.
+pub(super) fn served_with(
     config_dir: &Path,
     path: &str,
     response: tauri::http::Response<Vec<u8>>,
+    values: BTreeMap<String, String>,
 ) -> tauri::http::Response<Vec<u8>> {
-    with_stand_in(config_dir, path, response, |_, _| Ok(AppData::default()))
+    let data = AppData {
+        values,
+        ..AppData::default()
+    };
+    with_stand_in(config_dir, path, response, |_, _| Ok(data))
 }
 
 fn with_stand_in(
