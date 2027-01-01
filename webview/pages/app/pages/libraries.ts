@@ -48,6 +48,9 @@ export function folderState(lib: { notRead?: string[]; syncedAt?: string }, f: s
   return h('span', { class: 'muted' }, lib.syncedAt ? `synced ${timeLabel(lib.syncedAt)}` : '');
 }
 
+/** The folder `f` by its whole path, which is always seen, and under it how it stands. */
+export const folderPlace = (lib: Parameters<typeof folderState>[0], f: string): HTMLElement => h('div', { class: 'root-text' }, h('bdi', { class: 'root-path', dir: 'ltr' }, f), folderState(lib, f));
+
 /** The links that the last sync left out, also one that ran by itself. */
 export function leftOut(links: string[] | undefined): HTMLElement | null {
   if (!links?.length) return null;
@@ -432,8 +435,7 @@ export class LibrariesPage {
               'div',
               { class: 'doc-row' },
               icon('folder', 16),
-              h('span', { class: 'doc-name' }, f),
-              folderState(lib, f),
+              folderPlace(lib, f),
               lib.notRead?.includes(f)
                 ? h('button', { class: 'link-btn', on: { click: () => void chooseAgain(f) } }, 'Choose again')
                 : h(

@@ -22,9 +22,9 @@ const drawn = async (now: object) => {
 };
 
 test('files that were set aside are named, and their folder opens', async () => {
-  const names = Array.from({ length: 7 }, (_, n) => `chat/sync-kept/a/${n}.json`);
+  const names = ['Trip (2)', 'chat/sync-kept/0123456789ab/chat/memories.json', 'chat/sync-kept/artifacts/0123456789ab/chat/artifact-store/a/manifest.json', ...Array.from({ length: 4 }, (_, n) => `chat/sync-kept/a/${n}.json`)];
   const card = await drawn({ lastKept: names });
-  assert.match(card.textContent!, /a\/4\.json \+2/);
+  assert.match(card.textContent!, /Trip \(2\), Memories, Artifacts, chat\/sync-kept\/a\/0\.json, chat\/sync-kept\/a\/1\.json \+2/);
   const open = byTag(card, 'button').find((b) => b.textContent === 'Open the folder')!;
   open.fire('click');
   assert.ok(asked.includes('chat_open_sync_kept'));
@@ -33,8 +33,11 @@ test('files that were set aside are named, and their folder opens', async () => 
 });
 
 test('what did not sync and other files say why', async () => {
-  const card = await drawn({ lastErrors: ['chat/memories.json: disk full'], lastExtra: ['x (copy).cortex'] });
-  assert.match(card.textContent!, /Some things did not sync:.*disk full/);
+  const card = await drawn({ lastErrors: ['chat/memories.json: disk full: 0 left', 'skills/trip/SKILL.md: gone', 'the sync folder: not there'], lastExtra: ['x (copy).cortex'] });
+  assert.match(card.textContent!, /Some things did not sync:Memories: disk full: 0 leftSkills: gonethe sync folder: not there/);
+  // A failure comes before the notes, and looks like one.
+  assert.match(card.textContent!, /did not sync.*is not one of Cortex’s/);
+  assert.equal(byTag(card, 'div').filter((e) => e.className === 'error-card').length, 1);
   assert.match(card.textContent!, /1 file in the sync folder is not one of Cortex’s.*x \(copy\)\.cortex/);
   assert.ok(!/did not sync|not one of/.test((await drawn({})).textContent!));
 });

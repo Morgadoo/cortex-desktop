@@ -27,7 +27,7 @@ Once everything is encrypted, Cortex SHALL refuse to read or replace a file of i
 - **THEN** Private and the privacy filter count as on, and Settings says why
 
 #### Scenario: The person accepts it
-- **WHEN** the person chooses "Encrypt and use them"
+- **WHEN** the person chooses "Encrypt and use"
 - **THEN** the file is encrypted and Cortex uses it
 
 ### Requirement: A failure to encrypt is an error

@@ -235,7 +235,7 @@ pub(crate) async fn chat_unlock_data(
     chat_data_lock(app).await
 }
 
-/// "Encrypt and use them": the files the card listed, that were not encrypted and waited. Cortex
+/// "Encrypt and use": the files the card listed, that were not encrypted and waited. Cortex
 /// starts again, because some of it is read, or brought up to date, only at start.
 #[tauri::command]
 pub(crate) async fn chat_use_plain_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {

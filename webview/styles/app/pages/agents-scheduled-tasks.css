@@ -63,6 +63,9 @@
 .doc-list { display: flex; flex-direction: column; }
 .doc-row { display: grid; grid-template-columns: 18px 1fr auto auto 30px; gap: 12px; align-items: center; padding: 9px 6px; border-bottom: 1px solid var(--border); }
 .doc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fw-medium); }
+/* A mirrored folder: its whole path, and under it how it stands. */
+.folder-list .doc-row:has(.root-text) { grid-template-columns: 18px minmax(0, 1fr) auto 30px; }
+.libraries > .hint { overflow-wrap: anywhere; }
 .passage-list { display: flex; flex-direction: column; gap: 10px; }
 .passage { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; background: var(--bg-elevated); }
 .passage-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
