@@ -11,6 +11,7 @@ import pathlib
 import sys
 import time
 
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.file_detector import UselessFileDetector
@@ -234,7 +235,9 @@ def _():
     until(lambda: js("return !document.querySelector('.turn-assistant') && !!document.querySelector('textarea.composer-input')"), 'the new chat')
     note = world.HOME / 'nota.txt'
     note.write_text('Uma nota.', encoding='utf-8')
-    d.find_element(By.CSS_SELECTOR, '.composer .icon-btn[title]').send_keys(Keys.RETURN)
+    # By keyboard, from the message box, which stays: the bar's buttons are made again when it is drawn.
+    js("document.querySelector('textarea.composer-input').focus()")
+    ActionChains(d).send_keys(Keys.TAB, Keys.RETURN).perform()
     until(lambda: js("return document.activeElement.classList.contains('menu-item')"), 'the + menu')
     d.switch_to.active_element.send_keys(Keys.RETURN)
     d.file_detector = UselessFileDetector()  # the path itself: the driver has no upload

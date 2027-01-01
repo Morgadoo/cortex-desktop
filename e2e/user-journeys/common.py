@@ -336,6 +336,20 @@ def click_text(d, text, scope="body", tag="button"):
     assert ok, f"no {tag} {text!r} in {scope}"
 
 
+def click_css(d, css):
+    """Clicks the last visible element matching `css`, found and pressed by the page in one call: what
+    is drawn again between a look and a click, as the buttons of the message bar are, is not there
+    any more for the click. It has to be enabled and in front, as for a click of the driver."""
+    said = d.execute_script(
+        """const e = [...document.querySelectorAll(arguments[0])].filter((e) => e.getClientRects().length).pop();
+           if (!e) return 'not shown'; if (e.disabled) return 'disabled';
+           e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect();
+           const front = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+           if (!e.contains(front)) return `covered by ${front?.outerHTML.slice(0, 120)}`;
+           e.click(); return null;""", css)
+    assert said is None, f"{css}: {said}"
+
+
 def reply_ends(d, timeout=60):
     """Waits until the reply on the screen is over. Its words can be there before that: an app it
     made is still being tried, and the chat takes the time of its end. Says how long it took."""
