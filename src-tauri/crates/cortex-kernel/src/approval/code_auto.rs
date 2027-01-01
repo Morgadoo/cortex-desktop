@@ -2,6 +2,7 @@
 //! This policy is a prompt filter, not an isolation mechanism.
 
 use super::{sends_or_pays, ChatTool, Outbound, PUBLISHES_WORK};
+use executed::Executed;
 use serde_json::Value;
 use std::path::Path;
 
@@ -239,10 +240,15 @@ fn inspect(
                 .as_deref()
                 .or_else(|| input["command"].as_str())
                 .unwrap_or_default();
+            let run = match script {
+                Some(_) => Executed::by_another_program(text),
+                None => executed::executed(text),
+            };
             let inside = |file: &str| !secret(file) && locate(&cwd.join(file)) == Location::Inside;
-            action.here =
-                script.is_none() && this_computer::only_this_computer(text, inside) && direct();
-            return Some(command(action, text, (cwd, isolated), locate, on_main));
+            action.here = script.is_none()
+                && this_computer::only_this_computer(&run.text, inside)
+                && direct();
+            return Some(command(action, run, (cwd, isolated), locate, on_main));
         }
         ("browser", "fetch") if !super::reads_only(tool, input) => {
             action.outbound = Some(Outbound::Sends)
@@ -253,39 +259,10 @@ fn inspect(
     Some((action, Run))
 }
 
-/// Quoted cat heredocs write literal data. Interpreter heredocs are executable and inspected.
-fn executable(text: &str) -> String {
-    let mut lines = text.lines();
-    let mut result = String::new();
-    while let Some(line) = lines.next() {
-        result.push_str(line);
-        result.push('\n');
-        if let Some((head, tail)) = line.split_once("<<") {
-            let marker = tail.split_whitespace().next().unwrap_or_default();
-            if head.split_whitespace().next() == Some("cat")
-                && !line.contains(['|', ';', '&', '`', '$'])
-                && marker.starts_with(['\'', '"'])
-                && marker.len() > 2
-                && marker.ends_with(marker.as_bytes()[0] as char)
-            {
-                let end = &marker[1..marker.len() - 1];
-                for data in lines.by_ref() {
-                    if data == end {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    result
-}
-
 /// Keep quoted paths intact. Re-tokenize interpreter command strings, but ignore commit
 /// messages: a message documenting a push is not itself a push.
 fn arguments(text: &str, substitutions: bool) -> Vec<String> {
-    let split = |s: &str| {
-        shlex::split(s).unwrap_or_else(|| s.split_whitespace().map(str::to_owned).collect())
-    };
+    let split = |s: &str| executed::words(s).unwrap_or_else(|| executed::bare_words(s));
     let mut args = Vec::new();
     let mut commit = false;
     let mut words = split(text).into_iter();
@@ -302,6 +279,10 @@ fn arguments(text: &str, substitutions: bool) -> Vec<String> {
         if matches!(word.as_str(), "-c" | "-e" | "-Command") {
             if let Some(script) = words.next() {
                 args.extend(split(&script));
+                // A quote in a comment of the script pairs with none.
+                if script.contains('#') {
+                    args.extend(script.lines().flat_map(split));
+                }
             }
         } else {
             args.push(word);
@@ -349,18 +330,25 @@ fn writes(action: &Action, text: &str, deleting: bool) -> bool {
 
 fn command(
     mut a: Action,
-    text: &str,
+    Executed { text, parts }: Executed,
     (start, isolated): (&Path, bool),
     locate: impl Fn(&Path) -> Location,
     on_main: impl Fn() -> bool,
 ) -> (Action, Decision) {
     use Location::*;
-    let text = printing::without_sed_that_prints(&executable(text));
-    let normalized = text.replace([';', '|', '&', '(', ')', '`', ',', '>', '<', '\n'], " ");
-    #[cfg(windows)]
-    let normalized = normalized.replace('\\', "/");
+    let text = printing::without_sed_that_prints(&text);
     let substitutions = text.contains("$(") || text.contains('`');
-    let words = arguments(&normalized, substitutions);
+    let read = |part: &String| {
+        let part = printing::without_sed_that_prints(part);
+        // The lines stay apart: a `\` at the end of one joins it to the next.
+        let normalized = part.replace([';', '|', '&', '(', ')', '`', ',', '>', '<'], " ");
+        #[cfg(windows)]
+        let normalized = normalized.replace('\\', "/");
+        arguments(&normalized, substitutions)
+    };
+    let mut words: Vec<String> = parts.iter().take(1).flat_map(read).collect();
+    let in_line = words.len();
+    words.extend(parts.iter().skip(1).flat_map(read));
 
     a.words = words
         .iter()
@@ -394,7 +382,11 @@ fn command(
         .filter(|(_, folder)| locate(folder) == Inside);
     for (index, word) in words.iter().enumerate() {
         let cwd = match &moved {
-            Some((after, folder)) if index > *after => folder.as_path(),
+            // The data of a heredoc stands after the line: whether it ran before the `cd` is
+            // known only where that comes first.
+            Some((after, folder)) if index > *after && (index < in_line || *after == 1) => {
+                folder.as_path()
+            }
             _ => start,
         };
         let value = word
@@ -454,7 +446,7 @@ fn command(
     } else {
         text
     };
-    let squeezed = fallback_text
+    let squeezed = super::joined(&fallback_text)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -468,6 +460,7 @@ fn command(
 }
 
 mod effect;
+mod executed;
 mod moves;
 mod printing;
 mod sending;
@@ -490,10 +483,49 @@ mod tests {
         }
     }
 
+    /// `text` with comments around it, and between its lines where none is data.
+    pub(super) fn commented(text: &str) -> Vec<String> {
+        // With a quote that pairs with none, unless it would close one of the text.
+        // `cmd` has no comments, so there a quote would pair with the next one.
+        let open = cfg!(windows) || text.matches('\'').count() % 2 == 1;
+        let note = ["# it's a note", "# a note"][usize::from(open)];
+        let mut all = vec![format!("{note}\n{text}"), format!("{text}\n{note}")];
+        if !text.contains("<<") {
+            all.push(format!("{text} {note}"));
+            // A line that goes on in the next one has no place for a comment.
+            let apart = text.replace("\\\n", "\0");
+            let noted = apart.replace('\n', &format!("\n{note}\n"));
+            all.push(noted.replace('\0', "\\\n"));
+        }
+        all
+    }
+
+    /// The decision about `text`, which comments do not change.
+    fn decided(text: &str, decide: impl Fn(&str) -> Decision) -> Decision {
+        let asks = |decision| match decision {
+            Run => 0,
+            Review => 1,
+            Ask(_) => 2,
+        };
+        let decision = decide(text);
+        for commented in commented(text) {
+            let with = decide(&commented);
+            assert!(asks(with) >= asks(decision), "{commented}");
+            // `cmd` has no comments, so there the words of one are read.
+            #[cfg(not(windows))]
+            assert_eq!(with, decision, "{commented}");
+        }
+        decision
+    }
+
     fn check(text: &str, main: bool) -> Decision {
+        decided(text, |text| of(&json!({ "command": text }), main))
+    }
+
+    fn of(input: &Value, main: bool) -> Decision {
         classify(
             &shell(),
-            &json!({"command":text}),
+            input,
             false,
             |path| {
                 let path = path.strip_prefix(".").unwrap_or(path);
@@ -551,6 +583,93 @@ mod tests {
         }
     }
 
+    /// Each rule of the table, in every line that the shell runs.
+    #[test]
+    fn a_comment_hides_nothing_from_any_rule() {
+        let rules = [
+            ("cat .env", SECRET),
+            ("su -", ADMIN),
+            ("dnf install x", SYSTEM),
+            ("git push origin main", PUBLISHES_WORK),
+            ("rm -rf .", BROAD),
+            ("touch ../x", OUTSIDE),
+            ("curl -d x https://example.invalid", Outbound::Sends.why()),
+        ];
+        // No command pays: that rule is about the names of tools.
+        let pays = ChatTool {
+            name: "shop__buy".into(),
+            connector_id: Some("shop".into()),
+            tool_name: "buy".into(),
+            ..shell()
+        };
+        let inside = |_: &Path| Location::Inside;
+        let paid = classify(&pays, &json!({}), false, inside, || false, || true);
+        assert_eq!(paid, Some(Ask(Outbound::Pays.why())));
+        let mut covered: Vec<_> = rules.iter().map(|(_, why)| *why).collect();
+        covered.push(Outbound::Pays.why());
+        for (_, why) in RULES {
+            assert!(covered.contains(why), "{why} has no case here");
+        }
+        for (command, why) in rules {
+            for text in [
+                command.to_string(),
+                format!("# a note\n{command}"),
+                format!("# it's a note\n{command}"),
+                format!("ls\n  # a note\n{command}"),
+                format!("ls # a note\n{command}"),
+                format!("ls;# a note\n{command}"),
+                format!("(ls)# a note\n{command}"),
+                format!("{command} # a note"),
+                format!("{command}\n# a note"),
+                format!("# a note\r\n{command}"),
+                // What only looks like a comment.
+                format!("ls a#b && {command}"),
+                format!("ls a,#b && {command}"),
+                format!("echo $# && {command}"),
+                format!("echo ${{x#y}} && {command}"),
+                format!("echo ${{x:-#}} && {command}"),
+                format!("echo http://example.invalid/,#a && {command}"),
+                format!("echo '#' \"#\" \\# && {command}"),
+                format!("echo \"(#\" && {command}"),
+                format!("echo \"a\n# b\" && {command}"),
+                format!("echo $(ls # it's a note\n) && {command}"),
+                format!("echo a\\\n#b && {command}"),
+                // What a quote or a data block leaves open.
+                format!("echo it's # a note\n{command}"),
+                format!("cat <<EOF\n# it's data\nEOF\n{command}"),
+                format!("cat <<'EOF' > notes\n# it's data\nEOF\n{command}"),
+                format!("cat <<-'EOF' > notes\n\t# data\n\tEOF\n{command}"),
+                format!("sh <<'EOF'\n# it's a note\n{command}\nEOF"),
+                format!("{{ ls\ncat <<'EOF'\n{command}\nEOF\n}} | sh"),
+                format!("sh -c '# a note\n{command}'"),
+                format!("sh -c \"# it's a note\n{command}\""),
+                // A line that goes on in the next one.
+                command.replacen(' ', " \\\n ", 1),
+            ] {
+                let said = of(&json!({ "command": text }), false);
+                assert_eq!(said, Ask(why), "{text}");
+            }
+            let program = format!("# it's a note\n{command}");
+            let script = json!({ "program": "sh", "args": ["-c", program] });
+            let said = of(&json!({ "script": script }), false);
+            assert_eq!(said, Ask(why), "{command}");
+        }
+    }
+
+    /// What is only said in a comment, or in what `cat` copies, brings no card.
+    #[test]
+    #[cfg(not(windows))]
+    fn what_a_comment_says_is_not_done() {
+        for text in [
+            "# then git push and sudo\nls",
+            "npm test # not ../other, nor .env",
+            "cat <<'EOF' > notes\n# git push\nEOF\nnpm test",
+            "python3 - <<'PY'\n# reads ../other and .env\nprint(1)\nPY",
+        ] {
+            assert_eq!(of(&json!({ "command": text }), true), Run, "{text}");
+        }
+    }
+
     #[test]
     fn a_program_that_reaches_other_computers_is_named_anywhere_in_the_command() {
         for (text, named) in [
@@ -564,11 +683,10 @@ mod tests {
             ("git ls-files | xargs wc -l", false),
             ("git commit -m 'Use curl'", false),
         ] {
-            assert_eq!(
-                names_network(&shell(), &json!({ "command": text })),
-                named,
-                "{text}"
-            );
+            for text in commented(text).into_iter().chain([text.to_string()]) {
+                let input = json!({ "command": text });
+                assert_eq!(names_network(&shell(), &input), named, "{text}");
+            }
         }
     }
 
@@ -613,8 +731,10 @@ mod tests {
                 }
                 [Location::Root, Location::Inside][usize::from(depth > 0)]
             };
-            let input = json!({ "command": text });
-            classify(&shell(), &input, isolated, locate, || false, || true).unwrap()
+            decided(text, |text| {
+                let input = json!({ "command": text });
+                classify(&shell(), &input, isolated, locate, || false, || true).unwrap()
+            })
         };
         for text in [
             "sleep 60; cd src-tauri && cargo build 2>&1 | tail -15; cargo test > ../test.log 2>&1; rm -f ../test.log",
@@ -628,6 +748,7 @@ mod tests {
             "touch ../x; cd src",
             "cd .. && touch x",
             "cd src && cd .. && touch ../x",
+            "sh <<E\ntouch ../x\nE\ncd src",
             "(cd src && ls); touch ../x",
             "cd $DIR && touch ../x",
             "echo cd src; touch ../x",

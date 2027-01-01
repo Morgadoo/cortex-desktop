@@ -102,7 +102,16 @@ mod tests {
                 Location::Inside
             }
         };
-        effect(&tool, &input, false, locate, || true, || true)
+        let of = |input: &Value| effect(&tool, input, false, locate, || true, || true);
+        let found = of(&input);
+        // Comments hide no effect. With one, a command no longer counts as only reading.
+        let asks = !matches!(found, Some(Effect::Read | Effect::Code) | None);
+        if let Some(line) = input["command"].as_str().filter(|_| asks) {
+            for line in super::super::tests::commented(line) {
+                assert_eq!(of(&json!({ "command": line })), found, "{line}");
+            }
+        }
+        found
     }
 
     #[test]
@@ -471,6 +480,24 @@ mod tests {
             std::thread::spawn(move || done.send(sending::sends(&line)));
             let read = wait.recv_timeout(std::time::Duration::from_secs(20));
             assert!(read.is_ok(), "{start}{part}…");
+        }
+        for part in [
+            "$(",
+            "\"$(",
+            "$(\\a",
+            "${x:-'",
+            "`a` # ",
+            "# it's\n",
+            "$((1)) ",
+            "cat <<'E'\n#\nE\n",
+            "sh <<E\n# '\nE\n",
+            "sh -c '# a' ",
+        ] {
+            let line = part.repeat(200_000 / part.len());
+            let (done, wait) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(executed::executed(&line).parts.len()));
+            let read = wait.recv_timeout(std::time::Duration::from_secs(20));
+            assert!(read.is_ok(), "{part}…");
         }
     }
 
