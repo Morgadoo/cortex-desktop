@@ -61,6 +61,12 @@ pub(crate) struct Recorded {
 impl CloudModel for Recorded {
     async fn ask(&self, prompt: String) -> Result<String, ChatError> {
         let request = request(prompt);
+        // The local tier was asked first, and Private may be on since.
+        if !crate::chat::connect::may_take_over(&self.config_dir, &self.reference) {
+            return Err(ChatError::Invalid(
+                crate::chat::connect::PRIVATE_CHAT.into(),
+            ));
+        }
         crate::chat::connect::record_egress(
             &self.config_dir,
             "decisor",

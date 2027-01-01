@@ -846,6 +846,8 @@ mod restore_point_tests;
 #[cfg(test)]
 mod saving_tests;
 #[cfg(test)]
+mod second_reading_tests;
+#[cfg(test)]
 mod sending_after_reading_tests;
 #[cfg(test)]
 mod sending_tests;

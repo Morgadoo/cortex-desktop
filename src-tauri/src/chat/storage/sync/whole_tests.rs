@@ -293,3 +293,58 @@ fn a_device_that_joins_hides_no_earlier_versions() {
     shared.sync(&a);
     assert!(of_a.item("workflows/w").unwrap().is_some());
 }
+
+/// An artifact (a task list is one) whose manifest is damaged on one device is left as it is there,
+/// and its damage is no change to send: the other device keeps the one it can read.
+#[test]
+fn a_damaged_manifest_does_not_replace_the_one_elsewhere() {
+    for cut_to_nothing in [true, false] {
+        let shared = Shared::new();
+        let (a, b) = (device(&[]), device(&[]));
+        let id = create(&a, "one");
+        shared.sync(&a);
+        shared.sync(&b);
+        let manifest = store(&b).manifests().remove(0);
+        let whole = std::fs::read_to_string(&manifest).unwrap();
+        let damaged = match cut_to_nothing {
+            true => "",
+            false => &whole[..whole.len() / 2],
+        };
+        std::fs::write(&manifest, damaged).unwrap();
+        let report = shared.sync(&b);
+        let folder = manifest.parent().unwrap().strip_prefix(b.path()).unwrap();
+        assert_eq!(report.unread, [named(folder)], "it is named");
+        shared.sync(&a);
+        shared.sync(&b);
+        assert_eq!(versions(&a, &id), ["one"]);
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), damaged);
+        // Repaired, it goes on.
+        std::fs::write(&manifest, &whole).unwrap();
+        assert!(shared.sync(&b).unread.is_empty());
+        assert_eq!(versions(&b, &id), ["one"]);
+    }
+}
+
+/// The same for the contents: no stored file of an artifact is empty, so one that is was damaged.
+#[test]
+fn a_stored_file_that_became_empty_does_not_replace_the_one_elsewhere() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let id = create(&a, "one");
+    shared.sync(&a);
+    shared.sync(&b);
+    let blobs: Vec<_> = walkdir::WalkDir::new(store(&b).root().join("blobs"))
+        .into_iter()
+        .flatten()
+        .filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
+        .collect();
+    assert!(!blobs.is_empty());
+    for blob in &blobs {
+        std::fs::write(blob.path(), "").unwrap();
+    }
+    let place = shared.place();
+    let report = sync_once(b.path(), &place, &shared.key());
+    assert_eq!((report.sent, report.errors.len()), (0, blobs.len()));
+    shared.sync(&a);
+    assert_eq!(versions(&a, &id), ["one"]);
+}

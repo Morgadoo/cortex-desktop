@@ -238,6 +238,9 @@ impl TurnSteps<'_> {
         }
         let mut prompt = prompt.clone();
         remind(&mut prompt, agent.as_ref());
+        if filter {
+            prompt = privacy::redact_messages(&[prompt], redactions).remove(0);
+        }
         let call = completion_request(
             prompt,
             history,
@@ -279,6 +282,7 @@ impl TurnSteps<'_> {
             config_dir: &self.config_dir,
             offered: &self.offered,
             model: &self.model,
+            model_ref: &self.model_ref,
             request: self.request,
             id: self.id,
             agent,

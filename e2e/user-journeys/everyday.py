@@ -952,5 +952,147 @@ def _():
     assert js("return !!document.querySelector('.versions')"), "the earlier version is not reachable"
 
 
+EDITS = ".transcript .edit-area"
+
+
+def edit(text, css=".turn-user", between=lambda: None):
+    """Opens the editor of the last message with `text`, or of the answer there, as its button does.
+    `between`: what happens while the answer's menu is open."""
+    js("""const t = [...document.querySelectorAll('.transcript ' + arguments[1])].filter((t) => t.textContent.includes(arguments[0])).pop();
+          t.querySelector(arguments[1] === '.turn-user' ? '[title=Edit]' : '[title="More actions"]').click()""", text, css)
+    if css != ".turn-user":
+        until(lambda: js("return !!document.querySelector('.popover .menu')"), "the answer's menu", 10)
+        between()
+        click_text(d, "Edit answer", ".popover .menu")
+    return until(lambda: next((a for a in d.find_elements(By.CSS_SELECTOR, EDITS) if a == d.switch_to.active_element), None), "the editor with the keyboard", 10)
+
+
+def typed():
+    return js("return [...document.querySelectorAll(arguments[0])].map((a) => a.value)", EDITS)
+
+
+def place():
+    """Where the keyboard is: the editor's text, and what is selected in it."""
+    return js("const a = document.activeElement; return a.matches('.edit-area') ? [a.value, a.selectionStart, a.selectionEnd] : a.className || a.tagName")
+
+
+def chat_of(text):
+    found = [c["id"] for c in invoke(d, "chat_list_conversations") if text in str(invoke(d, "chat_get_conversation", {"id": c["id"]})["turns"])]
+    assert len(found) == 1, found
+    return found[0]
+
+
+def messages(chat):
+    """What is saved, by message: its index and its text."""
+    return {t["index"]: " ".join(p.get("text", "") for p in t["parts"]) for t in invoke(d, "chat_get_conversation", {"id": chat})["turns"]}
+
+
+@j.step("an open editor stays as it is when the chat is drawn again")
+def _():
+    new_chat()
+    # The suggestions wait for the editor, so that the chat is always drawn again under it.
+    js("""const fetch = window.fetch; const go = new Promise((r) => { window.suggest = r; });
+          window.fetch = (url, ...rest) => String(url).includes('chat_follow_ups') ? go.then(() => fetch(url, ...rest)) : fetch(url, ...rest);""")
+    send("Name a tree EDIT-A")
+    reply(d, "Hello from the test model")
+    box = edit("EDIT-A")
+    box.send_keys(Keys.END, " by the river", Keys.ARROW_LEFT, Keys.ARROW_LEFT)
+    box.send_keys(Keys.SHIFT, Keys.ARROW_LEFT, Keys.ARROW_LEFT)
+    here = place()
+    assert here[1] + 2 == here[2], here
+    js("window.suggest()")
+    until(lambda: js("return !!document.querySelector('.follow-ups')"), "the follow-ups", 30)
+    screenshot(d, j.out / "editor-after-follow-ups.png")
+    assert place() == here, (here, place())
+    return here
+
+
+@j.step("two editors stay while a reply starts, runs and ends, and Escape closes only its own")
+def _():
+    def drawn_again():
+        js("window.old = document.querySelector('.turn-assistant'); window.old.querySelectorAll('.turn-actions > button.icon-btn')[2].click()")
+        until(lambda: js("return !window.old.isConnected"), "the answer drawn again under its menu", 10)
+
+    answer = edit("Hello from the test model", ".turn-assistant", drawn_again)
+    answer.send_keys(" Mine")
+    both = typed()
+    assert both[0].endswith("by the river") and both[1].endswith("test machine. Mine"), both
+    send("Name a flower EDIT-B [mock:slow]")
+    until(lambda: js("return !!document.querySelector('.send-btn.stop')"), "the reply to start", 20)
+    assert typed() == both, typed()
+    d.find_elements(By.CSS_SELECTOR, EDITS)[0].click()
+    d.find_elements(By.CSS_SELECTOR, EDITS)[0].send_keys("!")
+    both = typed()
+    here = place()
+    js("document.querySelector('.send-btn.stop').click()")
+    until(lambda: not js("return !!document.querySelector('.send-btn.stop')"), "the reply to end", 30)
+    time.sleep(2)
+    assert typed() == both and place() == here, (both, here, typed(), place())
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    until(lambda: len(typed()) == 1, "the first editor to close", 10)
+    assert typed() == both[1:] and "by the river" not in text_of(d, ".transcript"), typed()
+    return both
+
+
+@j.step("an editor is there after another chat, and saves to its message when an earlier one was deleted")
+def _():
+    chat = chat_of("EDIT-A")
+    box = edit("EDIT-B")
+    box.send_keys(" Please")
+    both = typed()
+    new_chat()
+    until(lambda: not typed(), "the other page", 10)
+    js("document.querySelector(`.conv-link[data-chat-id='${arguments[0]}']`).click()", chat)
+    until(lambda: typed() == both, "both editors again", 10)
+    # As another window would: the first message goes with its answer, whose editor is open.
+    invoke(d, "chat_delete_exchange", {"id": chat, "index": 0})
+    click_text(d, "Save without reply", ".transcript .edit-box")
+    until(lambda: messages(chat).get(0, "").endswith("Please"), "the edit saved in its message", 10)
+    # What was written for the answer that is gone is not lost.
+    until(lambda: composer().get_attribute("value").endswith("test machine. Mine"), "the other text in the message box", 10)
+    assert not typed(), typed()
+    screenshot(d, j.out / "editor-message-gone.png")
+
+
+@j.step("an editor never writes over a message that changed meanwhile")
+def _():
+    chat = chat_of("EDIT-B")
+    composer().send_keys(Keys.CONTROL, "a")
+    composer().send_keys(Keys.DELETE)
+    box = edit("EDIT-B")
+    box.send_keys(" MINE")
+    invoke(d, "chat_rewrite_message", {"id": chat, "index": 0, "text": "Written elsewhere"})
+    # The chat is read again, here when the next reply ends.
+    send("And a stone")
+    until(lambda: composer().get_attribute("value").endswith(" MINE"), "the text in the message box", 10)
+    assert messages(chat)[0] == "Written elsewhere" and not typed(), (messages(chat), typed())
+    until(lambda: "Written elsewhere" in text_of(d, ".transcript"), "the message as it is now", 10)
+    composer().send_keys(Keys.CONTROL, "a")
+    composer().send_keys(Keys.DELETE)
+
+
+@j.step("an edit that could not be sent is there again with its text")
+def _():
+    chat = chat_of("Written elsewhere")
+    box = edit("Written elsewhere")
+    box.send_keys(" and here", Keys.ARROW_LEFT)
+    here = place()
+    before = messages(chat)
+    # An answer that says no, as the backend's: a request that fails goes another way and arrives.
+    js("""window.realFetch = window.fetch;
+          window.fetch = (url, ...rest) => String(url).includes('chat_send') && (window.sends = (window.sends ?? 0) + 1) ? Promise.resolve(new Response('"Not now"', { headers: { 'Tauri-Response': 'error', 'Content-Type': 'application/json' } })) : window.realFetch(url, ...rest);""")
+    try:
+        box.send_keys(Keys.RETURN, Keys.RETURN)
+        until(lambda: js("return !!document.querySelector('.toast')"), "what went wrong", 10)
+        time.sleep(2)
+        assert place() == here, (here, place(), typed())
+        assert js("return window.sends") == 1, "Enter twice sent twice"
+    finally:
+        js("window.fetch = window.realFetch")
+    assert messages(chat) == before, messages(chat)
+    js("[...document.querySelectorAll('.edit-box button')].find((b) => b.textContent === 'Cancel').click()")
+    until(lambda: not typed(), "the editor to close", 10)
+
+
 d.quit()
 sys.exit(1 if j.failed() else 0)

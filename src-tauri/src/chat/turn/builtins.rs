@@ -83,7 +83,7 @@ pub(crate) async fn run_gated(
         READ_DOCUMENT => read_document(config_dir, args, gate).await,
         PROPOSE_DECISION => propose_decision(config_dir, args),
         LIST_TODOS | ADD_TODO | COMPLETE_TODO | UPDATE_TODO | PROPOSE_TODOS | DELETE_TODO => {
-            todos::todo(config_dir, name, args)
+            todos::todo(config_dir, name, args, gate)
         }
         MEMORY_SEARCH | RECALL => memory_search(config_dir, args).await,
         QUERY_TRACES => query_traces(config_dir, args).await,

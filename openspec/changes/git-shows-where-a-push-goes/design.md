@@ -21,6 +21,7 @@
 - When the addresses changed, large files may already have gone to the earlier one. The question says so, and it cannot know whether there were any.
 - For an extension that Git does not know there is no way out in the app, as Git would not work there either.
 - The question looks for Git LFS files in more commits than the push sends, so it can name an address for files that are not sent this time.
+- In a partial clone, files of others that the server did not send are not looked at, so a large file that a push from another computer left behind is not noticed.
 - Before the refusal of a repository that is stored elsewhere, Git has already looked at it once: branches kept in another place are read there, and one that is a named pipe makes Git wait. That was so before, and nothing leaves the computer.
 - Addresses are compared without the user name and password: when only those change, the question does not come again.
 - A secret in another part of an address, such as after a `?`, is shown.

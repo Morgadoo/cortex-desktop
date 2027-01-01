@@ -195,6 +195,21 @@ fn a_rated_down_answer_becomes_a_waiting_regression_case() {
     assert!(delete_case(dir.path(), REGRESSIONS, "../x").is_err());
 }
 
+/// The filter for personal data that the person turns on, or off, holds in an eval's copy at once.
+#[test]
+fn a_trial_follows_the_persons_filter() {
+    use crate::chat::privacy;
+    let dir = tempfile::tempdir().unwrap();
+    let copy = trial_folder(dir.path()).unwrap();
+    for enabled in [true, false, true] {
+        let mut settings = privacy::load(dir.path());
+        settings.enabled = enabled;
+        privacy::save(dir.path(), &settings).unwrap();
+        let applies = privacy::applies(&copy.dir, "openai/gpt-5.5", None);
+        assert_eq!(applies, enabled);
+    }
+}
+
 /// Privado turned on, or off, by the person while an eval runs holds in its copy at once.
 #[test]
 fn a_trial_follows_the_persons_privado_switch() {

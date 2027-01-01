@@ -44,6 +44,16 @@ pub(super) fn title_of(config_dir: &Path, folder: &str) -> String {
         .unwrap_or_else(|| folder.into())
 }
 
+/// The folder of the artifact whose manifest is at `path`, when `bytes` are only what is left of it:
+/// that is no change to send over the whole one of another device.
+pub(super) fn damaged<'a>(path: &'a str, bytes: &[u8]) -> Option<&'a str> {
+    let folder = path.strip_suffix(MANIFEST)?.strip_suffix('/')?;
+    let in_years = folder.strip_prefix(STORE)?.strip_prefix("artifacts/")?;
+    let is_manifest = in_years.split('/').count() == 2;
+    let whole = serde_json::from_slice::<serde::de::IgnoredAny>(bytes).is_ok();
+    (is_manifest && !whole).then_some(folder)
+}
+
 /// Whether `path` is a file in an artifact's folder that the manifest there names, or may name
 /// when it cannot be read. Manifests sort before the files beside them, so it is settled by then.
 pub(super) fn is_named(config_dir: &Path, path: &str) -> bool {

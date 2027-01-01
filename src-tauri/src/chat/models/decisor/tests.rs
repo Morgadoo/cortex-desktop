@@ -606,3 +606,26 @@ async fn the_sidecar_source_never_starts_a_server() {
 mod baselines;
 mod laya;
 mod measure;
+
+/// Privado turned on after the client was made: nothing is asked, and no request is recorded.
+#[tokio::test]
+async fn the_cloud_tier_asks_nothing_once_privado_is_on() {
+    use crate::chat::audit;
+    use rig_core::test_utils::{MockCompletionModel, MockTurn};
+    for private in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        crate::chat::egress::set_private(dir.path(), private);
+        let model = MockCompletionModel::from_turns([MockTurn::text("{}")]);
+        let recorded = cloud::Recorded {
+            model: model.clone().erase(),
+            reference: cloud::model_reference("anthropic"),
+            config_dir: dir.path().into(),
+            conversation: "chat-1".into(),
+        };
+        assert_eq!(recorded.ask("Which?".into()).await.is_err(), private);
+        let log = audit::entries(dir.path(), None);
+        let left = log.iter().filter(|e| e.kind == audit::Kind::Egress);
+        let asked = usize::from(!private);
+        assert_eq!((model.requests().len(), left.count()), (asked, asked));
+    }
+}

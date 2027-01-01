@@ -1118,6 +1118,7 @@ async fn message_from(
         offered: &offered,
         images: &Default::default(),
         model: &unused.erase(),
+        model_ref: CLOUD,
         request: &asked,
         id: "chat-1",
         agent: None,

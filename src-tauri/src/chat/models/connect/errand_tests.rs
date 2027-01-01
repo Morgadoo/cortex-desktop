@@ -397,6 +397,39 @@ async fn testing_a_model_elsewhere_is_refused_with_privado_in_the_words_of_a_cha
     assert_eq!(got.lock().unwrap().len(), 1);
 }
 
+/// The preview of the instructions, as the window calls it: filtered and recorded as an errand.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_preview_of_the_instructions_elsewhere_has_placeholders_and_is_recorded() {
+    use crate::chat::commands::testing;
+    let (server, got) = server().await;
+    let dir = setup(&server, Some(&server.replace("127.0.0.1", "0.0.0.0")));
+    crate::chat::egress::set_private(dir.path(), false);
+    let on = crate::chat::privacy::PrivacySettings {
+        enabled: true,
+        ..Default::default()
+    };
+    crate::chat::privacy::save(dir.path(), &on).unwrap();
+    let (_app, window) = testing::window(
+        dir.path(),
+        tauri::generate_handler![crate::chat::commands::chat_preview_instructions],
+    );
+    let instructions = crate::chat::store::Instructions::default();
+    let arguments = json!({ "instructions": instructions, "model": "llamacpp/small",
+        "prompt": "Write to ana@example.org" });
+    let said = testing::call(&window, "chat_preview_instructions", arguments);
+    assert_eq!(said.unwrap(), "A title");
+    let sent = got.lock().unwrap()[0].to_string();
+    assert!(
+        !sent.contains("ana@example.org") && sent.contains("[EMAIL_1]"),
+        "{sent}"
+    );
+    let log = crate::chat::audit::entries(dir.path(), None);
+    let left = log
+        .iter()
+        .filter(|e| e.kind == crate::chat::audit::Kind::Egress);
+    assert_eq!(left.count(), 1);
+}
+
 /// The rule is where the client is made, so that a caller that forgets to ask gets none.
 #[tokio::test]
 async fn no_client_is_made_for_a_model_elsewhere_with_privado_on() {

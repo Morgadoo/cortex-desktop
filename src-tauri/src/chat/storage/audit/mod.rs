@@ -32,7 +32,7 @@ pub(crate) use chain::{holes_of, mend, start_over, writable};
 pub(crate) use export::{to_csv, to_jsonl};
 pub(crate) use gap::{pending as gap, reason as why, Reason};
 pub(crate) use lines::{lines, ActivityLine, Chats};
-pub(crate) use origin::{from, in_run, mark_temporary, run, searching};
+pub(crate) use origin::{from, in_run, is_temporary, mark_temporary, run, searching};
 
 /// Characters kept of a call's arguments and result.
 const KEEP: usize = 300;

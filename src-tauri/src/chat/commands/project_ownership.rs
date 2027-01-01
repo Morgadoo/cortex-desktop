@@ -207,10 +207,14 @@ pub(super) fn validate_turn(
         return Err(CHANGED.into());
     }
     if let Some(key) = &request.project_task_id {
-        let list = crate::chat::project_tasks::stored::load(
-            &crate::chat::artifacts::ArtifactStore::local(dir),
-            pid,
-        )?;
+        use crate::chat::{artifact_gate, project_tasks::stored};
+        let artifacts = crate::chat::artifacts::ArtifactStore::local(dir);
+        let list = stored::load(&artifacts, pid)?;
+        // The request holds the task's words (R5.10).
+        let gate = artifact_gate::Gate::for_model(dir, &request.model);
+        if stored::find(&artifacts, pid).is_some_and(|e| !gate.admits(e.classification)) {
+            return Err(artifact_gate::STOPPED.into());
+        }
         if list
             .get(key)
             .is_none_or(|t| t.status != crate::chat::project_tasks::Status::Open)
@@ -364,6 +368,52 @@ mod tests {
         assign(dir, &state, role(), Some("a".into()), Some("b".into())).unwrap();
         assert_eq!(validate_turn(dir, &mut draft()).unwrap_err(), CHANGED);
     }
+    /// "Delegate" on a task writes the task in the request: with a confidential list only a model on
+    /// this computer gets it, and with one that cannot be read nobody does.
+    #[test]
+    fn a_task_of_a_confidential_list_is_delegated_only_here() {
+        use crate::chat::artifacts::ArtifactStore;
+        use crate::chat::project_tasks::{self, stored};
+        use cortex_artifacts::Classification::{Confidential, Internal};
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let projects: Vec<Project> =
+            serde_json::from_value(serde_json::json!([{"id":"a","name":"Same"}])).unwrap();
+        store::save_projects(dir, &projects).unwrap();
+        let mut agent = agents::templates().remove(0);
+        agent.id = "research".into();
+        agents::save(dir, agent).unwrap();
+        let role = Resource::Agent("research".into());
+        assign(dir, &ChatState::default(), role, None, Some("a".into())).unwrap();
+        let configured = serde_json::from_value(serde_json::json!({"providers":{
+            "openai":{"enabled":true,"hasKey":true,"customModels":["test"]},
+            "ollama":{"enabled":true,"customModels":["test"]}}}))
+        .unwrap();
+        providers::save(dir, &configured).unwrap();
+        let artifacts = ArtifactStore::local(dir);
+        let owner = stored::Owner::Project(&projects[0]);
+        let (task, _) = stored::update(&artifacts, owner, stored::Author::Person, "Added", |l| {
+            let by = project_tasks::AddedBy::Person;
+            l.add("Renegotiate", Default::default(), by, chrono::Utc::now())
+        })
+        .unwrap();
+        let delegated = |model: &str| {
+            let mut request: TurnRequest = serde_json::from_value(serde_json::json!({
+                "conversationId":"chat","model":model,"projectId":"a","agentId":"research",
+                "projectTaskId":task,"text":"Renegotiate"}))
+            .unwrap();
+            validate_turn(dir, &mut request).map(|_| ())
+        };
+        let list = artifacts.list().remove(0).id;
+        for (class, elsewhere) in [(Internal, true), (Confidential, false)] {
+            artifacts.set_classification(&list, class).unwrap();
+            assert_eq!(delegated("openai/test").is_ok(), elsewhere, "{class:?}");
+            assert_eq!(delegated("ollama/test"), Ok(()), "{class:?}");
+        }
+        std::fs::write(&artifacts.manifests()[0], "{").unwrap();
+        assert!(delegated("openai/test").is_err() && delegated("ollama/test").is_err());
+    }
+
     #[test]
     fn reassignment_rejects_worktree_creation_before_touching_the_folder() {
         let tmp = tempfile::tempdir().unwrap();
