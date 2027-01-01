@@ -262,11 +262,11 @@ impl TurnSteps<'_> {
             }
         };
         let result = tokio::select! {
-            mut results = self.run_batch(std::slice::from_ref(call), true) => results.pop().flatten(),
+            mut results = self.run_batch(std::slice::from_ref(call), true) => results.pop(),
             _ = guided => None,
         };
         let stopped = result.is_none() || *self.cancel.borrow();
-        let result = result.unwrap_or_else(cancelled_outcome);
+        let result = result.unwrap_or_else(|| tools::Outcome::err(stopped::MAY_HAVE_ACTED));
         host.emit(super::widget_gate::tool_end(id, call, &result, None));
         if stopped {
             return None;

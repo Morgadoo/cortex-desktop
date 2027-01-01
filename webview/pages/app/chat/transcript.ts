@@ -27,7 +27,7 @@ import { showAdvanced } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { collapseActivity, lastShown, leavesOut } from './simple-mode';
 import { hidePseudoCalls } from './pseudo-calls';
-import { wasStopped } from './run-report';
+import { stoppedAs, wasStopped } from './run-report';
 import { EARLIER_ANSWER, renderDraft, renderReasoning, seconds, thoughtTitle } from './said-before';
 import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets';
 import { translate } from '../core/i18n';
@@ -156,9 +156,10 @@ const WIKIPEDIA_RUN: PluralForms = { one: 'Searched Wikipedia · {0} query', oth
 
 const FAILED_COUNT = { one: '{0} step failed', other: '{0} steps failed' };
 
-/** The badge of a call that ended badly: red when it failed, quiet when the person stopped it. */
+/** The badge of a call that ended badly: red when it failed, quiet when it was stopped. */
 function problemBadge(part: Extract<Part, { kind: 'tool' }>): HTMLElement | null {
-  if (wasStopped(part)) return h('span', { class: 'step-badge quiet app-text' }, 'Not finished');
+  const stopped = stoppedAs(part);
+  if (stopped) return h('span', { class: 'step-badge quiet app-text' }, stopped.badge);
   // Open, a command's own row says how it ended.
   return callFailed(part) ? h('span', { class: `step-badge app-text${part.name === RUN_COMMAND ? ' when-closed' : ''}` }, 'Failed') : null;
 }
@@ -226,7 +227,8 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const first = run[0]!;
   const pending = run.find((p) => waiting(p, live));
   const running = live && run.some((p) => p.output === null);
-  const label = pending ? stepLabel(pending, live) : toolLabel(stepTool(first), running);
+  const stopped = run.every(wasStopped);
+  const label = pending ? stepLabel(pending, live) : toolLabel(stepTool(first), running || stopped);
   const wikipedia = run.every(fromWikipedia);
   const undone = run.filter((p) => p.isError).length;
   const failed = run.filter(callFailed).length;
@@ -234,7 +236,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
   const allFailed = !pending && !running && failed === run.length ? FAILED_RUN_LABELS[stepTool(first)] : undefined;
   // The label and the count apart, so the page translates the label (a bare "×2" is no text). A
   // count says what was done: the calls that failed or were stopped have a badge instead.
-  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
+  const title = allFailed ? [plural(failed, allFailed)] : pending ? labelNodes(label) : forms && !stopped ? [plural(run.length - undone || run.length, forms)] : [...labelNodes(label), ` ×${run.length}`];
   const commands = first.name === RUN_COMMAND;
   return h(
     'div',
@@ -244,6 +246,7 @@ function renderToolRun(run: Extract<Part, { kind: 'tool' }>[], live: boolean, du
       { class: 'step-row' },
       h('span', { class: 'step-icon' }, running ? activity('tool') : icon(allFailed ? 'close' : label.icon, 16)),
       h('span', { class: `step-title${allFailed ? ' failed' : ''}` }, ...title),
+      stopped ? h('span', { class: 'step-badge quiet app-text' }, 'Not finished') : null,
       failed && !allFailed ? h('span', { class: 'step-badge' }, failed === run.length ? 'Failed' : plural(failed, FAILED_COUNT)) : null,
       running && stepTool(first) === 'canvas_try' ? trialTime(duration) : seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null,
       // What was made is one click away.
@@ -337,6 +340,7 @@ function renderDelegate(part: Extract<Part, { kind: 'tool' }>, live: boolean, du
           ? plural(tasks.length, mode === 'sequential' ? RUNNING_TURNS : mode === 'debate' ? RUNNING_DEBATE : RUNNING_PARALLEL)
           : [plural(tasks.length, mode === 'debate' ? RAN_DEBATE : mode === 'sequential' ? RAN_TURNS : RAN), ' · ', plural(doneCount, { one: '{0} reported', other: '{0} reported' })]
       ),
+      wasStopped(part) ? problemBadge(part) : null,
       running && duration !== undefined ? elapsed(Date.now() - duration, 1000) : seconds(duration) ? h('span', { class: 'step-time' }, seconds(duration)) : null
     ),
     h('div', { class: 'step-content' }, h('div', { class: 'workers' }, rows))
@@ -373,7 +377,7 @@ export async function showWorkerSteps(callId: string, index: number, title: stri
 
 /** A step's label: what it wants to do while its approval card waits (U2-05), what it is doing, else what it did. */
 function stepLabel(part: Extract<Part, { kind: 'tool' }>, live: boolean): ReturnType<typeof toolLabel> {
-  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(stepTool(part), live && part.output === null);
+  const label = fromWikipedia(part) ? { ...toolLabel(part.name), action: 'Searched Wikipedia' } : toolLabel(stepTool(part), (live && part.output === null) || wasStopped(part));
   return waiting(part, live) ? { ...label, connector: '', action: wantsLabel(part.name) } : label;
 }
 
@@ -595,6 +599,8 @@ export function renderStandalone(part: Part, live: boolean, conversationId: stri
     return h('div', { class: 'notice-line' }, icon('wait', 14), h('span', {}, part.text));
   }
   if (part.kind !== 'tool') return h('div', {});
+  // Its card would show what it made; these two say it themselves.
+  if (wasStopped(part) && part.name !== 'canvas' && part.name !== 'run_code') return renderToolStep(part, live, undefined, conversationId);
   const html = htmlWrite(part);
   if (html)
     return h(

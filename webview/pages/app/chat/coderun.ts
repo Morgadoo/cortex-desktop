@@ -1,6 +1,6 @@
 /** A code run in the conversation: the program, what it printed, and the charts it saved. */
 import type { Part } from '../core/api';
-import { parseRunReport as parse, wasStopped } from './run-report';
+import { parseRunReport as parse, stoppedAs } from './run-report';
 import { runOutput, runRow, runStatus } from './run-output';
 import { showAdvanced } from '../core/prefs';
 import { clear, h } from '../ui/h';
@@ -174,7 +174,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const running = live && part.output === null;
   const report = parse(part.output);
   const name = LANGUAGE_NAMES[report?.language ?? language] ?? language;
-  const stopped = wasStopped(part);
+  const stopped = stoppedAs(part);
   const failed = part.isError && !stopped;
 
   const copy = iconButton({ icon: 'copy', title: 'Copy code', size: 'sm' });
@@ -187,7 +187,7 @@ export function renderCodeRun(part: Extract<Part, { kind: 'tool' }>, live: boole
   const advanced = showAdvanced.get();
   const commands = name === LANGUAGE_NAMES.bash;
   const doing = awaitsApproval(part, state.approvals) ? wantsLabel(part.name) : commands ? 'Running commands…' : 'Running code…';
-  const title = running ? doing : stopped ? 'Stopped before it finished' : commands ? 'Ran commands' : 'Ran code';
+  const title = running ? doing : stopped ? stopped.note : commands ? 'Ran commands' : 'Ran code';
   const meta = report ? [`${formatNumber(report.seconds, 1, true)}s`, ...(report.isolated && advanced ? [' · ', h('span', {}, 'sandboxed')] : [])] : [];
   // The code opens on a click; with advanced options on it is open while it runs.
   const codeBlock = runRow(

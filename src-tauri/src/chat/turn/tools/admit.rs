@@ -160,6 +160,7 @@ pub(in crate::chat::turn) async fn admit(
                 // A routine's card waits as long as its others, which the registry's does not.
                 (Some(_), presence) if last || presence == Presence::Pausing => {}
                 _ => {
+                    begins(call);
                     return Ok(Admitted {
                         scope: now.scope,
                         confirmed,
@@ -167,7 +168,7 @@ pub(in crate::chat::turn) async fn admit(
                         asked: false,
                         shown: Value::Null,
                         about,
-                    })
+                    });
                 }
             }
             let why = Why {
@@ -233,6 +234,7 @@ pub(in crate::chat::turn) async fn admit(
     super::saved::allowed(turn, verdict);
     // With what the yes keeps.
     let (now, facts) = read(call, turn, heard.raised()).await;
+    begins(call);
     Ok(Admitted {
         // If the chat read more while the card was up, that gate asks on its own.
         confirmed: untrusted(&now.scope) == shown,
@@ -242,6 +244,13 @@ pub(in crate::chat::turn) async fn admit(
         shown: content,
         about,
     })
+}
+
+/// A connector's tool has the registry's gate still to pass, which marks it.
+fn begins(call: &Call<'_>) {
+    if call.tool.connector_id.is_none() {
+        cortex_tools::progress::begins();
+    }
 }
 
 /// Refuses a call whose tool or connection the person has turned off.
