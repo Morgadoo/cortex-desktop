@@ -5970,5 +5970,16 @@
  "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "بقي على هذا الحاسوب، لكنه لم يُحوَّل إلى نص. تحقق من نموذج الكلام في الإعدادات ← الصوت.",
  "Private is on and there is no speech model here. Get one in Settings → Model.": "الوضع الخاص مفعّل ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
  "This is confidential and there is no speech model here. Get one in Settings → Model.": "هذا سري ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
- "What you say here stays on this computer, so a speech model here has to turn it into text.": "ما تقوله هنا يبقى على هذا الحاسوب، لذلك يجب أن يحوّله إلى نص نموذج كلام موجود هنا."
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "ما تقوله هنا يبقى على هذا الحاسوب، لذلك يجب أن يحوّله إلى نص نموذج كلام موجود هنا.",
+ "Cortex kept an earlier test of this tool, but cannot check that nobody changed it outside Cortex. It does not rely on that test, and asks you before it replaces it.": "احتفظ Cortex باختبار سابق لهذه الأداة، لكنه لا يستطيع التحقق من أن أحدًا لم يغيّره خارج Cortex. وهو لا يعتمد على ذلك الاختبار، ويسألك قبل أن يستبدله.",
+ "If you changed the result on purpose, replace the test. If not, keep it and correct the script.": "إن كنت قد غيّرت النتيجة عن قصد، فاستبدل الاختبار. وإلا فأبقِه وصحّح السكربت.",
+ "It is saved, and stays off until it gives that result.": "هي محفوظة، وتبقى متوقفة إلى أن تعطي تلك النتيجة.",
+ "Keep the test": "الإبقاء على الاختبار",
+ "Replace the earlier test?": "هل تريد استبدال الاختبار السابق؟",
+ "Replace the test": "استبدال الاختبار",
+ "Test not checked": "اختبار لم يتم التحقق منه",
+ "The tool no longer gives the result of an earlier test. Cortex cannot check that nobody changed that test outside Cortex, so it does not rely on it.": "لم تعد الأداة تعطي نتيجة اختبار سابق. لا يستطيع Cortex التحقق من أن أحدًا لم يغيّر ذلك الاختبار خارج Cortex، لذلك لا يعتمد عليه.",
+ "The tool no longer gives the result of its test. Correct the script, or bring back an earlier one from Versions, and then choose “Test and save” again.": "لم تعد الأداة تعطي نتيجة اختبارها. صحّح السكربت، أو استعد نسخة سابقة منه من «الإصدارات»، ثم اختر «اختبار وحفظ» مرة أخرى.",
+ "The tool was not turned on": "لم يتم تشغيل الأداة",
+ "With {0}, it now gives {1} instead of {2}.": "مع {0}، تعطي الآن {1} بدلًا من {2}."
 }

@@ -5970,5 +5970,16 @@
  "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Se quedó en este ordenador, pero no se pasó a texto. Revisa el modelo de voz en Configuración → Voz.",
  "Private is on and there is no speech model here. Get one in Settings → Model.": "Privado está activado y aquí no hay un modelo de voz. Descarga uno en Configuración → Modelo.",
  "This is confidential and there is no speech model here. Get one in Settings → Model.": "Esto es confidencial y aquí no hay un modelo de voz. Descarga uno en Configuración → Modelo.",
- "What you say here stays on this computer, so a speech model here has to turn it into text.": "Lo que dices aquí se queda en este ordenador, así que un modelo de voz de aquí tiene que pasarlo a texto."
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Lo que dices aquí se queda en este ordenador, así que un modelo de voz de aquí tiene que pasarlo a texto.",
+ "Cortex kept an earlier test of this tool, but cannot check that nobody changed it outside Cortex. It does not rely on that test, and asks you before it replaces it.": "Cortex guardó una prueba anterior de esta herramienta, pero no puede comprobar que nadie la haya cambiado fuera de Cortex. No se fía de esa prueba y te pregunta antes de reemplazarla.",
+ "If you changed the result on purpose, replace the test. If not, keep it and correct the script.": "Si cambiaste el resultado a propósito, reemplaza la prueba. Si no, consérvala y corrige el script.",
+ "It is saved, and stays off until it gives that result.": "Está guardada y seguirá desactivada hasta que dé ese resultado.",
+ "Keep the test": "Conservar la prueba",
+ "Replace the earlier test?": "¿Reemplazar la prueba anterior?",
+ "Replace the test": "Reemplazar la prueba",
+ "Test not checked": "Prueba sin comprobar",
+ "The tool no longer gives the result of an earlier test. Cortex cannot check that nobody changed that test outside Cortex, so it does not rely on it.": "La herramienta ya no da el resultado de una prueba anterior. Cortex no puede comprobar que nadie haya cambiado esa prueba fuera de Cortex, así que no se fía de ella.",
+ "The tool no longer gives the result of its test. Correct the script, or bring back an earlier one from Versions, and then choose “Test and save” again.": "La herramienta ya no da el resultado de su prueba. Corrige el script, o recupera uno anterior en Versiones, y después elige “Probar y guardar” otra vez.",
+ "The tool was not turned on": "La herramienta no se activó",
+ "With {0}, it now gives {1} instead of {2}.": "Con {0}, ahora da {1} en lugar de {2}."
 }

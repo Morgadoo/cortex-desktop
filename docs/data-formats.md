@@ -92,6 +92,9 @@ matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill
 aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
 Cortex from before this line ignores it.
 
+A tool in `chat/script-tools/` may have `unchecked`: earlier tests that no signature vouches for. A file
+without it has none, so it needs no step.
+
 `chat/sync.json` has how much the last sync did as counts, `lastTotals`. A file from before has a
 sentence in English instead, `lastReport`: it opens, and the window shows the time alone until the next
 sync. No step is needed.

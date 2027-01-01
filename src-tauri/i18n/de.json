@@ -5970,5 +5970,16 @@
  "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Auf diesem Computer geblieben, aber nicht in Text umgewandelt. Prüfe das Sprachmodell unter Einstellungen → Stimme.",
  "Private is on and there is no speech model here. Get one in Settings → Model.": "Privat ist an und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
  "This is confidential and there is no speech model here. Get one in Settings → Model.": "Das ist vertraulich und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
- "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln."
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln.",
+ "Cortex kept an earlier test of this tool, but cannot check that nobody changed it outside Cortex. It does not rely on that test, and asks you before it replaces it.": "Cortex hat einen früheren Test dieses Tools behalten, kann aber nicht prüfen, ob ihn jemand außerhalb von Cortex geändert hat. Es verlässt sich nicht auf diesen Test und fragt dich, bevor es ihn ersetzt.",
+ "If you changed the result on purpose, replace the test. If not, keep it and correct the script.": "Wenn du das Ergebnis absichtlich geändert hast, ersetze den Test. Wenn nicht, behalte ihn und korrigiere das Skript.",
+ "It is saved, and stays off until it gives that result.": "Es ist gespeichert und bleibt ausgeschaltet, bis es dieses Ergebnis liefert.",
+ "Keep the test": "Test behalten",
+ "Replace the earlier test?": "Den früheren Test ersetzen?",
+ "Replace the test": "Test ersetzen",
+ "Test not checked": "Test nicht geprüft",
+ "The tool no longer gives the result of an earlier test. Cortex cannot check that nobody changed that test outside Cortex, so it does not rely on it.": "Das Tool liefert nicht mehr das Ergebnis eines früheren Tests. Cortex kann nicht prüfen, ob jemand diesen Test außerhalb von Cortex geändert hat, und verlässt sich deshalb nicht darauf.",
+ "The tool no longer gives the result of its test. Correct the script, or bring back an earlier one from Versions, and then choose “Test and save” again.": "Das Tool liefert nicht mehr das Ergebnis seines Tests. Korrigiere das Skript oder hole ein früheres aus Versionen zurück, und wähle dann noch einmal „Testen und speichern“.",
+ "The tool was not turned on": "Das Tool wurde nicht eingeschaltet",
+ "With {0}, it now gives {1} instead of {2}.": "Mit {0} liefert es jetzt {1} statt {2}."
 }
