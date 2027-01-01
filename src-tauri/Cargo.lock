@@ -1926,6 +1926,7 @@ dependencies = [
  "regex",
  "rig-core",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

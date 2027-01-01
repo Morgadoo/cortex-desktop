@@ -23,6 +23,13 @@ An approval of an MCP server's tool, for every chat, for one chat or for a mini 
 - **WHEN** a tool was set to run without asking by a version that did not keep what it was for
 - **THEN** its next call asks once
 
+### Requirement: A yes is kept only while the tool and its connection are on
+Before a card is shown, and again after it is answered, the app SHALL check that the tool and its connection are on. When one of them is off, the call SHALL NOT be sent and no approval SHALL be kept.
+
+#### Scenario: The connection is turned off while the card waits
+- **WHEN** the person turns a connection off while a card of one of its tools waits, and then answers "Always allow"
+- **THEN** the call is not sent, nothing is kept, and after the connection is on again the next call asks
+
 ### Requirement: An approval of a written tool is for one version
 "Always allow" for a tool that the assistant wrote, and that can use the network or write files, SHALL count only for the version it was given to. After the tool changes, or an earlier version is brought back, its next call SHALL ask, also when the person approved the new version itself. A tool that cannot be read or checked SHALL have no such approval, and one that does not say what version it was for SHALL ask once more.
 

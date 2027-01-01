@@ -34,7 +34,7 @@ pub enum ToolError {
     InvalidInput(String),
     #[error("connector not authenticated")]
     NotAuthenticated,
-    #[error("connector disabled")]
+    #[error("This connection is off. To use it, turn it on in Connections.")]
     ConnectorDisabled,
     #[error("connector is not ready: {0}")]
     NotReady(String),

@@ -331,8 +331,16 @@ pub(in crate::chat::turn) async fn execute(
     };
     done.unwrap_or_else(|e| match e {
         ToolError::ApprovalDenied if gated => admit::declined_after_reading(call),
-        e => Outcome::err(e.to_ipc_string()),
+        e => told(e),
     })
+}
+
+/// What the model is told of a call that the registry refused. The window shows the person only the
+/// error's own words about a connection that is off (`run-output.ts`).
+fn told(error: ToolError) -> Outcome {
+    let off = matches!(error, ToolError::ConnectorDisabled);
+    let then = off.then_some(" Only the user can do that: say so, and do not retry it.");
+    Outcome::err(error.to_ipc_string() + then.unwrap_or_default())
 }
 
 /// Waits until the chat may no longer change `folder`.

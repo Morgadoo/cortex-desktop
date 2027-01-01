@@ -1549,7 +1549,6 @@
  "Scheduled {0}": "مجدولة {0}",
  "Scheduled: {0}": "مجدولة: {0}",
  "Scroll to bottom": "التمرير إلى الأسفل",
- "Seal chats, knowledge, memories, agents, tasks, canvases, libraries, the search index and backups with XChaCha20-Poly1305, under a key kept in the OS keychain. Anyone who copies Cortex’s folder or reads a backup of the disk sees only ciphertext; exports you make are written in the clear. Code sandboxes and skills stay readable for the programs that run them.": "تشفير المحادثات والمعرفة والذكريات والوكلاء والمهام واللوحات والمكتبات وفهرس البحث والنسخ الاحتياطية باستخدام XChaCha20-Poly1305، تحت مفتاح محفوظ في سلسلة مفاتيح نظام التشغيل. أي شخص ينسخ مجلد Cortex أو يقرأ نسخة احتياطية من القرص لن يرى سوى نص مشفّر، أما عمليات التصدير التي تجريها فتُكتب بدون تشفير. تبقى المساحات المعزولة للأكواد والمهارات قابلة للقراءة للبرامج التي تشغّلها.",
  "SearXNG": "SearXNG",
  "Search": "بحث",
  "Search (Ctrl+K) covers everything said, with highlighted matches.": "يشمل البحث (Ctrl+K) كل ما قيل، مع تمييز التطابقات.",
@@ -5974,5 +5973,14 @@
  "Confidential because of the chat it came from. While that chat is confidential, this stays so whatever you choose.": "سري بسبب المحادثة التي جاء منها. ما دامت تلك المحادثة سرية، يبقى هذا سريًا مهما كان اختيارك.",
  "Also for new memories and pages. What is Confidential or Restricted stays on this computer: only a model here reads it. You can change the classification of each in its own menu.": "ينطبق أيضًا على الذكريات والصفحات الجديدة. يبقى ما هو سري أو مقيد على هذا الحاسوب: لا يقرؤه إلا نموذج يعمل هنا. يمكنك تغيير تصنيف كل منها من قائمته.",
  "Confidential page": "صفحة سرية",
- "It is no longer there.": "لم يعد موجودًا."
+ "It is no longer there.": "لم يعد موجودًا.",
+ "Also not encrypted: your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.": "ولا تُشفَّر أيضًا: إعداداتك واتصالاتك، وفهرس مجلد ملاحظاتك بما فيه من عناوين وخصائص، والنسخ المأخوذة قبل التحديث، وحالات التقييم وعمليات التشغيل في اليوم الأخير التي كانت موجودة قبل تفعيل هذا الخيار.",
+ "No output": "لا مخرجات",
+ "Nothing was done: this chat has changed. It is shown again.": "لم يُنفَّذ أي شيء: تغيّرت هذه المحادثة. وهي معروضة الآن من جديد.",
+ "This connection is off. To use it, turn it on in Connections.": "هذا الاتصال متوقف. لاستخدامه، شغّله في «الاتصالات».",
+ "Encrypts your chats, memories, knowledge, projects, agents, routines, artifacts, libraries and backups. The key is in your system’s keychain, so someone who copies Cortex’s folder can’t read them. Not encrypted: the browser profiles of agents, with their sign-ins, the homes of agents, with what they install and save, files that code works on, skills, and usage statistics, which hold no text from your chats. Other programs need to read those. What you export isn’t encrypted either.": "يشفّر محادثاتك وذكرياتك ومعرفتك ومشاريعك ووكلاءك ومهامك الروتينية وعناصرك المنشأة ومكتباتك ونسخك الاحتياطية. المفتاح محفوظ في سلسلة مفاتيح نظامك، لذلك لا يستطيع من ينسخ مجلد Cortex قراءتها. ما لا يُشفَّر: ملفات تعريف المتصفح الخاصة بالوكلاء مع بيانات تسجيل الدخول، والمجلدات الشخصية للوكلاء مع ما يثبّتونه ويحفظونه، والملفات التي يعمل عليها الكود، والمهارات، وإحصاءات الاستخدام التي لا تحتوي على نص من محادثاتك. تحتاج برامج أخرى إلى قراءتها. وما تصدّره لا يُشفَّر أيضًا.",
+ "Cortex couldn’t set your old data aside": "لم يتمكن Cortex من وضع بياناتك القديمة جانبًا",
+ "Your data is from an early version of Cortex, which this one can’t read. Cortex keeps it by giving its folder another name, and that failed, so it didn’t start. Your data is still there. Close other programs that use this folder, check that you can change the folder it is in, and open Cortex again.": "بياناتك من إصدار قديم من Cortex لا يستطيع هذا الإصدار قراءته. يحتفظ بها Cortex بإعطاء مجلدها اسمًا آخر، وقد فشل ذلك، لذلك لم يبدأ. بياناتك ما زالت موجودة. أغلق البرامج الأخرى التي تستخدم هذا المجلد، وتأكد من أنه يمكنك تعديل المجلد الذي يحتويه، ثم افتح Cortex مجددًا.",
+ "Cortex couldn’t prepare its folder": "لم يتمكن Cortex من تجهيز مجلده",
+ "Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again.": "لم يتمكن Cortex من الكتابة في المجلد الذي يحفظ فيه بياناتك، لذلك لم يبدأ ولم يحفظ شيئًا. تأكد من وجود مساحة خالية على القرص ومن أنه يمكنك تعديل هذا المجلد، ثم افتح Cortex مجددًا."
 }

@@ -74,21 +74,19 @@ mod relay {
         })
     }
 
-    /// Starts the relay and gives its port; `None` without a store. The relay is no child of the command, which could wait for it,
-    /// and holds nothing of the command's output, which would seem not to have ended.
+    /// Starts the relay and gives its port; `None` without a store. The relay is no child of the
+    /// command, which could wait for it, and holds nothing of the command's output, which would seem
+    /// not to have ended.
     fn start(socket: &OsStr) -> io::Result<Option<u16>> {
-        // The store takes the socket's name away at the first connection, so that nobody else finds
-        // it. Here it stays, as it is mounted.
-        if UnixStream::connect(socket).is_err() {
-            return Ok(None);
-        }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let port = listener.local_addr()?.port();
         let status = itself(socket, APART, OwnedFd::from(listener).into())?.status()?;
-        match status.success() {
-            true => Ok(Some(port)),
-            false => Err(io::Error::other("the relay did not start")),
+        if !status.success() {
+            return Err(io::Error::other("the relay did not start"));
         }
+        // The first connection says that the tools can connect, so it is the last step. The store
+        // then takes the socket's name away, so that nobody else finds it. Here it stays mounted.
+        Ok(UnixStream::connect(socket).is_ok().then_some(port))
     }
 
     fn itself(socket: &OsStr, word: &str, listener: Stdio) -> io::Result<Command> {

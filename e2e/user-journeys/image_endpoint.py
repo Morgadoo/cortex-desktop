@@ -4,7 +4,7 @@ import sys
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, mock_requests, model_calls, reply, text_of, until
+from common import Journey, click_css, click_text, connect, invoke, mock_requests, model_calls, reply, text_of, until
 
 phase = sys.argv[2]
 d = connect()
@@ -67,12 +67,13 @@ try:
         @j.step("Image mode keeps the draft and opens the image setting without a request")
         def setup():
             box = new_chat()
-            d.find_element(By.CSS_SELECTOR, '.bar-left button[title="Add"]').click()
+            click_css(d, '.bar-left button[title="Add"]')
             d.execute_script("document.querySelector('.plus-menu .more-entries')?.click()")
             click_text(d, "Create an image", ".plus-menu")
             before = len(model_calls()), len(image_calls())
             box.send_keys(prompt, Keys.RETURN, Keys.RETURN)
-            until(lambda: d.find_element(By.CSS_SELECTOR, ".toast-action"), "setup link").click()
+            until(lambda: text_of(d, ".toast-action"), "setup link")
+            click_css(d, ".toast-action")
             # Read by the page itself: Settings may draw its cards again between a look and the next.
             value = lambda css: d.execute_script("return document.querySelector(arguments[0])?.value ?? null", css)
             until(lambda: value('[data-setting="images-and-voice"] input') is not None, "image field")

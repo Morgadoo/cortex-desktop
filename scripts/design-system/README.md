@@ -10,10 +10,10 @@ python3 -B scripts/design-system/render.py "$(git rev-parse --git-common-dir)/cl
 
 | File | Theme | Viewport | Sample |
 | --- | --- | --- | --- |
-| `design-light.png` | Light | 680 × 940 | English |
-| `design-dark.png` | Dark | 680 × 940 | English |
-| `design-narrow.png` | Light | 360 × 940 | English |
-| `design-rtl.png` | Dark | 680 × 940 | Arabic, right to left |
+| `design-light.png` | Light | 680 × 1010 | English |
+| `design-dark.png` | Dark | 680 × 1010 | English |
+| `design-narrow.png` | Light | 360 × 1010 | English |
+| `design-rtl.png` | Dark | 680 × 1010 | Arabic, right to left |
 
 `catalog.ts` calls all 14 factories in `webview/pages/app/ui/ui.ts` with
 synthetic data. The runner joins the production CSS in `webview/styles/app/order.txt`
@@ -28,7 +28,8 @@ switch and List segment, dispatches arrow and Home keys, checks panel linkage,
 dialog spacing and field associations, focuses the name input and checks
 the callback, selection, focus shadow, disabled opacity, tab backgrounds and
 direction, viewport bounds of the main groups and controls, snapshot size and
-different theme backgrounds. Failures exit nonzero. Inspect the images for
+different theme backgrounds. It also shows a notice and checks that it covers
+nothing and takes no focus. Failures exit nonzero. Inspect the images for
 default and selected controls, focus, disabled/busy saving, success and error
 badges, empty state and dialog layout. In RTL, check the back arrow, mixed
 filename text and close button spacing.

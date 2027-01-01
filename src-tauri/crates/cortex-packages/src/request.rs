@@ -106,6 +106,18 @@ impl Fetch {
         }
     }
 
+    /// Whether it is for a file, whose bytes alone say what it is.
+    pub fn is_file(&self) -> bool {
+        self.accept == "*/*"
+    }
+
+    /// The same at `address`, where its registry sent it on to: only for the same package, or the
+    /// same file.
+    pub fn gone_on_to(self, address: String) -> Option<Self> {
+        let same = at(&address).is_some_and(|there| Some(there) == at(&self.address));
+        same.then_some(Self { address, ..self })
+    }
+
     /// A file that its registry announced, or the separate metadata of a Python one.
     pub fn file(announced: &Announced, only_metadata: bool) -> Self {
         let end = if only_metadata { ".metadata" } else { "" };
@@ -117,11 +129,11 @@ impl Fetch {
     }
 }
 
-/// Whether an answer may send on to `address`: only to a listed host.
-pub fn may_go_on_to(address: &str) -> bool {
-    let place = address.strip_prefix("https://");
-    let host = place.and_then(|place| place.split(['/', '?', '#']).next());
-    host.is_some_and(|host| HOSTS.contains(&host))
+/// What is at `address`, read as a command's request is: a listed host alone, without a port or a
+/// user's name, and a path without a query.
+fn at(address: &str) -> Option<Asked> {
+    let (host, path) = address.strip_prefix("https://")?.split_once('/')?;
+    asked("GET", host, &format!("/{path}")).ok()
 }
 
 /// Reads a request. `host` is the one the connection was opened for and `path` what the request
