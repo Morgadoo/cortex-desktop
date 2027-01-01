@@ -24,8 +24,8 @@
 - A branch made from an earlier message begins with all that the chat had read, also after that message. What a chat read is a count without the message it belongs to, so a cut would need a new record in every chat. It asks more than needed, never less.
 - In a chat from before this change, a reference that the person added after a file is no longer filled in. The list of attached files that a program gets still reads such a message as before.
 - A server that changes a tool in an open session is noticed when the next session opens.
-- A long option of `curl` whose name is cut short is not known to take a value: a beginning can also be the whole name of an option without one (`--ssl`, `--parallel`). `curl --user-a --quote` with an address asks as sending.
-- In a line that is not plain, what stands after ` | ` is not looked at once no `curl` or `wget` is named any more. So a program that only a variable names there (`C=curl; cat a | $C -T -`) and an option that a function or `sh -c` gets after it (`f() { curl "$1" | cat; }; f -d@x`) are missed.
+- A long option of `curl` whose name is cut short is not known to take a value, as the beginning can also be the whole name of an option without one. Such a command can ask as sending although it only reads.
+- A command is not recognised as sending when a script or another program sends, or when the line builds the name of the program or its options in a part that the reader does not look at. It still follows the rules for any other command: it asks in the modes that ask about commands, and where it would run on this computer without the chat's permission for that; in isolation without a network it reaches nobody. Where the person allowed both commands and the network, it runs without a card.
 - What the person copies from one chat and pastes in another carries no mark.
 
 ## Approval and isolation
