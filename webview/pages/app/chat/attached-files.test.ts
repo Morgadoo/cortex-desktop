@@ -40,3 +40,12 @@ test('a chat mentioned by reference is a chip with its title, or with none a wor
     ['Garden', 'Untitled']
   );
 });
+
+test('a library document sent by reference is a chip with its name, not its markup', () => {
+  const { rest, files } = attachedFiles('Sum it up.\n\n<document library="l1" id="d1" title="pay.txt"/>');
+  assert.equal(rest, 'Sum it up.');
+  assert.deepEqual(
+    files.map((f) => f.textContent),
+    ['pay.txt']
+  );
+});

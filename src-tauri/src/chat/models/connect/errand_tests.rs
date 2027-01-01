@@ -68,7 +68,7 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
         "instructions preview: errand",
     ),
     (
-        "chat/integrations/api_server/mod.rs",
+        "chat/integrations/api_server/asking.rs",
         "another app's request: errand",
     ),
     (
@@ -118,7 +118,7 @@ const ENTRY_POINTS: &[(&str, &str)] = &[
     ("chat/cli/headless_code.rs", "headless code runs: for_run"),
     (
         "chat/commands/providers_commands.rs",
-        "testing the model the person names",
+        "testing the model the person names: refused where the client is made (connect_model)",
     ),
 ];
 
@@ -183,6 +183,9 @@ struct FakeRungs {
 impl Rungs for FakeRungs {
     fn private(&self) -> bool {
         self.private
+    }
+    fn runs_here(&self, model: &str) -> bool {
+        crate::chat::profiles::runs_here(&Default::default(), model)
     }
     async fn model(&self, _: Profile) -> Option<String> {
         Some(CLOUD.into())
@@ -363,4 +366,82 @@ async fn a_run_nobody_watches_never_reaches_the_cloud_server() {
     );
     assert_eq!(here_got.lock().unwrap().len(), 1);
     assert!(cloud_got.lock().unwrap().is_empty());
+}
+
+/// "Test" in the settings of a service, as the window calls it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn testing_a_model_elsewhere_is_refused_with_privado_in_the_words_of_a_chat() {
+    use crate::chat::commands::testing;
+    use tauri::Manager as _;
+    let (server, got) = server().await;
+    // The same server, at an address that counts as another machine.
+    let dir = setup(&server, Some(&server.replace("127.0.0.1", "0.0.0.0")));
+    let (app, window) = testing::window(
+        dir.path(),
+        tauri::generate_handler![crate::chat::commands::chat_test_model],
+    );
+    app.manage(crate::chat::ChatState::default());
+    let test = || {
+        let arguments = json!({ "reference": "llamacpp/small" });
+        testing::call(&window, "chat_test_model", arguments)
+    };
+    assert_eq!(test().unwrap_err(), PRIVATE_CHAT);
+    assert!(got.lock().unwrap().is_empty());
+
+    crate::chat::egress::set_private(dir.path(), false);
+    assert_eq!(test().unwrap(), "A title");
+    assert_eq!(got.lock().unwrap().len(), 1);
+}
+
+/// The rule is where the client is made, so that a caller that forgets to ask gets none.
+#[tokio::test]
+async fn no_client_is_made_for_a_model_elsewhere_with_privado_on() {
+    let dir = setup("http://127.0.0.1:9/v1", Some("http://127.0.0.1:9/v1"));
+    let named = ["openai/gpt-5-mini", "anthropic/claude-haiku-5-5"];
+    for reference in named {
+        let refused = connect_model(dir.path(), reference).await;
+        assert_eq!(refused.err().unwrap().to_string(), PRIVATE_CHAT);
+    }
+    assert!(connect_model(dir.path(), "llamacpp/small").await.is_ok());
+    crate::chat::egress::set_private(dir.path(), false);
+    for reference in named {
+        let other = connect_model(dir.path(), reference).await.err();
+        assert!(other.is_none_or(|e| e.to_string() != PRIVATE_CHAT));
+    }
+}
+
+/// The rule is asked again before every request, so that a client from before sends nothing more.
+#[tokio::test]
+async fn a_client_made_before_sends_nothing_once_privado_is_on() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let asked = Arc::new(AtomicUsize::new(0));
+    let seen = asked.clone();
+    let app = Router::new().fallback(move || async move {
+        seen.fetch_add(1, Ordering::SeqCst);
+        axum::http::StatusCode::BAD_REQUEST
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    // One address counts as another machine, the other is this one.
+    let elsewhere = setup("", Some(&format!("http://0.0.0.0:{port}/v1")));
+    let here = setup("", Some(&format!("http://127.0.0.1:{port}/v1")));
+    for (dir, sent) in [(&elsewhere, 0), (&here, 2)] {
+        crate::chat::egress::set_private(dir.path(), false);
+        let model = connect_model(dir.path(), "llamacpp/small").await.unwrap();
+        asked.store(0, Ordering::SeqCst);
+        assert!(model.call(request()).await.is_err());
+        assert_eq!(asked.swap(0, Ordering::SeqCst), 1);
+        crate::chat::egress::set_private(dir.path(), true);
+        let called = model.call(request()).await.unwrap_err();
+        let mut stream = model.stream(request()).unwrap();
+        while futures::StreamExt::next(&mut stream).await.is_some() {}
+        let streamed = stream.finish().await.unwrap_err();
+        assert_eq!(asked.load(Ordering::SeqCst), sent);
+        for error in [called, streamed] {
+            let why = crate::chat::egress::refusal(&error);
+            assert_eq!(why.as_deref(), (sent == 0).then_some(PRIVATE_CHAT));
+            assert!(sent > 0 || !error.is_retryable());
+        }
+    }
 }

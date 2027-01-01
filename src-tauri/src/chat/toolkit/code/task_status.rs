@@ -13,7 +13,7 @@ use super::{
     git, list_repos, list_tasks, load_task, save_task, task_pr, CodeTask, Forge, Forges, MergeVia,
     Merged, PrState, Repo, TaskState,
 };
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress::{Pass, Purpose};
 
 /// The folders of the active tasks, and those that the other tasks had.
 pub(crate) fn task_folders(config_dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -75,7 +75,7 @@ impl TaskRefresh {
         let branch = default_branch(dir, repo);
         let remote = git(dir, &["remote", "get-url", "origin"])
             .map(|url| super::without_credentials(url.trim()))
-            .filter(|url| egress::check_in(config, Purpose::Connector, url).is_ok());
+            .filter(|url| Pass::new(config, Purpose::Connector).check(url).is_ok());
         if remote.is_some() {
             fetch(dir, &branch, FETCH_LIMIT);
         }
@@ -146,9 +146,9 @@ impl TaskRefresh {
                             .as_ref()
                             .filter(|pr| pr.head.as_deref().is_none_or(|head| head == tip));
                         let found = requests.get_or_insert_with(|| {
-                            remote
-                                .as_deref()
-                                .and_then(|url| forge_heads(dir, url, &Forges::default()))
+                            remote.as_deref().and_then(|url| {
+                                forge_heads(dir, url, &Forges::by_itself(config, url))
+                            })
                         });
                         found
                             .as_ref()
@@ -373,7 +373,8 @@ fn forge_heads(dir: &Path, remote: &str, tools: &Forges) -> Option<HashMap<Strin
     for forge in task_pr::candidates(remote) {
         let result = match forge {
             Forge::Github => task_pr::cli(
-                &tools.gh,
+                tools,
+                Forge::Github,
                 dir,
                 &[
                     "pr",
@@ -387,7 +388,8 @@ fn forge_heads(dir: &Path, remote: &str, tools: &Forges) -> Option<HashMap<Strin
                 ],
             ),
             Forge::Gitlab => task_pr::cli(
-                &tools.glab,
+                tools,
+                Forge::Gitlab,
                 dir,
                 &[
                     "mr",

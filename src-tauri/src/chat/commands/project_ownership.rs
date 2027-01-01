@@ -241,7 +241,8 @@ pub(super) fn validate_turn(
         || role.machine.is_some()
         || !role.members.is_empty()
         || !providers::project_model(&configured, &request.model)
-        || (configured.profiles.private && !crate::chat::profiles::runs_here(&request.model))
+        || (configured.profiles.private
+            && !crate::chat::profiles::runs_here(&configured, &request.model))
     {
         return Err("This runner or model cannot enforce the project scope.".into());
     }

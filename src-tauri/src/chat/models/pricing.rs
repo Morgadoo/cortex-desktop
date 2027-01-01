@@ -8,14 +8,13 @@
 //! nobody prices is counted apart at [`ESTIMATE`], a deliberately high price, so a budget still
 //! stops it and the page can say the figure is an estimate.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use rig_core::catalog::Pricing;
 use rig_core::completion::Usage;
 use serde::{Deserialize, Serialize};
 
-use crate::chat::providers;
+use crate::chat::providers::{self, ProvidersFile};
 
 /// The price of a model as the person enters it: US dollars per million tokens.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -77,11 +76,11 @@ pub struct PriceView {
 }
 
 /// The price `reference` is counted at, and where it comes from.
-fn lookup(own: &BTreeMap<String, ModelPrice>, reference: &str) -> (PriceSource, Option<Pricing>) {
-    if let Some(p) = own.get(reference).filter(|p| valid(p)) {
+fn lookup(file: &ProvidersFile, reference: &str) -> (PriceSource, Option<Pricing>) {
+    if let Some(p) = file.model_prices.get(reference).filter(|p| valid(p)) {
         return (PriceSource::Own, Some(p.pricing()));
     }
-    if crate::chat::profiles::runs_here(reference) || reference.starts_with("local/") {
+    if crate::chat::profiles::runs_here(file, reference) {
         return (PriceSource::Here, None);
     }
     // A reseller's id may carry its maker (`openrouter/anthropic/claude-sonnet-4.5`).
@@ -110,15 +109,14 @@ pub(crate) fn settle(config_dir: &Path, reference: &str, usage: &mut Usage) -> f
         return 0.0;
     }
     // The settings file is read only for a call nobody priced.
-    let own = providers::load(config_dir).model_prices;
-    settle_with(&own, reference, usage)
+    settle_with(&providers::load(config_dir), reference, usage)
 }
 
-fn settle_with(own: &BTreeMap<String, ModelPrice>, reference: &str, usage: &mut Usage) -> f64 {
+fn settle_with(file: &ProvidersFile, reference: &str, usage: &mut Usage) -> f64 {
     if usage.cost.is_some() {
         return 0.0;
     }
-    match lookup(own, reference) {
+    match lookup(file, reference) {
         (_, Some(pricing)) => {
             usage.cost = pricing.cost(usage);
             0.0
@@ -133,11 +131,11 @@ fn settle_with(own: &BTreeMap<String, ModelPrice>, reference: &str, usage: &mut 
 
 /// How each of `references` is priced, for the settings' list.
 pub(crate) fn views(config_dir: &Path, references: &[String]) -> Vec<PriceView> {
-    let own = providers::load(config_dir).model_prices;
+    let file = providers::load(config_dir);
     references
         .iter()
         .map(|reference| {
-            let (source, pricing) = lookup(&own, reference);
+            let (source, pricing) = lookup(&file, reference);
             PriceView {
                 reference: reference.clone(),
                 source,
@@ -145,7 +143,7 @@ pub(crate) fn views(config_dir: &Path, references: &[String]) -> Vec<PriceView> 
                     input: p.input,
                     output: p.output,
                     cache_read: if source == PriceSource::Own {
-                        own[reference].cache_read
+                        file.model_prices[reference].cache_read
                     } else {
                         p.cache_read
                     },
@@ -168,17 +166,27 @@ pub(crate) fn set(
             ));
         }
     }
-    let mut file = providers::load(config_dir);
-    match price {
-        Some(p) => file.model_prices.insert(reference.to_string(), p),
-        None => file.model_prices.remove(reference),
-    };
-    providers::save(config_dir, &file)
+    providers::update(config_dir, |file| {
+        match price {
+            Some(p) => file.model_prices.insert(reference.to_string(), p),
+            None => file.model_prices.remove(reference),
+        };
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
+
+    /// [`super::settle_with`] for a person who entered only these prices.
+    fn settle_with(own: &BTreeMap<String, ModelPrice>, reference: &str, usage: &mut Usage) -> f64 {
+        let file = ProvidersFile {
+            model_prices: own.clone(),
+            ..Default::default()
+        };
+        super::settle_with(&file, reference, usage)
+    }
 
     #[test]
     fn a_model_newer_than_the_catalog_is_estimated_at_the_version_before() {

@@ -4,6 +4,8 @@ use super::*;
 use crate::chat::error::ChatError;
 
 use crate::chat::agents::standalone_team;
+use crate::chat::artifact_gate::{Ask, Gate, GivenSoFar, Handed};
+use crate::chat::references;
 
 #[test]
 fn implicit_routes_and_messages_exclude_project_roles() {
@@ -32,7 +34,7 @@ pub(super) async fn message_agent(
     arguments: &Value,
     scope: &crate::tools::session_scope::SessionScope,
     approval: ApprovalMode,
-    stay_here: bool,
+    gate: &Gate,
 ) -> tools::Outcome {
     let fail = |text: String| tools::Outcome {
         text,
@@ -86,7 +88,8 @@ pub(super) async fn message_agent(
         let model = crate::chat::connect::for_run(config_dir, &model).await?; // Privado: here.
         let id = uuid::Uuid::new_v4().to_string();
         let mut c = Conversation::new(id.clone(), None, Some(model.clone()));
-        c.confidential = crate::chat::artifact_gate::carries(&model, stay_here)?;
+        let stays = gate.stays(config_dir);
+        c.confidential = crate::chat::artifact_gate::carries(config_dir, &model, stays)?;
         c.title = format!(
             "From {sender}: {}",
             s("message").chars().take(50).collect::<String>()
@@ -131,6 +134,7 @@ pub(super) async fn message_agent(
             instructions_off: false,
             ..TurnRequest::default()
         };
+        let given = host.chat_state().part::<Handed>().to(&id, &gate.given());
         // A turn of its own, so the other agent's events stream to its chat as usual.
         queue_turn(host, request, cancel)
             .await
@@ -140,18 +144,7 @@ pub(super) async fn message_agent(
         if host.registry().outside(&id).seen() > 0 {
             host.registry().record_outside(from_chat, None);
         }
-        let done = store::load_conversation(config_dir, &id)?;
-        if done.confidential && !stay_here {
-            return Err(ChatError::Invalid(
-                crate::chat::artifact_gate::KEPT_IN.into(),
-            ));
-        }
-        let reply = done
-            .messages
-            .last()
-            .filter(|m| matches!(m, Message::Assistant(_)))
-            .map(crate::chat::context::message_text)
-            .unwrap_or_default();
+        let reply = reply_for(config_dir, &id, gate, &given)?;
         if reply.trim().is_empty() {
             return Err(ChatError::Invalid(format!(
                 "{} could not answer.",
@@ -175,12 +168,36 @@ pub(super) async fn message_agent(
     }
 }
 
+/// What the other agent answered in the chat `id`, for the sender whose `gate` it is. What that agent
+/// was `given` counts for the sender from then on; refused when it stays and the sender does not.
+fn reply_for(
+    config_dir: &std::path::Path,
+    id: &str,
+    gate: &Gate,
+    given: &GivenSoFar,
+) -> Result<String, ChatError> {
+    let done = store::load_conversation(config_dir, id)?;
+    let stays = done.confidential || !given.may_leave(config_dir);
+    if stays && !gate.stays(config_dir) {
+        return Err(ChatError::Invalid(
+            crate::chat::artifact_gate::KEPT_IN.into(),
+        ));
+    }
+    gate.took(given);
+    let last = done.messages.last();
+    let answer = last.filter(|m| matches!(m, Message::Assistant(_)));
+    Ok(answer
+        .map(crate::chat::context::message_text)
+        .unwrap_or_default())
+}
+
 /// The agents one of which would be chosen for the chat `request` starts; none when the chat
 /// exists, has its agent or folder, or choosing is off.
 pub(super) fn teams(dir: &std::path::Path, request: &TurnRequest) -> Vec<agents::Agent> {
     let chosen = request.agent_id.is_some()
         || request.workdir.is_some()
-        || store::load_conversation(dir, &request.conversation_id).is_ok();
+        // One that cannot be read is no new chat.
+        || !matches!(store::find_conversation(dir, &request.conversation_id), Ok(None));
     if chosen || request.text.trim().is_empty() || !agents::routing_enabled(dir) {
         return Vec::new();
     }
@@ -197,11 +214,20 @@ pub(super) async fn route_to_agent(host: &dyn Host, mut request: TurnRequest) ->
     if team.is_empty() {
         return request;
     }
-    // The fast model decides when Auto has one; otherwise the chat's own.
+    // The fast model decides when Auto has one; otherwise the chat's own, which is also the one a
+    // message with confidential content was kept on. Elsewhere such a message is not sent.
+    let stays = reading_of(host, &dir, &request).ask();
+    let here = stays.stays();
     let reference = crate::chat::router::models(&providers::load(&dir))
+        .filter(|_| !here)
         .map_or_else(|| request.model.clone(), |(fast, _)| fast);
     let ask = CompletionRequest::new(Message::user(agents::route_prompt(&team, &request.text)));
-    let reply = match ask_text(&dir, &reference, ask, 30).await {
+    let asked = async {
+        let (model, gate) =
+            crate::chat::artifact_gate::for_chat(&dir, &reference, "", stays).await?;
+        crate::chat::connect::ask_text_gated(&dir, &model, ask, 30, Some(&gate)).await
+    };
+    let reply = match asked.await {
         Ok(r) => r,
         Err(e) => {
             warn!("could not route the chat to an agent: {e}");
@@ -231,7 +257,7 @@ pub(super) async fn auto_route(
         return Ok(request);
     }
     let dir = host.config_dir()?;
-    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
+    let conversation = store::find_conversation(&dir, &request.conversation_id)?;
     // Regenerating: the message being answered again decides.
     let text = if !request.has_prompt() {
         conversation
@@ -247,9 +273,12 @@ pub(super) async fn auto_route(
         text,
         images: request.images.len(),
     };
-    // The cloud tier only when the Decisor may send this text out (design D3).
+    // The cloud tier only when the Decisor may send this text out (design D3), and never for a
+    // chat or a message with confidential content: the turn itself is kept here only later.
+    let stays = reading_of(host, &dir, &request).ask();
+    let reference = (!stays.stays()).then(|| routing::cloud_reference(&dir, &state));
     let mut cloud: Option<Arc<dyn crate::chat::decisor::cloud::CloudModel>> = None;
-    if let Some(reference) = routing::cloud_reference(&dir, &state) {
+    if let Some(reference) = reference.flatten() {
         match host.connect_model(&reference).await {
             Ok(model) => {
                 cloud = Some(Arc::new(crate::chat::decisor::cloud::Recorded {
@@ -263,7 +292,9 @@ pub(super) async fn auto_route(
         }
     }
     let deciders = routing::deciders(&dir, cloud, !temporary);
-    let routed = routing::route(&deciders, &AppRungs::new(&dir), &state).await?;
+    let rungs = AppRungs::new(&dir);
+    let routed = routing::route(&deciders, &rungs, &state);
+    let routed = crate::chat::egress::only_while(move || !stays.stays(), routed).await?;
     info!(
         "Automático chose {} ({:?}): {:?}",
         routed.model, routed.profile, routed.reason
@@ -304,78 +335,196 @@ fn profile_speed(profile: crate::chat::profiles::Profile) -> Speed {
     }
 }
 
-/// What a turn would read that stays on this computer (R5.10): the titles of the confidential
-/// or restricted artifacts among the chat's canvases, the project's notebook and decision log
-/// and the artifacts its messages mention, and whether the chat's history holds such content (a
-/// confidential canvas of the chat, whose tool calls are in the history, or a chat already
-/// marked confidential).
+/// What a turn, or an errand on its text, does with the confidential content it would read
+/// (R5.10). What is there and cannot be read counts as confidential.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Needs {
-    pub(super) titles: Vec<String>,
-    pub(super) in_history: bool,
+pub(super) enum Needs {
+    /// There is none.
+    #[default]
+    Nothing,
+    /// Only what surrounds the chat, its project's notebook or decision log, is confidential, by
+    /// title. A model elsewhere answers without it: a question that does not refer to it is not a
+    /// question about it.
+    LeaveOut(Vec<String>),
+    /// The chat holds or read such content, or what was written refers to some: neither goes to a
+    /// model elsewhere.
+    StayHere,
 }
 
+impl Needs {
+    pub(super) fn stay_here(&self) -> bool {
+        *self == Needs::StayHere
+    }
+}
+
+/// [`needs`], to be asked again as things are then: a model is reached only after waits.
+pub(crate) struct Reading {
+    cache: Arc<TurnStateCache>,
+    dir: std::path::PathBuf,
+    /// The chat as it was, for one that is not saved.
+    chat: Option<Conversation>,
+    id: Option<String>,
+    new_in: Option<String>,
+    text: String,
+}
+
+impl Reading {
+    pub(super) fn now(&self) -> Needs {
+        let saved = (self.id.as_deref()).map(|id| store::find_conversation(&self.dir, id));
+        let saved = match saved.transpose() {
+            Ok(saved) => saved.flatten(),
+            Err(e) => {
+                warn!("a chat that cannot be read counts as confidential: {e}");
+                return Needs::StayHere;
+            }
+        };
+        let chat = saved.as_ref().or(self.chat.as_ref());
+        let id = self.id.as_deref().unwrap_or_default();
+        let new_in = self.new_in.as_deref();
+        needs(&self.cache.at(&self.dir), chat, id, new_in, &self.text)
+    }
+
+    pub(super) fn ask(self) -> Ask {
+        Ask::new(move || self.now().stay_here())
+    }
+}
+
+/// The reading for the turn `request` would start.
+fn reading_of(host: &dyn Host, dir: &std::path::Path, request: &TurnRequest) -> Reading {
+    Reading {
+        cache: host.chat_state().part(),
+        dir: dir.to_path_buf(),
+        chat: None,
+        id: Some(request.conversation_id.clone()),
+        new_in: request.project_id.clone(),
+        text: request.text.clone(),
+    }
+}
+
+/// Whether an errand on what the chat holds stays on this computer.
+pub(super) fn chat_stays(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+) -> Ask {
+    let reading = Reading {
+        cache: host.chat_state().part(),
+        dir: dir.to_path_buf(),
+        chat: Some(conversation.clone()),
+        id: Some(conversation.id.clone()),
+        new_in: None,
+        text: String::new(),
+    };
+    reading.ask()
+}
+
+/// Whether what was written in the running chat `id`, also while the turn works, refers to something
+/// that stays here. What the turn itself makes is no reason to stop it: its model wrote it.
+pub(super) fn messages_stay(dir: &std::path::Path, id: &str) -> Ask {
+    let (dir, id) = (dir.to_path_buf(), id.to_string());
+    Ask::new(move || references::saved_chat_stays(&dir, &id))
+}
+
+/// Keeps the turn's searches here when its chat stays here.
+pub(super) fn settle_question(
+    host: &dyn Host,
+    dir: &std::path::Path,
+    conversation: &Conversation,
+    gate: &Gate,
+) {
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
+    if needs(&state, Some(conversation), &conversation.id, None, "").stay_here() {
+        gate.keep_question();
+    }
+}
+
+/// Whether an errand on `text`, written in or taken from the chat `id`, stays on this computer: by
+/// what the chat holds and refers to, and what the text itself refers to ([`needs`]).
+pub(crate) fn text_stays(
+    chats: &crate::chat::ChatState,
+    dir: &std::path::Path,
+    id: Option<&str>,
+    text: &str,
+) -> Ask {
+    let reading = Reading {
+        cache: chats.part(),
+        dir: dir.to_path_buf(),
+        chat: None,
+        id: id.map(str::to_string),
+        new_in: None,
+        text: text.to_string(),
+    };
+    reading.ask()
+}
+
+/// Whether the answer that the last turn of the chat `id` wrote stays on this computer: for what the
+/// chat holds, or for what that turn was `given`.
+pub(crate) fn answer_stays(
+    chats: &crate::chat::ChatState,
+    dir: &std::path::Path,
+    id: &str,
+    given: GivenSoFar,
+) -> Ask {
+    let (chat, dir) = (text_stays(chats, dir, Some(id), ""), dir.to_path_buf());
+    Ask::new(move || chat.stays() || !given.may_leave(&dir))
+}
+
+/// The one reading of what the chat `id` holds and refers to, with the message `text` on the way:
+/// for the turn and everything the app asks on the side. A chat not saved yet is in `new_in`.
 pub(super) fn needs(
     state: &crate::chat::turn::state_cache::TurnState,
     conversation: Option<&Conversation>,
     id: &str,
-    project: Option<&str>,
+    new_in: Option<&str>,
     text: &str,
 ) -> Needs {
-    let mut needs = Needs {
-        in_history: conversation.is_some_and(|c| c.confidential),
-        ..Needs::default()
-    };
-    let mut add = |title: &str, class: cortex_artifacts::Classification| {
-        if class.stays_here() && !needs.titles.iter().any(|t| t == title) {
-            needs.titles.push(title.to_string());
-        }
-    };
-    for c in state.canvases_for(id) {
-        add(&c.title, c.classification);
-        needs.in_history |= c.classification.stays_here();
-    }
-    if let Some(project) = project {
-        let (notebook, decisions) = state.project_classes(project);
-        for (title, class) in notebook.into_iter().chain(decisions) {
-            add(&title, class);
-        }
-    }
-    let mut said = vec![text.to_string()];
-    for m in conversation
-        .map(|c| c.messages.as_slice())
-        .unwrap_or_default()
+    let dir = state.dir();
+    if conversation.is_some_and(|chat| references::chat_stays(dir, chat))
+        || references::text_stays(dir, text)
+        || holds(state, conversation, id)
     {
-        if matches!(m, Message::User { .. }) {
-            said.push(crate::chat::context::message_text(m));
-        }
+        return Needs::StayHere;
     }
-    let mentioned: Vec<String> = said.iter().flat_map(|t| super::mentions::ids(t)).collect();
-    for id in said.iter().flat_map(|t| super::mentions::library_ids(t)) {
-        if let Ok(lib) = crate::chat::libraries::load(state.dir(), id) {
-            add(&lib.name, lib.classification);
-        }
+    let project = conversation.and_then(|c| c.project_id.as_deref());
+    let Some(project) = project.or(new_in) else {
+        return Needs::Nothing;
+    };
+    let (notebook, decisions) = state.project_classes(project);
+    let around = notebook.into_iter().chain(decisions);
+    let titles: Vec<String> = around
+        .filter(|one| one.class.stays_here())
+        .map(|one| one.title)
+        .collect();
+    match titles.is_empty() {
+        true => Needs::Nothing,
+        false => Needs::LeaveOut(titles),
     }
-    for chat in said.iter().flat_map(|t| super::mentions::chat_ids(t)) {
-        if let Ok(c) = store::load_conversation(state.dir(), &chat) {
-            if c.confidential {
-                add(&c.title, cortex_artifacts::Classification::Confidential);
-            }
-        }
+}
+
+/// Whether the chat `id` made an artifact that stays here: its calls are in the history.
+fn holds(
+    state: &crate::chat::turn::state_cache::TurnState,
+    conversation: Option<&Conversation>,
+    id: &str,
+) -> bool {
+    let (made_here, unread) = state.chat_classes(id);
+    if made_here.iter().any(|one| one.class.stays_here()) || unread.iter().any(|u| u.names(id)) {
+        return true;
     }
-    let store = cortex_store::artifacts::ArtifactStore::local(state.dir());
-    for id in mentioned {
-        if let Some(e) = id.parse().ok().and_then(|id| store.load(&id).ok()) {
-            add(&e.title, e.classification);
-        }
+    if unread.is_empty() {
+        return false;
     }
-    needs
+    // Whose they are cannot be read either: the chat that made one names it.
+    let messages = conversation.map(|c| serde_json::to_string(&c.messages).unwrap_or_default());
+    messages.is_some_and(|m| unread.iter().any(|u| m.contains(&u.id)))
 }
 
 /// R5.10, after the model is concrete: a turn on a cloud model that would read confidential
 /// content moves to the nearest model on this computer (R5.8's rungs), and the reply says why.
-/// With none, the content is left out and the chat says so in one sentence; a chat whose history
-/// already holds such content stops instead. Pipes and external agents read no artifact.
+/// With none, a turn that has to stay stops with one sentence, and what only surrounds the chat is
+/// left out, said in the chat. A program that answers in place of a model reads no artifact, and gets
+/// no question about one.
 pub(super) async fn classification_route(
     host: &dyn Host,
     request: TurnRequest,
@@ -394,34 +543,22 @@ pub(super) async fn classification_route_on(
     use crate::chat::artifact_gate::{self, Reader};
     use crate::chat::decisor::routing::{self, Mode};
     use crate::chat::decisor::Choice;
-    if artifact_gate::reader_of(&request.model) == Reader::Here {
-        return Ok(request);
-    }
     let dir = host.config_dir()?;
-    if crate::chat::external_turn::External::find(&dir, &request.model).is_some() {
+    if artifact_gate::reader_of(&dir, &request.model) == Reader::Here {
         return Ok(request);
     }
-    let conversation = store::load_conversation(&dir, &request.conversation_id).ok();
-    let project = conversation
-        .as_ref()
-        .and_then(|c| c.project_id.clone())
-        .or_else(|| request.project_id.clone());
-    let needs = {
-        let cache = host.chat_state().part::<TurnStateCache>();
-        let state = cache.at(&dir);
-        needs(
-            &state,
-            conversation.as_ref(),
-            &request.conversation_id,
-            project.as_deref(),
-            &request.text,
-        )
-    };
-    if needs.titles.is_empty() && !needs.in_history {
+    store::find_conversation(&dir, &request.conversation_id)?;
+    let needs = reading_of(host, &dir, &request).now();
+    let program = crate::chat::external_turn::External::find(&dir, &request.model).is_some();
+    if needs == Needs::Nothing || (program && !needs.stay_here()) {
         return Ok(request);
     }
+    // A project role keeps the model it was given: it stops, or answers without what surrounds it.
     if request.project_agent.is_some() {
-        return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
+        return match needs.stay_here() {
+            true => Err(ChatError::Invalid(artifact_gate::STOPPED.into())),
+            false => Ok(request),
+        };
     }
     let wanted = request
         .route
@@ -442,7 +579,7 @@ pub(super) async fn classification_route_on(
         request.model = model;
         return Ok(request);
     }
-    if needs.in_history {
+    if needs.stay_here() {
         return Err(ChatError::Invalid(artifact_gate::STOPPED.into()));
     }
     // The turn's gate leaves the rest out, and the turn says so in a notice of its own.
@@ -488,7 +625,10 @@ fn record_route(
         .map(|a| a.name);
     host.act_as(agent.as_deref());
     use crate::chat::audit::{Entry, Kind, ModelUse, Outcome};
-    let mut model = ModelUse::of(&request.model, reader_of(&request.model) == Reader::Here);
+    let mut model = ModelUse::of(
+        &request.model,
+        reader_of(config_dir, &request.model) == Reader::Here,
+    );
     if let Some(route) = &request.route {
         model.profile = Some(route.profile.clone());
         model.reason = serde_json::to_value(route.reason)

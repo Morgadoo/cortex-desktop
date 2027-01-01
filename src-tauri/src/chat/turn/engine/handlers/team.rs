@@ -26,7 +26,7 @@ pub(super) fn on_delegate<'a>(
                     &call.id.to_string(),
                     tasks,
                     subagents::Mode::parse(&arguments),
-                    r.gate.read_confidential(),
+                    r.gate,
                 )
                 .await;
                 tools::Outcome {
@@ -57,7 +57,7 @@ pub(super) fn on_message_agent<'a>(
             &arguments,
             r.scope,
             r.request.approval,
-            r.gate.read_confidential(),
+            r.gate,
         )
         .await;
     })
@@ -92,6 +92,7 @@ pub(super) fn on_find_tools<'a>(
             r.config_dir,
             r.offered,
             query,
+            r.gate.keeps_question(),
         )
         .await;
         tools::Outcome::ok(deferred::find_with(r.offered, &arguments, semantic).0)
@@ -215,6 +216,8 @@ fn change_canvas<'a>(
                     envelope.title
                 ));
             }
+            let id = envelope.id.to_string();
+            r.gate.gave(crate::chat::artifact_gate::Given::Artifact(id));
         }
         if let Some(ask) = arguments.as_object().and_then(canvas::reading::asked) {
             let ask = match serde_json::from_value(ask.clone()) {

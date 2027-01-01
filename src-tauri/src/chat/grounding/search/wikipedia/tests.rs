@@ -205,7 +205,9 @@ async fn the_request_names_only_the_app_and_its_version() {
             .unwrap();
         String::from_utf8_lossy(&request[..read]).into_owned()
     });
-    send(url, vec![]).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pass = egress::Pass::new(dir.path(), egress::Purpose::WebSearch);
+    send(pass, url, vec![]).await.unwrap();
     let request = server.await.unwrap();
     let agent = request
         .lines()
@@ -213,4 +215,21 @@ async fn the_request_names_only_the_app_and_its_version() {
         .unwrap();
     assert_eq!(agent, crate::support::http::USER_AGENT);
     assert!(!agent.contains("http") && !agent.contains('@'), "{agent}");
+}
+
+/// Turned on while the first edition answered, with web search allowed: no other one is asked.
+#[tokio::test]
+async fn no_other_edition_is_asked_once_private_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut asked = 0;
+    let found = ask(dir.path(), QUESTION, 6, "en", |_, _| {
+        asked += 1;
+        let mut file = crate::chat::providers::load(dir.path());
+        file.profiles.private = true;
+        file.profiles.private_web_search = true;
+        crate::chat::providers::save(dir.path(), &file).unwrap();
+        async { Ok(answer(vec![])) }
+    });
+    assert!(found.await.is_none());
+    assert_eq!(asked, 1);
 }

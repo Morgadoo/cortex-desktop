@@ -11,26 +11,50 @@ use rig_core::DynModel;
 
 use crate::chat::providers;
 
+/// The client for the model `reference` stands for. Every caller gets it from here, so with Privado
+/// on none gets one for a model elsewhere ([`PRIVATE_CHAT`]), and one that has it from before sends
+/// nothing more with it: Privado is read again before every request. Most ask first, for a model here
+/// that takes its place ([`errand`], [`for_run`]) or to say no before a turn starts.
 pub async fn connect_model(
     config_dir: &std::path::Path,
     reference: &str,
 ) -> Result<DynModel<Completion>, ChatError> {
     let resolved = concrete(config_dir, reference).await?;
     let reference = resolved.as_str();
+    let file = providers::load(config_dir);
+    if file.profiles.private && !crate::chat::profiles::runs_here(&file, reference) {
+        return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+    }
     if reference.starts_with("local/") {
         return crate::chat::local_models::connect(reference).await;
     }
     let (vendor, _) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not a model reference"))
         .map_err(ChatError::Invalid)?;
-    let file = providers::load(config_dir);
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
-    let key = if settings.has_key {
-        crate::chat::providers::api_key(vendor).await?
-    } else {
-        None
-    };
-    providers::connect(reference, &settings, key)
+    let key = providers::key_of(vendor, &settings).await?;
+    let here = crate::chat::profiles::runs_here(&file, reference);
+    let dir = config_dir.to_path_buf();
+    let pass = crate::chat::egress::Pass::by(move |url| {
+        let stays = here && crate::chat::egress::on_this_computer(url);
+        if !stays && crate::chat::egress::private_in(&dir) {
+            return Err(ChatError::Invalid(PRIVATE_CHAT.into()));
+        }
+        Ok(())
+    });
+    let pass = if here { pass } else { pass.elsewhere() };
+    providers::connect(reference, &settings, key, pass)
+}
+
+/// When a chat may be given to a program that answers in place of a model.
+pub(in crate::chat) fn program_pass(config_dir: &std::path::Path) -> crate::chat::egress::Pass {
+    let dir = config_dir.to_path_buf();
+    let pass =
+        crate::chat::egress::Pass::by(move |_| match crate::chat::egress::private_in(&dir) {
+            true => Err(ChatError::Invalid(PRIVATE_CHAT.into())),
+            false => Ok(()),
+        });
+    pass.elsewhere()
 }
 
 /// Records in the activity log that `request` is about to leave for `reference` for `purpose`,
@@ -46,7 +70,7 @@ pub(crate) fn record_egress(
     artifacts: Vec<String>,
 ) {
     use crate::chat::artifact_gate::{reader_of, Reader};
-    if reader_of(reference) == Reader::Cloud {
+    if reader_of(config_dir, reference) == Reader::Cloud {
         crate::chat::audit::egress(
             config_dir,
             purpose,
@@ -138,7 +162,8 @@ pub(crate) async fn refuse_turn(
 
 /// Whether the backup model `backup` may take over a turn: with Privado on, only one here.
 pub(crate) fn may_take_over(config_dir: &std::path::Path, backup: &str) -> bool {
-    !providers::load(config_dir).profiles.private || crate::chat::profiles::runs_here(backup)
+    let file = providers::load(config_dir);
+    !file.profiles.private || crate::chat::profiles::runs_here(&file, backup)
 }
 
 /// Whether a turn on `reference` must be refused before anything is sent: Privado is on and
@@ -229,6 +254,19 @@ pub(crate) async fn ask_text_gated(
     secs: u64,
     gate: Option<&crate::chat::artifact_gate::Gate>,
 ) -> Result<String, ChatError> {
+    let given = gate.map(|g| g.given()).unwrap_or_default();
+    let tries = ask_in_turn(config_dir, reference, request, secs, gate);
+    crate::chat::egress::only_while(given.open(config_dir), tries).await
+}
+
+/// The model, once more when the fault passes, then the backup model.
+async fn ask_in_turn(
+    config_dir: &std::path::Path,
+    reference: &str,
+    request: CompletionRequest,
+    secs: u64,
+    gate: Option<&crate::chat::artifact_gate::Gate>,
+) -> Result<String, ChatError> {
     // With Privado on, an errand runs here or not at all (R5.8).
     let model = errand(config_dir, reference).await?;
     let reference = model.as_str();
@@ -236,9 +274,11 @@ pub(crate) async fn ask_text_gated(
     let asked = AtomicU64::new(0);
     let asked = &asked;
     let attempt = |reference: String, request: CompletionRequest| async move {
-        let model = connect_model(config_dir, &reference).await?;
         let sent_to = concrete(config_dir, &reference).await?;
-        let request = as_errand(&sent_to, request);
+        let filtered = crate::chat::privacy::applies(config_dir, &sent_to, None);
+        let model = connect_model(config_dir, &sent_to).await?;
+        let mut request = as_errand(&sent_to, request);
+        let redactions = crate::chat::privacy::filter(config_dir, &sent_to, &mut request, filtered);
         record_egress(
             config_dir,
             "errand",
@@ -258,7 +298,7 @@ pub(crate) async fn ask_text_gated(
                     .retry_after(SystemTime::now())
                     .unwrap_or_default();
                 asked.store(wait.as_millis() as u64, Relaxed);
-                cortex_kernel::context::short_error(&e.to_string())
+                cortex_kernel::context::short_error(&crate::chat::egress::rig_reason(&e))
             })
             .map_err(ChatError::Invalid)?;
         let text = response.text();
@@ -266,7 +306,7 @@ pub(crate) async fn ask_text_gated(
         if text.trim().is_empty() {
             return Err(ChatError::Invalid("The model gave no text back.".into()));
         }
-        Ok::<String, String>(text).map_err(ChatError::Invalid)
+        Ok(redactions.restore(&text))
     };
     let first = match attempt(reference.to_string(), request.clone()).await {
         Ok(text) => return Ok(text),
@@ -293,9 +333,10 @@ pub(crate) async fn ask_text_gated(
     let private = file.profiles.private;
     match file
         .backup_model
+        .clone()
         .filter(|b| b != reference)
-        .filter(|b| !private || crate::chat::profiles::runs_here(b))
-        .filter(|b| gate.is_none_or(|g| g.fallback_allowed(b)))
+        .filter(|b| !private || crate::chat::profiles::runs_here(&file, b))
+        .filter(|b| gate.is_none_or(|g| g.fallback_allowed(config_dir, b)))
     {
         Some(backup) => {
             log::warn!("{reference} failed ({first}); trying the backup model {backup}");

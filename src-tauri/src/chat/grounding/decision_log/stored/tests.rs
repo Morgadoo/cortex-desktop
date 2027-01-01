@@ -38,7 +38,7 @@ fn each_change_is_a_version_of_the_project_s_log() {
         Ok(log.propose("Vamos de comboio", None, None, now))
     })
     .unwrap();
-    let envelope = find(&store, "trip").expect("a log");
+    let envelope = find(&store, "trip").unwrap().expect("a log");
     assert_eq!(envelope.artifact_type, ArtifactType::Decision);
     assert!(is_log_of(&envelope, "trip") && !is_log_of(&envelope, "work"));
     assert_eq!(envelope.versions.len(), 2);
@@ -63,7 +63,7 @@ fn each_change_is_a_version_of_the_project_s_log() {
     assert!(update(&store, &trip, Author::Person, "Withdrawn", |log| log
         .withdraw("nope", now))
     .is_err());
-    assert_eq!(find(&store, "trip").unwrap().versions.len(), 2);
+    assert_eq!(find(&store, "trip").unwrap().unwrap().versions.len(), 2);
 }
 
 #[test]
@@ -78,6 +78,6 @@ fn deleting_removes_the_log() {
         .unwrap();
     }
     delete(&store, "trip").unwrap();
-    assert!(find(&store, "trip").is_none());
-    assert!(find(&store, "work").is_some());
+    assert!(find(&store, "trip").unwrap().is_none());
+    assert!(find(&store, "work").unwrap().is_some());
 }

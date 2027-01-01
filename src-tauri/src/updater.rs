@@ -263,12 +263,20 @@ pub fn startup(app: &AppHandle) {
 /// off.
 /// Whether the egress gate lets the automatic check reach GitHub: not in Privado.
 fn automatic_check(config_dir: &std::path::Path) -> bool {
-    crate::chat::egress::check_in(
-        config_dir,
-        crate::chat::egress::Purpose::AutomaticUpdate,
-        "https://github.com",
-    )
-    .is_ok()
+    use crate::chat::egress::{Pass, Purpose};
+    let pass = Pass::new(config_dir, Purpose::AutomaticUpdate);
+    pass.check("https://github.com").is_ok()
+}
+
+/// Does `check`, which the app makes by itself, when the gate lets it through now.
+async fn by_itself<T>(
+    config_dir: Result<std::path::PathBuf, String>,
+    check: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    match automatic_check(&config_dir?) {
+        true => check.await,
+        false => Err("Private is on, so no update was looked for".into()),
+    }
 }
 
 async fn run_check(app: &AppHandle, startup: bool) {
@@ -283,7 +291,8 @@ async fn run_check(app: &AppHandle, startup: bool) {
         ))
     };
     let result = if startup {
-        tokio::time::timeout(Duration::from_secs(3), check(app))
+        let dir = crate::settings::get_config_dir(app);
+        tokio::time::timeout(Duration::from_secs(3), by_itself(dir, check(app)))
             .await
             .unwrap_or_else(|_| Err("Startup update check timed out after 3 seconds".into()))
     } else {
@@ -385,6 +394,24 @@ mod tests {
         file.profiles.private_web_search = true;
         crate::chat::providers::save(dir.path(), &file).unwrap();
         assert!(!automatic_check(dir.path()));
+    }
+
+    /// Turned on after the check was let through and before it begins.
+    #[tokio::test]
+    async fn the_automatic_check_asks_right_before_it_begins() {
+        let dir = tempfile::tempdir().unwrap();
+        let looked = std::cell::Cell::new(0);
+        let look = || {
+            by_itself(Ok(dir.path().to_path_buf()), async {
+                looked.set(looked.get() + 1);
+                Ok(())
+            })
+        };
+        assert!(look().await.is_ok());
+        let made_before = look();
+        crate::chat::egress::set_private(dir.path(), true);
+        assert!(made_before.await.is_err());
+        assert_eq!(looked.get(), 1);
     }
 
     #[test]

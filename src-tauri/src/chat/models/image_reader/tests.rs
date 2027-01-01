@@ -25,6 +25,9 @@ impl Eyes for FakeEyes {
     fn private(&self) -> bool {
         self.private
     }
+    fn runs_here(&self, model: &str) -> bool {
+        crate::chat::profiles::runs_here(&Default::default(), model)
+    }
     async fn asked(&self) -> Option<String> {
         self.asked.map(String::from)
     }
@@ -196,7 +199,7 @@ async fn both_paths(dir: &Path) -> [Result<String, String>; 2] {
         .unwrap(),
     )
     .unwrap();
-    let ocr = read_text(dir, &png, "image/png")
+    let ocr = read_text(dir, &png, "image/png", Classification::Internal)
         .await
         .map_err(String::from);
     let frames = [crate::chat::recorder::Frame {

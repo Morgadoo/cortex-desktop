@@ -1,11 +1,16 @@
 //! Running one tool call: policy, approval, hooks, the call itself and what is recorded.
 
 use super::*;
+use crate::tools::connectors::bash;
 use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
 use futures::future::BoxFuture;
 
 mod background;
 mod outside;
+mod private;
+use private::PRIVATE_NOTES;
+#[cfg(test)]
+pub(super) use private::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -283,6 +288,11 @@ impl Runner<'_> {
             .unwrap_or_else(|e| e.into_inner())
             .drain(..)
         {
+            // What Privado keeps offline is said once in a chat.
+            let said = |(_, said): &(usize, String)| *said == text;
+            if PRIVATE_NOTES.contains(&text.as_str()) && conversation.notices.iter().any(said) {
+                continue;
+            }
             conversation
                 .notices
                 .push((conversation.messages.len(), text));
@@ -403,7 +413,9 @@ impl Runner<'_> {
         let target = self.screen_target();
         let call = self.call(tool, input, &target);
         let opinions = self.opinions(&tool.name, input);
-        tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await
+        let done = tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
+        self.note_private(tool, input, &done);
+        done
     }
 
     /// Whether the call may wait on the user: a question, or one that the rules ask about. Those
@@ -513,7 +525,7 @@ impl Runner<'_> {
             repository: false,
             isolated: false,
             quiet: self.quiet,
-            confidential: self.gate.read_confidential(),
+            confidential: self.gate.stays(self.config_dir),
         }
     }
 
@@ -611,7 +623,7 @@ impl Runner<'_> {
     fn has_reviewer(&self) -> bool {
         self.request.unwatched != Some(Unwatched::Container)
             && handlers::reviewer_reference(self.config_dir, &self.request.model)
-                .is_some_and(|reference| self.gate.fallback_allowed(&reference))
+                .is_some_and(|reference| self.gate.fallback_allowed(self.config_dir, &reference))
     }
 
     /// Whether that reviewer asks for a card about one change, and why the card says so.
@@ -653,6 +665,9 @@ impl Runner<'_> {
         // An agent's code runs in its own environment (home, packages), kept across its chats;
         // whether it reaches the network is the session's to say.
         let network = admitted.scope.network == crate::tools::session_scope::Network::Open;
+        if isolated {
+            self.note_offline(false);
+        }
         let env = self
             .agent
             .and_then(|a| sandbox::agent_env(self.config_dir, &a.id, network).ok());

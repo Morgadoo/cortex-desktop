@@ -4,19 +4,26 @@
 //! reachable in this build ([`ProviderId::catalog`]). Keys live in the OS keychain under the
 //! local account, never in the settings file, which only records that one is saved.
 
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress::{self, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
+use crate::support::settings_file::SettingsFile;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 mod compatible;
+mod editing;
+mod keys;
 mod naming;
+mod ready;
 mod window;
 pub use compatible::CompatibleModels;
+pub(crate) use editing::update;
+pub(in crate::chat) use keys::{address_of, env_key_for, key_of, own_key, token};
 
 use cortex_kernel::catalog::{catalog, listed};
 use futures::future::join_all;
+pub(in crate::chat::models) use ready::{local_provider_models, ready_cloud_vendors};
 use rig_core::catalog::{ModelSpec, ReasoningSupport};
 use rig_core::completion::options::Effort;
 use rig_core::operation::Completion;
@@ -32,7 +39,8 @@ pub struct ProviderInfo {
     pub label: &'static str,
     /// Where the user gets a key; empty for local servers.
     pub key_url: &'static str,
-    /// Runs on the user's machine.
+    /// A server the person runs, on this computer unless its address says otherwise
+    /// (`profiles::runs_here` decides).
     pub local: bool,
 }
 
@@ -199,11 +207,41 @@ pub(in crate::chat::models) fn file_path(config_dir: &Path) -> PathBuf {
     config_dir.join("chat").join("providers.json")
 }
 
+const PROVIDERS_FILE: SettingsFile<ProvidersFile> = SettingsFile::sealed("chat/providers.json");
+
+/// The saved settings, or a new profile's with no file. A file that cannot be read (damaged, or
+/// sealed with a key that is not here) counts as Privado on: what the person chose is not known.
 pub(crate) fn load(config_dir: &Path) -> ProvidersFile {
-    crate::chat::at_rest::read_to_string(file_path(config_dir))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    let mut file = PROVIDERS_FILE.try_load(config_dir).unwrap_or_else(|_| {
+        let mut file = ProvidersFile::default();
+        file.profiles.private = true;
+        file
+    });
+    let live = live_folder(config_dir);
+    if live != config_dir {
+        let live = load(live).profiles;
+        file.profiles.private = live.private;
+        file.profiles.private_web_search = live.private_web_search;
+    }
+    file
+}
+
+/// Where the copies that evals run on are ([`live_folder`]).
+pub(in crate::chat) fn trials(config_dir: &Path) -> PathBuf {
+    config_dir.join("cache").join("trials")
+}
+
+/// The folder whose Privado switch holds in `config_dir`: of an eval's copy, the one it was copied
+/// from, since the person may turn it on while the eval runs.
+pub(in crate::chat::models) fn live_folder(config_dir: &Path) -> &Path {
+    let live = config_dir.ancestors().nth(3);
+    let copied = |live: &&Path| config_dir.parent() == Some(trials(live).as_path());
+    live.filter(copied).unwrap_or(config_dir)
+}
+
+/// Whether there is a file and [`load`] cannot read it.
+pub(in crate::chat) fn unreadable(config_dir: &Path) -> bool {
+    PROVIDERS_FILE.try_load(config_dir).is_err()
 }
 
 /// Use the same API root as the client, including any custom path prefix.
@@ -321,18 +359,9 @@ pub(in crate::chat::models) fn requires_key(vendor: &str) -> bool {
     ProviderId::catalog(vendor).is_some_and(|id| id.requires_credential())
 }
 
-/// The environment variable holding a key for `vendor`, if one is set, such as
-/// `OPENAI_API_KEY`. rig reads it when no saved key is given, which also covers machines without
-/// a keychain.
-pub(in crate::chat) fn env_key(vendor: &str) -> Option<&'static str> {
-    ProviderId::catalog(vendor)?
-        .api_key_envs()
-        .into_iter()
-        .find(|name| std::env::var(name).is_ok_and(|v| !v.trim().is_empty()))
-}
-
 pub(in crate::chat::models) fn is_ready(vendor: &str, settings: &ProviderSettings) -> bool {
-    settings.enabled && (settings.has_key || !requires_key(vendor) || env_key(vendor).is_some())
+    settings.enabled
+        && (settings.has_key || !requires_key(vendor) || env_key_for(vendor, settings).is_some())
 }
 
 pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
@@ -348,7 +377,7 @@ pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
                 local: p.local,
                 requires_key: requires_key(p.vendor),
                 default_base_url: default_base_url(p.vendor).unwrap_or_default(),
-                env_key: env_key(p.vendor).map(Into::into),
+                env_key: env_key_for(p.vendor, &settings).map(Into::into),
                 ready: is_ready(p.vendor, &settings),
                 checks_key: crate::chat::key_check::can_check(p.vendor),
                 last_call: None,
@@ -458,10 +487,7 @@ async fn ollama_models(base_url: &str) -> Vec<String> {
         name: String,
     }
     let root = base_url.trim_end_matches('/').trim_end_matches("/v1");
-    if crate::chat::egress::check(crate::chat::egress::Purpose::Model, root).is_err() {
-        return Vec::new();
-    }
-    let client = crate::support::http::client(Duration::from_secs(2));
+    let client = Pass::app(Purpose::Model).client(root, Duration::from_secs(2));
     let Ok(client) = client else {
         return Vec::new();
     };
@@ -500,15 +526,14 @@ pub(in crate::chat) async fn discover_models(
         "" => &default,
         value => value,
     };
-    let mut key = key.filter(|s| !s.trim().is_empty());
-    if key.is_none() && base.trim_end_matches('/') == saved.trim_end_matches('/') {
-        if settings.is_some_and(|s| s.has_key) {
-            key = api_key("openai").await?;
-        } else if base.trim_end_matches('/') == default.trim_end_matches('/') {
-            key = env_key("openai").and_then(|name| std::env::var(name).ok());
+    let key = match key.filter(|s| !s.trim().is_empty()) {
+        Some(key) => Key::new(&key, base),
+        None if base.trim_end_matches('/') == saved.trim_end_matches('/') => {
+            key_of("openai", &settings.cloned().unwrap_or_default()).await?
         }
-    }
-    discover_at(base, key.as_deref(), DISCOVERY_TIMEOUT).await
+        None => None,
+    };
+    discover_at(base, key, DISCOVERY_TIMEOUT).await
 }
 
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
@@ -519,12 +544,16 @@ fn models_url(base: &str) -> String {
 
 async fn discover_at(
     base: &str,
-    key: Option<&str>,
+    key: Option<Key>,
     timeout: Duration,
 ) -> Result<Vec<String>, ChatError> {
     let url = models_url(base);
-    egress::check(Purpose::Model, &url)?;
-    let client = crate::support::http::direct_client(timeout).map_err(ChatError::Invalid)?;
+    let pass = Pass::app(Purpose::Model);
+    pass.check(&url)?;
+    if key.is_some() {
+        egress::check_key(&url)?;
+    }
+    let client = pass.client(&url, timeout)?.direct();
     request_models(client.get(url), key)
         .await
         .map(|entries| entries.into_iter().map(|e| e.id).collect())
@@ -561,9 +590,11 @@ pub(in crate::chat) async fn check_compatible_server(
     let url = models_url(base);
     egress::check_in(config_dir, Purpose::Model, &url)
         .map_err(|blocked| ChatError::Invalid(blocked.code()))?;
-    let client = crate::support::http::direct_client(DISCOVERY_TIMEOUT)
-        .map_err(|_| ChatError::Invalid("failed".into()))?;
-    let mut entries = request_models(client.get(url), Some(key))
+    let client = Pass::new(config_dir, Purpose::Model)
+        .client(&url, DISCOVERY_TIMEOUT)
+        .map_err(|_| ChatError::Invalid("failed".into()))?
+        .direct();
+    let mut entries = request_models(client.get(&url), Key::new(key, &url))
         .await
         .map_err(|code| ChatError::Invalid(code.into()))?;
     // Saving trims model ids. Only offer ids that will survive that round trip unchanged.
@@ -576,18 +607,18 @@ pub(in crate::chat) async fn check_compatible_server(
 
 /// Both discovery paths use a direct client. Keep transport details and response bodies private.
 async fn request_models(
-    mut request: reqwest::RequestBuilder,
-    key: Option<&str>,
+    mut request: egress::Request,
+    key: Option<Key>,
 ) -> Result<Vec<compatible::Entry>, &'static str> {
     #[derive(Deserialize)]
     struct List {
         data: Vec<compatible::Entry>,
     }
-    if let Some(key) = key {
-        request = request.bearer_auth(key.trim());
+    if let Some(key) = &key {
+        request = request.bearer(key);
     }
-    let transport_error = |e: reqwest::Error| {
-        if e.is_timeout() || e.is_connect() || e.is_request() {
+    let transport_error = |e: egress::Failed| {
+        if e.is_unreached() {
             "unreachable"
         } else {
             "failed"
@@ -600,7 +631,8 @@ async fn request_models(
     if !response.status().is_success() {
         return Err("failed");
     }
-    let list = response.json::<List>().await.map_err(transport_error)?;
+    let list = response.json::<List>().await;
+    let list = list.map_err(|e| transport_error(egress::Failed::Http(e)))?;
     let mut seen = std::collections::HashSet::new();
     Ok(list
         .data
@@ -640,33 +672,6 @@ async fn provider_models(provider: &ProviderInfo, settings: &ProviderSettings) -
         }
     }
     naming::by_server(models, provider.vendor, settings)
-}
-
-/// The ready providers that run on this computer (`local`) or in the cloud (`!local`).
-fn ready(
-    file: &ProvidersFile,
-    local: bool,
-) -> impl Iterator<Item = (&'static ProviderInfo, &ProviderSettings)> {
-    PROVIDERS
-        .iter()
-        .filter(move |p| p.local == local)
-        .filter_map(|p| {
-            file.providers
-                .get(p.vendor)
-                .filter(|s| is_ready(p.vendor, s))
-                .map(|s| (p, s))
-        })
-}
-
-/// The vendors of the ready cloud providers, in [`PROVIDERS`] order.
-pub(in crate::chat::models) fn ready_cloud_vendors(file: &ProvidersFile) -> Vec<&'static str> {
-    ready(file, false).map(|(p, _)| p.vendor).collect()
-}
-
-/// The models of the ready providers on this computer (Ollama, llama.cpp-compatible servers).
-pub(in crate::chat::models) async fn local_provider_models(file: &ProvidersFile) -> Vec<ModelView> {
-    let asked = ready(file, true).map(|(provider, settings)| provider_models(provider, settings));
-    join_all(asked).await.concat()
 }
 
 /// The models of one cloud provider, without asking the network: its catalogue and the ids the
@@ -738,36 +743,34 @@ pub(in crate::chat) fn split_reference(reference: &str) -> Option<(&str, &str)> 
         .filter(|(vendor, model)| !vendor.is_empty() && !model.is_empty())
 }
 
-/// The model `reference` names, connected with the user's key and base URL.
+/// The model `reference` names, connected with `key` at the person's address or the service's own.
+/// `pass` is asked before each request of its client.
 pub(in crate::chat::models) fn connect(
     reference: &str,
     settings: &ProviderSettings,
-    api_key: Option<String>,
+    key: Option<Key>,
+    pass: Pass,
 ) -> Result<DynModel<Completion>, ChatError> {
     let (vendor, _) = split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not vendor/model"))
         .map_err(ChatError::Invalid)?;
-    let mut options = ConnectOptions::new();
-    match api_key.filter(|k| !k.is_empty()) {
-        Some(key) => options = options.api_key(key),
-        // rig reads the variable itself.
-        None if env_key(vendor).is_some() => {}
-        None if requires_key(vendor) => {
-            return Err(ChatError::Invalid(format!(
-                "Add an API key for {} in Settings → Model.",
-                info(vendor).map_or(vendor, |p| p.label)
-            )))
-        }
-        // rig reads the key from the environment when none is given; a local server needs none,
-        // and an empty one keeps it from picking up an unrelated variable.
-        None => options = options.api_key(String::new()),
+    if key.is_none() && requires_key(vendor) {
+        return Err(ChatError::Invalid(format!(
+            "Add an API key for {} in Settings → Model.",
+            info(vendor).map_or(vendor, |p| p.label)
+        )));
     }
-    if let Some(base_url) = settings.base_url.as_ref().filter(|u| !u.trim().is_empty()) {
-        options = options.base_url(normalize_base_url(vendor, base_url));
-    }
-    if let Some(client) = crate::support::http::model_client() {
-        options = options.http(rig_reqwest::ReqwestClient::from(client));
-    }
+    let base = normalize_base_url(vendor, &address_of(vendor, settings));
+    let (pass, text) = match &key {
+        Some(key) => (pass.carrying(key), key.open(&base)?),
+        None => (pass, ""),
+    };
+    // Both said, also with no key: what is left out rig takes from the environment, which the
+    // settings do not show.
+    let options = ConnectOptions::new()
+        .api_key(text.to_string())
+        .http(pass.rig(&base)?)
+        .base_url(base);
     catalog()
         .connect_with(reference, options)
         .map_err(ChatError::internal)
@@ -787,14 +790,6 @@ pub(in crate::chat) fn effort_for(reference: &str, wanted: Effort) -> Option<Eff
     let far = |level: &Effort| (*level as i32 - wanted as i32).abs();
     let by_distance = |level: &Effort| (far(level), *level as i32);
     levels.iter().copied().min_by_key(by_distance)
-}
-
-/// The API key for `vendor` from the keychain, if one is saved.
-pub(in crate::chat) async fn api_key(vendor: &str) -> Result<Option<String>, ChatError> {
-    crate::chat::secrets::local()?
-        .load(&secret_name(vendor))
-        .await
-        .map_err(ChatError::Invalid)
 }
 
 #[cfg(test)]
@@ -963,10 +958,11 @@ mod tests {
 
     #[test]
     fn a_missing_key_is_reported_before_connecting() {
-        if env_key("openai").is_some() {
+        if keys::env_key("openai").is_some() {
             return; // a developer's own key would satisfy it
         }
-        let error = connect("openai/gpt-5.5", &ProviderSettings::default(), None).unwrap_err();
+        let settings = ProviderSettings::default();
+        let error = connect("openai/gpt-5.5", &settings, None, egress::only_here()).unwrap_err();
         assert!(error.to_string().contains("OpenAI"), "{error}");
     }
 
@@ -975,7 +971,8 @@ mod tests {
         let model = connect(
             "openai/gpt-5.5",
             &ProviderSettings::default(),
-            Some("sk-test".into()),
+            Key::new("sk-test", "https://api.openai.com/v1"),
+            egress::only_here(),
         );
         assert!(model.is_ok(), "{:?}", model.err());
     }
@@ -986,7 +983,10 @@ mod tests {
             enabled: true,
             ..Default::default()
         };
-        assert_eq!(is_ready("openai", &settings), env_key("openai").is_some());
+        assert_eq!(
+            is_ready("openai", &settings),
+            keys::env_key("openai").is_some()
+        );
         assert!(is_ready("ollama", &settings));
         settings.has_key = true;
         assert!(is_ready("openai", &settings));
@@ -1018,6 +1018,38 @@ mod tests {
             [Low, Low, High, High].map(Some)
         );
         assert_eq!(effort_for("openai/house-model-7", Medium), Some(Medium));
+    }
+
+    #[test]
+    fn the_environments_key_stays_with_the_service_it_is_for() {
+        if !crate::chat::audit::isolated_with_env(
+            "the_environments_key_stays_with_the_service_it_is_for",
+            &[("OPENAI_API_KEY", "synthetic-local-fixture")],
+        ) {
+            return;
+        }
+        let at = |address: Option<&str>| ProviderSettings {
+            enabled: true,
+            base_url: address.map(Into::into),
+            ..Default::default()
+        };
+        let own = default_base_url("openai").unwrap();
+        for same in [None, Some(""), Some(own.as_str())] {
+            assert_eq!(env_key_for("openai", &at(same)), Some("OPENAI_API_KEY"));
+            assert!(is_ready("openai", &at(same)));
+        }
+        for other in ["https://gateway.example/v1", "http://api.openai.com/v1"] {
+            assert_eq!(env_key_for("openai", &at(Some(other))), None, "{other}");
+            assert!(!is_ready("openai", &at(Some(other))));
+            let error = connect(
+                "openai/gpt-5.5",
+                &at(Some(other)),
+                None,
+                egress::only_here(),
+            );
+            let error = error.unwrap_err();
+            assert!(error.to_string().contains("OpenAI"), "{error}");
+        }
     }
 
     #[test]

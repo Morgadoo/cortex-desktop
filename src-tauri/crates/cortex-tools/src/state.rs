@@ -48,6 +48,18 @@ pub struct ConnectorState {
 pub const OFF_ON_A_NEW_PROFILE: &[&str] = &["bash"];
 
 impl ConnectorState {
+    /// The state when the saved one cannot be read: what the person turned off is not known, so
+    /// each of `connectors` is off until they turn it on.
+    pub fn unreadable(connectors: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            disabled_connectors: connectors
+                .into_iter()
+                .chain(OFF_ON_A_NEW_PROFILE.iter().map(|c| (*c).to_string()))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     /// The state of a profile that never saved one.
     pub fn for_new_profile() -> Self {
         Self {

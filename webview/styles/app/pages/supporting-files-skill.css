@@ -36,3 +36,4 @@
 .upload-name{font-weight:var(--fw-semibold);font-size:var(--fs-sm);word-break:break-all}
 .bubble-file.searched{display:flex;align-items:center;gap:6px;padding:6px 10px}
 .setting-row select.select-sm{max-width:300px}
+.imported-server { margin: var(--space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }

@@ -8,6 +8,7 @@
 //! The model is conversational, so the instructions insist on word-for-word reading, and the
 //! session must be accepted before the text is sent: a refused session makes it chat back.
 
+use crate::chat::egress::{refused, Key, Pass};
 use crate::chat::error::ChatError;
 use futures::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -114,7 +115,7 @@ pub fn wav(pcm: &[u8]) -> Vec<u8> {
 /// One reading: where, with what, and how.
 pub struct Reading<'a> {
     pub base_url: &'a str,
-    pub key: &'a str,
+    pub key: Option<&'a Key>,
     pub model: &'a str,
     pub voice: &'a str,
     pub speed: f32,
@@ -122,14 +123,19 @@ pub struct Reading<'a> {
 }
 
 /// Reads `text` aloud; returns WAV audio.
-pub async fn speak(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
-    tokio::time::timeout(TIMEOUT, session(reading, text))
+pub async fn speak(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
+    tokio::time::timeout(TIMEOUT, session(pass, reading, text))
         .await
         .map_err(|_| ChatError::Invalid("Reading aloud took too long.".into()))?
 }
 
 fn failed(what: &str) -> ChatError {
     ChatError::Invalid(format!("The voice service: {what}"))
+}
+
+/// Why the connection broke: the refusal alone, when Private or the key's server stopped it.
+fn broken(error: tokio_tungstenite::tungstenite::Error) -> ChatError {
+    refused(&error).unwrap_or_else(|| failed(&error.to_string()))
 }
 
 fn error_message(event: &Value) -> String {
@@ -140,19 +146,20 @@ fn error_message(event: &Value) -> String {
     crate::support::text::clip(message, 300)
 }
 
-async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Speech, reading.base_url)?;
+async fn session(pass: &Pass, reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError> {
     let mut request = socket_url(reading.base_url, reading.model)
         .into_client_request()
         .map_err(|e| failed(&format!("bad address ({e})")))?;
-    let bearer = format!("Bearer {}", reading.key)
-        .parse()
-        .map_err(|_| failed("the API key has characters a header cannot carry"))?;
-    request.headers_mut().insert("Authorization", bearer);
+    let mut pass = pass.clone();
+    if let Some(key) = reading.key {
+        let bearer = format!("Bearer {}", key.open(reading.base_url)?)
+            .parse()
+            .map_err(|_| failed("the API key has characters a header cannot carry"))?;
+        request.headers_mut().insert("Authorization", bearer);
+        pass = pass.carrying(key);
+    }
     // Errors from here on name the server's answer, never the request (which holds the key).
-    let (socket, _) = tokio_tungstenite::connect_async(request)
-        .await
-        .map_err(|e| failed(&format!("could not connect ({e})")))?;
+    let socket = pass.socket(request).await?;
     let (mut tx, mut rx) = socket.split();
     let send = |event: Value| Ws::Text(event.to_string().into());
     let speed = reading.speed.clamp(0.25, 1.5);
@@ -170,12 +177,12 @@ async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError
         },
     })))
     .await
-    .map_err(|e| failed(&e.to_string()))?;
+    .map_err(broken)?;
 
     let mut pcm = Vec::new();
     let mut sent = false;
     while let Some(frame) = rx.next().await {
-        let frame = frame.map_err(|e| failed(&e.to_string()))?;
+        let frame = frame.map_err(broken)?;
         let event: Value = match frame {
             Ws::Text(t) => serde_json::from_str(&t).unwrap_or(Value::Null),
             Ws::Ping(p) => {
@@ -200,9 +207,7 @@ async fn session(reading: &Reading<'_>, text: &str) -> Result<Vec<u8>, ChatError
                         "response": { "output_modalities": ["audio"], "instructions": reading.instructions },
                     }),
                 ] {
-                    tx.send(send(event))
-                        .await
-                        .map_err(|e| failed(&e.to_string()))?;
+                    tx.send(send(event)).await.map_err(broken)?;
                 }
             }
             "response.output_audio.delta" => {
@@ -336,6 +341,15 @@ mod tests {
     // The handshake callback's error type is tungstenite's, sized as it is.
     #[allow(clippy::result_large_err)]
     async fn fake_server(refuse: bool) -> (String, Arc<Mutex<Seen>>) {
+        fake_server_that(refuse, || {}).await
+    }
+
+    /// [`fake_server`], doing `first` before it accepts the session.
+    #[allow(clippy::result_large_err)]
+    async fn fake_server_that(
+        refuse: bool,
+        first: impl Fn() + Send + 'static,
+    ) -> (String, Arc<Mutex<Seen>>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Seen::default()));
@@ -367,6 +381,7 @@ mod tests {
                         let _ = tx.send(send(json!({ "type": "error", "error": { "message": "Invalid 'session.audio.output.speed'" } }))).await;
                     }
                     "session.update" => {
+                        first();
                         let _ = tx.send(send(json!({ "type": "session.updated" }))).await;
                     }
                     "response.create" => {
@@ -384,10 +399,14 @@ mod tests {
         (format!("http://{addr}/v1"), seen)
     }
 
-    fn reading<'a>(base_url: &'a str, instructions: &'a str) -> Reading<'a> {
+    fn here() -> Pass {
+        crate::chat::egress::only_here()
+    }
+
+    fn reading<'a>(base_url: &'a str, key: &'a Key, instructions: &'a str) -> Reading<'a> {
         Reading {
             base_url,
-            key: "sk-test",
+            key: Some(key),
             model: DEFAULT_MODEL,
             voice: "nova",
             speed: 3.0,
@@ -398,10 +417,15 @@ mod tests {
     #[tokio::test]
     async fn a_reading_gathers_the_deltas_into_a_wav() {
         let (base, seen) = fake_server(false).await;
+        let key = Key::new("sk-test", &base).unwrap();
         let said = instructions(Some("pt"), "");
-        let audio = speak(&reading(&base, &said), "Olá, isto é um teste.")
-            .await
-            .unwrap();
+        let audio = speak(
+            &here(),
+            &reading(&base, &key, &said),
+            "Olá, isto é um teste.",
+        )
+        .await
+        .unwrap();
         assert_eq!(&audio[..4], b"RIFF");
         assert_eq!(&audio[44..], &[1, 0, 2, 0, 3, 0, 4, 0]);
         let seen = seen.lock().unwrap();
@@ -445,10 +469,31 @@ mod tests {
         );
     }
 
+    /// Turned on while the service was accepting the session: the text was not sent yet.
+    #[tokio::test]
+    async fn the_text_stays_when_private_is_turned_on_during_the_session() {
+        use crate::chat::egress::{set_private, Purpose};
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().to_path_buf();
+        let (base, seen) = fake_server_that(false, move || set_private(&folder, true)).await;
+        // Counts as another machine.
+        let base = base.replace("127.0.0.1", "0.0.0.0");
+        let key = Key::new("unused", &base).unwrap();
+        let reading = Reading {
+            key: None,
+            ..reading(&base, &key, "x")
+        };
+        let pass = Pass::new(dir.path(), Purpose::Speech);
+        let why = speak(&pass, &reading, "Olá").await.unwrap_err().to_string();
+        assert!(why.starts_with("[privado-blocked:speech]"), "{why}");
+        assert_eq!(seen.lock().unwrap().events.len(), 1);
+    }
+
     #[tokio::test]
     async fn a_refused_session_fails_before_the_text_is_sent() {
         let (base, seen) = fake_server(true).await;
-        let err = speak(&reading(&base, "x"), "Olá")
+        let key = Key::new("sk-test", &base).unwrap();
+        let err = speak(&here(), &reading(&base, &key, "x"), "Olá")
             .await
             .unwrap_err()
             .to_string();

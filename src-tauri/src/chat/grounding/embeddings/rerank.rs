@@ -3,6 +3,7 @@
 //! its own `llama-server` (R5.6); a server the user set (Cohere, Jina, Voyage, llama.cpp, vLLM,
 //! Infinity, TEI) works as before. Its key is `rerank` in the keychain.
 
+use crate::chat::egress::{Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::chat::libraries::Passage;
 
@@ -57,14 +58,6 @@ pub(in crate::chat::grounding) async fn resolve(
     }))
 }
 
-async fn rerank_key() -> Result<String, ChatError> {
-    Ok(crate::chat::secrets::local()?
-        .load(RERANK_SECRET)
-        .await
-        .map_err(ChatError::Invalid)?
-        .unwrap_or_default())
-}
-
 /// The candidates' order by the reranker at the settings' URL: `(index, relevance)`, best
 /// first, at most `k`.
 #[cfg(test)]
@@ -101,8 +94,8 @@ pub(in crate::chat::grounding) async fn order(
         crate::chat::egress::receipt::Operation::Rerank,
         &reranker.url,
     )?;
-    let client = crate::support::http::client(std::time::Duration::from_secs(wait))
-        .map_err(ChatError::Invalid)?;
+    let pass = Pass::here_or(config_dir, Purpose::Embeddings);
+    let client = pass.client(&reranker.url, std::time::Duration::from_secs(wait))?;
     let url = format!("{}/rerank", reranker.url.trim_end_matches('/'));
     let body = if reranker.built_in {
         // llama.cpp picks the Jina or the TEI format by the key that carries the documents
@@ -124,14 +117,14 @@ pub(in crate::chat::grounding) async fn order(
         })
     };
     let key = match &reranker.key {
-        Some(key) => key.clone(),
-        None => rerank_key().await.unwrap_or_default(),
+        Some(key) => Key::new(key, &reranker.url),
+        None => (Key::saved(RERANK_SECRET, &reranker.url).await).unwrap_or_default(),
     };
     let mut request = client.post(&url).json(&body);
-    if !key.is_empty() {
-        request = request.bearer_auth(&key);
+    if let Some(key) = &key {
+        request = request.bearer(key);
     }
-    let response = request.send().await.map_err(ChatError::internal)?;
+    let response = request.send().await?;
     let status = response.status();
     let body: serde_json::Value = response.json().await.map_err(|e| {
         ChatError::Invalid(format!("the reranker answered {status} without JSON: {e}"))
@@ -164,6 +157,27 @@ pub(in crate::chat::grounding) fn apply(
             })
         })
         .collect()
+}
+
+/// [`apply`] when only the candidates at `open` were read: the others keep their places, and the
+/// open ones share the rest in the reranker's order, those it left out after the ones it ranked.
+pub(in crate::chat::grounding) fn apply_around(
+    candidates: Vec<Passage>,
+    open: &[usize],
+    order: Vec<(usize, f64)>,
+    k: usize,
+) -> Vec<Passage> {
+    let read: Vec<Passage> = open.iter().map(|&i| candidates[i].clone()).collect();
+    let ranked: Vec<usize> = order.iter().map(|(i, _)| *i).collect();
+    let left = (0..read.len()).filter(|i| !ranked.contains(i));
+    let left: Vec<Passage> = left.map(|i| read[i].clone()).collect();
+    let mut next = apply(&read, order).into_iter().chain(left);
+    let place = |(i, p)| match open.contains(&i) {
+        true => next.next(),
+        false => Some(p),
+    };
+    let placed = candidates.into_iter().enumerate().filter_map(place);
+    placed.take(k).collect()
 }
 
 /// Reads `{"results": [{"index", "relevance_score"}]}` (Cohere, Jina, llama.cpp, vLLM) or

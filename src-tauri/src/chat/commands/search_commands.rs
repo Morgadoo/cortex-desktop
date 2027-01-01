@@ -15,42 +15,47 @@ pub async fn chat_search(
 }
 
 #[tauri::command]
-pub async fn chat_search_libraries(
-    app: AppHandle,
+pub async fn chat_search_libraries<R: tauri::Runtime>(
+    app: AppHandle<R>,
     query: String,
     library_id: Option<String>,
 ) -> Result<Vec<crate::chat::libraries::Passage>, String> {
     let only: Vec<String> = library_id.into_iter().collect();
-    Ok(
-        crate::chat::embeddings::search(&config_dir(&app)?, &only, &query, 8)
-            .await
-            .0,
-    )
+    let dir = config_dir(&app)?;
+    let stays = crate::chat::references::asking(&dir, &query);
+    let found = crate::chat::embeddings::search(&dir, &only, &query, 8, &stays);
+    Ok(found.await.0)
 }
 
 /// Search mode: one query over libraries, knowledge pages, chats and (when asked) the web.
 #[tauri::command]
-pub async fn chat_search_everything(
-    app: AppHandle,
+pub async fn chat_search_everything<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     query: String,
     web: bool,
 ) -> Result<crate::chat::search_all::Results, String> {
-    Ok(crate::chat::search_all::search(&config_dir(&app)?, &query, web).await)
+    let dir = config_dir(&app)?;
+    let stays = crate::chat::references::asking(&dir, &query);
+    Ok(crate::chat::search_all::search(&dir, &query, web, &stays, &state.part()).await)
 }
 
-/// A short answer from search results, citing them by number.
+/// A short answer from search results, citing them by number: `cards` says which, by id.
 #[tauri::command]
-pub async fn chat_answer_from_results(
-    app: AppHandle,
+pub async fn chat_answer_from_results<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     model: String,
     query: String,
-    cards: Vec<crate::chat::search_all::Card>,
+    cards: Vec<crate::chat::search_all::Source>,
 ) -> Result<String, String> {
     let dir = config_dir(&app)?;
-    // A confidential chat or library is answered from only by a model here (R5.10).
-    let model = crate::chat::connect::concrete(&dir, &model).await?;
-    let gate = crate::chat::artifact_gate::Gate::for_model(&model);
-    let cards = crate::chat::search_all::readable(&dir, cards, &gate);
+    // A confidential chat or library is answered from only by a model here (R5.10), as is a question
+    // that refers to one.
+    let stays = engine::text_stays(&state, &dir, None, &query);
+    let (model, gate) = crate::chat::artifact_gate::for_chat(&dir, &model, "", stays).await?;
+    let kept = state.part();
+    let cards = crate::chat::search_all::found_again(&dir, cards, &query, &gate, &kept)?;
     if cards.is_empty() {
         return Err(gate
             .sentence()
@@ -81,11 +86,18 @@ pub async fn chat_save_search_settings(
 ) -> Result<crate::chat::search::SearchSettings, String> {
     let dir = config_dir(&app)?;
     let mut settings = settings;
-    settings.has_key = crate::chat::search::load_settings(&dir).has_key;
-    if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-        secrets()?.store(crate::chat::search::SECRET, &key).await?;
-        settings.has_key = true;
-    }
+    let saved = crate::chat::search::load_settings(&dir);
+    settings.has_key = crate::chat::egress::Key::settle(
+        &secrets()?,
+        crate::chat::search::SECRET,
+        (
+            crate::chat::search::key_address(&saved.engine),
+            saved.has_key,
+        ),
+        crate::chat::search::key_address(&settings.engine),
+        (key.as_deref(), false),
+    )
+    .await?;
     crate::chat::search::save_settings(&dir, &settings)?;
     Ok(crate::chat::search::load_settings(&dir))
 }
@@ -99,7 +111,9 @@ pub async fn chat_try_search_key(
     let dir = config_dir(&app)?;
     let key = key.trim();
     crate::chat::search::try_tavily_key(&dir, key).await?;
-    secrets()?.store(crate::chat::search::SECRET, key).await?;
+    let address = crate::chat::search::key_address("tavily").unwrap_or_default();
+    let name = crate::chat::search::SECRET;
+    crate::chat::egress::Key::store(&secrets()?, name, key, address).await?;
     let mut settings = crate::chat::search::load_settings(&dir);
     settings.engine = "tavily".into();
     settings.has_key = true;

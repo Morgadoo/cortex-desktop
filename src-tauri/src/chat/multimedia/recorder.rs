@@ -290,9 +290,13 @@ pub(in crate::chat) async fn draft(
             "Nothing was recorded. Record the task again and change something on screen.".into(),
         ));
     }
-    let (model, gate) =
-        crate::chat::image_reader::for_image(config_dir, Some(model.to_string()), "Recording")
-            .await?;
+    let (model, gate) = crate::chat::image_reader::for_image(
+        config_dir,
+        Some(model.to_string()),
+        "Recording",
+        None,
+    )
+    .await?;
     let chosen = pick(frames, SENT_FRAMES);
     let mut content = vec![UserContent::text(format!(
         "The user recorded themselves doing a task on their computer so that you can learn it. Below are {} \

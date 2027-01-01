@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::egress::{self, Purpose};
+use super::egress::{self, Key, Pass, Purpose};
 use super::providers::{self, ProvidersFile};
 
 /// How long the server has to answer, all requests together: the person's message waits for it.
@@ -52,33 +52,31 @@ impl OwnServer {
         })
     }
 
-    pub(crate) fn address(&self) -> &str {
-        &self.address
+    /// Whether the server is on this computer; a LAN address is another machine.
+    pub(crate) fn is_here(&self) -> bool {
+        egress::on_this_computer(&self.address)
     }
 
     /// The tokens the server loaded the model with; `None` when it does not say, is not
     /// reached in time, has not loaded the model yet, or Privado keeps it from being asked.
     pub(crate) async fn loaded_context(&self, config_dir: &Path) -> Option<u64> {
-        egress::check_in(config_dir, Purpose::Model, &self.address).ok()?;
-        // Neither client follows a redirect, and what is on this computer never goes through a
-        // proxy. Made before the time counts: making one can take longer than the answer.
-        let client = match egress::on_this_computer(&self.address) {
-            true => crate::support::http::loopback_client(LIMIT),
-            false => crate::support::http::direct_client(LIMIT),
-        }
-        .ok()?;
+        let pass = Pass::new(config_dir, Purpose::Model);
+        pass.check(&self.address).ok()?;
+        // Made before the time counts: making one can take longer than the answer.
+        let client = pass.client(&self.address, LIMIT).ok()?.direct();
         let size = tokio::time::timeout(LIMIT, self.ask(&client));
         let size = size.await.ok().flatten();
         log::info!("{} loaded its model with {size:?} tokens", self.vendor);
         size.filter(|n| SANE.contains(n))
     }
 
-    async fn ask(&self, client: &reqwest::Client) -> Option<u64> {
+    async fn ask(&self, client: &egress::Client) -> Option<u64> {
+        let name = providers::secret_name(self.vendor);
         let key = match self.has_key {
-            true => providers::api_key(self.vendor).await.ok().flatten(),
+            true => Key::saved(&name, &self.address).await.ok().flatten(),
             false => None,
         };
-        let get = |path, query| self.get(client, path, query, key.as_deref());
+        let get = |path, query| self.get(client, path, query, key.as_ref());
         if self.vendor == "ollama" {
             return ollama(&get("/api/ps", &[]).await?, &self.model);
         }
@@ -92,17 +90,17 @@ impl OwnServer {
 
     async fn get(
         &self,
-        client: &reqwest::Client,
+        client: &egress::Client,
         path: &str,
         query: &[(&str, &str)],
-        key: Option<&str>,
+        key: Option<&Key>,
     ) -> Option<Value> {
         let mut request = client.get(format!("{}{path}", self.address));
         if !query.is_empty() {
             request = request.query(query);
         }
         if let Some(key) = key {
-            request = request.bearer_auth(key);
+            request = request.bearer(key);
         }
         let response = request.send().await.ok()?.error_for_status().ok()?;
         response.json().await.ok()

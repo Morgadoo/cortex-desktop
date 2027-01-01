@@ -1,13 +1,20 @@
 //! Voice: speech in and out, and the wake word.
 
 use super::*;
+use crate::chat::artifact_gate::Ask;
+
+/// What the settings read to try a voice: the app's own words, of no chat (`settings/audio.ts`).
+const VOICE_TEST: &str = "Hello! This is how answers will sound.";
 
 /// Reads text aloud; returns base64 audio and its media type. `ui_language` is the interface's,
-/// so a realtime voice reads Portuguese with a Portugal accent (R7.0).
+/// so a realtime voice reads Portuguese with a Portugal accent (R7.0). Text of a `chat` that stays on
+/// this computer, or of one that is not known, is read only here.
 #[tauri::command]
-pub async fn chat_speak(
-    app: AppHandle,
+pub async fn chat_speak<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     text: String,
+    chat: Option<String>,
     ui_language: Option<String>,
 ) -> Result<SpeechOut, String> {
     use base64::Engine as _;
@@ -17,7 +24,13 @@ pub async fn chat_speak(
     if prose.is_empty() {
         return Err("There is nothing to read.".into());
     }
-    if let Some(to) = crate::chat::audio::unasked_voice(&dir, &settings) {
+    let known = chat.filter(|id| matches!(store::find_conversation(&dir, id), Ok(Some(_))));
+    let stays = match known {
+        Some(id) => engine::text_stays(&state, &dir, Some(&id), &text),
+        None => Ask::new(move || text != VOICE_TEST),
+    };
+    let unasked = crate::chat::audio::unasked_voice(&dir, &settings);
+    if let Some(to) = unasked.filter(|_| !stays.stays()) {
         return Ok(SpeechOut::Ask {
             declined: settings.not_to == to,
             to,
@@ -26,20 +39,25 @@ pub async fn chat_speak(
             voice: settings.voice,
         });
     }
-    Ok(
-        match crate::chat::audio::speak(&dir, &prose, &settings, ui_language.as_deref()).await? {
-            Some((audio, mime)) => SpeechOut::Audio {
-                data: base64::engine::general_purpose::STANDARD.encode(audio),
-                mime,
-            },
-            // The page speaks it with the system voice.
-            None => SpeechOut::Browser {
-                text: prose,
-                rate: settings.speed,
-                voice: settings.voice,
-            },
+    let speaking = crate::chat::audio::speak(&dir, &prose, &settings, ui_language.as_deref());
+    let spoken = match crate::chat::egress::only_while(stays.open(), speaking).await {
+        // The chosen voice is elsewhere: this computer's reads it.
+        Err(_) if settings.engine != "off" && stays.stays() => None,
+        spoken => spoken?,
+    };
+    Ok(match spoken {
+        Some((audio, mime)) => SpeechOut::Audio {
+            data: base64::engine::general_purpose::STANDARD.encode(audio),
+            mime,
         },
-    )
+        // The page speaks it with the system voice.
+        None => SpeechOut::Browser {
+            text: prose,
+            rate: settings.speed,
+            voice: settings.voice,
+            here: stays.stays() || crate::chat::egress::private_in(&dir),
+        },
+    })
 }
 
 /// Whether dictation shows the words as they are spoken: only with an engine on this computer
@@ -80,36 +98,45 @@ pub async fn chat_save_audio_settings(
     let mut settings = crate::chat::audio::normalize(settings);
     settings.stt.has_key = previous.stt.has_key;
     settings.stt.has_hex_key = previous.stt.has_hex_key;
-    let (stt_secret, has_stt_key) = if settings.stt.engine == "hex-http" {
-        (
-            crate::chat::audio::HEX_SECRET,
-            &mut settings.stt.has_hex_key,
-        )
-    } else {
-        (crate::chat::audio::STT_SECRET, &mut settings.stt.has_key)
-    };
     settings.tts.has_key = previous.tts.has_key;
-    for (key, clear, name, has) in [
-        (stt_key, clear_stt_key, stt_secret, has_stt_key),
-        (
-            tts_key,
-            clear_tts_key,
-            crate::chat::audio::TTS_SECRET,
-            &mut settings.tts.has_key,
-        ),
-    ] {
-        if clear {
-            secrets()?.delete(name).await.map_err(provider_key_error)?;
-            *has = false;
-        }
-        if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-            secrets()?
-                .store(name, &key)
-                .await
-                .map_err(provider_key_error)?;
-            *has = true;
-        }
+    let secrets = secrets()?;
+    use crate::chat::audio::{stt_address, tts_address};
+    let hex = settings.stt.engine == "hex-http";
+    let (name, had) = match hex {
+        true => (crate::chat::audio::HEX_SECRET, previous.stt.has_hex_key),
+        false => (crate::chat::audio::STT_SECRET, previous.stt.has_key),
+    };
+    // The local service keeps a key of its own, whatever was chosen before it.
+    let was = crate::chat::audio::SttSettings {
+        engine: match hex {
+            true => "hex-http".into(),
+            false => previous.stt.engine.clone(),
+        },
+        ..previous.stt.clone()
+    };
+    let was = stt_address(&was).filter(|_| hex || previous.stt.engine != "hex-http");
+    let goes = stt_address(&settings.stt);
+    let stt = crate::chat::egress::Key::settle(
+        &secrets,
+        name,
+        (was.as_deref(), had),
+        goes.as_deref(),
+        (stt_key.as_deref(), clear_stt_key),
+    );
+    let stt = stt.await.map_err(|e| provider_key_error(e.into()))?;
+    match hex {
+        true => settings.stt.has_hex_key = stt,
+        false => settings.stt.has_key = stt,
     }
+    let (was, goes) = (tts_address(&previous.tts), tts_address(&settings.tts));
+    let tts = crate::chat::egress::Key::settle(
+        &secrets,
+        crate::chat::audio::TTS_SECRET,
+        (was.as_deref(), previous.tts.has_key),
+        goes.as_deref(),
+        (tts_key.as_deref(), clear_tts_key),
+    );
+    settings.tts.has_key = tts.await.map_err(|e| provider_key_error(e.into()))?;
     crate::chat::audio::save(&dir, &settings)?;
     if previous.stt != settings.stt {
         crate::speech_service::configure(&app, &previous.stt, &settings.stt)?;
@@ -226,4 +253,62 @@ pub async fn chat_speech_activity(
 #[tauri::command]
 pub fn chat_stt_builtin(app: AppHandle) -> Result<bool, String> {
     Ok(crate::chat::audio::load(&config_dir(&app)?).stt.engine == "builtin")
+}
+
+#[cfg(test)]
+mod speak_tests {
+    use super::super::testing::{call, window};
+    use super::*;
+    use serde_json::json;
+
+    /// The voice service may be asked to read the text of an open chat and the settings' own sentence,
+    /// and nothing of a chat that is confidential, refers to what is, or is not known. Asked through
+    /// the activity log's entry, which comes before the key: no test reaches a keychain.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_voice_elsewhere_reads_no_text_that_stays() {
+        use crate::chat::at_rest;
+        use crate::chat::audit::{self, Outcome};
+        if !audit::isolated("a_voice_elsewhere_reads_no_text_that_stays") {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        at_rest::hold(dir, at_rest::new_key());
+        let mut settings = crate::chat::audio::load(dir);
+        settings.tts.engine = "openai".into();
+        settings.tts.base_url = "https://voice.example.org/v1".into();
+        crate::chat::audio::save(dir, &settings).unwrap();
+        for (id, said, confidential) in [
+            ("open", "Hello", false),
+            ("closed", "Hello", true),
+            ("refers", r#"See <chat id="closed"/>"#, false),
+        ] {
+            let mut chat = store::Conversation::new(id.into(), None, None);
+            chat.confidential = confidential;
+            chat.messages = vec![rig_core::completion::Message::user(said)];
+            store::save_conversation(dir, &chat).unwrap();
+        }
+        let (app, window) = window(dir, tauri::generate_handler![super::chat_speak]);
+        app.manage(ChatState::default());
+        let speak = |chat: Option<&str>, text: &str| {
+            let said = call(&window, "chat_speak", json!({ "text": text, "chat": chat }));
+            let entry = audit::entries(dir, None).pop().unwrap();
+            (said, entry.outcome, entry.detail)
+        };
+        for (chat, text) in [(Some("open"), "Words"), (None, VOICE_TEST)] {
+            let (_, outcome, _) = speak(chat, text);
+            assert_eq!(outcome, Outcome::Approved);
+        }
+        for chat in [Some("closed"), Some("refers"), Some("gone"), None] {
+            let (said, outcome, why) = speak(chat, "Words");
+            let said = said.unwrap();
+            assert_eq!(
+                (&said["kind"], &said["here"]),
+                (&json!("browser"), &json!(true))
+            );
+            assert_eq!((outcome, why.as_str()), (Outcome::Denied, "confidential"));
+        }
+        let page = include_str!("../../../../webview/pages/app/settings/audio.ts");
+        assert!(page.contains(VOICE_TEST));
+    }
 }

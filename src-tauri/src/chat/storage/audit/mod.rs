@@ -591,6 +591,8 @@ pub(crate) fn egress(
         .map(str::to_string)
         .or_else(|| origin.as_ref().and_then(|o| o.run.clone()));
     let (files, images) = carried(request);
+    // In another app's text a file's name is only text, which this log never holds.
+    let from_app = origin.as_ref().is_some_and(|o| o.about == OTHER_APP);
     let mut model = ModelUse::of(reference, false);
     model.host = server;
     record(
@@ -605,13 +607,16 @@ pub(crate) fn egress(
                 .map(|id| ArtifactRef { id, sha256: None })
                 .collect(),
             run,
-            files: Some(files),
+            files: (!from_app).then_some(files),
             images: Some(images),
             about: origin.map(|o| o.about.to_string()),
             ..Entry::new(Kind::Egress, Outcome::Sent, &conversation, purpose)
         },
     );
 }
+
+/// What a request of the local API is about ([`from`]).
+pub(crate) const OTHER_APP: &str = "other_app";
 
 /// The most file names one entry keeps.
 const FILES: usize = 20;

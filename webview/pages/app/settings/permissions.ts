@@ -4,6 +4,7 @@ import { api, type AppSettings, type ConnectorManifest } from '../core/api';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { confirmDialog, modal, toast } from '../ui/overlay';
+import { blockedSentence } from '../core/privado';
 import { changed } from '../core/state';
 import { chooseFolder, folderList } from './allowed-folders';
 import { button, card, modalHeader, switchInput } from '../ui/ui';
@@ -51,7 +52,7 @@ export async function workbenchCard(): Promise<HTMLElement> {
                 ? 'Ready. Runs can use the NVIDIA GPU.'
                 : 'Ready. Runs use the CPU: the GPU is not reachable from containers (the host needs a current NVIDIA CDI spec).'
               : 'It could not be prepared.';
-    clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, s.error) : null);
+    clear(status, h('p', { class: s.state === 'failed' ? 'error-text' : 'muted' }, line), s.state === 'failed' ? h('pre', { class: 'mono workbench-log' }, blockedSentence(s.error) ?? s.error) : null);
     const canBuild = s.state === 'missing' || s.state === 'failed';
     clear(
       actions,
@@ -258,7 +259,11 @@ interface PrivacySettings {
   defaultClassification: Classification;
   appsModelWithConnections: boolean;
   alwaysAllowLivePanels: boolean;
+  /** The file could not be read: the filter counts as on and new artifacts as Confidential. */
+  unreadable?: boolean;
 }
+
+const PRIVACY_UNREADABLE = 'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. Changing one saves new settings in their place.';
 
 /**
  * Saves one privacy setting. The command takes the whole object and fills what is missing with
@@ -276,9 +281,14 @@ async function savePrivacy(change: Partial<PrivacySettings>): Promise<boolean> {
 
 export function privacyCard(): HTMLElement {
   const toggle = switchInput(false, (v) => void savePrivacy({ enabled: v }).then((done) => done && toast(v ? 'Privacy filter on.' : 'Privacy filter off.')));
-  void invoke<PrivacySettings>('chat_get_privacy').then((s) => (toggle.checked = s.enabled));
+  const why = h('p', { class: 'muted', hidden: true }, PRIVACY_UNREADABLE);
+  void invoke<PrivacySettings>('chat_get_privacy').then((s) => {
+    toggle.checked = s.enabled;
+    why.hidden = !s.unreadable;
+  });
   return card(
     h('h3', {}, 'Privacy filter'),
+    why,
     row(
       'Hide personal data from cloud models',
       'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a request leaves this device, and put back in the reply. Local models (Ollama, llama.cpp) are never filtered.',
@@ -301,6 +311,7 @@ async function newArtifactsClassificationRow(): Promise<HTMLElement> {
     if (!c) return;
     void savePrivacy({ defaultClassification: c }).then((done) => done && toast('Saved.'));
   });
+  if (saved.unreadable) return row('Classification of new artifacts', PRIVACY_UNREADABLE, select);
   return row('Classification of new artifacts', 'Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.', select);
 }
 
@@ -606,7 +617,7 @@ async function taskCommandsNetworkRow(): Promise<HTMLElement> {
   select.addEventListener('change', () => {
     void saveTaskSettings({ shellNetwork: select.value as ShellNetwork }).then((now) => now && toast('Saved.'));
   });
-  return row('Network for code task commands', 'The assistant’s commands in a code task or a Code folder run isolated. By default they reach the internet only when the chat’s agent may.', select);
+  return row('Network for code task commands', 'The assistant’s commands in a code task or a Code folder run isolated. By default they reach the internet only when the chat’s agent may, and never while Private is on.', select);
 }
 
 /**

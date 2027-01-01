@@ -30,6 +30,7 @@ const REQUESTS: Record<string, string> = {
   setup: 'An agent or routine was drafted',
   translate_app: 'The app’s own words were translated',
   recording: 'A recording was summarised',
+  other_app: 'Another app asked a model through Cortex',
 };
 
 const SERVICES: Record<string, string> = {

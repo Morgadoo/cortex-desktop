@@ -55,7 +55,7 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
             "The startup test only talks to a server on this computer.".into(),
         ));
     }
-    let client = crate::support::http::client(REQUEST_LIMIT).map_err(ChatError::Invalid)?;
+    let client = crate::chat::egress::only_here().client(&endpoint.base_url, REQUEST_LIMIT)?;
     let mut request = client
         .post(format!(
             "{}/chat/completions",
@@ -68,8 +68,9 @@ pub(crate) async fn measure(endpoint: &ServerEndpoint) -> Result<(f64, Option<f6
             "temperature": 0,
             "stream": false,
         }));
-    if let Some(key) = endpoint.key.as_deref().filter(|k| !k.is_empty()) {
-        request = request.bearer_auth(key);
+    let key = endpoint.key.as_deref().unwrap_or_default();
+    if let Some(key) = &crate::chat::egress::Key::new(key, &endpoint.base_url) {
+        request = request.bearer(key);
     }
     let started = Instant::now();
     let response = request
@@ -277,17 +278,11 @@ async fn configured(config_dir: &Path, reference: &str) -> Result<ConfiguredServ
         .get(vendor)
         .cloned()
         .unwrap_or_default();
-    let base = settings
-        .base_url
-        .filter(|u| !u.trim().is_empty())
-        .or_else(|| providers::default_base_url(vendor))
-        .unwrap_or_default();
+    let base = providers::address_of(vendor, &settings);
     let base = base.trim().trim_end_matches('/');
-    let key = if settings.has_key {
-        providers::api_key(vendor).await?
-    } else {
-        None
-    };
+    let key = providers::key_of(vendor, &settings).await?;
+    let key = key.map(|key| key.open(base).map(str::to_string));
+    let key = key.transpose()?;
     Ok(ConfiguredServer(ServerEndpoint {
         base_url: if base.ends_with("/v1") {
             base.to_string()

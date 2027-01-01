@@ -2,6 +2,7 @@
 
 use super::super::error::{AuthError, ToolError};
 use super::super::exposure::ApprovalReason;
+use super::Switch;
 #[cfg(doc)]
 use super::ToolRegistry;
 use crate::credentials::{
@@ -265,6 +266,11 @@ pub trait Connector: Send + Sync {
     async fn invoke_read_only(&self, tool_name: &str, input: Value) -> Result<Value, ToolError> {
         self.check_read_only(tool_name)?;
         self.invoke(tool_name, input).await
+    }
+
+    /// The connector's own [`Switch`], when it asks one: its registry gives it the person's.
+    fn switch(&self) -> Option<&Switch> {
+        None
     }
 
     fn as_credentialed(&self) -> Option<&dyn Credentialed> {

@@ -125,7 +125,10 @@ pub(in crate::chat::grounding) fn parse(
     )
 }
 
-async fn fetch_image(client: &reqwest::Client, url: &str) -> Option<String> {
+async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<String> {
+    crate::chat::egress::Pass::app(crate::chat::egress::Purpose::LinkPreview)
+        .check(url)
+        .ok()?;
     let response = client.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;
@@ -180,14 +183,11 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     {
         return Ok(cached);
     }
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::LinkPreview, url)?;
-    let client =
-        crate::support::http::browser_client(Duration::from_secs(8)).map_err(ChatError::Invalid)?;
-    let response = client
-        .get(parsed.clone())
-        .send()
-        .await
-        .map_err(ChatError::internal)?;
+    let pass =
+        crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::LinkPreview);
+    pass.check(url)?;
+    let client = pass.browser(url, Duration::from_secs(8))?;
+    let response = client.get(&parsed).send().await?;
     let page_url = response.url().clone();
     let bytes = response.bytes().await.map_err(ChatError::internal)?;
     let html = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_PAGE_BYTES)]).into_owned();

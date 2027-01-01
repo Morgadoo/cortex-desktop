@@ -60,11 +60,17 @@ pub(crate) fn place(scope: &SessionScope, config_dir: &Path, input: &Value) -> P
 
 /// Whether the commands of `scope` may use the network: the session's rule, or always when the
 /// user chose so in the code tasks' settings, which say nothing of a folder added to a chat.
+/// Never with Privado on.
 pub(super) fn online(scope: &SessionScope, config_dir: &Path) -> bool {
-    scope.network == Network::Open
-        || (added_folder(scope).is_none()
-            && crate::chat::code::load_settings(config_dir).shell_network
-                == crate::chat::code::ShellNetwork::Always)
+    (scope.network == Network::Open || always_online(scope, config_dir))
+        && !crate::chat::egress::private_in(config_dir)
+}
+
+/// "Network for code task commands: Always on", where it counts.
+pub(crate) fn always_online(scope: &SessionScope, config_dir: &Path) -> bool {
+    added_folder(scope).is_none()
+        && crate::chat::code::load_settings(config_dir).shell_network
+            == crate::chat::code::ShellNetwork::Always
 }
 
 /// The folder added to a chat that its commands work in and can change, when it is that one.
@@ -144,6 +150,23 @@ mod tests {
         let on = |origin| online(&scope(folder.path(), origin), data.path());
         assert!(on(RootOrigin::ChatFolder) && on(RootOrigin::Worktree));
         assert!(!on(RootOrigin::AddedToChat));
+    }
+
+    #[test]
+    fn isolated_commands_have_no_network_with_privado_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = crate::chat::egress::private_folder(false);
+        let mut code = crate::chat::code::load_settings(data.path());
+        code.shell_network = crate::chat::code::ShellNetwork::Always;
+        crate::chat::code::save_settings(data.path(), code).unwrap();
+        let mut scope = scope(folder.path(), RootOrigin::Worktree);
+        for network in [Network::Off, Network::Open] {
+            scope.network = network;
+            assert!(!online(&scope, data.path()));
+            assert_ne!(place(&scope, data.path(), &Value::Null), Place::Online);
+        }
+        crate::chat::egress::set_private(data.path(), false);
+        assert!(online(&scope, data.path()));
     }
 
     #[test]

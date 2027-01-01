@@ -7,9 +7,10 @@
 
 use super::config::{is_loopback, validate_config, ConnectionSecurity, EmailConfig};
 use super::{ImapSession, IO_TIMEOUT};
-use lettre::transport::smtp::authentication::Credentials;
-use lettre::transport::smtp::client::{Tls, TlsParameters};
-use lettre::{AsyncSmtpTransport, Tokio1Executor};
+use crate::chat::egress::Pass;
+use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
+use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
+use lettre::transport::smtp::extension::ClientId;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::verify_server_name;
 use rustls::crypto::{verify_tls12_signature, verify_tls13_signature, CryptoProvider};
@@ -18,19 +19,19 @@ use rustls::server::ParsedCertificate;
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use rustls_platform_verifier::BuilderVerifierExt;
 use std::sync::Arc;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
+/// A session with the account's IMAP server, signed in. Each command asks `pass`.
 pub(super) async fn connect_imap(
+    pass: &Pass,
     config: &EmailConfig,
     password: &str,
 ) -> Result<ImapSession, String> {
     validate_config(config)?;
-    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &config.imap_host)?;
     let tcp = timeout(
         IO_TIMEOUT,
-        TcpStream::connect((config.imap_host.as_str(), config.imap_port)),
+        pass.connect(&config.imap_host, &config.imap_host, config.imap_port),
     )
     .await
     .map_err(|_| "IMAP connection timed out; make sure the mail server is reachable".to_string())?
@@ -155,32 +156,53 @@ pub(super) fn tls_connector(host: &str) -> Result<TlsConnector, String> {
     Ok(TlsConnector::from(Arc::new(tls_config)))
 }
 
-pub(super) fn smtp_transport(
+/// A session with the account's SMTP server, signed in. Each command asks `pass`.
+pub(super) async fn connect_smtp(
+    pass: &Pass,
     config: &EmailConfig,
     password: &str,
-) -> Result<AsyncSmtpTransport<Tokio1Executor>, String> {
+) -> Result<AsyncSmtpConnection, String> {
     validate_config(config)?;
-    crate::chat::egress::check(crate::chat::egress::Purpose::Connector, &config.smtp_host)?;
-    // lettre checks the certificate with the system's verifier unless told otherwise.
-    let tls_parameters = TlsParameters::builder(config.smtp_host.clone())
-        .dangerous_accept_invalid_certs(is_loopback(&config.smtp_host))
-        .build()
-        .map_err(|e| describe_connection_error("SMTP TLS", &e.to_string()))?;
-    let tls = match config.smtp_security {
-        ConnectionSecurity::StartTls => Tls::Required(tls_parameters),
-        ConnectionSecurity::Tls => Tls::Wrapper(tls_parameters),
+    timeout(IO_TIMEOUT, smtp_session(pass, config, password))
+        .await
+        .map_err(|_| "SMTP connection timed out".to_string())?
+}
+
+async fn smtp_session(
+    pass: &Pass,
+    config: &EmailConfig,
+    password: &str,
+) -> Result<AsyncSmtpConnection, String> {
+    let host = &config.smtp_host;
+    let failed = |e: &dyn std::fmt::Display| describe_connection_error("SMTP", &e.to_string());
+    let tcp = pass.connect(host, host, config.smtp_port).await;
+    let tcp = tcp.map_err(|e| failed(&e))?;
+    let name = ClientId::default();
+    let connected = match config.smtp_security {
+        ConnectionSecurity::Tls => {
+            let server = ServerName::try_from(host.clone()).map_err(|e| e.to_string())?;
+            let tls = tls_connector(host)?.connect(server, tcp).await;
+            let tls = tls.map_err(|e| describe_connection_error("SMTP TLS", &e.to_string()))?;
+            AsyncSmtpConnection::connect_with_transport(Box::new(pass.over(host, tls)), &name).await
+        }
+        ConnectionSecurity::StartTls => {
+            AsyncSmtpConnection::connect_with_transport(Box::new(tcp), &name).await
+        }
     };
-    Ok(
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.smtp_host)
-            .port(config.smtp_port)
-            .tls(tls)
-            .credentials(Credentials::new(
-                config.username.clone(),
-                password.to_string(),
-            ))
-            .timeout(Some(IO_TIMEOUT))
-            .build(),
-    )
+    let mut session = connected.map_err(|e| failed(&e))?;
+    if config.smtp_security == ConnectionSecurity::StartTls {
+        // lettre checks the certificate with the system's verifier unless told otherwise.
+        let tls = TlsParameters::builder(host.clone())
+            .dangerous_accept_invalid_certs(is_loopback(host))
+            .build()
+            .map_err(|e| describe_connection_error("SMTP TLS", &e.to_string()))?;
+        let encrypted = session.starttls(tls, &name).await;
+        encrypted.map_err(|e| failed(&e))?;
+    }
+    let credentials = Credentials::new(config.username.clone(), password.to_string());
+    let signed_in = session.auth(DEFAULT_MECHANISMS, &credentials).await;
+    signed_in.map_err(|e| failed(&e))?;
+    Ok(session)
 }
 
 pub(super) fn security_name(security: ConnectionSecurity) -> &'static str {
