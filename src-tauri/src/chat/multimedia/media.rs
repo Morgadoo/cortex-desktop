@@ -707,7 +707,7 @@ pub(in crate::chat::multimedia) async fn transcribe(
         .transcription(model)
         .call(request)
         .await
-        .map_err(ChatError::internal)?;
+        .map_err(|e| ChatError::Internal(crate::chat::egress::rig_reason(&e)))?;
     Ok(response.text.trim().to_string())
 }
 

@@ -72,6 +72,9 @@ pub(in crate::chat) fn speech_language(language: &str, ui: &str) -> String {
     }
 }
 
+pub(in crate::chat) const NO_SPEECH_MODEL: &str =
+    "Download a Whisper model first (Settings → Model → Models on this computer).";
+
 fn installed_speech(root: &Path) -> impl Iterator<Item = &'static Entry> + '_ {
     known().filter(move |e| e.kind == Kind::Speech && installed(root, e.id))
 }
@@ -181,9 +184,7 @@ pub(in crate::chat) fn dictate(
         if samples.is_empty() {
             return Ok((String::new(), cold()));
         }
-        return Err(ChatError::Invalid(
-            "Download a Whisper model first (Settings → Model → Models on this computer).".into(),
-        ));
+        return Err(ChatError::Invalid(NO_SPEECH_MODEL.into()));
     };
     let job = Job {
         samples,
