@@ -43,7 +43,9 @@ Each says what can still happen, and when.
 - **A redirect that a service answers is that service's choice.** A plain read goes on to the address it names, with the query that service wrote there.
 - **What tools read before this version** is not known by id: a chat from then counts for it only when it was marked or the person refers to it. The same is so for what is copied out of a chat, such as a routine's report.
 - **A chat that found another one in a search counts for all that the other one holds,** also what the other one read later. It can be kept here for more than it was given.
-- **Dictation and live speech are not told the chat.** With a speech service elsewhere, what is said in a confidential chat goes to it. Whisper, or a service on this computer, keeps it here.
+- **The wake word and dictation in other apps belong to no chat.** They follow Privado only: with it off and a speech service elsewhere, what is said near the microphone goes to that service, also while a confidential chat is open.
+- **A recording that waits for a speech model is kept in memory.** It is a file of the chat's draft, or in the dictation pill, until it is text or the person removes it; closing Cortex drops it, as it drops other files that were not sent.
+- **Speech follows the written message.** A confidential notebook or decision log of the project is left out of both and keeps neither here.
 - **Hooks are the person's own programs.** Whether the text is confidential is asked once before the hooks of an event run, and they send what they like.
 - **Feeds** ask about Privado before each address. A routine paused while its feeds are read still gets the rest of them.
 - **Indexing** asks about Privado and the library's class before each batch, by the embedding service that was set when it began.

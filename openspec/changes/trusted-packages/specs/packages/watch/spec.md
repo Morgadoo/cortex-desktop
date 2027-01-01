@@ -66,3 +66,14 @@ Without advanced options the page SHALL begin with one sentence that says whethe
 #### Scenario: A description from a registry
 - **WHEN** a package's description holds markup or an instruction to an assistant
 - **THEN** the page shows it as plain text, and no model reads it as an instruction
+
+### Requirement: What is already used in attacks comes first
+The page SHALL put a package with a vulnerability that is already used in attacks before the other vulnerabilities, say so in everyday words and name the source. This SHALL NOT refuse a version by itself. A list made without this information SHALL say that it has none.
+
+#### Scenario: Used in attacks
+- **WHEN** a project uses one version with a critical vulnerability and another with a less serious one that is already used in attacks
+- **THEN** the second is shown first, with a sentence that says so and names ENISA, CISA or both
+
+#### Scenario: The file of attacks could not be fetched
+- **WHEN** the list is made and ENISA's file cannot be fetched or read
+- **THEN** the list is made without the marks, and it and the script say so

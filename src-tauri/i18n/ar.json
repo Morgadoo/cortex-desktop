@@ -5835,6 +5835,12 @@
  "It does not come from a public registry, so no list has it.": "لا تأتي من سجل عام، لذلك لا توجد في أي قائمة.",
  "The project does not say which version it uses.": "لا يذكر المشروع أي إصدار يستخدم.",
  "There is a report about it that does not say clearly which versions it is about.": "يوجد بلاغ عنها لا يوضح أي الإصدارات يقصد.",
+ "This version has a mistake that is already being used in attacks.": "في هذا الإصدار خطأ يُستغل بالفعل في هجمات.",
+ "Used in attacks": "مستغل في هجمات",
+ "Source: the lists of ENISA, the European cybersecurity agency, and CISA, the American one.": "المصدر: قائمتا ENISA، وكالة الأمن السيبراني الأوروبية، وCISA، الوكالة الأمريكية.",
+ "Source: the list of ENISA, the European cybersecurity agency.": "المصدر: قائمة ENISA، وكالة الأمن السيبراني الأوروبية.",
+ "Source: the list of CISA, the American cybersecurity agency.": "المصدر: قائمة CISA، وكالة الأمن السيبراني الأمريكية.",
+ "Some versions of it were reported as made to do harm, and Cortex could not tell whether this is one of them.": "أُبلغ عن أن بعض إصداراتها صُنعت لإلحاق الضرر، ولم يتمكن Cortex من معرفة ما إذا كان هذا أحدها.",
  "The file is damaged.": "الملف تالف.",
  "The file is of a kind that Cortex does not know yet.": "الملف من نوع لا يعرفه Cortex بعد.",
  "The file is too large or damaged.": "الملف كبير جدًا أو تالف.",
@@ -5889,5 +5895,9 @@
  "This is the last answer, written before the last changes:": "هذه آخر إجابة، كُتبت قبل التغييرات الأخيرة:",
  "The click was lost: the app replaced the button while it was pressed": "ضاعت النقرة: استبدل التطبيق الزر أثناء الضغط عليه",
  "The field stopped taking letters while the text was written": "توقف الحقل عن قبول الأحرف أثناء كتابة النص",
- "Something is drawn over it, so it cannot be clicked": "يوجد شيء فوقه، لذلك لا يمكن النقر عليه"
+ "Something is drawn over it, so it cannot be clicked": "يوجد شيء فوقه، لذلك لا يمكن النقر عليه",
+ "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "بقي على هذا الحاسوب، لكنه لم يُحوَّل إلى نص. تحقق من نموذج الكلام في الإعدادات ← الصوت.",
+ "Private is on and there is no speech model here. Get one in Settings → Model.": "الوضع الخاص مفعّل ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
+ "This is confidential and there is no speech model here. Get one in Settings → Model.": "هذا سري ولا يوجد نموذج كلام هنا. نزّل واحدًا من الإعدادات ← النموذج.",
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "ما تقوله هنا يبقى على هذا الحاسوب، لذلك يجب أن يحوّله إلى نص نموذج كلام موجود هنا."
 }

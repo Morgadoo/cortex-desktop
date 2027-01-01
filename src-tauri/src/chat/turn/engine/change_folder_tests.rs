@@ -370,7 +370,10 @@ async fn taken_back_a_command_that_is_running_stops() {
         chat.folder.join("started"),
     );
     let person = tokio::spawn(async move {
+        let begun = std::time::Instant::now();
         while !started.exists() {
+            let waited = begun.elapsed();
+            assert!(waited.as_secs() < 15, "the command never started");
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         for grant in grants::list(&dir) {

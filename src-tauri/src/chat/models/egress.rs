@@ -26,7 +26,8 @@ pub(crate) mod send;
 
 pub(crate) use key::{check_key, Key};
 pub(crate) use send::{
-    only_here, only_while, refusal, refused, rig_reason, Client, Failed, Guarded, Pass, Request,
+    on_another_thread, only_here, only_while, refusal, refused, rig_reason, Client, Failed,
+    Guarded, Pass, Request, CONTENT_STAYS,
 };
 
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
@@ -60,6 +61,8 @@ pub enum Purpose {
     SkillDownload,
     /// Downloading a program a tool runs (the animation renderer).
     ProgramDownload,
+    /// Asking a package registry, or fetching a package from it, for an isolated command.
+    Packages,
     /// Downloading a container image, or building one from what it downloads (Podman does it).
     ContainerImage,
     /// Downloading a built-in model or its runtime: allowed in Privado (it sends nothing of the
@@ -87,6 +90,7 @@ impl Purpose {
             Purpose::Webhook => "webhook",
             Purpose::SkillDownload => "skill-download",
             Purpose::ProgramDownload => "program-download",
+            Purpose::Packages => "packages",
             Purpose::ContainerImage => "container-image",
             Purpose::ModelDownload => "model-download",
             Purpose::AutomaticUpdate => "update",
@@ -117,6 +121,7 @@ impl Purpose {
             Purpose::ProgramDownload => {
                 "the program this tool needs would be downloaded from outside this computer"
             }
+            Purpose::Packages => "the package would be fetched from outside this computer",
             Purpose::ContainerImage => {
                 "the container image would be downloaded from outside this computer"
             }
@@ -335,6 +340,7 @@ mod tests {
             Purpose::Webhook,
             Purpose::SkillDownload,
             Purpose::ProgramDownload,
+            Purpose::Packages,
             Purpose::ContainerImage,
             Purpose::AutomaticUpdate,
         ] {

@@ -6,6 +6,7 @@
 //! `terminal_read`. Commands stop when asked, and all of them when the app quits.
 
 use crate::chat::error::ChatError;
+use crate::chat::packages::Words;
 use crate::support::child::gone;
 use crate::tools::connectors::bash::Isolated;
 use std::collections::HashMap;
@@ -93,7 +94,7 @@ enum Runs {
     /// On this computer, writing to the file at this path by these two handles. It goes on when
     /// this process ends.
     Detached(std::path::PathBuf, std::fs::File, std::fs::File),
-    Isolated(Arc<Keeper>),
+    Isolated(Arc<Keeper>, Option<Words>),
 }
 
 fn piped(child: &mut tokio::process::Command) -> &mut tokio::process::Command {
@@ -249,8 +250,12 @@ impl Terminals {
         command: &str,
         isolated: Isolated,
     ) -> Result<String, ChatError> {
-        let Isolated { process, keeper } = isolated;
-        let runs = Runs::Isolated(keeper);
+        let Isolated {
+            process,
+            keeper,
+            words,
+        } = isolated;
+        let runs = Runs::Isolated(keeper, words);
         self.spawn(conversation_id, command, process, false, runs)
     }
 
@@ -297,14 +302,14 @@ impl Terminals {
         // An isolated one is in its keeper's group.
         #[cfg(unix)]
         let child = match runs {
-            Runs::Isolated(_) => child,
+            Runs::Isolated(..) => child,
             // Its own, so stopping it reaches what the shell started (a server, a watcher).
             Runs::Here | Runs::Detached(..) => child.process_group(0),
         };
-        let (child, log, keeper) = match runs {
-            Runs::Detached(log, out, err) => (child.stdout(out).stderr(err), Some(log), None),
-            Runs::Here => (piped(child).kill_on_drop(true), None, None),
-            Runs::Isolated(keeper) => (piped(child), None, Some(keeper)),
+        let (child, log, keeper, words) = match runs {
+            Runs::Detached(log, out, err) => (child.stdout(out).stderr(err), Some(log), None, None),
+            Runs::Here => (piped(child).kill_on_drop(true), None, None, None),
+            Runs::Isolated(keeper, words) => (piped(child), None, Some(keeper), words),
         };
         let mut child = child
             .spawn()
@@ -384,6 +389,12 @@ impl Terminals {
                 }
             };
             let _ = tokio::time::timeout(LAST_LINES, read).await;
+            if let Some(words) = words {
+                let failed = status == CommandStatus::Exited && code != Some(0);
+                for line in words.told(failed) {
+                    terminals.append(&watch_id, &format!("{line}\n"));
+                }
+            }
             if let Some(r) = terminals.lock().get_mut(&watch_id) {
                 r.view.status = status;
                 r.view.exit_code = code;

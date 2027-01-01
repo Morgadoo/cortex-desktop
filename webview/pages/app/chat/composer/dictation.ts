@@ -24,10 +24,11 @@ import { send } from '../send';
 import { h } from '../../ui/h';
 import { finishDictation, streams } from './finish-dictation';
 import { dictatedText } from './dictated-text';
+import { hear, keepUnheard, speechPlace } from './hear';
 import { Composer } from './composer';
 import { speechStream } from '../../voice/service';
 
-function prepareWhisper(el: HTMLElement, models: LocalModel[]) {
+function prepareWhisper(el: HTMLElement, models: LocalModel[], stays: boolean) {
   return readySpeechModel({
     models,
     pick: async () => {
@@ -41,7 +42,10 @@ function prepareWhisper(el: HTMLElement, models: LocalModel[]) {
         models.some((m) => m.id === 'whisper-turbo-q5')
       );
     },
-    ask: (sizeMb) => confirmDialog('Download the speech model?', `It is ${fileSize(sizeMb * 1_000_000)}. After that, dictation works without the internet.`, 'Download', false, 'Not now'),
+    ask: (sizeMb) => {
+      const size = `It is ${fileSize(sizeMb * 1_000_000)}. After that, dictation works without the internet.`;
+      return confirmDialog('Download the speech model?', stays ? ['What you say here stays on this computer, so a speech model here has to turn it into text.', size] : size, 'Download', false, 'Not now');
+    },
     download: async (id) => {
       const ring = downloadRing('Downloading the speech model…');
       clear(el, h('span', {}, 'Downloading the speech model…', ring.el));
@@ -99,7 +103,7 @@ const methods = {
     if (localOnly && recording.phrases) {
       this.phrases = phrases(
         recording.phrases,
-        async (wav, live, history) => invoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live, history, localOnly }),
+        async (wav, live, history) => invoke<string>('chat_transcribe', { audio: await blobToBase64(wav), mime: wav.type, live, history, localOnly, place: live ? undefined : speechPlace(this) }),
         (text, stable, final) => {
           if (!draft || this.dictated !== draft || !this.el.isConnected) return;
           if (final) draft.commit(text);
@@ -146,6 +150,11 @@ const methods = {
     this.renderBar();
   },
 
+  /** Whether a speech model is here now; `stays`: what is said may not leave, which the offer says. */
+  async speechModel(this: Composer, stays: boolean): Promise<boolean> {
+    return prepareWhisper(this.liveEl, await invoke<LocalModel[]>('chat_local_models'), stays);
+  },
+
   /** Starts a hands-free voice conversation in this chat. */
   startVoice(this: Composer) {
     if (audioSettings?.stt.engine === 'off') {
@@ -153,6 +162,7 @@ const methods = {
       return void openSettings('voice', 'speech-to-text');
     }
     startVoiceConversation({
+      hear: (audio, key = this.draftKey) => hear(speechPlace(this), audio).catch((e) => (keepUnheard(this, key, audio, e) ? null : Promise.reject(e))),
       send: (text, bind) => send(text, composerDestination(this.conversationId), [], bind),
       answer: async (id) => {
         try {
@@ -178,16 +188,16 @@ const methods = {
     let openingMicrophone = false;
     let stream: ReturnType<typeof speechStream> = null;
     try {
-      const view = await audioApi.get();
+      const view = await audioApi.get(speechPlace(this));
       const { engine, baseUrl } = view.settings.stt;
       if (this.dictated !== draft) return;
       if (engine === 'off') {
         toast('Voice input is off. Turn it on in Settings → Voice.', 'error');
         return void openSettings('voice', 'speech-to-text');
       }
-      this.localDictation = engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
+      this.localDictation = view.stays || engine === 'builtin' || (engine === 'provider' && !view.providerSpeechModel);
       if (this.localDictation) {
-        if (!(await prepareWhisper(this.liveEl, await invoke<LocalModel[]>('chat_local_models')))) return this.endLive();
+        if (!(await this.speechModel(view.stays))) return this.endLive();
         void warmSpeech();
       }
       if (this.dictated !== draft || !this.el.isConnected || chat !== this.conversationId) return this.endLive();

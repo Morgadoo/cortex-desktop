@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use cortex_packages::list::{Doubt, Finding, List, ListInfo, NoList};
@@ -18,15 +19,61 @@ use crate::chat::code::{list_repos, repo_project};
 use crate::chat::store;
 use crate::support::folder::Folder;
 
+#[cfg(target_os = "linux")]
+mod authority;
+mod committed;
 mod find;
 mod kept;
+#[cfg(target_os = "linux")]
+mod serve;
+#[cfg(target_os = "linux")]
+mod socket;
+/// Commands are isolated on Linux only: elsewhere there is no store to give them.
+#[cfg(not(target_os = "linux"))]
+mod socket {
+    use std::path::Path;
+
+    pub(crate) enum Shop {}
+    pub(crate) use Shop as Words;
+
+    impl Shop {
+        pub(crate) fn way(&self, _folder: &Path) -> (Option<Self>, Self) {
+            match *self {}
+        }
+
+        pub(crate) fn folder(&self) -> &Path {
+            match *self {}
+        }
+
+        pub(crate) fn told(&self, _failed: bool) -> Vec<String> {
+            match *self {}
+        }
+    }
+}
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) mod stand_in;
 #[cfg(test)]
 mod tests;
 
 use find::{Found, Is};
+pub(crate) use socket::{Shop, Words};
 
-/// Different packages kept for one repository.
+/// The store that this app gives its isolated commands: none, until task 3.3 brings what fetches.
+pub(crate) fn shop() -> Option<Arc<Shop>> {
+    for_build(cfg!(debug_assertions), None)
+}
+
+/// Off in a release build, whatever there is, until the rules of V1.10 are in.
+fn for_build(debug: bool, shop: Option<Arc<Shop>>) -> Option<Arc<Shop>> {
+    shop.filter(|_| debug)
+}
+
+/// Different packages kept for one repository, and reports for all.
 const MOST_PACKAGES: usize = 100_000;
+/// Bytes that the lockfiles of all repositories may leave in memory, about.
+const MOST_KEPT: usize = 256 << 20;
+/// The bytes and the reports that there is still room for.
+struct Room(usize, usize);
 
 /// What is known of the packages of every repository.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -144,8 +191,9 @@ pub(in crate::chat) fn report(
 ) -> PackagesReport {
     let list = newest_list(config_dir, included);
     let projects = store::load_projects(config_dir);
+    let mut room = Room(MOST_KEPT, MOST_PACKAGES);
     let repositories = list_repos(config_dir).into_iter().map(|repo| {
-        let (packages, not_known) = look(Path::new(&repo.path), list.as_ref().ok());
+        let (packages, not_known) = look(Path::new(&repo.path), list.as_ref().ok(), &mut room);
         RepositoryPackages {
             standing: standing(list.is_ok(), &packages, &not_known),
             project_id: repo_project(&projects, &repo),
@@ -208,7 +256,7 @@ struct Lock {
 }
 
 /// The packages of the repository at `path`, compared with `list`, and what is not known of it.
-fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
+fn look(path: &Path, list: Option<&List>, room: &mut Room) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     let about = |file: &str, why| NotKnown {
         file: file.to_owned(),
         why,
@@ -225,7 +273,18 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
             continue;
         };
         let contents = open(&folder, file).and_then(|bytes| {
-            lockfile::read(kind, &bytes).map_err(|reason| WhyNotKnown::Unread { reason })
+            let contents = lockfile::read(kind, &bytes);
+            let contents = contents.map_err(|reason| WhyNotKnown::Unread { reason })?;
+            let members = match &contents.members {
+                Members::Folders(all) | Members::Names(all) => all.len(),
+                Members::NotSaid => 0,
+            };
+            // Each package, and each thing left out, is kept with the name of the file.
+            let named = contents.packages.len() + contents.gaps.len() + members;
+            let kept = 2 * bytes.len() + named * (file.shown.len() + 400);
+            let left = room.0.checked_sub(kept);
+            room.0 = left.ok_or(WhyNotKnown::NotAllSearched)?;
+            Ok(contents)
         });
         locks.push(Lock {
             ecosystem: kind.ecosystem(),
@@ -235,7 +294,8 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
         match contents {
             Err(why) => not_known.push(about(&file.shown, why)),
             Ok(contents) => {
-                for package in contents.packages {
+                for mut package in contents.packages {
+                    package.checksums = Vec::new();
                     whole &= used.add(package, &file.shown);
                 }
                 let gaps = contents.gaps.into_iter();
@@ -246,10 +306,11 @@ fn look(path: &Path, list: Option<&List>) -> (Vec<UsedPackage>, Vec<NotKnown>) {
     }
     not_known.extend(without_versions(&folder, &files, &locks));
     not_known.sort_by(|a, b| a.file.cmp(&b.file));
-    if !whole {
+    let (different, packages) = (used.0.len(), used.compared(list, room));
+    if !whole || packages.len() < different {
         not_known.push(about("", WhyNotKnown::NotAllSearched));
     }
-    (used.compared(list), not_known)
+    (packages, not_known)
 }
 
 fn open(folder: &Folder, file: &Found) -> Result<Vec<u8>, WhyNotKnown> {
@@ -308,10 +369,11 @@ fn without_versions(folder: &Folder, files: &[Found], locks: &[Lock]) -> Vec<Not
                     let members = lock.members.as_ref();
                     members.is_none_or(|members| manifest.is_in(below, members, beside))
                 });
-                if has || !manifest.asks {
-                    continue;
+                match manifest.over {
+                    Some(reason) => WhyNotKnown::Unread { reason },
+                    None if has || !manifest.asks => continue,
+                    None => WhyNotKnown::NoLockfile { ecosystem },
                 }
-                WhyNotKnown::NoLockfile { ecosystem }
             }
         };
         found.push(NotKnown {
@@ -363,17 +425,20 @@ impl Used {
         true
     }
 
-    fn compared(self, list: Option<&List>) -> Vec<UsedPackage> {
+    fn compared(self, list: Option<&List>, room: &mut Room) -> Vec<UsedPackage> {
+        let mut reports = list.map(List::comparing);
         let compare = |(package, files): (Package, Vec<String>)| {
-            let compared = list.map(|list| list.compare(&package)).unwrap_or_default();
-            UsedPackage {
+            let compared = reports.as_mut().map(|of| of(&package)).unwrap_or_default();
+            let reports = compared.findings.len() + compared.doubts.len();
+            room.1 = room.1.checked_sub(reports)?;
+            Some(UsedPackage {
                 package,
                 files,
                 findings: compared.findings,
                 doubts: compared.doubts,
                 corrected_by: compared.corrected_by,
-            }
+            })
         };
-        self.0.into_values().map(compare).collect()
+        self.0.into_values().map_while(compare).collect()
     }
 }

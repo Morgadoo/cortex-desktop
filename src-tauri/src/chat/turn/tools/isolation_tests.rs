@@ -488,6 +488,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
         cache.path(),
         &command,
         &[],
+        None,
     )
     .unwrap() else {
         return;
@@ -517,6 +518,7 @@ async fn a_task_background_command_cannot_write_outside_its_worktree() {
         cache.path(),
         "true",
         &[],
+        None,
     )
     .unwrap();
     assert!(plain.is_none());

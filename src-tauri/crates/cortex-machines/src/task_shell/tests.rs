@@ -21,6 +21,7 @@ fn shell<'a>(tree: &'a Path, dir: &'a Path, network: bool, line: &'a str) -> Tas
         program: Program::Shell(line),
         timeout_secs: 30,
         checked: Checked::default(),
+        packages: None,
     }
 }
 
@@ -32,6 +33,7 @@ fn the_container_is_locked_down_and_sees_only_the_worktree() {
     let args = podman_args(
         &shell(tree, dir, false, "echo hi"),
         Some(&git),
+        Path::new("/data/caches/p1/container"),
         DEFAULT_IMAGE,
         "cortex-task-x",
         Path::new("/cache/env-x"),
@@ -52,7 +54,7 @@ fn the_container_is_locked_down_and_sees_only_the_worktree() {
         "--network none",
         "--volume /data/worktrees/t1:/data/worktrees/t1:z",
         "--volume /data/worktrees/t1/.git:/data/worktrees/t1/.git:ro",
-        "--volume cortex-task-cache:/cache:U",
+        "--volume /data/caches/p1/container:/cache:z",
         "--env-file /cache/env-x",
         "--workdir /data/worktrees/t1/src",
     ] {
@@ -88,6 +90,67 @@ fn the_container_is_locked_down_and_sees_only_the_worktree() {
     assert_eq!(&args[at + 1..], ["sh", "-c", "echo hi"].map(OsString::from));
 }
 
+/// The way to the package store is three files, and without it the command lines are the same but
+/// for them.
+#[test]
+fn a_command_gets_its_own_way_to_the_store_and_nothing_else_changes() {
+    let (tree, folder) = (Path::new("/w"), Path::new("/run/user/1/cortex/x"));
+    let line = |made_here, packages| {
+        let spec = TaskShell {
+            made_here,
+            packages,
+            ..shell(tree, tree, false, "npm ci")
+        };
+        let podman = podman_args(&spec, None, Path::new("/c"), "img", "n", Path::new("/e"));
+        let bwrap = bwrap_args(&spec, None, Path::new("/c"), system_mounts(&merged_usr));
+        (joined(&podman), joined(&bwrap))
+    };
+    let relay = "/run/cortex-packages/relay /run/cortex-packages/socket ";
+    for (made_here, z) in [(true, ",z"), (false, "")] {
+        let (podman, bwrap) = line(made_here, Some(folder));
+        let volumes =
+            [("socket", "rw"), ("relay", "ro"), ("ca.pem", "ro")].map(|(file, access)| {
+                let from = folder.join(file);
+                let from = from.display();
+                format!("--volume {from}:/run/cortex-packages/{file}:{access}{z} ")
+            });
+        let mounts = [
+            ("socket", "--bind"),
+            ("relay", "--ro-bind"),
+            ("ca.pem", "--ro-bind"),
+        ];
+        let mounts = mounts.map(|(file, flag)| {
+            let from = folder.join(file);
+            format!("{flag} {} /run/cortex-packages/{file} ", from.display())
+        });
+        let without = |text: String, own: &[String]| {
+            own.iter().fold(text, |text, own| {
+                assert_eq!(text.matches(own.as_str()).count(), 1, "{own} in {text}");
+                text.replace(own.as_str(), "")
+            })
+        };
+        let own = [volumes.as_slice(), &[relay.to_owned()]].concat();
+        let podman = without(podman, &own);
+        let own = [mounts.as_slice(), &[relay.to_owned()]].concat();
+        let bwrap = without(bwrap, &own);
+        assert_eq!((podman, bwrap), line(made_here, None));
+    }
+}
+
+/// Podman would read a part of it as another mount, or as an option.
+#[test]
+fn the_folder_of_the_way_to_the_store_is_checked_as_the_others() {
+    let tree = Path::new("/w");
+    let with = |packages| TaskShell {
+        packages,
+        ..shell(tree, tree, false, "npm ci")
+    };
+    assert_eq!(with(Some(Path::new("/run/way"))).check_paths(), Ok(()));
+    for odd in ["/run/a:b", "/run/a,b", "/run/a\nb", "/run/../b", "run"] {
+        assert!(with(Some(Path::new(odd))).check_paths().is_err(), "{odd:?}");
+    }
+}
+
 #[test]
 fn the_network_follows_the_spec_and_argv_is_not_a_shell() {
     let tree = Path::new("/w");
@@ -96,7 +159,7 @@ fn the_network_follows_the_spec_and_argv_is_not_a_shell() {
         program: Program::Argv("python3", &script),
         ..shell(tree, tree, true, "")
     };
-    let args = podman_args(&spec, None, "img", "n", Path::new("/e"));
+    let args = podman_args(&spec, None, Path::new("/c"), "img", "n", Path::new("/e"));
     let text = joined(&args);
     assert!(!text.contains("--network"));
     assert_eq!(args.iter().filter(|a| *a == "--volume").count(), 2);
@@ -157,12 +220,20 @@ fn podman_relabels_only_a_folder_the_app_made() {
             made_here,
             ..shell(tree, tree, false, "make")
         };
-        joined(&podman_args(&spec, None, "img", "name", env))
+        joined(&podman_args(
+            &spec,
+            None,
+            Path::new("/c"),
+            "img",
+            "name",
+            env,
+        ))
     };
     let (task, theirs) = (args(true), args(false));
     assert!(task.contains("--volume /data/worktrees/t1:/data/worktrees/t1:z"));
     assert!(!task.contains("label=disable"));
     assert!(theirs.contains("--volume /data/worktrees/t1:/data/worktrees/t1:rw"));
+    assert!(task.contains("--volume /c:/cache:z ") && theirs.contains("--volume /c:/cache:rw "));
     assert!(theirs.contains("--security-opt label=disable"));
 }
 
@@ -663,9 +734,11 @@ fn a_real_podman_run_writes_only_the_worktree() {
         .collect();
     std::fs::write(&env_file, lines).unwrap();
     let name = format!("cortex-task-test-{}", std::process::id());
+    let cache = tempfile::tempdir_in(tree.parent().unwrap()).unwrap();
     let args = podman_args(
         &spec,
         git.as_ref().map(KeptGit::path),
+        cache.path(),
         DEFAULT_IMAGE,
         &name,
         &env_file,

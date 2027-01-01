@@ -32,5 +32,8 @@
 - [x] 9.5 The question of a search asked about right before each request, with tests that change it in between
 - [x] 9.6 Messenger replies, reading aloud, agents and workers asked with what the text was made from, with tests and the five translations
 - [x] 9.7 What a tool read kept with its chat by id, damaged decision logs, damaged linked chats, old approval buttons and auto-play, with tests
+- [x] 10.1 Speech told its chat, kept here by the reading of a written message, with tests that change the class and Privado in between
+- [x] 10.2 A recording kept until it is text, the wake word that says why it is not heard, and the five translations, with tests
+- [ ] 10.3 With a real microphone: dictation, voice mode, the wake word and the dictation pill, with a service elsewhere and with the model here
 - [x] 4.3 In the running app with Privado on: run a command in a code task whose network is "Always on", and see the sentence in the chat; turn Privado on with a connector elsewhere open, and see it refuse
 - [x] 4.4 Run the checks listed in CONTRIBUTING.md under "Before you push"

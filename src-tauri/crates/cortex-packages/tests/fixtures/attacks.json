@@ -1,0 +1,33 @@
+[
+  {
+    "cveId": "CVE-2026-1001",
+    "euvdId": "EUVD-2026-1",
+    "dateAdded": "2026-12-01",
+    "sources": [
+      "cisa_kev"
+    ]
+  },
+  {
+    "cveId": "CVE-2026-2002",
+    "euvdId": "EUVD-2026-2",
+    "dateAdded": "2026-12-02",
+    "sources": [
+      "cisa_kev",
+      "eukev_kev"
+    ]
+  },
+  {
+    "cveId": "CVE-2026-9999",
+    "dateAdded": "2026-12-03",
+    "sources": [
+      "eukev_kev"
+    ]
+  },
+  {
+    "cveId": "CVE-2026-1002",
+    "dateAdded": "2026-12-03",
+    "sources": [
+      "somebody_else"
+    ]
+  }
+]

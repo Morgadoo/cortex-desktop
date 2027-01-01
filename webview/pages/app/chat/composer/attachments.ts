@@ -15,8 +15,10 @@ import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
 import { type Attachment, Composer, RefTag } from './composer';
 import { prepareImage } from './fit-image';
+import { offerModel, speechPlace } from './hear';
 import { IMAGE_TYPES } from './image-header';
 import { invoke } from '../../core/call';
+import { staysSentence } from '../../core/privado';
 import { sentence, translate, translateFailure } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
 import { openArtifact } from '../../canvas/artifact-panel';
@@ -396,24 +398,25 @@ const methods = {
           const data = await blobToBase64(file);
           const approved = await authorizeSpeech(
             current,
-            async () => (await audioApi.get()).attachmentDestination,
+            async () => (await audioApi.get(speechPlace(this))).attachmentDestination,
             (recipient) => confirmDialog('Allow remote transcription?', [file.name, 'The audio will be sent for transcription to:', recipient], 'Transcribe and send', false)
           );
           if (approved === null || !current()) return;
           if (kind === 'audio') {
             toast(`Transcribing ${file.name}…`);
-            const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg', approved });
+            const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg', approved, place: speechPlace(this) });
             target.push({ name: `${file.name} (transcript)`, text, file: true });
             continue;
           }
-          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data, approved });
+          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data, approved, place: speechPlace(this) });
           const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
           for (const f of v.frames) target.push({ name: `${file.name} · ${clock(f.at)}`, text: '', image: { mediaType: 'image/jpeg', data: f.data }, file: true });
           const about = `Video ${file.name}, ${clock(v.seconds)} long: ${v.frames.length} frames are attached as images, taken at ${v.frames.map((f) => clock(f.at)).join(', ')}.`;
           target.push({ name: `${file.name} (${v.transcript ? 'transcript' : 'about'})`, text: v.transcript ? `${about}\n\nWhat is said in it:\n${v.transcript}` : `${about} ${v.note ?? ''}`, file: true });
           if (v.note) toast(`${file.name}: ${v.note}`);
         } catch (e) {
-          toast(`${file.name}: ${String(e)}`, 'error');
+          toast(`${file.name}: ${staysSentence(e) ?? String(e)}`, 'error');
+          if (staysSentence(e)) offerModel(this);
         }
         continue;
       }

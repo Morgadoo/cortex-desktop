@@ -33,6 +33,8 @@ use serde_json::{json, Value};
 pub const STT_SECRET: &str = "audio-stt";
 pub const HEX_SECRET: &str = "audio-hex-http";
 mod address;
+mod stays;
+pub(in crate::chat) use stays::{refused, unheard};
 mod hex_http;
 pub const TTS_SECRET: &str = "audio-tts";
 const ELEVENLABS: &str = "https://api.elevenlabs.io";
@@ -563,7 +565,10 @@ pub(in crate::chat) async fn transcribe(
     };
     if let Some(approved) = attachment {
         let destination = attachment_destination(settings, &file);
-        if destination.as_deref().is_some_and(|dest| dest != approved) {
+        if let Some(dest) = destination.filter(|dest| dest != approved) {
+            // What may not leave at all says so: nobody was asked where it may go.
+            let origin = dest.rsplit(" · ").next().unwrap_or(&dest);
+            Pass::new(config_dir, Purpose::Speech).check(origin)?;
             return Err(ChatError::Invalid(
                 "Transcription destination changed. Review the attachment and try again.".into(),
             ));
@@ -605,7 +610,7 @@ pub(in crate::chat) async fn transcribe(
                 .transcription(model)
                 .call(request.build())
                 .await
-                .map_err(ChatError::internal)?;
+                .map_err(|e| ChatError::Internal(egress::rig_reason(&e)))?;
             Ok(response.text.trim().to_string())
         }
         "elevenlabs" => {
@@ -692,6 +697,7 @@ async fn recover(
 ) -> Result<String, ChatError> {
     match result {
         Ok(text) => Ok(text),
+        Err(original) if refused(&original) => local().await,
         Err(original) => local().await.or(Err(original)),
     }
 }
@@ -712,6 +718,19 @@ async fn failed_provider_retries_locally_once() {
             .unwrap(),
         "Olá"
     );
+    // Speech that may not leave: what went wrong here is what counts, and elsewhere as before.
+    let here = || ChatError::Invalid("no model".into());
+    for (why, said) in [
+        (egress::CONTENT_STAYS, "no model"),
+        ("[privado-blocked:speech] x", "no model"),
+        ("provider error", "provider error"),
+    ] {
+        let refused = || Err(ChatError::Invalid(why.into()));
+        let heard = recover(refused(), async || Ok("Bom dia".into())).await;
+        assert_eq!(heard.unwrap(), "Bom dia");
+        let failed = recover(refused(), async || Err(here())).await.unwrap_err();
+        assert_eq!(failed.to_string(), said);
+    }
 }
 
 /// Dictation and voice use the same local selection and never fall through to a provider.

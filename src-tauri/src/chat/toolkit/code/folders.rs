@@ -188,6 +188,13 @@ fn source_of(dir: &Path) -> Option<PathBuf> {
     Some(own.ancestors().nth(3)?.to_path_buf())
 }
 
+/// The main checkout of the repository that `dir`, a real path, is a linked worktree of, when each
+/// names the other: what `dir` alone says could have been written by anyone.
+pub(crate) fn main_checkout(dir: &Path) -> Option<PathBuf> {
+    let source = dir.join(source_of(dir)?).canonicalize().ok()?;
+    linked(&source, dir).then_some(source)
+}
+
 /// Why `dir`, a chat's folder as it was kept, is not to be used now although it was allowed: a
 /// link or another folder is in its place, or it is off. For a code task's worktree, the same of
 /// its repository.

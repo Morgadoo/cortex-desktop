@@ -71,6 +71,8 @@ pub struct Keeper {
     kept: Kept,
     /// Nothing is sent: it closes once no process is left and the folder's `.git` was seen to.
     over: Mutex<mpsc::Receiver<()>>,
+    /// Dropped as soon as the command is to end or has ended.
+    held: Mutex<Vec<Box<dyn Send>>>,
 }
 
 enum Kept {
@@ -192,6 +194,7 @@ impl Keeper {
         let keeper = Self {
             kept,
             over: Mutex::new(over),
+            held: Mutex::default(),
         };
         std::thread::Builder::new()
             .name("isolated-command".into())
@@ -202,8 +205,14 @@ impl Keeper {
         Ok(keeper)
     }
 
+    /// Keeps `held`, which only this command may use, for no longer than the command.
+    pub fn hold(&self, held: Box<dyn Send>) {
+        lock(&self.held).push(held);
+    }
+
     /// Ends the command. A container is gone a moment later ([`Self::wait`]).
     pub fn stop(&self) {
+        lock(&self.held).clear();
         match &self.kept {
             Kept::Sandbox(sandbox) => lock(sandbox).stop(),
             Kept::Container(container) => lock(container).tell("stop"),
@@ -212,6 +221,7 @@ impl Keeper {
 
     /// To be called when the command ended by itself.
     pub fn ended(&self) {
+        lock(&self.held).clear();
         match &self.kept {
             Kept::Sandbox(sandbox) => lock(sandbox).stop(),
             Kept::Container(container) => lock(container).tell("ended"),

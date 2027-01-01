@@ -5835,6 +5835,12 @@
  "It does not come from a public registry, so no list has it.": "Es stammt aus keinem öffentlichen Verzeichnis, daher steht es in keiner Liste.",
  "The project does not say which version it uses.": "Das Projekt sagt nicht, welche Version es verwendet.",
  "There is a report about it that does not say clearly which versions it is about.": "Es gibt eine Meldung dazu, die nicht klar sagt, um welche Versionen es geht.",
+ "This version has a mistake that is already being used in attacks.": "Diese Version hat einen Fehler, der bereits für Angriffe genutzt wird.",
+ "Used in attacks": "Für Angriffe genutzt",
+ "Source: the lists of ENISA, the European cybersecurity agency, and CISA, the American one.": "Quelle: die Listen der ENISA, der europäischen Cybersicherheitsbehörde, und der CISA, der amerikanischen.",
+ "Source: the list of ENISA, the European cybersecurity agency.": "Quelle: die Liste der ENISA, der europäischen Cybersicherheitsbehörde.",
+ "Source: the list of CISA, the American cybersecurity agency.": "Quelle: die Liste der CISA, der amerikanischen Cybersicherheitsbehörde.",
+ "Some versions of it were reported as made to do harm, and Cortex could not tell whether this is one of them.": "Einige Versionen davon wurden als schädlich gemeldet, und Cortex konnte nicht feststellen, ob diese dazugehört.",
  "The file is damaged.": "Die Datei ist beschädigt.",
  "The file is of a kind that Cortex does not know yet.": "Diese Art von Datei kennt Cortex noch nicht.",
  "The file is too large or damaged.": "Die Datei ist zu groß oder beschädigt.",
@@ -5889,5 +5895,9 @@
  "This is the last answer, written before the last changes:": "Das ist die letzte Antwort, geschrieben vor den letzten Änderungen:",
  "The click was lost: the app replaced the button while it was pressed": "Der Klick ging verloren: Die App hat die Schaltfläche ersetzt, während sie gedrückt war",
  "The field stopped taking letters while the text was written": "Das Feld nahm keine Buchstaben mehr an, während der Text geschrieben wurde",
- "Something is drawn over it, so it cannot be clicked": "Etwas liegt darüber, deshalb kann man nicht darauf klicken"
+ "Something is drawn over it, so it cannot be clicked": "Etwas liegt darüber, deshalb kann man nicht darauf klicken",
+ "Kept on this computer, but not turned into text. Check the speech model in Settings → Voice.": "Auf diesem Computer geblieben, aber nicht in Text umgewandelt. Prüfe das Sprachmodell unter Einstellungen → Stimme.",
+ "Private is on and there is no speech model here. Get one in Settings → Model.": "Privat ist an und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
+ "This is confidential and there is no speech model here. Get one in Settings → Model.": "Das ist vertraulich und hier gibt es kein Sprachmodell. Lade eines unter Einstellungen → Modell.",
+ "What you say here stays on this computer, so a speech model here has to turn it into text.": "Was du hier sagst, bleibt auf diesem Computer, also muss ein Sprachmodell hier es in Text umwandeln."
 }

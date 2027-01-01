@@ -492,6 +492,8 @@ def _():
     new_chat()
     send("Draw the steps [mock:matrix]")
     reply(d, "That is all.")
+    # The follow-ups draw the whole chat once more, with a new frame in place of the one being read.
+    until(lambda: js("return !!document.querySelector('.follow-ups')"), "the follow-ups, which are drawn last", 10)
     said = drawn()
     screenshot(d, j.out / "diagram-matrix-light.png")
     chat = js("return document.querySelector('.conv-link.active').dataset.chatId")
