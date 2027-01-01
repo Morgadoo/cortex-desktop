@@ -173,6 +173,19 @@ async fn what_another_app_sends_elsewhere_is_in_the_activity_log_and_the_traces(
         "{outcomes:?}"
     );
     assert!(runs.iter().all(|r| r.cost > 0.0), "{runs:?}");
+    // A budget reads only the cost of a run in no chat, so nothing of it may stand beside it.
+    assert!(runs.iter().all(|r| r.estimate == Some(0.0)), "{runs:?}");
+    for run in &runs {
+        let call = traces::run_detail(dir.path(), &run.id).unwrap().model_calls;
+        let done = run.outcome.as_deref() == Some("done");
+        let ended = if done { "ok" } else { "stopped" };
+        assert_eq!(call[0].outcome.as_deref(), Some(ended));
+        assert_eq!(
+            (call[0].counted, call[0].first_ms.is_some()),
+            (Some(done), !done)
+        );
+        assert!(run.millis.is_some());
+    }
 }
 
 #[tokio::test]

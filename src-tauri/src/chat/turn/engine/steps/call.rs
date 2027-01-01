@@ -1,7 +1,12 @@
 //! What one model call of a step leaves behind: its record before it goes out, its price and
 //! trace, the reply read back, and what is kept when the person stops it.
 
+use tokio::time::Instant;
+
+use super::super::retry::retry_reason;
 use super::*;
+use crate::chat::events::RetryReason;
+use crate::chat::traces;
 
 /// What leaves for a model elsewhere, recorded before each attempt (R6.11).
 pub(super) fn sent_out(
@@ -23,28 +28,95 @@ pub(super) fn sent_out(
     );
 }
 
-/// Prices a finished call that its provider did not price, by its maker's or the person's price
-/// (change `agent-computer-ux`), then traces it; what it costs at the conservative price when
-/// nobody prices its model.
-pub(super) fn price_and_trace(
-    config_dir: &std::path::Path,
-    run: &str,
-    step: usize,
-    model_ref: &str,
-    took_ms: u64,
-    finished: &mut Result<rig_core::completion::CompletionResponse, rig_core::ProviderError>,
-) -> f64 {
-    let mut estimate = 0.0;
-    let (usage, outcome) = match finished {
-        Ok(response) => {
-            estimate = crate::chat::pricing::settle(config_dir, model_ref, &mut response.usage);
-            (Some(&response.usage), None)
+/// One attempt of a model call, traced once: when it ends, or as stopped when it is dropped first.
+pub(in crate::chat::turn::engine) struct Attempt<'a> {
+    config_dir: &'a std::path::Path,
+    run: &'a str,
+    call: traces::ModelCall,
+    began: Instant,
+    open: bool,
+}
+
+impl<'a> Attempt<'a> {
+    /// `after`: when the attempt before it ended.
+    pub(in crate::chat::turn::engine) fn begin(
+        config_dir: &'a std::path::Path,
+        (run, step): (&'a str, usize),
+        model_ref: &str,
+        after: Option<Instant>,
+    ) -> Self {
+        let began = Instant::now();
+        let waited = after.map_or(0, |after| (began - after).as_millis() as u64);
+        let call = traces::ModelCall {
+            step,
+            model: model_ref.into(),
+            wait_before_ms: Some(waited),
+            outcome: "stopped",
+            ..Default::default()
+        };
+        Self {
+            config_dir,
+            run,
+            call,
+            began,
+            open: true,
         }
-        Err(e) if e.is_retryable() => (None, Some("transient")),
-        Err(_) => (None, Some("failed")),
-    };
-    crate::chat::traces::model_call(config_dir, run, step, model_ref, took_ms, usage, outcome);
-    estimate
+    }
+
+    /// The first piece of the reply came `at`.
+    pub(in crate::chat::turn::engine) fn piece(&mut self, at: Instant) {
+        let ms = (at - self.began).as_millis() as u64;
+        self.call.first_ms.get_or_insert(ms);
+    }
+
+    /// Nothing was sent: there is nothing to trace.
+    pub(super) fn not_sent(&mut self) {
+        self.open = false;
+    }
+
+    /// Prices a finished call that its provider did not price, by its maker's or the person's price
+    /// (change `agent-computer-ux`), then traces it; what it costs at the conservative price when
+    /// nobody prices its model.
+    pub(in crate::chat::turn::engine) fn end(
+        &mut self,
+        finished: &mut Result<rig_core::completion::CompletionResponse, rig_core::ProviderError>,
+    ) -> f64 {
+        let response = match finished {
+            Ok(response) => response,
+            Err(e) => {
+                self.failed(match retry_reason(e) {
+                    RetryReason::Busy => "busy",
+                    RetryReason::Unreachable => "unreachable",
+                    _ => "failed",
+                });
+                return 0.0;
+            }
+        };
+        let (dir, usage) = (self.config_dir, &mut response.usage);
+        let estimate = crate::chat::pricing::settle(dir, &self.call.model, usage);
+        self.call = traces::spending(std::mem::take(&mut self.call), usage, estimate, false);
+        self.call.outcome = "ok";
+        self.trace();
+        estimate
+    }
+
+    fn failed(&mut self, kind: &'static str) {
+        (self.call.outcome, self.call.error) = ("failed", Some(kind));
+        self.trace();
+    }
+
+    fn trace(&mut self) {
+        if std::mem::take(&mut self.open) {
+            self.call.millis = self.began.elapsed().as_millis() as u64;
+            traces::model_call(self.config_dir, self.run, &self.call);
+        }
+    }
+}
+
+impl Drop for Attempt<'_> {
+    fn drop(&mut self) {
+        self.trace();
+    }
 }
 
 /// Counts what a call that broke off cost: its service charges for it all the same. What the
@@ -52,8 +124,7 @@ pub(super) fn price_and_trace(
 /// what was `sent` and what had `arrived`, in bytes. Saved at once, since a long wait may follow.
 pub(super) fn count_broken(
     host: &Arc<dyn Host>,
-    config_dir: &std::path::Path,
-    model_ref: &str,
+    attempt: &mut Attempt<'_>,
     conversation: &mut Conversation,
     context_window: u64,
     (sent, arrived): (&rig_core::completion::CompletionRequest, u64),
@@ -61,8 +132,11 @@ pub(super) fn count_broken(
     let mut usage = rig_core::completion::Usage::new();
     usage.input_tokens = Some(context::request_tokens(sent));
     usage.output_tokens = Some(arrived / 4);
-    let unpriced = crate::chat::pricing::settle(config_dir, model_ref, &mut usage);
+    let config_dir = attempt.config_dir;
+    let unpriced = crate::chat::pricing::settle(config_dir, &attempt.call.model, &mut usage);
     let priced = usage.cost.map_or(0.0, |cost| cost.total);
+    attempt.call = traces::spending(std::mem::take(&mut attempt.call), &usage, unpriced, true);
+    attempt.failed("broke_off");
     conversation.usage.add_broken(priced, unpriced);
     store::save_conversation(config_dir, conversation)?;
     tell_usage(host, conversation, context_window);

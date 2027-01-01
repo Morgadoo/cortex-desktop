@@ -430,7 +430,9 @@ async fn traced_turn(
     let evidence = verification::Evidence::start(&config_dir, &conversation);
 
     // Some "models" are not models: an ACP agent, or a coding agent program (Claude Code, Codex, Gemini CLI) answers in their place, with its own tools.
-    if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
+    if let Some(external) = crate::chat::external_turn::External::find(&config_dir, &request.model)
+    {
+        verification::start_trace(&config_dir, run, request, agent.as_ref());
         // Keep the process and consent state off every native turn's stack, including
         // nested turns that evaluate a new tool before promoting it.
         let given = gate.given();
@@ -439,8 +441,8 @@ async fn traced_turn(
             host,
             &config_dir,
             conversation.clone(),
-            request,
-            agent,
+            (request, run),
+            external,
             cancel,
         ));
         let cancelled = crate::chat::egress::only_while(given.open(&config_dir), answering).await?;
@@ -459,13 +461,7 @@ async fn traced_turn(
         agents::check_budget(&config_dir, agent)?;
         record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
     }
-    crate::chat::traces::start_run(
-        &config_dir,
-        run,
-        id,
-        agent.as_ref().map(|a| a.id.as_str()),
-        &request.model,
-    );
+    verification::start_trace(&config_dir, run, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
@@ -780,6 +776,8 @@ pub(super) use verification::{classify, Edit};
 
 #[cfg(all(test, feature = "media-extra", unix))]
 mod animation_tests;
+#[cfg(test)]
+mod attempt_tests;
 #[cfg(test)]
 mod audit_tests;
 #[cfg(test)]

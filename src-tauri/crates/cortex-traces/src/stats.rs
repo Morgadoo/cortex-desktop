@@ -25,15 +25,17 @@ const ENOUGH_FOR_P95: i64 = 20;
 /// Tools in a report that a model reads.
 const TOOLS_LISTED: usize = 20;
 
-/// Per model, over a period: calls, failures, tokens and cost.
+/// Per model, over a period: the attempts that ended and those that were stopped, tokens and cost.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ModelStat {
     pub model: String,
     pub calls: i64,
     pub failures: i64,
+    pub stopped: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub cost: f64,
+    pub estimate: f64,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -42,6 +44,8 @@ pub struct Usage {
     pub runs: i64,
     pub failed_runs: i64,
     pub cost: f64,
+    /// What the calls without a known cost may have cost.
+    pub estimate: f64,
     pub tools: Vec<ToolStat>,
     pub models: Vec<ModelStat>,
 }
@@ -110,18 +114,19 @@ pub fn usage(config_dir: &Path, since: DateTime<Utc>) -> Usage {
         runs: 0,
         failed_runs: 0,
         cost: 0.0,
+        estimate: 0.0,
         tools: Vec::new(),
         models: Vec::new(),
     };
     with(config_dir, |c| {
-        let (runs, failed_runs, cost): (i64, i64, f64) = c.query_row(
-            "SELECT COUNT(*), COALESCE(SUM(outcome = 'error'), 0), COALESCE(SUM(cost), 0) FROM runs WHERE started_at >= ?1",
+        let (runs, failed_runs, cost, estimate): (i64, i64, f64, f64) = c.query_row(
+            "SELECT COUNT(*), COALESCE(SUM(outcome = 'error'), 0), COALESCE(SUM(cost), 0), COALESCE(SUM(estimate), 0) FROM runs WHERE started_at >= ?1",
             params![from],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
         let tools = tool_stats(c, None, from, i64::MAX)?;
         let mut stmt = c.prepare(
-            "SELECT model, COUNT(*), SUM(error IS NOT NULL), SUM(input_tokens), SUM(output_tokens), SUM(cost) FROM model_calls WHERE at >= ?1 GROUP BY model ORDER BY COUNT(*) DESC, model",
+            "SELECT model, SUM(outcome IS NOT 'stopped'), SUM(error IS NOT NULL), SUM(outcome IS 'stopped'), SUM(input_tokens), SUM(output_tokens), SUM(cost), COALESCE(SUM(estimate), 0) FROM model_calls WHERE at >= ?1 GROUP BY model ORDER BY COUNT(*) DESC, model",
         )?;
         let models = stmt
             .query_map(params![from], |r| {
@@ -129,9 +134,11 @@ pub fn usage(config_dir: &Path, since: DateTime<Utc>) -> Usage {
                     model: r.get(0)?,
                     calls: r.get(1)?,
                     failures: r.get(2)?,
-                    input_tokens: r.get(3)?,
-                    output_tokens: r.get(4)?,
-                    cost: r.get(5)?,
+                    stopped: r.get(3)?,
+                    input_tokens: r.get(4)?,
+                    output_tokens: r.get(5)?,
+                    cost: r.get(6)?,
+                    estimate: r.get(7)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -140,6 +147,7 @@ pub fn usage(config_dir: &Path, since: DateTime<Utc>) -> Usage {
             runs,
             failed_runs,
             cost,
+            estimate,
             tools,
             models,
         })

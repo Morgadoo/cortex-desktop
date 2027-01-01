@@ -281,6 +281,27 @@ mod tests {
         super::artifact(d, kind, id, |_, _| None)
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn model_call(
+        d: &Path,
+        run: &str,
+        step: usize,
+        model: &str,
+        millis: u64,
+        spent: Option<Spent>,
+        error: Option<&'static str>,
+    ) {
+        let call = ModelCall {
+            step,
+            model: model.into(),
+            millis,
+            spent: spent.unwrap_or_default(),
+            error,
+            ..ModelCall::default()
+        };
+        super::model_call(d, run, &call);
+    }
+
     fn artifacts(d: &Path, kind: Option<&str>) -> Vec<Artifact> {
         super::artifacts(d, kind, |_, _| None)
     }
@@ -541,7 +562,7 @@ mod tests {
         tool_call(d, "r1", "web_search", 500, false);
         tool_call(d, "r1", "read_chat", 10, true);
         model_call(d, "r1", 1, "mock/m", 400, None, Some("provider"));
-        end_run(d, "r1", "error");
+        end_run(d, "r1", "error", None);
 
         let u = usage(d, Utc::now() - chrono::Duration::days(1));
         assert_eq!((u.runs, u.failed_runs), (1, 1));
@@ -722,10 +743,10 @@ mod tests {
         attribute(d, "run-a", "skill", "summarize", false);
         attribute(d, "run-a", "skill", "summarize", true);
         attribute(d, "run-a", "skill", "translate", false);
-        end_run(d, "run-a", "done");
+        end_run(d, "run-a", "done", None);
         start_run(d, "run-b", "chat-2", None, "m");
         tool_call(d, "run-b", "read_chat", 10, true);
-        end_run(d, "run-b", "error");
+        end_run(d, "run-b", "error", None);
         let failing = runs(
             d,
             &RunFilter {

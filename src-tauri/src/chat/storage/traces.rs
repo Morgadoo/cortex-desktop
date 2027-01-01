@@ -37,23 +37,32 @@ pub fn artifacts(config_dir: &Path, kind: Option<&str>) -> Vec<Artifact> {
     cortex_traces::artifacts(config_dir, kind, manifests(config_dir))
 }
 
-/// One model call, from rig's usage report.
-#[allow(clippy::too_many_arguments)]
-pub(in crate::chat) fn model_call(
-    config_dir: &Path,
-    run: &str,
-    step: usize,
-    model: &str,
-    millis: u64,
-    usage: Option<&rig_core::completion::Usage>,
-    error: Option<&str>,
-) {
-    let spent = usage.map(|u| Spent {
-        input_tokens: u.input_tokens.unwrap_or(0),
-        output_tokens: u.output_tokens.unwrap_or(0),
-        cost: u.cost.map_or(0.0, |c| c.total),
-    });
-    cortex_traces::model_call(config_dir, run, step, model, millis, spent, error);
+/// `call` with what rig's `usage` says of it, and the `estimate` of its price. Of one that `broke`
+/// off all is estimated, as the chat counts it.
+pub(in crate::chat) fn spending(
+    call: ModelCall,
+    usage: &rig_core::completion::Usage,
+    estimate: f64,
+    broke: bool,
+) -> ModelCall {
+    let cost = usage.cost.map_or(0.0, |c| c.total);
+    let (cost, estimate) = if broke {
+        (0.0, cost + estimate)
+    } else {
+        (cost, estimate)
+    };
+    ModelCall {
+        spent: Spent {
+            input_tokens: usage.input_tokens.unwrap_or(0),
+            output_tokens: usage.output_tokens.unwrap_or(0),
+            cost,
+        },
+        cache_read: usage.cached_input_tokens,
+        cache_write: usage.cache_creation_input_tokens,
+        counted: usage.input_tokens.or(usage.output_tokens).map(|_| !broke),
+        estimate,
+        ..call
+    }
 }
 
 /// Why an answer was rated as it was, in the person's words. The database is never encrypted, so

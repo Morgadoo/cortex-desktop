@@ -193,6 +193,18 @@ impl World {
         code::load_task(self.host.dir.path(), &self.task.id).unwrap()
     }
 
+    /// The turns in the traces, oldest first.
+    fn traced(&self) -> Vec<crate::chat::traces::RunRow> {
+        let filter = crate::chat::traces::RunFilter {
+            limit: 10,
+            ..Default::default()
+        };
+        let mut runs = crate::chat::traces::runs(self.host.dir.path(), &filter);
+        runs.reverse();
+        assert_eq!(runs.len(), 2);
+        runs
+    }
+
     fn calls(&self) -> Vec<Value> {
         fakes::calls(&self.log)
     }
@@ -400,6 +412,14 @@ async fn an_acp_task_runs_in_its_worktree_and_resumes_its_session() {
     assert!((task.agent_usage.costs[0].amount - 0.25).abs() < 1e-9);
     assert_eq!(task.agent_usage.tokens, Some(600));
     assert_eq!(task.agent_usage.runs, 2);
+    // Each turn has its own part in the traces, which add up to the same.
+    let runs = w.traced();
+    let costs: Vec<_> = runs.iter().map(|r| (r.cost * 100.0).round()).collect();
+    assert_eq!(costs, [10.0, 15.0]);
+    for run in runs {
+        assert_eq!((run.tokens, run.estimate), (Some(300), Some(0.0)));
+        assert!(run.millis.is_some() && run.outcome.is_some());
+    }
 }
 
 #[tokio::test]
@@ -535,6 +555,10 @@ async fn an_agent_that_reports_nothing_leaves_the_cost_unknown() {
     assert_eq!((usage.runs, usage.unmeasured), (2, 2));
     assert_eq!(usage.tokens, None);
     assert!(usage.costs.is_empty());
+    for run in w.traced() {
+        assert_eq!((run.tokens, run.estimate), (None, None), "not known");
+        assert!(run.millis.is_some());
+    }
 }
 
 #[tokio::test]

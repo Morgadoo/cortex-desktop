@@ -155,7 +155,7 @@ pub(in crate::chat) async fn run(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     mut conversation: Conversation,
-    request: &crate::chat::engine::TurnRequest,
+    (request, run): (&crate::chat::engine::TurnRequest, &str),
     agent: External,
     mut cancel: watch::Receiver<bool>,
 ) -> Result<bool, ChatError> {
@@ -289,9 +289,13 @@ pub(in crate::chat) async fn run(
     };
     sessions.finish(&mut outcome);
     drop(access);
-    if let Some(task) = &task {
-        keep(host, config_dir, task, &id, reference, &name, &outcome);
-    }
+    let cost = match &task {
+        Some(task) => keep(host, config_dir, task, &id, reference, &name, &outcome),
+        None => code::run_cost(&outcome.reported, None),
+    };
+    // Another currency cannot join the sum.
+    let dollars = cost.filter(|c| c.currency == "USD").map(|c| c.amount);
+    crate::chat::traces::reported(config_dir, run, outcome.reported.tokens, dollars);
     let cancelled = outcome.stop == "cancelled";
     if !cancelled && text.trim().is_empty() {
         // ACP stop reasons are arbitrary child output, including on login-only turns.
@@ -535,7 +539,8 @@ async fn permit(
     decision
 }
 
-/// Keeps the run's session and usage in the task, and says when the session started over.
+/// Keeps the run's session and usage in the task, and says when the session started over. What the
+/// run cost, when that is known.
 fn keep(
     host: &Arc<dyn Host>,
     config_dir: &Path,
@@ -544,7 +549,7 @@ fn keep(
     reference: &str,
     name: &str,
     outcome: &RunOutcome,
-) {
+) -> Option<agent_process::Cost> {
     let run = code::AgentRun {
         conversation,
         agent: reference,
@@ -553,15 +558,15 @@ fn keep(
         resume: outcome.resume,
         reported: &outcome.reported,
     };
-    if let Err(e) = code::record_agent_run(config_dir, &task.id, &run) {
-        warn!("could not keep the agent's session in the task: {e}");
-    }
+    let cost = code::record_agent_run(config_dir, &task.id, &run)
+        .inspect_err(|e| warn!("could not keep the agent's session in the task: {e}"));
     if let Some(text) = fallback_notice(name, outcome.resume) {
         host.emit(ChatEvent::Notice {
             conversation_id: conversation.to_string(),
             text,
         });
     }
+    cost.ok().flatten()
 }
 
 #[cfg(test)]

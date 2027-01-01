@@ -104,10 +104,10 @@ async fn the_model_lists_runs_and_opens_one() {
     let d = dir.path();
     crate::chat::traces::start_run(d, "run-ok", "c1", None, "m/a");
     crate::chat::traces::tool_call(d, "run-ok", "web_search", 12, true);
-    crate::chat::traces::end_run(d, "run-ok", "done");
+    crate::chat::traces::end_run(d, "run-ok", "done", None);
     crate::chat::traces::start_run(d, "run-bad", "c2", None, "m/a");
     crate::chat::traces::tool_call(d, "run-bad", "read_chat", 7, false);
-    crate::chat::traces::end_run(d, "run-bad", "error");
+    crate::chat::traces::end_run(d, "run-bad", "error", None);
     let listed = run(d, QUERY_TRACES, &json!({ "failed_tools": true })).await;
     assert!(!listed.is_error, "{}", listed.text);
     let runs: Value = serde_json::from_str(&listed.text).unwrap();

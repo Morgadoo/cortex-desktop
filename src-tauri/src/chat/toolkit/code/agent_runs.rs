@@ -106,7 +106,7 @@ fn add_cost(costs: &mut Vec<Cost>, amount: &Cost) {
 /// What a run cost, from what it reported: its own cost, else the increase of its session's
 /// cumulative cost over what was seen before (all of it for a new session, or when the figure
 /// went down, as a new session's would).
-fn run_cost(reported: &Reported, seen: Option<&Cost>) -> Option<Cost> {
+pub(in crate::chat) fn run_cost(reported: &Reported, seen: Option<&Cost>) -> Option<Cost> {
     if let Some(cost) = &reported.cost {
         return Some(cost.clone());
     }
@@ -121,19 +121,19 @@ fn run_cost(reported: &Reported, seen: Option<&Cost>) -> Option<Cost> {
 }
 
 /// Keeps a run in the task: its session (replacing the one of the same chat and agent) and what it
-/// reported. Returns the task as saved.
+/// reported. Returns what the run cost, when that is known.
 pub(in crate::chat) fn record(
     config_dir: &Path,
     task_id: &str,
     run: &AgentRun<'_>,
-) -> Result<CodeTask, ChatError> {
+) -> Result<Option<Cost>, ChatError> {
     let mut task = load_task(config_dir, task_id)?;
-    apply(&mut task, run);
+    let cost = apply(&mut task, run);
     save_task(config_dir, &mut task)?;
-    Ok(task)
+    Ok(cost)
 }
 
-fn apply(task: &mut CodeTask, run: &AgentRun<'_>) {
+fn apply(task: &mut CodeTask, run: &AgentRun<'_>) -> Option<Cost> {
     let at = task
         .agent_sessions
         .iter()
@@ -175,6 +175,7 @@ fn apply(task: &mut CodeTask, run: &AgentRun<'_>) {
         cost_seen,
         at: Utc::now(),
     });
+    cost
 }
 
 #[cfg(test)]

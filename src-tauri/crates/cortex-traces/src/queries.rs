@@ -16,6 +16,14 @@ pub struct RunRow {
     pub cost: f64,
     pub tool_calls: i64,
     pub failed_tool_calls: i64,
+    /// The run whose tool started it. `None` here and below: not known, or none.
+    pub parent: Option<String>,
+    pub millis: Option<i64>,
+    /// Spent waiting for the service between attempts.
+    pub retry_ms: Option<i64>,
+    pub estimate: Option<f64>,
+    /// What a program in place of a model reported, in and out together.
+    pub tokens: Option<i64>,
 }
 
 /// Which runs to list.
@@ -39,7 +47,8 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
         let mut stmt = c.prepare(
             "SELECT r.id, r.conversation, r.agent, r.model, r.started_at, r.outcome, r.steps, r.cost,
                     (SELECT COUNT(*) FROM tool_calls t WHERE t.run = r.id),
-                    (SELECT COUNT(*) FROM tool_calls t WHERE t.run = r.id AND t.ok = 0)
+                    (SELECT COUNT(*) FROM tool_calls t WHERE t.run = r.id AND t.ok = 0),
+                    r.parent, r.millis, r.retry_ms, r.estimate, r.tokens
              FROM runs r
              WHERE r.started_at >= ?1
                AND (?2 IS NULL OR r.outcome = ?2)
@@ -69,6 +78,11 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
                     cost: r.get(7)?,
                     tool_calls: r.get(8)?,
                     failed_tool_calls: r.get(9)?,
+                    parent: r.get(10)?,
+                    millis: r.get(11)?,
+                    retry_ms: r.get(12)?,
+                    estimate: r.get(13)?,
+                    tokens: r.get(14)?,
                 })
             },
         )?;
@@ -77,13 +91,28 @@ pub fn runs(config_dir: &Path, filter: &RunFilter) -> Vec<RunRow> {
     .unwrap_or_default()
 }
 
+/// One attempt of a model in a run. `None`: not known.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AttemptRow {
+    pub step: i64,
+    pub model: String,
+    pub millis: i64,
+    pub wait_before_ms: Option<i64>,
+    pub first_ms: Option<i64>,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub counted: Option<bool>,
+    pub outcome: Option<String>,
+    pub error: Option<String>,
+}
+
 /// One run in full: its model calls, tool calls, and what it had in front of it and used.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RunDetail {
     pub run: RunRow,
-    /// (step, model, millis, input tokens, output tokens, error)
-    pub model_calls: Vec<(i64, String, i64, i64, i64, Option<String>)>,
+    pub model_calls: Vec<AttemptRow>,
     /// (tool, millis, ok)
     pub tool_calls: Vec<(String, i64, bool)>,
     /// (kind, id, used)
@@ -100,17 +129,21 @@ pub fn run_detail(config_dir: &Path, run: &str) -> Option<RunDetail> {
     let row = runs(config_dir, &filter).into_iter().next()?;
     let id = row.id.clone();
     with(config_dir, |c| {
-        let mut stmt = c.prepare("SELECT step, model, millis, input_tokens, output_tokens, error FROM model_calls WHERE run = ?1 ORDER BY at")?;
+        let mut stmt = c.prepare("SELECT step, model, millis, wait_before_ms, first_ms, input_tokens, output_tokens, counted, outcome, error FROM model_calls WHERE run = ?1 ORDER BY at, rowid")?;
         let model_calls = stmt
             .query_map(params![id], |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                ))
+                Ok(AttemptRow {
+                    step: r.get(0)?,
+                    model: r.get(1)?,
+                    millis: r.get(2)?,
+                    wait_before_ms: r.get(3)?,
+                    first_ms: r.get(4)?,
+                    input_tokens: r.get(5)?,
+                    output_tokens: r.get(6)?,
+                    counted: r.get(7)?,
+                    outcome: r.get(8)?,
+                    error: r.get(9)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut stmt =

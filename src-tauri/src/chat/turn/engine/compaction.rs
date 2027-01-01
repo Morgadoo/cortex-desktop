@@ -60,7 +60,7 @@ pub(super) fn due(
 
 pub(super) async fn compact_if_needed(
     host: &dyn Host,
-    (model, reference): (&DynModel<Completion>, &str),
+    (model, reference, (run, step)): (&DynModel<Completion>, &str, (&str, usize)),
     conversation: &mut Conversation,
     window: u64,
     config_dir: &std::path::Path,
@@ -103,23 +103,34 @@ pub(super) async fn compact_if_needed(
     // A fold's note comes after minutes of thinking: it is streamed, since a connection that
     // stays silent that long is dropped on the way (seen: every fold over 40 s was lost).
     let folding = notes.is_some();
-    let reply = tokio::time::timeout(std::time::Duration::from_secs(wait), async {
+    let mut attempt = steps::Attempt::begin(config_dir, (run, step), reference, None);
+    let mut reply = tokio::time::timeout(std::time::Duration::from_secs(wait), async {
         if !folding {
-            return model.call(call).await.map_err(|e| e.to_string());
+            return model.call(call).await;
         }
-        let mut stream = model.stream(call).map_err(|e| e.to_string())?;
-        while stream.next().await.is_some() {}
-        stream.finish().await.map_err(|e| e.to_string())
+        let mut stream = model.stream(call)?;
+        while let Some(item) = stream.next().await {
+            if item.is_ok() {
+                attempt.piece(tokio::time::Instant::now());
+            }
+        }
+        stream.finish().await
     })
     .await;
+    if let Ok(finished) = &mut reply {
+        conversation.usage.estimated_cost += attempt.end(finished);
+    }
+    // Paid for, whether or not it wrote one. It says nothing of how full the chat is.
+    if let Ok(Ok(response)) = &reply {
+        let context = conversation.usage.context_tokens;
+        conversation.usage.add(&response.usage);
+        conversation.usage.context_tokens = context;
+    }
     // What the model itself asked to keep stands in for a note it then failed to write.
     let own = notes.as_deref().map(str::trim).filter(|n| !n.is_empty());
     match reply {
-        Ok(Ok(mut response)) if !response.text().trim().is_empty() || own.is_some() => {
+        Ok(Ok(response)) if !response.text().trim().is_empty() || own.is_some() => {
             info!("compacted conversation {id} up to message {point}");
-            conversation.usage.estimated_cost +=
-                crate::chat::pricing::settle(config_dir, reference, &mut response.usage);
-            conversation.usage.add(&response.usage);
             let mut text = redactions.restore(response.text().trim());
             if let Some(notes) = own {
                 text.push_str(&format!("\n\n## Your own notes at that moment\n{notes}"));
@@ -147,7 +158,7 @@ pub(super) async fn compact_if_needed(
         failed => {
             let why = match failed {
                 Ok(Ok(_)) => "the model wrote nothing".to_string(),
-                Ok(Err(e)) => e,
+                Ok(Err(e)) => e.to_string(),
                 Err(_) => format!("no reply in {wait} s"),
             };
             warn!("compaction failed ({why}); continuing with tool-result clearing only");
