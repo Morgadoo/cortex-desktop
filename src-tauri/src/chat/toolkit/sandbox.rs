@@ -172,7 +172,7 @@ pub(crate) fn here_for_test() -> bool {
         "Bubblewrap required but unavailable"
     );
     if !here {
-        eprintln!("SKIP: bubblewrap unavailable");
+        cortex_machines::testing::skipped("bubblewrap unavailable");
     }
     here
 }

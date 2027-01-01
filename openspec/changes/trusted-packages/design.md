@@ -77,6 +77,15 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 
 `request::asked` reads a request and `request::Fetch` is what the store then asks for, made only from what was understood. npm's short metadata has no times, so the store always asks for the whole one. Old kinds of Python files (`.exe`, `.egg`) and versions that PEP 440 does not know are not served. A tool only says that it did not find such a version, so when a command fails its result names those versions and says why (`Answer::only_old_files`).
 
+**Time.** 12 seconds to connect, 30 for the first bytes and for each silence after them, 5 minutes for all of an answer about a package and 30 for all of a file. It ends when the command's way closes. The time is looked at before each part, and not only while the store waits: parts without end that are always there would otherwise never reach a limit, nor let anything else go on. A registry may send on three times, and only to the same package or the same file. The size counts after unpacking.
+
+**Other registries and keys.** Only the public packages of the three registries are served. The store reads no settings of npm, pip, uv or Cargo, neither the person's nor the project's: the tools read the project's own inside the isolation.
+
+- *A project that names another registry:* its tool asks for that host and is refused. The command's result names the host and says that Cortex does not serve it.
+- *A key or password that a tool sends* is dropped. It goes to no registry, and no part of it is written to a log, an error or the activity log. The result says only that one was sent. A test sends one in each form that the tools use and looks for it in the log and in every file of the store.
+
+Private registries are later work (`package-private-registries`).
+
 ### D5. What is kept, and what is shared
 
 ```
@@ -90,6 +99,11 @@ Every fetch asks the egress gate with `Purpose::Packages`. Answers have limits o
 
 - **Files are content-addressed.** They are written to a temporary name, checked and renamed. Each is hashed again when it is served. A damaged one is not served, and the same file fetched again takes its place. It is not removed when it is found, because another command may have just put the good one there.
 - **Registry answers are kept as they came**, in `meta/`, by the fetching part (3.3), with when they came. They are read and filtered again each time, so a new report also counts offline.
+  - *Used again for 10 minutes.* A tool asks for the same package several times in one install, and the assistant repeats commands. PyPI and crates.io say themselves that their answers hold for 10 minutes, and npm for 5 (looked up on 1 January 2027). Every rule and the present list are applied at each use, so a kept answer never lets in what the same answer would not if it had just come. What can be late by 10 minutes is the registry's own word: a new version, or one that was withdrawn.
+  - *A version that the kept answer lacks* is asked for at once, and at most once a minute for a package, so that a version that does not exist does not make the registry be asked each time.
+  - *At most 1 GB, the oldest first.* It counts within the 5 GB of the whole store (D12) and leaves four fifths for the packages, which are what an install without a network needs. They are kept compressed: three small packages took 7 to 10 KB each, and the largest answers of npm have some 80 MB before that.
+  - *With Privado on, for a chat with confidential content, or when a registry cannot be reached,* an answer of any age is used. The tools are shown only versions whose file is stored, and the command's result says why and how old the oldest answer used is. A registry that could not be reached is tried again after a minute. One that answers with an error is not taken for one that cannot be reached.
+  - *One function chooses* between the registry, the kept answer and what is stored, from plain facts (`choice.rs`).
 - **The store's folder is never mounted in an isolated command**, not even read-only. Commands receive bytes through the socket, so no command can change what another project gets.
 - **A project's key is its repository**, so the tasks of one repository share caches and those of two do not. A chat with a folder uses that folder's key, which is the same one when the folder is the repository's main checkout.
 - **How the key is made.** It is a hash of the folder's real path and of what tells it from a later folder of that name (its number and when it was made). A linked worktree has the key of its main checkout, only when the two name each other in Git's own files, which a command cannot write in another repository. A submodule, a repository inside another and a folder inside a repository each have their own. Nothing a command says takes part. A renamed or moved folder starts with an empty cache. A limit: the main checkout is found by the folder's name, so a worktree replaced by one of another repository, in the same moment in which its key is made, gets the key of that one. Where the file system keeps no such numbers (a USB stick), only the path counts.
@@ -183,6 +197,7 @@ An API that answers "is this package safe?" would learn what a person uses. So t
 - **In the app:** each release carries the compact list, so watching works before any connection. `scripts/build-package-list.py` makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences. One job of the release makes it once, with vulnerabilities (3.5 MB), and every package of that release carries the same file. If OSV's files cannot be fetched, or give a list far too short, the job takes the one of the last release and says so. The list is never committed.
 - **Updates:** `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
 - **After a long gap** (more than 30 days or 5,000 records) the app offers the full download and says its size.
+- **Until V1.11 the list changes only with a new release of Cortex.** A package reported after that is not refused, unless another rule stops it. The page says how old the list is.
 - **When:** once a day while the app is open, only after the person allowed the store or pressed "Update the list". It uses `Purpose::PackageReports`. Privado stops it, and the page shows the list's age.
 
 Version ranges are compared with each ecosystem's own rules. A record that cannot be understood counts as "not known", never as "fine".
@@ -308,6 +323,8 @@ From the independent reading of 3.1 to 3.5 on 31 December 2026. What the decisio
 8. **"Packages cannot be fetched" is said when it is so.** Today the helper's first connection counts as having come, before it listens for the tools.
 9. **A folder of the store that others can read is corrected or refused.** Today only a new one gets its mode.
 10. **A made-up registry proves it**, by recording what it was sent: methods, headers, nothing of the command's, redirects in circles, answers that are slow, too large or without end, a full disk, a restart, and two processes correcting one file.
+
+All ten are met with 3.3 and 3.8. The made-up registry answers over HTTPS on this computer, and npm, pip, uv and Cargo install from it under bubblewrap.
 
 **Before the store is on for everyone (V1.10, 4.8)**
 

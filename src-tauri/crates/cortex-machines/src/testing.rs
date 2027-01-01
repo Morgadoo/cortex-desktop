@@ -27,3 +27,12 @@ pub fn program(path: &Path, text: &str) {
 pub fn program(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
+
+/// Says that the test of this thread did not run all that it should, and why. Written past the test
+/// program's own capture, which keeps what a passing test prints, so that a log shows it.
+pub fn skipped(why: &str) {
+    use std::io::Write as _;
+    let thread = std::thread::current();
+    let test = thread.name().unwrap_or("a test");
+    let _ = writeln!(std::io::stderr(), "SKIP: {test}: {why}");
+}
