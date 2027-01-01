@@ -437,6 +437,71 @@ fn the_members_of_a_lockfile_take_room() {
     );
 }
 
+/// Of too many files the first by path are read, whatever the disk gives first.
+#[test]
+fn the_files_that_are_read_are_the_first_by_path() {
+    let world = World::new();
+    let found = |world: &World| {
+        let folder = Folder::open(&world.repository()).unwrap();
+        let (files, whole) = find::find(&folder);
+        (
+            files.into_iter().map(|f| f.shown).collect::<Vec<_>>(),
+            whole,
+        )
+    };
+    // Made in an order that is neither.
+    let mut all: Vec<String> = (0..600)
+        .map(|n| format!("{:03}/requirements.txt", n * 7 % 600))
+        .collect();
+    for file in &all[..500] {
+        world.write(file, "");
+    }
+    let (files, whole) = found(&world);
+    assert!(whole && files.len() == 500 && files.is_sorted());
+    for file in &all[500..] {
+        world.write(file, "");
+    }
+    all.sort();
+    all.truncate(500);
+    assert_eq!(found(&world), (all, false));
+}
+
+/// Two names that are no text look the same, and are two files.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_files_that_are_shown_alike_are_both_found() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let world = World::new();
+    for name in [b"\xfe-requirements.txt", b"\xff-requirements.txt"] {
+        let name = std::ffi::OsStr::from_bytes(name);
+        fs::write(world.repository().join(name), "").unwrap();
+    }
+    let (files, _) = find::find(&Folder::open(&world.repository()).unwrap());
+    assert_eq!(files.len(), 2);
+}
+
+/// More than is looked at, in folders with long paths: what is left out is the same each time.
+#[test]
+fn long_paths_take_the_room_of_several_and_the_order_is_by_name() {
+    let long = vec!["x".repeat(250); 8].join("/");
+    let made = |names: &mut dyn Iterator<Item = usize>| {
+        let world = World::new();
+        for n in names {
+            world.write(&format!("{long}/{n:02}/requirements.txt"), "");
+            for other in 0..1_000 {
+                world.write(&format!("{long}/{n:02}/{other}"), "");
+            }
+        }
+        let folder = Folder::open(&world.repository()).unwrap();
+        let (files, whole) = find::find(&folder);
+        assert!(!whole);
+        files.into_iter().map(|f| f.shown).collect::<Vec<_>>()
+    };
+    let up = made(&mut (0..30));
+    assert!((15..30).contains(&up.len()), "{}", up.len());
+    assert_eq!(up, made(&mut (0..30).rev()));
+}
+
 /// The reports have a limit too.
 #[test]
 fn reports_stop_where_there_are_too_many() {
