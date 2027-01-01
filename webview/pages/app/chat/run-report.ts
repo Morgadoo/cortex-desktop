@@ -52,7 +52,21 @@ export function runEnd(part: { isError?: boolean }, report: (Pick<RunReport, 'ex
   return 'ok';
 }
 
-/** A call the person stopped (`cancelled_outcome` in turn/engine.rs): it did not finish, and nothing in it failed. */
-export function wasStopped(part: { isError?: boolean; output: string | null }): boolean {
-  return part.isError === true && /^Cancelled by the user\.$/.test(part.output ?? '');
+/** What is known of a call without a result, by the engine's sentence (turn/engine/stopped.rs): the badge, and in full. */
+const STOPPED: readonly [said: RegExp, badge: string, note: string][] = [
+  [/^Not started: the reply was stopped/, 'Not started', 'Not started. Nothing was done.'],
+  [/^Stopped while it ran: it may have/, 'May have done part of it', 'Stopped before it finished. It may have done part of its work.'],
+  [/^Stopped before it finished\. It only reads/, 'Not finished', 'Stopped before it finished'],
+  [/^No result: Cortex closed, .* It may have done/, 'May have done part of it', 'The result was not kept. It may have done part of its work.'],
+  [/^No result: Cortex closed, .* It only reads/, 'Not finished', 'The result was not kept.'],
+  // Chats from before the engine told these apart.
+  [/^Cancelled by the user\.$/, 'Not finished', 'Stopped before it finished'],
+];
+
+/** How a call that was stopped, or cut off by Cortex closing, reads; null for any other. Nothing in it failed. */
+export function stoppedAs(part: { isError?: boolean; output: string | null }): { badge: string; note: string } | null {
+  const known = part.isError === true && STOPPED.find(([said]) => said.test(part.output ?? ''));
+  return known ? { badge: known[1], note: known[2] } : null;
 }
+
+export const wasStopped = (part: { isError?: boolean; output: string | null }): boolean => stoppedAs(part) !== null;

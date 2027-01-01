@@ -96,9 +96,12 @@ pub(super) fn take_vouched(config_dir: &Path, tool: &mut ScriptTool) -> Result<(
     }
     let Some(last) = last_signed(config_dir, &tool.name) else {
         // Nothing of it can be checked: never signed (written before the key was loaded), signed
-        // with a key that is lost, or there is no key now. Nothing was vouched for, so nothing is
-        // taken away; it is promoted as written, with no rollback or restore date of its own.
+        // with a key that is lost, or there is no key now. It is promoted as written, with no
+        // rollback or restore date of its own, and its checks stay as ones that nothing vouches for.
         if !ever_signed(config_dir, &tool.name) {
+            tool.checks.extend(tool.pending_check.take());
+            tool.unchecked = all_checks(tool);
+            tool.checks.clear();
             tool.monitor_reverted_at = None;
             tool.restored_at = None;
             return Ok(());
@@ -109,6 +112,7 @@ pub(super) fn take_vouched(config_dir: &Path, tool: &mut ScriptTool) -> Result<(
         )));
     };
     tool.checks = signed_checks(&last);
+    tool.unchecked = last.unchecked;
     tool.pending_check = None;
     tool.set_aside = last.set_aside;
     tool.monitor_reverted_at = last.monitor_reverted_at;
@@ -158,7 +162,7 @@ pub(super) async fn promote_with(
     let mut first = load(config_dir, name)
         .ok_or_else(|| ChatError::Invalid("There is no tool by that name.".into()))?;
     take_vouched(config_dir, &mut first)?;
-    let failing = failing_checks(&first.script, &first.checks).await;
+    let failing = failing_checks(&first.script, &all_checks(&first)).await;
     if !failing.is_empty() {
         return Err(ChatError::Invalid(format!(
             "`{name}` fails its regression checks, so it was not promoted: {}",
@@ -184,6 +188,8 @@ pub(super) async fn promote_with(
             tool.checks.push(check);
         }
     }
+    // Run again just now with the same result, it is vouched for.
+    tool.unchecked.retain(|c| !tool.checks.contains(c));
     tool.granted_until = days
         .filter(|d| *d > 0)
         .map(|d| Utc::now() + chrono::Duration::days(d));
@@ -252,7 +258,7 @@ pub(crate) async fn approve_again(
     take_vouched(config_dir, &mut tool).map_err(|_| {
         ChatError::Invalid(ui_text("The tool's file was changed outside Cortex, and there is no earlier copy to compare it with. In “Your tools”, choose Edit, check the script, and then choose “Test and save”."))
     })?;
-    let failing = failing_checks(&tool.script, &tool.checks).await;
+    let failing = failing_checks(&tool.script, &all_checks(&tool)).await;
     if !failing.is_empty() {
         let advice = ui_text("Cortex tried the tool again, and it no longer gives the result of its test. In “Your tools”, choose Edit to correct the script or to bring back an earlier one from Versions, and then choose “Test and save”.");
         return Err(because(advice, &failing.join("\n")));
@@ -430,6 +436,10 @@ pub(in crate::chat) fn restore_version(
             .as_ref()
             .map(signed_checks)
             .unwrap_or_default();
+        old.unchecked = match &signed_current {
+            Some(signed) => signed.unchecked.clone(),
+            None => current.as_ref().map(all_checks).unwrap_or_default(),
+        };
         old.pending_check = None;
         // Its dates are not taken on its word: as far as the app knows, it was written now.
         old.created_at = now;
@@ -504,9 +514,12 @@ pub(in crate::chat) async fn check_all(config_dir: &Path) -> Checked {
     let mut done = Checked::default();
     for tool in list(config_dir)
         .into_iter()
-        .filter(|t| t.status == Status::Active && !t.checks.is_empty())
+        .filter(|t| t.status == Status::Active && !all_checks(t).is_empty())
     {
-        if failing_checks(&tool.script, &tool.checks).await.is_empty() {
+        if failing_checks(&tool.script, &all_checks(&tool))
+            .await
+            .is_empty()
+        {
             continue;
         }
         if matches!(revert(config_dir, &tool.name, &tool.checks).await, Ok(true)) {
@@ -529,6 +542,9 @@ pub(in crate::chat) async fn revert(
 ) -> Result<bool, ChatError> {
     let current = load(config_dir, name)
         .ok_or_else(|| ChatError::Invalid("There is no tool by that name.".into()))?;
+    if checks.is_empty() && !current.unchecked.is_empty() {
+        return Ok(false); // Nobody is asked here, and no version passed a check that is vouched for.
+    }
     for version in crate::chat::versions::list(config_dir, "tools", &format!("script-{name}"))? {
         let Ok(old) = serde_json::from_value::<ScriptTool>(version.value) else {
             continue;
