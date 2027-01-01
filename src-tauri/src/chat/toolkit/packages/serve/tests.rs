@@ -10,6 +10,7 @@ use super::visit::MOST_SAID;
 use super::*;
 
 mod allowed;
+mod card;
 mod encrypted;
 mod limits;
 mod needed;

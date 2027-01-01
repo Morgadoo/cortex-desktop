@@ -29,6 +29,7 @@ use super::choice::{choose, Facts, Source, AWAY, LATELY};
 use super::names::Names;
 use super::question::{Question, Why};
 
+mod card;
 mod needed;
 mod shown;
 mod visit;

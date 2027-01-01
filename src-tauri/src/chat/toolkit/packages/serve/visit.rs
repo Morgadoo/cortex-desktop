@@ -69,8 +69,8 @@ pub(in super::super) struct Visit {
     /// The key of the project it is of, made from the folder that the app opened.
     pub(in super::super) project: String,
     /// Where it runs, and what its project already had.
-    folder: PathBuf,
-    config_dir: PathBuf,
+    pub(super) folder: PathBuf,
+    pub(super) config_dir: PathBuf,
     had: OnceCell<Arc<Committed>>,
     pub(super) large: Arc<Semaphore>,
     pub(super) work: Arc<Semaphore>,
@@ -148,7 +148,7 @@ impl Visit {
 
     pub(super) fn ask(&self, question: Question) {
         let mut said = self.said_mut();
-        if said.asked.len() < MOST_SAID && !said.asked.contains(&question) {
+        if said.asked.len() < MOST_LEFT && !said.asked.contains(&question) {
             said.asked.push(question);
         }
     }
@@ -186,6 +186,18 @@ impl Visit {
             return Vec::new();
         }
         needed(&left, wanted, &self.folder, output)
+    }
+
+    /// What a person can be asked after the command failed: what it seems to need, and then what
+    /// its tools asked for.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "the chat asks with it in the next step")
+    )]
+    pub(in super::super) fn questions(&self, needed: &[Question]) -> Vec<Question> {
+        let asked = self.said_mut().asked.clone();
+        let asked = asked.into_iter().filter(|q| !needed.contains(q));
+        needed.iter().cloned().chain(asked).collect()
     }
 
     /// What the pass's refusal means here.
@@ -229,7 +241,7 @@ impl Visit {
         let left_out = said.left_out.iter().filter(|_| failed);
         let mut all: Vec<String> = said.refused.iter().chain(left_out).cloned().collect();
         let asked = said.asked.iter().filter(|q| !needed.contains(q));
-        all.extend(asked.map(Question::sentence));
+        all.extend(asked.take(MOST_SAID).map(Question::sentence));
         let left = said.left.iter().map(|left| &left.newest);
         let left = left.filter(|q| failed && needed.is_empty() && !said.asked.contains(q));
         let left: Vec<String> = left.chain(needed).map(Question::about).collect();

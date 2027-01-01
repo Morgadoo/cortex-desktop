@@ -91,6 +91,19 @@ pub(in crate::chat) struct Choice {
 }
 
 impl Choice {
+    /// Whether both are for the same version in the same project.
+    pub fn is_like(&self, other: &Self) -> bool {
+        let of = |c: &Self| {
+            (
+                c.project.clone(),
+                c.ecosystem,
+                c.name.clone(),
+                c.version.clone(),
+            )
+        };
+        of(self) == of(other)
+    }
+
     /// Whether it is for `file` of the package `name`. Every checksum announced for the file has to
     /// be as it was: one more would let in other bytes.
     pub fn is_for(&self, (ecosystem, name): (Ecosystem, &str), file: &Announced) -> bool {
