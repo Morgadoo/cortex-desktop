@@ -10,5 +10,5 @@
 ## 2. Close
 
 - [x] 2.1 Translate the new strings into the five languages
-- [ ] 2.2 Measure the tokens added and the same five requests, two runs each
-- [ ] 2.3 Run the checks listed in CONTRIBUTING.md under "Before you push", `changelog.md` and `track.md`
+- [x] 2.2 Measure the tokens added and the same five requests, two runs each
+- [x] 2.3 Run the checks listed in CONTRIBUTING.md under "Before you push", `changelog.md` and `track.md`
