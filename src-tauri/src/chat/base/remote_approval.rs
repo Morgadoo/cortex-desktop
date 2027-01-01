@@ -10,15 +10,48 @@ use std::sync::{Arc, Mutex};
 
 use cortex_kernel::approval::RiskLevel;
 use cortex_kernel::tool::ChatTool;
+use cortex_store::artifacts::ArtifactStore;
 use serde_json::Value;
 
 use crate::chat::approval::Why;
 use crate::chat::scheduled_runs::ScheduledRuns;
+use crate::chat::{audit, store};
+use crate::support::error::StoreError;
 use crate::tools::approvals::{Answer, PendingApprovals};
 use crate::tools::registry::ApprovalDecision;
 
 /// Characters kept of a task's title in a message.
 const TITLE: usize = 80;
+
+/// The prefix of a mini app's scope; the window draws those cards in a dialog.
+pub(crate) const APP_SCOPE: &str = "app:";
+
+/// The title of what asks, a chat or a mini app (`app:<id>`), and whether its words stay out of
+/// messengers and of the activity log. An app's do with its own class or its chat's. `None` for a
+/// chat that was never saved; one that cannot be read is an error, and counts as confidential.
+fn asker(config_dir: &Path, scope: &str) -> Result<Option<(String, bool)>, StoreError> {
+    let Some(app) = scope.strip_prefix(APP_SCOPE) else {
+        let chat = store::find_conversation(config_dir, scope)?;
+        return Ok(chat.map(|c| (c.title, c.confidential)));
+    };
+    let id = app.parse().map_err(|_| StoreError::InvalidId {
+        kind: "artifact",
+        id: app.to_string(),
+    })?;
+    let app = ArtifactStore::local(config_dir).load(&id)?;
+    let mut confidential = app.classification.stays_here();
+    if let Some(chat) = app.provenance.origin.and_then(|o| o.chat_id) {
+        // The log knows a temporary chat by its id, which an app's calls do not carry.
+        confidential |= audit::is_temporary(config_dir, chat.as_str())
+            || store::find_conversation(config_dir, chat.as_str())?.is_some_and(|c| c.confidential);
+    }
+    Ok(Some((app.title, confidential)))
+}
+
+/// Whether the words of a call made for `scope` stay out of the activity log ([`asker`]).
+pub(crate) fn confidential(config_dir: &Path, scope: &str) -> bool {
+    asker(config_dir, scope).map_or(true, |of| of.is_some_and(|(_, confidential)| confidential))
+}
 
 /// What a messenger may say about a waiting card: never the call's result, and its arguments only
 /// in the chat whose message started the turn ([`Asked`]).
@@ -104,8 +137,8 @@ impl OnComputer {
 }
 
 impl Card {
-    /// The card for request `request_id`: its chat's title and confidentiality read from
-    /// `config_dir`, the agent from `why`.
+    /// The card for request `request_id`: the title and confidentiality of its chat or mini app
+    /// read from `config_dir`, the agent from `why`.
     pub(crate) fn of(
         config_dir: Option<&Path>,
         request_id: &str,
@@ -118,17 +151,17 @@ impl Card {
         let chat = conversation
             .filter(|_| !why.confidential)
             .zip(config_dir)
-            .map(|(id, dir)| crate::chat::store::find_conversation(dir, id))
+            .map(|(id, dir)| asker(dir, id))
             .transpose();
         // One that cannot be read counts as confidential.
         let unread = chat.is_err();
         let chat = chat.ok().flatten().flatten();
         let confidential =
-            why.confidential || unread || chat.as_ref().is_some_and(|c| c.confidential);
+            why.confidential || unread || chat.as_ref().is_some_and(|(_, stays)| *stays);
         let task = chat
-            .filter(|c| !confidential && !c.title.trim().is_empty())
+            .filter(|(title, _)| !confidential && !title.trim().is_empty())
             // A first message (the title until one is made) may hold a pasted key.
-            .map(|c| clip(&cortex_kernel::privacy::mask_secrets(c.title.trim()).0));
+            .map(|(title, _)| clip(&cortex_kernel::privacy::mask_secrets(title.trim()).0));
         let action = if confidential {
             String::new()
         } else {

@@ -69,6 +69,17 @@ A message to another agent and the task of a worker SHALL be asked about with wh
 - **WHEN** something the sender read becomes confidential before the other agent's model elsewhere is asked
 - **THEN** that model gets no request
 
+### Requirement: A mini app's call follows the app and its chat
+The approval card of a mini app's call, and every line of the activity log about it, SHALL leave out its words when the app is confidential, when the chat it was made in is confidential or temporary, or when either cannot be read. Otherwise they SHALL say them, as for a call of an ordinary chat. The line of a call that a server's interface makes SHALL follow the chat it is shown in.
+
+#### Scenario: An ordinary app
+- **WHEN** an app that is not confidential, made in an ordinary chat, asks to use a connection
+- **THEN** the card says what it asks for, and the activity log shows the arguments
+
+#### Scenario: An ordinary app of a confidential chat
+- **WHEN** the chat the app was made in is confidential
+- **THEN** the card says only that approval is needed, and the activity log has no words of the call
+
 ### Requirement: A messenger gets no confidential answer
 The app SHALL NOT send to Telegram, Slack or Discord the answer of a chat that is confidential, or one whose turn used confidential content. The person SHALL get one sentence there that says to open the chat in Cortex, with nothing of the content. When the linked chat is there and cannot be read, the person SHALL get one sentence that says so, and no new chat SHALL take its place.
 
