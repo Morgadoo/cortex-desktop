@@ -132,6 +132,8 @@ def _():
 def _():
     ui.send("[mock:script] Write me the script.")
     reply(d, SCRIPT_REPLY)
+    # The follow-ups draw the whole chat once more, and what runs in the old drawing goes with it.
+    until(lambda: js("return !!document.querySelector('.follow-ups')"), "the follow-ups, which are drawn last", 10)
     question = "Run this code on this computer?"
     ran = lambda: "play" in text_of(d, ".run-output") and text_of(d, ".run-output")
     press = lambda: js("[...document.querySelectorAll('.code-block button[title=Run]')].pop().click()")
