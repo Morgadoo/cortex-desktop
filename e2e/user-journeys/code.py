@@ -417,6 +417,48 @@ def _():
     invoke("chat_terminal_stop", {"id": started})
 
 
+@step("with the keyboard, a menu does not stay over the dialog opened after it")
+def _():
+    open_task(NOTES)
+    # Redrawn when the changes are counted: wait for the last button to be the one that stays.
+    time.sleep(1)
+    opened = lambda: len(qs(".popover:not(.leaving)"))
+    more = "[...document.querySelectorAll('.code-actions button')].pop()"
+
+    def open_menu():
+        js(f"{more}.focus()")
+        d.switch_to.active_element.send_keys(Keys.ENTER)
+        assert wait_for(lambda: js("return !!document.activeElement.closest('.popover')"), 5), "the menu did not take the focus"
+
+    open_menu()
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    assert opened() == 0 and js(f"return document.activeElement === {more}"), "Escape did not go back to the button"
+    open_menu()
+    for entries in range(1, 30):
+        d.switch_to.active_element.send_keys(Keys.TAB)
+        if not js("return !!document.activeElement.closest('.popover')"):
+            break
+    assert opened() == 0, "the menu is open after Tab left it"
+    open_menu()
+    changes_panel()
+    assert opened() == 0, "the menu is over the dialog"
+    close_panel()
+    # Closed with Escape, the mode menu no longer takes the numbers that are typed.
+    pill = "document.querySelector('.composer .mode-pill')"
+    mode = js(f"{pill}.focus(); return {pill}.textContent")
+    d.switch_to.active_element.send_keys(Keys.ENTER)
+    assert wait_for(lambda: opened() == 1, 5), "no mode menu"
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    box = qs("textarea.composer-input")[0]
+    draft = box.get_attribute("value")
+    box.send_keys(Keys.CONTROL, Keys.END)
+    box.send_keys("2 files")
+    typed, now = box.get_attribute("value"), js(f"return {pill}.textContent")
+    box.send_keys(Keys.BACKSPACE * (len(typed) - len(draft)))
+    assert (typed, now) == (draft + "2 files", mode), (typed, now)
+    return f"{entries} entries, then closed; mode {mode}"
+
+
 def own_env(t):
     """An ignored file that the person writes in the task's folder, which no commit has."""
     exclude = world.REPO / ".git/info/exclude"

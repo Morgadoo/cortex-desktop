@@ -129,6 +129,9 @@
 - A new routine is said to be on the Routines page, a finished letter is no longer headed "Writing", and attached files show the model's name and a translated line count.
 
 See the [release notes in Portuguese](docs/notas-v1.md).
+- A menu left with the keyboard closes, and so does one that is open when a window opens. It used to stay on top of that window. After the mode menu is closed with Escape, a number you type goes into the message and no longer changes the mode.
+- The card that asks you to allow something says what it is in your language, also for the tools the assistant writes, notes, email, video and your agents. Some cards showed the tool's internal name, as in “Promote tool”.
+- A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
 
 ### Changed
 
