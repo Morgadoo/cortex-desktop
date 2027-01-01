@@ -235,6 +235,17 @@ pub(crate) async fn chat_unlock_data(
     chat_data_lock(app).await
 }
 
+/// "Encrypt and use": the files the card listed, that were not encrypted and waited. Cortex
+/// starts again, because some of it is read, or brought up to date, only at start.
+#[tauri::command]
+pub(crate) async fn chat_use_plain_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    let dir = config_dir(&app)?;
+    tokio::task::spawn_blocking(move || crate::chat::at_rest::accept(&dir, &paths))
+        .await
+        .map_err(|e| e.to_string())??;
+    chat_unlock_data(app).await.map(drop)
+}
+
 /// Turns encryption at rest on or off; returns how many files were converted.
 #[tauri::command]
 pub async fn chat_set_encryption(app: AppHandle, on: bool) -> Result<usize, String> {
@@ -252,7 +263,7 @@ pub async fn chat_set_encryption(app: AppHandle, on: bool) -> Result<usize, Stri
 
 #[tauri::command]
 pub async fn chat_sync_settings(app: AppHandle) -> Result<SyncView, String> {
-    let settings = crate::chat::sync::settings(&config_dir(&app)?);
+    let settings = crate::chat::sync::shown_settings(&config_dir(&app)?);
     Ok(SyncView {
         settings,
         has_passphrase: crate::chat::sync::passphrase()
@@ -298,15 +309,21 @@ pub async fn chat_save_sync_settings(
     chat_sync_settings(app).await
 }
 
+/// Opens the folder of the versions that sync set aside. The page names no path.
+#[tauri::command]
+pub(crate) fn chat_open_sync_kept(app: AppHandle) -> Result<(), String> {
+    let folder = crate::chat::sync::kept_folder(&config_dir(&app)?);
+    if !folder.is_dir() {
+        return Err("Nothing is set aside on this computer.".into());
+    }
+    open::that_detached(&folder).map_err(|e| format!("The folder could not be opened: {e}"))
+}
+
 /// Syncs now; returns what happened, in words.
 #[tauri::command]
 pub async fn chat_sync_now(app: AppHandle) -> Result<String, String> {
-    let report = crate::chat::sync::run(
-        &app.state::<ChatState>()
-            .part::<crate::chat::sync::Syncing>(),
-        &config_dir(&app)?,
-    )
-    .await?;
+    let elsewhere = crate::chat::live_runs::live_conversations;
+    let report = crate::chat::sync::run(&app, &config_dir(&app)?, elsewhere).await?;
     Ok(report.summary())
 }
 

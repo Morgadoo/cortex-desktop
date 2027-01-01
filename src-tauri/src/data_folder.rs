@@ -119,11 +119,12 @@ pub fn finish(dir: &Path, prepared: Prepared, mut notes: Vec<(Level, String)>) -
         Prepared::Marked(_) if crate::chat::at_rest::is_locked(dir) => State::Open,
         Prepared::Marked(found) => {
             let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
+            let steps = core::steps();
             match core::migrate(
                 dir,
                 &found,
-                &core::current_versions(),
-                &core::steps(),
+                &core::possible(dir, &found, &core::current_versions(), &steps),
+                &steps,
                 &stamp,
                 env!("CARGO_PKG_VERSION"),
             ) {
@@ -298,10 +299,46 @@ mod tests {
         at_rest::unlock(dir.clone(), None);
         assert_eq!(start(), State::Open);
         assert_eq!(std::fs::read(&memories).unwrap(), sealed);
+        // A plain file in its place is not migrated until the person accepts it.
         at_rest::unlock(dir.clone(), Some(key));
+        let plain = r#"{"items":[{"text":"another fact"}]}"#;
+        std::fs::write(&memories, plain).unwrap();
+        assert_eq!(start(), State::Open);
+        assert_eq!(std::fs::read_to_string(&memories).unwrap(), plain);
+        assert!(!dir.join(core::BACKUPS).exists());
+        assert_eq!(at_rest::accept(&dir, &["chat/memories.json".into()]), Ok(1));
         assert_eq!(start(), State::Open);
         assert!(at_rest::read_to_string(&memories)
             .unwrap()
             .contains("source"));
+    }
+
+    #[test]
+    fn the_copy_before_a_migration_is_encrypted() {
+        use crate::chat::at_rest;
+        if !crate::chat::audit::isolated("the_copy_before_a_migration_is_encrypted") {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("data");
+        prepare(&dir);
+        let mut before = core::current_versions();
+        before.insert(core::Format::Library, 1);
+        core::write_manifest(&dir, &core::Manifest::new(&before, "1.0.0")).unwrap();
+        at_rest::enable_with(&dir, at_rest::new_key()).unwrap();
+        // One that could not be encrypted yet.
+        std::fs::write(dir.join("chat/encryption.json"), r#"{"enabled":true}"#).unwrap();
+        let text = r#"{"items":[{"text":"a fact"}]}"#;
+        std::fs::write(dir.join("chat/memories.json"), text).unwrap();
+        let (prepared, notes) = prepare(&dir);
+        assert_eq!(finish(&dir, prepared, notes).state, State::Open);
+        let backups = std::fs::read_dir(dir.join(core::BACKUPS)).unwrap();
+        let backup = backups.flatten().next().unwrap().path();
+        let copy = backup.join("chat/memories.json");
+        assert!(std::fs::read(&copy).unwrap().starts_with(at_rest::MAGIC));
+        assert_eq!(at_rest::read_to_string(&copy).unwrap(), text);
+        // What was plain and is read as plain stays so.
+        let manifest = std::fs::read(backup.join(core::MANIFEST)).unwrap();
+        assert!(!manifest.starts_with(at_rest::MAGIC));
     }
 }

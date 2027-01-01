@@ -22,9 +22,42 @@ import { openActivityLog } from './activity-log';
 import { activity } from '../ui/activity';
 import { dateTime, formatWhen } from '../core/locale';
 
+/** All of them, since the person accepts all of them. */
+const fileNames = (names: string[]): HTMLElement => h('pre', { class: 'step-pre no-translate', dir: 'ltr' }, names.join('\n'));
+
+/** Files that are not encrypted where all the others are: not used until the person says so. */
+function waitingFiles(paths: string[]): HTMLElement {
+  const use = button({
+    variant: 'secondary',
+    size: 'sm',
+    label: 'Encrypt and use',
+    onClick: async () => {
+      if (!(await confirmDialog('Encrypt and use?', 'Do it only if you know where this came from, for example a backup you put back. Cortex encrypts it and starts again.', 'Encrypt and use', false))) return;
+      use.disabled = true;
+      await call('chat_use_plain_files', { paths }).catch(() => undefined);
+      // Starting again was not possible, or nothing was changed.
+      use.disabled = false;
+    },
+  });
+  return h(
+    'div',
+    { class: 'card-notes' },
+    h(
+      'p',
+      { class: 'hint' },
+      plural(paths.length, {
+        one: '{0} file is not encrypted, and the others are. Cortex left it as it is and does not use it.',
+        other: '{0} files are not encrypted, and the others are. Cortex left them as they are and does not use them.',
+      })
+    ),
+    fileNames(paths),
+    use
+  );
+}
+
 /** Encryption at rest: conversations and everything Cortex keeps, sealed with a keychain key. */
 export function encryptionCard(): HTMLElement {
-  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number; converting: number };
+  type Status = { enabled: boolean; locked: boolean; sealed: number; plain: number; converting: number; waiting: string[]; failed: { path: string; reason: string }[] };
   const box = card();
   const render = (s: Status | null) => {
     const busy = h('p', { class: 'muted small' });
@@ -71,6 +104,22 @@ export function encryptionCard(): HTMLElement {
             s.enabled
               ? plural(s.converting, { one: 'Still encrypting restore points: {0} copy left.', other: 'Still encrypting restore points: {0} copies left.' })
               : plural(s.converting, { one: 'Still decrypting restore points: {0} copy left.', other: 'Still decrypting restore points: {0} copies left.' })
+          )
+        : null,
+      s?.waiting.length ? waitingFiles(s.waiting) : null,
+      s?.failed.length
+        ? h(
+            'div',
+            { class: 'card-notes' },
+            h(
+              'p',
+              { class: 'hint' },
+              plural(s.failed.length, {
+                one: '{0} file could not be encrypted and is still in the clear. Cortex tries again when it next starts.',
+                other: '{0} files could not be encrypted and are still in the clear. Cortex tries again when it next starts.',
+              })
+            ),
+            fileNames(s.failed.map((file) => `${file.path}: ${file.reason}`))
           )
         : null,
       busy
@@ -327,13 +376,25 @@ function programmerRow(): HTMLElement {
   );
 }
 
+/** The first five of `names`, and how many more there are. */
+const firstNames = (names: string[]): string => names.slice(0, 5).join(', ') + (names.length > 5 ? ` +${names.length - 5}` : '');
+
+const THINGS: Record<string, string> = { agents: 'Agents', memories: 'Memories', knowledge: 'Pages', projects: 'Projects', instructions: 'Instructions', conversations: 'Chats', 'artifact-store': 'Artifacts', skills: 'Skills' };
+
+/** The app's name for the synced file at `path`, also once it was set aside; a title or another path as it is. */
+function thing(path: string): HTMLElement {
+  const at = /^(?:chat\/sync-kept\/(?:artifacts\/)?[0-9a-f]{12}\/)?(?:chat\/|(?=skills\/))([a-z-]+)[/.]/.exec(path);
+  const name = at && THINGS[at[1]!];
+  return h('span', { class: name ? undefined : 'no-translate', dir: 'auto' }, name || path);
+}
+
 /**
  * Sync between devices (Osaurus): conversations, agents, knowledge, memories, projects, canvases
  * and skills, encrypted with a passphrase, through a folder a sync service mirrors.
  */
-function syncCard(): HTMLElement {
-  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; hasPassphrase: boolean };
-  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', hasPassphrase: false };
+export function syncCard(): HTMLElement {
+  type View = { folder: string | null; everyMinutes: number; lastSync: string | null; lastReport: string; lastLinks: string[]; lastKept: string[]; lastExtra: string[]; lastUnread: string[]; lastErrors: string[]; hasPassphrase: boolean };
+  let view: View = { folder: null, everyMinutes: 0, lastSync: null, lastReport: '', lastLinks: [], lastKept: [], lastExtra: [], lastUnread: [], lastErrors: [], hasPassphrase: false };
   const box = card();
   const render = () => {
     let folder = view.folder ?? '';
@@ -407,6 +468,80 @@ function syncCard(): HTMLElement {
       h('label', { class: 'field-label' }, 'Sync automatically'),
       every,
       status,
+      h(
+        'div',
+        { class: 'card-notes' },
+        view.lastErrors.length
+          ? h(
+              'div',
+              { class: 'error-card' },
+              icon('close', 16),
+              h(
+                'div',
+                { class: 'grow' },
+                h('strong', {}, 'Some things did not sync:'),
+                view.lastErrors.slice(0, 5).map((why) => {
+                  const [path, ...reason] = why.split(': ');
+                  return h('div', {}, thing(path!), ': ', h('span', { class: 'no-translate', dir: 'auto' }, reason.join(': ')));
+                })
+              )
+            )
+          : null,
+        view.lastKept.length
+          ? h(
+              'p',
+              { class: 'hint' },
+              h('span', {}, 'The last time something changed on two devices before they synced, both versions were kept. The later one is in use; this is the other:'),
+              ' ',
+              view.lastKept.slice(0, 5).flatMap((path, i) => [i ? ', ' : null, thing(path)]),
+              view.lastKept.length > 5 ? ` +${view.lastKept.length - 5}` : null
+            )
+          : null,
+        view.lastKept.some((name) => name.startsWith('chat/sync-kept/'))
+          ? h(
+              'p',
+              { class: 'hint' },
+              'Files were set aside in a folder of their own, and nothing clears it. Those that are encrypted can be read after “Export all data”.',
+              ' ',
+              h('button', { class: 'link-btn', type: 'button', on: { click: () => void call('chat_open_sync_kept').catch(() => undefined) } }, 'Open the folder')
+            )
+          : null,
+        view.lastUnread.length
+          ? h(
+              'p',
+              { class: 'hint' },
+              plural(
+                view.lastUnread.length,
+                {
+                  one: 'Cortex could not read all of {0} artifact: {1}. Until it can, the contents of artifacts that you delete can stay in the sync folder and on your devices, encrypted.',
+                  other: 'Cortex could not read all of {0} artifacts: {1}. Until it can, the contents of artifacts that you delete can stay in the sync folder and on your devices, encrypted.',
+                },
+                firstNames(view.lastUnread)
+              )
+            )
+          : null,
+        view.lastExtra.length
+          ? h(
+              'p',
+              { class: 'hint' },
+              plural(
+                view.lastExtra.length,
+                {
+                  one: '{0} file in the sync folder is not one of Cortex’s, so it was left alone: {1}. Sync services make such copies when two devices write at the same time. You can delete it.',
+                  other: '{0} files in the sync folder are not Cortex’s, so they were left alone: {1}. Sync services make such copies when two devices write at the same time. You can delete them.',
+                },
+                firstNames(view.lastExtra)
+              )
+            )
+          : null,
+        view.lastLinks.length
+          ? h(
+              'p',
+              { class: 'hint' },
+              plural(view.lastLinks.length, { one: '{0} link was left out, because sync does not follow links: {1}', other: '{0} links were left out, because sync does not follow links: {1}' }, view.lastLinks.slice(0, 5).join(', '))
+            )
+          : null
+      ),
       h(
         'div',
         { class: 'card-actions' },

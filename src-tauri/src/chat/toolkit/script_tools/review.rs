@@ -95,10 +95,10 @@ pub(super) fn take_vouched(config_dir: &Path, tool: &mut ScriptTool) -> Result<(
         return Ok(());
     }
     let Some(last) = last_signed(config_dir, &tool.name) else {
-        // Never signed at all (written before the key was loaded, or by a build that did not
-        // sign): nothing was vouched for, so nothing is taken away; it is promoted as written,
-        // with no rollback or restore date of its own.
-        if tool.signature.is_none() && !ever_signed(config_dir, &tool.name) {
+        // Nothing of it can be checked: never signed (written before the key was loaded), signed
+        // with a key that is lost, or there is no key now. Nothing was vouched for, so nothing is
+        // taken away; it is promoted as written, with no rollback or restore date of its own.
+        if !ever_signed(config_dir, &tool.name) {
             tool.monitor_reverted_at = None;
             tool.restored_at = None;
             return Ok(());
@@ -219,6 +219,51 @@ pub(super) async fn promote_with(
     Ok(format!(
         "`{name}` is now a tool, available in every chat as script__{name}."
     ))
+}
+
+/// The person approves again, from the list of their tools, one that waits ([`waits`]): exactly the
+/// state they were shown (`seen`, its [`digest`]). It gets the access that was shown and no more:
+/// what was given until a date still ends then.
+pub(crate) async fn approve_again(
+    config_dir: &Path,
+    name: &str,
+    seen: &str,
+) -> Result<(), ChatError> {
+    sandbox::cache_in(config_dir);
+    #[cfg(not(test))]
+    ensure_signing_key(config_dir).await;
+    let as_shown = || {
+        load(config_dir, name)
+            .filter(|tool| digest(tool) == seen)
+            .ok_or_else(|| {
+                ChatError::Invalid(
+                    "This tool changed after it was shown, so it was not approved. Open it again."
+                        .into(),
+                )
+            })
+    };
+    let mut tool = as_shown()?;
+    // The key came back meanwhile: it is approved already.
+    if waits(config_dir, &tool).is_none() {
+        return Ok(());
+    }
+    take_vouched(config_dir, &mut tool)?;
+    let failing = failing_checks(&tool.script, &tool.checks).await;
+    if !failing.is_empty() {
+        return Err(ChatError::Invalid(format!(
+            "`{name}` fails its regression checks, so it was not promoted: {}",
+            failing.join("; ")
+        )));
+    }
+    as_shown()?;
+    let now = Utc::now();
+    tool.granted = active_grants(&tool, now);
+    tool.requested = tool.granted.clone();
+    tool.approved_hash = Some(approval_hash(&tool));
+    tool.approved_at = Some(now);
+    let approved = approval_hash(&tool);
+    tool.set_aside.retain(|h| h != &approved);
+    save_resigned(config_dir, &tool)
 }
 
 /// Takes a tool off offer until it is promoted again: the lifecycle does this to one that keeps

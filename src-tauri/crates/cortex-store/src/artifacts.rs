@@ -27,10 +27,11 @@
 mod app_data;
 mod blobs;
 mod items;
+mod needed;
 mod routine;
 
 pub use app_data::{AppData, APP_DATA};
-pub use items::{Item, ITEMS_FORMAT_VERSION};
+pub use items::{joined_index, Item, ITEMS_FORMAT_VERSION};
 pub use routine::REPORT;
 
 use std::path::{Path, PathBuf};
@@ -425,28 +426,36 @@ impl ArtifactStore {
         })
     }
 
-    /// Records the person's approval of `capability` for the app's head version: a new version
-    /// asks again (report 09 §11.2). Only a requested capability can be granted.
+    /// Records the person's approval of `capability` for `version` and the later ones, for as
+    /// long as the app asks for it (report 09 §11.2). Only a requested capability can be granted.
+    ///
+    /// All grants start at one version. A later one moves the start of the others to it; for an
+    /// earlier one only the new grant stays, so none ever covers a version it was not given to.
     pub fn grant_capability(
         &self,
         id: &Uuid7,
         capability: Capability,
+        version: &Uuid7,
     ) -> Result<Envelope, StoreError> {
         self.rewrite_manifest(id, |e| {
-            let head = e.head;
+            let at = |id: &Uuid7| e.versions.iter().position(|v| v.id == *id);
+            let Some(from) = at(version) else {
+                return;
+            };
             let Some(caps) = e.capabilities.as_mut() else {
                 return;
             };
             if !caps.requested.contains(&capability) {
                 return;
             }
-            if caps.granted_for_version.as_ref() != Some(&head) {
+            let start = caps.granted_for_version.as_ref().and_then(at);
+            if start.is_none_or(|start| from < start) {
                 caps.granted.clear();
             }
             if !caps.granted.contains(&capability) {
                 caps.granted.push(capability);
             }
-            caps.granted_for_version = Some(head);
+            caps.granted_for_version = Some(*version);
         })
     }
 
@@ -552,25 +561,14 @@ impl ArtifactStore {
         unused.extend(kept_sources(&envelope).cloned());
         crate::at_rest::with_stored_bytes(&manifest, &[], |_| std::fs::remove_dir_all(&folder))
             .map_err(|e| StoreError::write(&folder, e))?;
-        for other in self.list() {
-            for hash in kept_sources(&other) {
-                unused.remove(hash);
+        let needed = self.needed();
+        // Any of them may be of an artifact that cannot be read.
+        if needed.unread.is_empty() {
+            for hash in unused.difference(&needed.blobs) {
+                blobs::remove(&self.root, hash);
             }
-            for version in &other.versions {
-                unused.remove(&version.content_hash);
-                match self.tree(version) {
-                    Ok(tree) => tree.files().iter().for_each(|f| {
-                        unused.remove(&f.hash);
-                    }),
-                    Err(e) => {
-                        log::warn!("blobs of a deleted artifact kept: {e}");
-                        return Ok(());
-                    }
-                }
-            }
-        }
-        for hash in &unused {
-            blobs::remove(&self.root, hash);
+        } else {
+            log::warn!("blobs of a deleted artifact kept");
         }
         drop(blob_lock);
         if let Err(e) = self.forget_opened(id) {

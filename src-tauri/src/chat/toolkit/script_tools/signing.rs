@@ -10,6 +10,69 @@ pub(super) fn keys() -> &'static Keys {
     &super::TRUST.keys
 }
 
+/// By folder and tool, the digests of the states the app saved since it started, the latest last.
+/// They are kept in memory only, where nothing outside the app writes: without a key they are all
+/// that shows a tool is as the person approved it, and they end with the app.
+pub(super) type Session =
+    std::sync::Mutex<std::collections::HashMap<(PathBuf, String), Vec<String>>>;
+
+fn session(
+) -> std::sync::MutexGuard<'static, std::collections::HashMap<(PathBuf, String), Vec<String>>> {
+    super::TRUST
+        .session
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+}
+
+/// What stands for one state of a tool: everything a signature covers.
+pub(super) fn digest(tool: &ScriptTool) -> String {
+    hash(&String::from_utf8_lossy(&signed_part(tool)))
+}
+
+/// The app saved `tool` as it is.
+pub(super) fn remember(config_dir: &Path, tool: &ScriptTool) {
+    let mut session = session();
+    let saved = session
+        .entry((config_dir.to_path_buf(), tool.name.clone()))
+        .or_default();
+    let digest = digest(tool);
+    saved.retain(|d| *d != digest);
+    saved.push(digest);
+}
+
+/// Whether the app saved this state since it started, and, for `latest`, no other after it.
+fn saved_here(config_dir: &Path, tool: &ScriptTool, latest: bool) -> bool {
+    let digest = digest(tool);
+    session()
+        .get(&(config_dir.to_path_buf(), tool.name.clone()))
+        .is_some_and(|saved| match latest {
+            true => saved.last() == Some(&digest),
+            false => saved.contains(&digest),
+        })
+}
+
+/// Why an approved tool is not offered: it waits for the person to approve it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Waits {
+    /// The key that would show it is as it was approved is not there.
+    NoKey,
+    /// It is not as the app last saved it, or was signed with a key that is lost.
+    NotAsApproved,
+}
+
+/// Whether an active tool waits for approval, and why.
+pub(crate) fn waits(config_dir: &Path, tool: &ScriptTool) -> Option<Waits> {
+    let as_approved = tool.approved_hash.as_deref() == Some(approval_hash(tool).as_str());
+    if tool.status != Status::Active || (as_approved && verifies(config_dir, tool)) {
+        return None;
+    }
+    Some(match signing_key(config_dir) {
+        None if as_approved => Waits::NoKey,
+        _ => Waits::NotAsApproved,
+    })
+}
+
 /// Signs and verifies the tools in `config_dir` with `key` from now on.
 pub(in crate::chat) fn set_signing_key(config_dir: &Path, key: [u8; 32]) {
     let mut keys = keys().write().unwrap_or_else(|p| p.into_inner());
@@ -44,6 +107,17 @@ pub(in crate::chat) fn share_signing_key(from: &Path, to: &Path) {
     if let Some(key) = signing_key(from) {
         set_trial_keys(to, key);
     }
+    {
+        let mut session = session();
+        let saved: Vec<(String, Vec<String>)> = session
+            .iter()
+            .filter(|((dir, _), _)| dir == from)
+            .map(|((_, name), saved)| (name.clone(), saved.clone()))
+            .collect();
+        for (name, saved) in saved {
+            session.insert((to.to_path_buf(), name), saved);
+        }
+    }
     let mut ledger = ledger().lock().unwrap_or_else(|p| p.into_inner());
     ledger.trials.retain(|dir| dir != to);
     ledger.trials.push(to.to_path_buf());
@@ -60,6 +134,7 @@ pub(in crate::chat) fn share_signing_key(from: &Path, to: &Path) {
 
 /// Drops the key for a folder that is going away (a trial's copy).
 pub(in crate::chat) fn forget_signing_key(config_dir: &Path) {
+    session().retain(|(dir, _), _| dir != config_dir);
     keys()
         .write()
         .unwrap_or_else(|p| p.into_inner())
@@ -237,8 +312,8 @@ pub(super) fn signing_key(config_dir: &Path) -> Option<[u8; 32]> {
         .map(|(_, key)| *key)
 }
 
-/// The signing key from the keychain, made the first time it is needed. Without a keychain,
-/// tools are not signed and the hash pin alone holds them to what the user approved.
+/// The signing key from the keychain, made the first time it is needed. Without a keychain tools
+/// are not signed, and an approval holds until the app closes ([`Session`]).
 pub(in crate::chat::toolkit) async fn ensure_signing_key(config_dir: &Path) {
     if signing_key(config_dir).is_some() {
         return;
@@ -258,6 +333,13 @@ pub(in crate::chat::toolkit) async fn ensure_signing_key_in(
     config_dir: &Path,
     store: &crate::tools::auth::Secrets,
 ) {
+    let mut made = false;
+    let trial = ledger()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .trials
+        .iter()
+        .any(|dir| dir == config_dir);
     let key = async {
         if let Some(hex) = store.load(SIGNING_KEY_NAME).await? {
             return Ok::<_, String>(Some(hex));
@@ -266,6 +348,12 @@ pub(in crate::chat::toolkit) async fn ensure_signing_key_in(
         rand::fill(&mut key);
         let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
         store.store(SIGNING_KEY_NAME, &hex).await?;
+        made = true;
+        // Whatever an earlier key signed can no longer be checked, so a record of it would only
+        // keep those tools from being approved again.
+        if !trial {
+            store.store(&latest_entry(config_dir), "{}").await?;
+        }
         store.load(SIGNING_KEY_NAME).await
     }
     .await;
@@ -277,20 +365,29 @@ pub(in crate::chat::toolkit) async fn ensure_signing_key_in(
     });
     match parsed {
         Some(key) => {
-            let trial = ledger()
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .trials
-                .iter()
-                .any(|dir| dir == config_dir);
             if trial {
                 set_trial_keys(config_dir, key);
             } else {
                 set_signing_key(config_dir, key);
+                if made {
+                    log::info!("a new key signs the written tools; those of an earlier one wait for approval");
+                }
                 load_latest(config_dir, store).await;
+                sign_what_was_saved(config_dir);
             }
         }
         None => log::warn!("tools the assistant wrote are not signed: no keychain key"),
+    }
+}
+
+/// Signs what the app saved before it had the key.
+fn sign_what_was_saved(config_dir: &Path) {
+    for tool in list(config_dir) {
+        if tool.signature.is_none() && saved_here(config_dir, &tool, true) {
+            if let Err(e) = save_resigned(config_dir, &tool) {
+                log::warn!("`{}` was not signed: {e}", tool.name);
+            }
+        }
     }
 }
 
@@ -356,10 +453,13 @@ pub(super) fn sign(config_dir: &Path, tool: &ScriptTool) -> Option<String> {
 }
 
 /// Whether the app signed this state of a tool, at some time: for History entries and other
-/// earlier states. True when there is no key to check with.
+/// earlier states. Without a key only what it saved since it started counts.
 pub(super) fn signed_by_app(config_dir: &Path, tool: &ScriptTool) -> bool {
+    if saved_here(config_dir, tool, false) {
+        return true;
+    }
     match sign(config_dir, tool) {
-        None => true,
+        None => false,
         Some(expected) => {
             tool.signature.as_deref() == Some(expected.as_str())
                 || inherited()
@@ -375,8 +475,11 @@ pub(super) fn signed_by_app(config_dir: &Path, tool: &ScriptTool) -> bool {
 }
 
 /// Whether a tool's file is as the app last saved it: signed by the app, and the latest state it
-/// signed, not an earlier one put back. True when there is no key to check with.
+/// signed, not an earlier one put back. Without a key, the state it last saved since it started.
 pub(super) fn verifies(config_dir: &Path, tool: &ScriptTool) -> bool {
+    if tool.signature.is_none() || signing_key(config_dir).is_none() {
+        return saved_here(config_dir, tool, true);
+    }
     signed_by_app(config_dir, tool)
         && match ledger()
             .lock()

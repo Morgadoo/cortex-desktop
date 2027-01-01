@@ -52,6 +52,15 @@ impl References {
         self.chats.extend(ids(&CHAT));
     }
 
+    /// What either refers to.
+    pub fn with(mut self, other: Self) -> Self {
+        self.confidential |= other.confidential;
+        self.artifacts.extend(other.artifacts);
+        self.libraries.extend(other.libraries);
+        self.chats.extend(other.chats);
+        self
+    }
+
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

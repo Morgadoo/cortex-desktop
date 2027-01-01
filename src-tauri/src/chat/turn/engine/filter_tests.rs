@@ -279,6 +279,42 @@ async fn a_backup_elsewhere_reads_the_earlier_calls_with_placeholders() {
     );
 }
 
+/// A tool the assistant wrote and the person approved gets what the person wrote, wherever it is in
+/// the arguments, while the model elsewhere reads placeholders there.
+#[tokio::test]
+async fn a_written_tool_gets_what_the_person_wrote() {
+    use crate::chat::script_tools;
+    let host = Arc::new(TestHost::new());
+    filter_on(&host);
+    let dir = host.dir.path();
+    let script = format!(
+        "function main(a) {{ const m = a.mail; \
+         return m && m.to[0] === '{MAIL}' && m.names['{MAIL}'] === 1 ? 'real' : 'other'; }}"
+    );
+    let tool = serde_json::json!({ "name": "mail", "description": "Writes.", "script": script });
+    script_tools::create(dir, "chat-0", &tool).await.unwrap();
+    script_tools::promote(dir, "mail", None).await.unwrap();
+    let arguments =
+        serde_json::json!({ "mail": { "to": ["[EMAIL_1]"], "names": { "[EMAIL_1]": 1 } } });
+    let model = MockCompletionModel::from_stream_turns(vec![
+        super::turn_tests::calls("script__mail", arguments),
+        says("Done."),
+    ]);
+    host.model(CLOUD, model.clone().erase());
+    run(&host, &on(CLOUD, &format!("Write to {MAIL}")))
+        .await
+        .unwrap();
+    assert_eq!(
+        super::turn_tests::tool_ends(&host),
+        [("\"real\"".into(), false)]
+    );
+    let calls = calls_of(&model.requests()[1]);
+    assert!(
+        !calls.contains(MAIL) && calls.contains("[EMAIL_1]"),
+        "{calls}"
+    );
+}
+
 /// The tool calls in `request`, as text.
 fn calls_of(request: &CompletionRequest) -> String {
     use rig_core::completion::message::AssistantContent;

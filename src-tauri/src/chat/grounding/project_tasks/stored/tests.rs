@@ -161,3 +161,36 @@ fn a_list_whose_project_is_gone_reminds_nobody() {
     store::save_projects(dir.path(), &[]).unwrap();
     assert!(fire_reminders(dir.path(), nine + Duration::hours(1)).is_empty());
 }
+
+/// A list that is not encrypted where the others are waits for the person: it is neither an empty one
+/// nor replaced meanwhile, and is used again once they accept it.
+#[test]
+fn a_list_that_waits_for_the_person_is_left_as_it_is() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("a_list_that_waits_for_the_person_is_left_as_it_is") {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    at_rest::enable_with(dir, [5; 32]).unwrap();
+    let store = ArtifactStore::local(dir);
+    add(&store, Owner::Person, "Call Rui", None);
+    let manifest = store.manifests().remove(0);
+    let plain = at_rest::read(&manifest).unwrap();
+    std::fs::write(&manifest, &plain).unwrap();
+
+    let unread = |said: Result<List, ChatError>| said.unwrap_err().to_string();
+    assert!(unread(load(&store, "")).contains("[task:unread]"));
+    let added = update(&store, Owner::Person, Author::Person, "Added", |list| {
+        list.add("Another", Details::default(), AddedBy::Person, Utc::now())
+    });
+    assert!(unread(added.map(|(_, list)| list)).contains("[task:unread]"));
+    assert_eq!(store.manifests().len(), 1, "no second list");
+    assert_eq!(std::fs::read(&manifest).unwrap(), plain);
+    let waiting = at_rest::status(dir).waiting;
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert!(manifest.ends_with(&waiting[0]));
+
+    assert_eq!(at_rest::accept(dir, &waiting), Ok(1));
+    assert_eq!(load(&store, "").unwrap().tasks[0].title, "Call Rui");
+}

@@ -16,20 +16,20 @@ function setup(answers: AppAnswer[], allow = true) {
   const asked: string[] = [];
   const granted: string[] = [];
   const bridge = new AppBridge({
-    appModel: async (id, text, maxTokens) => {
+    appModel: async ({ id }, text, maxTokens) => {
       calls.push({ id, text, maxTokens });
       const next = answers.shift();
       if (!next) throw new Error('no answer left');
       return next;
     },
-    grant: async (id) => void granted.push(id),
+    grant: async ({ id }) => void granted.push(id),
     ask: async (title) => {
       asked.push(title);
       return allow;
     },
   });
   const win = appWindow();
-  bridge.register({ contentWindow: win, isConnected: true }, 'art-1');
+  bridge.register({ contentWindow: win, isConnected: true }, { id: 'art-1', version: 1 });
   return { bridge, win, calls, asked, granted };
 }
 
@@ -108,7 +108,7 @@ test("the backend's refusal reaches the app as an error", async () => {
     ask: async () => true,
   });
   const win = appWindow();
-  bridge.register({ contentWindow: win, isConnected: true }, 'art-2');
+  bridge.register({ contentWindow: win, isConnected: true }, { id: 'art-2', version: 1 });
   await bridge.handle({ source: win, origin: 'null', data: sampling('x') });
   assert.deepEqual((win.posted[0] as { error: unknown }).error, { code: -32000, message: 'This app did not ask to use a model.' });
 });
@@ -117,7 +117,7 @@ test('a frame taken off the page is no longer answered', async () => {
   const bridge = new AppBridge({ appModel: async () => ({ status: 'answered', text: 't', model: 'm' }), grant: async () => {}, ask: async () => true });
   const win = appWindow();
   const frame = { contentWindow: win as unknown, isConnected: true };
-  bridge.register(frame, 'art-3');
+  bridge.register(frame, { id: 'art-3', version: 1 });
   assert.equal(await bridge.handle({ source: win, origin: 'null', data: sampling('a') }), true);
   frame.isConnected = false;
   assert.equal(await bridge.handle({ source: win, origin: 'null', data: sampling('b') }), false);
@@ -164,9 +164,9 @@ function connections(answers: ConnectionAnswer[], allow = true) {
   const granted: string[] = [];
   const bridge = new AppBridge({
     appModel: async () => ({ status: 'answered', text: '', model: '' }),
-    grant: async (id, capability) => void granted.push(`${id} ${capability}`),
+    grant: async ({ id }, capability) => void granted.push(`${id} ${capability}`),
     ask: async () => true,
-    appConnection: async (id, connection, name, args) => {
+    appConnection: async ({ id }, connection, name, args) => {
       calls.push({ id, connection, name, args });
       const next = answers.shift();
       if (!next) throw new Error('no answer left');
@@ -178,7 +178,7 @@ function connections(answers: ConnectionAnswer[], allow = true) {
     },
   });
   const win = appWindow();
-  bridge.register({ contentWindow: win, isConnected: true }, 'art-1');
+  bridge.register({ contentWindow: win, isConnected: true }, { id: 'art-1', version: 1 });
   return { bridge, win, calls, asked, granted };
 }
 
@@ -224,7 +224,7 @@ test("an undeclared Ligação: the backend's refusal reaches the app and nobody 
     askConnection: async () => assert.fail('the person must not be asked'),
   });
   const win = appWindow();
-  bridge.register({ contentWindow: win, isConnected: true }, 'art-2');
+  bridge.register({ contentWindow: win, isConnected: true }, { id: 'art-2', version: 1 });
   await bridge.handle({ source: win, origin: 'null', data: toolsCall('events', {}, 'calendar') });
   assert.deepEqual((win.posted[0] as { error: unknown }).error, { code: BridgeError.Refused, message: 'This app did not ask to use that connection.' });
 });
@@ -252,7 +252,7 @@ test('a frame may have only a few calls waiting at once', async () => {
     },
   });
   const win = appWindow();
-  bridge.register({ contentWindow: win, isConnected: true }, 'art-1');
+  bridge.register({ contentWindow: win, isConnected: true }, { id: 'art-1', version: 1 });
   const waiting = Array.from({ length: MAX_IN_FLIGHT }, (_, i) => bridge.handle({ source: win, origin: 'null', data: toolsCall('a', {}, undefined, i) }));
   await bridge.handle({ source: win, origin: 'null', data: toolsCall('a', {}, undefined, 'over') });
   assert.equal(started, MAX_IN_FLIGHT);
@@ -318,10 +318,74 @@ test("a save goes to the app of the frame, and an interface's to nobody", async 
   const save = (id: string) => ({ jsonrpc: '2.0', method: 'cortex/storage', params: { id, copy: 'c', revision: 0, values: {} } });
   const app = appWindow();
   const view = appWindow();
-  bridge.register({ contentWindow: app, isConnected: true }, 'art-1');
+  bridge.register({ contentWindow: app, isConnected: true }, { id: 'art-1', version: 1 });
   bridge.registerView({ contentWindow: view, isConnected: true }, { token: 't', conversationId: 'c', toolName: 'x', arguments: {}, result: RESULT, context: { theme: 'dark' }, resize: () => {} });
   await bridge.handle({ source: app, origin: 'null', data: save('another') });
   await bridge.handle({ source: view, origin: 'null', data: save('art-1') });
   await bridge.handle({ source: appWindow(), origin: 'null', data: save('art-1') });
   assert.deepEqual(stored, ['art-1']);
+});
+
+/**
+ * A bridge over a backend that allows from the version a permission was given to on, with two frames
+ * of one app: `older` runs version 1 and `current` version 2.
+ */
+function twoVersions(allow: () => boolean | Promise<boolean>) {
+  let from = Number.POSITIVE_INFINITY;
+  const asked: number[] = [];
+  const granted: string[] = [];
+  const bridge = new AppBridge({
+    appModel: async ({ version }) => (version >= from ? { status: 'answered', text: 'ok', model: 'm' } : { status: 'needsApproval', title: `v${version}` }),
+    grant: async ({ version }, capability) => {
+      granted.push(`${version} ${capability}`);
+      from = version;
+    },
+    ask: async (title) => {
+      asked.push(Number(title.slice(1)));
+      return allow();
+    },
+    appConnection: async ({ version }) => (version >= from ? { status: 'answered', result: RESULT } : { ...NEEDS, title: `v${version}` }),
+    askConnection: async (title) => {
+      asked.push(Number(title.slice(1)));
+      return allow();
+    },
+  });
+  const [older, current] = [appWindow(), appWindow()];
+  bridge.register({ contentWindow: older, isConnected: true }, { id: 'art-1', version: 1 });
+  bridge.register({ contentWindow: current, isConnected: true }, { id: 'art-1', version: 2 });
+  const says = async (source: ReturnType<typeof appWindow>, data: unknown = sampling('hi')) => {
+    await bridge.handle({ source, origin: 'null', data });
+    return 'result' in (source.posted[source.posted.length - 1] as object);
+  };
+  return { older, current, says, asked, granted };
+}
+
+test('a permission is asked for and given to the version in the frame', async () => {
+  for (const data of [sampling('hi'), toolsCall('headlines')]) {
+    const { older, current, says, asked, granted } = twoVersions(() => true);
+    assert.equal(await says(current, data), true);
+    assert.equal(await says(older, data), true);
+    assert.deepEqual(asked, [2, 1], 'the older version asks for itself');
+    assert.deepEqual(
+      granted.map((g) => g.split(' ')[0]),
+      ['2', '1']
+    );
+  }
+});
+
+test("Don't allow to an older version leaves the allowed one working, and is not asked again", async () => {
+  const answers = [true, false];
+  const { older, current, says, asked } = twoVersions(() => answers.shift() ?? assert.fail('asked too often'));
+  assert.equal(await says(current), true);
+  assert.equal(await says(older), false);
+  assert.equal(await says(current), true);
+  assert.equal(await says(older), false);
+  assert.deepEqual(asked, [2, 1]);
+});
+
+test("Don't allow holds for the versions made after it", async () => {
+  const { older, current, says, asked } = twoVersions(() => false);
+  assert.equal(await says(older), false);
+  assert.equal(await says(current), false);
+  assert.deepEqual(asked, [1]);
 });

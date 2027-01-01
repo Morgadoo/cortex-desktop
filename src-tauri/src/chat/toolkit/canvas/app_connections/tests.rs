@@ -1,5 +1,5 @@
-//! The `connections` capability: undeclared refused, unapproved asks, a new version asks again,
-//! only the declared server and its app-callable tools, sizes and limits.
+//! The `connections` capability: undeclared refused, unapproved asks, the versions a permission
+//! covers, only the declared server and its app-callable tools, sizes and limits.
 
 use serde_json::json;
 
@@ -47,11 +47,20 @@ fn prepare_call(
     connection: Option<&str>,
     name: &str,
 ) -> Result<Prepared, ChatError> {
+    prepare_from(dir, (id, 1), connection, name)
+}
+
+fn prepare_from(
+    dir: &Path,
+    app: (&str, usize),
+    connection: Option<&str>,
+    name: &str,
+) -> Result<Prepared, ChatError> {
     prepare(
         dir,
         &registry(),
         &ConnectionCalls::default(),
-        id,
+        app,
         connection,
         name,
         &json!({}),
@@ -62,14 +71,14 @@ fn prepare_call(
 fn an_undeclared_ligacao_is_refused_without_asking() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &["connection:news"]);
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     let err = prepare_call(dir.path(), &app.id, Some("calendar"), "events").unwrap_err();
     assert!(err.to_string().contains(UNDECLARED));
     // An app with no Ligação at all is refused the same way.
     let plain = make_app(dir.path(), &[]);
     assert!(prepare_call(dir.path(), &plain.id, None, "headlines").is_err());
     // And it cannot be granted one it never declared.
-    assert!(grant(dir.path(), &app.id, "calendar").is_err());
+    assert!(grant(dir.path(), (&app.id, 1), "calendar").is_err());
 }
 
 #[test]
@@ -82,7 +91,7 @@ fn an_unapproved_ligacao_asks_first() {
         }
         other => panic!("asked nothing: {other:?}"),
     }
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     match prepare_call(dir.path(), &app.id, None, "headlines").unwrap() {
         Prepared::Call {
             connector_id,
@@ -101,7 +110,7 @@ fn an_unapproved_ligacao_asks_first() {
 fn each_ligacao_is_approved_on_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &["connection:news", "connection:calendar"]);
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     assert!(matches!(
         prepare_call(dir.path(), &app.id, Some("news"), "headlines").unwrap(),
         Prepared::Call { .. }
@@ -114,32 +123,56 @@ fn each_ligacao_is_approved_on_its_own() {
     assert!(prepare_call(dir.path(), &app.id, None, "headlines").is_err());
 }
 
+/// Saves a new version of `app`, which now asks for `asks`.
+fn change(dir: &Path, app: &Canvas, asks: &[&str]) {
+    let page = format!("<!doctype html><html><body>{asks:?}</body></html>");
+    let by = "assistant";
+    write_kind(dir, "c", Some(&app.id), None, &page, by, Some("app")).unwrap();
+    let asks: Vec<String> = asks.iter().map(|s| s.to_string()).collect();
+    app_model::request(dir, &app.id, &asks).unwrap();
+}
+
+fn allowed(dir: &Path, app: &Canvas, version: usize, server: &str, tool: &str) -> bool {
+    let prepared = prepare_from(dir, (&app.id, version), Some(server), tool).unwrap();
+    matches!(prepared, Prepared::Call { .. })
+}
+
 #[test]
-fn a_new_version_asks_again() {
+fn a_version_that_asks_for_more_is_asked_only_about_that() {
     let dir = tempfile::tempdir().unwrap();
-    let app = make_app(dir.path(), &["connection:news"]);
-    grant(dir.path(), &app.id, "news").unwrap();
-    write_kind(
-        dir.path(),
-        "c",
-        Some(&app.id),
-        None,
-        "<!doctype html><html><body>v2</body></html>",
-        "assistant",
-        Some("app"),
-    )
-    .unwrap();
-    assert!(matches!(
-        prepare_call(dir.path(), &app.id, None, "headlines").unwrap(),
-        Prepared::NeedsApproval { .. }
-    ));
+    let d = dir.path();
+    let app = make_app(d, &["connection:news"]);
+    grant(d, (&app.id, 1), "news").unwrap();
+    change(d, &app, &["connection:news", "connection:calendar"]);
+    assert!(allowed(d, &app, 2, "news", "headlines"));
+    assert!(!allowed(d, &app, 2, "calendar", "events"));
+    grant(d, (&app.id, 2), "calendar").unwrap();
+    assert!(allowed(d, &app, 2, "news", "headlines"));
+    assert!(allowed(d, &app, 2, "calendar", "events"));
+    // What was allowed for the second version says nothing about the first.
+    assert!(!allowed(d, &app, 1, "calendar", "events"));
+}
+
+#[test]
+fn an_older_version_asks_for_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let both = ["connection:news", "connection:calendar"];
+    let app = make_app(d, &both);
+    change(d, &app, &both);
+    grant(d, (&app.id, 2), "news").unwrap();
+    assert!(!allowed(d, &app, 1, "news", "headlines"));
+    // Allowing the older one something else does not give it what the newer one has.
+    grant(d, (&app.id, 1), "calendar").unwrap();
+    assert!(allowed(d, &app, 1, "calendar", "events"));
+    assert!(!allowed(d, &app, 1, "news", "headlines"));
 }
 
 #[test]
 fn only_tools_an_app_may_call() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &["connection:news"]);
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     // A tool its server keeps for the model.
     assert!(prepare_call(dir.path(), &app.id, None, "secret").is_err());
     // A tool the server does not have (another server's name).
@@ -150,13 +183,13 @@ fn only_tools_an_app_may_call() {
 fn arguments_must_be_a_small_object() {
     let dir = tempfile::tempdir().unwrap();
     let app = make_app(dir.path(), &["connection:news"]);
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     let call = |args: Value| {
         prepare(
             dir.path(),
             &registry(),
             &ConnectionCalls::default(),
-            &app.id,
+            (&app.id, 1),
             None,
             "headlines",
             &args,
@@ -175,7 +208,7 @@ fn a_confidential_app_asks_for_every_call() {
     ArtifactStore::local(dir.path())
         .set_classification(&id, Classification::Confidential)
         .unwrap();
-    grant(dir.path(), &app.id, "news").unwrap();
+    grant(dir.path(), (&app.id, 1), "news").unwrap();
     assert!(matches!(
         prepare_call(dir.path(), &app.id, None, "headlines").unwrap(),
         Prepared::Call {

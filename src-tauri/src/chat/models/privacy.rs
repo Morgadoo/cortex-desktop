@@ -53,6 +53,11 @@ pub struct PrivacyView {
 }
 
 pub(in crate::chat) fn view(config_dir: &Path) -> PrivacyView {
+    // An eval's copy has no file that waits for the person: the folder it was copied from says.
+    let live = crate::chat::providers::live_folder(config_dir);
+    if live != config_dir {
+        return view(live);
+    }
     match PRIVACY_FILE.try_load(config_dir) {
         Ok(settings) => PrivacyView {
             settings,
