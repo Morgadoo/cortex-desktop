@@ -759,8 +759,6 @@ pub(crate) fn start(app: tauri::AppHandle, elsewhere: Elsewhere) {
 }
 
 #[cfg(test)]
-mod entry_sync_tests;
-#[cfg(test)]
 mod order_tests;
 #[cfg(test)]
 mod whole_tests;

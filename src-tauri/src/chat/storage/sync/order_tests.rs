@@ -38,11 +38,11 @@ impl Shared {
     }
 
     /// The item of `rel` as it is now, to be put back later.
-    pub(super) fn copy(&self, rel: &str) -> Vec<u8> {
+    fn copy(&self, rel: &str) -> Vec<u8> {
         std::fs::read(self.item(rel)).unwrap()
     }
 
-    pub(super) fn put_back(&self, rel: &str, item: &[u8]) {
+    fn put_back(&self, rel: &str, item: &[u8]) {
         std::fs::write(self.item(rel), item).unwrap();
     }
 

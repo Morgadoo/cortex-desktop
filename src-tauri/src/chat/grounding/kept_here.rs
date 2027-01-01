@@ -239,4 +239,6 @@ pub(crate) fn gave<T: Entry>(gate: &Gate, item: &T) {
 }
 
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod tests;

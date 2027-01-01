@@ -3,18 +3,55 @@
 
 use cortex_artifacts::Classification::{self, Confidential, Internal};
 
-use super::order_tests::{delete, Shared};
-use super::tests::{device, text};
 use super::*;
 use crate::chat::kept_here;
 use crate::chat::knowledge::{self, Page};
 use crate::chat::memory::{self, Memories};
+use crate::chat::sync::{self, Report};
 
 const KEPT: [&str; 2] = [
     "chat/canvases/confidential-memories.json",
     "chat/canvases/confidential-knowledge.json",
 ];
 const OPEN: [&str; 2] = ["chat/memories.json", "chat/knowledge.json"];
+
+/// A sync folder that the devices of a test share.
+struct Shared {
+    folder: tempfile::TempDir,
+    key: [u8; 32],
+}
+
+impl Shared {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let key = sync::unlock(&folder.path().join(sync::DIR_NAME), "a passphrase").unwrap();
+        Self { folder, key }
+    }
+
+    fn sync(&self, dir: &tempfile::TempDir) -> Report {
+        let remote = self.folder.path().join(sync::DIR_NAME);
+        let report = sync::sync_once(dir.path(), &remote, &self.key);
+        assert!(report.errors.is_empty(), "{report:?}");
+        report
+    }
+
+    /// All that is in it now, to be put back later.
+    fn copy(&self) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        let items = self.folder.path().join(sync::DIR_NAME).join("items");
+        let files = std::fs::read_dir(items).unwrap().map(|e| e.unwrap().path());
+        files
+            .map(|f| (f.clone(), std::fs::read(f).unwrap()))
+            .collect()
+    }
+}
+
+fn device() -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
+}
+
+fn text(dir: &Path, rel: &str) -> Option<String> {
+    crate::chat::at_rest::read_to_string(dir.join(rel)).ok()
+}
 
 /// Saves the memory `text` and a page with that title, and gives their ids.
 fn add(dir: &Path, text: &str) -> [String; 2] {
@@ -55,11 +92,11 @@ fn dated(dir: &Path, seconds: u64) {
 #[test]
 fn a_class_goes_to_the_other_device_and_an_earlier_copy_undoes_nothing() {
     let shared = Shared::new();
-    let (a, b) = (device(&[]), device(&[]));
+    let (a, b) = (device(), device());
     let one = add(a.path(), "Earns MARKER");
     shared.sync(&a);
     shared.sync(&b);
-    let before = OPEN.map(|rel| shared.copy(rel));
+    let before = shared.copy();
     mark(a.path(), &one, Confidential);
     for dir in [&a, &b] {
         let report = shared.sync(dir);
@@ -70,8 +107,9 @@ fn a_class_goes_to_the_other_device_and_an_earlier_copy_undoes_nothing() {
         assert!(text(b.path(), kept).unwrap().contains("MARKER"));
         assert!(!text(b.path(), open).unwrap().contains("MARKER"));
     }
-    for (rel, item) in OPEN.iter().zip(&before) {
-        shared.put_back(rel, item);
+    assert!(before.len() > OPEN.len());
+    for (file, item) in &before {
+        std::fs::write(file, item).unwrap();
     }
     for dir in [&b, &a] {
         shared.sync(dir);
@@ -92,7 +130,7 @@ fn a_class_goes_to_the_other_device_and_an_earlier_copy_undoes_nothing() {
 fn marks_made_on_two_devices_are_both_kept() {
     for a_is_later in [true, false] {
         let shared = Shared::new();
-        let (a, b) = (device(&[]), device(&[]));
+        let (a, b) = (device(), device());
         let (one, two) = (add(a.path(), "Earns MARKER"), add(a.path(), "Owes MARKER"));
         let third = add(a.path(), "Likes tea");
         mark(a.path(), &third, Confidential);
@@ -120,7 +158,7 @@ fn marks_made_on_two_devices_are_both_kept() {
 #[test]
 fn an_entry_changed_on_two_devices_is_kept_twice() {
     let shared = Shared::new();
-    let (a, b) = (device(&[]), device(&[]));
+    let (a, b) = (device(), device());
     let one = add(a.path(), "Earns MARKER");
     mark(a.path(), &one, Confidential);
     shared.sync(&a);
@@ -153,7 +191,7 @@ fn an_entry_changed_on_two_devices_is_kept_twice() {
 #[test]
 fn a_device_that_joins_keeps_and_opens_none() {
     let shared = Shared::new();
-    let (a, joining) = (device(&[]), device(&[]));
+    let (a, joining) = (device(), device());
     let (one, mine) = (
         add(a.path(), "Earns MARKER"),
         add(joining.path(), "Owes MARKER"),
@@ -175,12 +213,12 @@ fn a_device_that_joins_keeps_and_opens_none() {
 #[test]
 fn a_deleted_file_of_them_is_a_deletion_and_not_a_foreign_file() {
     let shared = Shared::new();
-    let (a, b) = (device(&[]), device(&[]));
+    let (a, b) = (device(), device());
     let one = add(a.path(), "Earns MARKER");
     mark(a.path(), &one, Confidential);
     shared.sync(&a);
     shared.sync(&b);
-    delete(&a, KEPT[0]);
+    std::fs::remove_file(a.path().join(KEPT[0])).unwrap();
     assert_eq!(shared.sync(&a).deleted, 1);
     assert_eq!(shared.sync(&b).deleted, 1);
     assert_eq!(now(b.path(), &one), [None, Some(Confidential)]);
@@ -194,13 +232,13 @@ fn they_are_encrypted_with_the_rest() {
     if !crate::chat::audit::isolated("they_are_encrypted_with_the_rest") {
         return;
     }
-    let dir = device(&[]);
+    let dir = device();
     let root = dir.path();
     let one = add(root, "Earns MARKER");
     mark(root, &one, Confidential);
     let raw = |rel: &str| std::fs::read(root.join(rel)).unwrap();
     let sealed = || KEPT.iter().all(|rel| raw(rel).starts_with(at_rest::MAGIC));
-    let plain = KEPT.map(|rel| raw(rel));
+    let plain = KEPT.map(raw);
     assert!(!sealed());
     let key = [7; 32];
     at_rest::enable_with(root, key).unwrap();
@@ -221,7 +259,7 @@ fn they_are_encrypted_with_the_rest() {
     assert_eq!(status.plain, 0);
     assert_eq!(now(root, &one), STAYS);
     let shared = Shared::new();
-    let other = device(&[]);
+    let other = device();
     shared.sync(&dir);
     shared.sync(&other);
     assert_eq!(now(other.path(), &one), STAYS);
@@ -243,7 +281,7 @@ fn they_are_encrypted_with_the_rest() {
 fn an_entry_opened_here_while_the_list_changes_there_is_not_gone() {
     for a_is_later in [true, false] {
         let shared = Shared::new();
-        let (a, b) = (device(&[]), device(&[]));
+        let (a, b) = (device(), device());
         let one = add(a.path(), "Earns MARKER");
         mark(a.path(), &one, Confidential);
         shared.sync(&a);
@@ -267,7 +305,7 @@ fn an_entry_opened_here_while_the_list_changes_there_is_not_gone() {
 #[test]
 fn an_entry_deleted_while_the_other_device_marks_one() {
     let shared = Shared::new();
-    let (a, b) = (device(&[]), device(&[]));
+    let (a, b) = (device(), device());
     let (one, two) = (add(a.path(), "Earns MARKER"), add(a.path(), "Owes MARKER"));
     mark(a.path(), &one, Confidential);
     shared.sync(&a);
