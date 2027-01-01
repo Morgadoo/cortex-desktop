@@ -164,3 +164,23 @@ fn only_so_many_connections_are_open_and_the_others_wait() {
         assert!(next(20_000), "{at}");
     }
 }
+
+/// The first connection tells the store that the tools can connect ("way opened").
+#[test]
+fn it_comes_to_the_store_only_when_the_tools_can_connect() {
+    let folder = tempfile::tempdir().unwrap();
+    let socket = folder.path().join("socket");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (comes, came) = std::sync::mpsc::channel();
+    let path = socket.clone();
+    std::thread::spawn(move || {
+        let _first = listener.accept().unwrap();
+        // The relay runs by then, and holds the port that it listens on.
+        comes.send(Left(&path).relays().len()).unwrap();
+        std::mem::forget(listener);
+    });
+    let _left = Left(&socket);
+    let out = run(&socket, &["sh", "-c", "test -n \"$HTTPS_PROXY\""]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(came.recv_timeout(Duration::from_secs(20)), Ok(1));
+}
