@@ -94,12 +94,23 @@ the turn's limits. The result (`toolkit/code/attempt_check.rs`) is kept in the t
 the git tree it judged, so it counts only while the files are the same. The command comes from
 the main checkout's `cortex.json` or the person's choice, never from the task's worktree.
 
+A workbook that somebody else made (`.xlsx`, `.xlsb`, `.xls`, `.ods`) is read in a process of its
+own (`toolkit/sheets/process.rs`), Cortex's own executable started with one argument, because its
+reader, calamine, can crash or fill the memory on a file of a few kilobytes. It gets the bytes and
+no key, folder or open file, and it ends with the app. Two run at a time, each for at most 60
+seconds with an answer of at most 128 MiB, and on Linux with at most 2 GiB of memory; Windows and
+macOS have no such limit on memory, only the time and the crash outside the app.
+`scripts/check-layers.py` keeps calamine out of every other file. The cells of `.xlsx` and `.xlsb`
+are taken one by one, without the empty ones between. The first 5,000 rows are read, each with all
+the columns of the sheet; where that is more than two million cells, a line ends at its last value.
+Other documents are read in the app, each within its limits: several windows add up.
+
 ### The rest of the app crate: `src-tauri/src/`
 
 | Module | Role |
 |---|---|
 | `app.rs`, `handlers.rs` | Startup and the command list (`handlers.rs` is generated) |
-| `support/` | Services below everything: settings files, HTTP clients, slugs |
+| `support/` | Services below everything: settings files, HTTP clients, slugs, ZIP archives read under limits |
 | `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
