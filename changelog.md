@@ -127,6 +127,7 @@
 - The welcome no longer picks a model made for writing code.
 - A routine that new items of a feed start counts those items as web content it has read, as it does when it reads the feed itself. After them, changing a file asks first.
 - A new routine is said to be on the Routines page, a finished letter is no longer headed "Writing", and attached files show the model's name and a translated line count.
+- What Run prints under a block of code stays there while Cortex is open, also when the chat is drawn again or you open another one and come back. Code that is still running keeps its “Running…”. It used to disappear a moment after the reply ended.
 
 See the [release notes in Portuguese](docs/notas-v1.md).
 - A menu left with the keyboard closes, and so does one that is open when a window opens. It used to stay on top of that window. After the mode menu is closed with Escape, a number you type goes into the message and no longer changes the mode.
