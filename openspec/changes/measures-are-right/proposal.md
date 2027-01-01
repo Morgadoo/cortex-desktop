@@ -12,7 +12,7 @@ Roadmap phase: R13 (reliability). Source: the owner's request of 2027-01-01, on 
 
 ## What Changes
 
-**O1, `feat/measures-are-right`**
+**O1a, `feat/measures-are-right`, and O1b, stacked on it**
 
 - A tool call keeps apart how long it ran and how long it waited for the person. A request has its own totals, in which no moment counts twice.
 - Each attempt of a model call has its own record, with the wait before it, the time to its first piece and the cache tokens.
@@ -42,4 +42,4 @@ Roadmap phase: R13 (reliability). Source: the owner's request of 2027-01-01, on 
 
 ## Out of scope
 
-Suggestions for improvement, findings such as a search without a folder, and export by OpenTelemetry. Requests answered by an external coding agent (Claude Code, Codex, ACP): they have no trace today, and the page says so. Calls made by mini apps and by interfaces of MCP servers. The zip of a month is proposed apart (design, decision 8).
+Suggestions for improvement, findings such as a search without a folder, and export by OpenTelemetry. How an external coding agent (Claude Code, Codex, ACP) spends its time: only its whole time and what it reports are known. Calls made by mini apps and by interfaces of MCP servers. The zip of a month comes after O2, before version 1 (design, decision 8).

@@ -55,7 +55,7 @@ New columns can all be null, and null means not known. `user_version` stays 1.
 
 | Table | New columns |
 |---|---|
-| `runs` | `parent` (the run whose tool started it), `millis`, `model_ms`, `tool_ms`, `wait_ms`, `retry_ms` |
+| `runs` | `parent` (the run whose tool started it), `millis`, `model_ms`, `tool_ms`, `wait_ms`, `retry_ms`, `estimate`, `tokens` (a total that a program reported without saying which went in and which came out) |
 | `model_calls` | `wait_before_ms`, `first_ms`, `cache_read`, `cache_write`, `counted` (1: the service gave the tokens, 0: estimated from the bytes), `estimate` (cost at the careful price when nobody knows the price), `outcome` |
 | `tool_calls` | `run_ms`, `wait_ms`, `outcome`, `kind`, `bytes`, `place`, `nested` |
 | `day_totals` (new) | key `day`, `what` (run, model, tool, signal), `name`; then calls, failed, stopped, not run, the sums of the columns above and, for each sum, how many calls it is made of |
@@ -63,7 +63,7 @@ New columns can all be null, and null means not known. `user_version` stays 1.
 
 Closed lists:
 
-- `outcome`: `ok`, `failed`, `stopped`, and for tools `not_run` (declined, refused by a rule or stopped before it was let through). A call that did not run is not a use and not a failure.
+- `outcome`: `ok`, `failed`, `stopped`, and for tools `not_run` (declined, refused by a rule or stopped before it was let through). A call that did not run is not a use and not a failure, but it is counted: the built-ins and the page say how many did not run, so a tool that is always refused can be seen.
 - `kind`, tools: `unavailable`, `refused`, `invalid`, `unreachable`, `failed`, from `ToolError`. Where the error is only text, null.
 - `kind`, models (the `error` column of today): `busy`, `unreachable`, `broke_off`, `failed`. Old rows keep `transient`.
 - `place`: `computer`, `isolated`, `machine`, only for tools that run commands or code, change files or use a screen. For a connection it is null, as its server may be anywhere.
@@ -82,8 +82,9 @@ Closed lists:
 | Waiting for you | Sum of the batches' `wait_ms` |
 | Tools | Time of the batches without `wait_ms`, checks included. The work of other agents is here |
 | Other | What is left: preparing, saving, hooks |
-| Where the time went, in a period | The five above over the requests without a `parent` |
-| Tokens and cost, in a period | Sum over `model_calls`, each row once, workers included. Cache tokens are part of the input tokens |
+| Where the time went, in a period | The five above over the requests without a `parent`. An external program's time is a part of its own, as its split is not known |
+| Cost, in a period | Sum of `runs.cost`, each run once, workers and external programs included. `estimate` is a sum of its own, as in the chats |
+| Tokens, and cost by model | Sum over `model_calls`; an external program is a line of its own, from `runs`. Cache tokens are part of the input tokens |
 | Median, 95th percentile | Nearest rank of `run_ms` over calls that ended `ok` or `failed`. The 95th only with 20 calls or more |
 | Slowest | The largest `run_ms` |
 | Until it began | `first_ms`: from sending to the first piece, thinking included. Null where the answer does not stream |
@@ -107,6 +108,8 @@ Detail stays 35 days. A whole UTC day that is older becomes `day_totals` and lea
 | Ratings | 365 days | Rows stay 366 days |
 | `loop_nudges` of a benchmark | Its own run | Detail |
 
+Only `get_run` reads the rows of `run_artifacts`, used or not (`run_detail`; `artifacts` counts offers and uses by itself). So rows with `used = 0` stay 7 days and the used ones 35, and `get_run` says of an older run that what was only offered is no longer kept.
+
 The pass runs at start, on the thread of the daily backup, and once a day from the scheduler, outside its optional part. It never runs in a turn. It holds the connection for one day's rows at a time.
 
 ## 7. What is private (D5)
@@ -115,7 +118,8 @@ The pass runs at start, on the thread of the daily backup, and once a day from t
 - It happens at once on "Delete for good", and in the daily pass for every id that is neither a chat nor in the trash. So the trash, sync and a crash need no code of their own. In the trash the id stays, as the chat can come back.
 - **Temporary and confidential chats, at the end of each request:** the names of connections' tools become `mcp` or `api`. A confidential chat otherwise counts like any other.
 - **Names.** Built-in tools have fixed names. `mcp-…` and `api-…` carry the connection's name, and `script__…` the one that the assistant or the person gave. They are stored as today, since a list without them helps nobody. When the connection or the tool is removed, the daily pass makes them `mcp`, `api` or `script`. Written tools keep their name in every kind of chat, as the lifecycle needs it and `artifacts` has it already.
-- **Words of ratings.** `feedback.reason` holds what the person wrote, with encryption off. Nothing outside tests reads it. See decision 5.
+- **The same names in `artifacts` and `run_artifacts`.** In a temporary or confidential chat the rows of `run_artifacts` change with those of `tool_calls`. `artifacts` has one row for each tool, with its uses: the uses of that request are taken off, and a row that reaches none goes. When a connection is removed its rows go from `artifacts` and change in the other two.
+- **Words of ratings.** They are no longer written here. Every version that wrote them here wrote them to the chat too (`chat_rate_reason`, since `4f6b70889`), but the copy here can be the only one left in two cases: the chat could not be saved after this file was written, and, before `7c151c8ff` (23 December), a reply under way saved the chat as it had begun and took a new reason out. So the words are cleared where the chat holds the same ones, or where the person edited or deleted that answer. Any other row stays, and how many there are is logged without the words, until it is decided what to do with them. With encryption on they are all cleared already, as today.
 - The approval rules and the sandbox do not change. No tool can write here.
 
 ## 8. What it costs (D6)
@@ -133,7 +137,8 @@ The last one is proposed. The slowest single write was 8 to 15 ms, when SQLite e
 | 35 days of 60 requests, 8 model and 15 tool calls each | |
 |---|---|
 | Runs and calls | 5.9 MB |
-| With `run_artifacts`, at 100 rows a request | 43.7 MB; with the two indexes 45.9 MB |
+| With `run_artifacts`, at 100 rows a request, all kept 35 days | 43.7 MB; with the two indexes 45.9 MB |
+| With rows that were only offered kept 7 days, and 6 used ones a request kept 35 | 13.5 MB; with the two indexes 15.7 MB |
 | 366 days of totals, 50 names a day | 1.6 MB |
 | List of 200 runs, without and with the index | 395 ms, 1 ms |
 | Median and 95th by tool, 30 days | 33 ms |
@@ -172,22 +177,44 @@ Requests        Today 15:40 · chat title · 1 min 12 s · 9 steps     >
 - Tools have the names of `tool-labels.ts`. The title of a chat is read from the chat, never from the database; a chat that is gone reads "A deleted chat", a confidential one "A confidential chat".
 - Each part of the bar has its words and its time under it, so colour is not the only sign. Tables become cards in a narrow window. Rows are buttons, the period is `segmented`.
 - States: loading; nothing yet ("Send a message, and its times show here"); numbers that cannot be read, with "Try again"; days from before this version, which have no split, said in one line.
-- It says that requests answered by an external coding agent are not measured.
+- A request answered by an external coding agent shows its whole time and what the program reported, and says that the rest is not known.
 
-**One number.** The footer, Settings, the menu and the agents' pages take the month from the same Rust function as the page. What a chat spent in an earlier month no longer counts in this one. Budgets keep their rule, the larger of both sums.
+**One number.** See section 9a. The footer, Settings, the menu and the agents' pages take the month from the same Rust function as the page. What a chat spent in an earlier month no longer counts in this one. Budgets keep their rule, the larger of both sums.
+
+### 9a. The month's cost (D8)
+
+One function in Rust gives it, by agent and in all, for the person's local month. `core/spend.ts` is local today; `chat_usage_month`, `chat_usage_breakdown` and the budgets use the UTC month, and change to the local one.
+
+Every place where a chat's cost grows, and its record:
+
+| Place | In this file today | After O1a |
+|---|---|---|
+| `steps.rs`, `count_usage` | The known cost; not the estimate | Both |
+| `steps/call.rs`, `count_broken` | No | The attempt that broke off, as `estimate`, with `counted` 0 |
+| `steps/aside.rs` | The known cost | Both |
+| `compaction.rs` | No | A row of its own |
+| `account_workers` | The workers' own runs | The same, with their parent |
+| `api_server/asking.rs` (no chat) | Cost and estimate as one | `runs.cost` keeps both, as budgets of an older Cortex read it; `model_calls` has them apart |
+
+One test takes a chat through all of them and compares `cost` and `estimated_cost` of the chat with the two sums here.
+
+**External coding agents.** What Claude Code, Codex or an ACP agent reports goes to the code task (`agent_usage`) and is shown there. It never was in a chat's usage, so the month does not include it today. O1a records each such turn as a run with its whole time and what was reported, so the month will include it from then on. An ACP session reports its sum so far, so the run gets the difference, by the same `run_cost` as the task; outside a task no earlier sum is known, and a resumed session does not happen there. Only US dollars join the sum: another currency is stored as not known. An agent with a budget that runs on such a program now has that counted.
+
+**Chats that came by sync.** Their usage has the costs of the other device, without dates, and the month counts them whole today. This file holds only what ran on this computer, so they no longer count, and the page says "on this computer".
+
+**The month of the update.** Requests from before have their known cost here, so the month is not empty. Missing for those days: summaries and external programs; and what a chat spent in earlier months no longer counts. The page says from which day on everything is measured: the day of the first request with `millis`.
 
 ## 10. Size, in lines without tests
 
 | Branch | Expected | Estimate | Parts |
 |---|---|---|---|
-| O1 | 350 | 650 | clock 90, record and tables 170, numbers 130, what stays and goes 150, engine 110 |
-| O2 | 400 | 560, and about 90 leave | commands 120, page 320, styles 80, the other places 40 |
-
-O1 is more than expected. I would make two of it: O1a, the right numbers (about 400), and O1b, what stays and what goes (about 250). If it must be smaller, I would cut first place, size and kind of error for tools (about 60), then the totals by day: detail for 35 days and nothing after (about 100), with `usage_stats` limited to 35 days. In O2 I would cut first the request step by step (about 110).
+| O1a | 350 for all of O1 | 450 at most | clock 90, record and tables 150, numbers 110, engine and external programs 100 |
+| O1b | | 280 at most | days to totals 130, chats and names 110, words of ratings 40 |
+| O2 | 400 | 580 at most, and about 90 leave | commands 120, page 320, styles 80, the other places 40 |
 
 ## 11. Risks
 
-- The other branch changes `progress.rs` and `admit.rs` and is not committed. If it goes in later or changes, O1 waits or carries its own clock.
+- The other branch changes `progress.rs` and `admit.rs`. The clock waits for its commit; the tables, the numbers and the single write do not.
 - A wait that nobody marked counts as running. Each place of section 2 has a test; a new one can be forgotten.
 - Failures go down, as declined calls leave them. The weekly review sees fewer.
 - The month's cost in the sidebar changes on the day of the update.
@@ -195,16 +222,16 @@ O1 is more than expected. I would make two of it: O1a, the right numbers (about 
 - Titles, follow-up questions, chat cards and the Decisor ask models outside a request. They have no record today and get none, so the cost is lower than the bill. The page says "in your requests".
 - Writes do not wait for the disk: a power cut can lose the last costs of an agent with a budget.
 
-Found on the way, by reading and not reproduced: `open_conversation` marks a worker's chat as temporary through `owner_chat`, which gives the parent. After a `delegate`, the activity log would treat the parent chat as temporary and leave its words out. Not part of this change.
+Found on the way, by reading and not reproduced: `open_conversation` marks a worker's chat as temporary through `owner_chat`, which gives the parent. After a `delegate`, the activity log treats the parent chat as temporary and leaves its words out. It is fixed apart, in `fix/workers-do-not-make-a-chat-temporary`, before O1a.
 
-## 12. Decisions for the orchestrator
+## 12. Decisions of the orchestrator (2027-01-01)
 
-1. O1 as O1a and O1b, or one branch with cuts? I propose two.
-2. Does `fix/stopped-calls-say-what-is-known` go in first, so that there is one `progress.rs`? I propose yes.
-3. Calls that were declined or refused are not failures of the tool. Agreed?
-4. Names of connections' tools stay until the connection is removed, except from temporary and confidential chats. Or never the name?
-5. Stop storing the words of ratings here and clear the old ones? I propose yes; the chat keeps them. Six tests read them back and would have to change, which I do not do without your word.
-6. `synchronous=NORMAL` for the whole file, budgets included? I propose yes.
-7. The page replaces the dialog, and the footer, Settings and agents' pages change to its sum. Agreed?
-8. The zip of a month: about 130 lines more with its dialog and translations; `zip` is already a dependency. I propose it apart, after O2.
-9. Additive columns with `user_version` 1, or a new version that an older Cortex does not use? I propose the first.
+1. O1a (450 lines), O1b (280) and O2 (580), without tests.
+2. `fix/stopped-calls-say-what-is-known` goes in first. What does not need its `progress.rs` starts before.
+3. Declined, refused and stopped calls are not failures, and the number that did not run is always said.
+4. Names of connections' tools as in section 7, in `artifacts` and `run_artifacts` too.
+5. Words of ratings are no longer stored here. What exists nowhere else is not deleted without a word of the orchestrator.
+6. `synchronous=NORMAL` for the whole file.
+7. The page replaces the dialog and there is one sum, with everything that a chat counts (section 9a).
+8. The zip comes after O2 and before version 1: a choice that the person turns on once, off by default. When a month's detail is about to leave, it is written to a zip first, which says that it is not encrypted. Proposed with its size when O2 is done.
+9. Additive columns with `user_version` 1.
