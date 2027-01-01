@@ -474,11 +474,19 @@ fn needs_author(path: &Path) -> bool {
         .any(|key| git(path, &["config", "--get", key]).is_none_or(|value| value.trim().is_empty()))
 }
 
+/// Says who makes the commit of `command`, as Git has it in `path`: other settings can count in
+/// the folder a commit is made with.
 pub(super) fn ensure_author(path: &Path, command: &mut std::process::Command) {
-    if needs_author(path) {
-        for role in ["AUTHOR", "COMMITTER"] {
-            command.env(format!("GIT_{role}_NAME"), "Cortex");
-            command.env(format!("GIT_{role}_EMAIL"), "cortex");
+    let known = !needs_author(path);
+    for role in ["AUTHOR", "COMMITTER"] {
+        let who = git(path, &["var", &format!("GIT_{role}_IDENT")]).filter(|_| known);
+        let who = who.unwrap_or("Cortex <cortex>".into());
+        let mut parts = who.split(['<', '>']).map(str::trim);
+        for part in ["NAME", "EMAIL"] {
+            command.env(
+                format!("GIT_{role}_{part}"),
+                parts.next().unwrap_or_default(),
+            );
         }
     }
 }
@@ -732,22 +740,9 @@ pub(in crate::chat) fn create_worktree(
         branch = format!("cortex/{slug}-{n}");
         n += 1;
     }
-    let out = cortex_machines::task_shell::host_git_at(repo)
-        .args(["worktree", "add", "-q", "-b", &branch])
-        .arg(&folder)
-        .arg(base)
-        .env("LC_ALL", "C")
-        .output()
-        .map_err(ChatError::internal)?;
-    if !out.status.success() {
-        take_back_branch(repo, &branch, base);
-        return Err(ChatError::Invalid(super::git_said(
-            repo,
-            &["worktree"],
-            &out.stderr,
-            &str::to_string,
-        )));
-    }
+    let args = ["-b", &branch, &folder.to_string_lossy(), base];
+    super::worktrees::add_worktree(repo, &folder, &args)
+        .inspect_err(|_| take_back_branch(repo, &branch, base))?;
     Ok((folder, branch))
 }
 

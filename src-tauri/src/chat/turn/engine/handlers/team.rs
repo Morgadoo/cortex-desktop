@@ -172,6 +172,20 @@ async fn tried_after(
     tools::Outcome::ok(saved.to_string())
 }
 
+/// The canvas that a call without an `id` can only mean: the chat's one app to try, or its one
+/// canvas to read or edit. One the model may not read counts too.
+fn only_canvas(r: &Runner<'_>, arguments: &Value) -> Option<String> {
+    let asked = arguments.as_object()?;
+    let tries = canvas::trial::asked(asked).is_some();
+    let edits = || matches!(edits_of(arguments), Ok(Some(_)));
+    if !tries && canvas::reading::asked(asked).is_none() && !edits() {
+        return None;
+    }
+    let mut of_chat = canvas::list_for(r.config_dir, r.id);
+    of_chat.retain(|c| !tries || c.kind == "app");
+    (of_chat.len() == 1).then(|| of_chat.remove(0).id)
+}
+
 #[allow(unused_variables, unused_mut)]
 fn change_canvas<'a>(
     r: &'a Runner<'a>,
@@ -182,6 +196,7 @@ fn change_canvas<'a>(
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
         let id = text("id").filter(|i| !i.trim().is_empty());
+        let id = id.or_else(|| only_canvas(r, &arguments));
         if crate::chat::at_rest::lock_reason(r.config_dir).is_some() {
             return tools::Outcome::err(super::super::canvas_guard::LOCKED);
         }

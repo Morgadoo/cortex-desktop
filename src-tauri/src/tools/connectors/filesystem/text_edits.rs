@@ -11,6 +11,8 @@
 const CONTEXT: usize = 4;
 /// The most lines a snippet or a hint shows.
 const MAX_SHOWN: usize = 40;
+/// The most characters of a line that [`closest`] shows.
+const MAX_LINE: usize = 400;
 /// How alike a single line must be to the text's first line to be offered as the closest.
 const CLOSE_ENOUGH: f32 = 0.6;
 
@@ -171,6 +173,16 @@ pub(super) fn miss_hint(text: &str, old: &str, new: &str) -> String {
         message.push_str(" Read the file (with start_line) and copy the exact text.");
     }
     message
+}
+
+/// The lines of `text` closest to `old`, numbered, for a canvas's edits. An app's line can be a
+/// whole program, so a very long one is cut.
+pub(crate) fn closest(text: &str, old: &str) -> Option<String> {
+    let lines = lines_of(text);
+    let (from, to) = voted_place(&lines, old).or_else(|| closest_line(&lines, old))?;
+    let cut = |line: &str| line.chars().take(MAX_LINE).collect::<String>();
+    let shown = numbered(&lines, from, to);
+    Some(shown.lines().map(cut).collect::<Vec<_>>().join("\n"))
 }
 
 /// Where most of `old`'s lines would put its first line, if at least half of them agree: the

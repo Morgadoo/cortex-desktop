@@ -149,7 +149,7 @@ fn content_root(doc: &Html) -> Option<ElementRef<'_>> {
 
 /// Reads an article out of a page's HTML.
 pub(in crate::chat::grounding) fn extract(html: &str, url: &str) -> Article {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let host = url::Url::parse(url)
         .ok()
         .and_then(|u| {

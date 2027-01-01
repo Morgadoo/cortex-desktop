@@ -15,7 +15,7 @@ use crate::support::settings_file::SettingsFile;
 use std::time::Duration;
 
 use base64::Engine;
-use scraper::{Html, Selector};
+use scraper::Selector;
 use serde::Serialize;
 
 mod relevance;
@@ -71,7 +71,7 @@ fn unwrap_bing(href: &str) -> Option<String> {
 }
 
 pub(in crate::chat::grounding) fn parse_bing(html: &str) -> Vec<Hit> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let item = Selector::parse("li.b_algo").expect("selector");
     let link = Selector::parse("h2 a").expect("selector");
     let snippet =
@@ -107,7 +107,7 @@ fn unwrap_ddg(href: &str) -> Option<String> {
 }
 
 pub(in crate::chat::grounding) fn parse_ddg(html: &str) -> Vec<Hit> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let item = Selector::parse(".result").expect("selector");
     let link = Selector::parse("a.result__a").expect("selector");
     let snippet = Selector::parse(".result__snippet").expect("selector");
@@ -644,7 +644,7 @@ pub(in crate::chat) fn failure_note(error: &str) -> String {
 
 /// The text in the page's own search box, when it has one.
 fn search_box(html: &str, selector: &str) -> Option<String> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let selector = Selector::parse(selector).expect("selector");
     doc.select(&selector)
         .find_map(|e| e.value().attr("value"))

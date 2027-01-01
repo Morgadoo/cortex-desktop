@@ -351,7 +351,9 @@ fn a_list_that_cannot_be_made_stops_the_run() {
     };
     refused(Path::new("/usr/bin/python3"), work);
     refused(bash, Path::new("/home/ana/gone"));
-    assert!(probe(&host).is_ok());
+    let asked = probe(&host).unwrap();
+    // The settings of the app's own Git go in with this.
+    assert!(asked.iter().any(|arg| arg == "--ro-bind-data"));
     std::fs::rename(dir.path().join("usr"), dir.path().join("old")).unwrap();
     assert!(probe(&host).is_err());
     refused(bash, work);

@@ -7,7 +7,7 @@ use crate::tools::registry::{Connector, ConnectorDescriptor, Switch, ToolDefinit
 use async_trait::async_trait;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::Method;
-use scraper::{ElementRef, Html, Node, Selector};
+use scraper::{ElementRef, Node, Selector};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -316,7 +316,7 @@ impl BrowserConnector {
 }
 
 pub(crate) fn extract_title(html: &str) -> String {
-    let document = Html::parse_document(html);
+    let document = crate::support::html::document(html);
     static TITLE: LazyLock<Selector> = LazyLock::new(|| Selector::parse("title").expect("title"));
     document
         .select(&TITLE)
@@ -327,7 +327,7 @@ pub(crate) fn extract_title(html: &str) -> String {
 
 fn extract_links(html: &str, base_url: &str, max_links: usize) -> Vec<Value> {
     let base = url::Url::parse(base_url).ok();
-    let document = Html::parse_document(html);
+    let document = crate::support::html::document(html);
     static ANCHORS: LazyLock<Selector> =
         LazyLock::new(|| Selector::parse("a[href]").expect("a[href]"));
 
@@ -384,7 +384,7 @@ fn truncate_chars(s: String, max_chars: usize) -> String {
 }
 
 pub(crate) fn html_to_text(html: &str) -> String {
-    let document = Html::parse_document(html);
+    let document = crate::support::html::document(html);
     static BODY: LazyLock<Selector> = LazyLock::new(|| Selector::parse("body").expect("body"));
     let root = document
         .select(&BODY)
@@ -445,6 +445,41 @@ mod tests {
         assert!(!text.contains("alert"));
         assert!(!text.contains("huge"));
         assert!(!text.contains(".x{}"));
+    }
+
+    const DEEP_PAGE: &str = "CORTEX_TEST_DEEP_PAGE";
+
+    /// Not a test of its own: the process that the next one starts, because a thread that uses up
+    /// its stack ends all of it.
+    #[test]
+    fn the_process_that_reads_a_deep_page() {
+        if std::env::var_os(DEEP_PAGE).is_none() {
+            return;
+        }
+        let read = || {
+            let html = format!("{}deep", "<div>".repeat(10_000));
+            print!("read: {}.", html_to_text(&html));
+        };
+        // A quarter of what a thread of the app has.
+        let thread = std::thread::Builder::new().stack_size(512 * 1024);
+        thread.spawn(read).unwrap().join().unwrap();
+    }
+
+    #[test]
+    fn a_page_with_very_deep_tags_does_not_end_the_app() {
+        let name = "tools::connectors::browser::tests::the_process_that_reads_a_deep_page";
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture", "--test-threads=1"])
+            .env(DEEP_PAGE, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(said.contains("read: "), "{said}");
     }
 
     #[test]

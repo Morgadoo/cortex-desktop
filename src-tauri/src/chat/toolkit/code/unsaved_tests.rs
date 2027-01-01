@@ -72,14 +72,14 @@ fn cleaning_up_a_merged_task_asks_too() {
     w.commit(&folder, "b.txt", "b", "work");
     integration::merge_locally(&w.config, &task.id, MergeMethod::Merge).unwrap();
     write(&folder, ".env", "KEY=mine\n");
-    let done = cleanup_task(&w.config, &task.id, false).unwrap();
+    let done = cleanup_task(&w.config, &task.id, false, w.to()).unwrap();
     assert!(
         matches!(&done, Cleanup::AtRisk { lost, loose: 0, .. } if lost.names == [".env"]),
         "{done:?}"
     );
     assert!(folder.join(".env").exists());
     assert!(matches!(
-        cleanup_task(&w.config, &task.id, true).unwrap(),
+        cleanup_task(&w.config, &task.id, true, w.to()).unwrap(),
         Cleanup::Cleaned {
             branch_deleted: true,
             ..

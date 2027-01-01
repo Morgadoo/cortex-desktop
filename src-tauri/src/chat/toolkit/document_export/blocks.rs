@@ -63,8 +63,16 @@ pub(super) fn parse(markdown: &str) -> Vec<Block> {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut builder = Builder::default();
-    for event in Parser::new_ext(markdown, options) {
-        builder.event(event);
+    for (event, at) in Parser::new_ext(markdown, options).into_offset_iter() {
+        // Only `~~` strikes text through; one `~` stands for itself, as in the window (`strike.ts`).
+        let strike = matches!(
+            event,
+            Event::Start(Tag::Strikethrough) | Event::End(TagEnd::Strikethrough)
+        );
+        builder.event(match strike && !markdown[at].starts_with("~~") {
+            true => Event::Text("~".into()),
+            false => event,
+        });
     }
     builder.finish()
 }
@@ -495,6 +503,19 @@ mod tests {
         assert!(styled("code").style.code);
         assert!(styled("gone").style.strike);
         assert_eq!(styled("link").link.as_deref(), Some("https://x.org"));
+    }
+
+    #[test]
+    fn one_tilde_stands_for_itself() {
+        let text = "In winter ~4.000 € and ~8.000 € in summer, or a~b~c and ~d~, ~~gone~~.";
+        let blocks = parse(text);
+        let [Block::Paragraph(inlines)] = blocks.as_slice() else {
+            panic!("{blocks:?}")
+        };
+        assert_eq!(plain(inlines), text.replace("~~", ""));
+        let struck = |i: &&Inline| matches!(i, Inline::Text(s) if s.style.strike);
+        let struck = Vec::from_iter(inlines.iter().filter(struck).cloned());
+        assert_eq!(plain(&struck), "gone");
     }
 
     #[test]
