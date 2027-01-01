@@ -7,6 +7,7 @@
 - [x] 1.5 What an earlier version encrypted when it was used again comes back; tests of the statistics encrypted, missing and unreadable, and of turning encryption on and off
 - [x] 1.6 The words given with a rating leave the statistics; tests of the files, a busy and a damaged database
 - [x] 1.7 Trial copies leave out what belongs to agents; what a crash left is removed
+- [x] 1.8 Each kind of file has its rule, and what stays plain or fails is said; tests of each kind, of a conversion cut short with files of programs, and of lists in the order of their names
 
 ## 2. The data folder
 

@@ -16,6 +16,24 @@ Each entry of the earlier list was looked at by itself.
 | `restore-points/`, `audit/temporary/` | Cortex | Encrypted, as before |
 | `wikipedia-wait.json`, `activity-days.incomplete`, `repos/ports.lock` | Cortex | Encrypted; the first was read as plain, so a wait was forgotten |
 
+For every other kind of file, with encryption on:
+
+| Files | What was there when it is turned on | What something else puts there later |
+|---|---|---|
+| Chats, memories, projects, notes of projects and the rest of `chat/` | Encrypted | Left as it is and not used until the person decides; named in Settings |
+| `packages/list.gz`, `packages/state.json` | Encrypted | The same. The package caches are outside the folder |
+| `sync.json`, `sync-state.json` | Encrypted | The same |
+| `sync-kept/` | Encrypted; what comes from artifacts also with encryption off | The same |
+| `artifact-store/`, `audit/` | Encrypted, also with encryption off | The same |
+| `workbench/` (other than the two above), `restore-points/`, `audit/temporary/`, `wikipedia-wait.json`, `activity-days.incomplete`, `repos/ports.lock` | Encrypted | Encrypted at the next start, without asking |
+| `live-runs/` | Stays as it is; a run is deleted a day after it ends. New lines are encrypted one by one | Not looked at |
+| `sandbox/`, `sandbox-runs/`, `agent-runs/`, `skills/`, `encryption.json`, `activity-days.lock`, and empty lock files | Plain | Plain |
+| `evals/`, `models/` (outside `chat/`) | Stays as it is; what Cortex saves from then on is encrypted | Not looked at |
+| `data-backups/` and the folder set aside before v1 | Stays as it was copied | Not looked at |
+| `settings.json`, `accounts/`, the index of a notes folder (`notes-v1-….json`) | Plain | Plain |
+
+Settings names the kinds that stay plain and can say something of the person. A file that cannot be encrypted is named there with the reason, also one of those that are never asked about. Such a one does not keep the conversion open, because files from elsewhere would then be encrypted without asking. What waits and what failed are listed by name, because each disk has an order of its own.
+
 The trace database has names, times, tokens and costs. The one text of the person in it was the reason given with a rating. With encryption on that is kept in the chat only: the reasons that are there already are cleared at the start and when encryption is turned on, also those whose chat is gone. Nothing reads them from the database. The ratings and the numbers stay. When a chat or a message is deleted, the reasons of that chat are cleared from the database, with encryption on or off.
 
 Clearing writes the database anew the first time (`VACUUM`; `application_id` says it was done), because an earlier version left withdrawn text in it. From then on `secure_delete` overwrites what is removed, and the log is emptied. A database that is busy or damaged is tried again at the next start. While the folder is locked nothing is cleared, because the database can still be encrypted then.

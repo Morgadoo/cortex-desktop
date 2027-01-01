@@ -41,8 +41,12 @@ With encryption on, the start and turning encryption on SHALL clear the reasons 
 - **THEN** the words are in no file of the statistics, and the chat still has them
 
 ### Requirement: Settings says what is not encrypted
-The encryption setting SHALL name what stays readable, the sign-ins of agents' browsers included.
+The encryption setting SHALL name what stays readable, the sign-ins of agents' browsers included, and what was there before it was turned on and is not encrypted. A file that could not be encrypted SHALL be named with the reason, whichever part of Cortex wrote it.
 
 #### Scenario: Before turning it on
 - **WHEN** the person opens the encryption setting
 - **THEN** it says what is encrypted and what is not
+
+#### Scenario: What a run left cannot be encrypted
+- **WHEN** encryption is turned on and a file that a run left cannot be replaced
+- **THEN** Settings names it, and a plain file that comes later still waits for the person
