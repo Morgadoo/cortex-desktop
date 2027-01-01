@@ -214,5 +214,28 @@ pub fn requirement(line: &str) -> Option<Ask> {
     is_name.then(|| ask(name, range))
 }
 
+/// What a tool says it found no version for: `found for name@^2.`, `name>=2` or `` `name = "^2"` ``.
+pub fn said(ecosystem: Ecosystem, output: &str) -> Vec<Ask> {
+    let ends = [',', '.', ';', ':', ')'];
+    let npm = |line: &str| {
+        let asked = line.split("found for ").nth(1)?.trim_end_matches(ends);
+        let at = 1 + asked.get(1..)?.find('@')?;
+        Some(ask(&asked[..at], &asked[at + 1..]))
+    };
+    let cargo = |text: &str| {
+        let (name, range) = text.strip_suffix('"')?.split_once(" = \"")?;
+        Some(ask(name, range))
+    };
+    match ecosystem {
+        Ecosystem::Npm => output.lines().filter_map(npm).collect(),
+        Ecosystem::CratesIo => output.split('`').filter_map(cargo).collect(),
+        Ecosystem::PyPi => {
+            let words = output.split(|c: char| c.is_whitespace() || "\"'`".contains(c));
+            let asked = words.filter_map(|word| requirement(word.trim_end_matches(ends)));
+            asked.filter(|(_, range)| !range.is_empty()).collect()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

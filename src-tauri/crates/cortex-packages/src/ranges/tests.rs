@@ -411,6 +411,56 @@ fn a_line_of_requirements_is_read_and_an_option_is_not() {
     }
 }
 
+/// The words are those of npm 10.9.9, pip 26.3.1, uv 0.11.26 and Cargo 1.100.1, tried with a
+/// registry on this computer.
+#[test]
+fn a_tool_says_what_it_found_no_version_for() {
+    let npm =
+        "npm error code ETARGET\nnpm error notarget No matching version found for a@^2.0.0.\n\
+        npm error notarget No matching version found for @s/b@>=2 <3.\n\
+        npm error notarget In most cases you or one of your dependencies are requesting\n";
+    assert_eq!(
+        said(Npm, npm),
+        [
+            ("a".into(), "^2.0.0".into()),
+            ("@s/b".into(), ">=2 <3".into())
+        ]
+    );
+    let cargo = "error: failed to select a version for the requirement `a = \"^2\"`\n\
+        candidate versions found which didn't match: 1.0.0\nlocation searched: `here` index\n\
+        required by package `m v0.1.0 (/x)`\n";
+    assert_eq!(said(CratesIo, cargo), [("a".into(), "^2".into())]);
+    let pip =
+        "ERROR: Could not find a version that satisfies the requirement a>=2 (from versions: \
+        1.0.0)\nERROR: No matching distribution found for a>=2\n";
+    let uv =
+        "  ╰─▶ Because only a==1.0.0 is available and your project depends\n      on a>=2, we can";
+    for (text, want) in [(pip, ">=2"), (uv, ">=2")] {
+        assert!(
+            said(PyPi, text).contains(&("a".into(), want.into())),
+            "{text}"
+        );
+    }
+    for of in [Npm, PyPi, CratesIo] {
+        for text in [
+            "",
+            "found for ",
+            "found for é",
+            "found for @",
+            "` = \"`",
+            "`\"`",
+            "====",
+            "é>=é",
+        ] {
+            let all = said(of, text);
+            assert!(
+                all.iter().all(|(name, _)| !name.contains('é') || of == Npm),
+                "{all:?}"
+            );
+        }
+    }
+}
+
 /// None of it stops the reading, and what is not understood is no range.
 #[test]
 fn a_file_made_to_harm_gives_nothing_or_little() {

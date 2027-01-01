@@ -133,7 +133,7 @@ async fn after_five_names_that_do_not_exist_nothing_more_leaves() {
     let no = ask(&world, &world.visit, "/new").await;
     assert_eq!(no, Err(No::CannotAsk(MISSING)));
     assert_eq!(world.registry.asked(), [""; 0]);
-    let said = world.visit.said(false).join("\n");
+    let said = world.visit.said(None).join("\n");
     assert!(
         said.contains("Check the names instead of trying others"),
         "{said}"

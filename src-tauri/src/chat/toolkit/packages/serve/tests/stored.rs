@@ -120,7 +120,7 @@ async fn with_private_on_or_no_network_only_what_is_stored_is_shown_and_served()
         assert_eq!(versions(&left), ["1.0.0"]);
         assert_eq!(left["dist-tags"]["latest"], "1.0.0");
         assert_eq!(world.get(FILE).await.unwrap(), GOOD);
-        let said = world.visit.said(false).join("\n");
+        let said = world.visit.said(None).join("\n");
         let why = if private {
             "Private is on"
         } else {

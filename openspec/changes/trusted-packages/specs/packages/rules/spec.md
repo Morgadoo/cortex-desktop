@@ -91,6 +91,14 @@ When a command needs answers about packages, the app SHALL ask once, after the c
 - **WHEN** a manifest in the folder is damaged, is a link, or is larger than is read
 - **THEN** nothing is run or followed to read it, and the card lists such a package only when the tool's output names it
 
+#### Scenario: The tool's output names something else
+- **WHEN** a command fails and its output names a package or a version that it was not refused
+- **THEN** the result does not name it
+
+#### Scenario: A command that ended well
+- **WHEN** a command ends well, or fails without having asked for a package
+- **THEN** the files of the project are not read for this
+
 #### Scenario: Turned off while the card waits
 - **WHEN** the person turns package protection off, and then allows what the card asks
 - **THEN** nothing is kept
