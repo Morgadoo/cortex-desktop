@@ -736,6 +736,12 @@ pub(super) fn turn_agent(
 ) -> Option<agents::Agent> {
     if let Some((origin, role)) = &request.project_agent {
         conversation.agent_id = Some(origin.agent_id.clone());
+        // A delegated task is written in the message: the chat counts for the list it is from.
+        if origin.project_task_id.is_some() {
+            let store = crate::chat::artifacts::ArtifactStore::local(config_dir);
+            let list = crate::chat::project_tasks::stored::find(&store, &origin.project_id);
+            (conversation.tools_read.artifacts).extend(list.map(|e| e.id.to_string()));
+        }
         Some(role.clone())
     } else {
         conversation

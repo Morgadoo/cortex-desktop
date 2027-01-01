@@ -4622,6 +4622,8 @@
  "No suggested tasks": "Aucune tâche suggérée",
  "No changes were specified.": "Aucune modification précisée.",
  "No tasks were specified.": "Aucune tâche précisée.",
+ "The task list cannot be read, so it was left as it is.": "La liste des tâches n’a pas pu être lue, elle est donc restée telle quelle.",
+ "This task list is confidential: only a model on this computer can read it.": "Cette liste de tâches est confidentielle : seul un modèle sur cet ordinateur peut la lire.",
  "No agent has access yet. Allow access in the agent’s settings.": "Aucun agent n’y a encore accès. Autorisez l’accès dans les paramètres de l’agent.",
  "Request path": "Chemin de la requête",
  "Duration": "Durée",

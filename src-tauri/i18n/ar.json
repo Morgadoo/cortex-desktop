@@ -4622,6 +4622,8 @@
  "No suggested tasks": "لا توجد مهام مقترحة",
  "No changes were specified.": "لم تُحدَّد تغييرات.",
  "No tasks were specified.": "لم تُحدَّد مهام.",
+ "The task list cannot be read, so it was left as it is.": "تعذّرت قراءة قائمة المهام، لذلك تُركت كما هي.",
+ "This task list is confidential: only a model on this computer can read it.": "قائمة المهام هذه سرّية: لا يمكن أن يقرأها إلا نموذج على هذا الحاسوب.",
  "No agent has access yet. Allow access in the agent’s settings.": "لا يملك أي وكيل صلاحية الوصول بعد. اسمح بالوصول في إعدادات الوكيل.",
  "Request path": "مسار الطلب",
  "Duration": "المدة",

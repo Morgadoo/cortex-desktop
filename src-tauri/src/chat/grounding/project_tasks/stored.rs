@@ -12,9 +12,10 @@ use cortex_artifacts::{
     MediaType, ModelId, Origin, Saved, Slug, Source,
 };
 
-use super::{List, Reminder};
+use super::{List, Refusal, Reminder};
 use crate::chat::artifacts::{ArtifactStore, ContentFile, Create, Save};
 use crate::chat::error::ChatError;
+use crate::chat::project_notebook::stored::{unread, Unread};
 use crate::chat::store::Project;
 
 const SOURCE: &str = "source/tasks.json";
@@ -109,7 +110,7 @@ pub(crate) fn is_list_of(envelope: &Envelope, owner: &str) -> bool {
 }
 
 /// The list of `owner` in the store: the oldest, should two first saves have raced.
-fn find(store: &ArtifactStore, owner: &str) -> Option<Envelope> {
+pub(crate) fn find(store: &ArtifactStore, owner: &str) -> Option<Envelope> {
     store
         .list()
         .into_iter()
@@ -117,19 +118,37 @@ fn find(store: &ArtifactStore, owner: &str) -> Option<Envelope> {
         .min_by(|a, b| a.created_at.at().cmp(&b.created_at.at()))
 }
 
+/// [`find`]; an error when there is none because the owner's is there and cannot be read, so that
+/// nobody takes it for an empty list or writes a second one.
+pub(crate) fn find_whole(
+    store: &ArtifactStore,
+    owner: &str,
+) -> Result<Option<Envelope>, ChatError> {
+    let found = find(store, owner);
+    // The person's own names no project.
+    let whose = |u: &Unread| match owner {
+        "" => !u.names("projectId"),
+        project => u.names(project),
+    };
+    let is = |u: &Unread| u.says.is_none() || (u.names("task-list") && whose(u));
+    if found.is_none() && unread(store, |_| false).iter().any(is) {
+        return Err(Refusal::Unread.into());
+    }
+    Ok(found)
+}
+
 pub(crate) fn head(store: &ArtifactStore, envelope: &Envelope) -> Result<List, ChatError> {
     let version = envelope
         .head_version()
         .ok_or_else(|| ChatError::Internal("The task list has no version.".into()))?;
-    Ok(store
-        .file(version, SOURCE)?
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default())
+    let list = store.file(version, SOURCE)?;
+    list.and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| Refusal::Unread.into())
 }
 
 /// The list of `owner`; an empty one when it has none yet.
 pub(crate) fn load(store: &ArtifactStore, owner: &str) -> Result<List, ChatError> {
-    find(store, owner).map_or_else(|| Ok(List::default()), |e| head(store, &e))
+    find_whole(store, owner)?.map_or_else(|| Ok(List::default()), |e| head(store, &e))
 }
 
 /// Every list in the store with its project's id (empty for the person's own).
@@ -175,7 +194,7 @@ pub(crate) fn save(
         media_type: media,
         bytes: serde_json::to_vec_pretty(list).map_err(ChatError::internal)?,
     }];
-    match find(store, owner.id()) {
+    match find_whole(store, owner.id())? {
         Some(existing) => {
             let (_, saved) = store.save(
                 &existing.id,
