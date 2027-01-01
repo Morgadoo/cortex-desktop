@@ -635,7 +635,8 @@ fn remove_local_file(config_dir: &Path, rel: &str, expected: &str) -> Result<(),
             // The trash is not to be a link either.
             place.folder().make_folders(Path::new("chat/trash"))?;
             place.check(rel, Some(expected))
-        });
+        })
+        .inspect(|()| crate::chat::traces::clear_reasons(config_dir, Some(id)));
     }
     crate::chat::at_rest::with_stored_bytes(&path, &[], |_| {
         place.check(rel, Some(expected))?;
@@ -805,8 +806,14 @@ mod tests {
             assert_eq!(text(root, rel).as_deref(), Some("[3]"));
             assert!(!root.join("chat/trash/c1.json").exists());
             let current = Snapshot::read(root, &path).unwrap();
+            let since = chrono::Utc::now() - chrono::Duration::hours(1);
+            let reasons = || crate::chat::traces::rating_reasons(root, since).len();
+            crate::chat::traces::feedback(root, "c1", 1, -1, None, None);
+            crate::chat::traces::feedback_reason(root, "c1", 1, "wrong year");
+            assert_eq!(reasons(), 1);
             remove_local_file(root, rel, &current.stored_hash).unwrap();
             if rel.contains("conversations/") {
+                assert_eq!(reasons(), 0, "they go with the chat");
                 assert_eq!(text(root, "chat/trash/c1.json").as_deref(), Some("[3]"));
             }
             assert!(write_item(root, &item, Some(&current.stored_hash)).is_err());

@@ -12,21 +12,13 @@ use super::{
     seal, sealed_header, sealed_path, Marker, KEYS,
 };
 
-/// Under the settings folder, kept by other programs, or by Cortex in the clear: never asked
-/// about.
-const OF_PROGRAMS: &[&str] = &[
-    "chat/acp-bin",
+/// Under the settings folder, encrypted, and never asked about: what Cortex first writes in the
+/// clear, or did before, and says nothing of the person or is gone after its run.
+const NOT_ASKED: &[&str] = &[
     "chat/activity-days.incomplete",
-    "chat/agent-envs",
     "chat/audit/temporary",
-    "chat/browser-profiles",
-    "chat/machines",
     "chat/repos/ports.lock",
     "chat/restore-points",
-    "chat/traces.db",
-    "chat/traces.db-journal",
-    "chat/traces.db-shm",
-    "chat/traces.db-wal",
     "chat/wikipedia-wait.json",
     "chat/workbench",
 ];
@@ -74,7 +66,7 @@ pub(super) fn is_ours(root: &Path, path: &Path) -> bool {
     rel.starts_with("chat")
         && sealed_path(root, path, true)
         && !not_converted(root, path)
-        && !OF_PROGRAMS.iter().any(|p| rel.starts_with(p))
+        && !NOT_ASKED.iter().any(|p| rel.starts_with(p))
         && !temporary
         && !crate::data_folder::SYSTEM_FILES.contains(&&*name)
 }
@@ -181,8 +173,8 @@ pub(super) fn seal_plain_files(root: &Path, key: &[u8; 32], all: bool) -> io::Re
     }
     if all && !finished && done.failed.is_empty() {
         let mark = Marker {
-            enabled: true,
             finished: true,
+            ..read_marker(root)?.unwrap_or_default()
         };
         if let Err(e) = save_mark(root, &mark) {
             done.failed.push(Failed {
@@ -251,7 +243,8 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use super::super::plain::{OF_PROGRAMS, PLAIN};
     use super::super::*;
     use super::*;
     use std::fs;
@@ -261,10 +254,14 @@ mod tests {
 
     /// The key is process-wide: runs the test `name` alone in a process of its own.
     fn alone(name: &str) -> bool {
+        alone_in("unsealed", name)
+    }
+
+    pub(in crate::at_rest) fn alone_in(module: &str, name: &str) -> bool {
         if std::env::var_os("CORTEX_UNSEALED_TEST").is_some() {
             return true;
         }
-        let name = format!("at_rest::unsealed::tests::{name}");
+        let name = format!("at_rest::{module}::tests::{name}");
         let ran = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &name])
             .env("CORTEX_UNSEALED_TEST", "1")
@@ -338,7 +335,7 @@ mod tests {
         fs::write(&notes, "").unwrap();
         assert_eq!(read(&notes).unwrap(), b"");
         write(&notes, "again").unwrap();
-        for rel in OF_PROGRAMS.iter().chain(super::super::PLAIN) {
+        for rel in OF_PROGRAMS.iter().chain(PLAIN).chain(NOT_ASKED) {
             let path = root.join(rel);
             if path.exists() {
                 continue;
