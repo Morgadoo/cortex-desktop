@@ -58,7 +58,7 @@ import { dateTime } from '../core/locale';
 export class ChatView {
   readonly el = h('div', { class: 'chat' });
   readonly key: string;
-  private conversation: Conversation | null = null;
+  conversation: Conversation | null = null;
   private header = h('header', { class: 'chat-header' });
   /** The agent's computer, live beside the steps, for an agent with one (`agent-computer-ux`). */
   private machineScreen = new ChatMachineScreen(
