@@ -11,6 +11,21 @@ A step that also waits SHALL be made as its action and then the wait. A step wit
 - **WHEN** a step has both `run` and `type`
 - **THEN** nothing is tried, and the result names both and asks for two steps
 
+### Requirement: A click on a text that is written again is lost
+When the app replaces the text under the pointer while a step presses it, the step SHALL give the app no click, and SHALL say that the click was lost and that the text is written again while it is pressed.
+
+#### Scenario: A label written in every frame
+- **WHEN** a step clicks a button whose text the app writes again in every frame
+- **THEN** the app gets no click, and the step fails and says why
+
+#### Scenario: Beside the text
+- **WHEN** a step presses a place that holds such a text, away from its lines
+- **THEN** the app gets the click, as it would from a person
+
+#### Scenario: Written only when it changes
+- **WHEN** the app writes the text only when it is another
+- **THEN** the click is done
+
 ### Requirement: An app that loads itself again keeps what it saved
 What an app stores during a trial SHALL be there when the app loads itself again in that trial, and SHALL be gone for the next trial.
 

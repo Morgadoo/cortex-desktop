@@ -16,6 +16,7 @@ The check of answers with figures never ran with a model that has no `medium` ef
 - An app that loads itself again during a trial finds what it saved in that trial.
 - A request asks for the nearest effort that the model takes, as the catalog lists it.
 - A trial whose steps wait longer than a trial lasts says so, and no longer says that the app hangs.
+- A click on a text that the app writes again while it is pressed is reported as lost, as it is for the person.
 - When the last trial of an app shows an error and nothing was changed since, the model gets one more chance to mend it before the answer.
 
 ## Out of scope
@@ -26,4 +27,4 @@ The check of answers with figures never ran with a model that has no `medium` ef
 
 ## Impact
 
-`canvas/trial`, `canvas/storage.rs`, `models/providers.rs`, `turn/engine/steps/pages/looks.rs`, and the list of steps in the window. No new dependency, network address, setting or string. The fixed context does not grow.
+`canvas/trial`, `canvas/storage.rs`, `models/providers.rs`, `turn/engine/steps/pages/looks.rs`, and the list of steps in the window. No new dependency, network address, setting or string, and one string says it more generally. The fixed context does not grow.

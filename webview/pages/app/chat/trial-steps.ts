@@ -154,7 +154,7 @@ export function outcome(went: string): Outcome | null {
     if (name !== undefined) return { ok: false, says: [say('Nothing on the page is called “{0}”', name)] };
     if (why.startsWith('the app has the mouse captured')) return { ok: false, says: [say('The app holds the mouse, so nothing can be clicked')] };
     if (why.startsWith('there is no field to write in')) return { ok: false, says: [say('There is no field to write in')] };
-    if (why.startsWith('the click was lost')) return { ok: false, says: [say('The click was lost: the app replaced the button while it was pressed')] };
+    if (why.startsWith('the click was lost')) return { ok: false, says: [say('The click was lost: the app drew the button again while it was pressed')] };
     if (why.startsWith('the field lost the focus')) return { ok: false, says: [say('The field stopped taking letters while the text was written')] };
     if (/^\S.* is drawn over "/.test(why)) return { ok: false, says: [say('Something is drawn over it, so it cannot be clicked')] };
     return { ok: false, says: [say('{0}', short(why, 300))] };

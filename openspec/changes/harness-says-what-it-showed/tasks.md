@@ -4,6 +4,7 @@
 - [x] 1.2 Keep what an app saved when it loads itself again during a trial
 - [x] 1.3 Ask each model for the nearest effort it takes
 - [x] 1.4 Give the model one more chance at a fault that the last trial showed
+- [x] 1.5 Report a click that is lost because the text under it is written again
 
 ## 2. Close
 

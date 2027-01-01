@@ -20,6 +20,19 @@ Of eight saved reports of an app that stopped answering, three came only from st
 
 Replayed outside the app on the saved chat that ended with the freeze: 6 of 6 replies mended its cause. Of 265 saved chats with trials, two ended on a report with a fault and changed nothing after it. One was this freeze. The other was a trial that had only waited too long.
 
+## A click on a text that is written again
+
+WebKit gives no click when the piece of text under the pointer is replaced while the button is down, even where the element stays. A trial clicks by code and looked only at the element, so it called such a click done. It now also looks at the text, and only where the pointer is on its lines, because beside them the click is given. What the press itself changed is read before the pause in which the app may draw.
+
+Compared with real pointer events on saved apps, ten clicks each: on 22 buttons that lose clicks it reported 159 of the 170 that were lost, and on 28 that work none of 280. The 11 it missed are on two buttons of one app, for a cause not found.
+
+Measured on saved apps and not built: real pointer events, which found hardly more than an earlier form of this check (170 and 167 lost clicks) for more code, some of it `unsafe`; and pictures before and during a step, which showed swapped steering in 2 of 13 tries and called the right steering of another app reversed as often, for up to 2,600 tokens a step. A picture of the printed page drew complaints about nearly every app, right or faulty. Counting the cells of each table row in print found both faulty apps and accused none of nine others, but it sees only tables, and 21 of 354 saved chats with an app print at all.
+
+Known limits, which were there before:
+
+- An app that draws the button anew right after the press (0 ms) is taken for one that answered the press, so the step says done although nothing heard the click. The test draws it after 30 ms, which is what it is about.
+- An app that acts on the press and draws the button anew in the next frame is told that the click was lost, although it did its work.
+
 ## Approval and isolation
 
 Nothing new runs, reads or leaves the computer. The added replies count towards the turn's limits, and Stop ends them.

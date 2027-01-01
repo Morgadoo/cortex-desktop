@@ -125,20 +125,35 @@
     return [x, y];
   };
   const called = (el) => { const own = el.closest(CONTROLS); return own ? `"${label(own)}"` : `<${el.tagName.toLowerCase()}>`; };
+  // The piece of text under the pointer: WebKit gives no click when it is replaced during the press,
+  // even where its element stays. Beside its lines the click is given.
+  const textAt = (el, x, y) => {
+    const text = document.caretRangeFromPoint(x, y)?.startContainer;
+    if (text?.nodeType !== Node.TEXT_NODE || !el.contains(text)) return null;
+    const lines = document.createRange();
+    lines.selectNodeContents(text);
+    return [...lines.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ? text : null;
+  };
   // Down, a while and up, as a hand does. The click goes to what holds both places, and to nothing
   // when the app took away what was pressed. An app that answers to the press itself may do that.
   const tap = async (at, n, { press, seconds, away } = {}) => {
     const el = away ?? under(...at);
+    const text = away ? null : textAt(el, ...at);
     const took = ['pointerdown', 'mousedown'].map((type) => mouse(type, el, ...at, n)).at(-1);
     const field = el.closest(FIELDS);
     if (took && field) field.focus();
     else if (took && !captured && document.activeElement?.matches(FIELDS)) document.activeElement.blur();
+    // Read before the pause, in which the app may draw.
+    await null;
+    const rewritten = text && !text.isConnected;
     await wait(0);
     const answered = !el.isConnected;
     await (press ? hold(seconds, 0.15) : wait(100));
     const up = away?.isConnected ? away : under(...at);
     for (const type of ['pointerup', 'mouseup']) mouse(type, up, ...at, n);
     if (n !== 0 || answered) return;
+    if (el.isConnected && text && !rewritten && !text.isConnected)
+      throw new Error(`the click was lost, as it is for the user: the app writes the text of ${called(el)} again while it is pressed`);
     let both = el.isConnected ? el : null;
     while (both && !both.contains(up)) both = both.parentElement;
     if (both) mouse('click', both, ...at, n);

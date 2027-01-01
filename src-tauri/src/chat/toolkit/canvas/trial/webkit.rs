@@ -908,6 +908,51 @@ names();</script></body></html>"#;
         }
     }
 
+    /// The text of each is written again in every frame, but of the last only when it changes.
+    const PAGE_WRITTEN_AGAIN: &str = r#"<!doctype html><html><body style="margin:0"><div id="area" style="height:200px" onclick="heard[0]++"></div>
+<button id="save" onclick="heard[1]++"></button><button id="keep" onclick="heard[2]++"></button>
+<script>const heard = [0, 0, 0];
+const draw = () => { area.textContent = 'Total 12'; save.textContent = 'Save'; if (keep.textContent !== 'Keep') keep.textContent = 'Keep'; requestAnimationFrame(draw); };
+draw();</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored a_click_on_a_text`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_click_on_a_text_that_is_written_again_is_lost_as_it_is_for_a_person() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Panel"),
+            PAGE_WRITTEN_AGAIN,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Save" }),
+            json!({ "click": "Keep" }),
+            json!({ "press": "left", "at": [20, 10] }),
+            json!({ "press": "left", "at": [300, 150] }),
+            json!({ "run": "return heard" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        let lost = "failed: the click was lost, as it is for the user: the app writes the text of";
+        for part in [
+            &format!("Step 1: {{\"click\":\"Save\"}}: {lost} \"Save\" again"),
+            "Step 2: {\"click\":\"Keep\"}: done",
+            &format!("\"press\":\"left\"}}: {lost} <div> again"),
+            "gave [1,0,1]",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
     /// It loads itself again with what it saved, in its frame and as a page, and the next trial finds nothing of it.
     #[test]
     #[ignore = "opens a real page, which needs a display"]

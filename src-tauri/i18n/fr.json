@@ -5886,7 +5886,7 @@
  "The final summary is missing, but this is saved in the chat: {0}.": "Le résumé final manque, mais ceci est enregistré dans la discussion : {0}.",
  "The final summary is missing, but what the steps above did is kept.": "Le résumé final manque, mais ce que les étapes ci-dessus ont fait est conservé.",
  "This is the last answer, written before the last changes:": "Voici la dernière réponse, écrite avant les dernières modifications :",
- "The click was lost: the app replaced the button while it was pressed": "Le clic s’est perdu : l’app a remplacé le bouton pendant qu’il était enfoncé",
+ "The click was lost: the app drew the button again while it was pressed": "Le clic s’est perdu : l’app a redessiné le bouton pendant qu’il était enfoncé",
  "The field stopped taking letters while the text was written": "Le champ a cessé d’accepter des lettres pendant la saisie du texte",
  "Something is drawn over it, so it cannot be clicked": "Quelque chose est affiché par-dessus, on ne peut donc pas cliquer"
 }

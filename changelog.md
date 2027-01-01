@@ -46,6 +46,7 @@
 - A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
 - When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
 - When the last thing Cortex saw of an app it made was an error or a freeze, it tries once to mend it before it answers.
+- When Cortex tries an app, it notices a button that does not hear your click because the app keeps writing its label again.
 - When Cortex tries an app that loads itself again, what the app saved is still there, as it is for you. It no longer says that your progress is lost.
 - The check of an answer with figures or code also runs with models that do not have a medium level of effort.
 - “~4,000 € in winter and ~8,000 € in summer” is shown as written. Only text between two tildes on each side is struck through, in answers, documents and exports.
