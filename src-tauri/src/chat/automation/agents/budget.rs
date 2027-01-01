@@ -27,13 +27,16 @@ pub struct Spend {
 
 /// Whether a chat's tokens went to a model elsewhere at a price nobody reported: counted at an
 /// estimate, or from before the estimate existed.
-fn unpriced(c: &crate::chat::store::ConversationSummary) -> bool {
+fn unpriced(
+    file: &crate::chat::providers::ProvidersFile,
+    c: &crate::chat::store::ConversationSummary,
+) -> bool {
     c.estimated_cost > 0.0
         || (c.tokens > 0
             && c.cost <= 0.0
             && c.model
                 .as_deref()
-                .is_some_and(|m| !crate::chat::profiles::runs_here(m)))
+                .is_some_and(|m| !crate::chat::profiles::runs_here(file, m)))
 }
 
 pub(in crate::chat) fn spend_this_month(
@@ -41,6 +44,7 @@ pub(in crate::chat) fn spend_this_month(
 ) -> std::collections::HashMap<String, Spend> {
     use chrono::Datelike;
     let now = Utc::now();
+    let file = crate::chat::providers::load(config_dir);
     let mut out: std::collections::HashMap<String, Spend> = Default::default();
     for c in crate::chat::store::list_conversations(config_dir) {
         let Some(agent) = c.agent_id.clone() else {
@@ -54,7 +58,7 @@ pub(in crate::chat) fn spend_this_month(
         entry.tokens += c.tokens;
         entry.cost += c.cost;
         entry.estimated_cost += c.estimated_cost;
-        if unpriced(&c) {
+        if unpriced(&file, &c) {
             entry.unpriced_tokens += c.tokens;
         }
     }
@@ -63,7 +67,8 @@ pub(in crate::chat) fn spend_this_month(
 
 /// What `agent` has spent this calendar month, known costs and estimates: the larger of the
 /// trace database's total and its conversations', so a run traced before prices were known
-/// (or a chat whose estimate the traces do not hold) still counts.
+/// (or a chat whose estimate the traces do not hold) still counts. What other apps asked of it
+/// has no conversation, only its trace.
 fn spent_this_month(config_dir: &Path, agent: &str) -> f64 {
     let month_start = {
         use chrono::{Datelike, TimeZone};
@@ -76,7 +81,8 @@ fn spent_this_month(config_dir: &Path, agent: &str) -> f64 {
         .get(agent)
         .map_or(0.0, |s| s.cost + s.estimated_cost);
     let traced = crate::chat::traces::agent_cost(config_dir, agent, month_start).unwrap_or(0.0);
-    chats.max(traced)
+    let outside = crate::chat::traces::agent_cost_outside_chats(config_dir, agent, month_start);
+    (chats + outside).max(traced)
 }
 
 /// What is left of the agent's monthly budget, in US dollars, when it has one; at most zero once

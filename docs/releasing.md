@@ -160,12 +160,12 @@ screenshots, the app's logs, `summary.txt` and `gatekeeper.txt` (`smoke-<system>
 summary lists the sizes and each step's `pass` or `FAIL`.
 
 To run the checks yourself on Linux against a build, with `tauri-driver` and `WebKitWebDriver`
-installed, on a virtual display and a session bus of your own as the user journeys do:
-`python3 e2e/release-smoke/smoke.py --app src-tauri/target/debug/cortex-desktop --out out
---model <a .gguf> --native-driver "$(command -v WebKitWebDriver)"`, with `llama-server` copied
-to `src-tauri/target/debug/llama.cpp/`. It replaces the app's profile folders, so it runs only on
-a CI runner or with `CORTEX_SMOKE_THROWAWAY_HOME=1` and `HOME` (and `XDG_CONFIG_HOME`,
-`XDG_DATA_HOME`) pointing at a throwaway folder.
+installed and `llama-server` copied to `src-tauri/target/debug/llama.cpp/`:
+`CORTEX_SMOKE_MODEL=<a .gguf> e2e/user-journeys/run.sh package-local`. `smoke.py` replaces the app's
+profile folders and saves a test key in the keychain; this runs it with a profile, a session bus and a
+keychain of its own. By itself it refuses to run outside CI unless `CORTEX_SMOKE_THROWAWAY_HOME=1` and
+`CORTEX_SMOKE_THROWAWAY_KEYCHAIN=1` say that both are throwaway ones: another `HOME` alone is not
+another keychain.
 
 ## What to know
 

@@ -57,11 +57,5 @@ pub(crate) fn query_text(model: &str, query: &str) -> String {
 
 /// Whether a model at `base_url` runs on this computer: built in, or a server on this machine.
 pub(crate) fn on_this_computer(base_url: &str) -> bool {
-    base_url == super::BUILTIN
-        || url::Url::parse(base_url).is_ok_and(|u| {
-            matches!(
-                u.host_str(),
-                Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
-            )
-        })
+    base_url == super::BUILTIN || crate::support::http::on_this_computer(base_url)
 }

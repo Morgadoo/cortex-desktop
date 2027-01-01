@@ -15,22 +15,30 @@ use tauri::{AppHandle, Manager};
 
 use super::{call_at, Settings};
 use crate::chat::audit::Channel;
+use crate::chat::egress::Pass;
+use crate::chat::platform;
 use crate::chat::remote_approval::{self, Card, OnComputer, Remote, Reply, Settled};
 use crate::tools::approvals::PendingApprovals;
 
 /// Settled requests remembered, for a message whose send finishes after its card settled.
 const REMEMBERED: usize = 64;
 
-/// Where the Bot API is, and the bot's token.
+/// Where the Bot API is, the bot's token, and when it may be asked.
 pub(super) struct Api {
+    pub pass: Pass,
     pub base: String,
     pub token: String,
 }
 
 impl Api {
     async fn call(&self, method: &str, body: Value) -> Result<Value, String> {
-        call_at(&self.base, &self.token, method, body).await
+        call_at(&self.pass, &self.base, &self.token, method, body).await
     }
+}
+
+/// When a card may be sent: while approvals are on.
+fn offers(config_dir: &std::path::Path) -> Pass {
+    platform::pass(config_dir, "Telegram", |dir| super::load(dir).approvals)
 }
 
 /// The messages sent for each waiting card, and the cards settled lately. A `ChatState` part.
@@ -242,33 +250,45 @@ pub(super) fn press(
     }
 }
 
+/// [`press`] as things are now: with approvals turned off, or Private on, it decides nothing.
+fn press_now(
+    config_dir: &std::path::Path,
+    remote: &Remote,
+    approvals: &PendingApprovals,
+    callback: &Value,
+) -> Reply {
+    let settings = super::load(config_dir);
+    match settings.approvals && !crate::chat::egress::private_in(config_dir) {
+        true => press(remote, approvals, &settings, callback),
+        false => Reply::Off,
+    }
+}
+
 /// What the person sees on the phone after pressing.
 fn pressed_text(reply: &Reply, ui_text: &dyn Fn(&str) -> String) -> String {
     match reply {
         Reply::Decided { approve: true } => ui_text("Approved."),
         Reply::Decided { approve: false } => ui_text("Refused."),
         Reply::NotWaiting => ui_text("This request is no longer waiting."),
+        Reply::Off => ui_text("Approvals here are off now. If it still waits, answer in Cortex."),
         Reply::WrongChat => ui_text("Only the linked chat can answer this request."),
     }
 }
 
 /// A `callback_query` from the polling loop: decide, and answer the press.
-pub(super) async fn pressed(app: &AppHandle, token: &str, settings: &Settings, callback: &Value) {
-    let approvals = app.state::<PendingApprovals>();
-    let reply = press(
-        &crate::chat::approval::remote(app),
-        &approvals,
-        settings,
-        callback,
-    );
-    if !matches!(reply, Reply::Decided { .. }) {
-        log::info!("telegram: a button press was refused ({reply:?})");
-    }
+pub(super) async fn pressed(app: &AppHandle, token: &str, callback: &Value) {
     let Ok(dir) = crate::settings::get_config_dir(app) else {
         return;
     };
+    let approvals = app.state::<PendingApprovals>();
+    let remote = crate::chat::approval::remote(app);
+    let reply = press_now(&dir, &remote, &approvals, callback);
+    if !matches!(reply, Reply::Decided { .. }) {
+        log::info!("telegram: a button press was refused ({reply:?})");
+    }
     let ui_text = crate::chat::ui_language::shown_text(&dir);
     let api = Api {
+        pass: super::pass(&dir),
         base: super::api_base(),
         token: token.to_string(),
     };
@@ -307,6 +327,7 @@ impl remote_approval::Courier for Courier {
             let privado = crate::chat::providers::load(&dir).profiles.private;
             let ui_text = crate::chat::ui_language::shown_text(&dir);
             let api = Api {
+                pass: offers(&dir),
                 base: super::api_base(),
                 token,
             };
@@ -331,6 +352,7 @@ impl remote_approval::Courier for Courier {
             };
             let ui_text = crate::chat::ui_language::shown_text(&dir);
             let api = Api {
+                pass: super::pass(&dir),
                 base: super::api_base(),
                 token,
             };

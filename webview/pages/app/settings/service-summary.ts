@@ -5,7 +5,7 @@ import { modelName } from '../core/models';
 import { AUTO_LABEL, choiceFor, profileOf } from '../core/profiles';
 import { currentModel, state } from '../core/state';
 import { privateAnswer } from '../chat/composer/private-answer';
-import { setPrivate } from '../chat/composer/private-badge';
+import { setPrivate, UNREADABLE } from '../chat/composer/private-badge';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { button, card, switchInput } from '../ui/ui';
@@ -119,7 +119,15 @@ export function privacySummary() {
         'Private (on this computer)'
       );
       control.append(
-        row('Private (on this computer)', view.settings.privateWebSearch ? 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.' : 'Keep messages and files on this computer.', toggle)
+        row(
+          'Private (on this computer)',
+          view.unreadable
+            ? UNREADABLE
+            : view.settings.private && view.settings.privateWebSearch
+              ? 'Web search is allowed: your search words go to the search engine you chose. Nothing else leaves.'
+              : 'Keep messages and files on this computer.',
+          toggle
+        )
       );
     })
     .catch(reportError);

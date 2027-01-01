@@ -82,3 +82,12 @@ export function presetFor(account: EmailAccount | undefined): Preset {
   if (!account) return PROVIDER_BUTTONS[0]!;
   return [...PROVIDER_BUTTONS, ...EMAIL_PRESETS].find((p) => p !== OTHER_SERVER && p.imap[0] === account.imap_host && p.smtp[0] === account.smtp_host) ?? OTHER_SERVER;
 }
+
+/**
+ * Whether the saved password still serves `entered`: it was given for one account on one pair of
+ * servers, and is never tried on another (`EmailConfig::signs_in_as` decides it in the app).
+ */
+export function keepsPassword(saved: EmailAccount, entered: Omit<EmailAccount, 'address'>): boolean {
+  const host = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return host(saved.imap_host, entered.imap_host) && host(saved.smtp_host, entered.smtp_host) && (['imap_port', 'smtp_port', 'imap_security', 'smtp_security', 'username'] as const).every((k) => saved[k] === entered[k]);
+}

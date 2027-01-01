@@ -22,12 +22,13 @@ pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    added_folder, changed_folder, on_computer_property, on_this_computer, place, sandbox_available,
-    Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
+    added_folder, always_online, changed_folder, on_computer_property, on_this_computer, place,
+    sandbox_available, Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
+use crate::chat::sandbox::NOW_PRIVATE;
 use crate::settings::{load_account_settings, FolderUse};
 use crate::support::child::gone;
 use crate::support::folder::{Folder, Held};
@@ -40,6 +41,7 @@ use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
 use crate::tools::session_scope::{Network, SessionScope};
 use async_trait::async_trait;
 use cortex_machines::task_shell::Program;
+pub(crate) use cortex_machines::task_shell::NOT_DOWNLOADED;
 use place::{asks_for_computer, online, task_root, work_root};
 use refusals::NOT_ISOLATED;
 pub(crate) use refusals::{is_not_isolated, is_timeout};
@@ -689,7 +691,13 @@ impl BashConnector {
             Some(command) => command,
             // Decided as isolated, which is not possible now: not on the host unasked.
             None if input.get(ISOLATED_ONLY) == Some(&Value::Bool(true)) => {
-                return Err(ToolError::AccessDenied(NOT_ISOLATED.into()))
+                let why = prepared.notices.join(" ");
+                return Err(ToolError::AccessDenied(
+                    match why.contains(NOT_DOWNLOADED) {
+                        true => format!("{NOT_ISOLATED} {NOT_DOWNLOADED}."),
+                        false => NOT_ISOLATED.into(),
+                    },
+                ));
             }
             None => host::command(&call, held.at(), self.in_container).await,
         };
@@ -697,6 +705,18 @@ impl BashConnector {
             save_before(scope).await;
         }
         let keeper = prepared.keeper.as_ref();
+        // Choosing the image and saving the folder take time: Privado may be on by now.
+        if request.network
+            && prepared.isolation == isolation::Isolation::Container
+            && crate::chat::egress::private_in(&places.config_dir)
+        {
+            drop(process);
+            if let Some(keeper) = keeper {
+                keeper.ended();
+                gone(keeper).await;
+            }
+            return Err(ToolError::AccessDenied(NOW_PRIVATE.into()));
+        }
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
         if let Some(keeper) = keeper {
             // What it left running ends with it.
@@ -1100,6 +1120,43 @@ mod tests {
         assert!(refused.contains("not run") && is_not_isolated(&refused));
         assert!(!tree.path().join("inside.txt").exists());
         assert!(!home.path().join("x").exists());
+    }
+
+    /// Choosing the image and saving the folder take time: Privado is read again before the start.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_container_with_the_network_does_not_start_once_privado_is_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let (base, tree) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
+        let config = base.path().join("config");
+        crate::chat::egress::set_private(&config, false);
+        let private = crate::chat::egress::private_folder(false);
+        // Podman that is asked whether the image is here while the person turns Privado on.
+        let (podman, asked) = (base.path().join("podman"), base.path().join("asked"));
+        let script = format!(
+            "#!/bin/sh\necho \"$1\" >> '{}'\ncp -r '{}/.' '{}'\n",
+            asked.display(),
+            private.path().display(),
+            config.display()
+        );
+        std::fs::write(&podman, script).unwrap();
+        std::fs::set_permissions(&podman, PermissionsExt::from_mode(0o700)).unwrap();
+        let backends = isolation::Backends {
+            podman: Some(vec![podman.into()]),
+            ..Default::default()
+        };
+        let ran = connector
+            .run_task_command_with(
+                json!({ "command": "touch x" }),
+                &task_scope(tree.path(), Network::Open),
+                &backends,
+            )
+            .await;
+        assert!(crate::chat::egress::private_in(&config));
+        let asked = std::fs::read_to_string(asked).unwrap();
+        assert!(!asked.lines().any(|a| a == "run"), "{asked}{ran:?}");
+        assert!(matches!(ran, Err(ToolError::AccessDenied(why)) if why == NOW_PRIVATE));
     }
 
     /// The bubblewrap fallback through the connector: a write outside the worktree fails, the

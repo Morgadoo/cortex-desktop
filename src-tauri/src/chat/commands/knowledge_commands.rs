@@ -265,7 +265,7 @@ pub(crate) async fn chat_preview_instructions(
     let response = tokio::time::timeout(std::time::Duration::from_secs(60), model.call(request))
         .await
         .map_err(|_| "The provider did not answer in time.".to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::chat::egress::rig_reason(&e))?;
     Ok(response.text())
 }
 

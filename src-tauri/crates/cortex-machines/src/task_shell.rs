@@ -575,11 +575,23 @@ pub enum ImageReady {
     Pulled,
 }
 
-/// Makes sure `image` is on this computer: `podman image exists`, else one `podman pull`.
-pub fn ensure_image(runner: &dyn Runner, image: &str) -> Result<ImageReady, String> {
+/// Said when an image is not here and may not be downloaded.
+pub const NOT_DOWNLOADED: &str = "Private is on, so the container image was not downloaded";
+
+/// Makes sure `image` is on this computer: `podman image exists`, else one `podman pull`, unless
+/// Privado is on (`private`).
+pub fn ensure_image(
+    runner: &dyn Runner,
+    image: &str,
+    private: &dyn Fn() -> bool,
+) -> Result<ImageReady, String> {
     check_image(image)?;
     if runner.podman(&["image", "exists", image], EXISTS_LIMIT)?.ok {
         return Ok(ImageReady::Present);
+    }
+    // Asked right before the download, since asking for the image takes a while.
+    if private() {
+        return Err(NOT_DOWNLOADED.into());
     }
     let pulled = runner.podman(&["pull", "--quiet", image], PULL_LIMIT)?;
     if pulled.ok {
@@ -626,11 +638,12 @@ pub struct ChosenImage {
 
 /// The image a task's commands run in: the one the user named; else the agent workbench's
 /// image (`workbench`, a local tag) when it is built; else [`DEFAULT_IMAGE`], pulled once if
-/// missing. The workbench image is only looked for, never built or pulled here.
+/// missing ([`ensure_image`]). The workbench image is only looked for, never built or pulled here.
 pub fn choose_image(
     runner: &dyn Runner,
     configured: Option<&str>,
     workbench: &str,
+    private: &dyn Fn() -> bool,
 ) -> Result<ChosenImage, String> {
     let (image, kind) = match configured.map(str::trim).filter(|i| !i.is_empty()) {
         Some(image) => (image, ImageKind::Configured),
@@ -643,7 +656,7 @@ pub fn choose_image(
         }
         None => (DEFAULT_IMAGE, ImageKind::Plain),
     };
-    let ready = ensure_image(runner, image)?;
+    let ready = ensure_image(runner, image, private)?;
     Ok(ChosenImage {
         image: image.to_string(),
         kind,

@@ -97,3 +97,10 @@ test('a trial without steps says how the app opened', () => {
   assert.equal(opening(`${first}\nError: x is not defined (line 3)`)?.says[0]?.text, 'It opened with errors');
   assert.equal(opening('Apps cannot be tried on this computer.'), null);
 });
+
+test("a step that a person could not make says so in the app's words", () => {
+  const says = (why: string) => outcome(`failed: ${why}`)?.says[0]?.text;
+  assert.match(says('the click was lost, as it is for the user: the app replaced "Sell" while the mouse was down on it') ?? '', /^The click was lost/);
+  assert.match(says('the field lost the focus after "A": the app drew it again') ?? '', /^The field stopped/);
+  assert.match(says('<p> is drawn over "Sell", so the user cannot click it') ?? '', /^Something is drawn over/);
+});

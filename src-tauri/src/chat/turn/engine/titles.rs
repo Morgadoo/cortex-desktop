@@ -197,14 +197,12 @@ pub(super) async fn name_conversation(
     let prompt = title_prompt(&message, &answer, ui_language.as_deref());
     // Room for models that think before they answer; the title itself is a few words.
     let request = CompletionRequest::new(Message::user(prompt)).max_tokens(600u64);
-    // A chat that read confidential content is named only by a model here (R5.10).
-    let gated = crate::chat::artifact_gate::for_chat(
-        &config_dir,
-        &reference,
-        &conversation.title,
-        conversation.confidential,
-    )
-    .await;
+    // A chat that read confidential content, or whose messages refer to some, is named only by a
+    // model here (R5.10).
+    let stays = routing::chat_stays(host.as_ref(), &config_dir, &conversation);
+    let gated =
+        crate::chat::artifact_gate::for_chat(&config_dir, &reference, &conversation.title, stays)
+            .await;
     let asked = match &gated {
         Ok((model, gate)) => {
             crate::chat::connect::ask_text_gated(&config_dir, model, request, 20, Some(gate)).await

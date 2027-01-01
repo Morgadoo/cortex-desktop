@@ -193,6 +193,8 @@ pub(super) async fn search_chats(config_dir: &Path, args: &Value, gate: &Gate) -
     let hits: Vec<_> = crate::chat::index::search_chats_in(config_dir, &query, &in_scope)
         .into_iter()
         .filter(|h| !kept_out.contains(&h.id))
+        // It may refer to such content without the mark.
+        .filter(|h| gate.source_chat(config_dir, &h.id, &h.title))
         .collect();
     if hits.is_empty() {
         let note = if project.is_some() {

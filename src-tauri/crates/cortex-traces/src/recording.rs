@@ -2,19 +2,21 @@
 
 use super::*;
 
+/// Whether the run is recorded, so that what it costs can be counted.
 pub fn start_run(
     config_dir: &Path,
     run: &str,
     conversation: &str,
     agent: Option<&str>,
     model: &str,
-) {
+) -> bool {
     with(config_dir, |c| {
         c.execute(
             "INSERT OR REPLACE INTO runs (id, conversation, agent, model, started_at) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![run, conversation, agent, model, now()],
         )
-    });
+    })
+    .is_some()
 }
 
 /// `outcome` is `done`, `unverified`, `stopped`, `cancelled` or `error`.

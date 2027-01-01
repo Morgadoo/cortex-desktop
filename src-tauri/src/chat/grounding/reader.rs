@@ -263,11 +263,11 @@ pub async fn read(config_dir: &std::path::Path, url: &str) -> Result<Article, Ch
             "Only web pages can be read here.".into(),
         ));
     }
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::WebPage, url)?;
-    let client = crate::support::http::browser_client(std::time::Duration::from_secs(20))
-        .map_err(ChatError::Invalid)?;
+    let pass = crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::WebPage);
+    pass.check(url)?;
+    let client = pass.browser(url, std::time::Duration::from_secs(20))?;
     let response = client
-        .get(parsed.clone())
+        .get(&parsed)
         .send()
         .await
         .map_err(|e| {

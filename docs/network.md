@@ -9,28 +9,71 @@ Cortex sends no telemetry, no crash reports and no usage counts. Logs and diagno
 this computer until you export them yourself.
 
 "Privado" is the Privacy switch "Privado (no computador)", linked from Model and the model picker. When it is on, nothing leaves
-this computer: conversations are answered only by a model here, and every other connection asks
+this computer: conversations are answered only by a model here, and what the app itself sends asks
 one egress gate (`src-tauri/src/chat/models/egress.rs`) first, which lets through only this
 computer (`localhost`, loopback addresses; an address on your network is another machine). A
 blocked action says so, "Blocked by Private: …", with a link to the setting. Two exceptions,
 both visible: downloading a built-in model, which sends nothing of yours and is how Privado gets
 a model; and web search through the engine you chose, only when you turn on Settings → Model →
 "In Private, allow internet search" (off by default; the composer's mark then reads "Private +
-web search"). `scripts/check-network.py` fails when a file that connects does not ask the gate.
+web search"). `scripts/check-network.py` fails when a file that connects in a way it knows does not ask
+the gate. Programs of their own that Cortex starts are in the table.
+
+If the model settings exist and cannot be read (a damaged file, or a missing key for encrypted
+data), Privado counts as on: Settings and the composer's mark say so and why. A new profile starts
+with it off. Privacy settings that cannot be read count as the stricter ones: the personal-data
+filter is on and new artifacts are confidential.
+
+Turning Privado on takes effect for every request that has not begun: one already sent finishes,
+and so does a command that is already running with the network. A connection that stays open (live
+speech, a messenger, a mail server, the proxy of an agent's machine) carries nothing more from the app, though it can
+stay open for a while. The switch answers once the sessions of MCP servers elsewhere are closed. What changes in the
+instant between the last look and the sending counts from the next request.
+
+"This computer" is decided by the address a request really goes to. Ollama, LM Studio or
+`llama-server` at another machine's address is a model elsewhere, for Privado, confidential
+content, the personal-data filter, the activity log and prices alike. A server added as
+"OpenAI-compatible" counts as elsewhere for a chat even at an address here, because it may pass
+requests on. An address here is never reached through the system's proxy.
+
+A chat that holds or refers to confidential content asks no model elsewhere for anything: not its
+answer, nor a completion, a translation, an improvement, a title or the next questions. With no model
+here, a message in it is not sent. A chat, a library or an artifact that cannot be read counts as
+confidential, and what a request carries is looked up again before each try. A chat counts for what the person
+refers to in it and for what its tools read, also when another chat, a search or a project uses it as a
+source. What another agent or a worker is told counts for what it was made from. In a chat from before this
+version, what the tools read is not known.
+
+A messenger gets no more of the answer of such a chat, but one sentence that says to open it in Cortex. Read
+aloud uses a voice of this computer for it. Dictation is not told the chat: with a speech service elsewhere,
+what you say goes to it.
+
+With "Hide personal data from cloud models" on, a model elsewhere gets placeholders in a chat's
+messages, and in what Cortex asks it about the chat: its summary, its title, its project card.
+
+HTTP requests go through one client (`src-tauri/src/chat/models/egress/send.rs`), or ask the same pass
+(MCP). The gate is asked before each request, also for one that waited for a key, another try and every
+redirect; mail, WebSockets and the machine's proxy ask before each write. The updater asks before the check
+it makes at start. A redirect to another origin (scheme, host and port) is followed only by a read with no
+body, no query and no key or header of its own, except the one that asks for part of a file, and no request
+tells a server which address it came from.
+
+A key is kept with the server it was given for, and goes nowhere else: over HTTPS, or to this
+computer. Changing the address of a service removes its key, and Settings asks for one.
 
 ## What the app connects to
 
 | Destination | Why | Who sets it up | Privado |
 |---|---|---|---|
 | ACP catalogue: `cdn.agentclientprotocol.com`, `github.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com` | List agents and fetch verified platform binaries. External npx and uvx launchers may fetch packages when used. | You open the catalogue and separately confirm each agent | Catalogue and downloads stopped; external processes have their own network access |
-| Cloud model services | Chat replies, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does |
+| Cloud model services | Chat replies, requests other apps make through the local API, reading images, checking a key, scheduled agents, the Decisor's and the reviewer's cloud models, evals; the models a server you added by address lists, and the context size your own Ollama, LM Studio or `llama-server` loaded a model with (asked when you send a message) | You: a key in the welcome or in Settings → Model. In the welcome, Fetch models checks the entered compatible address with a new key, without redirects or fallback. | Stopped: a model here answers, or nothing does; testing one in Settings is refused too |
 | Speech services | Dictation and reading aloud, over HTTP or a WebSocket | You, in Settings → Voice | Stopped, unless the server is on this computer; the built-in Whisper works |
 | Image and video services | Making images and videos, including an image server you run | You, in Settings | Stopped, unless the server is on this computer |
 | Animation renderer: `registry.npmjs.org`, `storage.googleapis.com` | Downloading HyperFrames and the Chrome build it draws with, once, into the app's folder; only in a build with `media-extra`. Every package is fixed with its checksum (`src-tauri/assets/animation/package-lock.json`) and npm runs none of their install scripts. The render that follows has no network, with Privado on or off: in the sandbox the page or scene reaches nothing, not even this computer's own servers. Without a sandbox it asks each time and can reach the network | The first HTML animation in a chat | Download stopped; a renderer already here works, in the sandbox only. Without a sandbox nothing is rendered. Settings that cannot be read count as Privado on |
 | Public video hosts and their media servers | Installed yt-dlp retrieves metadata, subtitles and, if needed, media for video analysis. Speech recognition runs locally. | You approve the URL before retrieval | Stopped |
-| Embedding and reranking services | Library search with a cloud model instead of the built-in one | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
-| Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
-| Document extraction server | Reading scans and complex files with a server you run | You give its address | Stopped, unless the server is on this computer |
+| Embedding and reranking services | Library search with a cloud model instead of the built-in one; one elsewhere never gets a passage of a confidential library, nor the question of a chat that holds or refers to confidential content; both are found by their words | You, in Settings | Stopped, unless the server is on this computer; the built-in models work |
+| Vector database | Keeping library vectors and their text in a Qdrant server; one elsewhere never gets a confidential library, nor the question of a confidential chat, and each copy to it is in the activity log | You give its address, and confirm once that it is elsewhere | Stopped for a Qdrant elsewhere: libraries are searched on this computer; one on this computer keeps working |
+| Document extraction server | Reading scans and complex files with a server you run; one elsewhere never gets a document of a confidential library, which this computer reads instead | You give its address | Stopped, unless the server is on this computer |
 | Keyless web search: `www.bing.com`, `html.duckduckgo.com` | The `web_search` tool, when no engine is chosen | Default, when web search runs | Stopped, unless "In Private, allow internet search" is on |
 | Keyless web search, second try: `*.wikipedia.org` (Wikipedia's Action API, `/w/api.php`) | The words of a `web_search` whose Bing and DuckDuckGo pages gave nothing usable: one edition (the language of the query, else of the interface), then at most one more, one request at a time, identified as `Cortex/<version>` and nothing else | Default, only while no engine is chosen | Never asked while Privado is on, also with "In Private, allow internet search" |
 | Chosen web search: `api.search.brave.com`, `api.tavily.com`, a SearXNG address | The `web_search` tool | You, in Ligações → Web search | Stopped, unless "In Private, allow internet search" is on; a SearXNG on this computer works |
@@ -40,16 +83,18 @@ web search"). `scripts/check-network.py` fails when a file that connects does no
 | `github.com` (llama.cpp releases) | Downloading the pinned `llama-server` the first time a built-in model runs, only when the app has no copy of its own: every package includes it, so this is for a development build or an install that lost it | You, by using a built-in model | Allowed: nothing of yours is sent |
 | `github.com` (Cortex releases) | Looking for a newer version, and downloading it | You: off until you turn it on (the welcome asks once; Settings → Updates), or "Check now" | Automatic checks stopped; a check you ask for runs |
 | `raw.githubusercontent.com` | Installing a skill from a GitHub address | You give the address | Stopped |
-| Connectors, such as the catalog's `mcp.atlassian.com`, `mcp.platform.opentargets.org`, `gitea.com`, `codeberg.org`, `homeassistant.local` | Tools of a service you connect (MCP or OpenAPI) | You, in Ligações | Stopped, unless the server is on this computer; a local (stdio) MCP server is a program here (see "Programs Cortex starts") |
+| Connectors, such as the catalog's `mcp.atlassian.com`, `mcp.platform.opentargets.org`, `gitea.com`, `codeberg.org`, `homeassistant.local` | Tools of a service you connect (MCP or OpenAPI) | You, in Ligações | Stopped, signing in included, unless the server is on this computer. Turning it on closes the open sessions with servers elsewhere, and nothing more is sent over them; a local (stdio) MCP server is a program here (see "Programs Cortex starts") |
 | Email servers | Reading and sending mail (IMAP, SMTP) | You, in Ligações → Email | Stopped, unless the server is on this computer |
 | Calendar links | Reading a calendar's ICS link | You give the link | Stopped |
 | Feeds | Reading RSS and Atom feeds | You subscribe; never at startup | Stopped |
 | Webhooks | One POST when a routine's run ends: its title and ids, how it ended and, for a verified run, the final answer (see "What a routine's webhook gets") | You give the address | Stopped (noted in the log), unless the address is on this computer |
 | Chat platforms: `api.telegram.org`, `slack.com`, `discord.com` | Talking to Cortex from Telegram, Slack or Discord, and approvals from Telegram (see "What an approval in Telegram shows") | You, with a bot token | Stopped |
-| Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer; building an image (`podman`) is not stopped |
+| Agent machines | Programs in an agent's machine, through the app's proxy, to the domains on that machine's list (its browser searches with DuckDuckGo); building its image pulls from `registry.fedoraproject.org` and Fedora's mirrors | You turn a machine's network on and list its domains | The proxy reaches nothing outside this computer, and no image is built; one already here works |
+| Container images for code: `registry.fedoraproject.org`, or the registry of the image you named | The image that the commands of a code task run in, once, and preparing the isolated space for code | You, by running code tasks with Podman, or with "Prepare the space" | Nothing is downloaded or built, and the chat says so; an image already here works, else commands run under bubblewrap |
+| Isolated code | Commands of a code task or a Code folder, and code an agent runs, to any address | You allow the network in the agent's or the code tasks' settings | No network, whatever those settings say, and the chat says so. A command you approve to run outside the isolation keeps this computer's network |
 | Script tools | A WebAssembly tool's HTTP calls, to the hosts it declares and never to private addresses | You install the tool | Stopped: the tool runs without its hosts |
 | Code task status (`task_status.rs`) | Git fetch of the default branch and PR heads via the configured forge CLI | Listing tasks in registered repositories, at most once every three minutes per repository | Remote checks stopped; local history stays available |
-| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `git-lfs` to the same server when a push holds files it keeps (to another one only after you allow it), `podman` to a registry, a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
+| Programs Cortex starts | A coding agent to its own service, `git` to a repository's remote, `git-lfs` to the same server when a push holds files it keeps (to another one only after you allow it), a local MCP server to its service. One started by a package runner (`npx`, `uvx`), as the catalog's Chrome DevTools is, also downloads its package from the npm or PyPI registry | You, by setting them up | A coding agent picked by name is refused; for the others the program decides, outside the gate |
 | DNS | Every name above is looked up with the system's resolver | Follows the rows above | Follows the rows above |
 
 ## Confidential reads in chat turns
@@ -139,7 +184,8 @@ Cortex checks what it can see before it acts. It does not see what happens after
   what a script or a program does inside. When the chat reads something from outside after you
   allowed it (a web page, mail, a connector, a library document), its next command asks once more.
 - **An isolated command** changes only the chat's folder and has no network, unless you turned the
-  network on for code tasks. With the network on, it can send what is in that folder.
+  network on for code tasks. With the network on, it can send what is in that folder. With Privado
+  on it has no network either way.
 - **`curl` to this computer** counts as any other command when every address in it is written as
   `localhost`, `127.0.0.0/8` or `[::1]` and nothing in it can lead elsewhere. The server that
   answers may itself reach other computers.
@@ -179,7 +225,8 @@ Some addresses in the code are never contacted.
    package runner such as `npx` that downloads what it runs), add its
    path to `scripts/check-network-clients.txt`, and make it ask the egress gate
    (`crate::chat::egress::check_in` or `check`) with what the connection is for before it
-   connects. A file that reaches only this computer says why after a `|` on its line instead.
+   connects. Read something public with `support::http::following` and `egress::redirects`, which
+   ask it for each redirect. A file that reaches only this computer says why after a `|` on its line instead.
 4. Run `python3 scripts/check-network.py`.
 
 Hosts reserved for examples (`.example`, `.test`, `.invalid`, `example.com`) and this computer

@@ -731,7 +731,7 @@ mod many;
 mod missing;
 mod operations;
 mod target;
-mod text_edits;
+pub(crate) mod text_edits;
 use descriptions::*;
 use hidden::{kept_from, Hidden};
 use target::{not_a_file, Target};

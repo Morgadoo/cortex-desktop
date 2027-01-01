@@ -20,7 +20,10 @@ use cortex_store::artifacts::ArtifactStore;
 use cortex_store::file_cache::FileCache;
 
 use crate::chat::decision_log;
-use crate::chat::project_notebook::{stored, NotebookText};
+use crate::chat::project_notebook::{
+    stored::{self, Unread},
+    NotebookText,
+};
 use crate::chat::retrieval::Corpus;
 
 use crate::chat::store::{self, Instructions, Project};
@@ -325,6 +328,22 @@ impl TurnState<'_> {
         list
     }
 
+    /// The title and classification of each artifact made in `conversation`, and the artifacts, made
+    /// anywhere, whose manifest cannot be read.
+    pub(crate) fn chat_classes(&self, conversation: &str) -> (Vec<Class>, Vec<Unread>) {
+        let store = ArtifactStore::local(self.dir);
+        let read = self.envelopes(&store);
+        let of_chat = (read.iter())
+            .filter(|(_, e)| canvas::of_chat(e, conversation))
+            .map(|(_, e)| Class::of(e))
+            .collect();
+        let known: std::collections::HashSet<&Path> =
+            read.iter().map(|(m, _)| m.as_path()).collect();
+        // The cache may hold a failure that has passed, so what it does not know is read again.
+        let unread = stored::unread(&store, |manifest| known.contains(manifest));
+        (of_chat, unread)
+    }
+
     /// Every artifact's envelope, each read once and kept by itself (the same entries
     /// [`Self::canvases_for`] keeps), with its manifest.
     fn envelopes(&self, store: &ArtifactStore) -> Vec<(PathBuf, cortex_artifacts::Envelope)> {
@@ -369,14 +388,39 @@ impl TurnState<'_> {
     }
 
     /// The title and classification of `project`'s notebook and of its decision log (R5.10),
-    /// from the cached envelopes; `None` for one it does not have.
+    /// from the cached envelopes; `None` for one it does not have. One that is there and cannot be
+    /// read counts as confidential.
     pub(crate) fn project_classes(&self, project: &str) -> (Option<Class>, Option<Class>) {
         let store = ArtifactStore::local(self.dir);
-        let found: Vec<_> = self.envelopes(&store).into_iter().map(|(_, e)| e).collect();
-        let class = |e: cortex_artifacts::Envelope| (e.title, e.classification);
+        let read = self.envelopes(&store);
+        let known: std::collections::HashSet<&Path> =
+            read.iter().map(|(m, _)| m.as_path()).collect();
+        let unread = stored::unread(&store, |manifest| known.contains(manifest));
+        let found: Vec<_> = read.iter().map(|(_, e)| e.clone()).collect();
+        let class = |e: cortex_artifacts::Envelope| Class::of(&e);
+        let damaged = |kind, name: &str| {
+            let one = unread.iter().find(|u| u.is(kind, project))?;
+            Some(Class {
+                id: one.id.clone(),
+                title: name.to_string(),
+                class: cortex_artifacts::Classification::Confidential,
+            })
+        };
+        use cortex_artifacts::ArtifactType;
         (
-            stored::pick(found.iter().cloned(), project).map(class),
-            decision_log::stored::pick(found, project).map(class),
+            stored::pick(found.iter().cloned(), project)
+                .map(class)
+                .or_else(|| damaged(ArtifactType::ProjectNotebook, "Project notebook")),
+            decision_log::stored::pick(found, project)
+                .map(class)
+                .map(|log| match self.project_decisions(project) {
+                    Some(_) => log,
+                    None => Class {
+                        class: cortex_artifacts::Classification::Confidential,
+                        ..log
+                    },
+                })
+                .or_else(|| damaged(ArtifactType::Decision, "Project decisions")),
         )
     }
 
@@ -400,7 +444,21 @@ impl TurnState<'_> {
 }
 
 /// An artifact's title and classification.
-pub(crate) type Class = (String, cortex_artifacts::Classification);
+pub(crate) struct Class {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) class: cortex_artifacts::Classification,
+}
+
+impl Class {
+    fn of(envelope: &cortex_artifacts::Envelope) -> Self {
+        Class {
+            id: envelope.id.to_string(),
+            title: envelope.title.clone(),
+            class: envelope.classification,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

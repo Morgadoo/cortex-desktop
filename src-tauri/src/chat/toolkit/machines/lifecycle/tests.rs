@@ -66,6 +66,7 @@ fn the_create_command_line_is_locked_down_and_labelled() {
         strings(create_args(A1, &OFF, tag, Path::new("/n/a1"))),
         [
             "create",
+            "--pull=never",
             "--name",
             "cortex-agent-test-a1",
             "--hostname",

@@ -174,6 +174,7 @@ fn routes_follow_the_remote_and_the_installed_clis() {
         let only_gh = Forges {
             gh: gh.to_string_lossy().into_owned(),
             glab: none.glab.clone(),
+            may: None,
         };
         assert_eq!(
             route(Some("https://github.com/me/app.git"), &only_gh),
@@ -216,6 +217,7 @@ esac"#,
     Forges {
         gh: gh.to_string_lossy().into_owned(),
         glab: "/nonexistent/glab".into(),
+        may: None,
     }
 }
 
@@ -347,6 +349,7 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     let tools = Forges {
         gh: failing.to_string_lossy().into_owned(),
         glab: "/nonexistent/glab".into(),
+        may: None,
     };
     let repo = w.add();
     let task = w.task(&repo, "Fix it");
@@ -412,6 +415,7 @@ esac"#,
     let tools = Forges {
         gh: "/nonexistent/gh".into(),
         glab: glab.to_string_lossy().into_owned(),
+        may: None,
     };
     std::fs::write(
         w.base.path().join("mr.json"),
@@ -435,6 +439,38 @@ esac"#,
         "{log}"
     );
     assert_eq!(task.merged.unwrap().commit, "abc");
+}
+
+/// The watcher's own Forges: a look at the PR that falls after Private was turned on is not made.
+#[cfg(unix)]
+#[test]
+fn a_watched_pr_is_not_read_once_private_is_on() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let tools = fake_gh(&w);
+    let log = || std::fs::read_to_string(w.base.path().join("gh.log")).unwrap();
+    std::fs::write(w.base.path().join("pr.json"), pr_json("OPEN", "", "")).unwrap();
+    let repo = w.add();
+    let task = w.task(&repo, "Add a page");
+    w.commit(Path::new(&task.worktree), "a.html", "<p>", "Add it");
+    open_pr(&w.config, &task.id, "Add a page", "", w.to(), &tools).unwrap();
+    let watching = Forges {
+        may: Forges::by_itself(&w.config, "https://github.com/me/app/pull/12").may,
+        ..tools
+    };
+    refresh_pr(&w.config, &task.id, &watching).unwrap();
+    let before = log();
+    crate::chat::egress::set_private(&w.config, true);
+    let why = refresh_pr(&w.config, &task.id, &watching).unwrap_err();
+    assert!(why.to_string().starts_with("[privado-blocked:connector]"));
+    assert_eq!(log(), before);
+    // It looks again after the same wait, also after the longest one.
+    assert_eq!(watching.paused(Duration::ZERO), Some(POLL_MIN));
+    assert_eq!(watching.paused(POLL_MAX), Some(POLL_MAX));
+    crate::chat::egress::set_private(&w.config, false);
+    assert_eq!(watching.paused(POLL_MAX), None);
+    refresh_pr(&w.config, &task.id, &watching).unwrap();
 }
 
 /// The branch of a task on `origin`, which has a second address for pushes.

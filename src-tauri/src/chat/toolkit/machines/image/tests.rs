@@ -224,6 +224,24 @@ async fn a_missing_image_is_built_step_by_step() {
 }
 
 #[tokio::test]
+async fn with_privado_on_no_image_is_built() {
+    let private = crate::chat::egress::private_folder(false);
+    let _here = crate::chat::egress::in_folder(private.path());
+    let dir = tempfile::tempdir().unwrap();
+    let fake = Fake::new(false);
+    let status = build_with(&MachineImage::default(), &fake, dir.path(), &mut |_| {}).await;
+    let ImageStatus::Failed { error } = status else {
+        panic!("{status:?}");
+    };
+    assert!(
+        error.starts_with("[privado-blocked:container-image]"),
+        "{error}"
+    );
+    // Podman was only asked whether the image is here.
+    assert_eq!(fake.calls().len(), 1);
+}
+
+#[tokio::test]
 async fn a_new_build_removes_the_old_tags() {
     let dir = tempfile::tempdir().unwrap();
     let tag = image_tag();

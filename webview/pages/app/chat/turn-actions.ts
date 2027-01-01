@@ -339,7 +339,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     if (!el) return;
     const area = h('textarea', { class: 'input textarea edit-area', rows: 3 });
     // Attached files stay attached; only the message itself is edited.
-    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>)/g;
+    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>|<document library="[^"]*" id="[^"]*" title="[^"]*"\/>)/g;
     const attached = (text.match(attachedPattern) ?? []).join('');
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
@@ -638,7 +638,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
           const row = more.closest('.turn-actions');
           let speaker = row?.querySelector<HTMLElement>('.read-aloud-promoted') ?? null;
           if (!speaker) {
-            speaker = readAloudButton(textOf(turn.parts));
+            speaker = readAloudButton(textOf(turn.parts), conversation.id);
             speaker.classList.add('read-aloud-promoted');
             more.after(speaker);
           }

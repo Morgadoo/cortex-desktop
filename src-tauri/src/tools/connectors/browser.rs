@@ -1,12 +1,12 @@
-use crate::chat::webpage::site;
+use crate::chat::egress::{Failed, Pass, Purpose};
+use crate::chat::error::ChatError;
 use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::error::ToolError;
 use crate::tools::icons::bundled_icon_data_uri;
-use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::registry::{Connector, ConnectorDescriptor, Switch, ToolDefinition};
 use async_trait::async_trait;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, USER_AGENT};
-use reqwest::redirect::Policy;
-use reqwest::{Client, Method};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::Method;
 use scraper::{ElementRef, Node, Selector};
 use serde_json::{json, Value};
 use std::sync::LazyLock;
@@ -17,38 +17,14 @@ const MAX_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 100_000;
 const USER_AGENT_VALUE: &str = "Cortex-Desktop/1.0";
 
+#[derive(Default)]
 pub struct BrowserConnector {
-    http: Client,
-    /// For a request that sends something: it is not repeated on another website, where the
-    /// person was not asked about it.
-    sending: Client,
+    switch: Switch,
 }
 
 impl BrowserConnector {
     pub fn new() -> Self {
-        let client = |redirects: Policy| {
-            Client::builder()
-                .timeout(Duration::from_secs(30))
-                .redirect(redirects)
-                .build()
-                .expect("failed to build HTTP client")
-        };
-        // Only these two repeat what was sent; the others become a plain GET.
-        let same_site = Policy::custom(|attempt| {
-            let repeats = matches!(attempt.status().as_u16(), 307 | 308);
-            let start = attempt.previous().first().and_then(|u| site(u.as_str()));
-            if repeats && start != site(attempt.url().as_str()) {
-                attempt.stop()
-            } else if attempt.previous().len() > 10 {
-                attempt.error("too many redirects")
-            } else {
-                attempt.follow()
-            }
-        });
-        Self {
-            http: client(Policy::limited(10)),
-            sending: client(same_site),
-        }
+        Self::default()
     }
 
     fn validate_url(url: &str) -> Result<(), ToolError> {
@@ -64,7 +40,6 @@ impl BrowserConnector {
 
     fn parse_headers(input: Option<&Value>) -> Result<HeaderMap, ToolError> {
         let mut headers = HeaderMap::new();
-        headers.insert(USER_AGENT, HeaderValue::from_static(USER_AGENT_VALUE));
 
         let Some(Value::Object(map)) = input else {
             return Ok(headers);
@@ -93,23 +68,28 @@ impl BrowserConnector {
         body: Option<Value>,
     ) -> Result<Fetched, ToolError> {
         Self::validate_url(url)?;
-        crate::chat::egress::check(crate::chat::egress::Purpose::WebPage, url)
-            .map_err(|b| ToolError::AccessDenied(b.message()))?;
 
-        let client = if method == Method::GET {
-            &self.http
-        } else {
-            &self.sending
+        let failed = |e: Failed| match e {
+            Failed::Refused(why) => ToolError::AccessDenied(why.to_string()),
+            e => ToolError::ExecutionFailed(e.to_string()),
         };
-        let mut request = client.request(method, url).headers(headers);
+        let refused = |e: ChatError| ToolError::ExecutionFailed(e.to_string());
+        let switch = self.switch.clone();
+        let pass = Pass::app(Purpose::WebPage).when(move |_| {
+            switch
+                .check()
+                .map_err(|e| ChatError::Invalid(e.to_string()))
+        });
+        let client = pass.named(USER_AGENT_VALUE, url, Some(Duration::from_secs(30)));
+        let mut request = client.map_err(refused)?.request(method, url);
+        // One that carries headers goes to the server it names and to no other.
+        if !headers.is_empty() {
+            request = request.headers(headers);
+        }
         if let Some(body) = body {
             request = request.json(&body);
         }
-
-        let response = request
-            .send()
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        let response = request.send().await.map_err(failed)?;
 
         let status = response.status().as_u16();
         let final_url = response.url().to_string();
@@ -167,6 +147,10 @@ struct Fetched {
 impl Connector for BrowserConnector {
     fn id(&self) -> &str {
         "browser"
+    }
+
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
     }
 
     fn descriptor(&self) -> ConnectorDescriptor {
@@ -539,6 +523,13 @@ mod tests {
                 post(|| async { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, "/in")]) }),
             )
             .route(
+                "/seen",
+                post({
+                    let to = to.clone();
+                    move || async move { (StatusCode::FOUND, [(LOCATION, to)]) }
+                }),
+            )
+            .route(
                 "/away",
                 post(move || async move { (StatusCode::TEMPORARY_REDIRECT, [(LOCATION, away)]) }),
             );
@@ -550,9 +541,69 @@ mod tests {
         assert_eq!(out["status"], 307, "{out}");
         assert_eq!(out["redirect_not_followed"], json!(to));
         assert_eq!(got.load(Ordering::SeqCst), 0);
+        // Nor is another website told where a request that sent something leads.
+        let out = browser.invoke("fetch", send("/seen")).await.unwrap();
+        assert_eq!(out["status"], 302, "{out}");
+        assert_eq!(out["redirect_not_followed"], json!(to));
+        assert_eq!(got.load(Ordering::SeqCst), 0);
         let out = browser.invoke("fetch", send("/here")).await.unwrap();
         assert_eq!(out["content"], "got it", "{out}");
         assert_eq!(got.load(Ordering::SeqCst), 1);
+    }
+
+    /// A plain read goes on to another server, one with headers for the first does not, and with
+    /// Privado on none goes there.
+    #[tokio::test]
+    async fn only_a_plain_read_goes_on_and_only_where_privado_lets_it() {
+        use crate::chat::egress;
+        use axum::http::{header::LOCATION, HeaderMap, StatusCode};
+        type Seen = std::sync::Arc<std::sync::Mutex<Vec<bool>>>;
+
+        async fn serve(app: axum::Router) -> u16 {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            port
+        }
+        let seen = Seen::default();
+        let keyed = seen.clone();
+        let other = serve(
+            axum::Router::new().fallback(move |headers: HeaderMap| async move {
+                keyed
+                    .lock()
+                    .unwrap()
+                    .push(headers.contains_key("x-api-key"));
+                "the page"
+            }),
+        )
+        .await;
+        // `0.0.0.0` is this computer's too, and counts as another machine.
+        let moved = move || async move {
+            let to = [(LOCATION, format!("http://0.0.0.0:{other}/page"))];
+            (StatusCode::FOUND, to)
+        };
+        let start = serve(axum::Router::new().fallback(moved)).await;
+        let url = format!("http://127.0.0.1:{start}/");
+        let keyed = json!({ "url": url, "headers": { "X-Api-Key": "k" } });
+        let read = json!({ "url": url });
+        let browser = BrowserConnector::new();
+
+        let dir = tempfile::tempdir().unwrap();
+        let _here = egress::in_folder(dir.path());
+        let out = browser.invoke("fetch", keyed).await.unwrap();
+        assert_eq!(out["status"], 302, "{out}");
+        assert_eq!(*seen.lock().unwrap(), Vec::<bool>::new());
+        let out = browser.invoke("fetch", read.clone()).await.unwrap();
+        assert_eq!(out["content"], "the page", "{out}");
+        assert_eq!(*seen.lock().unwrap(), [false]);
+
+        egress::set_private(dir.path(), true);
+        let refused = browser.invoke("fetch", read).await;
+        assert!(
+            matches!(&refused, Err(ToolError::AccessDenied(m)) if m.contains("[privado-blocked:web-page]")),
+            "{refused:?}"
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]

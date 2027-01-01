@@ -4,7 +4,9 @@ use super::*;
 use crate::chat::code::{self, Unverified};
 use crate::chat::context::UsageTotals;
 use cortex_kernel::verify::source_file;
+use regex::Regex;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 /// Cancellation flag for callers that manage their own presentation.
 pub(crate) async fn turn(
@@ -93,6 +95,10 @@ pub(super) struct Evidence {
     pub(super) check: Option<code::AttemptCheck>,
     /// The turn was given its one correction after a failed check.
     pub(super) corrected: bool,
+    /// The model was asked again since its last call, because its reply was a written call.
+    pub(super) asked_again: bool,
+    /// It gave no answer that can be read.
+    pub(super) no_answer: bool,
     /// The tools offered to the model: only a call to one of them, written as text, is a
     /// pseudo-call.
     tools: Vec<String>,
@@ -178,6 +184,16 @@ impl Evidence {
         let edit = self.edit();
         let end = classify(&answer, &self.tools, edit, self.last_test);
         use Unverified::*;
+        if self.no_answer {
+            return Finish::Unverified(PseudoCall);
+        }
+        let end = match end {
+            // The person asked how such calls are written.
+            Finish::Unverified(PseudoCall) if asks_about_calls(chat) => {
+                classify("An example.", &[], edit, self.last_test)
+            }
+            end => end,
+        };
         if matches!(end, Finish::Unverified(Empty | PseudoCall | Announcement)) {
             return end;
         }
@@ -437,7 +453,7 @@ fn pseudo_call(answer: &str, tools: &[String]) -> bool {
             s.split_once('\n').map_or(s, |(_, body)| body).trim()
         });
     let lower = body.to_lowercase();
-    if CALL_MARKS.iter().any(|mark| lower.starts_with(mark)) {
+    if CALL_MARKS.iter().any(|mark| lower.starts_with(mark)) || written_call(answer) {
         return true;
     }
     let offered = |name: &str| {
@@ -461,6 +477,43 @@ fn pseudo_call(answer: &str, tools: &[String]) -> bool {
         return false;
     };
     !body.contains('\n') && offered(name) && args.ends_with([')', '}'])
+}
+
+/// Whether `text` holds a tool call in a model's wire format, wherever it stands: a mark and what a
+/// call has after it. Not one in a code block, between backticks or in quotation marks, which is an
+/// example.
+pub(super) fn written_call(text: &str) -> bool {
+    static CODE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?s)```.*?(?:```|$)|`[^`\n]+`"));
+    static CALL: LazyLock<Regex> = LazyLock::new(|| {
+        regex(
+            r#"(?i)(?:^|[^"'“‘«„])(?:\[called tool [\w.:-]+ with \{|<(?:tool_call|function_call)>\s*[{<]|<function=[\w.:-]+>|<invoke name=|<\|(?:python_tag|tool_call\w*)\|>|\[tool_calls\]\s*[\[{]|to=functions\.\w)"#,
+        )
+    });
+    CALL.is_match(&CODE.replace_all(text, " "))
+}
+
+fn regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("a fixed pattern")
+}
+
+/// Whether the message this turn answers speaks of tool calls as text, in any of the app's languages.
+fn asks_about_calls(chat: &Conversation) -> bool {
+    static ABOUT: LazyLock<Regex> = LazyLock::new(|| {
+        regex(
+            r"(?i)(?:tool|function)s?[ _-]?(?:call|use\b|aufruf)|called tool|<invoke|python_tag|chamadas? (?:de|a|à|da)s? (?:ferramenta|fun[cç])|llamadas? (?:a|de) (?:las? )?(?:herramienta|funci)|appels? (?:d.outil|de fonction)|(?:werkzeug|funktions)aufruf|استدعاء",
+        )
+    });
+    let asked = store::last_prompt(chat).and_then(|at| chat.messages.get(at));
+    asked.is_some_and(|asked| ABOUT.is_match(&context::message_text(asked)))
+}
+
+/// Whether the chat's last reply is a call written as text, to one of `tools` or in a model's own
+/// format, which the person did not ask to see. One in a code block is an example.
+pub(super) fn writes_a_call(chat: &Conversation, tools: &[String]) -> bool {
+    let text = chat.messages.last().map(context::message_text);
+    let text = text.unwrap_or_default();
+    let call = written_call(&text) || !text.trim().starts_with("```") && pseudo_call(&text, tools);
+    call && !asks_about_calls(chat)
 }
 
 // Only a command with an attributable exit status counts. In particular `echo npm test`
@@ -605,6 +658,30 @@ mod tests {
             "تم إصلاح الخطأ وجميع الاختبارات ناجحة.",
             "修复了解析错误，所有测试都通过了。",
         ] {
+            assert_eq!(answer(text), Finish::Verified, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_written_call_is_found_wherever_it_stands_and_an_example_is_not_one() {
+        for text in [
+            "I repeat the game with more room:[called tool canvas with {\"id\":\"a\"}]",
+            "Now:\n\n[called tool canvas with {\"id\":\"a",
+            "Here it is.\n<tool_call>\n{\"name\":\"x\"}</tool_call>",
+            "One more. <function=bash__run>{\"command\":\"ls\"}",
+            "Done. [TOOL_CALLS] [{\"name\":\"x\"}]",
+        ] {
+            assert!(written_call(text), "{text}");
+            assert_eq!(answer(text), Finish::Unverified(PseudoCall), "{text}");
+        }
+        for text in [
+            "Earlier calls show as `[called tool canvas with {}]` there.",
+            "It wrote “[called tool canvas with {…}]” and stopped.",
+            "For example:\n```\n[called tool canvas with {\"id\":1}]\n```\nThat is all.",
+            "It said [called tool] and moved on.",
+            "Put the text in <tool_call> tags.",
+        ] {
+            assert!(!written_call(text), "{text}");
             assert_eq!(answer(text), Finish::Verified, "{text}");
         }
     }

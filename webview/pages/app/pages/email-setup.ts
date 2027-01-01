@@ -5,7 +5,7 @@
  * tests both servers first, and the test can be cancelled.
  */
 import { api, newId, type ConnectorManifest } from '../core/api';
-import { EMAIL_PRESETS, OTHER_SERVER, type Preset, presetFor, PROVIDER_BUTTONS, type Security } from './email-presets';
+import { EMAIL_PRESETS, keepsPassword, OTHER_SERVER, type Preset, presetFor, PROVIDER_BUTTONS, type Security } from './email-presets';
 import { h } from '../ui/h';
 import { modal } from '../ui/overlay';
 import { dialogActions, field, modalHeader } from '../ui/ui';
@@ -98,6 +98,15 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
       }
       const imapPort = Number(imap.port.value);
       const smtpPort = Number(smtp.port.value);
+      const entered = {
+        imap_host: imap.host.value.trim(),
+        imap_port: imapPort,
+        imap_security: imap.security.value as Security,
+        smtp_host: smtp.host.value.trim(),
+        smtp_port: smtpPort,
+        smtp_security: smtp.security.value as Security,
+        username: username.value.trim(),
+      };
       const valid = (port: number) => Number.isInteger(port) && port >= 1 && port <= 65535;
       if (!imap.host.value.trim() || !smtp.host.value.trim() || !username.value.trim() || !valid(imapPort) || !valid(smtpPort)) {
         status.textContent = 'Enter both servers, valid ports and a username.';
@@ -107,22 +116,17 @@ export function openEmailSetup(manifest: ConnectorManifest): Promise<void> {
         status.textContent = 'Enter the password.';
         return;
       }
+      if (saved && !password.value && !keepsPassword(saved, entered)) {
+        status.textContent = 'Enter the password again: the server or the username changed.';
+        password.focus();
+        return;
+      }
       attempt = newId();
       save.disabled = true;
       cancel.textContent = 'Stop test';
       status.textContent = 'Testing the IMAP and SMTP servers…';
       try {
-        await api.connectConnector(manifest.id, attempt, {
-          imap_host: imap.host.value.trim(),
-          imap_port: imapPort,
-          imap_security: imap.security.value,
-          smtp_host: smtp.host.value.trim(),
-          smtp_port: smtpPort,
-          smtp_security: smtp.security.value,
-          username: username.value.trim(),
-          address: address.value.trim() || null,
-          password: password.value,
-        });
+        await api.connectConnector(manifest.id, attempt, { ...entered, address: address.value.trim() || null, password: password.value });
         close();
       } catch (e) {
         status.textContent = String(e);

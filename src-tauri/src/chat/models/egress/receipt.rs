@@ -1,6 +1,6 @@
 //! Remote operations whose policy decision must be sealed before dispatch.
 
-use super::{check_in, on_this_computer, ChatError, Path, Purpose};
+use super::{on_this_computer, ChatError, Path, Purpose};
 use crate::chat::audit::{self, Entry, Kind, Outcome};
 
 /// Local-only callers (for example the built-in benchmark) have no profile.
@@ -42,7 +42,7 @@ pub(in crate::chat) fn host(address: &str) -> Option<String> {
 }
 
 impl Operation {
-    fn identity(self) -> (Purpose, &'static str) {
+    pub(crate) fn identity(self) -> (Purpose, &'static str) {
         match self {
             Self::Speak => (Purpose::Speech, "speech_synthesis"),
             Self::Transcribe => (Purpose::Speech, "transcription"),
@@ -62,14 +62,22 @@ impl Operation {
         }
     }
 
+    /// The pass of its requests, once it was recorded.
+    pub(crate) fn pass(self, dir: &Path) -> super::Pass {
+        super::Pass::new(dir, self.identity().0)
+    }
+
     pub(crate) fn check(self, dir: &Path, address: &str) -> Result<(), ChatError> {
-        let (purpose, tool) = self.identity();
-        let decision = check_in(dir, purpose, address);
+        let (_, tool) = self.identity();
+        let decision = self.pass(dir).check(address);
         if on_this_computer(address) {
-            return decision.map_err(Into::into);
+            return decision;
         }
         let host = host(address);
-        let (outcome, reason) = if decision.is_err() {
+        let confidential = |why: &ChatError| why.to_string() == super::send::CONTENT_STAYS;
+        let (outcome, reason) = if decision.as_ref().is_err_and(confidential) {
+            (Outcome::Denied, "confidential")
+        } else if decision.is_err() {
             (Outcome::Denied, "private")
         } else if host.is_none() {
             (Outcome::Denied, "invalid_destination")

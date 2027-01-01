@@ -10,10 +10,16 @@
 //! decides. What it keeps back is named in one sentence, and what it lets through to a model here
 //! is remembered, so the turn can mark its chat confidential.
 
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 
 use cortex_artifacts::Classification;
+use cortex_store::references::References;
+
+use crate::chat::references;
+use crate::support::error::StoreError;
 
 /// Who reads the content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +30,124 @@ pub(crate) enum Reader {
     Cloud,
 }
 
+/// Content the gate's reader was given, by what says its classification now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Given {
+    Artifact(String),
+    Library(String),
+    Chat(String),
+    /// A text, by a reading of what it and its chat refer to.
+    Text(Ask),
+}
+
+/// Says whether something stays on this computer now.
+#[derive(Clone)]
+pub(crate) struct Ask(std::sync::Arc<dyn Fn() -> bool + Send + Sync>);
+
+impl Ask {
+    pub(crate) fn new(stays: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Ask(std::sync::Arc::new(stays))
+    }
+
+    pub(crate) fn stays(&self) -> bool {
+        (self.0)()
+    }
+
+    /// Asks, when called, whether it may leave.
+    pub(crate) fn open(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let ask = self.clone();
+        move || !ask.stays()
+    }
+}
+
+impl std::fmt::Debug for Ask {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Ask")
+    }
+}
+
+impl PartialEq for Ask {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Ask {}
+
+impl Given {
+    /// Whether it stays on this computer now. What is gone keeps nothing here.
+    fn stays(&self, config_dir: &Path) -> bool {
+        match self {
+            Given::Text(ask) => ask.stays(),
+            Given::Artifact(id) => id.parse().is_ok_and(|id| {
+                match cortex_store::artifacts::ArtifactStore::local(config_dir).load(&id) {
+                    Ok(envelope) => envelope.classification.stays_here(),
+                    Err(e) => !matches!(e, StoreError::NotFound { .. }),
+                }
+            }),
+            Given::Library(id) => match crate::chat::libraries::find(config_dir, id) {
+                Ok(library) => library.is_some_and(|l| l.classification.stays_here()),
+                Err(_) => true,
+            },
+            Given::Chat(id) => references::saved_chat_stays(config_dir, id),
+        }
+    }
+}
+
+/// What a turn's gates gave, also after a backup model took over: asked again before each request.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GivenSoFar(std::sync::Arc<Mutex<Vec<Given>>>);
+
+impl GivenSoFar {
+    pub(crate) fn of(given: impl IntoIterator<Item = Given>) -> Self {
+        GivenSoFar(std::sync::Arc::new(Mutex::new(given.into_iter().collect())))
+    }
+
+    fn list(&self) -> Vec<Given> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Adds what was asked, beside what the gate gave.
+    pub(crate) fn also(&self, stays: Ask) {
+        let mut given = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        given.push(Given::Text(stays));
+    }
+
+    /// Asks, when called, whether what was given by then may still leave.
+    pub(crate) fn open(&self, config_dir: &Path) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (given, dir) = (self.clone(), config_dir.to_path_buf());
+        move || given.may_leave(&dir)
+    }
+
+    /// Whether none of it stays on this computer now.
+    pub(crate) fn may_leave(&self, config_dir: &Path) -> bool {
+        !self.list().iter().any(|one| one.stays(config_dir))
+    }
+}
+
+/// What the text a turn starts from was made from, by the turn's chat, and what that turn is given:
+/// kept for as long as whoever started the turn holds it.
+#[derive(Debug, Default)]
+pub(crate) struct Handed(Mutex<HashMap<String, Weak<Mutex<Vec<Given>>>>>);
+
+impl Handed {
+    /// The next turns of `chat` start from a text made from what `from` holds now.
+    pub(crate) fn to(&self, chat: &str, from: &GivenSoFar) -> GivenSoFar {
+        let given = GivenSoFar::of(from.list());
+        let mut chats = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        chats.retain(|_, one| one.strong_count() > 0);
+        chats.insert(chat.to_string(), Arc::downgrade(&given.0));
+        given
+    }
+
+    /// What a turn of `chat` adds to.
+    pub(crate) fn of(&self, chat: &str) -> GivenSoFar {
+        let chats = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let handed = chats.get(chat).and_then(Weak::upgrade);
+        handed.map(GivenSoFar).unwrap_or_default()
+    }
+}
+
 /// The gate for one reader. Shared by everything one turn (or one call) sends.
 #[derive(Debug)]
 pub(crate) struct Gate {
@@ -31,10 +155,15 @@ pub(crate) struct Gate {
     withheld: Mutex<Vec<String>>,
     /// How many of `withheld` [`Self::news`] already said.
     said: Mutex<usize>,
-    read_confidential: AtomicBool,
+    read_confidential: Arc<AtomicBool>,
+    /// What the chat holds or refers to is confidential, or cannot be read.
+    question_stays: Arc<AtomicBool>,
     /// The ids of the artifacts let through, for the activity log's record of what left
     /// (R6.11).
     passed: Mutex<Vec<String>>,
+    given: GivenSoFar,
+    /// What was given since [`Self::newly_given`].
+    new: Mutex<Vec<Given>>,
 }
 
 impl Gate {
@@ -43,24 +172,28 @@ impl Gate {
             reader,
             withheld: Mutex::new(Vec::new()),
             said: Mutex::new(0),
-            read_confidential: AtomicBool::new(false),
+            read_confidential: Arc::default(),
+            question_stays: Arc::default(),
             passed: Mutex::new(Vec::new()),
+            given: GivenSoFar::default(),
+            new: Mutex::default(),
         }
     }
 
     /// The gate for the model `reference` (`vendor/model`). A profile or Automático that is not
     /// resolved yet counts as the cloud: it may become one.
-    pub(crate) fn for_model(reference: &str) -> Self {
-        Gate::new(reader_of(reference))
+    pub(crate) fn for_model(config_dir: &Path, reference: &str) -> Self {
+        Gate::new(reader_of(config_dir, reference))
     }
 
     /// The gate for a turn on `reference` in `chat`. A chat that already read
     /// confidential content goes to no model elsewhere, whatever answers in its place: refused.
     pub(crate) fn for_turn(
+        config_dir: &Path,
         reference: &str,
         chat: &crate::chat::store::Conversation,
     ) -> Result<Self, crate::chat::error::ChatError> {
-        let gate = Gate::for_model(reference);
+        let gate = Gate::for_model(config_dir, reference);
         if !gate.chat(&chat.title, chat.confidential) {
             return Err(crate::chat::error::ChatError::Invalid(STOPPED.into()));
         }
@@ -104,7 +237,51 @@ impl Gate {
         if !ids.iter().any(|i| i == id) {
             ids.push(id.to_string());
         }
+        self.gave(Given::Artifact(id.to_string()));
         Some(passed)
+    }
+
+    /// Remembers that the reader was given `content`, which may become confidential before the next
+    /// request that carries it.
+    pub(crate) fn gave(&self, content: Given) {
+        let mut new = self.new.lock().unwrap_or_else(|e| e.into_inner());
+        new.push(content.clone());
+        let mut given = self.given.0.lock().unwrap_or_else(|e| e.into_inner());
+        if !given.contains(&content) {
+            given.push(content);
+        }
+    }
+
+    /// [`Self::gave`] for all that `other` holds.
+    pub(crate) fn took(&self, other: &GivenSoFar) {
+        other.list().into_iter().for_each(|one| self.gave(one));
+    }
+
+    /// Adds to `read`, by id, what was given since the last call.
+    pub(crate) fn newly_given(&self, read: &mut References) {
+        for one in self.new.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            match one {
+                Given::Artifact(id) => read.artifacts.insert(id),
+                Given::Library(id) => read.libraries.insert(id),
+                Given::Chat(id) => read.chats.insert(id),
+                Given::Text(_) => false,
+            };
+        }
+    }
+
+    pub(crate) fn given(&self) -> GivenSoFar {
+        self.given.clone()
+    }
+
+    /// Adds to `given`, which is asked with what this gate gives.
+    pub(crate) fn adding_to(mut self, given: GivenSoFar) -> Self {
+        self.given = given;
+        self
+    }
+
+    /// Whether what the reader was given stays on this computer now, for a text it wrote.
+    pub(crate) fn stays(&self, config_dir: &Path) -> bool {
+        self.read_confidential() || !self.given.may_leave(config_dir)
     }
 
     /// The ids of the artifacts let through so far.
@@ -126,6 +303,16 @@ impl Gate {
         self.pass(title, class, ()).is_some()
     }
 
+    /// [`Self::chat`] for the chat `id` as it is saved, read as a source: by its flag and by what it
+    /// refers to. Remembered when let through.
+    pub(crate) fn source_chat(&self, config_dir: &Path, id: &str, title: &str) -> bool {
+        let read = self.chat(title, references::saved_chat_stays(config_dir, id));
+        if read {
+            self.gave(Given::Chat(id.to_string()));
+        }
+        read
+    }
+
     fn withhold(&self, title: &str) {
         let mut withheld = self.withheld.lock().unwrap_or_else(|e| e.into_inner());
         let title = if title.trim().is_empty() {
@@ -141,6 +328,26 @@ impl Gate {
     /// Whether confidential content went through to this (local) reader.
     pub(crate) fn read_confidential(&self) -> bool {
         self.read_confidential.load(Ordering::Relaxed)
+    }
+
+    /// Keeps what the chat asks from the services elsewhere that a search uses. For a reader here,
+    /// which the turn was kept on, the chat counts as one that read confidential content.
+    pub(crate) fn keep_question(&self) {
+        self.question_stays.store(true, Ordering::Relaxed);
+        if self.reader == Reader::Here {
+            self.read_confidential.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether what is searched for goes to no embedding or reranking service elsewhere.
+    pub(crate) fn keeps_question(&self) -> bool {
+        self.question_stays.load(Ordering::Relaxed) || self.read_confidential()
+    }
+
+    /// [`Self::keeps_question`], to be asked again right before the question is sent.
+    pub(crate) fn question(&self) -> Ask {
+        let either = [self.question_stays.clone(), self.read_confidential.clone()];
+        Ask::new(move || either.iter().any(|stays| stays.load(Ordering::Relaxed)))
     }
 
     /// What was kept back, by title.
@@ -167,15 +374,25 @@ impl Gate {
 
     /// Whether a fallback model may take over this reader's request: after confidential content
     /// went to a model here, only another model here.
-    pub(crate) fn fallback_allowed(&self, reference: &str) -> bool {
-        !self.read_confidential() || reader_of(reference) == Reader::Here
+    pub(crate) fn fallback_allowed(&self, config_dir: &Path, reference: &str) -> bool {
+        !self.read_confidential() || reader_of(config_dir, reference) == Reader::Here
     }
 
     /// Later tool reads must use the actual recipient after an allowed fallback.
     /// Keep the gate (including its confidential flag) for a same-class switch.
-    pub(crate) fn switch_reader(self: &mut std::sync::Arc<Self>, reference: &str) {
-        if self.reader != reader_of(reference) {
-            *self = std::sync::Arc::new(Self::for_model(reference));
+    pub(crate) fn switch_reader(
+        self: &mut std::sync::Arc<Self>,
+        config_dir: &Path,
+        reference: &str,
+    ) {
+        let reader = reader_of(config_dir, reference);
+        if self.reader != reader {
+            let mut next = Self::new(reader);
+            next.given = self.given.clone();
+            if self.question_stays.load(Ordering::Relaxed) {
+                next.keep_question();
+            }
+            *self = std::sync::Arc::new(next);
         }
     }
 }
@@ -184,10 +401,11 @@ impl Gate {
 /// after the chat read confidential content (`stay_here`), only to a model here, and the new chat
 /// is confidential too (the answer). Refused otherwise.
 pub(crate) fn carries(
+    config_dir: &Path,
     reference: &str,
     stay_here: bool,
 ) -> Result<bool, crate::chat::error::ChatError> {
-    if stay_here && reader_of(reference) != Reader::Here {
+    if stay_here && reader_of(config_dir, reference) != Reader::Here {
         return Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()));
     }
     Ok(stay_here)
@@ -197,7 +415,7 @@ pub(crate) fn carries(
 /// the gate lets it, else the model on this computer nearest to `profile`, searched over R5.8's
 /// rungs; `None` when there is none, and then nothing is sent.
 pub(crate) async fn model_for(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: Option<String>,
     class: Classification,
     profile: crate::chat::profiles::Profile,
@@ -213,7 +431,7 @@ pub(crate) async fn model_on(
     class: Classification,
     profile: crate::chat::profiles::Profile,
 ) -> Option<String> {
-    if let Some(r) = reference.filter(|r| Gate::for_model(r).admits(class)) {
+    if let Some(r) = reference.filter(|r| !class.stays_here() || rungs.runs_here(r)) {
         return Some(r);
     }
     crate::chat::decisor::routing::stay_here(rungs, profile)
@@ -222,32 +440,40 @@ pub(crate) async fn model_on(
 }
 
 /// The model and its gate for an errand on the text of artifact `artifact_id` ("Improve with
-/// AI"), asked for on `reference`: that model when it may read the artifact, else the nearest
-/// model here; an error with the one sentence when there is none.
+/// AI") or on one that `stays` here for what it refers to or the chat it is written in, asked for
+/// on `reference`: that model when it may read the text, else the nearest model here; an error with
+/// the one sentence when there is none.
 pub(crate) async fn for_errand(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: &str,
     artifact_id: Option<String>,
+    stays: Ask,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
-    let Some(envelope) = artifact_id.and_then(|id| id.parse().ok()).and_then(|id| {
-        cortex_store::artifacts::ArtifactStore::local(config_dir)
-            .load(&id)
-            .ok()
-    }) else {
-        return Ok((concrete.clone(), Gate::for_model(&concrete)));
+    let named = artifact_id.clone();
+    let (title, class) = match artifact_id.and_then(|id| id.parse().ok()) {
+        Some(id) => match cortex_store::artifacts::ArtifactStore::local(config_dir).load(&id) {
+            Ok(envelope) => (envelope.title, envelope.classification),
+            Err(StoreError::NotFound { .. }) => Default::default(),
+            // It is there, and what it is cannot be read.
+            Err(_) => (id.to_string(), Classification::Confidential),
+        },
+        None => Default::default(),
     };
-    let class = envelope.classification;
-    let model = model_for(
-        config_dir,
-        Some(concrete),
-        class,
-        crate::chat::profiles::Profile::Fast,
-    )
-    .await;
-    let gate = Gate::for_model(model.as_deref().unwrap_or_default());
-    match (gate.pass(&envelope.title, class, ()), model) {
+    let class = match stays.stays() && !class.stays_here() {
+        true => Classification::Confidential,
+        false => class,
+    };
+    let fast = crate::chat::profiles::Profile::Fast;
+    let model = model_for(config_dir, Some(concrete), class, fast).await;
+    let gate = Gate::for_model(config_dir, model.as_deref().unwrap_or_default());
+    gate.gave(Given::Text(stays));
+    if let Some(id) = named {
+        gate.gave(Given::Artifact(id));
+    }
+    match (gate.pass(&title, class, ()), model) {
         (Some(()), Some(model)) => Ok((model, gate)),
+        _ if title.is_empty() => Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into())),
         _ => Err(crate::chat::error::ChatError::Invalid(
             gate.sentence()
                 .unwrap_or_else(|| crate::chat::profiles::NO_LOCAL.into()),
@@ -259,23 +485,25 @@ pub(crate) async fn for_errand(
 /// reflection) asked for on `reference`: refused when the chat read confidential content and
 /// the model is not on this computer. The gate then keeps a cloud backup model out too.
 pub(crate) async fn for_chat(
-    config_dir: &std::path::Path,
+    config_dir: &Path,
     reference: &str,
     title: &str,
-    confidential: bool,
+    stays: Ask,
 ) -> Result<(String, Gate), crate::chat::error::ChatError> {
     let concrete = crate::chat::connect::concrete(config_dir, reference).await?;
-    let gate = Gate::for_model(&concrete);
-    if gate.chat(title, confidential) {
+    let gate = Gate::for_model(config_dir, &concrete);
+    if gate.chat(title, stays.stays()) {
+        gate.gave(Given::Text(stays));
         Ok((concrete, gate))
     } else {
         Err(crate::chat::error::ChatError::Invalid(CHAT_STAYS.into()))
     }
 }
 
-/// Where `reference` runs.
-pub(crate) fn reader_of(reference: &str) -> Reader {
-    if crate::chat::profiles::runs_here(reference) {
+/// Where `reference` runs, with the settings in `config_dir`.
+pub(crate) fn reader_of(config_dir: &Path, reference: &str) -> Reader {
+    let file = crate::chat::providers::load(config_dir);
+    if crate::chat::profiles::runs_here(&file, reference) {
         Reader::Here
     } else {
         Reader::Cloud
@@ -309,7 +537,7 @@ pub(crate) const CHAT_STAYS: &str = "Not sent: this chat read a confidential art
 
 /// Said when a chat whose history holds confidential content would go to a cloud model and
 /// there is no model here.
-pub(crate) const STOPPED: &str = "Not sent: this chat holds a confidential artifact, which stays on this computer, but there is no model here to answer it. Set one up under Settings → Model.";
+pub(crate) const STOPPED: &str = "Not sent: this chat or message refers to something confidential, or to something that cannot be read, so it stays on this computer, but there is no model here to answer it. Set one up under Settings → Model, or start a new chat without it.";
 
 #[cfg(test)]
 mod tests {
@@ -347,6 +575,7 @@ mod tests {
 
     #[test]
     fn a_local_reader_reads_and_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
         let here = Gate::new(Reader::Here);
         assert_eq!(
             here.pass("Salaries", Classification::Confidential, 2),
@@ -354,8 +583,8 @@ mod tests {
         );
         assert!(here.read_confidential());
         assert!(here.sentence().is_none());
-        assert!(!here.fallback_allowed("anthropic/claude-haiku-5-5"));
-        assert!(here.fallback_allowed("local/qwen3.5-0.8b"));
+        assert!(!here.fallback_allowed(dir.path(), "anthropic/claude-haiku-5-5"));
+        assert!(here.fallback_allowed(dir.path(), "local/qwen3.5-0.8b"));
     }
 
     #[test]
@@ -367,10 +596,12 @@ mod tests {
 
     #[test]
     fn unresolved_references_count_as_the_cloud() {
-        assert_eq!(reader_of("profile/fast"), Reader::Cloud);
-        assert_eq!(reader_of("auto/router"), Reader::Cloud);
-        assert_eq!(reader_of("anthropic/claude-haiku-5-5"), Reader::Cloud);
-        assert_eq!(reader_of("local/qwen3.5-0.8b"), Reader::Here);
+        let dir = tempfile::tempdir().unwrap();
+        let of = |reference| reader_of(dir.path(), reference);
+        assert_eq!(of("profile/fast"), Reader::Cloud);
+        assert_eq!(of("auto/router"), Reader::Cloud);
+        assert_eq!(of("anthropic/claude-haiku-5-5"), Reader::Cloud);
+        assert_eq!(of("local/qwen3.5-0.8b"), Reader::Here);
     }
 
     #[test]

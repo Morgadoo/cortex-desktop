@@ -1,6 +1,7 @@
 //! Qdrant as the vector store, over its REST API. What it may receive is decided in
 //! `reach.rs`: [`sync`] sends only the libraries its [`Reach`] lets go.
 
+use crate::chat::egress::{only_while, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,18 +12,6 @@ use super::{libraries, read_cache, EmbeddingSettings, Passage, Reach};
 
 /// Points sent per upsert.
 const UPSERT_BATCH: usize = 128;
-
-async fn key() -> String {
-    let Ok(account) = crate::account::AccountId::parse(crate::chat::LOCAL_ACCOUNT) else {
-        return String::new();
-    };
-    crate::tools::auth::keychain_secrets(account)
-        .load(super::QDRANT_SECRET)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_default()
-}
 
 /// One collection per embedding model, since each has its own width and meaning.
 pub(in crate::chat::grounding) fn collection(model: &str) -> String {
@@ -50,30 +39,28 @@ pub(in crate::chat::grounding) fn point_id(library: &str, document: &str, passag
     h & (u64::MAX >> 1)
 }
 
+/// The gate is asked for each request of a sync, also after the keychain.
 async fn call(
+    config_dir: &Path,
     settings: &EmbeddingSettings,
     method: reqwest::Method,
     path: &str,
     body: Option<Value>,
 ) -> Result<(u16, Value), ChatError> {
-    let client = crate::support::http::client(std::time::Duration::from_secs(60))
-        .map_err(ChatError::Invalid)?;
+    let pass = Pass::new(config_dir, Purpose::Embeddings);
+    let client = pass.client(&settings.qdrant_url, std::time::Duration::from_secs(60))?;
     let mut request = client.request(method, format!("{}{path}", settings.qdrant_url));
     if settings.has_qdrant_key {
-        let key = key().await;
-        if !key.is_empty() {
-            request = request.header("api-key", key);
+        let key = Key::saved(super::QDRANT_SECRET, &settings.qdrant_url).await?;
+        if let Some(key) = &key {
+            request = request.key("api-key", "", key);
         }
     }
     if let Some(body) = body {
         request = request.json(&body);
     }
-    let response = request.send().await.map_err(|e| {
-        ChatError::Invalid(format!(
-            "Qdrant did not answer at {}: {e}",
-            settings.qdrant_url
-        ))
-    })?;
+    let silent = |e| format!("Qdrant did not answer at {}: {e}", settings.qdrant_url);
+    let response = request.send().await.map_err(|e| e.said(silent))?;
     let status = response.status().as_u16();
     let body: Value = response.json().await.unwrap_or(Value::Null);
     Ok((status, body))
@@ -93,8 +80,14 @@ fn failed(what: &str, status: u16, body: &Value) -> String {
 /// Creates the collection for `width`-wide vectors unless it is there. One made for another
 /// width (the model changed under the same name) is dropped and made again: it is Cortex's own,
 /// named for the model, and the vectors it held are rebuilt from the local cache (R5.6).
-async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Result<(), ChatError> {
+async fn ensure(
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    name: &str,
+    width: usize,
+) -> Result<(), ChatError> {
     let (status, body) = call(
+        config_dir,
         settings,
         reqwest::Method::GET,
         &format!("/collections/{name}"),
@@ -111,6 +104,7 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
         }
         log::info!("Qdrant's {name} holds {size}-wide vectors, the model makes {width}: rebuilt");
         let (status, body) = call(
+            config_dir,
             settings,
             reqwest::Method::DELETE,
             &format!("/collections/{name}"),
@@ -132,6 +126,7 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
         )));
     }
     let (status, body) = call(
+        config_dir,
         settings,
         reqwest::Method::PUT,
         &format!("/collections/{name}"),
@@ -148,6 +143,7 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
     // Filters on library and document ids are fast with keyword indexes.
     for field in ["library_id", "document_id"] {
         let _ = call(
+            config_dir,
             settings,
             reqwest::Method::PUT,
             &format!("/collections/{name}/index?wait=true"),
@@ -160,6 +156,7 @@ async fn ensure(settings: &EmbeddingSettings, name: &str, width: usize) -> Resul
 
 /// Deletes a document's passages from collection `name`; `what` names the step in the error.
 async fn delete(
+    config_dir: &Path,
     settings: &EmbeddingSettings,
     name: &str,
     library: &str,
@@ -168,6 +165,7 @@ async fn delete(
 ) -> Result<(), ChatError> {
     let filter = json!({ "must": [{ "key": "library_id", "match": { "value": library } }, { "key": "document_id", "match": { "value": document } }] });
     let (status, body) = call(
+        config_dir,
         settings,
         reqwest::Method::POST,
         &format!("/collections/{name}/points/delete?wait=true"),
@@ -189,6 +187,45 @@ type Marker = BTreeMap<String, BTreeSet<String>>;
 
 fn read_marker(config_dir: &Path) -> Marker {
     crate::chat::store::read_json(&marker_path(config_dir)).unwrap_or_default()
+}
+
+/// Adds the `pending` points in batches, to a server that is `elsewhere` without those of a library
+/// that stays here now.
+async fn send(
+    config_dir: &Path,
+    settings: &EmbeddingSettings,
+    name: &str,
+    pending: &[Value],
+    elsewhere: bool,
+) -> Result<(), ChatError> {
+    let library = |point: &Value| point["payload"]["library_id"].as_str().map(str::to_string);
+    let path = format!("/collections/{name}/points?wait=true");
+    let stays = |id: &String| elsewhere && libraries::stays(config_dir, id);
+    for batch in pending.chunks(UPSERT_BATCH) {
+        let mut goes: BTreeSet<String> = batch.iter().filter_map(library).collect();
+        loop {
+            goes.retain(|id| !stays(id));
+            let sent = |point: &&Value| library(point).is_some_and(|id| goes.contains(&id));
+            let batch: Vec<&Value> = batch.iter().filter(sent).collect();
+            if batch.is_empty() {
+                break;
+            }
+            let body = Some(json!({ "points": batch }));
+            let put = call(config_dir, settings, reqwest::Method::PUT, &path, body);
+            let open = libraries::open_now(config_dir, goes.iter().cloned().collect());
+            let (status, body) = match only_while(open, put).await {
+                Ok(answer) => answer,
+                // One turned while the key was waited for: the others go without it.
+                Err(_) if goes.iter().any(stays) => continue,
+                Err(e) => return Err(e),
+            };
+            if status != 200 {
+                return Err(ChatError::Invalid(failed("store passages", status, &body)));
+            }
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Brings the collection in line with the libraries `reach` sends: new and changed documents are
@@ -261,10 +298,11 @@ pub(in crate::chat::grounding) async fn sync(
     }
     .check(config_dir, &settings.qdrant_url)?;
     if width > 0 {
-        ensure(settings, &name, width).await?;
+        ensure(config_dir, settings, &name, width).await?;
     } else {
         // Nothing to add: only deletions, which need the collection to exist.
         let (status, _) = call(
+            config_dir,
             settings,
             reqwest::Method::GET,
             &format!("/collections/{name}"),
@@ -281,6 +319,7 @@ pub(in crate::chat::grounding) async fn sync(
     // A changed document's old passages go first (it may now have fewer).
     for (library, document) in &changed_docs {
         delete(
+            config_dir,
             settings,
             &name,
             library,
@@ -289,17 +328,21 @@ pub(in crate::chat::grounding) async fn sync(
         )
         .await?;
     }
-    for batch in pending.chunks(UPSERT_BATCH) {
-        let (status, body) = call(
+    // One may become confidential while the others are sent.
+    let turned = |id: &str| reach == Reach::RemoteQdrant && libraries::stays(config_dir, id);
+    let elsewhere = reach == Reach::RemoteQdrant;
+    send(config_dir, settings, &name, &pending, elsewhere).await?;
+    for (library, document) in changed_docs.iter().filter(|(library, _)| turned(library)) {
+        delete(
+            config_dir,
             settings,
-            reqwest::Method::PUT,
-            &format!("/collections/{name}/points?wait=true"),
-            Some(json!({ "points": batch })),
+            &name,
+            library,
+            document,
+            "remove a confidential document",
         )
         .await?;
-        if status != 200 {
-            return Err(ChatError::Invalid(failed("store passages", status, &body)));
-        }
+        now.retain(|stamp| !stamp.starts_with(&format!("{library}/")));
     }
     // Documents and libraries that are gone.
     let gone: BTreeSet<(String, String)> = known
@@ -318,6 +361,7 @@ pub(in crate::chat::grounding) async fn sync(
         .collect();
     for (library, document) in gone.difference(&still) {
         delete(
+            config_dir,
             settings,
             &name,
             library,
@@ -353,6 +397,7 @@ pub(crate) async fn search(
     let ids: Vec<&str> = libraries.iter().map(|l| l.id.as_str()).collect();
     let body = json!({ "vector": vector, "limit": k, "with_payload": true, "filter": { "must": [{ "key": "library_id", "match": { "any": ids } }] } });
     let (status, answer) = call(
+        config_dir,
         settings,
         reqwest::Method::POST,
         &format!("/collections/{name}/points/search"),
@@ -404,7 +449,14 @@ pub(in crate::chat::grounding) fn read_hits(
 /// Checks the server: its version, or why it cannot be used.
 pub async fn check(config_dir: &Path, settings: &EmbeddingSettings) -> Result<String, ChatError> {
     crate::chat::egress::receipt::Operation::VectorProbe.check(config_dir, &settings.qdrant_url)?;
-    let (status, body) = call(settings, reqwest::Method::GET, "/collections", None).await?;
+    let (status, body) = call(
+        config_dir,
+        settings,
+        reqwest::Method::GET,
+        "/collections",
+        None,
+    )
+    .await?;
     if status == 401 || status == 403 {
         return Err(ChatError::Invalid("Qdrant refused the API key.".into()));
     }
@@ -415,7 +467,7 @@ pub async fn check(config_dir: &Path, settings: &EmbeddingSettings) -> Result<St
             &body,
         )));
     }
-    let (_, root) = call(settings, reqwest::Method::GET, "/", None)
+    let (_, root) = call(config_dir, settings, reqwest::Method::GET, "/", None)
         .await
         .unwrap_or((0, Value::Null));
     Ok(root
