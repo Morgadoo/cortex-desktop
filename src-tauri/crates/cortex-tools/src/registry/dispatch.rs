@@ -214,6 +214,20 @@ impl ToolRegistry {
         }
     }
 
+    /// Refuses a tool that the person has turned off, itself or its connector, as [`Self::on_for`].
+    pub fn still_on(
+        &self,
+        connector_id: &str,
+        tool_name: &str,
+        scope: Option<&SessionScope>,
+    ) -> Result<(), ToolError> {
+        if self.saved_tool_policy(connector_id, tool_name) == Some(ToolPolicy::Disable) {
+            return Err(ToolError::ToolDisabled);
+        }
+        let connector = self.get(connector_id);
+        connector.map_or(Ok(()), |connector| self.on_for(&connector, scope))
+    }
+
     /// Re-establishes a session that turned out to be dead and retries the call once.
     ///
     /// Applies to a transport failure on a connector with a session, and to a call that may have
@@ -317,9 +331,12 @@ impl ToolRegistry {
                 .await
             {
                 ApprovalDecision::Deny => return Err(ToolError::ApprovalDenied),
-                ApprovalDecision::Once => {}
-                ApprovalDecision::Always => {
-                    self.remember_always(connector_id, tool_name, pin, reason.as_ref())
+                // The person may have turned it off while the card waited.
+                said => {
+                    self.still_on(connector_id, tool_name, context.scope)?;
+                    if said == ApprovalDecision::Always {
+                        self.remember_always(connector_id, tool_name, pin, reason.as_ref())
+                    }
                 }
             }
         }

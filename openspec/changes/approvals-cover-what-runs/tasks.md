@@ -21,6 +21,7 @@
 - [x] 7.9 A line that the shell changes is not interpreted, a text with two sources counts once, and the agent of a card is compared with the one the card showed, with tests
 - [x] 7.10 A long line is read in little time, and one text from several places is one attachment and counts once, with tests
 - [x] 7.11 "Always allow" for a written tool is for one version, with tests
+- [x] 7.12 A yes given after the connection was turned off keeps nothing, with tests
 - [x] 8.1 The five translations
 - [x] 8.2 In the running app: message another agent in Automatic, and see one card that names both
 - [x] 8.3 Run the checks listed in CONTRIBUTING.md under "Before you push"

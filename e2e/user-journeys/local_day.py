@@ -5,7 +5,7 @@ import sys
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
+from common import Journey, click_css, click_text, connect, invoke, model_calls, reply, screenshot, text_of, until
 
 d = connect()
 j = Journey("local-day", sys.argv[1], d)
@@ -14,8 +14,9 @@ js = d.execute_script
 
 @j.step("Private names the local model that answers")
 def _():
-    d.find_element(By.CSS_SELECTOR, ".composer .model-btn").click()
-    until(lambda: d.find_element(By.CSS_SELECTOR, ".profile-private"), "Private link").click()
+    click_css(d, ".composer .model-btn")
+    until(lambda: text_of(d, ".profile-private"), "Private link")
+    click_css(d, ".profile-private")
     switch = until(lambda: d.find_element(By.CSS_SELECTOR, ".privacy-private input"), "Private")
     js("arguments[0].click()", switch)
     until(lambda: invoke(d, "chat_model_profiles")["settings"]["private"], "Private on")

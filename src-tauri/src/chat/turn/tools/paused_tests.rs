@@ -303,3 +303,81 @@ async fn refuse_and_continue_refuses_as_before() {
         assert!(out.text.contains("may not make changes"), "{}", out.text);
     }
 }
+
+/// The person turns the connection, or the tool, off while its card waits: the call is not made, the
+/// yes is not kept, and once it is on again the next call asks.
+#[tokio::test]
+async fn a_yes_after_the_connection_was_turned_off_keeps_nothing() {
+    use crate::tools::registry::testing::FakeConnector;
+    use cortex_tools::state::ToolPolicy;
+    let connection: fn(&TestHost, bool) =
+        |host, on| host.registry.set_connector_enabled("mcp-notes", on);
+    let one_tool: fn(&TestHost, bool) = |host, on| {
+        let policy = if on {
+            ToolPolicy::Ask
+        } else {
+            ToolPolicy::Disable
+        };
+        host.registry
+            .set_tool_policy("mcp-notes", "add_note", policy);
+    };
+    let add = tool("mcp-notes", "add_note");
+    for (turn, why) in [
+        (connection, "This connection is off."),
+        (one_tool, "tool disabled"),
+    ] {
+        let host = TestHost::new();
+        let notes = FakeConnector::new("mcp-notes")
+            .unvetted()
+            .listing(&["add_note"]);
+        let state = notes.state();
+        host.registry.register(notes);
+        *host.answer.lock().unwrap() = ApprovalDecision::Always;
+        *host.meanwhile.lock().unwrap() = Some(Box::new(move |host| turn(host, false)));
+        let out = call_in(&host, &add, json!({}), ApprovalMode::Ask).await;
+        assert!(out.is_error && out.text.starts_with(why), "{}", out.text);
+        assert!(state.invoked().is_empty());
+        let kept = crate::chat::grants::list(host.dir.path());
+        assert!(kept.is_empty(), "{why}: {kept:?}");
+        // Off, it is refused without a card.
+        call_in(&host, &add, json!({}), ApprovalMode::Ask).await;
+        assert_eq!(host.approvals.lock().unwrap().len(), 1, "{why}");
+        turn(&host, true);
+        let out = call_in(&host, &add, json!({}), ApprovalMode::Ask).await;
+        assert!(!out.is_error, "{}", out.text);
+        assert_eq!(host.approvals.lock().unwrap().len(), 2, "{why}");
+        assert_eq!(crate::chat::grants::list(host.dir.path()).len(), 1);
+    }
+}
+
+/// The same for an API server, whose switch is not the registry's.
+#[tokio::test]
+async fn a_yes_after_an_api_server_was_turned_off_keeps_nothing() {
+    let host = TestHost::new();
+    let file = host.dir.path().join("chat/openapi/servers.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let servers = json!([{ "id": "one", "name": "One", "specUrl": "https://api.invalid/spec",
+        "baseUrl": "https://api.invalid", "hasKey": false, "enabled": true }]);
+    std::fs::write(&file, servers.to_string()).unwrap();
+    *host.answer.lock().unwrap() = ApprovalDecision::Always;
+    let off = |host: &TestHost| {
+        let servers = host.state.part::<crate::chat::openapi::Off>();
+        servers.turn(host.dir.path(), "one", false).unwrap();
+    };
+    *host.meanwhile.lock().unwrap() = Some(Box::new(off));
+    let out = call_in(
+        &host,
+        &tool("openapi-one", "add_note"),
+        json!({}),
+        ApprovalMode::Ask,
+    )
+    .await;
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
+    assert!(
+        out.text.starts_with("This connection is off."),
+        "{}",
+        out.text
+    );
+    assert!(out.text.contains("do not retry it"), "{}", out.text);
+    assert!(crate::chat::grants::list(host.dir.path()).is_empty());
+}

@@ -8,7 +8,7 @@ import { blockedSentence, OPEN_PRIVATE_SETTING } from '../core/privado';
 import { h } from './h';
 import { icon } from './icons';
 import { markdownHooks } from './markdown';
-import { toast } from './overlay';
+import { pageBottom, toast } from './overlay';
 import { activity } from './activity';
 
 export interface LinkPreview {
@@ -122,7 +122,7 @@ function showCard(anchor: HTMLAnchorElement) {
     );
     // Open upwards when the card would leave the window.
     const height = shown.getBoundingClientRect().height;
-    if (below + height > window.innerHeight - 8) shown.style.top = `${Math.max(8, rect.top - height - 8)}px`;
+    if (below + height > pageBottom() - 8) shown.style.top = `${Math.max(8, rect.top - height - 8)}px`;
   });
 }
 

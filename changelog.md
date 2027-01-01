@@ -147,6 +147,10 @@
 - In Settings → Profile, what the last sync did is now in your language, and so is the message after a sync. Until the next sync, you see only the time of the last one.
 - When a tool of yours cannot be approved, Cortex says in plain words why and what to do. The exact cause is under Details.
 - "Replace this skill?" says which file or address the new skill comes from.
+- A notice at the bottom no longer covers what is under it. While it stays, the page, windows and menus end above it, and Tab reaches its button from an open window.
+- When a step needs a connection that is off, Cortex says so and where to turn it on.
+- The line of a command that failed says so without opening it. One that only found nothing does not.
+- "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
 - What leaves this computer now lists Wikipedia, and names a server that speaks OpenAI's protocol by its own address instead of calling it OpenAI.

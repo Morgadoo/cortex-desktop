@@ -21,7 +21,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
+from common import Journey, click_css, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -383,6 +383,7 @@ def _():
         invoke(d, "chat_save_provider", {"provider": {"vendor": "openai", "enabled": True, "baseUrl": os.environ["CORTEX_MOCK_URL"] + "/v1", "customModels": models}})
 
     card = ".turn-assistant .error-card"
+    other = ".model-menu button[title='test-model-2']"
 
     def open_picker():
         js("[...document.querySelectorAll(arguments[0] + ' button')].find((b) => b.textContent.includes('Usar outro modelo')).click()", card)
@@ -390,7 +391,7 @@ def _():
         until(lambda: "Responder com outro modelo" in (js("return document.querySelector('.model-menu .menu-heading')?.textContent") or ""), "the picker", 10)
         if not js("return !!document.querySelector(\".model-menu button[title='test-model-2']\")"):
             click_text(d, "Mais modelos", ".model-menu")
-        return until(lambda: d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model-2']"), "the second model", 10)
+        until(lambda: text_of(d, other), "the second model", 10)
 
     default = invoke(d, "chat_list_models")["defaultModel"]
     stored = js("return localStorage.getItem('theme')")
@@ -405,16 +406,16 @@ def _():
             choose_theme(theme)
             until(lambda: "Usar outro modelo" in text_of(d, card), "the card", 10)
             screenshot(d, j.out / f"another-model-card-pt-{theme}.png")
-            other = open_picker()
-            failed = d.find_element(By.CSS_SELECTOR, ".model-menu button[title='test-model']")
-            assert not failed.is_enabled() and "Acabou de falhar" in failed.get_attribute("textContent"), failed.text
+            open_picker()
+            failed = js("const b = document.querySelector(\".model-menu button[title='test-model']\"); return [b.disabled, b.textContent]")
+            assert failed[0] and "Acabou de falhar" in failed[1], failed
             time.sleep(0.5)
             screenshot(d, j.out / f"another-model-pt-{theme}.png")
             if theme == "light":
                 d.find_element(By.TAG_NAME, "body").send_keys(Keys.ESCAPE)
                 until(lambda: not js("return !!document.querySelector('.model-menu')"), "the picker closed", 10)
         assert len(model_calls()) == before, "something was sent before the person chose"
-        other.click()
+        click_css(d, other)
         until(lambda: not js("return !!document.querySelector(arguments[0])", card), "the failed card to go", 30)
         reply(d, "Hello from the test model")
         asked = [c for c in model_calls()[before:] if "[mock:spent" in c["user"] and c["stream"]]
