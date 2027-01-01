@@ -8,6 +8,7 @@ When the assistant runs a command with `git push`, the approval card shows the c
 - Where Cortex cannot be certain, the card says so in plain words and names no address.
 - The same is in the message on the phone, except for a confidential chat, and in the activity log.
 - The yes is for the addresses of the card: when they are others by then, the command does not run.
+- The tools that run a command ask the assistant to give `git push` a command of its own, so that the card can name the address more often.
 
 ## Capabilities
 
@@ -17,7 +18,7 @@ When the assistant runs a command with `git push`, the approval card shows the c
 
 ## Impact
 
-`cortex-kernel` (`approval/code_auto`), `chat/turn/tools`, `chat/base` (the card, the phone, the log), `task_pr.rs`, and the card in the page. Two new sentences on the card and one on the phone, in five translations. No new dependency, command or setting.
+`cortex-kernel` (`approval/code_auto`), `chat/turn/tools`, `chat/base` (the card, the phone, the log), `task_pr.rs`, the descriptions of the two tools that run a command, and the card in the page. Two new sentences on the card and one on the phone, in five translations. No new dependency, command or setting.
 
 ## Out of scope
 

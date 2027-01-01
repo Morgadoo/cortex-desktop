@@ -26,8 +26,12 @@ Where the address is not certain, the card SHALL say that Cortex cannot tell whe
 - **WHEN** the command is `cd ../other && git push` or `git -C ../other push`
 - **THEN** the card says that Cortex cannot tell, and names no address
 
+#### Scenario: A commit before the push
+- **WHEN** the command is `git add -A && git commit -m "x" && git push`, in plain words
+- **THEN** the card names the address as for `git push` alone
+
 #### Scenario: One of two
-- **WHEN** a line has one push to a known remote and one to an address
+- **WHEN** a line has two pushes, one to a known remote and one to an address
 - **THEN** the card says only that Cortex cannot tell
 
 ### Requirement: No credentials in what is said of a push
@@ -42,7 +46,7 @@ An address SHALL be without user name, password and token on the card, on the ph
 - **THEN** the message on the phone has neither the address nor a word about the push
 
 ### Requirement: The yes is for the addresses of the card
-After the person's yes the app SHALL read the addresses again. When they are not those that the card was about, the command SHALL NOT run, and the assistant SHALL be told why.
+After the person's yes the app SHALL read the addresses again. When the card named addresses and they are others by then, or can no longer be told, the command SHALL NOT run, and the assistant SHALL be told why.
 
 #### Scenario: Changed while the card waits
 - **WHEN** the address of `origin` changes while the card waits and the person then allows it
