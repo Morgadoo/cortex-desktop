@@ -251,6 +251,11 @@ fn folders(now: &Current, command: bool) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The folder a command starts in when it names none.
+pub(super) fn starts_in(now: &Current) -> Option<PathBuf> {
+    folders(now, true).into_iter().next()
+}
+
 /// A tool of a connector: by what the app knows of it, then by what its name says.
 fn connector_effect(call: &Call<'_>, connector: &str, name: &str, place: Place) -> Effect {
     let (tool, input) = (call.tool, call.input);

@@ -173,6 +173,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 ### Changed
 
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
+- When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
 - Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
 - A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place. The earlier versions of each, and the version of a workflow that you marked as production, stay on every device.

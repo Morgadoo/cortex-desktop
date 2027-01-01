@@ -510,6 +510,7 @@ mod arguments;
 pub(in crate::chat::turn) mod code_auto;
 pub(in crate::chat::turn) mod facts;
 mod on_machine;
+mod pushes;
 mod saved;
 mod task_commands;
 pub(in crate::chat::turn) use admit::{admit, may_ask, Admitted, Card, Opinions};
