@@ -143,7 +143,10 @@ fn requirement(said: &str, found: &mut Found) -> Result<bool, Unread> {
     let package = found.add(name, version, PackageOrigin::Registry, None)?;
     let checksums = said.split("--hash").skip(1);
     let checksums = checksums.filter_map(|c| c.trim_start_matches(['=', ' ']).split(' ').next());
-    package.checksums.extend(checksums.map(super::kept));
+    let checksums = checksums.map(super::kept).filter(|c| !c.is_empty());
+    // An empty one says that some are there, also when none of them is understood.
+    let there = said.contains("--hash").then(String::new);
+    package.checksums.extend(there.into_iter().chain(checksums));
     Ok(true)
 }
 

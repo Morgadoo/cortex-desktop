@@ -770,6 +770,21 @@ fn a_checksum_that_is_there_and_not_understood_does_not_count_by_the_version() {
     assert!(has(Uv, &in_uv("")) && has(Poetry, &in_poetry("files = { other = [1] }")));
 }
 
+#[test]
+fn a_hash_with_nothing_after_it_is_kept_once() {
+    let announced = Checksum::sha256(ONE).unwrap();
+    for empty in ["--hash".repeat(10_000), "--hash= ".repeat(10_000)] {
+        let line = format!("left==1.0.0 {empty}");
+        let kept = read(Requirements, line.as_bytes()).unwrap();
+        assert_eq!(kept.packages[0].checksums, [""]);
+        let has = |text: &str| {
+            let committed = committed(Requirements, text);
+            committed.has(Ecosystem::PyPi, "left", "1.0.0", &announced)
+        };
+        assert!(!has(&line) && has(&format!("{line} --hash=sha256:{ONE}")));
+    }
+}
+
 /// npm can write one of each kind, and more than one of a kind.
 #[test]
 fn several_checksums_in_one_text_are_read() {
