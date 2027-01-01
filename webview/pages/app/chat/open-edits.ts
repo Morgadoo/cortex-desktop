@@ -22,7 +22,8 @@ export function editedRow(chat: string, turn: Turn) {
 export function followEdits(c: Pick<Conversation, 'id' | 'turns' | 'older'>) {
   for (const edit of edits) {
     const turn = c.turns.find((t) => isOf(edit, c.id, t));
-    if (turn) edit.turn.index = turn.index;
+    // The program compares the time too, as it is saved now.
+    if (turn) Object.assign(edit.turn, { index: turn.index, time: turn.time });
     if (turn || edit.chat !== c.id || (c.older && edit.turn.index < c.turns[0]!.index)) continue;
     edits.delete(edit);
     if (edit.area.value === edit.was) continue;
