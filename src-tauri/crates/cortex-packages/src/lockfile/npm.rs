@@ -6,6 +6,9 @@ use super::{is_git, Found, Members, PackageOrigin, Unread};
 use crate::tree::{self, Node};
 
 const INSTALLED: &str = "node_modules/";
+/// Levels of a folder of the project, and bytes of its name. Real lockfiles have up to 5 and 51.
+const DEEPEST: usize = 32;
+const LONGEST: usize = 1024;
 
 pub(super) fn read(text: &str, found: &mut Found) -> Result<(), Unread> {
     let file = tree::json(text)?;
@@ -30,6 +33,9 @@ fn by_place(file: &Node, found: &mut Found) -> Result<(), Unread> {
         .entries()
         .filter(|(place, _)| name_in(place).is_none())
     {
+        if own.len() > LONGEST || own.split('/').count() > DEEPEST {
+            return Err(Unread::TooMany);
+        }
         members.push(own.to_owned());
         let asked = [
             "dependencies",
@@ -57,7 +63,9 @@ fn by_place(file: &Node, found: &mut Found) -> Result<(), Unread> {
             .text("resolved")
             .map_or(PackageOrigin::Registry, origin);
         let is_chosen = Some(chosen.contains(place));
-        found.add(name, entry.text("version"), origin, is_chosen)?;
+        let package = found.add(name, entry.text("version"), origin, is_chosen)?;
+        let checksum = entry.checksum("integrity");
+        package.checksums.extend(checksum);
     }
     Ok(())
 }
@@ -102,14 +110,17 @@ fn nested(file: &Node, found: &mut Found) -> Result<(), Unread> {
         for (name, entry) in inside.entries() {
             let version = entry.text("version").ok_or(Unread::UnknownLayout)?;
             waiting.push((entry, Some(false)));
+            let checksum = entry.checksum("integrity");
             // `npm:name@1.2.3`: a package installed under another name.
             if let Some((name, version)) = version.strip_prefix("npm:").and_then(split) {
-                found.add(name, Some(version), PackageOrigin::Registry, chosen)?;
+                let package = found.add(name, Some(version), PackageOrigin::Registry, chosen)?;
+                package.checksums.extend(checksum);
             } else if semver::Version::parse(version).is_ok() {
                 let origin = entry
                     .text("resolved")
                     .map_or(PackageOrigin::Registry, origin);
-                found.add(name, Some(version), origin, chosen)?;
+                let package = found.add(name, Some(version), origin, chosen)?;
+                package.checksums.extend(checksum);
             } else {
                 found.add(name, None, origin(version), chosen)?;
             }

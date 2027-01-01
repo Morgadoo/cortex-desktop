@@ -7,8 +7,8 @@ answers: one page says each in place of the chats, and "Try again" opens them on
 
     python3 canvas_recovery.py OUT
 
-run.sh gives it a session bus of its own with nothing on it (`CORTEX_E2E_KEYRING` is its throwaway
-folder), so the journey starts and stops the Secret Service itself: first a keyring with no default
+run.sh stops the run's keychain first (`CORTEX_E2E_KEYRING` is a throwaway folder for this one),
+so the journey starts and stops the Secret Service itself: first a keyring with no default
 collection, then none at all, then one with an unlocked default."""
 import os
 import shutil

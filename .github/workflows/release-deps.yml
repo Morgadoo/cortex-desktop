@@ -10,6 +10,8 @@ on:
       - .github/workflows/release.yml
       - .github/workflows/release-deps.yml
       - scripts/linux-release-deps.sh
+      - scripts/build-package-relay.sh
+      - src-tauri/crates/cortex-packages/src/bin/**
       - src-tauri/Cargo.toml
   workflow_dispatch:
 
@@ -30,3 +32,5 @@ jobs:
         run: |
           rustup toolchain install --profile minimal
           cargo build -p whisper-rs-sys
+      - name: The helper of the package store is static
+        run: scripts/build-package-relay.sh /tmp/cortex-package-relay

@@ -38,7 +38,10 @@ pub(super) fn uv(text: &str, found: &mut Found) -> Result<(), Unread> {
         };
         let version = package.text("version");
         let is_chosen = chosen.has(name, version.unwrap_or_default());
-        found.add(name, version, origin, Some(is_chosen))?;
+        let files = package.list("wheels").iter().chain(package.get("sdist"));
+        let checksums = files.filter_map(|file| file.checksum("hash"));
+        let added = found.add(name, version, origin, Some(is_chosen))?;
+        added.checksums.extend(checksums);
     }
     Ok(())
 }
@@ -57,6 +60,8 @@ pub(super) fn poetry(text: &str, found: &mut Found) -> Result<(), Unread> {
     if !matches!(layout.split('.').next(), Some("1" | "2")) {
         return Err(Unread::UnknownLayout);
     }
+    // Entries looked at in the lists of all the versions.
+    let mut left = 4 * super::MOST_PACKAGES;
     for package in listed(&file)? {
         let name = package.text("name").ok_or(Unread::UnknownLayout)?;
         let version = package.text("version").ok_or(Unread::UnknownLayout)?;
@@ -69,7 +74,13 @@ pub(super) fn poetry(text: &str, found: &mut Found) -> Result<(), Unread> {
             Some(Some("file" | "directory")) => PackageOrigin::Path,
             _ => return Err(Unread::UnknownLayout),
         };
-        found.add(name, Some(version), origin, None)?;
+        // Before Poetry 1.5 all are together, by name.
+        let together = metadata.get("files").map_or(&[][..], |all| all.list(name));
+        left = left.checked_sub(together.len()).ok_or(Unread::TooMany)?;
+        let files = package.list("files").iter().chain(together);
+        let checksums = files.filter_map(|file| file.checksum("hash"));
+        let added = found.add(name, Some(version), origin, None)?;
+        added.checksums.extend(checksums);
     }
     Ok(())
 }

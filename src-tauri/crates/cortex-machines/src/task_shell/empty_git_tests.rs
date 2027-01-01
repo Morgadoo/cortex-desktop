@@ -69,6 +69,7 @@ impl Setup {
             program: Program::Shell(line),
             timeout_secs: 30,
             checked: Checked::default(),
+            packages: None,
         };
         let kept = spec.check(&self.folder, &self.notes).unwrap().unwrap();
         let args = bwrap_args(
