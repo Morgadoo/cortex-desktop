@@ -16,7 +16,12 @@ review before the first version.
 - The tool servers in an imported agent's file are added turned off. A window shows the whole
   command or address of each, with a switch. The imported agent does not bring access to vault
   secrets, to the network for its code, or to other agents.
-- A connector that is turned off is not started with the app, and turning it off closes it.
+- An imported agent gets none of the tools that are already here until the person gives them.
+- A connector that is turned off is not started with the app nor by a call, and turning it off
+  closes it.
+- The email password is kept in the keychain together with the servers and the username it was given
+  for, and is checked against them before each connection.
+- A key goes only over HTTPS, or to this computer.
 
 ## Out of scope
 

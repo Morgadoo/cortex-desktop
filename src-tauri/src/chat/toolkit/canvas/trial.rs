@@ -9,8 +9,9 @@
 //! of this chat, for a limited time. Linux only for now; elsewhere [`look`] gives `None`.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
+use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::chat::error::ChatError;
@@ -29,6 +30,9 @@ const MAX_CODE: usize = 4_000;
 const AGAIN: u64 = 5;
 /// Different errors listed.
 const ERRORS: usize = 8;
+/// Longest a key is held, and longest all steps of one trial may hold keys or wait, in seconds.
+const HELD: f64 = 8.0;
+const HOLDING: f64 = 40.0;
 
 /// How a [`report`] says each thing that is wrong with an app as it opens.
 const ERROR: &str = "Error: ";
@@ -90,6 +94,24 @@ pub(in crate::chat) fn asked(arguments: &Map<String, Value>) -> Option<&Value> {
     (!changes).then_some(steps)
 }
 
+/// The field of a saved app's result that holds what the steps of the same call showed.
+pub(in crate::chat) const TRIED: &str = "tried";
+
+/// The `try` of a call that also changes the app, when it has steps: they are made once it is
+/// saved. Left out in silence, as at first, they cost the model a call more. An empty list is what
+/// a model writes that fills in every field.
+pub(in crate::chat) fn asked_after(arguments: &Map<String, Value>) -> Option<&Value> {
+    let steps = arguments
+        .get("try")
+        .filter(|_| asked(arguments).is_none())?;
+    let some = match steps {
+        Value::Array(steps) => !steps.is_empty(),
+        Value::String(text) => !["", "[]"].contains(&text.trim()),
+        _ => false,
+    };
+    some.then_some(steps)
+}
+
 /// The steps of `value`, or what is wrong with them.
 pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> {
     let invalid = |text: String| Err(ChatError::Invalid(text));
@@ -110,25 +132,54 @@ pub(in crate::chat) fn steps_of(value: &Value) -> Result<Vec<Value>, ChatError> 
         },
         _ => value,
     };
-    let steps = match value {
+    let listed = match value {
         Value::Array(steps) => steps.clone(),
         // `{}`, `true` or an empty text: only open it.
         Value::Object(step) if !step.is_empty() => vec![value.clone()],
         _ => Vec::new(),
     };
-    for (n, step) in steps.iter().enumerate() {
-        let kinds = ["click", "key", "type", "press", "move", "wait", "run"];
-        let Some(kind) = kinds.iter().find(|k| step.get(**k).is_some()) else {
+    let mut steps = Vec::with_capacity(listed.len());
+    for (n, mut step) in listed.into_iter().enumerate() {
+        let kinds = [
+            "click", "keys", "key", "type", "press", "move", "run", "wait",
+        ];
+        if let Some(fields) = step.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
+        let mut made = kinds.iter().filter(|k| step.get(**k).is_some());
+        let Some(kind) = made.next() else {
             return invalid(format!(
                 "Step {} of `try` is not one of: {}.",
                 n + 1,
                 kinds.join(", ")
             ));
         };
+        let also = made.next().filter(|also| **also != "wait");
+        if let Some(also) = also {
+            return invalid(format!(
+                "Step {} of `try` has both `{kind}` and `{also}`. Nothing was tried: make them two steps.",
+                n + 1
+            ));
+        }
+        let button = step["press"].as_str().unwrap_or_default();
+        let mouse = ["left", "right"]
+            .iter()
+            .any(|b| b.eq_ignore_ascii_case(button));
+        if step.get("at").is_some() && !mouse {
+            return invalid(format!(
+                "Step {} of `try` has `at`, which goes only with `press` \"left\" or \"right\". Nothing was tried.",
+                n + 1
+            ));
+        }
         let long = step[*kind].as_str().is_some_and(|t| t.len() > MAX_CODE);
         if long {
             return invalid(format!("Step {} of `try` is too long.", n + 1));
         }
+        // A step that also waits is two: what it does, and then the wait.
+        let wait = step.as_object_mut().filter(|_| *kind != "wait");
+        let wait = wait.and_then(|fields| fields.remove("wait"));
+        steps.push(step);
+        steps.extend(wait.map(|seconds| json!({ "wait": seconds })));
     }
     Ok(steps)
 }
@@ -167,6 +218,12 @@ fn stage(app: &tauri::AppHandle, (chat, call): (&str, &str), of: usize) -> watch
         }
     });
     watch::Stage::open(trials, (chat.into(), call.into()), of, tell)
+}
+
+/// Seconds that `step` holds a key or waits.
+fn held(step: &Value) -> f64 {
+    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
+    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// What is wrong with an app as it opens: its errors, without where or how often, a page with
@@ -211,7 +268,7 @@ fn files(reports: &[Value], steps: &[Value]) -> Vec<(Option<usize>, String)> {
             continue;
         };
         let does = |s: &Value| {
-            ["click", "key", "press", "run"]
+            ["click", "keys", "key", "press", "run"]
                 .iter()
                 .any(|kind| s.get(*kind).is_some())
         };
@@ -310,6 +367,51 @@ fn how(look: &Look, n: usize) -> String {
     went(answer, look.changed.iter().find(|(step, _)| *step == n))
 }
 
+/// Whether the code of a `run` step clicks, or sets something that is not its own. Read from the
+/// text, so what a function of the app's sets is not seen.
+fn by_code(code: &str) -> bool {
+    static PARTS: LazyLock<[Regex; 3]> = LazyLock::new(|| {
+        [
+            r#"(?s)'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|//[^\n]*"#,
+            r"\.click\(|dispatchEvent\(|\)\??\.[\w$.]+\s*[-+*/]?=(?:[^=>]|$)",
+            r"(?:^|[^.\w$])([A-Za-z_$][\w$]*)((?:\??\.[\w$]+|\[[^\[\]]*\])*)\s*(?:(?:[-+*/%|&^]|\?\?|\|\||&&)?=(?:[^=>]|$)|\+\+|--)",
+        ]
+        .map(|part| Regex::new(part).expect("a fixed pattern"))
+    });
+    let [texts, acts, sets] = &*PARTS;
+    let code = texts.replace_all(code, "''");
+    let own = |name: &str, path: &str| {
+        let name = regex::escape(name);
+        let is = |how: String| Regex::new(&how).is_ok_and(|how| how.is_match(&code));
+        let made = is(format!(
+            r"\b(?:let|const|var)\b[^;]*?[^.\w$]{name}\s*(?:[=,;}}\]]|of\b|in\b|$)|(?:^|[^.\w$]){name}\s*(?:,[^()]*)?\)?\s*=>"
+        ));
+        // A name of its own for something of the app's is the app's.
+        let fresh = || is(format!(r"[^.\w$]{name}\s*=\s*(?:[{{\[\d']|new\b)"));
+        made && (path.is_empty() || fresh())
+    };
+    // A mark left on the window for a later step is its own too.
+    let mark = |name: &str, path: &str| name == "window" && path.matches('.').count() == 1;
+    acts.is_match(&code)
+        || sets.captures_iter(&code).any(|set| {
+            let (name, path) = (&set[1], &set[2]);
+            !own(name, path) && !mark(name, path)
+        })
+}
+
+/// What does not fit where the person first has the app, a card of the chat.
+fn in_the_chat(report: &Value) -> Option<String> {
+    let (width, over) = (report["fit"].as_u64()?, report["over"].as_u64()?);
+    let past = report["past"].as_array().into_iter().flatten();
+    let past = Vec::from_iter(past.filter_map(Value::as_str)).join(", ");
+    (over > 1).then(|| {
+        let what = if past.is_empty() { String::new() } else { format!(": {past}") };
+        format!(
+            "In the chat the app is {width} pixels wide, and there it is {over} pixels wider than its frame{what}. The user has to move it sideways: let it wrap or shrink."
+        )
+    })
+}
+
 /// The page as the last step left it: what is on it, and what is wrong with it.
 fn page_now(look: &Look) -> Vec<String> {
     let mut out = Vec::new();
@@ -340,6 +442,7 @@ fn page_now(look: &Look) -> Vec<String> {
             out.push("It is wider than the window.".into());
         }
     }
+    out.extend(look.reports.iter().rev().find_map(in_the_chat));
     let mut faint: Vec<&str> = Vec::new();
     for name in look.reports.iter().filter_map(|r| r["faint"].as_array()) {
         for name in name.iter().filter_map(Value::as_str) {
@@ -360,10 +463,15 @@ fn page_now(look: &Look) -> Vec<String> {
 /// What the model reads of `look`.
 pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
     let mut out = vec![
-        "The app was opened out of sight, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
+        "The app was opened out of sight, started afresh with nothing of earlier trials, in the same frame the user has: no network, 1280 x 800. It is drawn here without the graphics card, so what moves takes longer than the user will see, and how slow it is says nothing of theirs."
             .to_string(),
     ];
-    if look.timed_out {
+    let holding: f64 = steps.iter().take(MAX_STEPS).map(held).sum();
+    if look.timed_out && holding > HOLDING {
+        out.push(format!(
+            "The trial was over before its steps were: they wait {holding:.0} s together, and one trial has {HOLDING:.0} s for that. Reach a late state with `run`."
+        ));
+    } else if look.timed_out {
         out.push(STUCK.into());
     }
     if look.blank {
@@ -389,6 +497,15 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
             steps.len() - MAX_STEPS
         ));
     }
+    let made = steps.iter().take(MAX_STEPS).enumerate();
+    let made = made.filter(|(_, step)| step["run"].as_str().is_some_and(by_code));
+    let made = Vec::from_iter(made.map(|(n, _)| (n + 1).to_string()));
+    if !made.is_empty() {
+        out.push(format!(
+            "Clicked or set by code, so not shown to work for the user: step {}.",
+            made.join(", ")
+        ));
+    }
     out.extend(page_now(look));
     if !look.pictures.is_empty() {
         out.push(
@@ -397,11 +514,6 @@ pub(in crate::chat) fn report(look: &Look, steps: &[Value]) -> String {
                 _ => "The pictures show it after it opened and after the steps.",
             }
             .into(),
-        );
-    }
-    if !steps.is_empty() {
-        out.push(
-            "The next trial starts again from the opening, with nothing of these steps.".into(),
         );
     }
     out.join("\n")
@@ -420,6 +532,10 @@ mod tests {
         ));
         assert!(!asks(json!({ "id": "a", "try": [], "content": "<p>" })));
         assert!(!asks(json!({ "id": "a" })));
+        let after = |arguments: Value| asked_after(arguments.as_object().unwrap()).is_some();
+        assert!(after(json!({ "try": [{ "wait": 1 }], "content": "<p>" })));
+        assert!(!after(json!({ "try": [], "content": "<p>" })));
+        assert!(!after(json!({ "id": "a", "try": [{ "wait": 1 }] })));
     }
 
     #[test]
@@ -449,6 +565,42 @@ mod tests {
         assert!(steps_of(&json!("click Start")).is_err());
         assert!(steps_of(&json!([{ "jump": 1 }])).is_err());
         assert!(steps_of(&json!([{ "run": "x".repeat(MAX_CODE + 1) }])).is_err());
+    }
+
+    #[test]
+    fn a_trial_that_waits_too_long_is_no_fault_of_the_app() {
+        let look = Look {
+            timed_out: true,
+            ..Look::default()
+        };
+        let waits = |times: usize| report(&look, &vec![json!({ "wait": 9 }); times]);
+        let long = waits(6);
+        assert!(long.contains("they wait 48 s together"), "{long}");
+        assert!(faults_in(&long).is_empty(), "{long}");
+        assert_eq!(faults_in(&waits(5)), [STUCK]);
+    }
+
+    #[test]
+    fn a_step_is_made_whole_or_refused() {
+        let steps = steps_of(&json!([
+            { "press": "Left", "at": [640, 311], "wait": 1 },
+            { "wait": 2, "click": null },
+            { "run": "return 1", "wait": 3 },
+        ]));
+        let whole = json!([
+            { "press": "Left", "at": [640, 311] },
+            { "wait": 1 },
+            { "wait": 2 },
+            { "run": "return 1" },
+            { "wait": 3 },
+        ]);
+        assert_eq!(Value::from(steps.unwrap()), whole);
+        let why = |step: Value| steps_of(&json!([step])).unwrap_err().to_string();
+        let two = why(json!({ "run": "return 1", "type": "a" }));
+        assert!(two.contains("both `type` and `run`"), "{two}");
+        let at = why(json!({ "click": "10", "at": [230, 190] }));
+        assert!(at.contains("goes only with `press`"), "{at}");
+        assert!(why(json!({ "press": "at", "at": [1, 1] })).contains("`at`"));
     }
 
     #[test]
@@ -511,8 +663,65 @@ mod tests {
             assert!(text.contains(part), "{part}: {text}");
         }
         assert_eq!(text.matches("Refused: ").count(), 1);
+        let fit = |over: u64, past: &[&str]| {
+            let reports = vec![json!({ "fit": 818, "over": over, "past": past })];
+            report(
+                &Look {
+                    reports,
+                    ..Look::default()
+                },
+                &[],
+            )
+        };
+        let narrow = fit(182, &["<table>.plan (1000 px)"]);
+        assert!(
+            narrow.contains("818 pixels wide, and there it is 182 pixels wider"),
+            "{narrow}"
+        );
+        assert!(narrow.contains("<table>.plan (1000 px)"), "{narrow}");
+        assert!(!fit(0, &[]).contains("wider than its frame"));
         let good = report(&Look::default(), &[]);
         assert!(good.contains("No errors."), "{good}");
+        for text in [&text, &good] {
+            let first = text.lines().next().unwrap_or_default();
+            assert!(first.contains("started afresh"), "{first}");
+        }
+    }
+
+    #[test]
+    fn a_step_that_clicks_or_sets_by_code_is_named() {
+        for code in [
+            "document.querySelector('#sell').click(); return gold",
+            "gold = 500; return gold",
+            "S.hero.x += 40; return S.hero.x",
+            "const h = game.state(); h.x = 4; return h.x",
+            "document.getElementById('name').value = 'Ana'",
+            "canvas.dispatchEvent(new MouseEvent('click'))",
+            "rows.forEach(r => { r.done = true })",
+        ] {
+            assert!(by_code(code), "{code}");
+        }
+        for code in [
+            "return gold",
+            "const a = gold, b = lives; return a === b || a >= 3",
+            "let n = 0; for (const r of rows) n += r.sum; return n",
+            "const o = {}; for (const r of rows) { o[r.id] = r.sum } return o",
+            "const o = {}; o.gold = gold; return o",
+            "window.before = gold; return gold",
+            "return 'x = 1; b.click()'",
+            "return rows.map(r => r.sum)",
+        ] {
+            assert!(!by_code(code), "{code}");
+        }
+        let steps = [
+            json!({ "click": "Start" }),
+            json!({ "run": "gold = 500" }),
+            json!({ "run": "return gold" }),
+            json!({ "run": "sell.click()" }),
+        ];
+        let text = report(&Look::default(), &steps);
+        assert!(text.contains("for the user: step 2, 4."), "{text}");
+        assert!(!report(&Look::default(), &steps[..1]).contains("by code"));
     }
 
     #[test]

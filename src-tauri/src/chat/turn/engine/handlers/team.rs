@@ -26,7 +26,7 @@ pub(super) fn on_delegate<'a>(
                     &call.id.to_string(),
                     tasks,
                     subagents::Mode::parse(&arguments),
-                    r.gate.read_confidential(),
+                    r.gate,
                 )
                 .await;
                 tools::Outcome {
@@ -82,6 +82,7 @@ pub(super) fn on_find_tools<'a>(
             r.config_dir,
             r.offered,
             query,
+            r.gate.keeps_question(),
         )
         .await;
         tools::Outcome::ok(deferred::find_with(r.offered, &arguments, semantic).0)
@@ -125,8 +126,58 @@ fn canvas_failure(error: ChatError) -> tools::Outcome {
     }
 }
 
-#[allow(unused_variables, unused_mut)]
 pub(super) fn on_canvas<'a>(
+    r: &'a Runner<'a>,
+    call: &'a ToolCall,
+    arguments: Value,
+) -> BoxFuture<'a, tools::Outcome> {
+    Box::pin(async move {
+        let steps = arguments.as_object().and_then(canvas::trial::asked_after);
+        let steps = steps.cloned();
+        let made = change_canvas(r, call, arguments).await;
+        match steps {
+            Some(steps) if !made.is_error => tried_after(r, call, made, &steps).await,
+            _ => made,
+        }
+    })
+}
+
+/// The result of a call that saved an app and sent `steps` for it: with what they showed.
+async fn tried_after(
+    r: &Runner<'_>,
+    call: &ToolCall,
+    made: tools::Outcome,
+    steps: &Value,
+) -> tools::Outcome {
+    let Ok(mut saved) = serde_json::from_str::<Value>(&made.text) else {
+        return made;
+    };
+    if saved["kind"] != "app" {
+        return made;
+    }
+    let id = saved["id"].as_str().map(str::to_string);
+    // The app is saved whatever becomes of the trial.
+    let tried = try_app(r, call, id, steps).await;
+    saved[canvas::trial::TRIED] = tried.text.into();
+    tools::Outcome::ok(saved.to_string())
+}
+
+/// The canvas that a call without an `id` can only mean: the chat's one app to try, or its one
+/// canvas to read or edit. One the model may not read counts too.
+fn only_canvas(r: &Runner<'_>, arguments: &Value) -> Option<String> {
+    let asked = arguments.as_object()?;
+    let tries = canvas::trial::asked(asked).is_some();
+    let edits = || matches!(edits_of(arguments), Ok(Some(_)));
+    if !tries && canvas::reading::asked(asked).is_none() && !edits() {
+        return None;
+    }
+    let mut of_chat = canvas::list_for(r.config_dir, r.id);
+    of_chat.retain(|c| !tries || c.kind == "app");
+    (of_chat.len() == 1).then(|| of_chat.remove(0).id)
+}
+
+#[allow(unused_variables, unused_mut)]
+fn change_canvas<'a>(
     r: &'a Runner<'a>,
     call: &'a ToolCall,
     arguments: Value,
@@ -135,6 +186,7 @@ pub(super) fn on_canvas<'a>(
         let name = call.function.name.as_str();
         let text = |k: &str| arguments.get(k).and_then(Value::as_str).map(str::to_string);
         let id = text("id").filter(|i| !i.trim().is_empty());
+        let id = id.or_else(|| only_canvas(r, &arguments));
         if crate::chat::at_rest::lock_reason(r.config_dir).is_some() {
             return tools::Outcome::err(super::super::canvas_guard::LOCKED);
         }
@@ -154,6 +206,8 @@ pub(super) fn on_canvas<'a>(
                     envelope.title
                 ));
             }
+            let id = envelope.id.to_string();
+            r.gate.gave(crate::chat::artifact_gate::Given::Artifact(id));
         }
         if let Some(ask) = arguments.as_object().and_then(canvas::reading::asked) {
             let ask = match serde_json::from_value(ask.clone()) {
@@ -190,7 +244,7 @@ pub(super) fn on_canvas<'a>(
                 };
                 return match canvas::edit(r.config_dir, r.id, &id, text("file").as_deref(), &edits)
                 {
-                    Ok(c) => saved(&c, Some(edits.len())),
+                    Ok(c) => saved(c, Some(edits.len())).await,
                     Err(e) => canvas_failure(e),
                 };
             }
@@ -245,7 +299,7 @@ pub(super) fn on_canvas<'a>(
             _ => Ok(c),
         });
         match written {
-            Ok(c) => saved(&c, None),
+            Ok(c) => saved(c, None).await,
             Err(e) => canvas_failure(e),
         }
     })
@@ -289,8 +343,9 @@ async fn try_app(
 }
 
 /// The result of a call that saved `c`. An app that loads code from the internet is told that it
-/// will not work here, while the model can still change it.
-fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
+/// will not work here, and a sheet which of its cells give an error, while the model can still
+/// change it.
+async fn saved(c: canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
     let mut result = serde_json::json!({ "id": c.id, "title": c.title, "kind": c.kind, "version": c.versions.len() });
     if let Some(edits) = edits {
         result["edits"] = edits.into();
@@ -306,6 +361,13 @@ fn saved(c: &canvas::Canvas, edits: Option<usize>) -> tools::Outcome {
     if !remote.is_empty() {
         result["note"] = "Apps run here without internet, so what `needsInternet` lists does not load and what depends on it does not work. Change the app with `edits` to do without it.".into();
         result["needsInternet"] = remote.into();
+    }
+    if c.kind == "sheet" {
+        let wrong = move || crate::chat::sheets::errors(c.content());
+        let wrong = tokio::task::spawn_blocking(wrong).await.unwrap_or_default();
+        if !wrong.is_empty() {
+            result["errors"] = wrong.into();
+        }
     }
     tools::Outcome::ok(result.to_string())
 }

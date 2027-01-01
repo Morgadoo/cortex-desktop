@@ -14,19 +14,11 @@ import { navigate, state } from '../core/state';
 import { openLibrary } from '../core/library';
 import { button, modalHeader, switchInput } from '../ui/ui';
 import { composer } from './composer/current';
-import { searchSource } from './carried';
 import { flag } from '../core/prefs';
 import { type PluralForms, plural } from '../core/plural';
 import { scrollBehavior } from '../ui/motion';
 import { activity } from '../ui/activity';
-
-interface Card {
-  kind: 'library' | 'knowledge' | 'chat' | 'web';
-  title: string;
-  place: string;
-  snippet: string;
-  target: string;
-}
+import { attachmentsOf, type Card, sourceOf } from './search-cards';
 
 const KIND: Record<Card['kind'], [string, string]> = {
   library: ['library', 'Library'],
@@ -60,18 +52,17 @@ export function openSearchMode(initial = '') {
     let cards: Card[] = [];
     let query = '';
     const open = (c: Card) => {
-      if (c.kind === 'web') return void window.open(c.target, '_blank', 'noopener');
+      if (c.kind === 'web') return void window.open(c.url, '_blank', 'noopener');
       close();
-      if (c.kind === 'chat') openChatAt(c.target, query);
+      if (c.kind === 'chat') openChatAt(c.id, query);
       else if (c.kind === 'knowledge') openLibrary('pages');
       else openLibrary('files');
     };
     const askAbout = () => {
       close();
       navigate({ kind: 'home' });
-      const text = cards.map((c, i) => `[${i + 1}] ${c.title} (${KIND[c.kind][1]}: ${c.place}${c.kind === 'web' ? `, ${c.target}` : ''})\n${c.snippet}`).join('\n\n');
       setTimeout(() => {
-        composer.attachText(`Search results for “${query}” (${cards.length})`, text, searchSource(cards));
+        composer.addAttachments(attachmentsOf(cards, query));
         composer.setText(query);
         composer.focus();
       }, 50);
@@ -84,7 +75,7 @@ export function openSearchMode(initial = '') {
       answer.hidden = false;
       clear(answer, h('div', { class: 'status-line' }, activity('loading'), ' Reading the results…'));
       try {
-        const text = await invoke<string>('chat_answer_from_results', { model: state.model, query, cards });
+        const text = await invoke<string>('chat_answer_from_results', { model: state.model, query, cards: cards.map(sourceOf) });
         clear(answer, h('div', { class: 'markdown' }, markdown(text)));
         // [n] in the answer jumps to card n.
         linkCitations(answer, cards.length, (n) => grid.querySelector<HTMLElement>(`[data-card="${n}"]`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }));

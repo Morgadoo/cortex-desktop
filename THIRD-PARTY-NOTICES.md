@@ -231,3 +231,46 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## three.js
+
+Mini apps can draw 3D scenes with [three.js](https://threejs.org) 0.160.0 (release 160), bundled from the npm package `three` (pinned in `package.json`) into `vendor/three.js` by `scripts/build-webview.mjs` and served by the app at `/_vendor/three.js`, so apps work offline. The library's add-ons are not included.
+
+```
+The MIT License
+
+Copyright © 2010-2023 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## Reports about code packages
+
+The list of reported packages is made by `scripts/build-package-list.py` from the public files of [OSV](https://google.github.io/osv.dev/data/) for npm, PyPI and crates.io. Cortex shortens the records: it keeps the package, the versions, the ids, the severity and one line of each report. The records come from:
+
+- [GitHub Advisory Database](https://github.com/github/advisory-database), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Python Packaging Advisory Database](https://github.com/pypa/advisory-database), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages), [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- [RustSec Advisory Database](https://github.com/rustsec/advisory-db), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); the advisories it imports from GitHub are under CC BY 4.0.
+- [OSS-Fuzz vulnerabilities](https://github.com/google/oss-fuzz-vulns) and the [Erlang Ecosystem Foundation CNA](https://cna.erlef.org), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Global Security Database](https://github.com/cloudsecurityalliance/gsd-database), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Which vulnerabilities are already used in attacks comes from the [European Union Vulnerability Database](https://euvd.enisa.europa.eu/) of ENISA, the European Union Agency for Cybersecurity, whose legal notice allows its content to be reproduced when the source is named. It includes the entries of the [Known Exploited Vulnerabilities Catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of CISA, the United States' Cybersecurity and Infrastructure Security Agency, under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Cortex keeps only the CVE number and which of the two lists it.
+
+No endorsement by any of them is implied.

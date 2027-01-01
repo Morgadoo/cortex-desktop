@@ -14,7 +14,8 @@ import { toast } from '../ui/overlay';
 import { approvalNow, changed, state, type LiveTurn } from '../core/state';
 import { plural } from '../core/plural';
 import { asksNow, awaitsApproval, pendingLabel } from './tool-labels';
-import { renderGroup, renderStandalone, seconds, segmentParts, thoughtTitle } from './transcript';
+import { seconds, thoughtTitle } from './said-before';
+import { renderGroup, renderStandalone, segmentParts } from './transcript';
 import { hidesStep, lastShown } from './simple-mode';
 import { showAdvanced } from '../core/prefs';
 import { planKey } from './plan-state';
@@ -22,6 +23,7 @@ import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
 import { StreamText } from './stream-text';
+import { keepRuns } from './snippet-runs';
 import { stepTool } from '../canvas/canvas-state';
 import { steersWaiting } from './queue';
 import { renderOpening } from './trial-view';
@@ -194,6 +196,7 @@ export class LiveTurnView {
     if (waiting) this.thinkingAt(segments.length).interrupt(this.retry?.el ?? null);
     for (const gone of this.slots.splice(segments.length + (waiting ? 1 : 0))) gone.node.remove();
     this.updateFoot(status, waiting);
+    keepRuns(this.el, { chat: this.conversationId, id: key, from: live.from ?? -1 });
     // Text still to reveal: the next frame goes on with it (the pacer, stream-text.ts).
     if (more) changed({ live: this.conversationId });
     else if (this.ending) {

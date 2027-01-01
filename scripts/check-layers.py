@@ -28,6 +28,9 @@ LAYERS = [
     ["turn", "automation"],
     ["commands", "cli", "integrations"],
 ]
+# A workbook from somebody else can exhaust or crash its reader, so these files alone use it, in a
+# process apart (`sheets/process.rs`); the others call `sheets::read_workbook` or the import.
+CALAMINE = {"sheets.rs", "office_import/xlsx.rs", "office_import/formulas.rs"}
 LEVEL = {folder: i for i, layer in enumerate(LAYERS) for folder in layer}
 
 
@@ -84,6 +87,15 @@ def main():
     if unknown:
         print(f"check-layers: folders with no layer (add them to LAYERS): {unknown}")
         return 1
+    for path in sorted((ROOT / "src-tauri" / "src").rglob("*.rs")):
+        apart = path in {CHAT / "toolkit" / name for name in CALAMINE} or path.name == "tests.rs"
+        if not apart and re.search(r"\bcalamine\b", strip(path.read_text())):
+            print(f"check-layers: {path.relative_to(ROOT)} uses calamine outside its process")
+            return 1
+        html = path != CHAT.parent / "support" / "html.rs" and r"\bparse_(document|fragment)\b|\bhtml5ever::"
+        if html and re.search(html, strip(path.read_text())):
+            print(f"check-layers: {path.relative_to(ROOT)} reads HTML without support/html.rs")
+            return 1
     current = [f"{a} -> {b}" for a, b in violations(edges(folders))]
     if "--write" in sys.argv:
         ALLOW.write_text(

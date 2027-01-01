@@ -10,6 +10,7 @@ import { logError } from '../shared/logger';
 import { listen, tauriInvoke } from '../shared/tauri';
 import { startRecording, type Recording } from './app/voice/dictation';
 import { blobToBase64 } from './app/core/format';
+import { staysSentence } from './app/core/privado';
 import { phrases } from './app/voice/phrases';
 import { liveTranscript, renderLive } from './app/voice/live';
 
@@ -26,6 +27,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const level = document.getElementById('level') as HTMLElement;
   let recording: Recording | null = null;
   let finishing = false;
+  /** What was said and may not leave, unheard: Done tries again, Cancel drops it. */
+  let kept: Blob | null = null;
   /** Asked to finish while the microphone was still opening (a short hold, a quick second press). */
   let starting = false;
   let stopWhenStarted = false;
@@ -56,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const fail = (message: string) => {
     endLive();
     recording?.cancel();
-    recording = null;
+    recording = kept = null;
     finishing = false;
     logError(`dictation: ${message}`);
     show('Dictation stopped', message, 'error');
@@ -134,7 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
       stopWhenStarted = true;
       return;
     }
-    if (!recording || finishing) return;
+    if (!(recording || kept) || finishing) return;
     finishing = true;
     const current = generation;
     const rec = recording;
@@ -144,8 +147,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // The words heard so far stay up while the final transcript is made.
     show('Transcribing…', heard ? null : 'Turning your speech into text', 'busy');
     try {
-      const audio = await rec.stop();
+      const audio = kept ?? (await rec!.stop());
       if (current !== generation) return;
+      kept = audio;
       const text = session ? await session.finish() : await tauriInvoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type });
       if (current !== generation) return;
       session = undefined;
@@ -153,18 +157,22 @@ document.addEventListener('DOMContentLoaded', () => {
         finishing = false;
         return fail('No speech was heard.');
       }
+      kept = null;
       await tauriInvoke<string>('dictation_insert', { text });
       finishing = false;
     } catch (e) {
       if (current !== generation) return;
-      session = undefined;
       finishing = false;
+      const why = staysSentence(e);
+      if (why) return show('Kept. Done tries again', why, 'error');
+      session = undefined;
       fail(String(e));
     }
   };
 
   const cancel = () => {
     generation++;
+    kept = null;
     session?.cancel();
     session = undefined;
     endLive();

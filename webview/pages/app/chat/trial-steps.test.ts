@@ -26,6 +26,8 @@ test('each kind of step is said in plain words, and code is never shown as somet
 test('only a key is written on the picture', () => {
   assert.deepEqual(held({ key: 'shiftleft', seconds: 2 }), { key: 'Shift', seconds: '2' });
   assert.deepEqual(held({ press: 'e' }), { key: 'E', seconds: '' });
+  assert.deepEqual(held({ keys: ['w', 'Space'], seconds: 1 }), { key: 'W + Space', seconds: '1' });
+  assert.equal(line({ keys: ['w', 'Space'], seconds: 1 }), 'Hold W + Space for 1 s');
   assert.equal(held({ press: 'left', seconds: 2 }), null);
 });
 
@@ -33,6 +35,13 @@ test('steps are read as the engine reads them', () => {
   assert.equal(stepsOf([{ wait: 1 }, { key: 'w' }]).length, 2);
   assert.equal(stepsOf('[{"click":"Go"}]').length, 1);
   assert.equal(stepsOf({ click: 'Go' }).length, 1);
+  assert.deepEqual(
+    stepsOf([
+      { press: 'left', wait: 1 },
+      { wait: 2, click: null },
+    ]),
+    [{ press: 'left' }, { wait: 1 }, { click: null, wait: 2 }]
+  );
   for (const none of [[], {}, '', 'click Go', true, undefined, ['a']]) assert.deepEqual(stepsOf(none), []);
 });
 
@@ -94,4 +103,12 @@ test('a trial without steps says how the app opened', () => {
   assert.equal(opening(`${first}\nNo errors.`)?.ok, true);
   assert.equal(opening(`${first}\nError: x is not defined (line 3)`)?.says[0]?.text, 'It opened with errors');
   assert.equal(opening('Apps cannot be tried on this computer.'), null);
+});
+
+test("a step that a person could not make says so in the app's words", () => {
+  const says = (why: string) => outcome(`failed: ${why}`)?.says[0]?.text;
+  assert.match(says('the click was lost, as it is for the user: the app replaced "Sell" while the mouse was down on it') ?? '', /^The click was lost/);
+  assert.match(says('the click was lost, as it is for the user: the app writes the text of "Save" again while it is pressed') ?? '', /drew the button again/);
+  assert.match(says('the field lost the focus after "A": the app drew it again') ?? '', /^The field stopped/);
+  assert.match(says('<p> is drawn over "Sell", so the user cannot click it') ?? '', /^Something is drawn over/);
 });

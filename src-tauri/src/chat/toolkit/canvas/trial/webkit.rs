@@ -21,13 +21,11 @@ use webkit2gtk::{
 };
 
 use super::watch::Stage;
-use super::Look;
+use super::{held, Look, HELD, HOLDING};
 
 /// Longest one opening may take beyond a second for each step and the time its steps hold a key;
 /// past it the page is ended where it is.
 const LIMIT: Duration = Duration::from_secs(40);
-/// Longest all steps of one opening may hold a key.
-const HOLDING: f64 = 40.0;
 /// Time a page gets to load and draw.
 const LOAD: Duration = Duration::from_millis(3_000);
 /// Longest a step may take beyond the time it holds a key, and the time a page gets to react.
@@ -37,10 +35,11 @@ const REACT: Duration = Duration::from_millis(350);
 const LOADING: Duration = Duration::from_millis(700);
 /// How long after a step that takes no pictures its one for who watches is taken.
 const AFTER: Duration = Duration::from_millis(150);
-/// Longest a key is held.
-const HELD: f64 = 8.0;
 const WIDTH: i32 = 1_280;
 const HEIGHT: i32 = 800;
+/// The app's frame in a chat, where the person first has it: the column and the card of
+/// `app-side-panel.css`.
+const CARD: (i32, i32) = (818, 480);
 /// Width of the pictures the model gets.
 const PICTURE: u32 = 1_024;
 const SCHEME: &str = "cortexapp";
@@ -62,6 +61,9 @@ enum As {
     Framed,
     Page,
 }
+
+/// What an app saved in its `localStorage` since it was opened.
+type Kept = std::collections::BTreeMap<String, String>;
 
 /// Where the bundled libraries are read: the app's embedded files.
 type Assets = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
@@ -217,6 +219,10 @@ async fn open(
         if !steps.is_empty() {
             picture(&view, &look, stage).await;
         }
+        // Last, since it changes the page: the next trial opens it anew.
+        if how == As::Framed {
+            in_card(&view).await;
+        }
         // A page that does not end never answered `read`.
         look.borrow().reports.iter().any(|r| r["text"].is_string())
     };
@@ -229,6 +235,23 @@ async fn open(
         view.terminate_web_process();
     }
     look.take()
+}
+
+/// Makes the app's frame as small as it is in a chat, and has the page say what is left out.
+async fn in_card(view: &WebView) {
+    let (width, height) = CARD;
+    let script = format!(
+        "document.querySelector('iframe')?.style.setProperty('flex', 'none'); \
+         Object.assign(document.querySelector('iframe')?.style ?? {{}}, {{ width: '{width}px', height: '{height}px' }})"
+    );
+    view.evaluate_javascript(&script, None, None, None::<&gtk::gio::Cancellable>, |_| ());
+    glib::timeout_future(REACT).await;
+    tell(
+        view,
+        As::Framed,
+        &json!({ "cortex": "fit", "width": width }),
+    );
+    glib::timeout_future(AFTER).await;
 }
 
 /// Waits for `time`, no longer and no less, with `beside` as far as it comes.
@@ -244,12 +267,6 @@ async fn show(view: &WebView, stage: Option<&Stage>) {
     if stage.is_some_and(Stage::watched) {
         seen(view, stage).await;
     }
-}
-
-/// Seconds that `step` holds a key.
-fn held(step: &Value) -> f64 {
-    let seconds = step["seconds"].as_f64().or(step["wait"].as_f64());
-    seconds.unwrap_or(0.0).clamp(0.0, HELD)
 }
 
 /// Longest one opening with `steps` may take.
@@ -408,7 +425,12 @@ fn view(
         security.register_uri_scheme_as_secure(SCHEME);
     }
     let dir: PathBuf = config_dir.to_path_buf();
-    context.register_uri_scheme(SCHEME, move |request| serve(&dir, &assets, request));
+    // What the app saved in this opening: it loads itself again with it, as it does for the person.
+    let kept = Rc::new(RefCell::new(Kept::new()));
+    let saved = kept.clone();
+    context.register_uri_scheme(SCHEME, move |request| {
+        serve(&dir, &assets, &saved.borrow(), request);
+    });
 
     let noted = look.clone();
     let scripts = UserContentManager::new();
@@ -427,6 +449,10 @@ fn view(
             if let Some(stage) = stage.as_ref().and_then(|stage| stage.upgrade()) {
                 landed(&stage, &report, frame.get());
             }
+            return;
+        }
+        if let Ok(values) = Kept::deserialize(&report["kept"]) {
+            *kept.borrow_mut() = values;
             return;
         }
         let mut look = look.borrow_mut();
@@ -543,8 +569,8 @@ fn window_file(path: &str, assets: &Assets) -> tauri::http::Response<Vec<u8>> {
     answer
 }
 
-/// The same answer the app's own protocol gives, headers and all, with nothing saved yet.
-fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
+/// The same answer the app's own protocol gives, headers and all, with what it `kept`.
+fn serve(config_dir: &Path, assets: &Assets, kept: &Kept, request: &URISchemeRequest) {
     let uri = request.uri().unwrap_or_default();
     let (host, path) = uri
         .strip_prefix(&format!("{SCHEME}://"))
@@ -555,7 +581,7 @@ fn serve(config_dir: &Path, assets: &Assets, request: &URISchemeRequest) {
         Some(name) => super::super::serve_library(name, |file| assets(file)),
         None => {
             let page = super::super::serve(config_dir, path);
-            super::super::storage::served_empty(config_dir, path, page)
+            super::super::storage::served_with(config_dir, path, page, kept.clone())
         }
     };
     let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
@@ -770,10 +796,238 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             "it is scrolled out of its box"
         );
         assert!(of(3).is_none() && of(4).is_none() && of(7).is_none());
-        assert_eq!(of(5).unwrap()["lands"], json!([0.5, 0.5]));
-        assert_eq!(of(6).unwrap()["to"], json!([0.75, 0.5]));
+        // The mouse is still where the first click left it, and stops at the edge of the page.
+        let near = |at: &Value, x: f64, y: f64| {
+            let [atx, aty] = [0, 1].map(|i| at[i].as_f64().unwrap());
+            assert!((atx - x).abs() < 0.002 && (aty - y).abs() < 0.002, "{at}");
+        };
+        near(&of(5).unwrap()["lands"], x, y);
+        near(&of(6).unwrap()["lands"], x, y);
+        near(&of(6).unwrap()["to"], 1.0, y);
         let last = told.last().unwrap();
         assert!(last["step"].is_null() && last["before"][0] == 8, "{last}");
+    }
+
+    const PAGE_FOR_THE_MOUSE: &str = r#"<!doctype html><html><body style="margin:0"><canvas id="map" width="1000" height="600"></canvas><script>
+const hits = [], down = new Set(); let most = 0;
+map.onclick = (e) => hits.push([e.clientX, e.clientY]);
+addEventListener('keydown', (e) => { down.add(e.key); most = Math.max(most, down.size); });
+addEventListener('keyup', (e) => down.delete(e.key));
+</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored the_mouse_presses`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn the_mouse_presses_where_it_is_and_keys_are_held_together() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Map"),
+            PAGE_FOR_THE_MOUSE,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "press": "left", "at": [120, 80] }),
+            json!({ "move": [200, 40] }),
+            json!({ "press": "left" }),
+            json!({ "press": "left", "at": [5000, 80] }),
+            json!({ "run": "return hits" }),
+            json!({ "keys": ["w", "Space"], "seconds": 0.3 }),
+            json!({ "run": "return [most, down.size]" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        assert!(text.contains("gave [[120,80],[320,120]]"), "{text}");
+        assert!(
+            text.contains("failed: the point is outside the app"),
+            "{text}"
+        );
+        assert!(text.contains("gave [2,0]"), "{text}");
+    }
+
+    /// A panel drawn again ten times a second, as in an app that shows a changing amount, a name box
+    /// that the app draws again at each letter, and one of each that stays.
+    const PAGE_DRAWN_AGAIN: &str = r#"<!doctype html><html><body><div id="panel"></div><div id="box"></div>
+<button onclick="stayed++">Pause</button><button onmousedown="this.remove(); went++">Close</button>
+<label>City <input id="city" value="Faro" onkeydown="keys.push(event.key)"></label><label>Day <input id="day" type="date"></label>
+<label>Seats <input id="seats" type="number" value="4"></label>
+<div style="position:relative;width:200px;height:40px"><button onclick="hid++">Under</button><p style="position:absolute;inset:0;margin:0;background:#eee">Wait</p></div>
+<script>let sold = 0, stayed = 0, went = 0, hid = 0, name = ''; const keys = [];
+const draw = () => { panel.innerHTML = '<button>Sell</button>'; panel.firstChild.onclick = () => sold++; };
+draw(); addEventListener('mousedown', () => setTimeout(draw, 30), true);
+const names = () => { box.innerHTML = `<label>Name <input value="${name}"></label>`; box.querySelector('input').oninput = (e) => { name = e.target.value; names(); }; };
+names();</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored a_trial_presses_and_writes`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_trial_presses_and_writes_as_a_person_does() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Panel"),
+            PAGE_DRAWN_AGAIN,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Sell" }),
+            json!({ "click": "Pause" }),
+            json!({ "click": "Close" }),
+            json!({ "click": "Under" }),
+            json!({ "type": "Ana Sousa", "into": "Name" }),
+            json!({ "type": "Évora", "into": "City" }),
+            json!({ "type": "2027-01-11", "into": "Day" }),
+            json!({ "type": 12.5, "into": "Seats" }),
+            json!({ "run": "return [sold, stayed, went, hid, name, city.value, day.value, seats.value, keys.join('')]" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        for part in [
+            "Step 1: {\"click\":\"Sell\"}: failed: the click was lost",
+            "Step 2: {\"click\":\"Pause\"}: done",
+            "Step 3: {\"click\":\"Close\"}: done",
+            "Step 4: {\"click\":\"Under\"}: failed: <p> is drawn over",
+            "failed: the field lost the focus after \"A\"",
+            "gave [0,1,1,0,\"A\",\"Évora\",\"2027-01-11\",\"12.5\",\"Évora\"]",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
+    /// The text of each is written again in every frame, but of the last only when it changes.
+    const PAGE_WRITTEN_AGAIN: &str = r#"<!doctype html><html><body style="margin:0"><div id="area" style="height:200px" onclick="heard[0]++"></div>
+<button id="save" onclick="heard[1]++"></button><button id="keep" onclick="heard[2]++"></button>
+<script>const heard = [0, 0, 0];
+const draw = () => { area.textContent = 'Total 12'; save.textContent = 'Save'; if (keep.textContent !== 'Keep') keep.textContent = 'Keep'; requestAnimationFrame(draw); };
+draw();</script></body></html>"#;
+
+    /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored a_click_on_a_text`
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn a_click_on_a_text_that_is_written_again_is_lost_as_it_is_for_a_person() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Panel"),
+            PAGE_WRITTEN_AGAIN,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "click": "Save" }),
+            json!({ "click": "Keep" }),
+            json!({ "press": "left", "at": [20, 10] }),
+            json!({ "press": "left", "at": [300, 150] }),
+            json!({ "run": "return heard" }),
+        ];
+        let assets = built();
+        let trying = both(dir.path(), &app.id, &steps, &assets, None);
+        let look = glib::MainContext::default().block_on(trying);
+        let text = super::super::report(&look, &steps);
+        let lost = "failed: the click was lost, as it is for the user: the app writes the text of";
+        for part in [
+            &format!("Step 1: {{\"click\":\"Save\"}}: {lost} \"Save\" again"),
+            "Step 2: {\"click\":\"Keep\"}: done",
+            &format!("\"press\":\"left\"}}: {lost} <div> again"),
+            "gave [1,0,1]",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+    }
+
+    /// It loads itself again with what it saved, in its frame and as a page, and the next trial finds nothing of it.
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn an_app_that_loads_itself_again_keeps_what_it_saved() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><button onclick=\"localStorage.best = '12 </b>'; location.reload()\">Again</button>\
+             <p id='p'></p><script>p.textContent = 'Best: ' + (localStorage.best ?? 'none')</script></body></html>";
+        let app = crate::chat::canvas::write_kind(
+            dir.path(),
+            "chat-1",
+            None,
+            Some("Best"),
+            page,
+            "assistant",
+            Some("app"),
+        )
+        .unwrap();
+        let steps = [
+            json!({ "run": "return localStorage.best ?? 'none'" }),
+            json!({ "click": "Again" }),
+            json!({ "wait": 1 }),
+            json!({ "run": "return localStorage.best" }),
+        ];
+        let assets = built();
+        for how in [As::Framed, As::Page, As::Framed] {
+            let opening = open(dir.path(), &app.id, &steps, how, &assets, None);
+            let look = glib::MainContext::default().block_on(opening);
+            let text = super::super::report(&look, &steps);
+            assert!(text.contains("gave \"none\""), "{text}");
+            assert!(text.contains("gave \"12 </b>\""), "{text}");
+        }
+    }
+
+    /// Both fit the trial's own window. Only the first is wider than its card in the chat.
+    #[test]
+    #[ignore = "opens a real page, which needs a display"]
+    fn what_does_not_fit_the_card_of_the_chat_is_named() {
+        gtk::init().expect("a display");
+        let dir = tempfile::tempdir().unwrap();
+        let assets = built();
+        let said = |title: &str, style: &str| {
+            let page = format!(
+                "<!doctype html><html><body style='margin:0'><h1>Plan</h1>\
+                 <table class='plan' style='{style}'><tr><td>Mon</td><td>Tue</td></tr></table></body></html>"
+            );
+            let app = crate::chat::canvas::write_kind(
+                dir.path(),
+                "chat-1",
+                None,
+                Some(title),
+                &page,
+                "assistant",
+                Some("app"),
+            )
+            .unwrap();
+            let trying = both(dir.path(), &app.id, &[], &assets, None);
+            let look = glib::MainContext::default().block_on(trying);
+            assert_eq!(look.pictures.len(), 1);
+            let measured = look.reports.iter().any(|r| r["fit"] == CARD.0);
+            assert!(
+                measured,
+                "the frame took the card's width: {:?}",
+                look.reports
+            );
+            super::super::report(&look, &[])
+        };
+        let wide = said("Wide", "width:1000px");
+        assert!(
+            wide.contains("182 pixels wider than its frame: <table>.plan (1000 px)"),
+            "{wide}"
+        );
+        assert!(!wide.contains("wider than the window"), "{wide}");
+        let fits = said("Fits", "width:100%;max-width:1000px");
+        assert!(!fits.contains("wider than"), "{fits}");
     }
 
     /// `xvfb-run -a cargo test -p cortex --features cortex/test-utils --lib -- --ignored an_app_is_opened`
@@ -833,7 +1087,7 @@ addEventListener('keydown', (e) => { if (e.key === 'j') { box.style.marginTop = 
             "gave \"BODY\"",
             "Step 15: {\"click\":\"Add\"}: failed: the app has the mouse captured",
             // What is drawn in the middle takes no press from the element that has the mouse.
-            "gave [\"BODY\"]",
+            "gave [\"BUTTON\",\"BODY\"]",
             "gave null",
             "the app gave the file \"list.csv\" (15 bytes), which the user saves where they choose; it begins \"Date;Amount 1;2\"",
             "gave \"kept\"",

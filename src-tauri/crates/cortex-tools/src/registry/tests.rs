@@ -1937,3 +1937,112 @@ fn a_switched_off_connector_runs_only_where_it_is_on_for_the_session() {
     registry.set_connector_enabled("scoped", true);
     assert!(enabled(&SessionScope::global()));
 }
+
+/// Turned off between the decision to start it and the start, or during the sign-in: nothing opens.
+#[tokio::test]
+async fn a_connector_turned_off_is_neither_signed_in_nor_started() {
+    let registry = ToolRegistry::new();
+    let connector = FakeConnector::new("mcp-http").credentialed().with_session();
+    let state = connector.state();
+    registry.register(connector);
+    registry.set_connector_enabled("mcp-http", false);
+    let refused = registry.connect("mcp-http", None, Interactive::No).await;
+    assert!(matches!(
+        refused,
+        Err(ConnectError::Session(ToolError::ConnectorDisabled))
+    ));
+    assert_eq!(*state.last_mode.lock().unwrap(), None);
+
+    let wait = Arc::new(tokio::sync::Notify::new());
+    let mut connector = FakeConnector::new("mcp-slow").credentialed().with_session();
+    connector.auth_wait = Some(wait.clone());
+    // What opening the session would answer, so that an open is told from a refusal.
+    connector.ensure_result = Mutex::new(vec![Err(ToolError::ExecutionFailed("opened".into()))]);
+    registry.register(connector);
+    let mut signing_in = Box::pin(registry.connect("mcp-slow", None, Interactive::Yes));
+    assert!(futures::poll!(signing_in.as_mut()).is_pending());
+    registry.set_connector_enabled("mcp-slow", false);
+    wait.notify_one();
+    let refused = signing_in.await;
+    assert!(
+        matches!(
+            refused,
+            Err(ConnectError::Session(ToolError::ConnectorDisabled))
+        ),
+        "{refused:?}"
+    );
+}
+
+/// Setting one up starts with signing in, while it is still off: that much is done, and no more.
+#[test]
+fn the_person_signs_in_to_a_connector_that_is_off_without_starting_it() {
+    let registry = ToolRegistry::new();
+    let mut connector = FakeConnector::new("mcp-http").credentialed().with_session();
+    connector.ensure_result = Mutex::new(vec![Err(ToolError::ExecutionFailed("opened".into()))]);
+    let state = connector.state();
+    registry.register(connector);
+    registry.set_connector_enabled("mcp-http", false);
+    block_on(registry.connect("mcp-http", None, Interactive::Yes)).expect("signs in");
+    assert_eq!(*state.last_mode.lock().unwrap(), Some(Interactive::Yes));
+    // One with nothing to sign in to would only be started.
+    registry.register(FakeConnector::new("mcp-stdio").with_session());
+    registry.set_connector_enabled("mcp-stdio", false);
+    assert!(block_on(registry.connect("mcp-stdio", None, Interactive::Yes)).is_err());
+}
+
+/// A saved state that cannot be read does not say what is off, so nothing that is here starts.
+#[test]
+fn with_a_state_that_cannot_be_read_every_connector_is_off() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("mcp-stdio").with_session());
+    registry.set_state(ConnectorState::unreadable(["mcp-stdio".into()]));
+    assert!(block_on(registry.connect("mcp-stdio", None, Interactive::No)).is_err());
+    assert!(block_on(registry.dispatch("mcp-stdio", "probe", Value::Null)).is_err());
+    assert!(!registry.is_connector_enabled("bash"));
+    // One the person turns on, or adds later, is on.
+    registry.set_connector_enabled("mcp-stdio", true);
+    assert!(registry.is_connector_enabled("mcp-stdio"));
+    assert!(registry.is_connector_enabled("mcp-new"));
+}
+
+/// A call let through before the connector was turned off neither runs nor opens its session.
+/// A library sync holds the connector itself, not the registry.
+#[tokio::test]
+async fn a_connector_turned_off_is_not_asked_for_its_documents() {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("wiki"));
+    let connector = registry.connectors().remove(0);
+    assert!(connector.resources().await.is_ok());
+    registry.set_connector_enabled("wiki", false);
+    let off = |e| matches!(e, ToolError::ConnectorDisabled);
+    assert!(connector.resources().await.is_err_and(off));
+    assert!(connector.read_resource("wiki://1").await.is_err_and(off));
+    assert!(connector.ui_resource("ui://1").await.is_err_and(off));
+    registry.set_connector_enabled("wiki", true);
+    assert!(connector.resources().await.is_ok());
+}
+
+#[tokio::test]
+async fn a_call_let_through_does_not_run_on_a_connector_turned_off() {
+    let registry = Arc::new(ToolRegistry::new());
+    let connector = FakeConnector::new("mcp-stdio").with_session();
+    *connector.invoke_result.lock().unwrap() = vec![Err(ToolError::Unreachable("gone".into()))];
+    let state = connector.state();
+    registry.register(connector);
+    let handle = registry.get("mcp-stdio").unwrap();
+    registry.set_connector_enabled("mcp-stdio", false);
+    let pin = registry.pin("mcp-stdio", "probe");
+    let sending = dispatch::Sending {
+        pin: pin.as_deref(),
+        repeatable: false,
+        read_only: false,
+    };
+    let ended = registry
+        .invoke_once_retrying(&handle, "probe", Value::Null, sending, None)
+        .await;
+    assert!(
+        matches!(ended, Err(ToolError::ConnectorDisabled)),
+        "{ended:?}"
+    );
+    assert_eq!(state.dropped_session_count(), 0);
+}

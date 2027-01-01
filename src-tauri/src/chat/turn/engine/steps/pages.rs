@@ -26,6 +26,8 @@ pub(in crate::chat::turn::engine) struct Pages {
     /// The person has an app, or anything else in a canvas, from this turn.
     opened: bool,
     looks: looks::Looks,
+    /// The titles of what the turn saved in canvases.
+    pub(super) saved: Vec<String>,
     /// Work for the rest of the turn, told with the next request; not saved.
     task: Option<String>,
     /// The work told so far, which every later request carries where it was told: a model that no
@@ -39,6 +41,7 @@ impl Default for Pages {
             began: std::time::SystemTime::now(),
             opened: false,
             looks: looks::Looks::default(),
+            saved: Vec::new(),
             task: None,
             tasks: Vec::new(),
         }
@@ -46,6 +49,11 @@ impl Default for Pages {
 }
 
 impl Pages {
+    /// Whether the turn made or changed an app.
+    pub(super) fn has_app(&self) -> bool {
+        self.looks.has_app()
+    }
+
     /// Sees a call that ran.
     pub(super) fn observe(&mut self, call: &ToolCall, outcome: &tools::Outcome) {
         let arguments = &call.function.arguments;
@@ -63,8 +71,16 @@ impl Pages {
         // A hook may add lines after the result.
         let first = outcome.text.lines().next().unwrap_or_default();
         let saved: Value = serde_json::from_str(first).unwrap_or_default();
+        if let Some(title) = saved["title"].as_str().map(|title| format!("“{title}”")) {
+            self.saved.retain(|had| *had != title);
+            self.saved.push(title);
+        }
         if saved["kind"] == "app" {
             self.looks.saved(&saved);
+            let steps = canvas::trial::asked_after(arguments);
+            if let (Some(steps), Some(report)) = (steps, saved[canvas::trial::TRIED].as_str()) {
+                self.looks.tried(steps, report);
+            }
         }
     }
 }
@@ -107,7 +123,8 @@ fn whole_page(code: &str) -> bool {
     code.len() >= SMALLEST_APP
         && (starts("<!doctype html") || starts("<html"))
         && ends("</html>")
-        && code.contains("<script")
+        // Also one that only shows something: an invitation or the page of a shop has no script.
+        && (code.contains("<script") || code.contains("<style"))
 }
 
 /// Turns the page written in `message` into a `canvas` call that keeps it as an app.
@@ -175,6 +192,7 @@ impl TurnSteps<'_> {
             None => return None,
         };
         info!("chat turn: a page left out of reach is kept as an app");
+        self.answers_again();
         // Also when the call fails: the turn does not try again and again.
         self.pages.opened = true;
         self.offer_canvas();
@@ -215,6 +233,8 @@ mod tests {
             [&text[..block.start], &text[block.end..]].concat(),
             "Here it is:\nEnjoy."
         );
+        let shows = app.replace("script>", "style>");
+        assert_eq!(page_in(&format!("```html\n{shows}\n```")).unwrap().1, shows);
         // An example, a page the reply left open, a part of a page, and two of them stay as text.
         for text in [
             format!("```html\n{}\n```", page(10)),

@@ -103,31 +103,38 @@ pub async fn chat_add_documents(app: AppHandle, id: String) -> Result<Option<Add
     }))
 }
 
-/// Reads each file into library `id`: what could not be read, and why.
+/// Reads each file into library `id`: what could not be read, and why. A reason that holds for
+/// several photos comes first, on its own so that the window translates it, and then their names.
 async fn add_files(
     dir: &std::path::Path,
     id: &str,
     paths: Vec<std::path::PathBuf>,
 ) -> Result<Vec<String>, String> {
-    let class = crate::chat::libraries::load(dir, id)?.classification;
     let mut errors: Vec<String> = Vec::new();
+    let mut unseen: Vec<(String, Vec<String>)> = Vec::new();
     for path in paths {
+        // For each file: a long list may outlast a change of the classification.
+        let class = crate::chat::libraries::load(dir, id)?.classification;
+        // And again before a request that comes after a wait.
+        let open = crate::chat::libraries::open_now(dir, vec![id.to_string()]);
         // Photos and scans of documents: a model that can see reads their text, here when Privado
         // or the classification asks (`image_reader`).
         if let Some(media_type) = crate::chat::libraries::is_image(&path) {
             let name = path
                 .file_name()
                 .map_or_else(|| "image".into(), |n| n.to_string_lossy().into_owned());
-            match crate::chat::image_reader::read_text(dir, &path, media_type, class).await {
+            let read = crate::chat::image_reader::read_text(dir, &path, media_type, class);
+            match crate::chat::egress::only_while(open, read).await {
                 Ok(text) => {
                     if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                         errors.push(e.to_string());
                     }
                 }
-                // Said once, on its own, so the window translates it.
                 Err(e) if crate::chat::image_reader::refused(&e.to_string()) => {
-                    if !errors.contains(&e.to_string()) {
-                        errors.insert(0, e.to_string());
+                    let reason = e.to_string();
+                    match unseen.iter_mut().find(|(said, _)| *said == reason) {
+                        Some((_, names)) => names.push(name),
+                        None => unseen.push((reason, vec![name])),
                     }
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),
@@ -142,7 +149,8 @@ async fn add_files(
                 .file_name()
                 .map_or_else(|| "document".into(), |n| n.to_string_lossy().into_owned());
             if let Ok(bytes) = std::fs::read(&path) {
-                match crate::chat::extraction::convert(&engine, &name, bytes).await {
+                let read = crate::chat::extraction::convert(&engine, &name, bytes);
+                match crate::chat::egress::only_while(open, read).await {
                     Ok(text) => {
                         if let Err(e) = crate::chat::libraries::add_text(dir, id, &name, &text) {
                             errors.push(e.to_string());
@@ -164,7 +172,9 @@ async fn add_files(
             errors.push(e.to_string());
         }
     }
-    Ok(errors)
+    let unseen = unseen.into_iter();
+    let unseen = unseen.flat_map(|(reason, names)| [reason, format!("({})", names.join(", "))]);
+    Ok(unseen.chain(errors).collect())
 }
 
 #[tauri::command]
@@ -174,6 +184,7 @@ pub async fn chat_delete_library_folder(
     folder: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::remove_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?
@@ -186,6 +197,7 @@ pub async fn chat_sync_library(
     id: String,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     let (d, i) = (dir.clone(), id.clone());
     let mut report = tokio::task::spawn_blocking(move || crate::chat::libraries::sync(&d, &i))
         .await
@@ -239,6 +251,7 @@ pub async fn chat_set_library_connector(
     on: bool,
 ) -> Result<crate::chat::libraries::SyncReport, String> {
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     crate::chat::libraries::set_connector(&dir, &id, &connector_id, on)?;
     let report = crate::chat::libraries::sync_connectors(
         &dir,
@@ -391,36 +404,42 @@ pub async fn chat_save_embedding_settings(
     let dir = config_dir(&app)?;
     let mut settings = settings;
     let saved = crate::chat::embeddings::load(&dir);
-    settings.has_key = saved.has_key;
-    settings.has_rerank_key = saved.has_rerank_key;
-    settings.has_qdrant_key = saved.has_qdrant_key;
-    if let Some(key) = qdrant_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::QDRANT_SECRET, &key)
-            .await?;
-        settings.has_qdrant_key = true;
-    }
-    if let Some(key) = rerank_key
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
-    {
-        secrets()?
-            .store(crate::chat::embeddings::RERANK_SECRET, &key)
-            .await?;
-        settings.has_rerank_key = true;
-    }
-    if clear_key {
-        secrets()?.delete(crate::chat::embeddings::SECRET).await?;
-        settings.has_key = false;
-    }
-    if let Some(key) = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-        secrets()?
-            .store(crate::chat::embeddings::SECRET, &key)
-            .await?;
-        settings.has_key = true;
+    let secrets = secrets()?;
+    // The built-in models take no key.
+    let address = |url: &str| {
+        let url = url.trim().to_string();
+        (!url.is_empty() && url != crate::chat::embeddings::BUILTIN).then_some(url)
+    };
+    for (name, was, now, (new, clear)) in [
+        (
+            crate::chat::embeddings::SECRET,
+            (&saved.base_url, saved.has_key),
+            (&settings.base_url, &mut settings.has_key),
+            (key, clear_key),
+        ),
+        (
+            crate::chat::embeddings::RERANK_SECRET,
+            (&saved.rerank_url, saved.has_rerank_key),
+            (&settings.rerank_url, &mut settings.has_rerank_key),
+            (rerank_key, false),
+        ),
+        (
+            crate::chat::embeddings::QDRANT_SECRET,
+            (&saved.qdrant_url, saved.has_qdrant_key),
+            (&settings.qdrant_url, &mut settings.has_qdrant_key),
+            (qdrant_key, false),
+        ),
+    ] {
+        let (was, had) = (address(was.0), was.1);
+        let (to, has) = now;
+        *has = crate::chat::egress::Key::settle(
+            &secrets,
+            name,
+            (was.as_deref(), had),
+            address(to).as_deref(),
+            (new.as_deref(), clear),
+        )
+        .await?;
     }
     crate::chat::embeddings::save(&dir, &settings)?;
     Ok(crate::chat::embeddings::load(&dir))
@@ -465,7 +484,8 @@ fn project_library(
         .find(|p| p.id == project_id)
         .ok_or("No such project.")?;
     if let Some(id) = &project.library_id {
-        if let Ok(library) = crate::chat::libraries::load(dir, id) {
+        // One that cannot be read is not replaced: its files may be confidential.
+        if let Some(library) = crate::chat::libraries::find(dir, id)? {
             return Ok(library);
         }
     }
@@ -681,7 +701,8 @@ mod tests {
             asked.iter().filter(|p| p.ends_with("completions")).count()
         };
         let (errors, _) = added(dir.path(), Confidential, "scan.png").await;
-        assert_eq!(errors, [crate::chat::image_reader::CONFIDENTIAL_NO_EYES]);
+        let why = crate::chat::image_reader::CONFIDENTIAL_NO_EYES;
+        assert_eq!(errors, [why, "(scan.png)"]);
         assert_eq!(sent(), 0);
         let (errors, _) = added(dir.path(), Internal, "scan.png").await;
         assert_eq!((errors, sent()), (Vec::new(), 1));

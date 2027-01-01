@@ -7,7 +7,7 @@ import { characterCount } from '../core/format';
 import { modalHeader } from '../ui/ui';
 import { choice, json, showAdvanced } from '../core/prefs';
 import { call, invoke, reported, shown } from '../core/call';
-import { translate } from '../core/i18n';
+import { translateFailure } from '../core/i18n';
 import { openConnections } from '../core/connections';
 import { plural } from '../core/plural';
 import { classificationBadge, classificationItems, classifies } from '../canvas/classification';
@@ -34,8 +34,31 @@ export interface Library {
   /** Connectors whose documents (MCP resources) are mirrored into the library. */
   connectors?: string[];
   syncedAt?: string;
+  /** Mirrored folders the last sync did not read: a link is in their place. */
+  notRead?: string[];
+  /** Links in them that the last sync left out. */
+  leftLinks?: string[];
   /** Who may read it (R5.10): confidential stays with models on this computer and off a vector store elsewhere. */
   classification?: Classification;
+}
+
+/** How the mirrored folder `f` stands: when it was read, or what to do when it no longer is. */
+export function folderState(lib: { notRead?: string[]; syncedAt?: string }, f: string): HTMLElement {
+  if (lib.notRead?.includes(f)) return h('span', { class: 'error-text' }, 'No longer updated: a link is in the place of this folder. Its documents stay as they were. Choose the folder again to go on.');
+  return h('span', { class: 'muted' }, lib.syncedAt ? `synced ${timeLabel(lib.syncedAt)}` : '');
+}
+
+/** The folder `f` by its whole path, which is always seen, and under it how it stands. */
+export const folderPlace = (lib: Parameters<typeof folderState>[0], f: string): HTMLElement => h('div', { class: 'root-text' }, h('bdi', { class: 'root-path', dir: 'ltr' }, f), folderState(lib, f));
+
+/** The links that the last sync left out, also one that ran by itself. */
+export function leftOut(links: string[] | undefined): HTMLElement | null {
+  if (!links?.length) return null;
+  return h(
+    'p',
+    { class: 'hint' },
+    plural(links.length, { one: '{0} link leads outside the mirrored folder, so it was left out: {1}', other: '{0} links lead outside the mirrored folder, so they were left out: {1}' }, links.slice(0, 3).join(', '))
+  );
 }
 
 interface SyncReport {
@@ -43,6 +66,10 @@ interface SyncReport {
   updated: number;
   removed: number;
   errors: string[];
+  /** Links in a mirrored folder that lead outside of it: not followed. */
+  links: string[];
+  /** Mirrored folders with a link in their place: not read. */
+  replaced: string[];
 }
 
 interface Passage {
@@ -233,7 +260,7 @@ export class LibrariesPage {
       try {
         const result = await reported(api.add(lib.id));
         if (result) {
-          if (result.errors.length) toast(result.errors.map((e) => translate(e) ?? e).join(' '), 'error');
+          if (result.errors.length) toast(result.errors.map(translateFailure).join(' '), 'error');
           else toast('Documents added.');
         }
       } catch {
@@ -247,7 +274,20 @@ export class LibrariesPage {
       if (!r) return;
       const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`, r.removed && `${r.removed} removed`].filter(Boolean);
       toast(parts.length ? `Synced: ${parts.join(', ')}.` : 'Already up to date.');
-      if (r.errors.length) toast(r.errors.slice(0, 3).join(' '), 'error');
+      // One at a time on screen: what the person has to do comes before what was left out.
+      if (r.replaced.length) toast(`A link is in the place of the mirrored folder ${r.replaced[0]!}, so it was not read. Its documents stay. To go on, choose the folder again.`, 'error');
+      else if (r.errors.length) toast(r.errors.slice(0, 3).map(translateFailure).join(' '), 'error');
+      else if (r.links.length)
+        toast(plural(r.links.length, { one: '{0} link leads outside the mirrored folder, so it was left out: {1}', other: '{0} links lead outside the mirrored folder, so they were left out: {1}' }, r.links.slice(0, 3).join(', ')), 'info');
+    };
+    /** The folder chosen takes the place of `old`, which is no longer mirrored. */
+    const chooseAgain = async (old: string) => {
+      const chosen = await call<SyncReport | null>('chat_add_library_folder', { id: lib.id }).catch(() => null);
+      if (!chosen) return;
+      // `old` goes now, so there is nothing more to do about it.
+      report({ ...chosen, replaced: chosen.replaced.filter((f) => f !== old) });
+      if (chosen.replaced.includes(old)) await call<SyncReport>('chat_delete_library_folder', { id: lib.id, folder: old }).catch(() => null);
+      await this.load();
     };
     const addPage = h('button', { class: 'btn btn-secondary' }, icon('globe', 15), 'Add a web page');
     addPage.addEventListener('click', async () => {
@@ -265,7 +305,7 @@ export class LibrariesPage {
         if (r) {
           toast(
             r.skipped.length
-              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).join('; '))
+              ? plural(r.added, { one: 'Added {0} page; {1} left out ({2}).', other: 'Added {0} pages; {1} left out ({2}).' }, r.skipped.length, r.skipped.slice(0, 2).map(translateFailure).join('; '))
               : plural(r.added, { one: 'Added {0} page.', other: 'Added {0} pages.' }),
             r.added ? 'info' : 'error'
           );
@@ -396,21 +436,22 @@ export class LibrariesPage {
               'div',
               { class: 'doc-row' },
               icon('folder', 16),
-              h('span', { class: 'doc-name' }, f),
-              h('span', { class: 'muted' }, lib.syncedAt ? `synced ${timeLabel(lib.syncedAt)}` : ''),
-              h(
-                'button',
-                {
-                  class: 'link-btn',
-                  on: {
-                    click: async () => {
-                      report(await call<SyncReport>('chat_sync_library', { id: lib.id }).catch(() => null));
-                      await this.load();
+              folderPlace(lib, f),
+              lib.notRead?.includes(f)
+                ? h('button', { class: 'link-btn', on: { click: () => void chooseAgain(f) } }, 'Choose again')
+                : h(
+                    'button',
+                    {
+                      class: 'link-btn',
+                      on: {
+                        click: async () => {
+                          report(await call<SyncReport>('chat_sync_library', { id: lib.id }).catch(() => null));
+                          await this.load();
+                        },
+                      },
                     },
-                  },
-                },
-                'Sync now'
-              ),
+                    'Sync now'
+                  ),
               h(
                 'button',
                 {
@@ -597,6 +638,7 @@ export class LibrariesPage {
       tabs,
       h('div', { class: 'library-actions' }, add, addFolder, addConnector, addPage, importZip, h('span', { class: 'spacer' }), classifies(lib.classification) ? classify : null, remove),
       folders,
+      leftOut(lib.leftLinks),
       connectors,
       docs,
       h('div', { class: 'section-title' }, 'Test a search'),

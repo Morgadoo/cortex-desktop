@@ -8,7 +8,9 @@
  * with a remote one, every short phrase said near the microphone is sent there, which Settings
  * says plainly.
  */
-import { invoke } from '../core/call';
+import { callQuiet, invoke } from '../core/call';
+import { staysSentence } from '../core/privado';
+import { toast } from '../ui/overlay';
 import { openMicrophone, type Microphone } from './dictation';
 import { blobToBase64 } from '../core/format';
 import { voiceActive } from './voice';
@@ -46,6 +48,7 @@ export function setWakePrefs(p: WakePrefs) {
 
 let mic: Microphone | null = null;
 let busy = false;
+let told = false;
 let reset: ReturnType<typeof setInterval> | null = null;
 let lastPause = 0;
 let lastSound = 0;
@@ -79,10 +82,16 @@ export async function startWakeWord(onWake: (request: string) => void): Promise<
     busy = true;
     try {
       const text = await invoke<string>('chat_transcribe', { audio: await blobToBase64(clip), mime: clip.type });
+      told = false;
       const request = matchWake(text, wakePrefs().phrase);
       if (request !== null) onWake(request);
-    } catch {
-      /* a phrase that could not be transcribed is let go */
+    } catch (e) {
+      // A phrase that could not be transcribed is let go. That none can be while it stays here is said once.
+      const why = staysSentence(e);
+      if (!why || told) return;
+      told = true;
+      toast(why, 'error');
+      if (!document.hasFocus()) void callQuiet('chat_notify', { title: wakePrefs().phrase, body: why });
     } finally {
       busy = false;
     }

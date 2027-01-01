@@ -14,3 +14,25 @@ A model SHALL count as on this computer only when it is the built-in runtime, or
 #### Scenario: The personal-data filter
 - **WHEN** the filter is on, Privado is off and the chat's model is an Ollama on another machine
 - **THEN** personal data is replaced before the request is sent, and the activity log records the request
+
+### Requirement: No request for a model elsewhere starts in Privado
+With Privado on, the app SHALL NOT make a client for a model on another machine, whatever part of the app asks for one. Testing a model in Settings SHALL be refused with the sentence a chat gives, and SHALL NOT suggest that the address or the key is wrong.
+
+#### Scenario: Testing a model elsewhere
+- **WHEN** Privado is on and the person tests a model that is not on this computer
+- **THEN** no request is sent, and Settings says that Private is on and that the model is not on this computer
+
+#### Scenario: Testing a model here
+- **WHEN** Privado is on and the person tests a model on this computer
+- **THEN** the model is asked and its answer is shown
+
+### Requirement: The personal-data filter covers what the app asks about a chat
+When the filter is on and the model is on another machine, the requests the app makes about a chat besides its replies (the summary of earlier messages, the title, the project card, the project notebook and suggestions) SHALL carry placeholders instead of personal data. What the model writes SHALL be kept with the person's own data back in it.
+
+#### Scenario: A long chat is summarised
+- **WHEN** the filter is on and a chat with an email address is summarised by a model elsewhere
+- **THEN** the request has a placeholder, the saved summary has the address, and the next request has the placeholder again
+
+#### Scenario: The summary is written here
+- **WHEN** the same chat is summarised by a model on this computer
+- **THEN** the text is sent to it as it is

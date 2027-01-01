@@ -1,10 +1,12 @@
 //! HTTP clients: one place that decides how the app identifies itself and how long it waits.
 //!
-//! Callers choose only the timeout, which depends on the work (a two-second probe of a local
-//! server, a ten-minute model download), and whether the request reads something public, which
-//! may be redirected elsewhere, or carries a key or the person's words, which may not.
+//! Nothing here is sent from: `chat::egress` makes the requests, each with a pass that says when it
+//! may leave, and is asked again before a redirect is followed. Each client is made for an address:
+//! what is on this computer is never asked through a proxy.
 
 use reqwest::redirect::Policy;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 /// How the app names itself to the services it calls.
@@ -21,111 +23,141 @@ pub const CONNECT_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else
 /// As many as reqwest itself follows.
 pub const MAX_REDIRECTS: usize = 10;
 
-/// The client every model call is sent with: a limit on connecting and none on the reply.
-/// `None` when reqwest cannot build one, and the caller keeps rig's own.
-pub(crate) fn model_client() -> Option<reqwest::Client> {
-    // One for the app, so that calls share their connections.
-    static CLIENT: std::sync::LazyLock<Option<reqwest::Client>> = std::sync::LazyLock::new(|| {
-        build(
-            reqwest::Client::builder()
-                .connect_timeout(CONNECT_LIMIT)
-                .redirect(same_origin()),
-        )
-        .map_err(|e| log::warn!("{e}"))
-        .ok()
-    });
-    CLIENT.clone()
+/// Whether `url` is on this computer: a loopback address or `localhost`. A LAN address is another
+/// machine. The one test for it; the window's is `core/remote-services.ts`.
+pub fn on_this_computer(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url.trim()) else {
+        return false;
+    };
+    match url.host() {
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
 }
 
-/// [`model_client`], for rig's own clients (embeddings, speech, images, checking a key).
-pub(crate) fn rig_client() -> rig_reqwest::ReqwestClient {
-    model_client().map(Into::into).unwrap_or_default()
+/// A client for the address `url`, named `agent`, giving up on a request after `wait`, or only on
+/// connecting with none. `chat::egress` is its one user: what leaves goes through a pass there.
+pub(crate) fn client(
+    url: &str,
+    agent: &str,
+    wait: Option<Duration>,
+) -> Result<reqwest::Client, String> {
+    let builder = reqwest::Client::builder().user_agent(agent);
+    let builder = match wait {
+        Some(wait) => builder.timeout(wait),
+        None => builder.connect_timeout(CONNECT_LIMIT),
+    };
+    build(url, builder)
 }
 
-/// A client for an API, giving up on a request after `timeout`. It follows a redirect on the same
-/// origin only ([`same_origin`]).
-pub fn client(timeout: Duration) -> Result<reqwest::Client, String> {
-    following(timeout, same_origin())
+/// The client every call to a model at `url` is sent with: a limit on connecting and none on the
+/// reply. One for this computer and one for elsewhere, so that calls share their connections.
+pub(crate) fn model_client(url: &str) -> Result<reqwest::Client, String> {
+    type Shared = LazyLock<Result<reqwest::Client, String>>;
+    fn made(url: &str) -> Result<reqwest::Client, String> {
+        let builder = reqwest::Client::builder().connect_timeout(CONNECT_LIMIT);
+        build(url, builder).inspect_err(|e| log::warn!("{e}"))
+    }
+    static HERE: Shared = LazyLock::new(|| made("http://localhost"));
+    static ELSEWHERE: Shared = LazyLock::new(|| made(""));
+    match on_this_computer(url) {
+        true => HERE.clone(),
+        false => ELSEWHERE.clone(),
+    }
 }
 
-/// A client that follows `redirects`, for reading a public file (`egress::redirects`).
-pub fn following(timeout: Duration, redirects: Policy) -> Result<reqwest::Client, String> {
-    build(
-        reqwest::Client::builder()
-            .redirect(redirects)
-            .timeout(timeout)
-            .user_agent(USER_AGENT),
-    )
+type Refusal = Box<dyn std::error::Error + Send + Sync>;
+type Gate = Arc<dyn Fn(&str) -> Result<(), Refusal> + Send + Sync>;
+
+/// What a request under way asks before it follows a redirect.
+#[derive(Clone)]
+pub(crate) struct Redirects {
+    /// Whether the address it leads to may be asked now.
+    pub gate: Gate,
+    /// Whether it may go on to another origin (scheme, host and port).
+    pub roams: bool,
 }
 
-/// Keep authenticated discovery requests at the exact endpoint approved by the user.
-pub fn direct_client(timeout: Duration) -> Result<reqwest::Client, String> {
-    build(
-        reqwest::Client::builder()
-            .redirect(Policy::none())
-            .timeout(timeout)
-            .user_agent(USER_AGENT),
-    )
+tokio::task_local! {
+    /// The answer for the request being sent, set around the sending of it.
+    static REDIRECTS: Redirects;
 }
 
-/// Drafts only go to the managed loopback sidecar, never a proxy or redirect target.
-pub(crate) fn draft_client(timeout: Duration) -> Result<reqwest::Client, String> {
-    loopback_client(timeout)
+/// Sends with `sending`, whose redirects ask `redirects`.
+pub(crate) async fn asking<F: std::future::Future>(redirects: Redirects, sending: F) -> F::Output {
+    REDIRECTS.scope(redirects, sending).await
 }
 
-/// Local speech must never use a system proxy, even for the first request.
-pub fn loopback_client(timeout: Duration) -> Result<reqwest::Client, String> {
-    build(
-        reqwest::Client::builder()
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(timeout)
-            .user_agent(USER_AGENT),
-    )
-}
-
-/// [`following`], for reading web pages.
-pub fn browser_client(timeout: Duration, redirects: Policy) -> Result<reqwest::Client, String> {
-    build(
-        reqwest::Client::builder()
-            .redirect(redirects)
-            .timeout(timeout)
-            .user_agent(BROWSER_USER_AGENT),
-    )
-}
-
-/// Follows a redirect on the same origin (scheme, host and port) only. What was sent, and the
-/// keys sent with it, reach no other server; the caller gets the redirect itself instead.
-pub fn same_origin() -> Policy {
+/// Follows a redirect as the request under way says ([`Redirects`]): the gate is asked for each
+/// address, and one that may not leave its origin gets the redirect itself as the answer. Nothing
+/// is followed for a request that was sent some other way.
+fn asked() -> Policy {
     Policy::custom(|attempt| {
+        let Ok(redirects) = REDIRECTS.try_with(Clone::clone) else {
+            return attempt.stop();
+        };
         let start = attempt.previous().first().map(reqwest::Url::origin);
-        if start != Some(attempt.url().origin()) {
-            attempt.stop()
-        } else if attempt.previous().len() > MAX_REDIRECTS {
-            attempt.error("too many redirects")
-        } else {
-            attempt.follow()
+        let to = attempt.url();
+        // A user name in it would be sent as a header. Its query is the server's own words: a
+        // download is often sent on to a signed address.
+        let named = !to.username().is_empty() || to.password().is_some();
+        if named || (!redirects.roams && start != Some(to.origin())) {
+            return attempt.stop();
+        }
+        if attempt.previous().len() > MAX_REDIRECTS {
+            return attempt.error("too many redirects");
+        }
+        match (redirects.gate)(attempt.url().as_str()) {
+            Ok(()) => attempt.follow(),
+            Err(why) => attempt.error(why),
         }
     })
 }
 
-fn build(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
+/// What `localhost` is, whatever the system's names say. The address asked gives the port.
+const LOOPBACK: [SocketAddr; 2] = [
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+    SocketAddr::new(IpAddr::V6(Ipv6Addr::LOCALHOST), 0),
+];
+
+/// A connection to `host`, for what does not speak HTTP. As for [`build`], `localhost` is this
+/// computer whatever the system's names say.
+pub(crate) async fn connect(host: &str, port: u16) -> std::io::Result<tokio::net::TcpStream> {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if !host.eq_ignore_ascii_case("localhost") {
+        return tokio::net::TcpStream::connect((host, port)).await;
+    }
+    let here = LOOPBACK.map(|at| SocketAddr::new(at.ip(), port));
+    tokio::net::TcpStream::connect(&here[..]).await
+}
+
+/// `builder` for the address `url`: the system's proxy never sees what is for this computer, a
+/// redirect is followed as [`asked`], and no server is told the address asked before it.
+pub(crate) fn build(url: &str, builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
+    let builder = match on_this_computer(url) {
+        true => builder.no_proxy(),
+        false => builder,
+    };
     builder
+        .redirect(asked())
+        .referer(false)
+        .resolve_to_addrs("localhost", &LOOPBACK)
         .build()
         .map_err(|e| format!("could not start an HTTP client: {e}"))
 }
 
 #[cfg(test)]
-mod redirect_tests;
+mod proxy_tests;
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_app_names_its_version() {
         assert!(super::USER_AGENT.starts_with("Cortex/0."));
-        assert!(super::client(std::time::Duration::from_secs(1)).is_ok());
-        assert!(
-            super::browser_client(std::time::Duration::from_secs(1), super::same_origin()).is_ok()
-        );
+        let wait = std::time::Duration::from_secs(1);
+        assert!(super::client("", super::USER_AGENT, Some(wait)).is_ok());
+        assert!(super::client("", super::BROWSER_USER_AGENT, None).is_ok());
     }
 }

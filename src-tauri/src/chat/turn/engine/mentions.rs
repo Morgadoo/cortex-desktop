@@ -5,25 +5,16 @@
 //! artifact's content.
 
 use std::path::Path;
-use std::sync::LazyLock;
 
 use cortex_store::artifacts::ArtifactStore;
-use regex::Regex;
 use rig_core::completion::message::{Message, UserContent};
 
-use crate::chat::artifact_gate::Gate;
+use crate::chat::artifact_gate::{Gate, Given};
+use crate::chat::references::{CHAT, DOCUMENT, MENTION};
 use crate::chat::storage::uploads;
 use crate::chat::{canvas, libraries};
 
 use super::attached;
-
-// Project files stay in their library. Recheck its classification on every turn.
-static DOCUMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"<document library="([0-9a-fA-F-]{36})" id="([0-9a-fA-F-]{36})" title="([^"]*)"/>"#,
-    )
-    .expect("a valid pattern")
-});
 
 /// The name and the id of each document `text` refers to.
 pub(super) fn documents(text: &str) -> impl Iterator<Item = (&str, &str)> {
@@ -31,12 +22,6 @@ pub(super) fn documents(text: &str) -> impl Iterator<Item = (&str, &str)> {
         let part = |n| found.get(n).map_or("", |part| part.as_str());
         (part(3), part(2))
     })
-}
-
-pub(super) fn library_ids(text: &str) -> impl Iterator<Item = &str> {
-    DOCUMENT
-        .captures_iter(text)
-        .map(|c| c.get(1).unwrap().as_str())
 }
 
 fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
@@ -52,6 +37,7 @@ fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
             if gate.pass(&lib.name, lib.classification, ()).is_none() {
                 return "(The referenced document stays on this computer.)".to_string();
             }
+            gate.gave(Given::Library(lib.id.clone()));
             match libraries::document_text(dir, &lib.id, &doc.id, canvas::PROMPT_CHARS) {
                 Ok(body) => uploads::block(&doc.name, &body),
                 Err(_) => missing,
@@ -60,33 +46,8 @@ fn fill_documents(text: &str, dir: &Path, gate: &Gate) -> String {
         .into_owned()
 }
 
-static MENTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<artifact id="([0-9a-fA-F-]{36})"(?: title="([^"]*)")?\s*/>"#)
-        .expect("a valid pattern")
-});
-
-/// Another chat added as context (`#` in the composer), by reference for the same reason: a chat
-/// that read confidential content is filled in only for a model here.
-static CHAT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"<chat id="([A-Za-z0-9_-]{1,80})"(?: title="([^"]*)")?\s*/>"#)
-        .expect("a valid pattern")
-});
-
 /// Characters of another chat's transcript filled in for a chat reference.
 const CHAT_CHARS: usize = 60_000;
-
-/// The ids of the artifacts `text` mentions.
-pub(in crate::chat) fn ids(text: &str) -> Vec<String> {
-    MENTION
-        .captures_iter(text)
-        .map(|c| c[1].to_string())
-        .collect()
-}
-
-/// The ids of the chats `text` adds by reference.
-pub(in crate::chat) fn chat_ids(text: &str) -> Vec<String> {
-    CHAT.captures_iter(text).map(|c| c[1].to_string()).collect()
-}
 
 /// `messages` with every mention in what the person wrote filled in through `gate`, and where the
 /// attached `files` are for a program.
@@ -147,7 +108,7 @@ fn fill_chats(text: &str, config_dir: &Path, gate: &Gate) -> String {
     CHAT.replace_all(text, |c: &regex::Captures<'_>| {
         let named = c.get(2).map_or("", |m| m.as_str());
         match crate::chat::store::load_conversation(config_dir, &c[1]) {
-            Ok(chat) if gate.chat(&chat.title, chat.confidential) => {
+            Ok(chat) if gate.source_chat(config_dir, &chat.id, &chat.title) => {
                 let said = crate::chat::store::chat_transcript(&chat, CHAT_CHARS);
                 gate.note_chat(&chat.id, &said);
                 uploads::block(&format!("Chat: {}", chat.title), &said)
@@ -177,7 +138,6 @@ mod tests {
             r#"<document library="{}" id="{}" title="note.txt"/>"#,
             lib.id, lib.documents[0].id
         );
-        assert_eq!(library_ids(&tag).next(), Some(lib.id.as_str()));
         let cloud = Gate::new(Reader::Cloud);
         assert!(fill_documents(&tag, dir, &cloud).contains("selected body"));
         let other = libraries::create(dir, "Other", "").unwrap();
@@ -235,13 +195,5 @@ mod tests {
             let sent = crate::chat::context::message_text(&sent[0]);
             assert_eq!(sent.contains("OTHER-MARKER"), filled, "{text}: {sent}");
         }
-    }
-
-    #[test]
-    fn finds_the_ids() {
-        let id = "01890a5d-ac96-774b-bcce-b302099a8057";
-        let text = format!("Look at <artifact id=\"{id}\" title=\"Plan\"/> please");
-        assert_eq!(ids(&text), [id]);
-        assert!(ids("no mention").is_empty());
     }
 }

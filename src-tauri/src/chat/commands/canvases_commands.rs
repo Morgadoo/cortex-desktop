@@ -17,16 +17,16 @@ pub fn chat_set_media_models(
     video_model: Option<String>,
 ) -> Result<crate::chat::media::MediaModels, String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    // An unrelated edit must not restore a choice invalidated by a server change.
-    if change_image {
-        file.choose_image_model(image_model);
-    }
-    // Without `media-extra` the field is not shown; a stored choice is left for a build that has it.
-    if cfg!(feature = "media-extra") {
-        file.video_model = video_model.filter(|m| !m.trim().is_empty());
-    }
-    crate::chat::providers::save(&dir, &file)?;
+    crate::chat::providers::update(&dir, |file| {
+        // An unrelated edit must not restore a choice invalidated by a server change.
+        if change_image {
+            file.choose_image_model(image_model);
+        }
+        // Without `media-extra` the field is not shown; a stored choice is left for a build that has it.
+        if cfg!(feature = "media-extra") {
+            file.video_model = video_model.filter(|m| !m.trim().is_empty());
+        }
+    })?;
     Ok(crate::chat::media::models(&dir))
 }
 
@@ -39,10 +39,10 @@ pub(crate) fn chat_set_voice_models(
     voice_model: Option<String>,
 ) -> Result<crate::chat::media::MediaModels, String> {
     let dir = config_dir(&app)?;
-    let mut file = crate::chat::providers::load(&dir);
-    file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
-    file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
-    crate::chat::providers::save(&dir, &file)?;
+    crate::chat::providers::update(&dir, |file| {
+        file.speech_model = speech_model.filter(|m| !m.trim().is_empty());
+        file.voice_model = voice_model.filter(|m| !m.trim().is_empty());
+    })?;
     Ok(crate::chat::media::models(&dir))
 }
 
@@ -60,9 +60,11 @@ pub async fn chat_set_image_server(
         if !(u.starts_with("http://") || u.starts_with("https://")) {
             return Err("Give the server's address, like http://127.0.0.1:7860.".into());
         }
-        crate::chat::egress::receipt::Operation::ImageProbe.check(&dir, u)?;
+        let probe = crate::chat::egress::receipt::Operation::ImageProbe;
+        probe.check(&dir, u)?;
         // A quick check that something answers there.
-        let ok = crate::support::http::client(std::time::Duration::from_secs(8))?
+        let ok = (probe.pass(&dir))
+            .client(u, std::time::Duration::from_secs(8))?
             .get(format!("{u}/sdapi/v1/sd-models"))
             .send()
             .await;
@@ -70,23 +72,40 @@ pub async fn chat_set_image_server(
             return Err(format!("No AUTOMATIC1111-style image server answered at {u} (Stable Diffusion WebUI needs --api)."));
         }
     }
-    let mut file = crate::chat::providers::load(&dir);
-    file.set_image_server(url);
-    crate::chat::providers::save(&dir, &file)?;
+    crate::chat::providers::update(&dir, |file| file.set_image_server(url))?;
     Ok(crate::chat::media::models(&dir))
 }
 
 /// Reads an uploaded workbook (base64) into CSV text per sheet.
 #[tauri::command]
-pub fn chat_read_spreadsheet(data: String) -> Result<Vec<(String, String)>, String> {
+pub async fn chat_read_spreadsheet(
+    state: State<'_, ChatState>,
+    data: String,
+) -> Result<Vec<(String, String, Option<String>)>, String> {
     use base64::Engine as _;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data.as_bytes())
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > 30 * 1024 * 1024 {
-        return Err("That workbook is too large.".into());
-    }
-    crate::chat::sheets::read_workbook(&bytes).map_err(String::from)
+    let readers = state.part();
+    tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data.as_bytes())
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 30 * 1024 * 1024 {
+            return Err("That workbook is too large.".into());
+        }
+        crate::chat::sheets::read_workbook(&readers, &bytes).map_err(String::from)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The value of every formula of a sheet, as the window shows it now (name and rows of each of
+/// its sheets). It is calculated in a process of its own, with a limit of time.
+#[tauri::command]
+pub(crate) async fn chat_calculate_sheet(
+    sheets: Vec<(String, Vec<Vec<String>>)>,
+) -> Result<crate::chat::sheets::SheetValues, String> {
+    tokio::task::spawn_blocking(move || crate::chat::sheets::values(&sheets))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -560,6 +579,7 @@ pub(crate) async fn chat_set_artifact_classification(
 pub(crate) async fn chat_app_model(
     app: AppHandle,
     id: String,
+    version: usize,
     text: String,
     max_tokens: Option<u64>,
 ) -> Result<crate::chat::canvas::app_model::AppAnswer, String> {
@@ -570,7 +590,7 @@ pub(crate) async fn chat_app_model(
         &dir,
         &app_model::Installed(&dir),
         &calls,
-        &id,
+        (&id, version),
         &text,
         max_tokens,
     )
@@ -579,20 +599,22 @@ pub(crate) async fn chat_app_model(
 }
 
 /// The person allowed a mini app to use a model, or the Ligação `connection:<server>` (R6.10),
-/// for its current version.
+/// while version `version` of it ran.
 #[tauri::command]
 pub(crate) fn chat_app_grant(
     app: AppHandle,
     id: String,
+    version: usize,
     capability: Option<String>,
 ) -> Result<(), String> {
     let dir = config_dir(&app)?;
     match capability.as_deref() {
-        None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id),
+        None | Some("model") => crate::chat::canvas::app_model::grant(&dir, &id, version),
         Some(other) => match other.strip_prefix("connection:") {
             Some(server) => {
                 let registry = app.state::<crate::tools::registry::ToolRegistry>();
-                crate::chat::canvas::app_connections::grant(&dir, &registry, &id, server)
+                let app = (id.as_str(), version);
+                crate::chat::canvas::app_connections::grant(&dir, &registry, app, server)
             }
             None => Err(crate::chat::error::ChatError::Invalid(format!(
                 "`{other}` is not a capability an app can be given."
@@ -618,19 +640,21 @@ pub async fn chat_delete_artifact(app: AppHandle, id: String) -> Result<(), Stri
 #[tauri::command]
 pub(crate) async fn chat_import_office(
     app: AppHandle,
+    state: State<'_, ChatState>,
     name: String,
     data: String,
     chat_id: Option<String>,
     project_id: Option<String>,
 ) -> Result<crate::chat::office_import::ImportOutcome, String> {
     use base64::Engine as _;
+    let readers = state.part();
     let dir = config_dir(&app)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data.as_bytes())
         .map_err(|e| e.to_string())?;
     tokio::task::spawn_blocking(move || {
         let owner = crate::chat::canvas::Owner::of(chat_id.as_deref(), project_id.as_deref());
-        crate::chat::office_import::import(&dir, &name, bytes, owner)
+        crate::chat::office_import::import(&readers, &dir, &name, bytes, owner)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -677,11 +701,12 @@ pub fn chat_open_preview(app: AppHandle, url: String) -> Result<(), String> {
 
 /// A video attachment as frames and a soundtrack transcript (ffmpeg).
 #[tauri::command]
-pub async fn chat_read_video(
-    app: AppHandle,
+pub async fn chat_read_video<R: tauri::Runtime>(
+    app: AppHandle<R>,
     name: String,
     data: String,
     approved: String,
+    place: Option<engine::Place>,
 ) -> Result<crate::chat::video::Digest, String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -694,15 +719,15 @@ pub async fn chat_read_video(
         .extension()
         .and_then(|e| e.to_str())
         .filter(|e| e.chars().all(|c| c.is_ascii_alphanumeric()))
-        .unwrap_or("mp4")
-        .to_string();
+        .unwrap_or("mp4");
     // A private temporary file, removed once read.
-    let path = std::env::temp_dir().join(format!(
-        "cortex-video-{}.{ext}",
-        uuid::Uuid::new_v4().simple()
-    ));
+    let file = format!("cortex-video-{}.{ext}", uuid::Uuid::new_v4().simple());
+    let path = std::env::temp_dir().join(file);
     crate::chat::at_rest::write(&path, bytes).map_err(|e| e.to_string())?;
-    let digest = crate::chat::video::digest(&config_dir(&app)?, &path, &approved).await;
+    let dir = config_dir(&app)?;
+    let open = engine::speech_stays(&app.state::<ChatState>(), &dir, place).open();
+    let reading = crate::chat::video::digest(&dir, &path, &approved);
+    let digest = crate::chat::egress::only_while(open, reading).await;
     let _ = std::fs::remove_file(&path);
     digest.map_err(String::from)
 }
@@ -745,36 +770,4 @@ pub async fn chat_app_window_download(
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_video_is_converted_once_and_its_copy_stays_in_the_workspace() {
-        let base = tempfile::tempdir().unwrap();
-        let (data, outside) = (base.path().join("data"), base.path().join("outside"));
-        std::fs::create_dir(&outside).unwrap();
-        let workspace = crate::chat::sandbox::Workspace::open(&data, "c1").unwrap();
-        workspace.save("videos/a.mp4", b"video").unwrap();
-        let convert = |video: &[u8]| Ok([video, b" converted"].concat());
-        let copy = playable(&workspace, "videos/a.mp4", convert).unwrap();
-        assert_eq!(copy, b"video converted");
-        let again = playable(&workspace, "videos/a.mp4", |_| panic!("converted already"));
-        assert_eq!(again.unwrap(), copy);
-        assert!(playable(&workspace, "videos/b.mp4", convert).is_err());
-
-        // Where its folder is a link the video still plays, and nothing is kept.
-        let kept = crate::chat::sandbox::workspace(&data, "c1")
-            .unwrap()
-            .join(".playable");
-        std::fs::remove_dir_all(&kept).unwrap();
-        std::os::unix::fs::symlink(&outside, &kept).unwrap();
-        std::fs::write(outside.join("videos_a.mp4.ogv"), "another").unwrap();
-        let copy = playable(&workspace, "videos/a.mp4", convert).unwrap();
-        assert_eq!(copy, b"video converted");
-        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
-        assert_eq!(
-            std::fs::read_to_string(outside.join("videos_a.mp4.ogv")).unwrap(),
-            "another"
-        );
-    }
-}
+mod tests;

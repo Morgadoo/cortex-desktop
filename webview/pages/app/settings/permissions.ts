@@ -141,6 +141,7 @@ export async function computerCard(): Promise<HTMLElement> {
     blocked,
     h('label', { class: 'field-label' }, 'Only act in these apps'),
     only,
+    h('p', { class: 'muted small' }, 'While either list has a rule, nothing is done in a window whose title Cortex cannot read, which is usual on Linux with Wayland.'),
     showAdvanced.get() ? reviewPauseRow(current.reviewPause ?? REVIEW_DEFAULT, (seconds) => save({ reviewPause: seconds }, 'Saved.')) : null
   );
 }
@@ -258,7 +259,12 @@ interface PrivacySettings {
   defaultClassification: Classification;
   appsModelWithConnections: boolean;
   alwaysAllowLivePanels: boolean;
+  /** The file could not be read: the filter counts as on and new artifacts as Confidential. */
+  unreadable?: boolean;
 }
+
+const PRIVACY_UNREADABLE =
+  'Cortex could not read these settings, so the privacy filter is on and new artifacts are Confidential. If files wait under “Encrypt data on this computer”, decide there first. Otherwise, changing one saves new settings in their place.';
 
 /**
  * Saves one privacy setting. The command takes the whole object and fills what is missing with
@@ -276,9 +282,14 @@ async function savePrivacy(change: Partial<PrivacySettings>): Promise<boolean> {
 
 export function privacyCard(): HTMLElement {
   const toggle = switchInput(false, (v) => void savePrivacy({ enabled: v }).then((done) => done && toast(v ? 'Privacy filter on.' : 'Privacy filter off.')));
-  void invoke<PrivacySettings>('chat_get_privacy').then((s) => (toggle.checked = s.enabled));
+  const why = h('p', { class: 'muted', hidden: true }, PRIVACY_UNREADABLE);
+  void invoke<PrivacySettings>('chat_get_privacy').then((s) => {
+    toggle.checked = s.enabled;
+    why.hidden = !s.unreadable;
+  });
   return card(
     h('h3', {}, 'Privacy filter'),
+    why,
     row(
       'Hide personal data from cloud models',
       'Emails, phone numbers, IBANs and card numbers you type are replaced with placeholders before a request leaves this device, and put back in the reply. Local models (Ollama, llama.cpp) are never filtered.',
@@ -301,6 +312,7 @@ async function newArtifactsClassificationRow(): Promise<HTMLElement> {
     if (!c) return;
     void savePrivacy({ defaultClassification: c }).then((done) => done && toast('Saved.'));
   });
+  if (saved.unreadable) return row('Classification of new artifacts', PRIVACY_UNREADABLE, select);
   return row('Classification of new artifacts', 'Confidential and Restricted artifacts stay on this computer: only a model here reads them. You can change an artifact’s classification from its menu.', select);
 }
 

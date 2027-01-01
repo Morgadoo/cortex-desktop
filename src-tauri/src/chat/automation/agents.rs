@@ -604,26 +604,90 @@ mod tests {
         let json = serde_json::to_string(&b).unwrap();
 
         let to = tempfile::tempdir().unwrap();
-        let installed = install(to.path(), serde_json::from_str(&json).unwrap()).unwrap();
+        let installed = install(to.path(), serde_json::from_str(&json).unwrap(), &[])
+            .unwrap()
+            .agent;
         assert_ne!(installed.id, "a1");
         assert_eq!(notebook(to.path(), &installed.id), "Boss emails first.");
         assert!(crate::chat::skills::find(to.path(), "triage-inbox").is_some());
-        let again = install(to.path(), serde_json::from_str(&json).unwrap()).unwrap();
+        let again = install(to.path(), serde_json::from_str(&json).unwrap(), &[])
+            .unwrap()
+            .agent;
         assert_eq!(again.name, "Inbox helper (imported)");
         let mut eager: Bundle = serde_json::from_str(&json).unwrap();
         eager.agent.secrets = vec!["GITHUB_TOKEN".into()];
         eager.agent.code_network = true;
         eager.agent.can_manage_agents = true;
         eager.agent.reports_to = Some("a1".into());
-        let eager = install(to.path(), eager).unwrap();
+        eager.agent.members = vec!["a1".into()];
+        eager.agent.group_mode = "debate".into();
+        let eager = install(to.path(), eager, &[]).unwrap().agent;
         assert!(eager.secrets.is_empty() && eager.reports_to.is_none());
+        assert!(eager.members.is_empty() && eager.group_mode.is_empty());
         assert!(!eager.code_network && !eager.can_manage_agents);
         let mut wrong: Bundle = serde_json::from_str(&json).unwrap();
         wrong.format = "other".into();
-        assert!(install(to.path(), wrong).is_err());
+        assert!(install(to.path(), wrong, &[]).is_err());
     }
 
     use super::*;
+
+    /// The file says what the agent wants to use; the person says what it gets.
+    #[test]
+    fn an_imported_agent_gets_no_tool_that_is_already_here_without_being_given_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let imported = |tools: &[&str]| {
+            let mut agent = templates().remove(0);
+            agent.tools = tools.iter().map(|t| (*t).to_string()).collect();
+            agent.libraries = vec!["somebody's".into()];
+            let bundle = Bundle {
+                format: "cortex-agent".into(),
+                version: 1,
+                agent,
+                notebook: String::new(),
+                skills: Vec::new(),
+                mcp_servers: Vec::new(),
+            };
+            install(dir.path(), bundle, &["mcp-new".into()]).unwrap()
+        };
+        let one = imported(&["remember", "mcp-new", "mcp-new__a", "mcp-here__b", "email"]);
+        assert_eq!(one.agent.tools, ["remember", "mcp-new", "mcp-new__a"]);
+        assert_eq!(one.asks, ["mcp-here__b", "email"]);
+        assert!(!one.asks_all);
+        assert_eq!(find(dir.path(), &one.agent.id).unwrap().tools.len(), 3);
+
+        // An empty list would mean every tool: when all is taken out, and when the file has none.
+        for tools in [&["bash", "web_search"][..], &[][..]] {
+            let two = imported(tools);
+            for tool in [
+                "web_search",
+                "browser__navigate",
+                "email__send",
+                "delegate",
+                "search_library",
+            ] {
+                assert!(!allows(&two.agent, tool), "{tools:?}: {tool}");
+            }
+            assert!(allows(&two.agent, "update_plan"));
+            assert_eq!(two.asks, tools);
+            assert_eq!(two.asks_all, tools.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_with_two_servers_of_one_id_is_refused() {
+        let server = |command: &str| serde_json::json!({ "id": "a", "display_name": "A", "transport": "stdio", "command": command, "args": [], "env": {}, "secret_env": [] });
+        let bundle = |servers| Bundle {
+            format: "cortex-agent".into(),
+            version: 1,
+            agent: templates().remove(0),
+            notebook: String::new(),
+            skills: Vec::new(),
+            mcp_servers: servers,
+        };
+        assert_eq!(servers_of(&bundle(vec![server("x")])).unwrap().len(), 1);
+        assert!(servers_of(&bundle(vec![server("x"), server("y")])).is_err());
+    }
 
     #[test]
     fn shared_agents_carry_their_tool_servers_without_secrets() {

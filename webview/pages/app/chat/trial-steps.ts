@@ -42,12 +42,14 @@ export function stepsOf(value: unknown): Step[] {
     }
   }
   const isStep = (step: unknown): step is Step => typeof step === 'object' && step !== null && !Array.isArray(step);
-  if (Array.isArray(steps)) return steps.every(isStep) ? steps : [];
-  return isStep(steps) && Object.keys(steps).length > 0 ? [steps] : [];
+  // A step that also waits is two.
+  const whole = ({ wait, ...step }: Step) => (wait != null && kindOf(step) ? [step, { wait }] : [{ ...step, ...(wait != null && { wait }) }]);
+  if (Array.isArray(steps)) return steps.every(isStep) ? steps.flatMap(whole) : [];
+  return isStep(steps) && Object.keys(steps).length > 0 ? whole(steps) : [];
 }
 
 /** What a step is made with, in the order the trial looks for it (`trial/probe.js`). */
-const KINDS = ['run', 'click', 'key', 'wait', 'type', 'press', 'move'] as const;
+const KINDS = ['run', 'click', 'keys', 'key', 'wait', 'type', 'press', 'move'] as const;
 
 export function kindOf(step: Step): (typeof KINDS)[number] | null {
   return KINDS.find((kind) => step[kind] !== undefined && step[kind] !== null) ?? null;
@@ -78,6 +80,10 @@ function button(step: Step): 'left' | 'right' | null {
 /** What a step holds down, and for how long: written on the picture. */
 export function held(step: Step): { key: string; seconds: string } | null {
   const kind = kindOf(step);
+  if (kind === 'keys') {
+    const names = Array.isArray(step.keys) ? step.keys : [step.keys];
+    return { key: names.slice(0, 5).map(keyName).join(' + '), seconds: lasts(step.seconds) };
+  }
   if (kind !== 'key' && !(kind === 'press' && !button(step))) return null;
   return { key: keyName(step[kind]), seconds: lasts(step.seconds) };
 }
@@ -148,6 +154,9 @@ export function outcome(went: string): Outcome | null {
     if (name !== undefined) return { ok: false, says: [say('Nothing on the page is called “{0}”', name)] };
     if (why.startsWith('the app has the mouse captured')) return { ok: false, says: [say('The app holds the mouse, so nothing can be clicked')] };
     if (why.startsWith('there is no field to write in')) return { ok: false, says: [say('There is no field to write in')] };
+    if (why.startsWith('the click was lost')) return { ok: false, says: [say('The click was lost: the app drew the button again while it was pressed')] };
+    if (why.startsWith('the field lost the focus')) return { ok: false, says: [say('The field stopped taking letters while the text was written')] };
+    if (/^\S.* is drawn over "/.test(why)) return { ok: false, says: [say('Something is drawn over it, so it cannot be clicked')] };
     return { ok: false, says: [say('{0}', short(why, 300))] };
   }
   if (went.startsWith('no answer')) return { ok: false, says: [say('The app did not answer')] };

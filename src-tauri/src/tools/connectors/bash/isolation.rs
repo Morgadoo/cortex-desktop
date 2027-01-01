@@ -14,7 +14,9 @@ use cortex_machines::task_shell::{
     self, Checked, ChosenImage, ImageKind, Keeper, KeptGit, PrefixRunner, Program, TaskShell,
 };
 
+use super::caches;
 use crate::chat::code::{ShellPrograms, TaskSettings};
+use crate::chat::packages::{Shop, Words};
 use crate::support::child::{keep_container, keep_sandbox};
 use crate::support::folder::Folder;
 use crate::tools::allowed_folder::Refused;
@@ -22,10 +24,12 @@ use crate::tools::error::ToolError;
 
 /// Where the connector finds the code tasks' settings and keeps the caches and environment
 /// files of the bubblewrap and Podman runs.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct Places {
     pub(crate) config_dir: PathBuf,
     pub(crate) cache_dir: PathBuf,
+    /// The package store. `None`: commands start as if there were none.
+    pub(crate) packages: Option<Arc<Shop>>,
 }
 
 impl Places {
@@ -52,27 +56,6 @@ pub(crate) fn remove_left(cache_dir: &Path) {
         crate::chat::workbench::podman_prefix()
             .is_some_and(|prefix| task_shell::remove_container(&PrefixRunner(prefix), container))
     });
-}
-
-/// Deletes what the commands of the code tasks that are archived or lost built. The caches of a
-/// container are in Podman's own volume and stay. Blocks.
-pub(crate) fn remove_built(cache_dir: &Path, config_dir: &Path) {
-    let (kept, gone) = crate::chat::code::task_folders(config_dir);
-    if gone.is_empty() {
-        return;
-    }
-    // Commands write in the caches, so no link there is followed.
-    let removed = shell_dir(cache_dir)
-        .join("cache")
-        .canonicalize()
-        .and_then(|cache| Folder::open(&cache)?.hold(Path::new("tasks")))
-        .and_then(|tasks| task_shell::remove_built(tasks.at(), &gone, &kept));
-    match removed {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            log::warn!("deleting what archived tasks built: {e}");
-        }
-        _ => {}
-    }
 }
 
 /// How a command ran, reported in its result.
@@ -191,6 +174,8 @@ pub(crate) struct Prepared {
     pub(crate) image: Option<ChosenImage>,
     /// What ends it; `None` for one on the host.
     pub(crate) keeper: Option<Arc<Keeper>>,
+    /// Of the package store, when the command has a way to it.
+    pub(crate) words: Option<Words>,
     /// The container's environment, for Podman to read: gone when this is.
     pub(crate) _env_file: Option<tempfile::TempPath>,
 }
@@ -428,12 +413,39 @@ pub(super) fn found_another(code: Option<i32>, stderr: &[u8]) -> bool {
     }
 }
 
-/// Builds the command for `request` on the best backend there is.
+/// Builds the command for `request` on the best backend there is, with a way of its own to the
+/// package store when the app has one.
 pub(crate) async fn prepare(
     places: &Places,
     backends: &Backends,
     told: &Told,
     request: &Request<'_>,
+) -> Result<Prepared, ToolError> {
+    // A container with a network reaches the registries by itself, and the store as its proxy
+    // would close every other site to it.
+    let offline = !request.network || backends.podman.is_none();
+    let shop = places.packages.as_ref();
+    let shop = shop.filter(|_| offline && backends.any());
+    let (way, words) = shop.map(|shop| shop.way(request.folder.path())).unzip();
+    let way = way.flatten();
+    let folder = way.as_ref().map(|way| way.folder());
+    let mut prepared = prepare_with(places, backends, told, request, folder).await?;
+    if let Some(keeper) = &prepared.keeper {
+        if let Some(way) = way {
+            keeper.hold(Box::new(way));
+        }
+        prepared.words = words;
+    }
+    Ok(prepared)
+}
+
+/// [`prepare`], with the folder of the command's way to the store.
+async fn prepare_with(
+    places: &Places,
+    backends: &Backends,
+    told: &Told,
+    request: &Request<'_>,
+    packages: Option<&Path>,
 ) -> Result<Prepared, ToolError> {
     let settings = crate::chat::code::load_settings(&places.config_dir);
     let network = request.network;
@@ -446,6 +458,7 @@ pub(crate) async fn prepare(
         program: request.program,
         timeout_secs: request.timeout_secs,
         checked: Checked::default(),
+        packages,
     };
     let held = request.folder.hold(Path::new("")).map_err(not_started)?;
     let git = match backends.any() {
@@ -468,7 +481,11 @@ pub(crate) async fn prepare(
     // app's environment.
     let mut vars = task_shell::environment(tree);
     vars.extend(crate::chat::vault::current());
+    if packages.is_some() {
+        vars.extend(task_shell::packages::variables());
+    }
 
+    let cache = |isolation| caches::of(&places.cache_dir, request.folder, isolation);
     let mut fallback = None;
     if let (Some(bwrap), Some(prefix)) = (&backends.bwrap, &backends.podman) {
         if computer_programs_first(prefix, &settings, network).await {
@@ -483,12 +500,14 @@ pub(crate) async fn prepare(
                 ),
                 &mut notices,
             );
-            return bubblewrap(places, bwrap, &spec, (git, mounted), vars, notices, told);
+            let own = (git, mounted, cache(Isolation::Bubblewrap)?);
+            return bubblewrap(places, bwrap, &spec, own, vars, notices, told);
         }
     }
     if let Some(prefix) = &backends.podman {
         let mount = git.as_ref().map(KeptGit::path);
-        match podman(places, prefix, &settings, &spec, mount, &vars).await {
+        let cache = cache(Isolation::Container)?;
+        match podman(places, prefix, &settings, &spec, (mount, &cache), &vars).await {
             Ok((name, args, env_file, chosen)) => {
                 let (command, keeper) =
                     keep_container(prefix, &name, args, git).map_err(not_started)?;
@@ -505,6 +524,7 @@ pub(crate) async fn prepare(
                     notices,
                     image: Some(chosen),
                     keeper: Some(keeper),
+                    words: None,
                     _env_file: Some(env_file),
                 });
             }
@@ -530,7 +550,8 @@ pub(crate) async fn prepare(
                 &mut notices,
             );
         }
-        return bubblewrap(places, bwrap, &spec, (git, mounted), vars, notices, told);
+        let own = (git, mounted, cache(Isolation::Bubblewrap)?);
+        return bubblewrap(places, bwrap, &spec, own, vars, notices, told);
     }
     let mut text = String::from(
         "The commands of this folder are not isolated: neither Podman nor bubblewrap can do it \
@@ -547,6 +568,7 @@ pub(crate) async fn prepare(
         notices,
         image: None,
         keeper: None,
+        words: None,
         _env_file: None,
     })
 }
@@ -607,14 +629,11 @@ fn bubblewrap(
     places: &Places,
     bwrap: &Path,
     spec: &TaskShell<'_>,
-    (git, mounted): (Option<KeptGit>, Mounted),
+    (git, mounted, cache): (Option<KeptGit>, Mounted, PathBuf),
     vars: Vec<(String, String)>,
     mut notices: Vec<String>,
     told: &Told,
 ) -> Result<Prepared, ToolError> {
-    let cache = places.shell_dir().join("cache");
-    std::fs::create_dir_all(&cache)
-        .map_err(|e| ToolError::ExecutionFailed(format!("Could not make the cache: {e}")))?;
     let view = crate::chat::sandbox::command_mounts()
         .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
     let mount = git.as_ref().map(KeptGit::path);
@@ -641,6 +660,7 @@ fn bubblewrap(
         notices,
         image: None,
         keeper: Some(keeper),
+        words: None,
         _env_file: None,
     })
 }
@@ -658,19 +678,20 @@ async fn podman(
     prefix: &[OsString],
     settings: &TaskSettings,
     spec: &TaskShell<'_>,
-    git: Option<&Path>,
+    (git, cache): (Option<&Path>, &Path),
     vars: &[(String, String)],
 ) -> Result<(String, Vec<OsString>, tempfile::TempPath, ChosenImage), String> {
+    task_shell::check_mount_path(cache)?;
     let configured = settings.configured_image().map(str::to_string);
     let workbench = crate::chat::workbench::image_tag();
     let runner_prefix = prefix.to_vec();
-    let private = crate::chat::egress::private_in(&places.config_dir);
+    let config_dir = places.config_dir.clone();
     let chosen = tokio::task::spawn_blocking(move || {
         task_shell::choose_image(
             &PrefixRunner(&runner_prefix),
             configured.as_deref(),
             &workbench,
-            private,
+            &|| crate::chat::egress::private_in(&config_dir),
         )
     })
     .await
@@ -685,7 +706,7 @@ async fn podman(
         .into_temp_path();
     crate::chat::workbench::write_env_file(&env_file, vars).map_err(String::from)?;
     let name = format!("cortex-task-{}", uuid::Uuid::new_v4().simple());
-    let args = task_shell::podman_args(spec, git, &chosen.image, &name, &env_file);
+    let args = task_shell::podman_args(spec, git, cache, &chosen.image, &name, &env_file);
     Ok((name, args, env_file, chosen))
 }
 
@@ -698,6 +719,7 @@ mod tests {
         let places = Places {
             config_dir: dir.path().join("config"),
             cache_dir: dir.path().join("cache"),
+            packages: None,
         };
         (dir, places)
     }
@@ -950,6 +972,7 @@ mod tests {
             program: Program::Shell("if git status; then exit 1; fi; echo ran"),
             timeout_secs: 5,
             checked: Checked::default(),
+            packages: None,
         };
         let cache = tempfile::tempdir().unwrap();
         let args = task_shell::bwrap_args(

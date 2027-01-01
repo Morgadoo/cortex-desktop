@@ -9,6 +9,7 @@
 use serde::Deserialize;
 
 use crate::chat::toolkit::sheets::{parse_csv, sheet_csv, split_sheets, to_csv};
+use crate::tools::connectors::filesystem::text_edits::closest;
 
 /// One edit, as the model sends it in the `canvas` tool's `edits`.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -111,9 +112,14 @@ fn unique(text: &str, anchor: &str, field: &str, index: usize) -> Result<usize, 
         [at] => Ok(*at),
         [] => Err(fail(
             index,
-            format!(
-                "`{field}` was found 0 times in the canvas; copy the text exactly as the canvas shows it (to see a part that is not shown, ask for it with `read` first)"
-            ),
+            match closest(text, anchor) {
+                Some(lines) => format!(
+                    "`{field}` was found 0 times in the canvas. The closest lines are below (the number and tab before each are not part of it); copy the text from them exactly:\n{lines}\n"
+                ),
+                None => format!(
+                    "`{field}` was found 0 times in the canvas; copy the text exactly as the canvas shows it (to see a part that is not shown, ask for it with `read` first)"
+                ),
+            },
         )),
         many => Err(fail(
             index,
@@ -363,6 +369,28 @@ mod tests {
         assert!(err.reason.contains("found 0 times"), "{}", err.reason);
         assert!(err.to_string().starts_with("Edit 3 "));
         assert!(apply_text(text, &[replace("", "x")]).is_err());
+    }
+
+    #[test]
+    fn an_anchor_with_one_wrong_word_is_shown_the_closest_lines() {
+        let text = format!(
+            "let a = 1;\nlet gold = start + bonus;\n{}\n",
+            "x".repeat(2_000)
+        );
+        let err = apply_text(&text, &[replace("let gold = start + prize;", "")]).unwrap_err();
+        assert!(err.reason.contains("found 0 times"), "{}", err.reason);
+        assert!(
+            err.reason.contains("2\tlet gold = start + bonus;"),
+            "{}",
+            err.reason
+        );
+        assert!(err.reason.len() < 900, "a long line is cut");
+        let err = apply_text(&text, &[replace("nothing like it 123", "")]).unwrap_err();
+        assert!(
+            err.reason.contains("ask for it with `read`"),
+            "{}",
+            err.reason
+        );
     }
 
     #[test]

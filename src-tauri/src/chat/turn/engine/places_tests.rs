@@ -309,6 +309,42 @@ async fn with_privado_on_a_task_has_no_network_and_the_chat_says_so_once() {
     assert_eq!((said(PRIVATE_OFFLINE), said(PRIVATE_IMAGE)), (1, 0));
 }
 
+/// The code of an agent that has the network runs without it while Privado is on, over a whole
+/// turn, and with it otherwise.
+#[tokio::test]
+async fn an_agents_code_has_its_network_only_with_privado_off() {
+    use super::runner::PRIVATE_OFFLINE;
+    if !sandbox_here() {
+        return;
+    }
+    const HERE: &str = "ollama/qwen3.5-4b";
+    let mut s = setup(Chat);
+    let config = s.host.dir.path();
+    let agent = json!({ "id": "surfer", "name": "Surfer", "codeNetwork": true, "createdAt": "2026-01-01T00:00:00Z" });
+    crate::chat::agents::save(config, serde_json::from_value(agent).unwrap()).unwrap();
+    s.asked.model = HERE.into();
+    s.answer(ApprovalDecision::Once);
+    for (privado, network) in [(true, "network=no"), (false, "network=yes")] {
+        crate::chat::egress::set_private(config, privado);
+        s.asked.conversation_id = format!("chat-{privado}");
+        let mut chat = Conversation::new(s.asked.conversation_id.clone(), None, Some(HERE.into()));
+        chat.agent_id = Some("surfer".into());
+        store::save_conversation(config, &chat).unwrap();
+        let line = "n=no; [ $(wc -l < /proc/net/dev) -gt 3 ] && n=yes; echo network=$n";
+        let code = json!({ "language": "bash", "code": line });
+        let mut turns = vec![calls(sandbox::RUN_CODE, code)];
+        turns.extend((0..30).map(|_| says("Done.")));
+        let model = MockCompletionModel::from_stream_turns(turns);
+        s.host.model(HERE, model.clone().erase());
+        run(&s.host, &s.asked).await.unwrap();
+        let sent = format!("{:?}", model.requests()[1].chat_history);
+        assert!(sent.contains(network), "Privado {privado}: {sent}");
+        let chat = store::load_conversation(config, &s.asked.conversation_id).unwrap();
+        let said = chat.notices.iter().any(|(_, n)| n == PRIVATE_OFFLINE);
+        assert_eq!(said, privado);
+    }
+}
+
 /// Where nothing isolates commands, Automatic asks and the card says why. A routine nobody watches
 /// leaves the command for the person, however it starts it (owner's decision, 22/12).
 #[tokio::test]

@@ -50,6 +50,7 @@ fn read(
         target: &Target::Host,
         restore_point: true,
         unsaved: None,
+        repository: false,
         isolated: false,
         quiet: false,
         confidential: false,
@@ -149,6 +150,7 @@ fn the_place_is_where_the_call_will_run() {
             target: &Target::Host,
             restore_point: false,
             unsaved: None,
+            repository: false,
             isolated,
             quiet: false,
             confidential: false,
@@ -415,6 +417,7 @@ fn a_kept_yes_for_a_site_opens_that_site_only() {
             target: &target,
             restore_point: false,
             unsaved: None,
+            repository: false,
             isolated: false,
             quiet: false,
             confidential: false,
@@ -777,4 +780,41 @@ fn a_program_given_by_the_app_is_never_reading() {
     let Some(s) = tasks() else { return };
     let input = json!({ "command": "ls", "script": { "program": "python3", "args": ["-c", "1"] } });
     assert_ne!(auto(&s, &run_tool(), &input).effect, Effect::Read);
+}
+
+/// What a model says of a call does not take the place of what the app knows of it.
+#[test]
+fn an_opinion_does_not_hide_a_repository_or_what_cannot_be_saved() {
+    let Some(s) = tasks() else { return };
+    let (tool, input) = (run_tool(), npm_test());
+    for (repository, unsaved, expected) in [
+        (true, None, Raised::Repository),
+        (true, Some(NoPoint::NoRoom), Raised::Repository),
+        (
+            false,
+            Some(NoPoint::NoRoom),
+            Raised::NoRestorePoint(NoPoint::NoRoom),
+        ),
+        (false, None, Raised::Decisor),
+    ] {
+        let call = Call {
+            host: &s.host,
+            dir: s.host.dir.path(),
+            chat: &s.alpha.chat,
+            tool: &tool,
+            input: &input,
+            mode: ApprovalMode::Ask,
+            target: &Target::Host,
+            restore_point: true,
+            unsaved,
+            repository,
+            isolated: false,
+            quiet: false,
+            confidential: false,
+            pin: None,
+        };
+        let now = current(&s.host, call.dir, call.chat, &s.alpha.scope);
+        let facts = gather(&call, &now, Some(Raised::Decisor));
+        assert_eq!(facts.raised, Some(expected));
+    }
 }

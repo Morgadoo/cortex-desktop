@@ -78,7 +78,9 @@ pub(super) async fn read_chat(
     let str_arg = |key: &str| text_arg(args, key);
     match crate::chat::store::load_conversation(config_dir, &str_arg("id")) {
         // A chat that read confidential content, only for a model here (R5.10).
-        Ok(c) if !gate.chat(&c.title, c.confidential) => err(gate.sentence().unwrap_or_default()),
+        Ok(c) if !gate.source_chat(config_dir, &c.id, &c.title) => {
+            err(gate.sentence().unwrap_or_default())
+        }
         // Not a project chat the user kept out of its project's sharing.
         Ok(c) if !c.temporary && (c.project_id.is_none() || c.share_with_project) => {
             let said = crate::chat::store::chat_transcript(&c, READ_CHAT_LIMIT);

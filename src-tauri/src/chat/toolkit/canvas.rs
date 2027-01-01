@@ -24,6 +24,7 @@ use crate::support::error::StoreError;
 pub(in crate::chat) mod app_connections;
 pub(in crate::chat) mod app_model;
 mod app_page;
+mod app_permission;
 pub(crate) mod downloads;
 pub(in crate::chat) mod folder_page;
 mod frames;
@@ -89,7 +90,7 @@ fn document_kind() -> String {
 }
 
 /// What may run inside an app: inline code, its own files, and the libraries built into Cortex
-/// (`/_vendor/chart.js`, `/_vendor/d3.js`). The app has no access to the chat's IPC; the iframe
+/// (`/_vendor/chart.js`, `/_vendor/d3.js`, `/_vendor/three.js`). The app has no access to the chat's IPC; the iframe
 /// sandbox gives it a unique origin.
 ///
 /// It has no network at all: no remote host appears in any directive, so a script, style or font
@@ -390,7 +391,6 @@ pub(crate) fn load(config_dir: &Path, id: &str) -> Result<Canvas, ChatError> {
 
 /// A conversation's canvases, oldest first, with their current text. Turns get them through
 /// the turn state cache (`TurnState::canvases_for`), which keeps each artifact between turns.
-#[cfg(test)]
 pub(in crate::chat) fn list_for(config_dir: &Path, conversation_id: &str) -> Vec<Canvas> {
     oldest_first(canvases(config_dir, |e| of_chat(e, conversation_id)))
 }

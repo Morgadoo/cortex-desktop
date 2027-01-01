@@ -170,9 +170,8 @@ pub(in crate::chat) fn list_tasks(config_dir: &Path, repo_id: Option<&str>) -> V
         .iter()
         .filter(|r| repo_id.is_none_or(|id| id == r.id))
         .filter_map(|r| repo_dir(config_dir, &r.id).ok())
-        .filter_map(|dir| std::fs::read_dir(dir.join("tasks")).ok())
-        .flat_map(|entries| entries.filter_map(Result::ok))
-        .filter_map(|entry| store::read_json::<CodeTask>(&entry.path()))
+        .flat_map(|dir| store::record_files(&dir.join("tasks")))
+        .filter_map(|path| store::read_json::<CodeTask>(&path))
         .collect();
     tasks.sort_by_key(|t| std::cmp::Reverse(t.created_at));
     tasks
@@ -226,9 +225,12 @@ pub(in crate::chat) fn task_of(config_dir: &Path, conversation: &Conversation) -
 /// `url` without a user name or password, which a remote's address can carry.
 pub(super) fn without_credentials(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
+        // `user@host:path`
+        let named = url.split_once(':').filter(|(host, _)| !host.contains('/'));
+        let user = named.and_then(|(host, _)| host.rfind('@'));
+        return url[user.map_or(0, |at| at + 1)..].into();
     };
-    let host_end = rest.find('/').unwrap_or(rest.len());
+    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     match rest[..host_end].rfind('@') {
         Some(at) => format!("{scheme}://{}", &rest[at + 1..]),
         None => url.to_string(),

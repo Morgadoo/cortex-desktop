@@ -8,7 +8,8 @@
 //! Pipes and `&&`/`||` are allowed only between commands that are each read-only themselves.
 //! Each program has its own rules: `find` without `-exec` or `-delete`, `sed` only printing
 //! lines, `git` only its reading subcommands with no options before them (`git -c` can run a
-//! program), `sort` without `-o`, `rg` without `--pre`.
+//! program), `sort` without `-o`, `rg` without `--pre`. A pattern (`*`) that could become an option
+//! or one file more is refused too: the names it stands for are whoever's made the files.
 //!
 //! Where a command runs on this computer rather than in a task's sandbox, [`confined`] also
 //! checks that it names no path outside its folder: no absolute path, no `~`, no `..`. There
@@ -21,15 +22,16 @@ pub use paths::{named_here, Named};
 
 /// Whether `command` only reads, as far as this parse can tell.
 pub fn reads_only(command: &str) -> bool {
-    parse(command).is_some_and(|segments| segments.iter().all(|argv| allowed(argv)))
+    words(command).is_some_and(|segments| segments.iter().all(|argv| reads(argv)))
 }
 
 /// Whether `command` only reads on this computer, by its words: none names a path outside the folder
 /// it runs in, and none of its programs is `git`. Where the paths lead is for [`named_here`].
 pub fn reads_only_here(command: &str) -> bool {
-    parse(command).is_some_and(|segments| {
+    words(command).is_some_and(|segments| {
         segments.iter().all(|argv| {
-            allowed(argv) && argv[0] != "git" && argv[1..].iter().all(|word| confined(word))
+            let inside = argv[1..].iter().all(|word| confined(&word.text));
+            reads(argv) && argv[0].text != "git" && inside
         })
     })
 }
@@ -58,13 +60,8 @@ pub(crate) struct Word {
     pub pattern: bool,
 }
 
-/// A command split into its simple commands' words, or `None` when anything in it is not plain.
-fn parse(command: &str) -> Option<Vec<Vec<String>>> {
-    let text = |argv: Vec<Word>| argv.into_iter().map(|word| word.text).collect();
-    Some(words(command)?.into_iter().map(text).collect())
-}
-
-/// [`parse`], with what the shell still does to each word.
+/// A command split into its simple commands' words, with what the shell still does to each, or
+/// `None` when anything in it is not plain.
 pub(crate) fn words(command: &str) -> Option<Vec<Vec<Word>>> {
     let mut segments: Vec<Vec<Word>> = vec![Vec::new()];
     let mut word: Option<Word> = None;
@@ -106,9 +103,10 @@ pub(crate) fn words(command: &str) -> Option<Vec<Vec<Word>>> {
                 }
                 if chars.peek() == Some(&'&') {
                     chars.next();
-                    match chars.next() {
-                        Some('1' | '2') => {}
-                        _ => return None,
+                    // `>&1x` is a file with that name.
+                    let ends = |c: Option<&char>| c.is_none_or(|c| " \t|&>".contains(*c));
+                    if !matches!(chars.next(), Some('1' | '2')) || !ends(chars.peek()) {
+                        return None;
                     }
                 } else {
                     while chars.peek() == Some(&' ') {
@@ -203,8 +201,41 @@ fn short_option(args: &[String], letters: &[char]) -> bool {
         .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains(letters))
 }
 
-/// Whether one simple command reads only.
-pub(crate) fn allowed(argv: &[String]) -> bool {
+/// Whether one simple command reads only, whatever names its patterns stand for.
+pub(crate) fn reads(argv: &[Word]) -> bool {
+    let text: Vec<String> = argv.iter().map(|word| word.text.clone()).collect();
+    let options = match text[0].as_str() {
+        program if PLAIN.contains(&program) => return true,
+        // A second file is the one it writes.
+        "uniq" => return allowed(&text) && !argv.iter().any(|word| word.pattern),
+        "git" | "rg" | "grep" | "egrep" | "fgrep" | "sort" => before_the_files(argv),
+        _ => argv,
+    };
+    // The first word of `sed` that is no option is its script.
+    let script = argv[1..].iter().find(|word| !word.text.starts_with('-'));
+    let made_up = text[0] == "sed" && script.is_some_and(|word| word.pattern);
+    allowed(&text) && !made_up && !options.iter().any(may_be_an_option)
+}
+
+/// The words of `argv` before the `--` after which there are only files. After an option it may be
+/// that option's value instead.
+fn before_the_files(argv: &[Word]) -> &[Word] {
+    let end = argv.iter().position(|word| word.text == "--");
+    let ends = |end: &usize| *end > 0 && !argv[end - 1].text.starts_with('-');
+    &argv[..end.filter(ends).unwrap_or(argv.len())]
+}
+
+/// Whether a name that the pattern `word` stands for could be an option other than the one written.
+/// After `--name=` only the value changes.
+fn may_be_an_option(word: &Word) -> bool {
+    let fixed = word.text.split(['*', '?', '[', '~']).next();
+    let fixed = fixed.unwrap_or_default();
+    let named = fixed.starts_with("--") && fixed.contains('=');
+    word.pattern && word.text.starts_with(['-', '*', '?', '[']) && !named
+}
+
+/// Whether one simple command reads only, its words taken as they are written.
+fn allowed(argv: &[String]) -> bool {
     let Some((program, args)) = argv.split_first() else {
         return false;
     };
@@ -341,6 +372,18 @@ mod tests {
             "wc -l a.ts b.ts",
             "sed -n '700,760p' webview/pages/app/pages/agents.ts",
             "sed -n 5p file; ",
+            "cat *.md",
+            "wc -l src/*.rs",
+            "sort src/*.txt",
+            "grep -n x src/*.rs",
+            "find . -name '*'",
+            "git diff -- *",
+            "git diff HEAD~1 -- *.rs",
+            "rg x -- *",
+            "sort -- *",
+            "sed -n 5p src/*.rs",
+            "cat a 2>&1|head",
+            "cat a >/dev/null 2>&1 && ls",
             "sed -n '/cfg(test)/,$p' src/a.rs",
             "sed -n '/^fn a/,/^}/p' src/a.rs | head",
             "git status --short",
@@ -439,6 +482,27 @@ mod tests {
             "tail --fol log",
             "rg --hostname-bin=./x --hyperlink-format=default x",
             "grep --filter='*:./x' x",
+            // A file can be called `-oa`, and two files are not one.
+            "sort *",
+            "sort ?oa",
+            "sort --out*=a",
+            "sort --output=*",
+            "rg --pre=* x",
+            "sort [-]oa",
+            "sort ''*",
+            "sort -T -- *",
+            "sort * -- a",
+            "git grep -e -- *",
+            "find -- *",
+            "uniq -- *",
+            "sed -n 5p *",
+            "sed -n /a*/p f",
+            "find -del*",
+            "find . *",
+            "git diff *",
+            "uniq a*",
+            "sed -n 5p*",
+            "rg x *",
             "git diff --outp=x",
             "git log --ext",
             "git grep -nO./x x",
@@ -487,6 +551,10 @@ mod tests {
             "",
             "3>/dev/null ls",
             "ls 2>out",
+            "echo x >&1a/hooks/b",
+            "echo x 2>&1a",
+            "echo x >&1'a'",
+            "echo x >&1-",
         ] {
             assert!(!reads_only(command), "{command:?}");
         }

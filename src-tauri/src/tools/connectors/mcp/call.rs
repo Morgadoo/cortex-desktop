@@ -16,6 +16,7 @@ impl McpConnector {
         let service = guard
             .as_ref()
             .ok_or_else(|| ToolError::Unreachable(format!("{}: no session", self.id)))?;
+        self.may_ask()?;
 
         if service.is_closed() || service.is_transport_closed() {
             return Err(ToolError::Unreachable(format!("{}: closed", self.id)));

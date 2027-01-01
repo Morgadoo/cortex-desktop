@@ -308,6 +308,22 @@ fn two_tasks_in_one_repository_have_their_own_branch_and_folder() {
     assert_eq!(load_task(&w.config, &login.id).unwrap(), login);
 }
 
+/// A save puts a copy beside the record for a moment, and a crash can leave it there.
+#[test]
+fn a_task_that_is_being_saved_is_listed_once() {
+    let Some(w) = World::new() else {
+        return;
+    };
+    let repo = w.add();
+    let task = w.task(&repo, "Add a login page");
+    let path = task_path(&w.config, &repo.id, &task.id).unwrap();
+    for copy in ["json.tmp", "tmp"] {
+        std::fs::copy(&path, path.with_extension(copy)).unwrap();
+    }
+    let listed = list_tasks(&w.config, None);
+    assert_eq!(listed, [task]);
+}
+
 #[test]
 fn task_worktrees_live_in_the_app_folder() {
     let Some(w) = World::new() else {
@@ -475,22 +491,54 @@ fn what_an_archived_task_built_is_deleted() {
     let (done, active) = (w.task(&repo, "Done"), w.task(&repo, "Active"));
     let cache = w.base.path().join("cache");
     // Where a command of the task has its `target`, seen from outside the sandbox.
-    let built = |task: &CodeTask| {
+    let built_in = |key: &str, task: &CodeTask| {
         let env = cortex_machines::task_shell::environment(Path::new(&task.worktree));
         let target = env.iter().find(|(name, _)| name == "CARGO_TARGET_DIR");
         let inside = Path::new(&target.unwrap().1).strip_prefix("/").unwrap();
-        cache.join("task-shell").join(inside)
+        let inside = inside.strip_prefix("cache").unwrap();
+        ["container", "bubblewrap"].map(|isolation| {
+            let project = cache.join("task-shell/projects").join(key);
+            project.join(isolation).join(inside)
+        })
     };
+    let built = |task: &CodeTask| built_in("0123", task);
+    // Another project, with a folder of the same last two names.
+    let other = built_in("4567", &done);
+    let all = |task: &CodeTask, there: bool| built(task).iter().all(|at| at.exists() == there);
     let forget = || crate::tools::connectors::bash::remove_built(&cache, &w.config);
     forget();
-    for task in [&done, &active] {
-        std::fs::create_dir_all(built(task).join("debug")).unwrap();
+    for at in [built(&done), built(&active), other.clone()].concat() {
+        std::fs::create_dir_all(at.join("debug")).unwrap();
     }
+    let says = |key: &str, path: &str| {
+        std::fs::write(
+            cache.join("task-shell/projects").join(key).join("folder"),
+            path,
+        )
+        .unwrap();
+    };
+    says("0123", &repo.path);
+    says("4567", "/elsewhere/app");
     forget();
-    assert!(built(&done).exists() && built(&active).exists());
+    assert!(all(&done, true) && all(&active, true));
     archive_task(&w.config, &done.id, true).unwrap();
+    // A repository can be added by a linked worktree of it: the caches name its main checkout.
+    let linked = w.base.path().canonicalize().unwrap().join("linked");
+    let to = linked.to_str().unwrap();
+    sh(&w.repo, &["worktree", "add", "-q", "--detach", to]);
+    let mut repos = list_repos(&w.config);
+    repos[0].path = to.into();
+    let file = store::chat_dir(&w.config).join("repos.json");
+    let as_added = std::fs::read(&file).unwrap();
+    store::write_json(&file, &repos).unwrap();
+    let (_, gone) = super::super::task_folders(&w.config, Path::new(&repo.path));
+    assert_eq!(gone, [Path::new(&done.worktree)]);
+    std::fs::write(&file, as_added).unwrap();
+    // Also when the repository is not there any more.
+    std::fs::rename(&w.repo, w.base.path().join("moved")).unwrap();
     forget();
-    assert!(!built(&done).exists() && built(&active).exists());
+    assert!(all(&done, false) && all(&active, true));
+    assert!(other.iter().all(|at| at.exists()));
 }
 
 #[test]
@@ -552,7 +600,35 @@ fn without_credentials_keeps_everything_but_the_user_and_password() {
     );
     assert_eq!(
         without_credentials("git@github.com:a/b.git"),
-        "git@github.com:a/b.git"
+        "github.com:a/b.git"
     );
     assert_eq!(without_credentials("ssh://git@host/a@b"), "ssh://host/a@b");
+    // A folder has no user name.
+    for path in ["/srv/me@here/a:b", "me@here/a:b", "./me@here:a", "me@here"] {
+        assert_eq!(without_credentials(path), path);
+    }
+    // The host ends here for Git, so the rest is no user name.
+    for url in [
+        "https://h.invalid?@github.com/a",
+        "https://h.invalid#@github.com/a",
+    ] {
+        assert_eq!(without_credentials(url), url);
+    }
+}
+
+/// Private asks with the address without its user name, and that changes no answer.
+#[test]
+fn a_user_name_does_not_say_whether_an_address_is_this_computer() {
+    use crate::chat::egress::on_this_computer;
+    for host in ["localhost", "127.0.0.1", "h.invalid", "10.0.0.1"] {
+        for url in [
+            format!("me@{host}:a/b"),
+            format!("me@{host}:22/a"),
+            format!("ssh://me@{host}/a"),
+        ] {
+            let without = without_credentials(&url);
+            assert!(!without.contains('@'));
+            assert_eq!(on_this_computer(&without), on_this_computer(&url), "{url}");
+        }
+    }
 }

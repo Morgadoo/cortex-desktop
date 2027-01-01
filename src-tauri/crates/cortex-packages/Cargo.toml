@@ -1,0 +1,39 @@
+[package]
+name = "cortex-packages"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+description = "Code packages: what a project uses, what is reported against it, and the store of downloads."
+
+# No network, window or clock, and no files but those of the store, in the folder the caller names:
+# a hosted Cortex can use the same rules (design D13 of `trusted-packages`).
+[dependencies]
+base64 = "0.22.1"
+chrono = { workspace = true }
+flate2 = "1"
+# Python's versions and their order (PEP 440).
+pep440_rs = "0.7.3"
+# pnpm's and Yarn's lockfiles, as events: what is kept of them, and how deep, is decided here.
+saphyr-parser = "0.5.0"
+# The versions of npm and Cargo, which have the same order.
+semver = "1"
+serde = { workspace = true }
+# `raw_value` keeps what stays of a registry's answer as it was written.
+serde_json = { workspace = true, features = ["raw_value"] }
+# All that some old packages of npm have.
+sha1 = "0.10"
+sha2 = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+toml = { version = "1.2.1", default-features = false, features = ["parse", "serde", "std"] }
+# What `toml` itself splits a text with, to know what a file costs before it is read.
+toml_parser = { version = "1.1.5", default-features = false, features = ["std"] }
+ts-rs = { version = "12.0.1", optional = true, features = ["chrono-impl"] }
+
+[features]
+# TypeScript declarations of the types the window receives (scripts/generate-types.sh).
+typescript = ["dep:ts-rs"]
+
+[lints]
+workspace = true

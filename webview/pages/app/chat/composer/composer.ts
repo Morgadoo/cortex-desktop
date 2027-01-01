@@ -10,7 +10,7 @@ import { searchInstead } from '../uploads';
 import { fillVariables } from '../variables';
 import { attachVim } from '../../ui/vim';
 import { actionFor } from '../../core/shortcuts';
-import { clear } from '../../ui/h';
+import { clear, h } from '../../ui/h';
 import { ImageCheck } from '../image-request';
 import { actionToast, popover, toast } from '../../ui/overlay';
 import { approvalNow, chatApproval, codeApproval, changed, composerDestination, currentModel, modeOf, setMode } from '../../core/state';
@@ -30,7 +30,6 @@ import { countSkillUse, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
 import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
-import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
 import { openModelPicker } from './pickers';
@@ -60,6 +59,7 @@ export interface Attachment extends ImageDraft {
   text: string;
   pending?: File;
   partial?: boolean;
+  missing?: boolean;
   document?: { libraryId: string; documentId: string };
   /** A file from disk (not a chat, page or canvas), kept in the recent files once sent. */
   file?: boolean;
@@ -540,8 +540,9 @@ export class Composer {
     }
     // After every reference: the engine reads none behind a file (`turn/engine/mentions.rs`).
     text += blocks;
+    const missing = files.some((f) => (f.partial || f.missing) && searchInstead(f.text.length)) ? ' Parts are missing, as its text says.' : '';
     // i18n-ok: a note to the model in the sent message, in English whatever the interface language.
-    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.)`;
+    if (searched.length) text += `\n\n(Attached and kept in the "Uploads" library: ${searched.join(', ')}. Search it with search_library for what the request needs, or read a file whole with read_document.${missing})`;
     if (!current() || this.textarea.value.trim() !== typed) return;
     const images = files.flatMap((a) => (a.image ? [a.image] : []));
     // Sent text is no longer a draft (sending from home moves to the new chat right away).
@@ -636,6 +637,8 @@ export class Composer {
         this.focus();
       };
       const onKey = (e: KeyboardEvent) => {
+        // However the menu closed, its number keys are text again.
+        if (approval.getAttribute('aria-expanded') !== 'true') return document.removeEventListener('keydown', onKey, true);
         const n = Number(e.key);
         if (n >= 1 && n <= order.length) {
           e.preventDefault();
@@ -662,8 +665,6 @@ export class Composer {
         ),
         'above'
       );
-      // Closing the menu any other way also stops listening for its number keys.
-      setTimeout(() => document.addEventListener('mousedown', () => document.removeEventListener('keydown', onKey, true), { once: true }));
     });
 
     const model = currentModel();

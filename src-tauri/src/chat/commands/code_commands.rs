@@ -499,6 +499,7 @@ pub async fn chat_code_pull_request(
     state: State<'_, ChatState>,
     conversation_id: String,
     title: String,
+    to: Option<Vec<String>>,
 ) -> Result<crate::chat::code::PullRequest, String> {
     let config = config_dir(&app)?;
     let conversation = store::load_conversation(&config, &conversation_id)?;
@@ -507,6 +508,9 @@ pub async fn chat_code_pull_request(
     if title.trim().is_empty() {
         return Err("Give the pull request a title.".into());
     }
+    let ui_text = crate::chat::ui_language::shown_text(&config);
+    let ask = || crate::chat::code::agreed(dir.as_ref(), to, Some("HEAD"), &ui_text);
+    let to = tokio::task::block_in_place(ask)?;
     if let Some(task) = &task {
         stop_task_writers(&config, &state, task).await?;
     }
@@ -514,8 +518,7 @@ pub async fn chat_code_pull_request(
         if let Some(task) = task {
             crate::chat::code::branch_changes(&dir, &task.base_commit)?;
         }
-        let ui_text = crate::chat::ui_language::shown_text(&config);
-        crate::chat::code::open_pull_request(&dir, &title, &ui_text)
+        crate::chat::code::open_pull_request(&dir, &title, Some(to), &ui_text)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -695,25 +698,26 @@ pub fn chat_workspace_text(
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-/// Runs a code block from an answer in the sandbox, at the user's click; returns its output.
+/// Runs a code block from an answer in the sandbox, at the user's click; returns its output. Where
+/// nothing isolates it, it runs only with `on_computer`, the person's yes to that; else `None`.
 #[tauri::command]
 pub async fn chat_run_snippet(
     app: AppHandle,
     language: String,
     code: String,
-) -> Result<String, String> {
-    let outcome = crate::chat::sandbox::run(
+    on_computer: bool,
+) -> Result<Option<String>, String> {
+    let outcome = crate::chat::sandbox::run_snippet(
         &app.state::<ChatState>()
             .part::<crate::chat::workbench::Bench>(),
         &config_dir(&app)?,
-        "snippets",
         &serde_json::json!({ "language": language, "code": code }),
+        on_computer,
     )
     .await;
-    if outcome.is_error {
-        Err(outcome.text)
-    } else {
-        Ok(outcome.text)
+    match outcome {
+        Some(failed) if failed.is_error => Err(failed.text),
+        ran => Ok(ran.map(|outcome| outcome.text)),
     }
 }
 

@@ -206,8 +206,13 @@ impl Card {
         let chat = conversation
             .filter(|_| !why.confidential)
             .zip(config_dir)
-            .and_then(|(id, dir)| crate::chat::store::load_conversation(dir, id).ok());
-        let confidential = why.confidential || chat.as_ref().is_some_and(|c| c.confidential);
+            .map(|(id, dir)| crate::chat::store::find_conversation(dir, id))
+            .transpose();
+        // One that cannot be read counts as confidential.
+        let unread = chat.is_err();
+        let chat = chat.ok().flatten().flatten();
+        let confidential =
+            why.confidential || unread || chat.as_ref().is_some_and(|c| c.confidential);
         let task = chat
             .filter(|c| !confidential && !c.title.trim().is_empty())
             // A first message (the title until one is made) may hold a pasted key.
@@ -325,6 +330,8 @@ pub(crate) enum Reply {
     InApp,
     /// A live token pressed in another chat than the one it was sent to.
     WrongChat,
+    /// Nothing is decided from the messenger now, whatever still waits.
+    Off,
 }
 
 struct Waiting {

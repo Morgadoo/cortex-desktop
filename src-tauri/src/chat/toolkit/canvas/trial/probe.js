@@ -19,6 +19,8 @@
   // A file the app gives goes to the page around it (downloads.js), which would ask where to save it.
   if (window === top)
     addEventListener('message', (e) => {
+      // What the app saved (storage.js), for when it loads itself again.
+      if (e.data?.method === 'cortex/storage' && e.data.params?.values) say({ kept: e.data.params.values });
       if (e.data?.method !== 'cortex/download') return;
       const { name, bytes } = e.data.params;
       say({ file: short(name, 80) || 'download', size: bytes.byteLength, begins: short(new TextDecoder().decode(bytes.slice(0, 600)), 160) });
@@ -33,6 +35,9 @@
 
   const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const CONTROLS = 'button, a[href], [role=button], input, select, textarea, summary';
+  const FIELDS = 'input, select, textarea';
+  // The fields a person fills letter by letter; a date, a colour or a slider is set whole.
+  const WRITTEN = `textarea, ${['text', 'search', 'url', 'tel', 'password', 'email', 'number'].map((t) => `input[type=${t}]`).join(', ')}, input:not([type])`;
   const label = (el) => {
     const own = 'labels' in el && el.labels?.length ? [...el.labels[0].childNodes].filter((n) => !n.contains(el)).map((n) => n.textContent).join(' ') : '';
     return short(own, 60) || short(el.tagName === 'SELECT' ? el.selectedOptions[0]?.text : el.innerText || el.value || el.placeholder || el.getAttribute('aria-label') || el.title || el.id, 60);
@@ -58,12 +63,12 @@
     const side = /^(Shift|Control|Alt|Meta)$/.test(k) ? k + 'Left' : k;
     const code = /^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : k === ' ' ? 'Space' : side;
     const held = { shiftKey: k === 'Shift' && type === 'keydown', ctrlKey: k === 'Control' && type === 'keydown' };
-    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
+    return (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode, which: keyCode, ...held, bubbles: true, cancelable: true }));
   };
   const mouse = (type, el, x, y, button, moved = [0, 0]) => {
     const Kind = type.startsWith('pointer') ? PointerEvent : MouseEvent;
     const buttons = type.endsWith('down') ? (button === 2 ? 2 : 1) : 0;
-    el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
+    return el.dispatchEvent(new Kind(type, { clientX: x, clientY: y, movementX: moved[0], movementY: moved[1], button, buttons, bubbles: true, cancelable: true, view: window }));
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   // Long enough for the app to draw a few times: without the graphics card one picture can take
@@ -92,7 +97,13 @@
     },
     true
   );
-  const middle = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  const under = (x, y) => captured ?? document.elementFromPoint(x, y) ?? document.body;
+  // Where the pointer is: the middle until a step takes it elsewhere, and the middle for an app that
+  // captured the mouse, which has no pointer.
+  let pointer = null;
+  const inside = (v, most) => Math.min(most - 1, Math.max(0, v));
+  const place = (x, y) => [inside(x, innerWidth), inside(y, innerHeight)];
+  const here = () => (captured || !pointer ? [innerWidth / 2, innerHeight / 2] : place(...pointer));
   // Says where step `n` lands before it is made, as shares of the frame, for the pointer that the
   // chat draws over the picture. The page itself gets no pointer.
   const lands = (n, at, to) => {
@@ -113,13 +124,73 @@
     }
     return [x, y];
   };
+  const called = (el) => { const own = el.closest(CONTROLS); return own ? `"${label(own)}"` : `<${el.tagName.toLowerCase()}>`; };
+  // The piece of text under the pointer: WebKit gives no click when it is replaced during the press,
+  // even where its element stays. Beside its lines the click is given.
+  const textAt = (el, x, y) => {
+    const text = document.caretRangeFromPoint(x, y)?.startContainer;
+    if (text?.nodeType !== Node.TEXT_NODE || !el.contains(text)) return null;
+    const lines = document.createRange();
+    lines.selectNodeContents(text);
+    return [...lines.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ? text : null;
+  };
+  // Down, a while and up, as a hand does. The click goes to what holds both places, and to nothing
+  // when the app took away what was pressed. An app that answers to the press itself may do that.
+  const tap = async (at, n, { press, seconds, away } = {}) => {
+    const el = away ?? under(...at);
+    const text = away ? null : textAt(el, ...at);
+    const took = ['pointerdown', 'mousedown'].map((type) => mouse(type, el, ...at, n)).at(-1);
+    const field = el.closest(FIELDS);
+    if (took && field) field.focus();
+    else if (took && !captured && document.activeElement?.matches(FIELDS)) document.activeElement.blur();
+    // Read before the pause, in which the app may draw.
+    await null;
+    const rewritten = text && !text.isConnected;
+    await wait(0);
+    const answered = !el.isConnected;
+    await (press ? hold(seconds, 0.15) : wait(100));
+    const up = away?.isConnected ? away : under(...at);
+    for (const type of ['pointerup', 'mouseup']) mouse(type, up, ...at, n);
+    if (n !== 0 || answered) return;
+    if (el.isConnected && text && !rewritten && !text.isConnected)
+      throw new Error(`the click was lost, as it is for the user: the app writes the text of ${called(el)} again while it is pressed`);
+    let both = el.isConnected ? el : null;
+    while (both && !both.contains(up)) both = both.parentElement;
+    if (both) mouse('click', both, ...at, n);
+    else throw new Error(`the click was lost, as it is for the user: the app replaced ${called(el)} while the mouse was down on it`);
+  };
+  // In the place of what the field has, to whatever has the focus after each letter: a pause lets
+  // the app draw. The end of a long text goes without one, to stay within the time of a step.
+  const write = async (el, letters) => {
+    el.select();
+    const until = performance.now() + 1200;
+    for (const [n, letter] of letters.entries()) {
+      if (!document.activeElement?.matches(WRITTEN))
+        throw new Error(`the field lost the focus after "${letters.slice(0, n).join('')}": the app drew it again, so the user has to click it for each letter`);
+      const k = letter === '\n' ? 'Enter' : letter;
+      if (key('keydown', k)) document.execCommand('insertText', false, letter);
+      key('keyup', k);
+      if (performance.now() < until) await wait(20);
+    }
+    document.activeElement?.dispatchEvent(new Event('change', { bubbles: true }));
+  };
   const STEPS = {
     async click(name, _, __, n) {
       if (captured) throw new Error(`the app has the mouse captured, so the user has no pointer to click "${short(name, 60)}" with; an app gives the mouse back with document.exitPointerLock() when it shows something to click, and the user with Esc`);
       const el = find(name);
       if (!el) throw new Error(`nothing on the page is called "${short(name, 60)}"`);
-      lands(n, spot(el));
-      el.click();
+      const seen = spot(el);
+      lands(n, seen);
+      if (!seen) {
+        const box = el.getBoundingClientRect();
+        return tap([box.left + box.width / 2, box.top + box.height / 2], 0, { away: el });
+      }
+      const over = under(...seen);
+      const same = el.contains(over) || over.contains(el) || [...(el.labels ?? [])].some((l) => l.contains(over));
+      if (!same) throw new Error(`${called(over)} is drawn over "${short(name, 60)}", so the user cannot click it`);
+      pointer = seen;
+      for (const type of ['pointermove', 'mousemove']) mouse(type, over, ...seen, 0);
+      await tap(seen, 0, { away: over !== el && over.contains(el) ? el : null });
     },
     async key(name, step, before) {
       const k = named(name);
@@ -129,39 +200,55 @@
       key('keyup', k);
       return during;
     },
+    // Several keys down at the same time, as in running and jumping.
+    async keys(names, step, before) {
+      const all = (Array.isArray(names) ? names : [names]).slice(0, 5).map(named);
+      if (!all.length) throw new Error('`keys` names no key');
+      for (const k of all) key('keydown', k);
+      await hold(step.seconds, 0.1);
+      const during = came(before);
+      for (const k of all.reverse()) key('keyup', k);
+      return during;
+    },
     wait: (seconds) => hold(seconds, 0),
     async type(text, step) {
       const el = step.into ? find(step.into) : document.activeElement;
       if (!el || !('value' in el)) throw new Error('there is no field to write in');
+      if (el.disabled || el.readOnly) throw new Error('the field takes no text now');
       el.focus();
+      if (text !== '' && el.matches(WRITTEN)) return write(el, [...String(text)]);
       const option = el.tagName === 'SELECT' && [...el.options].find((o) => short(o.text).toLowerCase() === short(text).toLowerCase());
       if (option) text = option.value;
       const proto = Object.getPrototypeOf(el);
       Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, text);
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
     },
-    // The middle of the page, where a canvas app is used with the mouse.
+    // Where the pointer is, or at the point the step gives.
     async press(button, step, before, at) {
       if (!/^(left|right)$/i.test(button)) return STEPS.key(button, step, before);
-      const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = middle(x, y);
-      const n = /right/i.test(button) ? 2 : 0;
-      lands(at, [x, y]);
-      for (const type of ['pointerdown', 'mousedown']) mouse(type, el, x, y, n);
-      await hold(step?.seconds, 0.15);
-      for (const type of ['pointerup', 'mouseup']) mouse(type, el, x, y, n);
-      if (n === 0) mouse('click', el, x, y, n);
+      if (Array.isArray(step?.at) && !captured) {
+        const [toX, toY] = step.at.map(Number);
+        if (!(toX >= 0 && toY >= 0 && toX < innerWidth && toY < innerHeight)) throw new Error(`the point is outside the app, which is ${innerWidth} x ${innerHeight} here`);
+        pointer = [toX, toY];
+        const over = under(toX, toY);
+        for (const type of ['pointermove', 'mousemove']) mouse(type, over, toX, toY, 0);
+      }
+      lands(at, here());
+      await tap(here(), /right/i.test(button) ? 2 : 0, { press: true, seconds: step?.seconds });
     },
     // Points across and down, a little at a time, as a hand does.
     async move(by, _, __, n) {
       const [dx, dy] = [Number(by?.[0]) || 0, Number(by?.[1]) || 0];
-      const [x, y] = [innerWidth / 2, innerHeight / 2];
-      const el = middle(x, y);
-      lands(n, [x, y], [x + dx, y + dy]);
+      const [x, y] = here();
+      const to = captured ? [x + dx, y + dy] : place(x + dx, y + dy);
+      lands(n, [x, y], to);
       for (let i = 1; i <= 10; i++) {
-        for (const type of ['pointermove', 'mousemove']) mouse(type, el, x + (dx * i) / 10, y + (dy * i) / 10, 0, [dx / 10, dy / 10]);
+        const [atX, atY] = [x + ((to[0] - x) * i) / 10, y + ((to[1] - y) * i) / 10];
+        const el = under(atX, atY);
+        for (const type of ['pointermove', 'mousemove']) mouse(type, el, atX, atY, 0, [dx / 10, dy / 10]);
         await wait(16);
       }
+      if (!captured) pointer = to;
     },
   };
 
@@ -200,6 +287,20 @@
       })
       .map((el) => label(el) + (systems(el) ? " (a select keeps the system's light background unless it has appearance: none)" : ''))
       .slice(0, 12);
+  // What reaches past the right edge of the frame, the outermost of each, where the page has to be
+  // moved sideways to see it.
+  const sideways = () => {
+    if (document.documentElement.scrollWidth <= innerWidth + 1) return [];
+    const past = [...(document.body?.querySelectorAll('*') ?? [])].filter((el) => {
+      const at = el.getBoundingClientRect();
+      return at.width > 2 && at.height > 2 && at.right > innerWidth + 1 && getComputedStyle(el).position !== 'fixed';
+    });
+    const outer = past.filter((el) => !past.includes(el.parentElement));
+    return outer.slice(0, 3).map((el) => {
+      const name = el.id ? `#${el.id}` : el.classList[0] ? `.${el.classList[0]}` : '';
+      return `<${el.tagName.toLowerCase()}>${short(name, 40)} (${Math.round(el.getBoundingClientRect().right)} px)`;
+    });
+  };
   // The words at the end of the last step: what comes between two steps counts for the second.
   let last = null;
   addEventListener('message', async (e) => {
@@ -224,6 +325,8 @@
       }
     }
     if (m.cortex === 'faint') say({ faint: faint() });
+    // Not when the frame did not take that width: nothing would be known.
+    if (m.cortex === 'fit' && Math.abs(innerWidth - m.width) <= 1) say({ fit: innerWidth, over: Math.max(0, document.documentElement.scrollWidth - innerWidth), past: sideways() });
     if (m.cortex === 'read')
       say({ faint: faint(), title: document.title, text: short(document.body?.innerText, 1500), controls: controls().map(label).slice(0, 40), held: captured !== null, again, wide: document.documentElement.scrollWidth > innerWidth + 1 });
   });

@@ -27,6 +27,8 @@ PLAN = "Ideas for Sunday"
 HALF = "Pitch the tent"
 SECRET = "A surprise party"
 SAID = "First we pitch the tent"
+# How the question to the reader of an answer begins (asked.txt).
+READER = "You review work that an assistant is about to hand over."
 SPENT = "Book the ferry"
 GARDEN = "Plan the garden"
 HEDGE = "Plan the hedge"
@@ -89,7 +91,11 @@ def run(d, out, phase):
         """, label, row)
 
     def asked(text):
-        return [c for c in model_calls() if c["stream"] and text in c["user"]]
+        return [c for c in model_calls() if c["stream"] and text in c["user"] and not c["user"].startswith(READER)]
+
+    def read_back(text):
+        """The readings of an answer against the request: a turn that ends with its plan open has one."""
+        return [c for c in model_calls() if text in c["user"] and c["user"].startswith(READER)]
 
     def open_chat(title):
         js("[...document.querySelectorAll('.sidebar .conv-link')].find(e => e.innerText.includes(arguments[0])).click()", title)
@@ -302,6 +308,8 @@ def run(d, out, phase):
             # The wait it was in lasts over a minute.
             assert time.monotonic() - before < 12, "it sat out the wait"
             assert len(asked(GARDEN)) == 8, len(asked(GARDEN))
+            # The plan was left with a step open, so the answer is read once, after it came.
+            assert len(read_back(GARDEN)) == 1, len(read_back(GARDEN))
             assert not js("return !!document.querySelector('.retry-below')")
 
         @j.step("a reply that keeps breaking off is started again twice, and the card says why it stopped")

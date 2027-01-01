@@ -554,6 +554,10 @@ fn a_model_runs_here_only_while_its_address_is_this_computer() {
         &at("ollama", "http://box.lan"),
         "local/qwen3.5-4b"
     ));
+    // A service's own address is not this computer.
+    for service in ["openai/m", "anthropic/m"] {
+        assert!(!runs_here(&ProvidersFile::default(), service), "{service}");
+    }
     // A compatible server may be a gateway, whatever its address.
     assert!(!runs_here(
         &at("openai", "http://127.0.0.1:8080/v1"),

@@ -6,6 +6,7 @@
  */
 import { plural } from '../core/plural';
 import type { ApprovalRequest } from '../core/api';
+import { TOOL_CHOICES } from '../pages/agent-tool-choices';
 import { argumentHint, CONNECTOR_LABELS, humanize } from './tool-labels';
 
 /** Preserve every field for review, including the structure of arrays and nested arguments. */
@@ -76,6 +77,22 @@ const ASKS: Record<string, Ask> = {
   schedule_task: { assistant: 'Allow the assistant to create a routine?', agent: (n) => `Allow the agent ${n} to create a routine?` },
   delete_todo: { assistant: 'Allow the assistant to delete a task from your list?', agent: (n) => `Allow the agent ${n} to delete a task from your list?` },
   save_skill: { assistant: 'Allow the assistant to save a skill?', agent: (n) => `Allow the agent ${n} to save a skill?` },
+  filesystem__fs_read: { assistant: 'Allow the assistant to read a file?', agent: (n) => `Allow the agent ${n} to read a file?` },
+  filesystem__fs_search: { assistant: 'Allow the assistant to search files?', agent: (n) => `Allow the agent ${n} to search files?` },
+  email__search_messages: { assistant: 'Allow the assistant to search your email?', agent: (n) => `Allow the agent ${n} to search your email?` },
+  email__read_message: { assistant: 'Allow the assistant to read an email?', agent: (n) => `Allow the agent ${n} to read an email?` },
+  feeds__feeds_read: { assistant: 'Allow the assistant to read your news feeds?', agent: (n) => `Allow the agent ${n} to read your news feeds?` },
+  video_evidence: { assistant: 'Allow the assistant to analyze a video?', agent: (n) => `Allow the agent ${n} to analyze a video?` },
+  notes_create: { assistant: 'Allow the assistant to create a note?', agent: (n) => `Allow the agent ${n} to create a note?` },
+  notes_append: { assistant: 'Allow the assistant to add to a note?', agent: (n) => `Allow the agent ${n} to add to a note?` },
+  notes_patch: { assistant: 'Allow the assistant to change a note?', agent: (n) => `Allow the agent ${n} to change a note?` },
+  create_tool: { assistant: 'Allow the assistant to change a tool you approved?', agent: (n) => `Allow the agent ${n} to change a tool you approved?` },
+  promote_tool: { assistant: 'Allow the assistant to keep this tool for all your chats?', agent: (n) => `Allow the agent ${n} to keep this tool for all your chats?` },
+  retire_tool: { assistant: 'Allow the assistant to retire a tool?', agent: (n) => `Allow the agent ${n} to retire a tool?` },
+  request_capability: { assistant: 'Allow the assistant to give a tool more access?', agent: (n) => `Allow the agent ${n} to give a tool more access?` },
+  manage_agents: { assistant: 'Allow the assistant to change your agents?', agent: (n) => `Allow the agent ${n} to change your agents?` },
+  message_agent: { assistant: 'Allow the assistant to write to another agent?', agent: (n) => `Allow the agent ${n} to write to another agent?` },
+  propose_change: { assistant: 'Allow the assistant to change how it works?', agent: (n) => `Allow the agent ${n} to change how it works?` },
 };
 
 /** What a `computer` call does, by its `action`. */
@@ -149,7 +166,9 @@ export function approvalTitle(request: Pick<ApprovalRequest, 'connector_id' | 't
   const known = ASKS[fullName];
   if (known) return asker ? known.agent(asker.name) : known.assistant;
   // A Ligação's tool keeps its own name; the Ligação is named after it.
-  const tool = humanize(request.tool_name);
+  const own = request.connector_id ? undefined : TOOL_CHOICES.find((t) => t.id === request.tool_name);
+  const tool = own?.label ?? humanize(request.tool_name);
+  if (request.connector_id === 'script') return asker ? `Allow the agent ${asker.name} to use ${tool}, one of your tools?` : `Allow the assistant to use ${tool}, one of your tools?`;
   const connector = request.connector_id ? (CONNECTOR_LABELS[request.connector_id] ?? humanize(request.connector_id.replace(/^mcp-/, ''))) : '';
   if (connector) return asker ? `Allow the agent ${asker.name} to use ${tool} from ${connector}?` : `Allow the assistant to use ${tool} from ${connector}?`;
   return asker ? `Allow the agent ${asker.name} to use ${tool}?` : `Allow the assistant to use ${tool}?`;

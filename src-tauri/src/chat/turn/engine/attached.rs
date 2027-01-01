@@ -22,7 +22,7 @@ const MOST_BYTES: usize = 20 * 1024 * 1024;
 
 /// Kinds of file that the app reads into text when they are attached.
 const READ_INTO_TEXT: &[&str] = &[
-    "pdf", "docx", "pptx", "odt", "odp", "zip", "xlsx", "xlsm", "xls", "ods",
+    "pdf", "docx", "pptx", "odt", "odp", "zip", "xlsx", "xlsm", "xlsb", "xls", "ods",
 ];
 
 /// The note the message box writes for files that went to the "Uploads" library, each with its
@@ -209,6 +209,9 @@ pub(super) fn read(files: Vec<File>, config_dir: &Path, gate: &Gate) -> (Attachm
                 .find(|library| library.documents.iter().any(|doc| doc.id == id))
                 .and_then(|library| gate.pass(&library.name, library.classification, library))
                 .and_then(|library| {
+                    gate.gave(crate::chat::artifact_gate::Given::Library(
+                        library.id.clone(),
+                    ));
                     libraries::document_text(config_dir, &library.id, &id, usize::MAX).ok()
                 }),
         };

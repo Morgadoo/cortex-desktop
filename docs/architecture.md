@@ -32,6 +32,9 @@ src-tauri/crates/         the AI core that needs no window
    cortex-artifacts       the artifact envelope v1 (artifact.json): types, validation, content
                           addressing and versions; a leaf that depends on no other Cortex crate
    cortex-kernel          the agent loop, approval policy, context, prompt, privacy, evals
+   cortex-packages        the code packages a project uses, from its lockfiles, and the list of what
+                          is reported against them; what the package store keeps, shows and refuses;
+                          no network or clock, and no files but the store's, in the folder it is given
    cortex-retrieval       tokenizer and BM25
    cortex-traces          run traces, feedback and the artifact registry (SQLite)
    cortex-sandbox         the WebAssembly sandbox for tools the assistant writes
@@ -54,7 +57,7 @@ Folders sit in layers. A module may use its own layer and the layers below it, n
 | 0 | `storage/` | Conversations and their index, backups, versions, sync, encryption at rest, the vault and keychain, traces, uploads, imports |
 | 1 | `models/` | Providers and their catalogues, connecting to a model, routing (Automático through the Decisor, `decisor/routing.rs`, whose local tier reads the served chat model, or Laya on a `llama-server` of its own when chosen, `decisor/systemone.rs`, or first, for routing, the centroids of harrier's vectors when chosen, `decisor/vectors.rs`; with the rule that keeps personal data off cloud models in a private or local setup), the artifact gate (`artifact_gate.rs`: an artifact's classification decides which models read it, asked by every path from an artifact to a model), the built-in runtime, coding-agent back ends, the privacy filter |
 | 1 | `grounding/` | Memories, knowledge pages, libraries, embeddings and extraction, retrieval, web and chat search, reading pages, calendars |
-| 1 | `toolkit/` | The code sandbox and workbench, script tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs, answer widgets (`widgets.rs`) |
+| 1 | `toolkit/` | The code sandbox and workbench, script tools, OpenAPI servers, computer use, coding sessions, canvases, spreadsheets, document exports (Word, PDF), outputs, answer widgets (`widgets.rs`), the code packages of each repository (`packages.rs`) |
 | 1 | `multimedia/` | Images, speech, video, animation, recording |
 | 1 | `ui/` | The interface's translations |
 | 2 | `turn/` | One turn: the engine and its tool handlers, the `Host` seam, tool dispatch and built-ins, sub-agents, hooks, context and prompt |
@@ -91,12 +94,32 @@ the turn's limits. The result (`toolkit/code/attempt_check.rs`) is kept in the t
 the git tree it judged, so it counts only while the files are the same. The command comes from
 the main checkout's `cortex.json` or the person's choice, never from the task's worktree.
 
+A workbook that somebody else made (`.xlsx`, `.xlsb`, `.xls`, `.ods`) is read in a process of its
+own (`toolkit/sheets/process.rs`), Cortex's own executable started with one argument, because its
+reader, calamine, can crash or fill the memory on a file of a few kilobytes. It gets the bytes and
+no key, folder or open file, and it ends with the app. Two run at a time, each for at most 60
+seconds with an answer of at most 128 MiB, and on Linux with at most 2 GiB of memory; Windows and
+macOS have no such limit on memory, only the time and the crash outside the app.
+`scripts/check-layers.py` keeps calamine out of every other file. The cells of `.xlsx` and `.xlsb`
+are taken one by one, without the empty ones between. The first 5,000 rows are read, each with all
+the columns of the sheet; where that is more than two million cells, a line ends at its last value.
+Other documents are read in the app, each within its limits: several windows add up.
+
+A web page is read by `support/html.rs`, and `scripts/check-layers.py` keeps the HTML parser out of
+every other file. At most 128 tags are open at once, and tags that a page leaves open are opened
+again only up to a cost; past that the tags are left out and the text stays. After 10 seconds the
+rest is not read, and the text begins by saying so, in English; what needs the title or the links
+too reads the page two or three times. A page saved to a library shows this
+when it is opened, not when it is saved; the side-panel reader, which shows only the article, does
+not show it. The reader's own search for the article has no limit: a page of 4.5 MB with 60,000
+paragraphs, each 100 tags deep, took it 13 seconds.
+
 ### The rest of the app crate: `src-tauri/src/`
 
 | Module | Role |
 |---|---|
 | `app.rs`, `handlers.rs` | Startup and the command list (`handlers.rs` is generated) |
-| `support/` | Services below everything: settings files, HTTP clients, slugs |
+| `support/` | Services below everything: settings files, HTTP clients, slugs, ZIP archives and web pages read under limits |
 | `tools/` | The connector registry, connectors (files, shell, browser, MCP, email over IMAP/SMTP), approvals, keychain |
 | `settings/`, `account.rs` | Device and account settings; the active account |
 | `main_window.rs`, `webview.rs`, `quick_ask/`, `dictation.rs`, `inapp_browser.rs`, `tray.rs`, `dialog/` | Windows and their behaviour |
@@ -143,6 +166,7 @@ Cortex was killed, at the next start or before the chat's next run (`toolkit/san
 | `chat/memories.json`, `knowledge.json`, `libraries/`, `embeddings.json`, `search.json`, `extraction.json`, `calendars.json` | `grounding/` |
 | `chat/agents.json`, `tasks.json`, `workflows.json`, `skills.json`, `learning.json`, `lifecycle.json` | `automation/` |
 | `chat/sandbox/`, `sandbox-runs/`, `sandbox.json`, `script-tools/`, `tools/`, `openapi/`, `workbench*`, `computer.json` | `toolkit/` |
+| `chat/packages/` | `toolkit/packages/` |
 | `chat/restore-points/` | `toolkit/folder_points/`; never in a backup, an export, a sync or a trial copy |
 | `chat/artifact-store/` | `cortex-store::artifacts` (re-exported as `chat::artifacts`); canvases are its artifacts (`toolkit/canvas.rs`); the versions of agents, workflows, tools, memories, pages, instructions, notebooks and scheduled tasks are its items (`storage/versions.rs`; restoring is `automation/history.rs`) |
 | `chat/audio.json` | `multimedia/audio.rs` |
@@ -163,7 +187,7 @@ store, in `chat/canvases/`, are no longer read (no migration).
 It is the one mechanism of versions (R8.9 `single-version-mechanism`). What Cortex keeps under a
 name of its own (`agents/<id>`, `memories/all`) is an **item**: an internal artifact whose value is
 `source/items/<name>.json`, found through `items.json` at the store's root (`{"formatVersion": 1,
-"items": {name: id}}`, derived and rebuilt from the manifests when lost). A workflow's production
+"items": {name: id}}`, derived, rebuilt from the manifests when lost, and joined by name when sync finds two). A workflow's production
 version is the version whose `channel` is `production`. `chat/versions/` is no longer written or
 read. Their versions, `schemaVersion` in each `artifact.json` and `formatVersion` in
 `items.json`, are the `artifactStore` format's ([data-formats.md](data-formats.md)).

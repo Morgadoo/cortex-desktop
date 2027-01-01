@@ -67,6 +67,10 @@ pub fn run() {
 /// modes, which exit. When the app cannot start on its data, nothing after the check runs and
 /// `setup` says why.
 fn before_any_window() -> data_folder::Startup {
+    // Started to calculate a sheet: it opens nothing.
+    if let Some(code) = crate::chat::sheets::maybe_run() {
+        std::process::exit(code);
+    }
     let config_dir = crate::reporting::early_config_dir();
     // First of all: a folder from before v1 is set aside, and newer data is refused before
     // anything opens a file in it.
@@ -440,7 +444,7 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
         crate::speech_service::start_background(app.clone());
     }
     crate::dictation::startup(app);
-    chat::sync::start(app.clone());
+    chat::sync::start(app.clone(), chat::live_runs::live_conversations);
     chat::share::start(app);
     chat::telegram::start(app);
     chat::slack::start(app);
@@ -448,6 +452,8 @@ fn start_background_services(app: &AppHandle) -> Result<(), Box<dyn std::error::
     if let Ok(cache) = app.path().app_cache_dir() {
         let config = crate::settings::get_config_dir(app);
         std::thread::spawn(move || {
+            // First: it tells a new profile by its empty cache folder.
+            tools::connectors::bash::tidy_caches(&cache);
             tools::connectors::bash::remove_left(&cache);
             if let Ok(config) = config {
                 tools::connectors::bash::remove_built(&cache, &config);

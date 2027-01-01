@@ -154,6 +154,27 @@ pub(crate) fn record(config_dir: &Path, name: &str, text: &str, from: &SkillSour
     }
 }
 
+/// Gives skill `name`'s artifact the name `to` and its `SKILL.md` as it is with that name, so its
+/// versions, origin and classification go with it.
+pub(crate) fn rename(config_dir: &Path, name: &str, to: &str, text: &str) -> Result<(), ChatError> {
+    let store = ArtifactStore::local(config_dir);
+    let Some(existing) = pick(store.list(), name) else {
+        return Ok(());
+    };
+    let (source, files) = files(text)?;
+    store.save(
+        &existing.id,
+        Save {
+            source,
+            files,
+            author: Actor::local_user(),
+            message: None,
+            title: Some(to.to_string()),
+        },
+    )?;
+    Ok(())
+}
+
 /// Deletes skill `name`'s artifact, with every version.
 pub(crate) fn forget(config_dir: &Path, name: &str) {
     let store = ArtifactStore::local(config_dir);

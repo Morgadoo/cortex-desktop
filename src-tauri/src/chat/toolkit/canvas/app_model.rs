@@ -2,8 +2,8 @@
 //! asks for text through the host message bridge (`canvas/app-bridge.ts`), and the host answers
 //! with the Rápido profile only, under the app's own classification.
 //!
-//! - Undeclared: refused without asking. Declared but not granted for the app's head version:
-//!   the bridge asks the person, then [`grant`] records it for that version only.
+//! - Undeclared: refused without asking. Declared but not granted for the version that runs: the
+//!   bridge asks the person, then [`grant`] records it from that version on (`app_permission.rs`).
 //! - An app that also asks for a Ligação is refused unless the advanced setting "Apps may use
 //!   the model and tools together" is on (decision B13, R6.10); its classification applies
 //!   either way.
@@ -22,6 +22,7 @@ use cortex_artifacts::{ArtifactType, Capability, Classification, Envelope, Uuid7
 use cortex_store::artifacts::ArtifactStore;
 use serde::Serialize;
 
+use super::app_permission;
 use crate::chat::artifact_gate::Gate;
 use crate::chat::error::ChatError;
 use crate::chat::profiles::Profile;
@@ -109,7 +110,11 @@ impl AppModels for Installed<'_> {
         let response = tokio::time::timeout(Duration::from_secs(120), connected.call(request))
             .await
             .map_err(|_| ChatError::Invalid("The model did not answer in time.".into()))?
-            .map_err(|e| ChatError::Invalid(cortex_kernel::context::short_error(&e.to_string())))?;
+            .map_err(|e| {
+                ChatError::Invalid(cortex_kernel::context::short_error(
+                    &crate::chat::egress::rig_reason(&e),
+                ))
+            })?;
         Ok(response.text())
     }
 }
@@ -172,14 +177,15 @@ pub(in crate::chat) fn request(
     Ok(())
 }
 
-/// The person allowed app `id` to use a model: recorded for its head version.
-pub(in crate::chat) fn grant(config_dir: &Path, id: &str) -> Result<(), ChatError> {
+/// The person allowed app `id` to use a model while its version `version` ran.
+pub(in crate::chat) fn grant(config_dir: &Path, id: &str, version: usize) -> Result<(), ChatError> {
     let store = ArtifactStore::local(config_dir);
     let envelope = app(&store, id)?;
     if !requested(&envelope, &Capability::Model) {
         return Err(ChatError::Invalid(UNDECLARED.into()));
     }
-    store.grant_capability(&envelope.id, Capability::Model)?;
+    let version = app_permission::running(&envelope, version)?;
+    store.grant_capability(&envelope.id, Capability::Model, &version)?;
     Ok(())
 }
 
@@ -190,20 +196,13 @@ fn requested(envelope: &Envelope, capability: &Capability) -> bool {
         .is_some_and(|c| c.requested.contains(capability))
 }
 
-fn granted(envelope: &Envelope) -> bool {
-    envelope.capabilities.as_ref().is_some_and(|c| {
-        c.granted.contains(&Capability::Model)
-            && c.granted_for_version.as_ref() == Some(&envelope.head)
-    })
-}
-
-/// App `id` asks for text: the checks in the module's comment, then Rápido (or a model here for
+/// Version `version` of app `id` asks for text: the checks in the module's comment, then Rápido (or a model here for
 /// a confidential app) answers.
 pub(in crate::chat) async fn ask(
     config_dir: &Path,
     models: &dyn AppModels,
     calls: &AppCalls,
-    id: &str,
+    (id, version): (&str, usize),
     text: &str,
     max_tokens: Option<u64>,
 ) -> Result<AppAnswer, ChatError> {
@@ -219,7 +218,8 @@ pub(in crate::chat) async fn ask(
     if connects && !crate::chat::privacy::load(config_dir).apps_model_with_connections {
         return Err(ChatError::Invalid(NEEDS_ADVANCED.into()));
     }
-    if !granted(&envelope) {
+    let version = app_permission::running(&envelope, version)?;
+    if !app_permission::covers(&envelope, &Capability::Model, &version) {
         return Ok(AppAnswer::NeedsApproval {
             title: envelope.title,
         });
@@ -254,7 +254,11 @@ pub(in crate::chat) async fn ask(
         ));
     };
     let max_tokens = max_tokens.unwrap_or(1_000).clamp(1, MAX_TOKENS);
-    let answer = models.complete(&reference, text, max_tokens).await?;
+    let answer = crate::chat::egress::only_while(
+        gate.given().open(config_dir),
+        models.complete(&reference, text, max_tokens),
+    )
+    .await?;
     Ok(AppAnswer::Answered {
         text: answer,
         model: reference,

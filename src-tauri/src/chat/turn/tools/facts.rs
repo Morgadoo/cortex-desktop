@@ -40,6 +40,8 @@ pub(in crate::chat::turn) struct Call<'a> {
     pub restore_point: bool,
     /// Why what the call changes in such a folder could not be saved.
     pub unsaved: Option<NoPoint>,
+    /// It is a command that could change a repository inside the folder ([`super::saved`]).
+    pub repository: bool,
     /// What the app runs by itself (`run_code`, an animation, a background command) is ready to
     /// start isolated. Read from the launch, never guessed: without it the call runs here.
     pub isolated: bool,
@@ -66,6 +68,10 @@ pub(in crate::chat::turn) fn gather(
     let (mode, presence) = who(call, now, effect);
     let in_task =
         named(call.tool).0 != Some(computer::CONNECTOR) && task_commands::in_task(&now.scope);
+    let own = raised(call, now, place, effect).first().copied();
+    // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last, and no
+    // model's opinion takes the place of the others.
+    let first = own.filter(|raised| *raised != Raised::AskFirst);
     Facts {
         mode,
         presence,
@@ -79,8 +85,7 @@ pub(in crate::chat::turn) fn gather(
         },
         task: in_task || (runs_command(call.tool) && place == Place::Isolated),
         held: held(call, now, place, presence),
-        // An agent's "ask first" is the only opinion whose card can keep a yes, so it is last.
-        raised: opinion.or(raised(call, now, place, effect).first().copied()),
+        raised: first.or(opinion).or(own),
     }
 }
 
@@ -657,6 +662,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     let more = || local && place != Place::Isolated && now.code.ask_more_often;
     [
         (stated, Raised::Stated),
+        (call.repository, Raised::Repository),
         (more(), Raised::AskMore),
         (
             call.unsaved.is_some(),

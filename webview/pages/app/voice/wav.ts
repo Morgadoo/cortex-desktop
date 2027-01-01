@@ -1,3 +1,9 @@
+/** Takes of `encodeWav` at 16 kHz, one after the other. */
+export function joinWavs(wavs: Blob[]): Blob {
+  const sound = new Blob(wavs.map((wav) => wav.slice(44)));
+  return new Blob([encodeWav(new Float32Array(sound.size / 2), 16_000).slice(0, 44), sound], { type: 'audio/wav' });
+}
+
 /** 16-bit PCM mono WAV. */
 export function encodeWav(samples: Float32Array, rate: number): Blob {
   const buffer = new ArrayBuffer(44 + samples.length * 2);

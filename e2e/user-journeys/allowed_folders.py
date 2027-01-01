@@ -246,5 +246,40 @@ def _():
     return f"paths are {way}"
 
 
+@j.step("a library names each folder that it no longer updates, in a narrow window, in German and in Arabic")
+def _():
+    house = HOME / "the papers of the whole house since the first year" / "plans and drawings"
+    folders = [house / side / "notes" for side in ("north side", "south side")]
+    for folder in folders:
+        folder.mkdir(parents=True)
+    library = invoke(d, "chat_create_library", {"name": "House", "description": ""})["id"]
+    chat = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "io.github.morgadoo.cortex-desktop/chat"
+    kept = chat / "libraries" / library / "library.json"
+    kept.write_text(json.dumps({**json.loads(kept.read_text()), "folders": [str(f) for f in folders]}))
+    for folder in folders:
+        folder.rmdir()
+        folder.symlink_to(OTHER)
+    assert len(invoke(d, "chat_sync_library", {"id": library})["replaced"]) == 2
+    d.set_window_size(720, 840)
+    for language in ("de", "ar"):
+        js("localStorage.setItem('cortex.uiLanguage', arguments[0])", language)
+        reopen()
+        until(lambda: js("return document.documentElement.lang").startswith(language), language, 20)
+        js("document.querySelector(\".sidebar [data-nav='library']\").click()")
+        until(lambda: qs(".library-tabs [data-tab='files']"), "the Library", 15)
+        js("document.querySelector(\".library-tabs [data-tab='files']\").click()")
+        until(lambda: len(qs(".folder-list .doc-row")) == 2, "both folders", 15)
+        js("document.querySelector('.folder-list').scrollIntoView({ block: 'center' })")
+        # A name that is there and has no room is not seen.
+        seen = js("""return [...document.querySelectorAll('.folder-list .doc-row')].map((row) => {
+                         const edge = row.getBoundingClientRect();
+                         const whole = (e) => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().left >= edge.left && e.getBoundingClientRect().right <= edge.right;
+                         return [...row.querySelectorAll('*')].filter((e) => !e.children.length && whole(e)).map((e) => e.textContent); });""")
+        for folder, texts in zip(folders, seen):
+            assert str(folder) in texts, (language, texts)
+        shot(f"library-{language}")
+    return "both by their whole path"
+
+
 d.quit()
 sys.exit(j.failed())

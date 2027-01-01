@@ -74,6 +74,8 @@ body {
     text-overflow: ellipsis;
 }
 
+.dictate-pill.error .dictate-text > span { white-space: normal; }
+
 /* Live words: full strength, each new one fading up into place. */
 .dictate-text > span.live {
     opacity: 1;

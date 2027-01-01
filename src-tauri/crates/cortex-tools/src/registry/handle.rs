@@ -8,12 +8,14 @@ use super::*;
 /// `invoke` returns [`ToolError::Retired`] instead of delegating, so no caller can skip the check.
 pub struct ConnectorHandle {
     inner: Box<dyn Connector>,
+    switch: Switch,
     retired: std::sync::atomic::AtomicBool,
 }
 
 impl ConnectorHandle {
-    pub(super) fn new(connector: impl Connector + 'static) -> Self {
+    pub(super) fn new(connector: impl Connector + 'static, switch: Switch) -> Self {
         Self {
+            switch,
             inner: Box::new(connector),
             retired: std::sync::atomic::AtomicBool::new(false),
         }
@@ -107,6 +109,10 @@ impl Connector for ConnectorHandle {
         self.inner.invoke_read_only(tool_name, input).await
     }
 
+    fn switch(&self) -> Option<&Switch> {
+        Some(&self.switch)
+    }
+
     fn as_credentialed(&self) -> Option<&dyn Credentialed> {
         self.inner.as_credentialed()
     }
@@ -119,6 +125,7 @@ impl Connector for ConnectorHandle {
         if self.is_retired() {
             return Err(ToolError::Retired);
         }
+        self.switch.check()?;
         self.inner.resources().await
     }
 
@@ -126,6 +133,7 @@ impl Connector for ConnectorHandle {
         if self.is_retired() {
             return Err(ToolError::Retired);
         }
+        self.switch.check()?;
         self.inner.read_resource(uri).await
     }
 
@@ -133,6 +141,7 @@ impl Connector for ConnectorHandle {
         if self.is_retired() {
             return Err(ToolError::Retired);
         }
+        self.switch.check()?;
         self.inner.ui_resource(uri).await
     }
 }

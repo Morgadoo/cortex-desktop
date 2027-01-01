@@ -404,6 +404,61 @@ def _():
     return f"toast {toast!r}; notes.txt is back to {kept.count(chr(10))} lines"
 
 
+@step("a pull request asks where it goes before it stops a command")
+def _():
+    chat = task(NOTES)["conversations"][0]
+    started = invoke("chat_terminal_start", {"conversationId": chat, "command": "sleep 120"})
+    asked = d.execute_async_script("""const done = arguments[arguments.length - 1];
+        window.__TAURI__.core.invoke('chat_code_pull_request', { conversationId: arguments[0], title: 'Count', to: null })
+            .then(() => done('no question'), (e) => done(String(e)));""", chat)
+    assert asked.startswith("[push-to]") and str(world.REMOTE) in asked, asked
+    here = next(c for c in invoke("chat_terminal_list", {"conversationId": chat}) if c["id"] == started)
+    assert here["status"] == "running", here
+    invoke("chat_terminal_stop", {"id": started})
+
+
+@step("with the keyboard, a menu does not stay over the dialog opened after it")
+def _():
+    open_task(NOTES)
+    # Redrawn when the changes are counted: wait for the last button to be the one that stays.
+    time.sleep(1)
+    opened = lambda: len(qs(".popover:not(.leaving)"))
+    more = "[...document.querySelectorAll('.code-actions button')].pop()"
+
+    def open_menu():
+        js(f"{more}.focus()")
+        d.switch_to.active_element.send_keys(Keys.ENTER)
+        assert wait_for(lambda: js("return !!document.activeElement.closest('.popover')"), 5), "the menu did not take the focus"
+
+    open_menu()
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    assert opened() == 0 and js(f"return document.activeElement === {more}"), "Escape did not go back to the button"
+    open_menu()
+    for entries in range(1, 30):
+        d.switch_to.active_element.send_keys(Keys.TAB)
+        if not js("return !!document.activeElement.closest('.popover')"):
+            break
+    assert opened() == 0, "the menu is open after Tab left it"
+    open_menu()
+    changes_panel()
+    assert opened() == 0, "the menu is over the dialog"
+    close_panel()
+    # Closed with Escape, the mode menu no longer takes the numbers that are typed.
+    pill = "document.querySelector('.composer .mode-pill')"
+    mode = js(f"{pill}.focus(); return {pill}.textContent")
+    d.switch_to.active_element.send_keys(Keys.ENTER)
+    assert wait_for(lambda: opened() == 1, 5), "no mode menu"
+    d.switch_to.active_element.send_keys(Keys.ESCAPE)
+    box = qs("textarea.composer-input")[0]
+    draft = box.get_attribute("value")
+    box.send_keys(Keys.CONTROL, Keys.END)
+    box.send_keys("2 files")
+    typed, now = box.get_attribute("value"), js(f"return {pill}.textContent")
+    box.send_keys(Keys.BACKSPACE * (len(typed) - len(draft)))
+    assert (typed, now) == (draft + "2 files", mode), (typed, now)
+    return f"{entries} entries, then closed; mode {mode}"
+
+
 def own_env(t):
     """An ignored file that the person writes in the task's folder, which no commit has."""
     exclude = world.REPO / ".git/info/exclude"
@@ -471,7 +526,7 @@ def _():
     merged_badge = wait_for(lambda: badges()[NOTES] if badges()[NOTES] == "Merged" else None, 10)
     assert merged_badge, badges()
     click("Clean up", ".task-pr-bar")
-    assert "Clean up this merged task?" in dialog_text(), dialog_text()
+    assert wait_for(lambda: "Clean up this merged task?" in dialog_text(), 10), dialog_text()
     # Git ignores this one, so no snapshot would have it: it is named before it goes.
     own = own_env(t)
     confirm()

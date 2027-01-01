@@ -708,6 +708,7 @@ fn decided(
         target: &crate::chat::computer::Target::Host,
         restore_point: surface == Surface::Task,
         unsaved: None,
+        repository: false,
         isolated: !case.needs.without_sandbox(),
         quiet: false,
         confidential: false,

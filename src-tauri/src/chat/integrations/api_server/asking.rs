@@ -10,6 +10,9 @@ use rig_core::operation::Completion;
 use rig_core::streaming::{Item, StreamEvent, Streamed};
 use rig_core::DynModel;
 
+/// Said when an agent has a budget and what this request costs could not be counted in it.
+const UNCOUNTED: &str = "Not sent: this agent has a monthly budget, and Cortex could not record what this request costs.";
+
 /// Why a request was not sent.
 #[derive(Debug)]
 pub(super) enum Refused {
@@ -119,13 +122,18 @@ impl Asking {
         }
         // Another app's request: with Privado on it runs here or not at all (R5.8).
         let reference = connect::errand(config_dir, &wanted).await?;
+        let filtered = privacy::applies(config_dir, &reference, None);
         let model = crate::chat::engine::connect_model(config_dir, &reference).await?;
         let mut request = with_agent(request, agent.as_ref().map(|a| preamble(config_dir, a)));
-        let redactions = privacy::filter(config_dir, &reference, &mut request);
+        let redactions = privacy::filter(config_dir, &reference, &mut request, filtered);
         let run = uuid::Uuid::new_v4().to_string();
+        let limited = (agent.as_ref()).is_some_and(|a| a.monthly_budget.is_some_and(|b| b > 0.0));
         let agent = agent.as_ref().map(|a| a.id.as_str());
-        traces::start_run(config_dir, &run, "", agent, &reference);
-        crate::chat::audit::from("other_app", "", Some(&run), async {
+        // Its trace is all that a request in no chat is counted by.
+        if !traces::start_run(config_dir, &run, "", agent, &reference) && limited {
+            return Err(Refused::Budget(UNCOUNTED.into()));
+        }
+        crate::chat::audit::from(crate::chat::audit::OTHER_APP, "", Some(&run), async {
             connect::record_egress(
                 config_dir,
                 "errand",
@@ -166,7 +174,7 @@ impl Asking {
             }
             Err(e) => {
                 self.record.close(None, "error");
-                Err(e.to_string())
+                Err(crate::chat::egress::rig_reason(&e))
             }
         }
     }
@@ -180,7 +188,7 @@ impl Asking {
             }),
             Err(e) => {
                 self.record.close(None, "error");
-                Err(e.to_string())
+                Err(crate::chat::egress::rig_reason(&e))
             }
         }
     }

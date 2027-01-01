@@ -223,6 +223,7 @@ pub fn chat_set_conversation(
         return Err("Wait for the reply to finish.".into());
     }
     let dir = config_dir(&app)?;
+    let stays = engine::text_stays(&state, &dir, Some(&update.id), "");
     let retract_from = store::edit_conversation(&dir, &update.id, |conversation| {
         if let Some(title) = update.title {
             conversation.greeting_title = false;
@@ -267,7 +268,7 @@ pub fn chat_set_conversation(
             // A rated-down answer waits in the regressions suite for the user's expectations.
             if rating < 0 {
                 if let Err(e) =
-                    crate::chat::evals::regression_from_rating(&dir, conversation, index)
+                    crate::chat::evals::regression_from_rating(&dir, conversation, index, &stays)
                 {
                     log::warn!("could not keep a regression case: {e}");
                 }
@@ -388,8 +389,9 @@ fn follow_up_request_prompt(
 /// Three short messages the user might send next, from the latest exchange (Open WebUI's
 /// follow-up prompts). Empty when the provider gives nothing usable.
 #[tauri::command]
-pub async fn chat_follow_ups(
-    app: AppHandle,
+pub async fn chat_follow_ups<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     id: String,
     model: String,
 ) -> Result<Vec<String>, String> {
@@ -404,14 +406,10 @@ pub async fn chat_follow_ups(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(1_000u64);
-    // A chat that read confidential content suggests nothing through a model elsewhere (R5.10).
-    let Ok((model, gate)) = crate::chat::artifact_gate::for_chat(
-        &dir,
-        &model,
-        &conversation.title,
-        conversation.confidential,
-    )
-    .await
+    // A chat that holds or refers to confidential content asks no model elsewhere (R5.10).
+    let stays = engine::text_stays(&state, &dir, Some(&id), "");
+    let title = &conversation.title;
+    let Ok((model, gate)) = crate::chat::artifact_gate::for_chat(&dir, &model, title, stays).await
     else {
         return Ok(Vec::new());
     };
@@ -445,9 +443,10 @@ pub fn chat_rewrite_message(
 /// A conversation as plain text, to add to another one as context.
 #[tauri::command]
 pub fn chat_conversation_text(app: AppHandle, id: String) -> Result<String, String> {
-    let conversation = store::load_conversation(&config_dir(&app)?, &id)?;
+    let dir = config_dir(&app)?;
+    let conversation = store::load_conversation(&dir, &id)?;
     // Its text would leave by whatever model the other chat uses; it goes by reference (R5.10).
-    if conversation.confidential {
+    if crate::chat::references::chat_stays(&dir, &conversation) {
         return Err(crate::chat::artifact_gate::CHAT_STAYS.into());
     }
     Ok(crate::chat::store::chat_transcript(&conversation, 60_000))
@@ -716,8 +715,9 @@ pub fn chat_delete_forever(app: AppHandle, id: Option<String>) -> Result<(), Str
 /// nothing when the message reads as finished. What is typed in a confidential chat (`id`) goes to
 /// no model elsewhere.
 #[tauri::command]
-pub async fn chat_complete_prompt(
-    app: AppHandle,
+pub async fn chat_complete_prompt<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     model: String,
     text: String,
     id: Option<String>,
@@ -744,10 +744,8 @@ pub async fn chat_complete_prompt(
     )
     .max_tokens(600u64);
     let dir = config_dir(&app)?;
-    let chat = id.and_then(|id| store::load_conversation(&dir, &id).ok());
-    let confidential = chat.is_some_and(|c| c.confidential);
-    let Ok((model, gate)) =
-        crate::chat::artifact_gate::for_chat(&dir, &model, "", confidential).await
+    let stays = engine::text_stays(&state, &dir, id.as_deref(), &text);
+    let Ok((model, gate)) = crate::chat::artifact_gate::for_chat(&dir, &model, "", stays).await
     else {
         return Ok(String::new());
     };

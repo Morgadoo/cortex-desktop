@@ -69,6 +69,7 @@ async fn step_in(host: &TestHost, chat: &str, input: &Value, mode: ApprovalMode)
         target: &crate::chat::computer::Target::Host,
         restore_point: false,
         unsaved: None,
+        repository: false,
         isolated: false,
         quiet: false,
         confidential: false,

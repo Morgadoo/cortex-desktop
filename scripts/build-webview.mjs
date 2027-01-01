@@ -6,7 +6,7 @@
 //   webview/styles/app/        →  dist/styles/app.css   the app's stylesheet, by interface folder, joined in order.txt's order
 //   webview/pages/             →  dist/scripts/    window entries and local app chunks
 //   node_modules (mermaid, marp) → dist/vendor/    one self-contained classic script each, for the diagram frame
-//   node_modules (chart.js, d3)  → dist/vendor/    the libraries mini apps may use, offline
+//   node_modules (chart.js, d3, three) → dist/vendor/ the libraries mini apps may use, offline
 //   pages/app/canvas/editor/     → dist/vendor/editor.js   Tiptap and the document editor, for the editor frame
 //   node_modules (noVNC)         → dist/vendor/novnc.js    one ES module, for the agent's live screen
 //
@@ -58,6 +58,8 @@ const vendorEntries = {
   // browser build sets, so code written for that build runs unchanged.
   'chart.js': ['cortexChart', "export { default as Chart } from 'chart.js/auto'", 'var Chart=cortexChart.Chart;'],
   'd3.js': ['cortexD3', "export * from 'd3'", 'var d3=cortexD3;'],
+  // A plain object, because code written for the browser build adds its own parts to it.
+  'three.js': ['cortexThree', "export * from 'three'", 'var THREE=Object.assign({},cortexThree);'],
 }
 
 function fail(message) {
@@ -142,7 +144,7 @@ async function buildApp(source) {
   }
   visit(entry)
   const inputs = new Set([...initial].flatMap((path) => Object.keys(outputs[path].inputs)))
-  for (const page of ['settings/dialog', 'pages/agents', 'pages/activity-page', 'pages/project-home', 'pages/library', 'pages/notes-editor', 'canvas/gallery']) {
+  for (const page of ['settings/dialog', 'pages/agents', 'pages/activity-page', 'pages/packages', 'pages/project-home', 'pages/library', 'pages/notes-editor', 'canvas/gallery']) {
     const input = `webview/pages/app/${page}.ts`
     if (!metafile.inputs[input] || inputs.has(input)) fail(`expected lazy module: ${input}`)
   }

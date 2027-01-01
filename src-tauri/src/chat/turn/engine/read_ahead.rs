@@ -52,7 +52,7 @@ pub(super) fn opening(
     if host.chat_state().is_running(id) || crate::chat::partials::get(&dir, id).is_some() {
         return Ok(None);
     }
-    let fresh = store::load_conversation(&dir, id).is_err();
+    let fresh = store::find_conversation(&dir, id)?.is_none();
     // The first message of a chat in a worktree joins it to its task.
     let task = fresh
         && request
@@ -62,7 +62,7 @@ pub(super) fn opening(
     if task || !routing::teams(&dir, request).is_empty() {
         return Ok(None);
     }
-    let mut conversation = open_conversation(&dir, request);
+    let mut conversation = open_conversation(&dir, request)?;
     conversation.model = Some(request.model.clone());
     let agent = turn_agent(&dir, &mut conversation, request);
     apply_request(&mut conversation, request, PLACEHOLDER)?;

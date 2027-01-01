@@ -161,6 +161,29 @@ async fn privado_turned_on_after_the_question_still_holds() {
     assert!(!folder(d, CHAT).exists());
 }
 
+/// Privado turned on during the first of the two downloads: the second one does not start.
+#[cfg(unix)]
+#[tokio::test]
+async fn privado_turned_on_during_a_download_starts_no_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    fake_programs(d, "");
+    let (place, on) = (d.join("chat/providers.json"), d.join("on.json"));
+    egress::set_private(d, true);
+    std::fs::rename(&place, &on).unwrap();
+    let npm = d.join("test-bin/npm");
+    let script = std::fs::read_to_string(&npm).unwrap();
+    let switch = format!("cp '{}' '{}'", on.display(), place.display());
+    std::fs::write(&npm, format!("{script}\n{switch}\n")).unwrap();
+    let refused = render(d, "html").await;
+    assert!(refused.text.contains("[privado-blocked:program-download]"));
+    let started = downloads(d);
+    assert!(
+        started.len() == 1 && started[0].starts_with("npm "),
+        "{started:?}"
+    );
+}
+
 /// A download that fails is said, leaves nothing half made, and the next call starts again.
 #[cfg(unix)]
 #[tokio::test]

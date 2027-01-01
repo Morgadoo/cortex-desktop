@@ -1,0 +1,194 @@
+//! Tools whose approval cannot be checked wait for a new one.
+
+use super::*;
+use crate::tools::auth::{DeniedSecrets, InMemorySecrets};
+
+async fn approved(d: &Path, name: &str) {
+    let draft = json!({
+        "name": name,
+        "description": format!("The tool {name}."),
+        "script": "function main() { return 1; }",
+        "http_hosts": ["api.example.com"],
+        "new_anyway": true,
+    });
+    create(d, "", &draft).await.unwrap();
+    promote(d, name, Some(3)).await.unwrap();
+}
+
+/// The app closed: what it keeps in memory about this folder is gone.
+fn close(d: &Path) {
+    forget_signing_key(d);
+}
+
+fn why(d: &Path, name: &str) -> Option<Waits> {
+    waits(d, &load(d, name).unwrap())
+}
+
+fn seen(d: &Path, name: &str) -> String {
+    let view = views(d).into_iter().find(|v| v.name == name).unwrap();
+    view.waits.expect("it waits").seen
+}
+
+fn offered(d: &Path) -> usize {
+    definitions(d).len()
+}
+
+#[tokio::test]
+async fn without_the_key_an_approved_tool_waits_and_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let store = InMemorySecrets::with(&[]);
+    ensure_signing_key_in(d, &store).await;
+    approved(d, "counted").await;
+    keep_latest(d, &store).await;
+    let file = std::fs::read(path(d, "counted").unwrap()).unwrap();
+    close(d);
+    ensure_signing_key_in(d, &DeniedSecrets::shared()).await;
+    assert_eq!(why(d, "counted"), Some(Waits::NoKey));
+    assert_eq!(offered(d), 0);
+    let refused = call(d, "counted", &json!({}), None).await.unwrap_err();
+    assert!(refused.to_string().contains("keychain"), "{refused}");
+    let listed = &views(d)[0];
+    assert_eq!((listed.name.as_str(), listed.status), ("counted", "active"));
+    assert_eq!(
+        listed.waits.as_ref().unwrap().access.http_hosts,
+        ["api.example.com"]
+    );
+    // With the key back it is approved as before: nothing was written meanwhile.
+    assert_eq!(std::fs::read(path(d, "counted").unwrap()).unwrap(), file);
+    close(d);
+    ensure_signing_key_in(d, &store).await;
+    assert_eq!((why(d, "counted"), offered(d)), (None, 1));
+}
+
+#[tokio::test]
+async fn an_approval_without_a_keychain_lasts_until_the_app_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    approved(d, "for_now").await;
+    assert_eq!(offered(d), 1);
+    assert_eq!(call(d, "for_now", &json!({}), None).await.unwrap(), "1");
+    // Changed outside the app, it waits at once.
+    let mut changed = load(d, "for_now").unwrap();
+    changed.granted.http_hosts.push("other.example.com".into());
+    let text = serde_json::to_string(&changed).unwrap();
+    let kept = std::fs::read(path(d, "for_now").unwrap()).unwrap();
+    std::fs::write(path(d, "for_now").unwrap(), text).unwrap();
+    assert_eq!((why(d, "for_now"), offered(d)), (Some(Waits::NoKey), 0));
+    std::fs::write(path(d, "for_now").unwrap(), kept).unwrap();
+    assert_eq!(offered(d), 1);
+    close(d);
+    assert_eq!((why(d, "for_now"), offered(d)), (Some(Waits::NoKey), 0));
+}
+
+#[tokio::test]
+async fn an_approval_is_signed_when_the_key_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let store = InMemorySecrets::with(&[]);
+    approved(d, "signed_later").await;
+    assert!(load(d, "signed_later").unwrap().signature.is_none());
+    ensure_signing_key_in(d, &store).await;
+    assert!(load(d, "signed_later").unwrap().signature.is_some());
+    keep_latest(d, &store).await;
+    close(d);
+    ensure_signing_key_in(d, &store).await;
+    assert_eq!(offered(d), 1);
+}
+
+#[tokio::test]
+async fn a_waiting_tool_is_approved_as_it_was_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    approved(d, "again").await;
+    let until = load(d, "again").unwrap().granted_until;
+    assert!(until.is_some());
+    close(d);
+    let shown = seen(d, "again");
+    // Changed after it was shown: not approved.
+    let mut changed = load(d, "again").unwrap();
+    changed.granted.http_hosts.push("other.example.com".into());
+    let kept = std::fs::read(path(d, "again").unwrap()).unwrap();
+    std::fs::write(
+        path(d, "again").unwrap(),
+        serde_json::to_string(&changed).unwrap(),
+    )
+    .unwrap();
+    assert!(approve_again(d, "again", &shown).await.is_err());
+    assert_eq!(offered(d), 0);
+    std::fs::write(path(d, "again").unwrap(), kept).unwrap();
+    approve_again(d, "again", &shown).await.unwrap();
+    assert_eq!((why(d, "again"), offered(d)), (None, 1));
+    let tool = load(d, "again").unwrap();
+    assert_eq!(tool.granted.http_hosts, ["api.example.com"]);
+    assert_eq!(tool.granted_until, until, "access still ends when it did");
+}
+
+#[tokio::test]
+async fn a_tool_of_a_lost_key_is_approved_without_being_written_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, "of_before").await;
+    close(d);
+    let new = InMemorySecrets::with(&[]);
+    ensure_signing_key_in(d, &new).await;
+    assert_eq!(why(d, "of_before"), Some(Waits::NotAsApproved));
+    approve_again(d, "of_before", &seen(d, "of_before"))
+        .await
+        .unwrap();
+    assert_eq!(offered(d), 1);
+    keep_latest(d, &new).await;
+    close(d);
+    ensure_signing_key_in(d, &new).await;
+    assert_eq!(offered(d), 1);
+}
+
+#[tokio::test]
+async fn the_list_says_until_when_the_access_lasts() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, "dated").await;
+    close(d);
+    ensure_signing_key_in(d, &DeniedSecrets::shared()).await;
+    let until = || views(d)[0].waits.as_ref().unwrap().until;
+    let ends = until().expect("given for three days");
+    assert!(ends > Utc::now() && ends < Utc::now() + chrono::Duration::days(4));
+    // The date taken out of the file: said, before it is approved.
+    let mut tool = load(d, "dated").unwrap();
+    tool.expires.clear();
+    tool.granted_until = None;
+    let text = serde_json::to_string(&tool).unwrap();
+    std::fs::write(path(d, "dated").unwrap(), text).unwrap();
+    assert_eq!(until(), None);
+}
+
+/// An approval and Private are two questions, and neither answers the other: a tool that waits does
+/// not run because Private keeps it here, and one approved again with the hosts that were shown
+/// reaches none of them while Private is on.
+#[tokio::test]
+async fn an_approval_and_private_are_both_asked() {
+    let dir = crate::chat::egress::private_folder(false);
+    let d = dir.path();
+    // The sandbox looks at the host first and then refuses the method, so nothing is looked up or
+    // sent, also where the host is allowed.
+    let script = "function main() { return fetch('PUT', 'https://tool.invalid/', ''); }";
+    let draft = json!({ "name": "rates", "description": "Rates.", "script": script, "http_hosts": ["tool.invalid"], "new_anyway": true });
+    create(d, "", &draft).await.unwrap();
+    promote(d, "rates", None).await.unwrap();
+    close(d);
+    let said = async || {
+        let refused = call(d, "rates", &json!({}), None).await.unwrap_err();
+        refused.to_string()
+    };
+    let waiting = said().await;
+    assert!(waiting.contains("waits for approval"), "{waiting}");
+    approve_again(d, "rates", &seen(d, "rates")).await.unwrap();
+    let private = said().await;
+    assert!(private.contains("no http capability"), "{private}");
+    // Private off, it is the tool that was approved.
+    crate::chat::egress::set_private(d, false);
+    let allowed = said().await;
+    assert!(allowed.contains("method `PUT` is not allowed"), "{allowed}");
+}

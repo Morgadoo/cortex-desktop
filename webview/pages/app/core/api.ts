@@ -4,7 +4,7 @@
  * the Rust types themselves are in `generated/ipc.ts`.
  */
 import { tauriInvoke } from '../../../shared/tauri';
-import type { ChatAssignment, ChatGroups, FolderUse, FolderView, GroupEdit, PickedFolder } from './generated/ipc';
+import type { ChatAssignment, ChatGroups, FolderUse, FolderView, GroupEdit, PickedFolder, SkillImport } from './generated/ipc';
 import { interfaceLanguage } from './i18n';
 
 // Generated from the Rust types (scripts/generate-types.sh), so the two cannot drift.
@@ -183,6 +183,8 @@ export const api = {
   /** Asks a provider whether it accepts a key, without saving it or spending tokens. */
   checkProviderKey: (vendor: string, apiKey: string) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey }),
   modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
+  /** The Private switch: changes nothing else, and answers once the sessions elsewhere are closed. */
+  setPrivate: (on: boolean) => call<void>('chat_set_private', { on }),
   setModelProfiles: (settings: ProfileSettings) => call<void>('chat_set_model_profiles', { settings }),
 
   assignProject: (change: ChatAssignment) => call<void>('chat_assign_project', { change }),
@@ -296,7 +298,7 @@ export const api = {
   deleteSkill: (name: string) => call<Skill[]>('chat_delete_skill', { name }),
   skillOrigin: (name: string) => call<SkillOrigin | null>('chat_skill_origin', { name }),
   setSkillEnabled: (name: string, enabled: boolean) => call<Skill[]>('chat_set_skill_enabled', { name, enabled }),
-  importSkill: () => call<string | null>('chat_import_skill'),
+  importSkill: () => call<SkillImport | null>('chat_import_skill'),
 
   agents: () => call<Agent[]>('chat_list_agents'),
   agentTemplates: () => call<Agent[]>('chat_agent_templates'),

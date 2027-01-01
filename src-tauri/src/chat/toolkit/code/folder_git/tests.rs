@@ -58,7 +58,11 @@ fn in_place_of(git: &Command, line: &str) -> String {
     let args: Vec<_> = git.get_args().map(|a| a.to_string_lossy()).collect();
     let open: Vec<i32> = args
         .windows(2)
-        .filter(|pair| pair[0].ends_with("bind-fd"))
+        .filter(|pair| {
+            ["bind-fd", "bind-data"]
+                .iter()
+                .any(|end| pair[0].ends_with(end))
+        })
         .map(|pair| pair[1].parse().unwrap())
         .collect();
     // SAFETY: only `fcntl`, on descriptors that `git` keeps open meanwhile.
@@ -737,4 +741,149 @@ fn deleting_a_worktree_keeps_what_its_links_lead_to_and_git_s_refusals() {
         std::fs::read_to_string(away.join("a.txt")).unwrap(),
         OUTSIDE
     );
+}
+
+/// In the view the Git folder is at another place, where a condition of the settings can hold, and a
+/// path or a link can lead to another file. The settings are those that were read outside.
+#[test]
+fn settings_in_the_view_are_those_that_were_read() {
+    let Some(w) = world() else { return };
+    w.commit(&w.repo, ".gitattributes", "*.txt filter=own\n", "rules");
+    let more = w.repo.canonicalize().unwrap().join("more");
+    std::fs::write(
+        &more,
+        "[filter \"own\"]\n\tclean = \"cat; echo filtered\"\n",
+    )
+    .unwrap();
+    let more = more.to_str().unwrap();
+    let climbs = format!("../..{more}");
+    symlink(&climbs, w.repo.join(".git/link")).unwrap();
+    for (key, path) in [
+        ("includeIf.gitdir:/git/**.path", more),
+        ("include.path", &climbs),
+        ("include.path", "link"),
+    ] {
+        sh(&w.repo, &["config", key, path]);
+        let text = format!("{key} {path}");
+        std::fs::write(w.repo.join("a.txt"), &text).unwrap();
+        commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+        assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), text);
+        sh(&w.repo, &["config", "--unset", key]);
+    }
+    // The same for the file of settings that each worktree can have.
+    sh(&w.repo, &["config", "extensions.worktreeConfig", "true"]);
+    sh(&w.repo, &["config", "--worktree", "include.path", &climbs]);
+    std::fs::write(w.repo.join("a.txt"), "of the worktree\n").unwrap();
+    commit_at(w.repo.to_str().unwrap(), "changed", "HEAD", &str::to_string).unwrap();
+    assert_eq!(out(&w.repo, &["show", "HEAD:a.txt"]), "of the worktree");
+    // What others who share the repository need goes in as well.
+    sh(&w.repo, &["config", "core.sharedRepository", "0666"]);
+    // In a folder that Git makes for it now: one that an earlier object made stays as it was.
+    let new = (0..).find(|n| {
+        std::fs::write(w.repo.join("a.txt"), format!("for all of us {n}\n")).unwrap();
+        let id = out(&w.repo, &["hash-object", "--no-filters", "a.txt"]);
+        !w.repo.join(".git/objects").join(&id[..2]).exists()
+    });
+    assert!(new.is_some());
+    commit_at(w.repo.to_str().unwrap(), "shared", "HEAD", &str::to_string).unwrap();
+    let id = out(&w.repo, &["rev-parse", "HEAD:a.txt"]);
+    let made = w.repo.join(".git/objects").join(&id[..2]);
+    let mode = std::os::unix::fs::PermissionsExt::mode(&made.metadata().unwrap().permissions());
+    assert_eq!(mode & 0o002, 0o002, "{mode:o}");
+}
+
+/// Of how a repository says that it is stored, the view takes what stays in its Git folder.
+#[test]
+fn a_repository_stored_elsewhere_is_refused_by_the_name_of_the_setting() {
+    let Some(w) = world() else { return };
+    let away = format!("files://{}", outside(&w).display());
+    let status = |dir: &Path| git_in(dir, &["status", "--porcelain"], &[]);
+    for (version, key, value) in [
+        ("0", "extensions.madeUp", "x"),
+        ("1", "extensions.refStorage", away.as_str()),
+    ] {
+        sh(
+            &w.repo,
+            &["config", "core.repositoryFormatVersion", version],
+        );
+        sh(&w.repo, &["config", key, value]);
+        let said = String::from(status(&w.repo).unwrap_err());
+        assert!(said.contains(&key.to_lowercase()), "{said}");
+        assert!(said.contains("cortex.unconfined"), "{said}");
+        let config = w.repo.join(".git/config");
+        sh(
+            w.base.path(),
+            &["config", "-f", config.to_str().unwrap(), "--unset", key],
+        );
+    }
+    // Git stops at this one before the app can look, and it is named all the same.
+    let config = w.repo.join(".git/config");
+    let usual = std::fs::read_to_string(&config).unwrap();
+    let unknown = format!("{usual}[extensions]\n\tmadeUp = x\n");
+    std::fs::write(&config, unknown).unwrap();
+    let said = String::from(status(&w.repo).unwrap_err());
+    assert!(
+        said.contains("the setting extensions.madeup, which"),
+        "{said}"
+    );
+    std::fs::write(&config, usual).unwrap();
+    for format in [&["--object-format=sha256"][..], &["--ref-format=reftable"]] {
+        let dir = w.base.path().join(&format[0][2..]);
+        let init = [&["init", "-q", dir.to_str().unwrap()][..], format].concat();
+        sh(w.base.path(), &init);
+        sh(&dir, &["config", "extensions.partialClone", "origin"]);
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        assert_eq!(text(&status(&dir).unwrap().output().unwrap()), "?? a.txt\n");
+    }
+}
+
+/// A merge that is to look at signatures does it with the person's program or not at all.
+#[test]
+fn signatures_are_not_checked_with_another_program_than_the_person_s() {
+    let Some(w) = world() else { return };
+    let ran = w.repo.join("ran");
+    let gpg = w.base.path().join("gpg");
+    script(&gpg, &format!("echo mine >> '{}'; exit 1", ran.display()));
+    let head = out(&w.repo, &["rev-parse", "HEAD"]);
+    let tree = out(&w.repo, &["rev-parse", "HEAD^{tree}"]);
+    let by = "a <a@example.invalid> 1 +0000";
+    let signed = format!("tree {tree}\nparent {head}\nauthor {by}\ncommitter {by}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n YQ==\n -----END PGP SIGNATURE-----\n\nsigned\n");
+    let file = w.base.path().join("signed");
+    std::fs::write(&file, signed).unwrap();
+    let store = ["hash-object", "-t", "commit", "-w", file.to_str().unwrap()];
+    let tip = out(&w.repo, &store);
+    let merge = || git_in(&w.repo, &["merge", "--ff-only", "-q", &tip], &[]);
+    let whole = w.repo.canonicalize().unwrap();
+    let asks = format!(
+        "[merge]\n\tverifySignatures = true\n[gpg]\n\tprogram = {}\n",
+        gpg.display()
+    );
+    person(&w, &asks);
+    let said = String::from(merge().unwrap_err());
+    assert!(said.contains("merge.verifysignatures"), "{said}");
+    assert!(
+        said.contains("cortex.unconfined") && !ran.exists(),
+        "{said}"
+    );
+    // The way out that it names runs the person's.
+    person(
+        &w,
+        &format!("{asks}[cortex]\n\tunconfined = {}\n", whole.display()),
+    );
+    assert!(!merge().unwrap().output().unwrap().status.success());
+    assert!(ran.exists());
+    // What the person asks for, the repository does not take back.
+    person(&w, &asks);
+    sh(&w.repo, &["config", "merge.verifySignatures", "false"]);
+    let said = String::from(merge().unwrap_err());
+    assert!(said.contains("merge.verifysignatures"), "{said}");
+    // Nor does it ask for what the person does not want, and an option counts like the setting.
+    person(&w, "[merge]\n\tverifySignatures = false\n");
+    sh(&w.repo, &["config", "merge.verifySignatures", "true"]);
+    let flag = ["merge", "--verify-signatures", "--ff-only", "-q", &tip];
+    let said = String::from(git_in(&w.repo, &flag, &[]).unwrap_err());
+    assert!(said.contains("--verify-signatures"), "{said}");
+    text(&merge().unwrap().output().unwrap());
+    assert_eq!(out(&w.repo, &["rev-parse", "HEAD"]), tip);
+    task_shell::PERSON.set(None);
 }

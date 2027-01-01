@@ -43,8 +43,13 @@ REMOTE = "/installed-agent/cortex"
 DEFAULT_BUNDLE = Path.home() / ".cache/cortex-agents/harness-bench/bundle"
 
 
-def tagged(base_url: str, tag: str) -> str:
-    """`http://h:p/v1` -> `http://h:p/t/<tag>/v1`, the meter's per-trial address."""
+APP_ID = "io.github.morgadoo.cortex-desktop"
+
+
+def tagged(base_url: str, tag: str, token: str = "") -> str:
+    """`http://h:p/v1` -> `http://h:p/t/<tag>/v1`, the meter's per-trial address, with this run's
+    `token` in it (`<tag>~<token>`) for a harness that sends no key over plain HTTP."""
+    tag = f"{tag}~{token}" if token else tag
     base = base_url.rstrip("/")
     root = base[: -len("/v1")] if base.endswith("/v1") else base
     return f"{root}/t/{tag}/v1"
@@ -138,11 +143,12 @@ class CortexDesktop(BaseInstalledAgent):
         base = env.pop("OPENAI_BASE_URL", None) or access.execution_base_url or ""
         key = env.pop("OPENAI_API_KEY", None) or "placeholder"
         # Cortex reaches an OpenAI-compatible server by Chat Completions through its
-        # `llamacpp` provider; the gateway's Responses API mishandles this model's reasoning.
+        # `llamacpp` provider; the gateway's Responses API mishandles this model's reasoning. The
+        # address is in its settings: it takes none from the environment.
+        server = {"enabled": True, "baseUrl": tagged(base, self.trial(), key), "customModels": [model_id]}
         env.update(
             {
-                "LLAMACPP_API_BASE_URL": tagged(base, self.trial()),
-                "LLAMACPP_API_KEY": key,
+                "CORTEX_PROVIDERS": json.dumps({"providers": {"llamacpp": server}}),
                 "XDG_CONFIG_HOME": "/tmp/cortex-config",
                 "CORTEX_TASK": instruction,
             }
@@ -150,7 +156,9 @@ class CortexDesktop(BaseInstalledAgent):
         logs = self.environment_logs_dir
         limit = self.time_limit()
         command = (
-            f'mkdir -p {logs} && printf "%s" "$CORTEX_TASK" > /tmp/cortex-task.md && '
+            f'mkdir -p {logs} "$XDG_CONFIG_HOME/{APP_ID}/chat" && printf "%s" "$CORTEX_TASK" > /tmp/cortex-task.md && '
+            f"""printf '{{"formatVersion":1,"formats":{{}}}}' > "$XDG_CONFIG_HOME/{APP_ID}/data-format.json" && """
+            f'printf "%s" "$CORTEX_PROVIDERS" > "$XDG_CONFIG_HOME/{APP_ID}/chat/providers.json" && '
             f'{REMOTE}/cortex -p --code "$(pwd)" --task-file /tmp/cortex-task.md '
             f"--unattended-container --model {shlex.quote('llamacpp/' + model_id)} "
             f"--max-turns {self.options.max_turns} --prices {shlex.quote(self.options.prices)} "

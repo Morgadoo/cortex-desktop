@@ -7,6 +7,7 @@ first does: with "Skip setup" (first_run.py goes through it instead).
 
 Newer journeys report through `Journey` (one `pass` or `FAIL` line and a screenshot per step) and
 ask the test model (mock_model.py) what it was sent."""
+import atexit
 import json
 import os
 import pathlib
@@ -266,11 +267,12 @@ def in_view_from_the_top(d, card):
 
 
 class Keyring:
-    """gnome-keyring on this run's private bus, its files and control socket in a throwaway folder."""
+    """gnome-keyring on this run's bus, its files and control socket in a throwaway folder."""
 
     def __init__(self, folder):
         self.folder = folder
         self.process = None
+        atexit.register(self.stop)
 
     def start(self, unlocked):
         self.stop()
@@ -281,14 +283,22 @@ class Keyring:
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.process.stdin.write(b"cortex-e2e" if unlocked else b"")
         self.process.stdin.close()
+        threading.Thread(target=self._watch, args=[self.process], daemon=True).start()
         until(self.owned, "the Secret Service", 10)
 
     def stop(self):
-        if self.process:
-            self.process.terminate()
-            self.process.wait(10)
-            self.process = None
+        process, self.process = self.process, None
+        if process:
+            process.terminate()
+            process.wait(10)
             until(lambda: not self.owned(), "the Secret Service to go", 10)
+
+    def _watch(self, process):
+        """Ends the journey when the keychain ends by itself: the steps after it would fail for that."""
+        process.wait()
+        if process is self.process:
+            print("FAIL  keychain: the test's own keychain ended, so the journey stops here. This is not a fault of the app", flush=True)
+            os._exit(1)
 
     @staticmethod
     def owned():
@@ -297,12 +307,12 @@ class Keyring:
         return "boolean true" in subprocess.run(ask, capture_output=True, text=True, check=False).stdout
 
 
-def pick(path):
-    """Chooses `path` in the system's folder picker: the display has no window manager to focus it."""
+def pick(path, title="Choose a folder"):
+    """Chooses `path` in the system's picker named `title`: the display has no window manager to focus it."""
     def x(*args):
         return subprocess.run(["xdotool", *args], check=False, capture_output=True, text=True).stdout.split()
-    picker = lambda: x("search", "--onlyvisible", "--name", "Choose a folder")
-    x("windowfocus", until(picker, "the folder picker", 15)[-1])
+    picker = lambda: x("search", "--onlyvisible", "--name", title)
+    x("windowfocus", until(picker, f"the picker {title!r}", 15)[-1])
     time.sleep(0.5)
     # The first character opens the field for a path, and what is typed meanwhile is lost.
     x("type", "/")

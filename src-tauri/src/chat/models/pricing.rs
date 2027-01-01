@@ -166,12 +166,12 @@ pub(crate) fn set(
             ));
         }
     }
-    let mut file = providers::load(config_dir);
-    match price {
-        Some(p) => file.model_prices.insert(reference.to_string(), p),
-        None => file.model_prices.remove(reference),
-    };
-    providers::save(config_dir, &file)
+    providers::update(config_dir, |file| {
+        match price {
+            Some(p) => file.model_prices.insert(reference.to_string(), p),
+            None => file.model_prices.remove(reference),
+        };
+    })
 }
 
 #[cfg(test)]

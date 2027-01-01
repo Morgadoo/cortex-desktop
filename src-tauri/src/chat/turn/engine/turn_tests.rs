@@ -847,6 +847,41 @@ async fn a_delegate_worker_runs_through_the_same_loop() {
     assert_eq!(kept, 1);
 }
 
+/// A call without an `id` means the chat's only canvas, and with two of them nothing is guessed.
+#[tokio::test]
+async fn an_edit_without_an_id_is_made_in_the_only_canvas() {
+    let edit = || {
+        calls(
+            builtins::CANVAS,
+            json!({ "edits": [{ "op": "replace", "find": "Monday", "with": "Tuesday" }] }),
+        )
+    };
+    for canvases in [1, 2] {
+        let (host, _) = host_with(vec![edit(), says("Done.")]);
+        let write = |text: &str| {
+            canvas::write(host.dir.path(), "chat-1", None, None, text, "assistant").unwrap()
+        };
+        let doc = write("We leave on Monday.");
+        if canvases == 2 {
+            write("Another one.");
+        }
+        run(&host, &request("Make it Tuesday", ApprovalMode::Auto))
+            .await
+            .unwrap();
+        let ends = tool_ends(&host);
+        let text = canvas::load(host.dir.path(), &doc.id)
+            .unwrap()
+            .content()
+            .to_string();
+        assert_eq!(text.contains("Tuesday"), canvases == 1, "{ends:?}");
+        assert_eq!(
+            ends[0].0.contains("give its `id`"),
+            canvases == 2,
+            "{ends:?}"
+        );
+    }
+}
+
 /// A canvas edit whose anchor is missing fails as a tool error, saves nothing, and the model can
 /// retry within the same turn; the retry saves one version.
 #[tokio::test]
@@ -1099,6 +1134,7 @@ fn every_read_tool_output_note_names_a_saved_output() {
     );
 }
 
+mod approved_tools;
 mod authored_tools;
 mod changes;
 mod restore_points;

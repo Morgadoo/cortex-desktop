@@ -19,8 +19,9 @@ pub async fn chat_translate_ui(
 /// An answer translated into `language`, Markdown kept; shown beside the original, not stored.
 /// `conversation_id` names the chat it comes from, which may keep it on this computer (R5.10).
 #[tauri::command]
-pub async fn chat_translate(
-    app: AppHandle,
+pub async fn chat_translate<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     model: String,
     text: String,
     language: String,
@@ -40,11 +41,9 @@ pub async fn chat_translate(
     )
     .max_tokens(8_000u64);
     let dir = config_dir(&app)?;
-    let from = conversation_id.clone().unwrap_or_default();
-    let chat = conversation_id.and_then(|id| store::load_conversation(&dir, &id).ok());
-    let (title, confidential) = chat.map_or((String::new(), false), |c| (c.title, c.confidential));
-    let (model, gate) =
-        crate::chat::artifact_gate::for_chat(&dir, &model, &title, confidential).await?;
+    let stays = engine::text_stays(&state, &dir, conversation_id.as_deref(), &text);
+    let from = conversation_id.unwrap_or_default();
+    let (model, gate) = crate::chat::artifact_gate::for_chat(&dir, &model, "", stays).await?;
     let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate));
     crate::chat::audit::from("translation", &from, None, asked)
         .await
@@ -53,15 +52,19 @@ pub async fn chat_translate(
 
 /// Rewrites `text` as asked (shorter, clearer, fixed grammar, …) for editing in place. `context`
 /// is the text around it, so a rewritten passage still fits. `artifact_id` names the artifact the
-/// text comes from, whose classification decides which model may read it (R5.10).
+/// text comes from, whose classification decides which model may read it (R5.10), as what the chat
+/// `conversation_id` it is written in, and the text itself, refer to.
 #[tauri::command]
-pub async fn chat_improve_text(
-    app: AppHandle,
+#[allow(clippy::too_many_arguments)] // what the window sends
+pub async fn chat_improve_text<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, ChatState>,
     model: String,
     text: String,
     instruction: String,
     context: Option<String>,
     artifact_id: Option<String>,
+    conversation_id: Option<String>,
 ) -> Result<String, String> {
     let instruction: String = crate::support::text::clip(instruction.trim(), 400);
     if text.trim().is_empty() {
@@ -82,12 +85,14 @@ pub async fn chat_improve_text(
          with no preamble or quotes.{context}\n\n<text>\n{}\n</text>",
         crate::support::text::clip(&text, 30_000)
     );
+    let dir = config_dir(&app)?;
+    let stays = engine::text_stays(&state, &dir, conversation_id.as_deref(), &prompt);
     let request = rig_core::completion::CompletionRequest::new(
         rig_core::completion::message::Message::user(prompt),
     )
     .max_tokens(8_000u64);
-    let dir = config_dir(&app)?;
-    let (model, gate) = crate::chat::artifact_gate::for_errand(&dir, &model, artifact_id).await?;
+    let (model, gate) =
+        crate::chat::artifact_gate::for_errand(&dir, &model, artifact_id, stays).await?;
     let asked = crate::chat::connect::ask_text_gated(&dir, &model, request, 120, Some(&gate));
     let out = crate::chat::audit::from("rewrite", "", None, asked).await?;
     let out = out

@@ -41,14 +41,14 @@ pub use grounding::{
     project_notebook, project_search, project_sources, project_tasks, reader, retrieval, search,
     search_all, self_test,
 };
-use grounding::{favicon, preview};
+use grounding::{favicon, preview, references};
 pub mod toolkit;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
     openapi, outputs, presentation, project_folder, sandbox, script_tools, sheets, terminal,
     webpage, widgets, workbench,
 };
-pub(crate) use toolkit::{folder_points, mcp_views};
+pub(crate) use toolkit::{folder_points, mcp_views, packages};
 pub mod multimedia;
 #[cfg(feature = "media-extra")]
 pub use multimedia::{animation, videogen};

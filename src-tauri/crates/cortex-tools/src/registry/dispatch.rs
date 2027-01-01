@@ -17,10 +17,10 @@ const CHANGED: &str = "the server changed what it says about this tool, or no lo
 /// What a call was let through as, looked at again each time it is about to be sent.
 #[derive(Clone, Copy)]
 pub(super) struct Sending<'a> {
-    pin: Option<&'a str>,
+    pub(super) pin: Option<&'a str>,
     /// The tool says that it only reads, so a call that may have arrived can be sent again.
-    repeatable: bool,
-    read_only: bool,
+    pub(super) repeatable: bool,
+    pub(super) read_only: bool,
 }
 
 impl ToolRegistry {
@@ -109,11 +109,7 @@ impl ToolRegistry {
 
         // A connector the user switched off still runs where it is on for the session (D4 of
         // `sandboxed-background`: a code task's sandboxed `run`).
-        if !self.is_connector_enabled(connector_id)
-            && !context.scope.is_some_and(|scope| connector.on_in(scope))
-        {
-            return Err(ToolError::ConnectorDisabled);
-        }
+        self.on_for(&connector, context.scope)?;
 
         let readiness = match context.scope {
             Some(scope) => connector.readiness_in(scope),
@@ -206,6 +202,18 @@ impl ToolRegistry {
         }
     }
 
+    /// Refuses a connector the user switched off, unless it is on for the session `scope`.
+    fn on_for(
+        &self,
+        connector: &ConnectorHandle,
+        scope: Option<&SessionScope>,
+    ) -> Result<(), ToolError> {
+        match scope {
+            Some(scope) if connector.on_in(scope) => Ok(()),
+            _ => self.must_be_on(connector.id()),
+        }
+    }
+
     /// Re-establishes a session that turned out to be dead and retries the call once.
     ///
     /// Applies to a transport failure on a connector with a session, and to a call that may have
@@ -234,6 +242,9 @@ impl ToolRegistry {
         };
         let admitted = &admitted;
         let invoke = |input| async move {
+            // Asked again right before it runs: the person may have turned it off while the card
+            // was open, or during a call that is about to be repeated.
+            self.on_for(connector, scope)?;
             if let Some(session) = connector.as_session() {
                 return session.invoke_admitted(tool_name, input, admitted).await;
             }

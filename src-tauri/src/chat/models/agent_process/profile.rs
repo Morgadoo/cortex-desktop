@@ -237,7 +237,7 @@ pub(in crate::chat) async fn resolve(
     program: &Path,
     eligible: bool,
 ) -> Result<Option<Access>, ChatError> {
-    resolve_with(state, dir, reference, program, eligible, providers::api_key).await
+    resolve_with(state, dir, reference, program, eligible, providers::own_key).await
 }
 
 async fn resolve_with<F: std::future::Future<Output = Result<Option<String>, ChatError>>>(

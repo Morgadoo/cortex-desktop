@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::error::ChatError;
+use crate::support::archive::{Archive, Limits, Refusal, SOME_PARTS};
 
 /// Extensions an archive import reads; the rest (images, styles, scripts) are passed over.
 pub(super) const ARCHIVE_EXTENSIONS: &[&str] = &[
@@ -34,27 +35,28 @@ pub(in crate::chat::grounding) fn archive_name(path: &str) -> String {
         .join(" / ")
 }
 
+/// What one import unpacks at most, the archives inside it included.
+pub(super) const ARCHIVE: Limits = Limits {
+    part: 50 * 1024 * 1024,
+    total: 300 * 1024 * 1024,
+    ..SOME_PARTS
+};
+
+/// A file's path in the archive and its bytes, or why it was not read.
+type ArchiveFile = (String, Result<Vec<u8>, Refusal>);
+
 /// The readable files of a ZIP archive (a Notion or Confluence export, a folder of notes), as
-/// names and bytes. ZIPs inside it (Notion splits large exports into parts) are opened too.
-pub(in crate::chat::grounding) fn archive_files(
+/// names and bytes. ZIPs inside it (Notion splits large exports into parts) are opened too. `left` is what may still be unpacked ([`Archive::read`]).
+pub(super) fn archive_files(
     bytes: &[u8],
     depth: u8,
-) -> Result<Vec<(String, Vec<u8>)>, ChatError> {
-    use std::io::Read as _;
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|_| "That is not a ZIP archive.".to_string())
-        .map_err(ChatError::Invalid)?;
+    left: &mut u64,
+) -> Result<Vec<ArchiveFile>, Refusal> {
+    let mut archive = Archive::open(bytes, ARCHIVE)?;
     let mut out = Vec::new();
-    let mut total = 0usize;
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(ChatError::internal)?;
-        if !entry.is_file() || entry.size() > 50 * 1024 * 1024 {
-            continue;
-        }
-        let Some(path) = entry.enclosed_name() else {
-            continue;
-        };
-        let path = path.to_string_lossy().replace('\\', "/");
+    for name in archive.names() {
+        let path = name.replace('\\', "/");
+        let path = path.strip_prefix("./").unwrap_or(&path);
         if path
             .split('/')
             .any(|p| p.starts_with("__MACOSX") || p.starts_with('.'))
@@ -68,20 +70,17 @@ pub(in crate::chat::grounding) fn archive_files(
         if ext != "zip" && !ARCHIVE_EXTENSIONS.contains(&ext.as_str()) {
             continue;
         }
-        let mut data = Vec::new();
-        entry.read_to_end(&mut data).map_err(ChatError::internal)?;
-        total += data.len();
-        if total > 300 * 1024 * 1024 {
-            return Err(ChatError::Invalid(
-                "That archive is too large to import.".into(),
-            ));
-        }
-        if ext == "zip" {
-            if depth < 2 {
-                out.extend(archive_files(&data, depth + 1)?);
-            }
-        } else {
-            out.push((path, data));
+        let data = archive.read(&name, left);
+        let inner = match (&data, ext.as_str()) {
+            (Err(refusal), _) => Err(*refusal),
+            (Ok(_), "zip") if depth >= 2 => continue,
+            (Ok(data), "zip") => archive_files(data, depth + 1, left),
+            _ => Ok(vec![(path.to_string(), data)]),
+        };
+        match inner {
+            Ok(files) => out.extend(files),
+            Err(Refusal::Full) => return Err(Refusal::Full),
+            Err(refusal) => out.push((path.to_string(), Err(refusal))),
         }
     }
     Ok(out)
@@ -102,7 +101,11 @@ pub(in crate::chat) fn import_archive(
     library_id: &str,
     bytes: &[u8],
 ) -> Result<ArchiveReport, ChatError> {
-    let files = archive_files(bytes, 0)?;
+    let mut left = ARCHIVE.total;
+    let files = archive_files(bytes, 0, &mut left).map_err(|e| match e {
+        Refusal::Full => ChatError::Invalid("That archive is too large to import.".into()),
+        other => reading::not_opened(other),
+    })?;
     if files.is_empty() {
         return Err(ChatError::Invalid(
             "No pages or documents were found in that archive.".into(),
@@ -121,9 +124,13 @@ pub(in crate::chat) fn import_archive(
             .unwrap_or_default();
         // Read through a file, so every kind is read as when it is added from disk.
         let file = scratch.join(format!("{i}.{ext}"));
-        let result = crate::chat::at_rest::write(&file, data)
-            .map_err(ChatError::internal)
-            .and_then(|()| read_text(&file));
+        let result = data.as_ref().map_err(|e| (*e).into()).and_then(|data| {
+            if OFFICE_EXTENSIONS.contains(&ext.as_str()) {
+                return reading::office_text_within(data, &ext, &mut left);
+            }
+            crate::chat::at_rest::write(&file, data).map_err(ChatError::internal)?;
+            read_text(&file)
+        });
         let _ = std::fs::remove_file(&file);
         match result.and_then(|text| add_text(config_dir, library_id, &name, &text)) {
             Ok(updated) => {

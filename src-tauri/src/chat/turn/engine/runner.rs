@@ -5,15 +5,12 @@ use crate::tools::connectors::bash;
 use cortex_kernel::approval::{decide::Raised, NO_CLEAR_ANSWER};
 use futures::future::BoxFuture;
 
-/// What the person reads in the chat when Privado kept isolated code offline (`CODE_NOTICES`
-/// in the window's `core/privado.ts` carries both for translation).
-pub(super) const PRIVATE_OFFLINE: &str = "Private is on, so this code ran without the internet.";
-pub(super) const PRIVATE_IMAGE: &str =
-    "Private is on, so the container image for this code was not downloaded.";
-const PRIVATE_NOTES: [&str; 2] = [PRIVATE_OFFLINE, PRIVATE_IMAGE];
-
 mod background;
 mod outside;
+mod private;
+use private::PRIVATE_NOTES;
+#[cfg(test)]
+pub(super) use private::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -184,7 +181,49 @@ pub(super) struct Runner<'a> {
     pub(super) gate: &'a crate::chat::artifact_gate::Gate,
 }
 
+/// Whether a call works on the chat's files or its apps. What one of these leaves is what the next
+/// one finds, so in one step they are made in the order the model gave them.
+fn makes(call: &ToolCall) -> bool {
+    [builtins::CANVAS, sandbox::RUN_CODE].contains(&call.function.name.as_str())
+}
+
+/// Whether a call only opens an app out of sight or reads a part of it: several in a row can go
+/// at once, as none of them changes what another finds.
+fn only_looks(call: &ToolCall) -> bool {
+    let changes = ["content", "edits", "files", "page"];
+    call.function.name.as_str() == builtins::CANVAS
+        && !changes
+            .iter()
+            .any(|field| call.function.arguments.contains_key(*field))
+}
+
+/// Which calls of a step run one at a time after the others: those that wait on the user, and what
+/// follows one of them on the same files.
+pub(super) fn after_the_rest(calls: &[ToolCall], waits: &[bool]) -> Vec<bool> {
+    let mut held = false;
+    calls
+        .iter()
+        .zip(waits)
+        .map(|(call, waits)| {
+            held |= makes(call) && *waits;
+            *waits || (held && makes(call))
+        })
+        .collect()
+}
+
 impl Runner<'_> {
+    /// Makes `calls` in their order, those in a row that only look at once.
+    async fn in_order(&self, calls: Vec<(usize, &ToolCall)>) -> Vec<(usize, tools::Outcome)> {
+        let mut outcomes = Vec::with_capacity(calls.len());
+        for row in calls.chunk_by(|(_, a), (_, b)| only_looks(a) && only_looks(b)) {
+            let row = row
+                .iter()
+                .map(|&(i, c)| async move { (i, self.run(c).await) });
+            outcomes.extend(futures::future::join_all(row).await);
+        }
+        outcomes
+    }
+
     pub(super) async fn run_batch(
         &self,
         calls: &[ToolCall],
@@ -193,13 +232,20 @@ impl Runner<'_> {
     ) -> Vec<Option<tools::Outcome>> {
         let mut outcomes = vec![];
         outcomes.resize_with(calls.len(), || None);
-        let concurrent = futures::future::join_all(
-            calls
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !sequential[*i])
-                .map(|(i, c)| async move { (i, self.run(c).await) }),
-        );
+        let (making, others): (Vec<_>, Vec<_>) = calls
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !sequential[*i])
+            .partition(|(_, call)| makes(call));
+        let others = others
+            .into_iter()
+            .map(|(i, c)| async move { (i, self.run(c).await) });
+        let concurrent = async {
+            let (made, mut done) =
+                tokio::join!(self.in_order(making), futures::future::join_all(others));
+            done.extend(made);
+            done
+        };
         let finished = tokio::select! {
             _ = cancelled(cancel) => None,
             done = concurrent => Some(done),
@@ -372,39 +418,6 @@ impl Runner<'_> {
         done
     }
 
-    /// Tells the person, in the chat, what Privado changed for isolated code: no network where
-    /// they had allowed it, or no container image downloaded.
-    fn note_private(&self, tool: &ChatTool, input: &Value, done: &tools::Outcome) {
-        if tool.connector_id.as_deref() != Some("bash")
-            || !crate::chat::egress::private_in(self.config_dir)
-        {
-            return;
-        }
-        if done.text.contains(bash::NOT_DOWNLOADED) {
-            self.note(PRIVATE_IMAGE);
-        }
-        let isolated = bash::place(self.scope, self.config_dir, input) != bash::Place::Computer;
-        if isolated && !done.is_error {
-            self.note_offline(bash::always_online(self.scope, self.config_dir));
-        }
-    }
-
-    /// Says that isolated code ran offline, when only Privado took the network it `had`, by the
-    /// settings or by the agent's.
-    fn note_offline(&self, had: bool) {
-        let had = had || self.agent.is_some_and(|a| a.code_network);
-        if had && crate::chat::egress::private_in(self.config_dir) {
-            self.note(PRIVATE_OFFLINE);
-        }
-    }
-
-    fn note(&self, text: &str) {
-        let mut notes = self.auto_notes.lock().unwrap_or_else(|e| e.into_inner());
-        if !notes.iter().any(|said| said == text) {
-            notes.push(text.into());
-        }
-    }
-
     /// Whether the call may wait on the user: a question, or one that the rules ask about. Those
     /// run one at a time, after the rest have run at once, so the yes to one can answer the next.
     pub(super) async fn waits_on_user(&self, call: &ToolCall) -> bool {
@@ -509,9 +522,10 @@ impl Runner<'_> {
             target,
             restore_point: self.restore_point,
             unsaved: None,
+            repository: false,
             isolated: false,
             quiet: self.quiet,
-            confidential: self.gate.read_confidential(),
+            confidential: self.gate.stays(self.config_dir),
             pin: None,
         }
     }

@@ -26,6 +26,8 @@
 //! An embedding model or a reranker elsewhere gets no passage of a confidential library either:
 //! such a library is found by its words (and by vectors made here before), and keeps that order.
 
+use crate::chat::artifact_gate::Ask;
+use crate::chat::egress::{only_while, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
 use crate::support::settings_file::SettingsFile;
 use std::collections::HashMap;
@@ -140,14 +142,6 @@ pub fn ready(settings: &EmbeddingSettings) -> bool {
     settings.enabled && !settings.base_url.is_empty() && !settings.model.is_empty()
 }
 
-async fn key() -> Result<String, ChatError> {
-    Ok(crate::chat::secrets::local()?
-        .load(SECRET)
-        .await
-        .map_err(ChatError::Invalid)?
-        .unwrap_or_default())
-}
-
 /// Vectors for `texts`, in order, from the configured model.
 pub(in crate::chat) async fn embed(
     config_dir: &Path,
@@ -177,7 +171,14 @@ pub(in crate::chat) async fn embed_via(
                     .map_or(settings.model.as_str(), |e| e.name)
             )));
         };
-        openai_embed(&served.base_url, served.key, &settings.model, texts).await?
+        openai_embed(
+            config_dir,
+            &served.base_url,
+            Key::new(&served.key, &served.base_url),
+            &settings.model,
+            texts,
+        )
+        .await?
     } else if settings.base_url == BUILTIN {
         candle_embed(&settings.model, texts).await?
     } else {
@@ -187,11 +188,11 @@ pub(in crate::chat) async fn embed_via(
             &settings.base_url,
         )?;
         let key = if settings.has_key {
-            key().await?
+            Key::saved(SECRET, &settings.base_url).await?
         } else {
-            String::new()
+            None
         };
-        openai_embed(&settings.base_url, key, &settings.model, texts).await?
+        openai_embed(config_dir, &settings.base_url, key, &settings.model, texts).await?
     };
     if vectors.len() != n {
         return Err(ChatError::Invalid(format!(
@@ -246,15 +247,24 @@ pub(in crate::chat) async fn embed_query_via(
 
 /// Vectors from an OpenAI-compatible `/embeddings` endpoint at `base_url`.
 async fn openai_embed(
+    config_dir: Option<&Path>,
     base_url: &str,
-    key: String,
+    key: Option<Key>,
     model: &str,
     texts: Vec<String>,
 ) -> Result<Vec<Vec<f32>>, ChatError> {
-    let config = OpenAIConfig::with_key(&dialects::OPENAI, key).with_base_url(base_url.to_string());
-    let model = config
-        .connect(crate::support::http::rig_client())
-        .embedding(model.to_string(), None);
+    let mut pass = Pass::here_or(config_dir, Purpose::Embeddings);
+    let text = match &key {
+        Some(key) => key.open(base_url)?.to_string(),
+        None => String::new(),
+    };
+    if let Some(key) = &key {
+        pass = pass.carrying(key);
+    }
+    let config =
+        OpenAIConfig::with_key(&dialects::OPENAI, text).with_base_url(base_url.to_string());
+    let http = pass.rig(base_url)?;
+    let model = config.connect(http).embedding(model.to_string(), None);
     let mut out = Vec::with_capacity(texts.len());
     for chunk in texts.chunks(BATCH) {
         let response = tokio::time::timeout(
@@ -264,7 +274,7 @@ async fn openai_embed(
         .await
         .map_err(|_| "The embedding server did not answer in time.".to_string())
         .map_err(ChatError::Invalid)?
-        .map_err(|e| cortex_kernel::context::short_error(&e.to_string()))
+        .map_err(|e| cortex_kernel::context::short_error(&crate::chat::egress::rig_reason(&e)))
         .map_err(ChatError::Invalid)?;
         if response.embeddings.len() != chunk.len() {
             return Err(ChatError::Invalid(format!(
@@ -458,7 +468,7 @@ async fn index_at(
             .filter(|l| here || !l.classification.stays_here())
         {
             let doc_dir = libraries::docs_dir(config_dir, &library.id)?;
-            for document in &library.documents {
+            'documents: for document in &library.documents {
                 let Ok(text) = crate::chat::at_rest::read_to_string(
                     doc_dir.join(format!("{}.txt", document.id)),
                 ) else {
@@ -477,8 +487,26 @@ async fn index_at(
                 {
                     continue;
                 }
-                let vectors =
-                    embed_via(Some(config_dir), local, settings, passages.clone()).await?;
+                let mut vectors = Vec::with_capacity(passages.len());
+                for batch in passages.chunks(BATCH) {
+                    // Before each batch: it may have become confidential since the last one.
+                    if !here && libraries::stays(config_dir, &library.id) {
+                        break 'documents;
+                    }
+                    let batch = embed_via(Some(config_dir), local, settings, batch.to_vec());
+                    let open = libraries::open_now(config_dir, vec![library.id.clone()]);
+                    match only_while(open, batch).await {
+                        Ok(made) => vectors.extend(made),
+                        // While the key or the server was waited for.
+                        Err(_) if !here && libraries::stays(config_dir, &library.id) => {
+                            break 'documents
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                if !here && libraries::stays(config_dir, &library.id) {
+                    break 'documents;
+                }
                 let width = space::width(&vectors)?;
                 if width != dimension {
                     if attempt > 0 {
@@ -510,15 +538,18 @@ async fn index_at(
 
 /// The passages closest in meaning to `query`, best first. The query is embedded first: its
 /// width settles the index (rebuilt when the model or the width changed) before any cache is read.
+/// The vector of a query that `stays` goes to no Qdrant elsewhere.
 async fn semantic(
     local: &dyn LocalServer,
     config_dir: &Path,
     settings: &EmbeddingSettings,
     only: &[String],
-    query: &str,
+    (query, stays): (&str, &Ask),
     k: usize,
 ) -> Result<Vec<Passage>, ChatError> {
-    let question = embed_query_via(config_dir, local, settings, query).await?;
+    let asked = embed_query_via(config_dir, local, settings, query);
+    let question = only_while(stays.open(), asked);
+    let question = question.await?;
     let dimension = question.len();
     space::settle(config_dir, &settings.model, dimension)?;
     index_at(local, config_dir, settings, only, dimension).await?;
@@ -530,7 +561,7 @@ async fn semantic(
         ));
     }
     let reach = Reach::now(config_dir, settings);
-    if !reach.uses_qdrant() {
+    if !reach.uses_qdrant() || (reach != Reach::LocalQdrant && stays.stays()) {
         return nearest_here(config_dir, settings, only, &question, k);
     }
     // Libraries Qdrant holds are searched there; the ones kept here (confidential, with a
@@ -542,7 +573,16 @@ async fn semantic(
     let ids = |ls: Vec<libraries::Library>| ls.into_iter().map(|l| l.id).collect::<Vec<_>>();
     let mut hits = Vec::new();
     if !there.is_empty() {
-        hits = qdrant::search(config_dir, settings, &ids(there), &question, k).await?;
+        let there = ids(there);
+        let (open, asked) = (libraries::open_now(config_dir, there.clone()), stays.open());
+        let search = qdrant::search(config_dir, settings, &there, &question, k);
+        hits = match only_while(move || asked() && open(), search).await {
+            // The question or a library became confidential while the key was waited for.
+            Err(_) if stays.stays() || !libraries::open_now(config_dir, there)() => {
+                return nearest_here(config_dir, settings, only, &question, k);
+            }
+            found => found?,
+        };
     }
     if !here.is_empty() {
         hits.extend(nearest_here(
@@ -642,25 +682,30 @@ pub(in crate::chat::grounding) fn pool(k: usize, reranked: bool) -> usize {
 
 /// Library search: hybrid when semantic search is set up, keyword-only otherwise, then
 /// reranked when a reranker can run. The note says when semantic search or reranking was
-/// wanted but could not run.
+/// wanted but could not run. A query that `stays` on this computer, for the chat it comes from or
+/// for what it refers to, goes to no embedding or reranking service elsewhere, and neither does one
+/// asked only of confidential libraries: asked right before each request.
 pub(crate) async fn search(
     config_dir: &Path,
     only: &[String],
     query: &str,
     k: usize,
+    stays: &Ask,
 ) -> (Vec<Passage>, Option<String>) {
-    search_via(&Sidecars, config_dir, only, query, k).await
+    search_kept(&Sidecars, config_dir, only, (query, stays), k).await
 }
 
-pub(in crate::chat::grounding) async fn search_via(
+pub(in crate::chat::grounding) async fn search_kept(
     local: &dyn LocalServer,
     config_dir: &Path,
     only: &[String],
-    query: &str,
+    (query, stays): (&str, &Ask),
     k: usize,
 ) -> (Vec<Passage>, Option<String>) {
     let settings = load(config_dir);
     let mut note = None;
+    let (dir, asked, of) = (config_dir.to_path_buf(), only.to_vec(), stays.clone());
+    let stays = &Ask::new(move || of.stays() || libraries::all_stay(&dir, &asked));
     let reranker = rerank::resolve(local, &settings).await.unwrap_or_else(|e| {
         log::warn!("the reranker could not start: {e}");
         note = Some(format!(
@@ -668,13 +713,24 @@ pub(in crate::chat::grounding) async fn search_via(
         ));
         None
     });
+    let reranker = reranker.filter(|r| r.here() || !stays.stays());
     let pool = pool(k, reranker.is_some());
     let keyword = libraries::search(config_dir, only, query, pool * WIDE);
     let mut skip_rerank = false;
-    let candidates = if !ready(&settings) {
+    let asks = ready(&settings) && (local::on_this_computer(&settings.base_url) || !stays.stays());
+    let candidates = if !asks {
         keyword.into_iter().take(pool).collect::<Vec<_>>()
     } else {
-        match semantic(local, config_dir, &settings, only, query, pool * WIDE).await {
+        match semantic(
+            local,
+            config_dir,
+            &settings,
+            only,
+            (query, stays),
+            pool * WIDE,
+        )
+        .await
+        {
             // Meaning first: it decides ties, which come from a passage that only shares
             // common words with the question.
             Ok(meaning) => {
@@ -701,8 +757,8 @@ pub(in crate::chat::grounding) async fn search_via(
         vec![false; candidates.len()]
     } else {
         let libraries = libraries::list(config_dir);
-        let stays = |p| libraries::stays_here(&libraries, p);
-        candidates.iter().map(stays).collect()
+        let kept = |p| libraries::stays_here(&libraries, p);
+        candidates.iter().map(kept).collect()
     };
     let sent = |i: &usize| !kept[*i];
     let open: Vec<usize> = (0..candidates.len()).filter(sent).collect();
@@ -710,7 +766,14 @@ pub(in crate::chat::grounding) async fn search_via(
         return (candidates.into_iter().take(k).collect(), note);
     }
     let texts: Vec<&str> = open.iter().map(|&i| candidates[i].text.as_str()).collect();
-    match rerank::order(Some(config_dir), &reranker, query, &texts, k).await {
+    let (dir, asked) = (config_dir.to_path_buf(), stays.open());
+    let sent: Vec<Passage> = open.iter().map(|&i| candidates[i].clone()).collect();
+    let still_open = move || {
+        let libraries = libraries::list(&dir);
+        asked() && !sent.iter().any(|p| libraries::stays_here(&libraries, p))
+    };
+    let ordered = rerank::order(Some(config_dir), &reranker, query, &texts, k);
+    match only_while(still_open, ordered).await {
         Ok(order) if open.len() == candidates.len() => (rerank::apply(&candidates, order), note),
         Ok(order) => (rerank::apply_around(candidates, &open, order, k), note),
         Err(e) => {
@@ -731,12 +794,13 @@ pub(in crate::chat::grounding) use rerank::{
 pub mod qdrant;
 
 #[cfg(test)]
-mod reach_tests;
+pub(in crate::chat) mod reach_tests;
 #[cfg(test)]
 pub(in crate::chat::grounding) mod retrieval_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::retrieval_tests::search_via;
     use super::*;
 
     fn p(document: &str, passage: usize) -> Passage {
@@ -968,7 +1032,14 @@ mod tests {
             "limited to the libraries asked"
         );
         // Through the app's search: semantic and keyword fused.
-        let (fused, note) = search(dir.path(), &[], "How can I cancel the contract?", 2).await;
+        let (fused, note) = search_via(
+            &Sidecars,
+            dir.path(),
+            &[],
+            "How can I cancel the contract?",
+            2,
+        )
+        .await;
         assert!(note.is_none(), "{note:?}");
         assert_eq!(fused[0].document, "lease.txt");
         // Removing a document removes its passages from Qdrant.

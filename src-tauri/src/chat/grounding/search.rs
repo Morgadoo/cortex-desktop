@@ -7,7 +7,7 @@
 //! chosen engine fails, the keyless search answers instead. When the keyless engine is the chosen
 //! one and both pages fail, Wikipedia is asked ([`wikipedia`]), and what it gives is marked.
 
-use crate::chat::egress::{self, Purpose};
+use crate::chat::egress::{self, Key, Purpose};
 use crate::chat::error::ChatError;
 use std::path::Path;
 
@@ -15,7 +15,7 @@ use crate::support::settings_file::SettingsFile;
 use std::time::Duration;
 
 use base64::Engine;
-use scraper::{Html, Selector};
+use scraper::Selector;
 use serde::Serialize;
 
 mod relevance;
@@ -71,7 +71,7 @@ fn unwrap_bing(href: &str) -> Option<String> {
 }
 
 pub(in crate::chat::grounding) fn parse_bing(html: &str) -> Vec<Hit> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let item = Selector::parse("li.b_algo").expect("selector");
     let link = Selector::parse("h2 a").expect("selector");
     let snippet =
@@ -107,7 +107,7 @@ fn unwrap_ddg(href: &str) -> Option<String> {
 }
 
 pub(in crate::chat::grounding) fn parse_ddg(html: &str) -> Vec<Hit> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let item = Selector::parse(".result").expect("selector");
     let link = Selector::parse("a.result__a").expect("selector");
     let snippet = Selector::parse(".result__snippet").expect("selector");
@@ -134,14 +134,11 @@ const TAVILY: &str = "https://api.tavily.com/search";
 
 const WAIT: Duration = Duration::from_secs(15);
 
-fn client() -> Result<reqwest::Client, ChatError> {
-    crate::support::http::following(WAIT, egress::redirects(Purpose::WebSearch))
-        .map_err(ChatError::Internal)
-}
-
-/// For the engines asked with a key, which goes to no other server.
-fn keyed_client() -> Result<reqwest::Client, ChatError> {
-    crate::support::http::client(WAIT).map_err(ChatError::Internal)
+/// The gate is asked before each request, so also between two engines and after the keychain.
+fn client(config_dir: &Path, url: &str) -> Result<egress::Client, ChatError> {
+    let pass = egress::Pass::new(config_dir, Purpose::WebSearch);
+    pass.check(url)?;
+    pass.client(url, WAIT)
 }
 
 pub const SECRET: &str = "web-search";
@@ -189,11 +186,17 @@ pub(in crate::chat) fn save_settings(
         .map_err(ChatError::Invalid)
 }
 
-async fn key() -> Result<Option<String>, ChatError> {
-    crate::chat::secrets::local()?
-        .load(SECRET)
-        .await
-        .map_err(ChatError::Invalid)
+async fn key(address: &str) -> Result<Option<Key>, ChatError> {
+    Key::saved(SECRET, address).await
+}
+
+/// The service whose key is saved for `engine`; none for one that takes no key.
+pub(in crate::chat) fn key_address(engine: &str) -> Option<&'static str> {
+    match engine {
+        "brave" => Some(BRAVE),
+        "tavily" => Some(TAVILY),
+        _ => None,
+    }
 }
 
 /// SearXNG's JSON results (`format=json` must be enabled on the instance).
@@ -429,6 +432,8 @@ pub(in crate::chat::grounding) async fn search_with(
     match engine_search(config_dir, &settings, query, max, recency).await {
         Ok(hits) if !hits.is_empty() => Ok(dedup(hits, max).into()),
         Ok(_) => Ok(search(config_dir, query, max, recency).await?.into()),
+        // The words were not for another server, so they are not given to a third one either.
+        Err(ChatError::Invalid(why)) if why == MOVED => Err(ChatError::Invalid(why)),
         Err(e) => {
             log::warn!(
                 "{} search failed, using the keyless search: {e}",
@@ -478,6 +483,18 @@ where
     }
 }
 
+/// What a chosen engine answered. One that sends the search on to another server is not followed.
+async fn json(r: reqwest::Response) -> Result<serde_json::Value, ChatError> {
+    let status = r.status();
+    if status.is_redirection() {
+        return Err(ChatError::Invalid(MOVED.into()));
+    }
+    if !status.is_success() {
+        return Err(ChatError::Invalid(format!("HTTP {status}")));
+    }
+    r.json().await.map_err(ChatError::internal)
+}
+
 async fn engine_search(
     config_dir: &std::path::Path,
     settings: &SearchSettings,
@@ -485,23 +502,13 @@ async fn engine_search(
     max: usize,
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
-    let client = client()?;
-    let json = |r: reqwest::Response| async move {
-        let status = r.status();
-        if !status.is_success() {
-            return Err(ChatError::Invalid(format!("HTTP {status}")));
-        }
-        r.json::<serde_json::Value>()
-            .await
-            .map_err(ChatError::internal)
-    };
     match settings.engine.as_str() {
         "searxng" => {
             if settings.base_url.is_empty() {
                 return Err(ChatError::Invalid("no SearXNG address".into()));
             }
             // A SearXNG on this computer is reachable in Privado; one elsewhere is not.
-            egress::check_in(config_dir, Purpose::WebSearch, &settings.base_url)?;
+            let client = client(config_dir, &settings.base_url)?;
             let mut params = vec![("q", query), ("format", "json")];
             if let Some(r) = recency {
                 params.push(("time_range", r.word()));
@@ -511,17 +518,16 @@ async fn engine_search(
                 .get(format!("{}/search", settings.base_url))
                 .query(&params)
                 .send()
-                .await
-                .map_err(|e| ChatError::internal(egress::reason(&e)))?;
+                .await?;
             Ok(parse_searxng(&json(r).await?))
         }
         "brave" => {
-            egress::check_in(config_dir, Purpose::WebSearch, BRAVE)?;
-            let key = key()
+            let client = client(config_dir, BRAVE)?;
+            let key = key(BRAVE)
                 .await?
                 .ok_or_else(|| ChatError::Invalid("no Brave Search key".into()))?;
             crate::chat::audit::searching(config_dir, "Brave");
-            let r = keyed_client()?
+            let r = client
                 .get(BRAVE)
                 .query(&[("q", query), ("count", &max.min(20).to_string())])
                 .query(
@@ -529,11 +535,10 @@ async fn engine_search(
                         .map(|r| vec![("freshness", r.brave())])
                         .unwrap_or_default(),
                 )
-                .header("X-Subscription-Token", key)
-                .header("Accept", "application/json")
+                .key("x-subscription-token", "", &key)
+                .header("accept", "application/json")
                 .send()
-                .await
-                .map_err(ChatError::internal)?;
+                .await?;
             Ok(parse_brave(&json(r).await?))
         }
         "tavily" => tavily(config_dir, query, max, recency, &[]).await,
@@ -549,8 +554,8 @@ async fn tavily(
     recency: Option<Recency>,
     sites: &[String],
 ) -> Result<Vec<Hit>, ChatError> {
-    egress::check_in(config_dir, Purpose::WebSearch, TAVILY)?;
-    let key = key()
+    let client = client(config_dir, TAVILY)?;
+    let key = key(TAVILY)
         .await?
         .ok_or_else(|| ChatError::Invalid("no Tavily key".into()))?;
     let mut body = serde_json::json!({ "query": query, "max_results": max.min(20) });
@@ -561,26 +566,11 @@ async fn tavily(
         body["include_domains"] = sites.into();
     }
     crate::chat::audit::searching(config_dir, "Tavily");
-    let r = tavily_post(&key, &body).await?;
-    let status = r.status();
-    if !status.is_success() {
-        return Err(ChatError::Invalid(format!("HTTP {status}")));
-    }
-    Ok(parse_tavily(
-        &r.json::<serde_json::Value>()
-            .await
-            .map_err(ChatError::internal)?,
-    ))
+    tavily_answer(client.post(TAVILY).bearer(&key).json(&body)).await
 }
 
-async fn tavily_post(key: &str, body: &serde_json::Value) -> Result<reqwest::Response, ChatError> {
-    keyed_client()?
-        .post(TAVILY)
-        .bearer_auth(key)
-        .json(body)
-        .send()
-        .await
-        .map_err(ChatError::internal)
+async fn tavily_answer(request: egress::Request) -> Result<Vec<Hit>, ChatError> {
+    Ok(parse_tavily(&json(request.send().await?).await?))
 }
 
 /// One search with a key the person just pasted, so that only a key that works is kept.
@@ -588,11 +578,14 @@ pub(in crate::chat) async fn try_tavily_key(
     config_dir: &std::path::Path,
     key: &str,
 ) -> Result<(), ChatError> {
-    egress::check_in(config_dir, Purpose::WebSearch, TAVILY)?;
+    let client = client(config_dir, TAVILY)?;
+    let Some(key) = Key::new(key, TAVILY) else {
+        return key_answer(401);
+    };
     // Nothing of the person's: the test only has to be answered.
     let body = serde_json::json!({ "query": "Wikipedia", "max_results": 1 });
-    let status = tavily_post(key, &body).await?.status().as_u16();
-    key_answer(status)
+    let sent = client.post(TAVILY).bearer(&key).json(&body).send();
+    key_answer(sent.await?.status().as_u16())
 }
 
 /// What Tavily's answer to the test says about the key.
@@ -609,6 +602,9 @@ fn key_answer(status: u16) -> Result<(), ChatError> {
 /// Marks a search no engine answered, for the chat to say so and offer a search service.
 pub(in crate::chat) const FAILED: &str = "[web-search-failed]";
 
+/// Said when the chosen engine sends a search on to another server.
+const MOVED: &str = "[web-search-failed] The web search did not work: the search engine you chose sends searches on to another server.";
+
 /// What is said of a service that no request reached.
 const UNREACHED: &str = "could not be reached";
 
@@ -617,12 +613,12 @@ const UNREACHED: &str = "could not be reached";
 const OFFLINE: &str = "The web search did not work: there is no connection to the internet.";
 
 /// Why `service` gave no page. Without the address, which is no news to who reads the step.
-fn no_answer(service: &str, error: reqwest::Error) -> String {
-    if error.is_connect() {
-        format!("{service} {UNREACHED}")
-    } else {
-        format!("{service}: {}", error.without_url())
-    }
+fn no_answer(service: &str, error: egress::Failed) -> ChatError {
+    let connect = error.is_connect();
+    error.said(|error| match connect {
+        true => format!("{service} {UNREACHED}"),
+        false => format!("{service}: {}", error.without_url()),
+    })
 }
 
 /// What the model reads when a search failed ([`FAILED`]). The window shows the person what comes
@@ -648,7 +644,7 @@ pub(in crate::chat) fn failure_note(error: &str) -> String {
 
 /// The text in the page's own search box, when it has one.
 fn search_box(html: &str, selector: &str) -> Option<String> {
-    let doc = Html::parse_document(html);
+    let doc = crate::support::html::document(html);
     let selector = Selector::parse(selector).expect("selector");
     doc.select(&selector)
         .find_map(|e| e.value().attr("value"))
@@ -708,10 +704,11 @@ fn ddg_page(query: &str, status: u16, html: &str) -> Result<Vec<Hit>, Refusal> {
     usable(query, shown, parse_ddg(html))
 }
 
-async fn page(request: reqwest::RequestBuilder) -> Result<(u16, String), reqwest::Error> {
+async fn page(request: egress::Request) -> Result<(u16, String), egress::Failed> {
     let response = request.send().await?;
     let status = response.status().as_u16();
-    Ok((status, response.text().await?))
+    let text = response.text().await.map_err(egress::Failed::Http)?;
+    Ok((status, text))
 }
 
 /// Up to `max` results for `query`, from the first engine that answers it.
@@ -721,8 +718,7 @@ pub(in crate::chat::grounding) async fn search(
     max: usize,
     recency: Option<Recency>,
 ) -> Result<Vec<Hit>, ChatError> {
-    egress::check_in(config_dir, Purpose::WebSearch, BING)?;
-    let client = client()?;
+    let client = client(config_dir, BING)?;
     let mut errors = Vec::new();
 
     crate::chat::audit::searching(config_dir, "Bing");
@@ -740,7 +736,8 @@ pub(in crate::chat::grounding) async fn search(
             Ok(hits) => return Ok(dedup(hits, max)),
             Err(why) => errors.push(format!("Bing {why}")),
         },
-        Err(e) => errors.push(no_answer("Bing", e)),
+        Err(egress::Failed::Refused(why)) => return Err(why),
+        Err(e) => errors.push(no_answer("Bing", e).to_string()),
     }
 
     crate::chat::audit::searching(config_dir, "DuckDuckGo");
@@ -753,7 +750,8 @@ pub(in crate::chat::grounding) async fn search(
             Ok(hits) => return Ok(dedup(hits, max)),
             Err(why) => errors.push(format!("DuckDuckGo {why}")),
         },
-        Err(e) => errors.push(no_answer("DuckDuckGo", e)),
+        Err(egress::Failed::Refused(why)) => return Err(why),
+        Err(e) => errors.push(no_answer("DuckDuckGo", e).to_string()),
     }
 
     log::warn!("web search failed: {}", errors.join("; "));
@@ -855,6 +853,51 @@ mod tests {
         assert_eq!(asked.get(), 3);
     }
 
+    /// The words searched for reach only the engine they were meant for.
+    #[tokio::test]
+    async fn the_words_of_a_search_are_not_sent_on_to_another_server() {
+        use axum::http::{header::LOCATION, StatusCode};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        async fn serve(app: axum::Router) -> String {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+            format!("http://{address}")
+        }
+        let asked = std::sync::Arc::new(AtomicUsize::new(0));
+        let seen = asked.clone();
+        let other = serve(axum::Router::new().fallback(move || async move {
+            seen.fetch_add(1, Ordering::SeqCst);
+            r#"{"results":[]}"#
+        }))
+        .await;
+        for status in [StatusCode::FOUND, StatusCode::TEMPORARY_REDIRECT] {
+            let to = format!("{other}/search?q=mine");
+            let moved = move || async move { (status, [(LOCATION, to)]) };
+            let base_url = serve(axum::Router::new().fallback(moved)).await;
+            let dir = tempfile::tempdir().unwrap();
+            let settings = SearchSettings {
+                engine: "searxng".into(),
+                base_url: base_url.clone(),
+                ..Default::default()
+            };
+            save_settings(dir.path(), &settings).unwrap();
+            // Nor is another engine asked instead.
+            let found = search_with(dir.path(), "mine", 5, None).await;
+            assert_eq!(found.unwrap_err().to_string(), MOVED);
+            let form = client(dir.path(), &base_url)
+                .unwrap()
+                .post(&base_url)
+                .form(&[("q", "mine")]);
+            let _ = form.send().await;
+            // Tavily's address is its own: what it answers is read as the others' is.
+            let tavily = client(dir.path(), &base_url).unwrap().post(&base_url);
+            let found = tavily_answer(tavily.json(&"mine")).await;
+            assert_eq!(found.unwrap_err().to_string(), MOVED);
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+    }
+
     /// With no service reached the connection is named, and not three services; one that answered
     /// something else means there is a connection.
     #[tokio::test]
@@ -862,8 +905,11 @@ mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}/?q=secret", closed.local_addr().unwrap());
         drop(closed);
-        let error = page(client().unwrap().get(address)).await.unwrap_err();
-        let bing = no_answer("Bing", error);
+        let dir = tempfile::tempdir().unwrap();
+        let error = page(client(dir.path(), &address).unwrap().get(&address))
+            .await
+            .unwrap_err();
+        let bing = no_answer("Bing", error).to_string();
         assert_eq!(bing, "Bing could not be reached");
 
         let said = |also: &str| {

@@ -73,7 +73,8 @@ export function watchPrivate(redraw: () => void): void {
 if (typeof window !== 'undefined') window.addEventListener(PRIVATE_CHANGED, () => void readAgain());
 
 /** Why Privado is on when the person did not turn it on (`providers::load`). */
-export const UNREADABLE = 'Cortex could not read your model settings, so Private is on and nothing is sent. Turning Private off saves new settings in their place: set up your services again.';
+export const UNREADABLE =
+  'Cortex could not read your model settings, so Private is on and nothing is sent. If files wait under “Encrypt data on this computer” in Settings, decide there first. Otherwise, turning Private off saves new settings: set up your services again.';
 
 /** Privado's state as last read (null before the first read), for the command palette. */
 export function privateKnown(): boolean | null {
@@ -91,8 +92,7 @@ export async function privateNow(): Promise<boolean> {
  */
 export async function setPrivate(on: boolean): Promise<void> {
   if (on) void invoke('chat_device_test', { onlyIfNeverRun: true }).catch(() => undefined);
-  const view = await api.modelProfiles();
-  await api.setModelProfiles({ ...view.settings, private: on });
+  await api.setPrivate(on);
   window.dispatchEvent(new Event(PRIVATE_CHANGED));
 }
 

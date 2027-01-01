@@ -5,6 +5,7 @@ import type { RouteNote, RouteReason } from '../core/generated/ipc';
 import pt from '../../../../src-tauri/i18n/pt.json';
 import { load, translate } from '../core/i18n';
 import {
+  CORRECTED_NOTICE,
   IMAGE_STAYS_ERRORS,
   isPrivateRefusal,
   LEFT_OUT_NOTICES,
@@ -64,7 +65,7 @@ test('every reason the backend gives has words', () => {
 
 test('every notice before a reply is translated, with its value kept', () => {
   load(pt as Record<string, string>);
-  for (const pattern of [...ROUTE_NOTICES, ...LEFT_OUT_NOTICES, ...STAY_HERE_ERRORS, ...IMAGE_STAYS_ERRORS, PRIVATE_CHAT, PRIVATE_CHAT_BODY, 'Use the local model', 'Turn off Private']) {
+  for (const pattern of [CORRECTED_NOTICE, ...ROUTE_NOTICES, ...LEFT_OUT_NOTICES, ...STAY_HERE_ERRORS, ...IMAGE_STAYS_ERRORS, PRIVATE_CHAT, PRIVATE_CHAT_BODY, 'Use the local model', 'Turn off Private']) {
     const said = pattern.replace('{0}', '“Payroll Q4”');
     const shown = translate(said);
     assert.ok(shown && shown !== said, `"${pattern}" is translated`);

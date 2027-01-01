@@ -9,18 +9,23 @@
 //! out ([`LeftOut`]). Importing is the person's action: no model tool calls it.
 
 mod docx;
+mod formulas;
 mod markdown;
 mod package;
 mod pptx;
-mod xlsx;
+pub(in crate::chat::toolkit) mod xlsx;
 mod xml;
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::chat::error::ChatError;
+use crate::chat::sheets::Readers;
+#[cfg(test)]
+use crate::support::archive::zip_of;
+use crate::support::archive::Refusal;
 use package::{Package, LIMITS};
 
 /// The formats an import reads, by extension. Macro-enabled files (`.docm`, `.pptm`, `.xlsm`)
@@ -64,14 +69,28 @@ pub enum ImportRefusal {
     TooLarge,
     /// Not a readable package.
     Damaged,
+    /// A workbook that its reader could not open, or that ended it.
+    Unreadable,
     /// Protected with a password, or an old binary Office file.
     Protected,
     /// Built to harm a reader: a zip bomb, a document type declaration, paths that climb out.
     Unsafe,
 }
 
+impl From<Refusal> for ImportRefusal {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::TooLarge | Refusal::Full => Self::TooLarge,
+            Refusal::Damaged => Self::Damaged,
+            Refusal::Unreadable => Self::Unreadable,
+            Refusal::Protected => Self::Protected,
+            Refusal::Ratio | Refusal::Overlapping => Self::Unsafe,
+        }
+    }
+}
+
 /// What an import leaves out, by kind (design D8).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
 pub enum LeftKind {
@@ -88,10 +107,11 @@ pub enum LeftKind {
     Objects,
     /// Never run.
     Macros,
-    /// Imported as their last values.
+    /// Those that Cortex does not calculate as the file does, imported as their last values.
     Formulas,
     /// Slides, sheets, rows or columns past the limits.
     Truncated,
+    Sheets,
 }
 
 /// One kind of thing left out, and how many.
@@ -104,7 +124,7 @@ pub struct LeftOut {
 }
 
 /// The counts a converter keeps while it reads.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Serialize, Deserialize)]
 struct Left(BTreeMap<LeftKind, u32>);
 
 impl Left {
@@ -124,6 +144,7 @@ impl Left {
 
 /// A converter's result: the artifact's content, a title when the file names one, and what it
 /// left out.
+#[derive(Serialize, Deserialize)]
 struct Converted {
     content: String,
     title: Option<String>,
@@ -170,13 +191,17 @@ fn count_macros(package: &Package, left: &mut Left) {
 }
 
 /// `bytes`, the file `name`, converted into the content of its artifact.
-fn convert(name: &str, bytes: &[u8]) -> Result<(OfficeFormat, Converted), ImportRefusal> {
+fn convert(
+    readers: &Readers,
+    name: &str,
+    bytes: &[u8],
+) -> Result<(OfficeFormat, Converted), ImportRefusal> {
     let format = OfficeFormat::of(name).ok_or(ImportRefusal::Unsupported)?;
     let package = Package::open(bytes, &LIMITS)?;
     let mut converted = match format {
         OfficeFormat::Docx => docx::convert(&package)?,
         OfficeFormat::Pptx => pptx::convert(&package)?,
-        OfficeFormat::Xlsx => xlsx::convert(&package, bytes)?,
+        OfficeFormat::Xlsx => xlsx::convert(readers, &package, bytes)?,
     };
     count_macros(&package, &mut converted.left);
     if let Some(title) = core_title(&package) {
@@ -200,12 +225,13 @@ fn stem(name: &str) -> String {
 /// in that chat's prompt and opens in its panel), a project (R4.8), or neither. The original is
 /// kept with it. A file the import does not read gives [`ImportOutcome::Refused`].
 pub(in crate::chat) fn import(
+    readers: &Readers,
     config_dir: &Path,
     name: &str,
     bytes: Vec<u8>,
     owner: crate::chat::canvas::Owner<'_>,
 ) -> Result<ImportOutcome, ChatError> {
-    let (format, converted) = match convert(name, &bytes) {
+    let (format, converted) = match convert(readers, name, &bytes) {
         Ok(c) => c,
         Err(reason) => return Ok(ImportOutcome::Refused { reason }),
     };
@@ -228,24 +254,6 @@ pub(in crate::chat) fn import(
         kind: canvas.kind,
         left: converted.left.list(),
     }))
-}
-
-/// A ZIP of `(name, bytes)`, deflated: the tests' Office files are written by the tests.
-#[cfg(test)]
-fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
-    use std::io::Write;
-    let mut out = Vec::new();
-    {
-        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(&mut out));
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-        for (name, bytes) in files {
-            zip.start_file(*name, options).unwrap();
-            zip.write_all(bytes).unwrap();
-        }
-        zip.finish().unwrap();
-    }
-    out
 }
 
 #[cfg(test)]

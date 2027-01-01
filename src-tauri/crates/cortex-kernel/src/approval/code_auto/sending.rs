@@ -9,6 +9,7 @@ mod made;
 mod options;
 mod shell;
 
+use crate::read_only::Word;
 use options::Program;
 
 /// What has no option to run anything, besides what [`read_only`](crate::read_only) knows to only
@@ -44,16 +45,16 @@ struct Command<'a> {
     /// Whether a variable is set for it.
     assigned: bool,
     /// The program and its arguments; empty for assignments alone.
-    argv: &'a [String],
+    argv: &'a [Word],
 }
 
 impl<'a> Command<'a> {
-    fn of(words: &'a [String]) -> Self {
+    fn of(words: &'a [Word]) -> Self {
         let mut assigned = false;
         let mut argv = words;
         while let Some((word, rest)) = argv.split_first() {
-            let assigns = is_assignment(word);
-            if !assigns && !KEYWORDS.contains(&word.as_str()) {
+            let assigns = is_assignment(&word.text);
+            if !assigns && !KEYWORDS.contains(&word.text.as_str()) {
                 break;
             }
             assigned |= assigns;
@@ -64,19 +65,19 @@ impl<'a> Command<'a> {
 
     /// Whether what runs is not the text that stands here.
     fn makes(&self) -> bool {
-        let makes = |word: &String| MAKERS.contains(&name(word).as_str());
-        self.argv.first().is_some_and(|program| program == ".") || self.argv.iter().any(makes)
+        let makes = |word: &Word| MAKERS.contains(&name(&word.text).as_str());
+        self.argv.first().is_some_and(|program| program.text == ".") || self.argv.iter().any(makes)
     }
 
     fn program(&self) -> Option<&'static Program> {
-        Program::named(&name(self.argv.first()?))
+        Program::named(&name(&self.argv.first()?.text))
     }
 
     /// Whether it can run no other program. A variable set for it alone can name one.
     fn inert(&self) -> bool {
         self.argv.first().is_none_or(|program| {
             !self.assigned
-                && (INERT.contains(&program.as_str()) || crate::read_only::allowed(self.argv))
+                && (INERT.contains(&program.text.as_str()) || crate::read_only::reads(self.argv))
         })
     }
 
@@ -87,7 +88,7 @@ impl<'a> Command<'a> {
     }
 
     fn sends(&self) -> bool {
-        let words: Vec<&str> = self.argv.iter().map(String::as_str).collect();
+        let words: Vec<&str> = self.argv.iter().map(|word| word.text.as_str()).collect();
         if let Some(program) = self.program() {
             return program.sends(&words[1..]);
         }

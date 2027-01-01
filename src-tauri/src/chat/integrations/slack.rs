@@ -8,7 +8,8 @@
 //! and give Cortex both tokens. Direct messages to the app, and mentions of it in a channel, are
 //! answered in a thread. Only Slack members paired with a one-time code are answered.
 
-use crate::chat::platform;
+use crate::chat::egress::{Key, Pass, Purpose};
+use crate::chat::platform::{self, Reply};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -69,16 +70,8 @@ fn api_base() -> String {
 }
 
 pub(crate) async fn tokens() -> Option<(String, String)> {
-    let app = crate::chat::providers::api_key(APP_TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())?;
-    let bot = crate::chat::providers::api_key(BOT_TOKEN)
-        .await
-        .ok()
-        .flatten()
-        .filter(|t| !t.is_empty())?;
+    let app = crate::chat::providers::token(APP_TOKEN).await?;
+    let bot = crate::chat::providers::token(BOT_TOKEN).await?;
     Some((app, bot))
 }
 
@@ -98,11 +91,18 @@ pub(in crate::chat) async fn set_tokens(app_token: &str, bot_token: &str) -> Res
     Ok(())
 }
 
-async fn call(token: &str, method: &str, body: Value) -> Result<Value, String> {
-    crate::chat::egress::check(crate::chat::egress::Purpose::Messaging, &api_base())?;
-    let r = crate::support::http::client(Duration::from_secs(30))?
-        .post(format!("{}/{method}", api_base()))
-        .bearer_auth(token)
+/// When something may be sent to Slack, once it is set up.
+pub(super) fn pass(config_dir: &Path) -> Pass {
+    platform::pass(config_dir, "Slack", |dir| load(dir).enabled)
+}
+
+async fn call(pass: &Pass, token: &str, method: &str, body: Value) -> Result<Value, String> {
+    let base = api_base();
+    pass.check(&base)?;
+    let key = Key::new(token, &base).ok_or("There is no Slack token.")?;
+    let r = (pass.client(&base, Duration::from_secs(30))?)
+        .post(format!("{base}/{method}"))
+        .bearer(&key)
         .json(&body)
         .send()
         .await
@@ -127,8 +127,9 @@ pub async fn check(app_token: &str, bot_token: &str) -> Result<String, String> {
     if !bot_token.starts_with("xoxb-") {
         return Err("The bot token starts with xoxb- (OAuth & Permissions).".into());
     }
-    let who = call(bot_token, "auth.test", json!({})).await?;
-    call(app_token, "apps.connections.open", json!({})).await?;
+    let pass = &Pass::app(Purpose::Messaging);
+    let who = call(pass, bot_token, "auth.test", json!({})).await?;
+    call(pass, app_token, "apps.connections.open", json!({})).await?;
     Ok(who
         .get("team")
         .and_then(Value::as_str)
@@ -233,16 +234,17 @@ async fn session(
     app_token: &str,
     bot_token: &str,
 ) -> Result<(), String> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
     use tokio_tungstenite::tungstenite::Message as Ws;
-    let open = call(app_token, "apps.connections.open", json!({})).await?;
+    let pass = pass(config_dir);
+    let open = call(&pass, app_token, "apps.connections.open", json!({})).await?;
     let url = open
         .get("url")
         .and_then(Value::as_str)
         .ok_or("Slack gave no connection address.")?;
-    crate::chat::egress::check_in(config_dir, crate::chat::egress::Purpose::Messaging, url)?;
-    let (ws, _) = tokio_tungstenite::connect_async(url)
-        .await
-        .map_err(|e| format!("could not connect: {e}"))?;
+    let keyed = pass.clone().when(crate::chat::egress::check_key);
+    let ws = keyed.socket(url.into_client_request().map_err(|e| e.to_string())?);
+    let ws = ws.await?;
     let (mut tx, mut rx) = ws.split();
     while let Some(frame) = rx.next().await {
         let text = match frame.map_err(|e| e.to_string())? {
@@ -285,21 +287,21 @@ async fn session(
                 .map(str::to_string)
         };
         let mut settings = load(config_dir);
-        let reply = match decide(&settings, &event) {
+        let reply: Reply = match decide(&settings, &event) {
             Action::Ignore => continue,
-            Action::Reply(t) => t,
+            Action::Reply(t) => t.into(),
             Action::Pair(user) => {
                 if !settings.paired.contains(&user) {
                     settings.paired.push(user);
                 }
                 settings.pairing_code = None;
                 let _ = save(config_dir, &settings);
-                "Paired. Ask me anything.".into()
+                "Paired. Ask me anything.".to_string().into()
             }
             Action::Reset => {
                 settings.chats.retain(|(c, _)| *c != channel);
                 let _ = save(config_dir, &settings);
-                "Started a fresh conversation.".into()
+                "Started a fresh conversation.".to_string().into()
             }
             Action::Ask(question) => {
                 let key = format!("{channel}:{}", thread.clone().unwrap_or_default());
@@ -323,16 +325,22 @@ async fn session(
                     s.chats.push((key, id));
                     let _ = save(config_dir, &s);
                 }
-                answer.unwrap_or_else(|e| e)
+                answer
             }
         };
-        let mut body = json!({ "channel": channel, "text": reply });
-        if let Some(ts) = &thread {
-            body["thread_ts"] = json!(ts);
-        }
-        if let Err(e) = call(bot_token, "chat.postMessage", body).await {
-            log::warn!("slack: could not reply: {e}");
-        }
+        let send = |text: String| {
+            let mut body = json!({ "channel": channel, "text": text });
+            if let Some(ts) = &thread {
+                body["thread_ts"] = json!(ts);
+            }
+            let sent = call(&pass, bot_token, "chat.postMessage", body);
+            async move {
+                if let Err(e) = sent.await {
+                    log::warn!("slack: could not reply: {e}");
+                }
+            }
+        };
+        reply.deliver(config_dir, send).await;
     }
     Ok(())
 }

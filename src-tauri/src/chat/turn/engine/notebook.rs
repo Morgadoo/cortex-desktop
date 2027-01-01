@@ -12,6 +12,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 
 use super::*;
+use crate::chat::artifact_gate::{Given, GivenSoFar};
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::decision_log::{self, retraction::Retracted};
 use crate::chat::profiles::{self, Profile};
@@ -133,11 +134,20 @@ pub(super) async fn notebook_reader(
     picked: String,
 ) -> Option<String> {
     let store = ArtifactStore::local(dir);
-    let Some(notebook) = stored::find(&store, project_id) else {
-        return Some(picked);
+    // The decisions that were withdrawn are named to it too.
+    let class = |found: Result<Option<cortex_artifacts::Envelope>, ChatError>| match found {
+        Ok(found) => found.map(|one| one.classification).unwrap_or_default(),
+        Err(_) => cortex_artifacts::Classification::Confidential,
     };
-    crate::chat::artifact_gate::model_for(dir, Some(picked), notebook.classification, Profile::Fast)
-        .await
+    let notebook = class(stored::load(&store, project_id).map(|n| n.map(|n| n.envelope)));
+    let class = match notebook.stays_here() {
+        true => notebook,
+        false => class(
+            decision_log::stored::load(&store, project_id)
+                .and_then(|_| decision_log::stored::find(&store, project_id)),
+        ),
+    };
+    crate::chat::artifact_gate::model_for(dir, Some(picked), class, Profile::Fast).await
 }
 
 /// What the project gives a chat's prompt besides its instructions (its active decisions, the
@@ -153,15 +163,21 @@ pub(crate) fn project_context(
 ) -> crate::chat::project_notebook::ProjectContext {
     // Each is an artifact with its own classification (R5.10).
     let (notebook_class, decisions_class) = state.project_classes(&project.id);
-    let readable = |class: Option<(String, cortex_artifacts::Classification)>| {
-        class.is_none_or(|(title, c)| gate.pass(&title, c, ()).is_some())
+    let mut notebook = state.project_notebook(&project.id);
+    let mut decisions = state.project_decisions(&project.id);
+    // One that cannot be loaded was not read by a model here.
+    let notebook_class = notebook_class.filter(|c| notebook.is_some() || !gate.admits(c.class));
+    let decisions_class = decisions_class.filter(|c| decisions.is_some() || !gate.admits(c.class));
+    // One that cannot be read gives nothing to anyone; a model elsewhere is told it was left out.
+    let readable = |found: Option<crate::chat::turn::state_cache::Class>| {
+        found.is_none_or(|one| {
+            gate.pass_artifact(&one.id, &one.title, one.class, ())
+                .is_some()
+        })
     };
-    let mut notebook = state
-        .project_notebook(&project.id)
-        .filter(|_| readable(notebook_class));
-    let mut decisions = state
-        .project_decisions(&project.id)
-        .filter(|_| readable(decisions_class));
+    let (notebook_may, decisions_may) = (readable(notebook_class), readable(decisions_class));
+    notebook = notebook.filter(|_| notebook_may);
+    decisions = decisions.filter(|_| decisions_may);
     let mut hidden = retracted(state.dir(), &project.id, id, decisions.as_deref());
     let rows = if project.share_mode == store::ShareMode::Cards {
         cortex_store::index::project_cards(state.dir(), &project.id, id)
@@ -174,7 +190,8 @@ pub(crate) fn project_context(
         notebook.as_mut().map(Arc::make_mut),
         &rows,
     );
-    let rows = hidden.cards(rows);
+    let mut rows = hidden.cards(rows);
+    rows.retain(|(chat, _)| gate.source_chat(state.dir(), &chat.id, &chat.title));
     let context = crate::chat::project_notebook::project_context(
         project,
         decisions.as_deref(),
@@ -274,21 +291,32 @@ where
             .max(lock(&jobs.last).get(project_id).copied()),
     };
     // Only chats that share with the project: `project_cards` leaves out the others.
-    let rows = retracted.cards(all_rows);
+    let mut rows = retracted.cards(all_rows);
+    // One that stays here since its card was written gives the notebook nothing more.
+    rows.retain(|(chat, _)| !crate::chat::references::saved_chat_stays(dir, &chat.id));
     let cards = project_notebook::cards_since(rows, since);
     let reference = if cards.is_empty() {
         None
     } else {
         choose(cards.iter().filter_map(|(s, _)| s.model.clone()).collect()).await
     };
-    let result = consolidate_into(
-        host,
-        &artifacts,
-        &project,
-        &cards,
-        &retracted.withdrawn,
-        trigger,
-        reference,
+    let mut from: Vec<Given> = (cards.iter())
+        .map(|(chat, _)| Given::Chat(chat.id.clone()))
+        .collect();
+    from.extend((head.iter()).map(|head| Given::Artifact(head.envelope.id.to_string())));
+    let decisions = decision_log::stored::find(&artifacts, project_id)?;
+    from.extend(decisions.map(|log| Given::Artifact(log.id.to_string())));
+    let result = crate::chat::egress::only_while(
+        GivenSoFar::of(from).open(dir),
+        consolidate_into(
+            host,
+            &artifacts,
+            &project,
+            &cards,
+            &retracted.withdrawn,
+            trigger,
+            reference,
+        ),
     )
     .await;
     lock(&jobs.last).insert(project_id.to_string(), Utc::now());

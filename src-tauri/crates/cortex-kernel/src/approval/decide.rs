@@ -115,6 +115,8 @@ pub enum Raised {
     Stated,
     /// In a folder whose changes can be undone, this one could not be.
     NoRestorePoint(NoPoint),
+    /// A command could change the hooks or settings of a repository inside the folder.
+    Repository,
 }
 
 /// Why there is no restore point that would undo a call.
@@ -129,8 +131,6 @@ pub enum NoPoint {
     LeftOut,
     /// The person did not want to wait for it.
     Skipped,
-    /// A command could change the hooks or settings of a repository inside the folder.
-    Repository,
     Failed,
 }
 
@@ -143,7 +143,6 @@ impl NoPoint {
             NoPoint::Unreadable => "it cannot be undone, because Cortex could not read a file it has to save first",
             NoPoint::LeftOut => "it cannot be undone, because the restore point leaves out folders that Git ignores",
             NoPoint::Skipped => "it cannot be undone, because you chose to go on without a restore point",
-            NoPoint::Repository => "it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone",
             NoPoint::Failed => "it cannot be undone, because the restore point could not be saved",
         }
     }
@@ -244,7 +243,7 @@ impl Reason {
                 | Reason::Protected(_)
                 | Reason::Authority
                 | Reason::Deletes
-                | Reason::Raised(Raised::NoRestorePoint(_))
+                | Reason::Raised(Raised::NoRestorePoint(_) | Raised::Repository)
         )
     }
 }
@@ -259,6 +258,7 @@ impl Raised {
             Raised::Reviewer => Some("the reviewer model you chose wants you to look at it"),
             Raised::NoClearAnswer => Some(super::NO_CLEAR_ANSWER),
             Raised::NoRestorePoint(why) => Some(why.why()),
+            Raised::Repository => Some("it could change a Git repository inside the folder, and what Git then runs by itself cannot be undone"),
             Raised::Decisor => None,
         }
     }
@@ -313,6 +313,13 @@ pub fn decide(facts: &Facts) -> Verdict {
         ),
         // The person chose a card for each of these, so no yes is kept.
         (Verdict::Ask { reason, .. }, Some(Raised::AskMore)) => ask(reason, Keep::Never),
+        // These ask each time too: a yes kept here would change the question it answers. One about
+        // what the chat read is not kept for the tool, and holds as elsewhere.
+        (Verdict::Ask { reason, keep }, Some(Raised::NoRestorePoint(_) | Raised::Repository))
+            if keep != Keep::ReadOutside =>
+        {
+            ask(reason, Keep::Never)
+        }
         (verdict, _) => verdict,
     };
     let Verdict::Ask { reason, .. } = verdict else {

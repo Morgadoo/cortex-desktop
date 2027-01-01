@@ -81,6 +81,8 @@ pub struct Prompt {
 #[derive(Clone, Copy)]
 pub struct RunSpec<'a> {
     pub(in crate::chat) access: Option<&'a profile::Access>,
+    /// Asked before the program starts and before each message to it (`connect::program_pass`).
+    pub(in crate::chat) pass: &'a super::egress::Pass,
     pub program: &'a Path,
     pub args: &'a [String],
     pub cwd: &'a Path,
@@ -294,6 +296,11 @@ impl std::ops::DerefMut for AgentChild {
 }
 
 impl RunSpec<'_> {
+    /// Whether the chat may be given to the program now, which sends it where it likes.
+    pub(super) fn may_go(&self) -> Result<(), ChatError> {
+        self.pass.check("")
+    }
+
     /// The only launch path for either driver. Never expose the child's stderr.
     pub(super) async fn spawn(
         &self,
@@ -347,6 +354,7 @@ impl RunSpec<'_> {
         if *guard {
             return Err(stopped());
         }
+        self.may_go()?;
         match verified {
             Some(program) => program.spawn(cmd),
             None => cmd
@@ -428,6 +436,7 @@ mod tests {
         };
         let spec = RunSpec {
             access: None,
+            pass: &crate::chat::agent_process::fakes::open(),
             program: Path::new("missing/never-open"),
             args: &[],
             cwd: Path::new("."),
@@ -497,6 +506,11 @@ pub(in crate::chat) mod fakes {
     use std::path::{Path, PathBuf};
 
     use crate::chat::error::ChatError;
+
+    /// Lets everything go.
+    pub(in crate::chat) fn open() -> crate::chat::egress::Pass {
+        crate::chat::egress::Pass::by(|_| Ok(()))
+    }
 
     /// `python3`, when this computer has it; tests of fake agents skip without it.
     pub(in crate::chat) fn python() -> Option<PathBuf> {

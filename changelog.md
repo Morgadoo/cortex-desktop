@@ -8,6 +8,16 @@
 
 ### Added
 
+- “Code packages”, in Code, shows what your repositories use that others made and whether something is known against it, with one next step for each. It is compared on your computer with a list that comes with Cortex: nothing is sent, and what could not be checked is said.
+- When Cortex tries an app it made, it also checks that the app fits its place in the chat, and not only a large window.
+- When Cortex tries an app and improves it before the end, the chat shows one answer: the last. What it said before opens from the steps.
+- Before Cortex hands over an answer with figures or code, it checks with a program what can be worked out, and corrects only what turns out to be wrong. A line under the answer says what it corrected. This happens in Automatic, or where you let code run without asking.
+- Sheets calculate. A cell that starts with `=` is a formula: you see its value, you edit the formula, and a change updates the rest. Function names are in English, with commas between values, like `=SUM(B2:B9)`.
+- A sheet saved as Excel keeps its formulas with their results, and one imported from Excel keeps the formulas that give the same result here. CSV files hold the values.
+- When a formula is wrong, the sheet says which cell and why, and the assistant is told too, so that it can correct it.
+- Before Cortex hands over an app it made, it compares it with what you asked for. If a part is missing, it says which and goes on with it.
+- Apps and games made in a chat can use three.js for 3D without the internet. It comes with Cortex, as Chart.js and D3 do.
+- When Cortex tries an app it made, it can click at any point, press where it last moved the mouse, and hold several keys at once, as a person does.
 - A program the assistant runs can read the files you attached, whole. A total over a long table is counted by the program and not copied by hand. The files are there only while the program runs.
 - The activity log answers what was sent, to whom and when, in everyday words: one line for each message you send and each routine run. Every entry is still there with advanced options.
 - A document's Export menu has Print, and is now under an Export button on the document's card.
@@ -33,6 +43,26 @@
 
 ### Fixed
 
+- A reply no longer ends with nothing to read when the model writes a step as text instead of doing it. Cortex asks for the answer once more, and if that fails too it says what was saved and that the summary is missing.
+- When Cortex tries an app it made, it presses buttons and writes text as a person does. It now notices a button that is replaced while you press it and a field that stops taking letters.
+- When the last thing Cortex saw of an app it made was an error or a freeze, it tries once to mend it before it answers.
+- When Cortex tries an app, it notices a button that does not hear your click because the app keeps writing its label again.
+- When Cortex tries an app that loads itself again, what the app saved is still there, as it is for you. It no longer says that your progress is lost.
+- The check of an answer with figures or code also runs with models that do not have a medium level of effort.
+- “~4,000 € in winter and ~8,000 € in summer” is shown as written. Only text between two tildes on each side is struck through, in answers, documents and exports.
+- Run on a block of code asks first on a computer where Cortex cannot isolate the code, and says what the code could reach there. Where it is isolated, it runs as before.
+- Importing a skill with the name of one you have asks before it takes its place. Yours stays in your skills under another name, turned off, with its files and earlier versions, and the new one has only its own files.
+- With “Never act in these apps” or “Only act in these apps” set, computer use does nothing when the title of the window in front cannot be read, which is usual on Linux with Wayland, and says why. In its own machine, an agent can still open its browser again when no window is open. Without these rules nothing changes.
+- Stopping an agent's machine pauses the agent at once. If the machine cannot be stopped, the agent stays paused and without network until you let it go on or restart Cortex.
+- Two copies of Cortex on one computer no longer take each other's agent machines for their own.
+- Updated the parts of Cortex that run tools in a sandbox and talk to the desktop (`wasmtime` 50.0.5, `zbus` 5.19.2), which had reported mistakes.
+- A new code task no longer shows twice in the sidebar when the list loads while the task is being saved.
+- A small Word, PowerPoint, OpenDocument, Excel or ZIP file that unpacks to hundreds of megabytes is refused before it fills the memory, also when it is in a folder that a library follows. Cortex says that the file is too large or damaged, and reads the others. A workbook that would fill the memory by itself, such as one with two cells very far apart, is read apart from Cortex and cannot close it.
+- When Cortex reads only a part of a workbook, it says so to you and to the assistant: which sheets were cut, at how many rows, and which could not be read. A document in a folder that a library follows stays searchable when its new version cannot be read, and is there once. Excel `.xlsb` files can be attached.
+- A web page built in an unusual way no longer keeps Cortex busy for a long time or closes it. Its text is read as before, and when a page still takes too long, the text says that only a part was read.
+- A web page you ask for opens in Cortex also when it has no script, such as an invitation or the page of a shop. It used to stay in the chat as code to copy.
+- Notes about what happened while a tool ran, such as code that ran without the internet because Private is on, now show in the chat. They were saved and never drawn.
+- When the assistant wrote a file, opened it as an app and tried it in one step, the app could open without what had just been written. These now happen in their order.
 - A list to tick off in an answer has its boxes, and the chat keeps what you tick. They were taken out, so the answer said to tick items that had nothing to tick.
 - When there is no connection, the main button of a failed reply is Continue, as its text says, and not “Use another model”.
 - While one chat waits for your answer to a question, a new chat still has its message box. It was missing until you went back and answered.
@@ -72,6 +102,31 @@
 - What you change in a chat while it answers (sharing, title, model, folders) now stays when the reply is saved. A folder you take off is not read at the next step, and one you add counts from your next message.
 - "Reset and restart…" in Settings → General no longer deletes the key that opens your encrypted data. It could lock encrypted chats, artifacts and the activity log for good from the second start after the reset. It now removes only your MCP servers and your email connection, with their saved passwords, as it says. If you pressed it in an earlier version and have not closed Cortex since it restarted, do not close it: turn off Settings → Profile → Encrypt data on this computer, which makes your chats readable without the key. Artifacts and the activity log still need it; open the artifacts you want and copy their contents first. If you already closed it, keep the data folder: a copy of your system's keychain from before the reset can still open it.
 - When the key of your encrypted data is missing, Cortex shows one page that says "Your data is locked", why and what to do, instead of an empty app. Nothing is deleted: your chats are still on this computer, and "Try again" opens them once your system's keychain gives the key.
+- With Private on, testing a model that is not on this computer in Settings sends nothing and says why, as a chat does.
+- When Cortex cannot read your model settings, Private counts as on, and Settings and the message box say why. It used to look off.
+- Turning Private on now also stops what was already prepared: the next step of a running answer, a download, a program about to start with the network. The switch is confirmed once the connections of your connectors to servers elsewhere are closed, and saving other settings never turns it off.
+- In a chat that uses confidential content, completing what you type, Improve, translation, follow-up questions and library search also stay on this computer. What Cortex cannot read counts as confidential, and a chat it cannot read is no longer answered as a new one.
+- A message that refers to something confidential, in a chat with no model on this computer, is no longer sent without it: the question itself could tell. Cortex says why and what to do.
+- "Search everything" gives documents and chats to a new chat by reference, and an answer is made from what they hold now, so a confidential one reaches only a model on this computer.
+- The key of a model provider or another service belongs to the address you gave it for. When you change the address, Cortex removes the key and asks for one. A key is not sent over HTTP to another computer, on your network either.
+- A page, feed or calendar address with a question mark in it, or with a key, is no longer followed to another website when it redirects there. Use the address it leads to.
+- When you make a library confidential during a sync, it stays confidential.
+- Turning Private on now also counts for connections that were already open: Cortex sends nothing more over live speech, Telegram, Slack, Discord, email and the network of an agent's machine. Turning Telegram, Slack, Discord or email off does the same.
+- An answer that uses confidential content is no longer sent to Telegram, Slack or Discord. You get one sentence there that says to open the chat in Cortex. A linked chat that cannot be read is no longer replaced by a new one without a word.
+- An approval button in Telegram decides nothing after you turn those approvals off, or while Private is on.
+- Read aloud uses this computer's own voice in a confidential chat. If there is none, Cortex says so and does not send the text to a voice service; answers of your other chats are still read aloud.
+- What you say in a confidential chat, or with Private on, becomes text only on this computer: dictation, voice chat, and audio or video you attach. If there is no speech model here, Cortex says why, keeps your recording with the message and offers the download. Dictation used to send it to the voice service in a confidential chat.
+- With Private on, the wake word says once why it cannot hear you, and dictation in other apps keeps what you said until you try again or cancel.
+- A chat that refers to something confidential, or where a tool read it, counts as confidential in its later messages, in search, in other chats of its project and for other agents. In chats from earlier versions, what the tools read is not known.
+- A search that refers to something confidential also stays on this computer in the Libraries page, and for programs that search through the local API.
+- When your privacy settings cannot be read, the filter for personal data counts as on and new artifacts are Confidential, and Settings says so. It used to turn off without a word.
+- Turning on the filter for personal data, or Private, while an answer is being finished now also counts for the checks Cortex makes of that answer or app before the end. They went by what was set a moment before.
+- Making a library confidential deletes the search data that a service elsewhere made for it.
+- An imported agent starts without the tools you already have. The window that shows its servers lists them, for you to turn on.
+- A connector you turned off is not started or used by anything until you turn it on, except when you sign in to it yourself.
+- The key of an API goes only to the address you approved, and only over HTTPS or on this computer. Your email password works only with the servers it was given for.
+- Documents and photos you add to a confidential library are read on this computer only. A document extraction server or a model elsewhere no longer gets them, and a file that cannot be read here is named.
+- "Hide personal data from cloud models" also covers the summary of a long chat, its title and its project card. Only the messages had it.
 - Turning Private off while Cortex is still checking local models no longer brings back the old warning or hides the Send button.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
@@ -79,11 +134,24 @@
 - The welcome no longer picks a model made for writing code.
 - A routine that new items of a feed start counts those items as web content it has read, as it does when it reads the feed itself. After them, changing a file asks first.
 - A new routine is said to be on the Routines page, a finished letter is no longer headed "Writing", and attached files show the model's name and a translated line count.
+- What Run prints under a block of code stays there while Cortex is open, also when the chat is drawn again or you open another one and come back. Code that is still running keeps its “Running…”. It used to disappear a moment after the reply ended.
 
 See the [release notes in Portuguese](docs/notas-v1.md).
+- A menu left with the keyboard closes, and so does one that is open when a window opens. It used to stay on top of that window. After the mode menu is closed with Escape, a number you type goes into the message and no longer changes the mode.
+- The card that asks you to allow something says what it is in your language, also for the tools the assistant writes, notes, email, video and your agents. Some cards showed the tool's internal name, as in “Promote tool”.
+- A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
 
 ### Changed
 
+- **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
+- Sync no longer lets an older copy undo or delete newer work. When a chat gets messages on two devices before they sync, you keep both: the second one has “(2)” in its title.
+- A new device adds its projects, agents, pages and memories to those you already have, instead of putting its own in their place. The earlier versions of each, and the version of a workflow that you marked as production, stay on every device.
+- An artifact or a skill that you delete on one device and change on another stays on both, whole. If an artifact is damaged, Settings → Profile names it, because the contents of the ones you delete can stay, encrypted, while it cannot be read.
+- With encryption on, a file that is not encrypted is not used until you say so in Settings → Privacy, for example after you put back an old backup. If it holds your model or privacy settings, Private and the privacy filter are on meanwhile.
+- A tool you approved waits for your approval again when your system’s keychain does not give the key that shows it is as you approved it.
+- A library no longer follows links that lead out of its folder. If a link is in the place of the folder itself, the library’s page asks you to choose the folder again.
+- Each project has its own package caches for the isolated commands of Code, so what a command of one project leaves there no longer reaches another. The first build of each project downloads its packages again, and takes more space on the disk. The cache of a project that no command used for 90 days is removed when Cortex starts, and so is the old one that all projects shared.
+- In a folder of Code that has another Git repository inside, Cortex asks before each command that could change files, and says why. Only the folder’s own repository is protected from commands. Commands that only read do not ask.
 - A long block of code no longer fills the chat while it is written: its last lines show, with a count that grows. Once it is done, its first lines stay and "Show all" opens the rest.
 - Settings use everyday names: for example, "Search by meaning" instead of "Semantic search", and "Isolated space for code" instead of "Agent workbench". The search finds each one by its old name too.
 - The line that shows a section's advanced options names what is behind it. Terminal, computer use and the tools you always allow are now in Privacy & permissions.

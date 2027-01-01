@@ -3,16 +3,19 @@
 //! makes a point by itself, which points retention removes, and how much free space a copy
 //! needs. The app runs the commands (`toolkit/machines/snapshots.rs`).
 //!
-//! The disk is the machine's home volume. A point is another volume with the same agent label,
-//! so whatever finds and removes a machine's volumes finds its points too, and a volume without
-//! that label is never one.
+//! The disk is the machine's home volume. A point is another volume with the labels of the
+//! same [`Owner`], so whatever finds and removes a machine's volumes finds its points too, and a
+//! volume without them is never one.
 
 use serde::{Deserialize, Serialize};
 
 use crate::egress::MachineNetwork;
 
-/// The label every container and volume of an agent's machine carries (R6.3).
+/// The labels every container and volume of an agent's machine carries (R6.3): whose agent it is,
+/// and which installation of the app made it. Not `cortex.install`, the image's own: a container
+/// takes over the labels of its image, which another installation may have built.
 pub const AGENT_LABEL: &str = "cortex.machine.agent";
+pub const INSTALL_LABEL: &str = "cortex.machine.install";
 /// A restore point's number, counting up per agent.
 pub const NUMBER_LABEL: &str = "cortex.machine.snapshot";
 const TRIGGER_LABEL: &str = "cortex.machine.snapshot.trigger";
@@ -25,14 +28,47 @@ pub const NAME_LIMIT: usize = 60;
 /// Free space that must be left where the volumes are kept, whatever the copy.
 pub const RESERVE: u64 = 1 << 30;
 
-/// The volume that holds the machine's home (R6.3).
-pub fn home_volume(agent: &str) -> String {
-    format!("cortex-agent-{agent}-home")
+/// Whose a machine is: one agent of one installation. Two installations can have an agent of the
+/// same id, as the built-in ones are the same everywhere, and share one Podman.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owner<'a> {
+    pub install: &'a str,
+    pub agent: &'a str,
 }
 
-/// The volume of `agent`'s restore point `number`.
-pub fn point_volume(agent: &str, number: u32) -> String {
-    format!("cortex-agent-{agent}-snap-{number}")
+/// How much of the installation's id its names carry; the label has all of it.
+const INSTALL_IN_NAMES: usize = 12;
+
+impl Owner<'_> {
+    /// The machine's container (report 07 §6.1).
+    pub fn container(&self) -> String {
+        let install: String = self.install.chars().take(INSTALL_IN_NAMES).collect();
+        format!("cortex-agent-{install}-{}", self.agent)
+    }
+
+    /// The volume that holds the machine's home (R6.3).
+    pub fn home(&self) -> String {
+        format!("{}-home", self.container())
+    }
+
+    /// The volume of the restore point `number`.
+    pub fn point(&self, number: u32) -> String {
+        format!("{}-snap-{number}", self.container())
+    }
+
+    /// The labels, each `key=value`, that say so.
+    pub fn labels(&self) -> [String; 2] {
+        [
+            format!("{INSTALL_LABEL}={}", self.install),
+            format!("{AGENT_LABEL}={}", self.agent),
+        ]
+    }
+
+    /// Whether `labels`, as Podman's JSON gives them, are this owner's.
+    pub fn has(&self, labels: &serde_json::Value) -> bool {
+        labels[INSTALL_LABEL].as_str() == Some(self.install)
+            && labels[AGENT_LABEL].as_str() == Some(self.agent)
+    }
 }
 
 /// What made a restore point.
@@ -221,38 +257,50 @@ pub fn clean_name(raw: &str) -> String {
 
 /// The labels of a new point, each `key=value`, for `podman volume create --label`.
 pub fn labels(
-    agent: &str,
+    owner: Owner<'_>,
     number: u32,
     trigger: PointTrigger,
     name: &str,
     bytes: u64,
 ) -> Vec<String> {
-    vec![
-        format!("{AGENT_LABEL}={agent}"),
+    let mut all = owner.labels().to_vec();
+    all.extend([
         format!("{NUMBER_LABEL}={number}"),
         format!("{TRIGGER_LABEL}={}", trigger.as_label()),
         format!("{NAME_LABEL}={}", clean_name(name)),
         format!("{SIZE_LABEL}={bytes}"),
-    ]
+    ]);
+    all
 }
 
-/// Reads `podman volume ls --format json` into `agent`'s disk. Only volumes with the agent's
-/// label count; a point must also be named after its number, so a volume whose name and labels
-/// disagree is left out.
-pub fn read_disk(json: &str, agent: &str) -> Result<Disk, String> {
-    let mut disk = Disk::default();
+fn rows(json: &str) -> Result<Vec<serde_json::Value>, String> {
     if json.trim().is_empty() {
-        return Ok(disk);
+        return Ok(Vec::new());
     }
-    let rows: Vec<serde_json::Value> =
-        serde_json::from_str(json).map_err(|e| format!("Could not read Podman's volumes: {e}"))?;
-    for row in &rows {
+    serde_json::from_str(json).map_err(|e| format!("Could not read Podman's volumes: {e}"))
+}
+
+/// The names of every volume of `owner` in Podman's list, whatever it holds.
+pub fn volumes_of(json: &str, owner: Owner<'_>) -> Result<Vec<String>, String> {
+    let rows = rows(json)?;
+    let mine = rows.iter().filter(|row| owner.has(&row["Labels"]));
+    Ok(mine
+        .filter_map(|row| row["Name"].as_str().map(str::to_string))
+        .collect())
+}
+
+/// Reads `podman volume ls --format json` into `owner`'s disk. Only volumes with the owner's
+/// labels count; a point must also be named after its number, so a volume whose name and labels
+/// disagree is left out.
+pub fn read_disk(json: &str, owner: Owner<'_>) -> Result<Disk, String> {
+    let mut disk = Disk::default();
+    for row in &rows(json)? {
         let label = |key: &str| row["Labels"][key].as_str();
         let (Some(name), Some(mountpoint)) = (row["Name"].as_str(), row["Mountpoint"].as_str())
         else {
             continue;
         };
-        if label(AGENT_LABEL) != Some(agent) || mountpoint.is_empty() {
+        if !owner.has(&row["Labels"]) || mountpoint.is_empty() {
             continue;
         }
         let volume = Volume {
@@ -260,13 +308,13 @@ pub fn read_disk(json: &str, agent: &str) -> Result<Disk, String> {
             mountpoint: mountpoint.to_string(),
         };
         match label(NUMBER_LABEL) {
-            None if name == home_volume(agent) => disk.home = Some(volume),
+            None if name == owner.home() => disk.home = Some(volume),
             None => {}
             Some(number) => {
                 let Ok(number) = number.parse::<u32>() else {
                     continue;
                 };
-                if name != point_volume(agent, number) {
+                if name != owner.point(number) {
                     continue;
                 }
                 let point = RestorePoint {

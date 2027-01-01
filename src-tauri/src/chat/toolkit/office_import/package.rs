@@ -1,47 +1,17 @@
 //! An Office file's ZIP package, read once under limits before any converter looks at it
-//! (design D3 of `office-import-templates`): the file is untrusted, so every size is counted
-//! while decompressing rather than taken from headers that may lie, and an archive built to
-//! exhaust memory (a zip bomb) is refused before its parts are used.
+//! (design D3 of `office-import-templates`): the file is untrusted, so [`Archive`] counts every
+//! size while decompressing and refuses an archive built to exhaust memory (a zip bomb).
 //!
 //! Relationships (`_rels/*.rels`) are read here too: a target inside the package is resolved
 //! against its part's folder and must stay in the package; an external target is kept as text,
 //! never opened.
 
 use std::collections::BTreeMap;
-use std::io::Read;
 
 use super::xml::{self, Element};
 use super::ImportRefusal;
-
-/// What an import reads at most. Tests pass smaller ones.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Limits {
-    /// The file as given.
-    pub file: usize,
-    pub entries: usize,
-    /// One part, decompressed.
-    pub part: u64,
-    /// Every part together, decompressed.
-    pub total: u64,
-    /// Decompressed over compressed size, for parts larger than [`RATIO_FLOOR`].
-    pub ratio: u64,
-}
-
-pub(super) const LIMITS: Limits = Limits {
-    file: 50 * 1024 * 1024,
-    entries: 5_000,
-    part: 64 * 1024 * 1024,
-    total: 256 * 1024 * 1024,
-    ratio: 200,
-};
-
-/// Small parts are not held to the ratio: a few kilobytes of repeated XML compress very well
-/// and cannot exhaust anything.
-const RATIO_FLOOR: u64 = 1024 * 1024;
-
-/// The first bytes of an OLE compound file: a password-protected OOXML file, or an old binary
-/// `.doc`, `.ppt` or `.xls`.
-const OLE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+use crate::support::archive::Archive;
+pub(super) use crate::support::archive::{Limits, LIMITS};
 
 /// Every part of a package, decompressed, by its name (`word/document.xml`).
 pub(super) struct Package {
@@ -60,55 +30,14 @@ pub(super) struct Rel {
 impl Package {
     /// Reads `bytes` as a package, refusing it when it breaks one of `limits`.
     pub(super) fn open(bytes: &[u8], limits: &Limits) -> Result<Self, ImportRefusal> {
-        if bytes.len() > limits.file {
-            return Err(ImportRefusal::TooLarge);
-        }
-        if bytes.starts_with(&OLE) {
-            return Err(ImportRefusal::Protected);
-        }
-        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-            .map_err(|_| ImportRefusal::Damaged)?;
-        if zip.len() > limits.entries {
-            return Err(ImportRefusal::TooLarge);
-        }
-        // Overlapping entries are how a small archive unpacks to a huge one without nesting.
-        if zip.has_duplicate_names() || zip.has_overlapping_entries().unwrap_or(true) {
-            return Err(ImportRefusal::Unsafe);
-        }
+        let mut archive = Archive::open(bytes, *limits)?;
         let mut parts = BTreeMap::new();
-        let mut total = 0u64;
-        for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(|_| ImportRefusal::Damaged)?;
-            if entry.encrypted() {
-                return Err(ImportRefusal::Protected);
-            }
-            let name = entry
-                .name()
-                .map_err(|_| ImportRefusal::Damaged)?
-                .into_owned();
-            if entry.is_dir() {
-                continue;
-            }
+        let mut left = limits.total;
+        for name in archive.names() {
             if !inside(&name) {
                 return Err(ImportRefusal::Unsafe);
             }
-            let compressed = entry.compressed_size().max(1);
-            let mut data = Vec::new();
-            (&mut entry)
-                .take(limits.part + 1)
-                .read_to_end(&mut data)
-                .map_err(|_| ImportRefusal::Damaged)?;
-            let size = data.len() as u64;
-            if size > limits.part {
-                return Err(ImportRefusal::TooLarge);
-            }
-            if size > RATIO_FLOOR && size / compressed > limits.ratio {
-                return Err(ImportRefusal::Unsafe);
-            }
-            total += size;
-            if total > limits.total {
-                return Err(ImportRefusal::TooLarge);
-            }
+            let data = archive.read(&name, &mut left)?;
             parts.insert(name, data);
         }
         Ok(Self { parts })
@@ -207,6 +136,7 @@ pub(super) fn resolve(folder: &str, target: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::chat::toolkit::office_import::zip_of;
+    use crate::support::archive::OLE;
 
     #[test]
     fn a_small_package_reads_back() {

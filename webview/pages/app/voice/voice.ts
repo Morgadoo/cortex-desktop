@@ -12,16 +12,17 @@ import type { ChatEvent } from '../core/api';
 import { translate } from '../core/i18n';
 import { inputCheck } from './signal';
 import { openMicrophone, type Microphone } from './dictation';
-import { blobToBase64 } from '../core/format';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
-import { call, reported, reportError } from '../core/call';
+import { reported, reportError } from '../core/call';
 import { state, subscribe } from '../core/state';
 import { voiceOrb, type OrbPhase } from '../theme/orbgl';
 import { speechStream } from './service';
 
 export interface VoiceHooks {
+  /** What was said, as text; null when it stays here unheard, which the hook has said. */
+  hear(audio: Blob): Promise<string | null>;
   /** Sends what was said; false when it could not be sent. */
   send(text: string, bind: (id: string) => void): Promise<boolean>;
   /** The answer's text once the turn ends, or null when it failed or was stopped. */
@@ -165,7 +166,9 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     try {
       const final = await speech?.finish();
       if (ended) return;
-      text = audio.size < 1000 ? '' : (final ?? (await call<string>('chat_transcribe', { audio: await reported(blobToBase64(audio)), mime: audio.type })).trim());
+      const said = audio.size < 1000 ? '' : (final ?? (await reported(hooks.hear(audio))));
+      if (said === null) return void (ended || close()); // Each phrase would end the same way.
+      text = said.trim();
     } catch {
       // Already shown.
     }
@@ -174,6 +177,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     timing.mark('final');
     show('thinking', `“${text}”`);
     let first = true;
+    let chat: string | null = null;
     let acting = false;
     let speaking = false;
     const update = () => show(acting ? 'acting' : speaking ? 'speaking' : 'thinking');
@@ -186,7 +190,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     const reply = playbackQueue(
       (line, signal) => {
         timing.mark('speak');
-        return speakText(line, signal, () => !signal.aborted && startedAudio());
+        return speakText(line, chat, signal, () => !signal.aborted && startedAudio());
       },
       (playback) => {
         cancelAnimationFrame(speakingLoop);
@@ -225,6 +229,7 @@ export function startVoiceConversation(hooks: VoiceHooks) {
     };
     const line = 'One moment, I’m checking.';
     const sent = await hooks.send(text, (id) => {
+      chat = id;
       if (queue !== reply) return;
       receive = voiceReply(
         id,

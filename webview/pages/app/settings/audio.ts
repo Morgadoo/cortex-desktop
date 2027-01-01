@@ -11,7 +11,7 @@ import { setWakePrefs, wakePrefs } from '../voice/wakeword';
 import { row } from './row';
 import type { LocalModel } from './local-models';
 import { call, invoke, reported } from '../core/call';
-import { providerSaveMessage } from '../core/provider-save';
+import { keyLeft, providerSaveMessage } from '../core/provider-save';
 import { hasFeature } from '../core/features';
 import { speechChoice } from './speech';
 import { voiceModelsCard } from './voice-models';
@@ -347,7 +347,10 @@ async function audioForm() {
   const persist = async () => {
     // Saving the form asks again about a voice service declined before.
     s.tts.notTo = '';
+    const had = structuredClone(view.settings);
     view = await audioApi.save(s, keys);
+    const keyless = keyLeft(had.stt.hasKey && !keys.clearSttKey, view.settings.stt.hasKey) ?? keyLeft(had.tts.hasKey && !keys.clearTtsKey, view.settings.tts.hasKey);
+    if (keyless) toast(keyless);
     Object.assign(s, structuredClone(view.settings));
     keys.sttKey = keys.ttsKey = '';
     keys.clearSttKey = keys.clearTtsKey = false;
@@ -364,7 +367,7 @@ async function audioForm() {
     onClick: async () => {
       try {
         await reported(persist(), providerSaveMessage);
-        await reported(speakText('Hello! This is how answers will sound.'));
+        await reported(speakText('Hello! This is how answers will sound.', null));
       } catch {
         // Already shown.
       }

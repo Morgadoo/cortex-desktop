@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings_file::{read_json, write_json, Storage};
 
 mod migrate;
-pub use migrate::{migrate, steps, Failure, Migrated, Migration, BACKUPS};
+pub use migrate::{migrate, possible, steps, Failure, Migrated, Migration, BACKUPS};
 
 /// The manifest's name, at the data folder's root.
 pub const MANIFEST: &str = "data-format.json";
@@ -58,13 +58,16 @@ pub enum Format {
     /// The live-run registry: `chat/live-runs/<id>/` (`run.json`'s `formatVersion`, a `v` per
     /// line of `events.jsonl`).
     LiveRuns,
+    /// Code packages: `chat/packages/` (`state.json`'s `formatVersion`; the layout of the list of
+    /// reports in its first line).
+    Packages,
 }
 
 /// A version per format.
 pub type Versions = BTreeMap<Format, u32>;
 
 impl Format {
-    pub const ALL: [Format; 13] = [
+    pub const ALL: [Format; 14] = [
         Format::Settings,
         Format::Connections,
         Format::Conversations,
@@ -78,6 +81,7 @@ impl Format {
         Format::Machines,
         Format::Encryption,
         Format::LiveRuns,
+        Format::Packages,
     ];
 
     /// Its key in the manifest.
@@ -96,6 +100,7 @@ impl Format {
             Format::Machines => "machines",
             Format::Encryption => "encryption",
             Format::LiveRuns => "liveRuns",
+            Format::Packages => "packages",
         }
     }
 
@@ -199,7 +204,7 @@ pub fn inspect(dir: &Path, current: &Versions) -> Found {
 }
 
 /// Files the system leaves in any folder, which do not make it "used".
-const SYSTEM_FILES: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
+pub(crate) const SYSTEM_FILES: [&str; 3] = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 /// No file in the folder or below it, other than the system's.
 fn is_empty(dir: &Path) -> bool {

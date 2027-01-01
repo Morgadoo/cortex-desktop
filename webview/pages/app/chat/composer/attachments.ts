@@ -3,7 +3,7 @@ import { clear } from '../../ui/h';
 import { confirmDialog, popover, toast } from '../../ui/overlay';
 import { audioApi } from '../../voice/audio';
 import { searchInstead } from '../uploads';
-import { authorizeSpeech, extracted, medium, recipientNames, representation } from './attachment-receipt';
+import { authorizeSpeech, extracted, medium, recipientNames, representation, workbook } from './attachment-receipt';
 import { blobToBase64 } from '../../core/format';
 import { chip, iconButton } from '../../ui/ui';
 import { pausedQueues, queued, saveQueue, setQueue } from '../queue';
@@ -15,10 +15,12 @@ import { icon } from '../../ui/icons';
 import { IMAGE_TEMPLATES } from '../send';
 import { type Attachment, Composer, RefTag } from './composer';
 import { prepareImage } from './fit-image';
+import { offerModel, speechPlace } from './hear';
 import { IMAGE_TYPES } from './image-header';
 import { type Source, attachOnce } from '../carried';
-import { call, invoke, reported } from '../../core/call';
-import { sentence, translate } from '../../core/i18n';
+import { invoke } from '../../core/call';
+import { staysSentence } from '../../core/privado';
+import { sentence, translate, translateFailure } from '../../core/i18n';
 import { askImport, importOffice, isOfficeFile } from '../../canvas/office-import';
 import { openArtifact } from '../../canvas/artifact-panel';
 
@@ -397,24 +399,25 @@ const methods = {
           const data = await blobToBase64(file);
           const approved = await authorizeSpeech(
             current,
-            async () => (await audioApi.get()).attachmentDestination,
+            async () => (await audioApi.get(speechPlace(this))).attachmentDestination,
             (recipient) => confirmDialog('Allow remote transcription?', [file.name, 'The audio will be sent for transcription to:', recipient], 'Transcribe and send', false)
           );
           if (approved === null || !current()) return;
           if (kind === 'audio') {
             toast(`Transcribing ${file.name}…`);
-            const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg', approved });
+            const text = await invoke<string>('chat_transcribe', { audio: data, mime: file.type || 'audio/mpeg', approved, place: speechPlace(this) });
             target.push({ name: `${file.name} (transcript)`, text, file: true });
             continue;
           }
-          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data, approved });
+          const v = await invoke<{ seconds: number; frames: { at: number; data: string }[]; transcript: string | null; note: string | null }>('chat_read_video', { name: file.name, data, approved, place: speechPlace(this) });
           const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
           for (const f of v.frames) target.push({ name: `${file.name} · ${clock(f.at)}`, text: '', image: { mediaType: 'image/jpeg', data: f.data }, file: true });
           const about = `Video ${file.name}, ${clock(v.seconds)} long: ${v.frames.length} frames are attached as images, taken at ${v.frames.map((f) => clock(f.at)).join(', ')}.`;
           target.push({ name: `${file.name} (${v.transcript ? 'transcript' : 'about'})`, text: v.transcript ? `${about}\n\nWhat is said in it:\n${v.transcript}` : `${about} ${v.note ?? ''}`, file: true });
           if (v.note) toast(`${file.name}: ${v.note}`);
         } catch (e) {
-          toast(`${file.name}: ${String(e)}`, 'error');
+          toast(`${file.name}: ${staysSentence(e) ?? String(e)}`, 'error');
+          if (staysSentence(e)) offerModel(this);
         }
         continue;
       }
@@ -436,19 +439,17 @@ const methods = {
           const text = await invoke<string>('chat_read_document', { name: file.name, data });
           target.push(extracted(file.name, text, '… (cut; add the file to a library to search all of it)'));
         } catch (e) {
-          toast(`${file.name}: ${String(e)}`, 'error');
+          toast(`${file.name}: ${translateFailure(String(e))}`, 'error');
         }
         continue;
       }
       // Workbooks are read into CSV, one block per sheet.
-      if (/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) {
+      if (/\.(xlsx|xlsm|xlsb|xls|ods)$/i.test(file.name)) {
         try {
-          const data = await reported(blobToBase64(file));
-          const sheets = await call<[string, string][]>('chat_read_spreadsheet', { data });
-          const text = sheets.map(([name, csv]) => `Sheet "${name}" (CSV):\n${csv}`).join('\n\n');
-          target.push(extracted(file.name, text, '… (cut; analyse the full file with run_code)'));
-        } catch {
-          // Already shown.
+          const data = await blobToBase64(file);
+          target.push(workbook(file.name, await invoke<[string, string, string | null][]>('chat_read_spreadsheet', { data })));
+        } catch (e) {
+          toast(`${file.name}: ${translateFailure(String(e))}`, 'error');
         }
         continue;
       }
@@ -472,7 +473,11 @@ const methods = {
 
   /** Attaches a block of text (forwarded messages and the like) to the next message. `from`: where the text comes from. */
   attachText(this: Composer, name: string, text: string, from: Source) {
-    attachOnce(this.attachments, { name, text, from });
+    this.addAttachments([{ name, text, from }]);
+  },
+
+  addAttachments(this: Composer, files: Attachment[]) {
+    for (const file of files) attachOnce(this.attachments, file);
     this.renderChips();
     this.renderBar();
   },

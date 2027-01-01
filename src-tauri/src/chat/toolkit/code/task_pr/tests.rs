@@ -174,6 +174,7 @@ fn routes_follow_the_remote_and_the_installed_clis() {
         let only_gh = Forges {
             gh: gh.to_string_lossy().into_owned(),
             glab: none.glab.clone(),
+            may: None,
         };
         assert_eq!(
             route(Some("https://github.com/me/app.git"), &only_gh),
@@ -194,7 +195,6 @@ fn routes_follow_the_remote_and_the_installed_clis() {
     let task = w.task(&repo, "Fix it");
     let d = draft(&w.config, &task.id, &none).unwrap();
     assert_eq!(d.route, PrRoute::Browser);
-    assert_eq!(d.remote.as_deref(), w.remote.to_str());
 }
 
 /// A fake `gh` next to its state: `pr.json` is what `pr view` prints, `merged.json` what it
@@ -217,6 +217,7 @@ esac"#,
     Forges {
         gh: gh.to_string_lossy().into_owned(),
         glab: "/nonexistent/glab".into(),
+        may: None,
     }
 }
 
@@ -249,6 +250,7 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
         &task.id,
         "Add a login page",
         "The body.\n\nMore.",
+        w.to(),
         &tools,
     )
     .unwrap();
@@ -284,7 +286,7 @@ fn a_pr_is_pushed_opened_polled_fixed_and_merged_through_gh() {
         }
     );
     // A second PR for the same task is refused.
-    assert!(open_pr(&w.config, &task.id, "Again", "", &tools).is_err());
+    assert!(open_pr(&w.config, &task.id, "Again", "", w.to(), &tools).is_err());
 
     // The check fails: refreshing says so, and "Corrigir CI" carries its log's end.
     let failed = r#"{"name":"lint","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/me/app/actions/runs/5/job/99"}"#;
@@ -347,12 +349,13 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     let tools = Forges {
         gh: failing.to_string_lossy().into_owned(),
         glab: "/nonexistent/glab".into(),
+        may: None,
     };
     let repo = w.add();
     let task = w.task(&repo, "Fix it");
     let dir = Path::new(&task.worktree);
     w.commit(dir, "f.txt", "f", "Fix");
-    let opened = open_pr(&w.config, &task.id, "Fix it", "", &tools).unwrap();
+    let opened = open_pr(&w.config, &task.id, "Fix it", "", w.to(), &tools).unwrap();
     assert!(opened.task.pr.is_none());
     assert_eq!(
         opened.note,
@@ -370,7 +373,7 @@ fn without_a_working_cli_the_branch_is_pushed_and_nothing_is_recorded() {
     assert_eq!(unpushed_of(&w.config, &task.id), 0);
     w.commit(dir, "g.txt", "g", "More");
     assert_eq!(unpushed_of(&w.config, &task.id), 1);
-    push(&w.config, &task.id).unwrap();
+    push(&w.config, &task.id, w.to()).unwrap();
     assert_eq!(unpushed_of(&w.config, &task.id), 0);
 }
 
@@ -412,6 +415,7 @@ esac"#,
     let tools = Forges {
         gh: "/nonexistent/gh".into(),
         glab: glab.to_string_lossy().into_owned(),
+        may: None,
     };
     std::fs::write(
         w.base.path().join("mr.json"),
@@ -421,7 +425,7 @@ esac"#,
     let repo = w.add();
     let task = w.task(&repo, "Fix it");
     w.commit(Path::new(&task.worktree), "f.txt", "f", "Fix");
-    let opened = open_pr(&w.config, &task.id, "Fix it", "Body", &tools).unwrap();
+    let opened = open_pr(&w.config, &task.id, "Fix it", "Body", w.to(), &tools).unwrap();
     let pr = opened.task.pr.unwrap();
     assert_eq!(
         (pr.forge, pr.number, pr.ci),
@@ -435,4 +439,194 @@ esac"#,
         "{log}"
     );
     assert_eq!(task.merged.unwrap().commit, "abc");
+}
+
+/// The watcher's own Forges: a look at the PR that falls after Private was turned on is not made.
+#[cfg(unix)]
+#[test]
+fn a_watched_pr_is_not_read_once_private_is_on() {
+    let Some(w) = World::new(true) else {
+        return;
+    };
+    let tools = fake_gh(&w);
+    let log = || std::fs::read_to_string(w.base.path().join("gh.log")).unwrap();
+    std::fs::write(w.base.path().join("pr.json"), pr_json("OPEN", "", "")).unwrap();
+    let repo = w.add();
+    let task = w.task(&repo, "Add a page");
+    w.commit(Path::new(&task.worktree), "a.html", "<p>", "Add it");
+    open_pr(&w.config, &task.id, "Add a page", "", w.to(), &tools).unwrap();
+    let watching = Forges {
+        may: Forges::by_itself(&w.config, "https://github.com/me/app/pull/12").may,
+        ..tools
+    };
+    refresh_pr(&w.config, &task.id, &watching).unwrap();
+    let before = log();
+    crate::chat::egress::set_private(&w.config, true);
+    let why = refresh_pr(&w.config, &task.id, &watching).unwrap_err();
+    assert!(why.to_string().starts_with("[privado-blocked:connector]"));
+    assert_eq!(log(), before);
+    // It looks again after the same wait, also after the longest one.
+    assert_eq!(watching.paused(Duration::ZERO), Some(POLL_MIN));
+    assert_eq!(watching.paused(POLL_MAX), Some(POLL_MAX));
+    crate::chat::egress::set_private(&w.config, false);
+    assert_eq!(watching.paused(POLL_MAX), None);
+    refresh_pr(&w.config, &task.id, &watching).unwrap();
+}
+
+/// The branch of a task on `origin`, which has a second address for pushes.
+#[test]
+fn a_push_goes_only_to_the_addresses_the_person_was_shown() {
+    let Some(w) = World::new(true) else { return };
+    let other = w.base.path().canonicalize().unwrap().join("other.git");
+    sh(&w.repo, &["init", "-q", "--bare", other.to_str().unwrap()]);
+    let task = w.task(&w.add(), "Fix it");
+    let dir = Path::new(&task.worktree);
+    w.commit(dir, "f.txt", "f", "Fix");
+    let branch = format!("refs/heads/{}", task.branch);
+    let has = |at: &Path| !out(at, &["--git-dir=.", "for-each-ref", &branch]).is_empty();
+    let tools = w.no_forges();
+    let ui_text = &str::to_string;
+    // Git reads from one address and pushes to another.
+    let instead = format!("url.{}.pushInsteadOf", other.display());
+    sh(&w.repo, &["config", &instead, w.remote.to_str().unwrap()]);
+    let asks = |said: ChatError, to: &[&Path]| {
+        let to: Vec<_> = to.iter().map(|at| at.to_str().unwrap()).collect();
+        assert_eq!(String::from(said), format!("[push-to]\n{}", to.join("\n")));
+        assert!(!has(&other) && !has(&w.remote));
+    };
+    let ask = |to| push_agreed(&w.config, &task.id, to, false).unwrap_err();
+    asks(ask(None), &[&other]);
+    asks(ask(Some(w.to())), &[&other]);
+    asks(push(&w.config, &task.id, w.to()).unwrap_err(), &[&other]);
+    let opened = open_pr(&w.config, &task.id, "Fix it", "", w.to(), &tools);
+    asks(opened.unwrap_err(), &[&other]);
+    for to in [None, Some(w.to())] {
+        let opened = super::super::open_pull_request(&task.worktree, "Fix it", to, ui_text);
+        asks(opened.unwrap_err(), &[&other]);
+    }
+    // All of them, in the order that Git takes.
+    sh(&w.repo, &["config", "--unset", &instead]);
+    for at in [&w.remote, &other] {
+        let at = at.to_str().unwrap();
+        sh(
+            &w.repo,
+            &["remote", "set-url", "--add", "--push", "origin", at],
+        );
+    }
+    asks(ask(Some(w.to())), &[&w.remote, &other]);
+    let both = vec![w.to().remove(0), other.to_str().unwrap().into()];
+    push(&w.config, &task.id, both).unwrap();
+    assert!(has(&other) && has(&w.remote));
+}
+
+#[test]
+fn an_address_is_shown_without_its_password() {
+    let Some(w) = World::new(true) else { return };
+    let task = w.task(&w.add(), "Fix it");
+    let url = "https://me:secret@h.invalid/x.git";
+    sh(&w.repo, &["remote", "set-url", "--push", "origin", url]);
+    let said = push_agreed(&w.config, &task.id, None, false).unwrap_err();
+    assert_eq!(String::from(said), "[push-to]\nhttps://h.invalid/x.git");
+}
+
+/// Git takes a group of remotes with that name before the remote itself.
+#[test]
+fn a_group_in_place_of_the_remote_is_refused() {
+    let Some(w) = World::new(true) else { return };
+    let task = w.task(&w.add(), "Fix it");
+    w.commit(Path::new(&task.worktree), "f.txt", "f", "Fix");
+    let other = w.base.path().join("other.git");
+    sh(&w.repo, &["init", "-q", "--bare", other.to_str().unwrap()]);
+    sh(
+        &w.repo,
+        &["remote", "add", "other", other.to_str().unwrap()],
+    );
+    sh(&w.repo, &["config", "remotes.origin", "other"]);
+    let said = push(&w.config, &task.id, w.to()).unwrap_err();
+    assert!(String::from(said).contains("remotes.origin"));
+    assert_eq!(out(&other, &["--git-dir=.", "for-each-ref"]), "");
+}
+
+/// A question that Git cannot answer is not a repository with nowhere to push to.
+#[test]
+fn an_address_that_cannot_be_read_is_an_error() {
+    let Some(w) = World::new(false) else { return };
+    let none = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    assert_eq!(none.unwrap(), Vec::<String>::new());
+    std::fs::write(w.repo.join(".git/config"), "[broken\n").unwrap();
+    let said = agreed(&w.repo, Some(Vec::new()), None, &str::to_string);
+    let said = String::from(said.unwrap_err());
+    assert!(!said.contains("[push-to]"), "{said}");
+}
+
+/// A chat's pull request asks with the same question, before it makes a branch.
+#[test]
+fn a_chat_s_pull_request_changes_nothing_before_the_person_agreed() {
+    let Some(w) = World::new(true) else { return };
+    let dir = w.repo.to_str().unwrap();
+    let before = out(&w.repo, &["for-each-ref"]);
+    for to in [None, Some(vec!["elsewhere".to_string()])] {
+        let asked = super::super::open_pull_request(dir, "Fix it", to, &str::to_string);
+        assert!(String::from(asked.unwrap_err()).starts_with("[push-to]"));
+        assert_eq!(out(&w.repo, &["for-each-ref"]), before);
+        assert_eq!(out(&w.repo, &["symbolic-ref", "HEAD"]), "refs/heads/main");
+    }
+}
+
+/// White space at the end is part of an address, so the question has it.
+#[test]
+fn an_address_keeps_the_white_space_at_its_end() {
+    let Some(w) = World::new(true) else { return };
+    for end in [" ", "\t", "\r"] {
+        let at = format!("/srv/a{end}");
+        sh(&w.repo, &["config", "remote.origin.url", &at]);
+        let asked = agreed(&w.repo, None, None, &str::to_string).unwrap_err();
+        assert_eq!(String::from(asked), format!("[push-to]\n{at}"));
+    }
+}
+
+/// In a clone without every file (`--filter`), Git gets the others from the server when it needs
+/// them. Nothing asks for them before the person agreed to a push.
+#[test]
+fn nothing_is_fetched_before_the_person_agreed_to_a_push() {
+    let Some(w) = World::new(true) else { return };
+    let root = w.base.path().canonicalize().unwrap();
+    let from = format!("file://{}", w.remote.display());
+    for allow in ["uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"] {
+        sh(&w.remote, &["--git-dir=.", "config", allow, "true"]);
+    }
+    w.commit(&w.repo, "a.txt", "two\n", "second");
+    sh(&w.repo, &["push", "-q", "origin", "main"]);
+    std::fs::remove_dir_all(&w.repo).unwrap();
+    let here = w.repo.to_str().unwrap();
+    sh(&root, &["clone", "-q", "--filter=blob:none", &from, here]);
+    sh(&w.repo, &["config", "user.name", "Ana"]);
+    sh(&w.repo, &["config", "user.email", "ana@example.com"]);
+    let task = w.task(&w.add(), "Fix it");
+    let dir = Path::new(&task.worktree);
+    w.commit(dir, "a.txt", "three\n", "Fix");
+    let missing = || {
+        let all = ["rev-list", "--objects", "--all", "--missing=print"];
+        let all = out(dir, &all);
+        all.lines().filter(|line| line.starts_with('?')).count()
+    };
+    let asks = |lacks: usize| {
+        assert_eq!(missing(), lacks);
+        draft(&w.config, &task.id, &w.no_forges()).unwrap();
+        assert_eq!(missing(), lacks, "for the draft");
+        let said = push_agreed(&w.config, &task.id, None, false).unwrap_err();
+        assert_eq!(missing(), lacks, "for the question");
+        String::from(said)
+    };
+    assert_eq!(asks(1), format!("[push-to]\n{from}"));
+    // Somebody else goes on with the branch: only the last of their files comes with a pull.
+    sh(dir, &["push", "-q", "origin", &task.branch]);
+    let other = root.join("other");
+    let there = other.to_str().unwrap();
+    sh(&root, &["clone", "-q", "-b", &task.branch, &from, there]);
+    w.commit(&other, "b.txt", "old\n", "Theirs");
+    w.commit(&other, "b.txt", "new\n", "Theirs again");
+    sh(&other, &["push", "-q"]);
+    sh(dir, &["pull", "-q", "--ff-only", "origin", &task.branch]);
+    asks(2);
 }

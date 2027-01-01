@@ -1,7 +1,8 @@
 //! One conversation turn: stream the model's reply, run the tools it calls, and repeat until it
 //! answers, with every step saved and mirrored to the page as [`ChatEvent`]s.
 
-use crate::chat::{artifact_gate::Gate, error::ChatError};
+use crate::chat::artifact_gate::{Gate, Handed};
+use crate::chat::error::ChatError;
 use chrono::Utc;
 use futures::StreamExt;
 use log::{debug, info, warn};
@@ -55,6 +56,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             conversation.times.retain(|(i, _)| *i <= index);
             conversation.ratings.retain(|(i, _)| *i <= index);
             conversation.cut_thoughts.retain(|(i, _)| *i <= index);
+            conversation.drafts.retain(|(i, _)| *i <= index);
             true
         }
         None => false,
@@ -379,6 +381,33 @@ fn finish_guard(request: &TurnRequest) -> cortex_kernel::finish::FinishGuard {
     }
 }
 
+/// The client of the request's model, and whether the personal-data filter applies to the turn.
+async fn connect_filtered(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    fallback: Option<&str>,
+) -> Result<(DynModel<Completion>, bool), ChatError> {
+    let filter = || privacy::applies(config_dir, &request.model, fallback);
+    // Asked on both sides of making the client, which may read other settings than either.
+    let before = filter();
+    let model = host.connect_model(&request.model).await?;
+    Ok((model, before || filter()))
+}
+
+/// The gate of a turn, which also holds what the text it starts from was made from.
+fn turn_gate(
+    host: &Arc<dyn Host>,
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+    conversation: &Conversation,
+) -> Result<Arc<Gate>, ChatError> {
+    let handed = host.chat_state().part::<Handed>();
+    let given = handed.of(&request.conversation_id);
+    let gate = Gate::for_turn(config_dir, &request.model, conversation)?;
+    Ok(Arc::new(gate.adding_to(given)))
+}
+
 async fn traced_turn(
     host: &Arc<dyn Host>,
     request: &TurnRequest,
@@ -393,7 +422,7 @@ async fn traced_turn(
         from: conversation.messages.len(),
     });
     record_submission(host.as_ref(), request, &config_dir, &conversation, run);
-    let gate = Arc::new(Gate::for_turn(&config_dir, &request.model, &conversation)?);
+    let gate = turn_gate(host, &config_dir, request, &conversation)?;
     request.note_sources(host.registry());
     scheduled::watch_gate(host, &gate);
     scheduled::capture_start(host, &conversation, agent.as_ref());
@@ -404,15 +433,17 @@ async fn traced_turn(
     if let Some(agent) = crate::chat::external_turn::External::find(&config_dir, &request.model) {
         // Keep the process and consent state off every native turn's stack, including
         // nested turns that evaluate a new tool before promoting it.
-        let cancelled = Box::pin(crate::chat::external_turn::run(
+        let given = gate.given();
+        given.also(routing::messages_stay(&config_dir, id));
+        let answering = Box::pin(crate::chat::external_turn::run(
             host,
             &config_dir,
             conversation.clone(),
             request,
             agent,
             cancel,
-        ))
-        .await?;
+        ));
+        let cancelled = crate::chat::egress::only_while(given.open(&config_dir), answering).await?;
         name_unless(named, host, request, conversation);
         if cancelled {
             return Ok(Finish::Cancelled);
@@ -422,7 +453,8 @@ async fn traced_turn(
         return Ok(evidence.answer_only().finish(&saved));
     }
 
-    let model = host.connect_model(&request.model).await?;
+    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
+    let (model, filter) = connect_filtered(host, &config_dir, request, fallback.as_deref()).await?;
     if let Some(agent) = &agent {
         agents::check_budget(&config_dir, agent)?;
         record_agent_start(host.as_ref(), &config_dir, &conversation, run, agent);
@@ -434,13 +466,13 @@ async fn traced_turn(
         agent.as_ref().map(|a| a.id.as_str()),
         &request.model,
     );
-    let fallback = turn_fallback(&config_dir, request, agent.as_ref());
     // Measure synchronous preparation separately from model latency (docs/performance.md).
     let started = std::time::Instant::now();
     let cache = host.chat_state().part::<TurnStateCache>();
     let state = cache.for_turn(&config_dir, &request.model).await;
     let ((scope, offered, defer, system, window, source), reads) =
         cortex_store::io_stats::count(|| {
+            routing::settle_question(host.as_ref(), &config_dir, &conversation, &gate);
             let scope = saving::scope(host, &state, request, &conversation, &agent, &cancel);
             let (mut offered, defer, note_source) = tools_for_turn(
                 host.registry(),
@@ -472,7 +504,6 @@ async fn traced_turn(
     let (max_steps, budget) =
         turn_budget(host, request, &conversation, agent.as_ref(), &config_dir);
     let usage_at_start = conversation.usage.clone();
-    let filter = privacy::applies(&config_dir, &request.model, fallback.as_deref());
     let base = review::base(request, &conversation, &scope);
     let mut steps = TurnSteps {
         images: Default::default(),
@@ -518,10 +549,7 @@ async fn traced_turn(
         note: request.continuation(),
         ran: None,
     };
-    if cortex_kernel::agent_loop::run(&mut steps, max_steps)
-        .await
-        .map_err(ChatError::Invalid)?
-    {
+    if steps.run_to_end(max_steps).await? {
         return Ok(Finish::Cancelled);
     }
     let (conversation, finish) = verification::finish(steps, max_steps, &usage_at_start)?;
@@ -541,7 +569,7 @@ async fn prepare_conversation(
 ) -> Result<(Conversation, bool, Option<agents::Agent>), ChatError> {
     let config_dir = config_dir.to_path_buf();
     let id = request.conversation_id.as_str();
-    let mut conversation = open_conversation(&config_dir, request);
+    let mut conversation = open_conversation(&config_dir, request)?;
     // Before anything is read or run there, the person's own hooks included.
     if let Some(dir) = conversation.workdir.as_deref() {
         let cache = host.chat_state().part::<TurnStateCache>();
@@ -559,14 +587,7 @@ async fn prepare_conversation(
     {
         let cache = host.chat_state().part::<TurnStateCache>();
         let state = cache.at(&config_dir);
-        let needs = routing::needs(
-            &state,
-            Some(&conversation),
-            id,
-            conversation.project_id.as_deref(),
-            &text,
-        );
-        if !needs.in_history && needs.titles.is_empty() {
+        if !routing::needs(&state, Some(&conversation), id, None, &text).stay_here() {
             let workdir = conversation.workdir.clone();
             text = crate::chat::hooks::shape_text(
                 &config_dir,
@@ -612,17 +633,21 @@ async fn prepare_conversation(
     Ok((conversation, named, agent))
 }
 
-/// The conversation the request continues, or a new one set up as the request describes.
-fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Conversation {
+/// The conversation the request continues, or, when there is none, a new one set up as the request
+/// describes. One that cannot be read is neither continued nor written over.
+fn open_conversation(
+    config_dir: &std::path::Path,
+    request: &TurnRequest,
+) -> Result<Conversation, ChatError> {
     let id = request.conversation_id.as_str();
-    match store::load_conversation(config_dir, id) {
-        Ok(c) => {
+    Ok(match store::find_conversation(config_dir, id)? {
+        Some(c) => {
             if c.temporary {
                 crate::chat::audit::mark_temporary(config_dir, id);
             }
             c
         }
-        Err(_) => {
+        None => {
             let mut c = Conversation::new(id.to_string(), request.project_id.clone(), None);
             crate::chat::code::set_workdir(config_dir, &mut c, request.workdir.as_deref());
             c.folders = request.folders.clone();
@@ -630,7 +655,7 @@ fn open_conversation(config_dir: &std::path::Path, request: &TurnRequest) -> Con
             c.temporary = request.temporary;
             c
         }
-    }
+    })
 }
 
 /// What the user did says something about the last answer, rated or not: an edit, a resume or
@@ -746,6 +771,7 @@ pub use request::*;
 use results::*;
 use retry::{gave_up, units, FailedCalls, FailedModels, Next, RetryNotice};
 use routing::*;
+pub(crate) use routing::{answer_stays, speech_stays, text_stays, Place};
 use runner::*;
 pub(in crate::chat) use scheduled::*;
 use steps::*;
@@ -762,13 +788,15 @@ mod audit_tests;
 #[cfg(test)]
 mod background_tests;
 #[cfg(test)]
+mod between_tries_tests;
+#[cfg(test)]
 mod budget_tests;
 #[cfg(test)]
 mod cache_tests;
 #[cfg(test)]
 mod change_folder_tests;
 #[cfg(test)]
-mod classification_tests;
+pub(in crate::chat) mod classification_tests;
 #[cfg(test)]
 mod cut_thought_tests;
 #[cfg(test)]
@@ -810,6 +838,8 @@ mod presence_tests;
 #[cfg(test)]
 mod privado_tests;
 #[cfg(test)]
+mod proof_tests;
+#[cfg(test)]
 mod read_ahead_tests;
 #[cfg(test)]
 mod restore_point_tests;
@@ -819,6 +849,8 @@ mod saving_tests;
 mod sending_after_reading_tests;
 #[cfg(test)]
 mod sending_tests;
+#[cfg(test)]
+mod sheet_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]
@@ -831,6 +863,8 @@ mod turn_tests;
 mod unattended_tests;
 #[cfg(test)]
 mod website_tests;
+#[cfg(test)]
+mod written_call_tests;
 
 #[cfg(test)]
 mod tests;

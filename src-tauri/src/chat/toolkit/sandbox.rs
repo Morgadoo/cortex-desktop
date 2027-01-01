@@ -34,6 +34,8 @@ pub(in crate::chat) use files::Workspace;
 pub(crate) use lent::clear_what_was_left;
 use lent::Lent;
 pub(in crate::chat) use lent::{attached_in, Attachments, ATTACHED};
+#[cfg(target_os = "linux")]
+pub(in crate::chat) use limits::limit_memory_of;
 use limits::*;
 pub(crate) use mounts::command_mounts;
 #[cfg(target_os = "linux")]
@@ -150,6 +152,7 @@ pub(crate) fn bubblewrap() -> Option<&'static PathBuf> {
                 .args(mounts)
                 .args(ISOLATION)
                 .args(["--", "true"])
+                .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status()
@@ -234,6 +237,36 @@ pub(crate) fn unsandboxed_for_test() -> &'static std::sync::Mutex<Vec<PathBuf>> 
     DIRS.get_or_init(Default::default)
 }
 
+/// Python's packages here, asked once, and the advice on charts that goes with them. Nothing is
+/// known off Linux, where `python3` can be a stand-in that opens the system's installer.
+fn python_notes() -> &'static (&'static str, String) {
+    static FOUND: OnceLock<(&'static str, String)> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        // `-I` leaves out the person's own folder, which a run does not see.
+        let ask = "from importlib.util import find_spec as f; print(*[p for p in ('numpy', 'pandas', 'matplotlib', 'scipy', 'openpyxl', 'PIL') if f(p)], sep=', ')";
+        let python = interpreters().get("python").filter(|_| cfg!(target_os = "linux"));
+        let out = python.and_then(|python| {
+            let mut asked = std::process::Command::new(python);
+            asked.args(["-I", "-c", ask]).stdin(Stdio::null()).output().ok()
+        });
+        let out = out.filter(|out| out.status.success());
+        python_note(out.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string()))
+    })
+}
+
+fn python_note(found: Option<String>) -> (&'static str, String) {
+    let charts = " (for Python charts, matplotlib with plt.savefig('chart.png'))";
+    let Some(found) = found else {
+        return (charts, String::new());
+    };
+    let charts = found.contains("matplotlib").then_some(charts);
+    let note = match found.is_empty() {
+        true => " Python has only its standard library: no numpy, pandas or matplotlib.".into(),
+        false => format!(" Besides its standard library Python has only {found}."),
+    };
+    (charts.unwrap_or_default(), note)
+}
+
 /// The `run_code` tool, when an interpreter is installed (or the workbench is ready).
 #[cfg(test)]
 pub(crate) fn definition(bench: &Bench, config_dir: &Path) -> Option<ChatTool> {
@@ -272,15 +305,20 @@ pub(crate) fn definition_with(bench: &Bench, workbench_on: bool) -> Option<ChatT
         None if bubblewrap().is_some() => "It runs isolated: no network, the user's files are hidden, and only the workspace is writable.".to_string(),
         None => "It runs on the user's machine with a cleared environment.".to_string(),
     };
+    // The workbench's own text lists what its image has.
+    let (charts, python) = match bench {
+        Some(_) => &python_note(None),
+        None => python_notes(),
+    };
     Some(ChatTool {
         name: RUN_CODE.into(),
         description: format!(
             "Run code and get its output: for calculations, data analysis, parsing files, \
              converting formats and making charts. Runs in this conversation's workspace folder, \
-             which keeps files between runs; save charts or results there as files (for Python \
-             charts, matplotlib with plt.savefig('chart.png')) and they are shown to the user. \
+             which keeps files between runs; save charts or results there as files{charts} \
+             and they are shown to the user. \
              An app or page for the user goes in `canvas`, not here: files left here do not open. \
-             Print what you need to see. {isolation} Languages: {}.",
+             Print what you need to see. {isolation}{python} Languages: {}.",
             langs.join(", ")
         ),
         parameters: json!({
@@ -352,6 +390,10 @@ fn tail(text: &[u8]) -> String {
     )
 }
 
+/// Said when Privado was turned on after a run was let through with the network.
+pub(crate) const NOW_PRIVATE: &str =
+    "Private was turned on, so this did not start with the network. Run it again to run it offline.";
+
 /// Runs `code`, returning a JSON report of its exit, output and files.
 /// An agent's own environment (Osaurus's machine per agent): a home folder that keeps its files
 /// and installed packages across all its chats, apart from other agents', and, when the user
@@ -396,6 +438,33 @@ pub(in crate::chat) fn reset_agent_env(config_dir: &Path, id: &str) -> Result<()
     }
 }
 
+/// Runs a code block the person pressed Run on. `None`, with nothing run, where nothing isolates it
+/// and they have not said yes to this computer (`on_computer`).
+pub(in crate::chat) async fn run_snippet(
+    bench: &Bench,
+    config_dir: &Path,
+    args: &Value,
+    on_computer: bool,
+) -> Option<Outcome> {
+    // Looked at first, so that `isolated` counts it.
+    crate::chat::workbench::ready(bench, config_dir).await;
+    if !on_computer && !isolated(bench, config_dir) {
+        return None;
+    }
+    let attached = Attachments::default();
+    let run = run_in(
+        bench,
+        config_dir,
+        "snippets",
+        args,
+        None,
+        !on_computer,
+        &attached,
+    );
+    Some(run.await)
+}
+
+#[cfg(test)]
 pub async fn run(bench: &Bench, config_dir: &Path, conversation_id: &str, args: &Value) -> Outcome {
     let attached = Attachments::default();
     run_in(
@@ -505,6 +574,12 @@ pub(in crate::chat) async fn run_in(
     #[cfg(not(target_os = "linux"))]
     let memory_limit: Option<u64> = None;
 
+    // It was let through before the files were lent and the container's state asked for.
+    if env.is_some_and(|e| e.network) && crate::chat::egress::private_in(config_dir) {
+        drop(command);
+        end_run(keeper, true).await;
+        return err(NOW_PRIVATE.into());
+    }
     let started = Instant::now();
     let child = match command.spawn() {
         Ok(c) => c,
@@ -519,17 +594,9 @@ pub(in crate::chat) async fn run_in(
         timeout
     };
     let (exit_code, stdout, stderr, timed_out) =
-        match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
-            Ok(Ok(out)) => (
-                out.status.code(),
-                tail(&out.stdout),
-                tail(&out.stderr),
-                // `timeout` exits with 124 when it stopped the program.
-                bench.is_some() && out.status.code() == Some(124),
-            ),
-            Ok(Err(e)) => return err(format!("The run failed: {e}")),
-            // Dropping the future kills the process; an isolated one is ended below.
-            Err(_) => (None, String::new(), String::new(), true),
+        match output_of(child, limit, bench.is_some()).await {
+            Ok(ended) => ended,
+            Err(e) => return err(format!("The run failed: {e}")),
         };
     end_run(keeper, timed_out).await;
     let files = changed_files(&before, &lent.not_attached(snapshot(&dir)));
@@ -552,11 +619,44 @@ pub(in crate::chat) async fn run_in(
     let failed = timed_out || exit_code != Some(0);
     let mut text = serde_json::to_string_pretty(&report).unwrap_or_default();
     if timed_out {
-        text.push_str(&format!("\n\nThe run was stopped after {timeout} seconds."));
+        text.push_str(&stopped_note(timeout, stdout.trim().is_empty()));
     }
     Outcome {
         text,
         is_error: failed,
+    }
+}
+
+/// The exit code, output and errors of a run that has at most `limit` seconds, and whether it was
+/// stopped for its time.
+async fn output_of(
+    child: tokio::process::Child,
+    limit: u64,
+    in_workbench: bool,
+) -> std::io::Result<(Option<i32>, String, String, bool)> {
+    match tokio::time::timeout(Duration::from_secs(limit), child.wait_with_output()).await {
+        Ok(out) => out.map(|out| {
+            let code = out.status.code();
+            // `timeout` exits with 124 when it stopped the program.
+            let stopped = in_workbench && code == Some(124);
+            (code, tail(&out.stdout), tail(&out.stderr), stopped)
+        }),
+        // Dropping the future kills the process; an isolated one is ended by the caller.
+        Err(_) => Ok((None, String::new(), String::new(), true)),
+    }
+}
+
+/// What follows the report of a run that reached its limit. One that had printed nothing leaves
+/// nothing to go on, and the same program with more time mostly ends the same way.
+fn stopped_note(timeout: u64, silent: bool) -> String {
+    let stopped = format!("\n\nThe run was stopped after {timeout} seconds.");
+    match silent {
+        true => format!(
+            "{stopped} It had printed nothing, so nothing is known from it. Before you give it more \
+             time, change it: print what it has as it goes, have it end by itself before the limit \
+             with the best it found, or work part of it out first so that less is left to try."
+        ),
+        false => stopped,
     }
 }
 
@@ -619,6 +719,21 @@ mod tests {
         assert!(says_it_mounts_open([old, new].concat().as_bytes()));
     }
 
+    #[test]
+    fn the_description_says_which_packages_python_has() {
+        let (charts, none) = python_note(Some(String::new()));
+        assert!(charts.is_empty() && none.contains("only its standard library"));
+        let (charts, some) = python_note(Some("numpy, matplotlib".into()));
+        assert!(charts.contains("plt.savefig") && some.ends_with("only numpy, matplotlib."));
+        assert!(python_note(None).1.is_empty(), "nothing is known");
+        if cfg!(target_os = "linux") && languages().contains(&"python") {
+            let text = definition_with(&Bench::default(), false)
+                .unwrap()
+                .description;
+            assert!(text.contains("standard library"), "{text}");
+        }
+    }
+
     #[tokio::test]
     async fn runs_code_in_the_workspace_and_lists_its_files() {
         if !languages().contains(&"python") {
@@ -663,6 +778,39 @@ mod tests {
         let slow = run(&Bench::default(), dir.path(), "conv", &json!({ "language": "python", "code": "import time\ntime.sleep(5)", "timeout_seconds": 1 })).await;
         assert!(slow.is_error && slow.text.contains("\"timed_out\": true"));
         assert_eq!(programs_left(dir.path()), 0);
+    }
+
+    /// "Run" on a code block: where nothing isolates it, only a yes to this computer runs it.
+    #[tokio::test]
+    async fn a_code_block_runs_on_this_computer_only_after_a_yes() {
+        if !languages().contains(&"bash") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let bench = Bench::default();
+        let code = json!({ "language": "bash", "code": "echo ran > ran.txt" });
+        let ran = workspace(dir.path(), "snippets").unwrap().join("ran.txt");
+        let mark = |on: bool| {
+            let mut without = unsandboxed_for_test().lock().unwrap();
+            without.retain(|d| d != dir.path());
+            if on {
+                without.push(dir.path().to_path_buf());
+            }
+        };
+        mark(true);
+        let asked = run_snippet(&bench, dir.path(), &code, false).await;
+        assert!(asked.is_none() && !ran.exists(), "it ran without a yes");
+        let outcome = run_snippet(&bench, dir.path(), &code, true).await.unwrap();
+        assert!(!outcome.is_error && ran.exists(), "{}", outcome.text);
+        mark(false);
+        if cfg!(target_os = "linux") && here_for_test() {
+            let outcome = run_snippet(&bench, dir.path(), &code, false).await.unwrap();
+            assert!(
+                outcome.text.contains("\"isolated\": true"),
+                "{}",
+                outcome.text
+            );
+        }
     }
 
     /// How many program files the chat's workspace holds.
@@ -737,6 +885,14 @@ mod tests {
 #[cfg(all(test, target_os = "linux"))]
 mod limit_tests {
     use super::*;
+
+    #[test]
+    fn only_a_stopped_run_that_said_nothing_is_told_how_to_go_on() {
+        let (silent, spoke) = (stopped_note(30, true), stopped_note(30, false));
+        assert!(silent.starts_with(&spoke));
+        assert!(silent.contains("print what it has as it goes"), "{silent}");
+        assert_eq!(spoke, "\n\nThe run was stopped after 30 seconds.");
+    }
 
     /// With a user scope, a run cannot start more than its share of processes.
     #[tokio::test]
@@ -840,6 +996,22 @@ mod permission_tests {
     use super::*;
 
     #[cfg(unix)]
+    #[tokio::test]
+    async fn code_does_not_start_with_the_network_once_privado_is_on() {
+        let dir = crate::chat::egress::private_folder(false);
+        let env = agent_env(dir.path(), "agent-a", true).unwrap();
+        let args = json!({ "language": "bash", "code": "echo started" });
+        let attached = Attachments::default();
+        let bench = Bench::default();
+        let run = |env| run_in(&bench, dir.path(), "c1", &args, env, false, &attached);
+        let refused = run(Some(&env)).await;
+        assert!(
+            refused.is_error && refused.text == NOW_PRIVATE,
+            "{}",
+            refused.text
+        );
+    }
+
     #[tokio::test]
     async fn agents_keep_their_own_environment() {
         // On Linux the runs of this test are isolated or refused.

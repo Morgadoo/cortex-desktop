@@ -3,27 +3,34 @@
 //! other sessions' run on this computer, each behind the approval prompt (`place`, `host`).
 
 mod background;
+mod caches;
 mod host;
 mod isolation;
+#[cfg(all(test, target_os = "linux"))]
+mod package_tests;
 mod place;
 mod refusals;
 mod run;
 #[cfg(all(test, target_os = "linux"))]
 mod stop_tests;
 
-pub(crate) use background::{in_task_sandbox, Isolated};
+#[cfg(test)]
+pub(crate) use background::in_task_sandbox;
+pub(crate) use background::{in_task_sandbox_apart, Isolated};
+pub(crate) use caches::{remove_built, tidy_caches};
 pub(crate) use host::{on_their_path, shell_line};
 pub(crate) use isolation::Backends;
-pub(crate) use isolation::{cargo_note, remove_built, remove_left};
+pub(crate) use isolation::{cargo_note, remove_left};
 #[cfg(test)]
 pub(crate) use place::task_sandboxed;
 pub(crate) use place::{
-    added_folder, always_online, on_computer_property, on_this_computer, place, sandbox_available,
-    Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
+    added_folder, always_online, changed_folder, on_computer_property, on_this_computer, place,
+    sandbox_available, Place, ISOLATED_ONLY, ON_COMPUTER, SCRIPT,
 };
 
 use super::filesystem::sanitize_user_path;
 use crate::account::AccountId;
+use crate::chat::sandbox::NOW_PRIVATE;
 use crate::settings::{load_account_settings, FolderUse};
 use crate::support::child::gone;
 use crate::support::folder::{Folder, Held};
@@ -91,6 +98,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: crate::chat::packages::shop(),
             }),
             ..Self::new(enabled, allowed_roots)
         }
@@ -113,6 +121,7 @@ impl BashConnector {
             .map(|(config_dir, cache_dir)| isolation::Places {
                 config_dir,
                 cache_dir,
+                packages: crate::chat::packages::shop(),
             });
         Self {
             places,
@@ -241,6 +250,7 @@ impl BashConnector {
             places: Some(isolation::Places {
                 config_dir: config_dir.to_path_buf(),
                 cache_dir: cache_dir.to_path_buf(),
+                packages: None,
             }),
             ..Self::new(false, Vec::new())
         }
@@ -697,6 +707,18 @@ impl BashConnector {
             save_before(scope).await;
         }
         let keeper = prepared.keeper.as_ref();
+        // Choosing the image and saving the folder take time: Privado may be on by now.
+        if request.network
+            && prepared.isolation == isolation::Isolation::Container
+            && crate::chat::egress::private_in(&places.config_dir)
+        {
+            drop(process);
+            if let Some(keeper) = keeper {
+                keeper.ended();
+                gone(keeper).await;
+            }
+            return Err(ToolError::AccessDenied(NOW_PRIVATE.into()));
+        }
         let ran = execute(process, call.timeout_ms, prepared.linked.as_ref(), keeper).await;
         if let Some(keeper) = keeper {
             // What it left running ends with it.
@@ -716,6 +738,9 @@ impl BashConnector {
             && isolation::found_another(status.code(), stderr)
         {
             return Err(refused(&roots[0], Refused::Replaced));
+        }
+        if let Some(words) = &prepared.words {
+            prepared.notices.extend(words.told(!status.success()));
         }
         let mut out = report(&call, &cwd, ran);
         out["isolation"] = prepared.isolation.as_str().into();
@@ -1036,6 +1061,7 @@ mod tests {
             places: Some(isolation::Places {
                 config_dir: base.join("config"),
                 cache_dir: base.join("cache"),
+                packages: None,
             }),
             ..connector
         }
@@ -1096,6 +1122,43 @@ mod tests {
         assert!(refused.contains("not run") && is_not_isolated(&refused));
         assert!(!tree.path().join("inside.txt").exists());
         assert!(!home.path().join("x").exists());
+    }
+
+    /// Choosing the image and saving the folder take time: Privado is read again before the start.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_container_with_the_network_does_not_start_once_privado_is_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let (base, tree) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let connector = with_places(BashConnector::new(false, Vec::new()), base.path());
+        let config = base.path().join("config");
+        crate::chat::egress::set_private(&config, false);
+        let private = crate::chat::egress::private_folder(false);
+        // Podman that is asked whether the image is here while the person turns Privado on.
+        let (podman, asked) = (base.path().join("podman"), base.path().join("asked"));
+        let script = format!(
+            "#!/bin/sh\necho \"$1\" >> '{}'\ncp -r '{}/.' '{}'\n",
+            asked.display(),
+            private.path().display(),
+            config.display()
+        );
+        std::fs::write(&podman, script).unwrap();
+        std::fs::set_permissions(&podman, PermissionsExt::from_mode(0o700)).unwrap();
+        let backends = isolation::Backends {
+            podman: Some(vec![podman.into()]),
+            ..Default::default()
+        };
+        let ran = connector
+            .run_task_command_with(
+                json!({ "command": "touch x" }),
+                &task_scope(tree.path(), Network::Open),
+                &backends,
+            )
+            .await;
+        assert!(crate::chat::egress::private_in(&config));
+        let asked = std::fs::read_to_string(asked).unwrap();
+        assert!(!asked.lines().any(|a| a == "run"), "{asked}{ran:?}");
+        assert!(matches!(ran, Err(ToolError::AccessDenied(why)) if why == NOW_PRIVATE));
     }
 
     /// The bubblewrap fallback through the connector: a write outside the worktree fails, the
@@ -1271,9 +1334,11 @@ mod tests {
         }
         assert!(left_behind.is_empty(), "{left_behind:?}");
         // Nothing of the environment files is left either.
-        let left = std::fs::read_dir(base.path().join("cache").join("task-shell"))
-            .map(|d| d.count())
-            .unwrap_or(0);
-        assert_eq!(left, 0);
+        let left = std::fs::read_dir(base.path().join("cache").join("task-shell")).unwrap();
+        let left = left.flatten().map(|entry| entry.file_name());
+        let left: Vec<_> = left
+            .filter(|name| name.to_string_lossy().ends_with(".env"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 }

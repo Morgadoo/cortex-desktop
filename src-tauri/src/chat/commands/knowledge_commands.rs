@@ -265,7 +265,7 @@ pub(crate) async fn chat_preview_instructions(
     let response = tokio::time::timeout(std::time::Duration::from_secs(60), model.call(request))
         .await
         .map_err(|_| "The provider did not answer in time.".to_string())?
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::chat::egress::rig_reason(&e))?;
     Ok(response.text())
 }
 
@@ -422,9 +422,11 @@ pub(crate) fn chat_set_skill_enabled(
     Ok(crate::chat::skills::list(&dir))
 }
 
-/// Imports a `SKILL.md` the user picks; returns the skill's name, or `None` when cancelled.
+/// Imports a `SKILL.md` the user picks, or says that its name is taken; `None` when cancelled.
 #[tauri::command]
-pub(crate) async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, String> {
+pub(crate) async fn chat_import_skill(
+    app: AppHandle,
+) -> Result<Option<crate::chat::skills::SkillImport>, String> {
     use tauri_plugin_dialog::DialogExt;
     let Some(path) = crate::support::dialogs::pick_file(
         app.dialog()
@@ -437,8 +439,25 @@ pub(crate) async fn chat_import_skill(app: AppHandle) -> Result<Option<String>, 
         return Ok(None);
     };
     let path = path.into_path().map_err(|e| e.to_string())?;
-    crate::chat::skills::import(&config_dir(&app)?, &path)
-        .map(Some)
+    let found = crate::chat::skills::from_path(&path)?;
+    Ok(Some(waiting_skill(&app).add(&config_dir(&app)?, found)?))
+}
+
+/// The imported skills that wait for the person's answer.
+fn waiting_skill(app: &AppHandle) -> std::sync::Arc<crate::chat::skills::Waiting> {
+    app.state::<ChatState>().part()
+}
+
+/// The person's answer to question `id` about an imported skill whose name is taken; returns the
+/// name when the skill took it. Their own skill then stays under another one, turned off.
+#[tauri::command]
+pub(crate) fn chat_replace_skill(
+    app: AppHandle,
+    id: String,
+    yes: bool,
+) -> Result<Option<String>, String> {
+    waiting_skill(&app)
+        .answer(&config_dir(&app)?, &id, yes)
         .map_err(String::from)
 }
 
@@ -510,12 +529,15 @@ pub(crate) fn chat_skill_remove_file(
     Ok(crate::chat::skills::list(&dir))
 }
 
-/// Imports a skill from a link (a GitHub folder or a SKILL.md); returns its name.
+/// Imports a skill from a link (a GitHub folder or a SKILL.md), or says that its name is taken.
 #[tauri::command]
-pub(crate) async fn chat_import_skill_url(app: AppHandle, url: String) -> Result<String, String> {
-    crate::chat::skills::import_from_link(&config_dir(&app)?, &url)
-        .await
-        .map_err(String::from)
+pub(crate) async fn chat_import_skill_url(
+    app: AppHandle,
+    url: String,
+) -> Result<crate::chat::skills::SkillImport, String> {
+    let dir = config_dir(&app)?;
+    let found = crate::chat::skills::from_link(&dir, &url).await?;
+    waiting_skill(&app).add(&dir, found).map_err(String::from)
 }
 
 /// The learning switches (weekly knowledge review, skills from work); `change` sets them.

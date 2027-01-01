@@ -45,6 +45,7 @@ impl Setup {
             image: &self.image,
             image_dir: self.dir.path().join("image"),
             net_root: self.dir.path().join("net"),
+            install: "test".into(),
         }
     }
 }
@@ -176,8 +177,8 @@ async fn a_refusal_names_the_agents() {
     );
     // A machine whose agent is gone goes by its container's name.
     assert_eq!(
-        names(dir, &["gone".to_string()]),
-        ["cortex-agent-gone".to_string()]
+        names(dir, &s.manager(), &["gone".to_string()]),
+        ["cortex-agent-test-gone".to_string()]
     );
 }
 
@@ -188,7 +189,7 @@ async fn deleting_the_agent_destroys_its_machine() {
     add(dir, "a1", "Ana");
     create(dir, &s.manager(), "a1", &mut |_| {}).await.unwrap();
     start(dir, &s.manager(), "a1", &mut |_| {}).await.unwrap();
-    assert!(s.fake.container("cortex-agent-a1").is_some());
+    assert!(s.fake.container("cortex-agent-test-a1").is_some());
 
     let left = delete_with_machine(dir, &s.manager(), "a1", false)
         .await
@@ -237,4 +238,149 @@ async fn destroying_leaves_the_agent_without_a_machine() {
         MachineState::Unavailable
     );
     assert_eq!(find(dir, "a1").unwrap().machine, None);
+}
+
+/// The page asks for the machine's state all the time, and the model may go on: neither gives a
+/// machine whose stop failed its way out again.
+#[tokio::test]
+async fn a_machine_whose_stop_failed_gets_no_new_proxy() {
+    use crate::chat::machines::control;
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    assert!(s.machines.net.get("a1").is_some());
+    *s.fake.broken.lock().unwrap() = vec!["stop"];
+    let state = stop(dir, &m, "a1").await.unwrap();
+    assert!(matches!(state, MachineState::Error { .. }));
+    assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Running);
+    ensure_network(dir, &m, "a1", true);
+    assert!(s.machines.net.get("a1").is_none());
+    // The person lets the agent go on.
+    let resume = Some(control::ControlRequest::Resume);
+    control::request(&s.machines, "a1", resume);
+    ensure_network(dir, &m, "a1", true);
+    assert!(s.machines.net.get("a1").is_some());
+}
+
+/// While a stop waits its turn, neither a button nor the page's look at the state opens a way
+/// out for the machine that still runs.
+#[tokio::test]
+async fn a_machine_that_is_being_stopped_gets_no_new_proxy() {
+    use crate::chat::machines::control::{self, ControlRequest::*};
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    start(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    let held = s.machines.changing.lock().await;
+    let stopping = stop(dir, &m, "a1");
+    tokio::pin!(stopping);
+    assert!(futures::poll!(&mut stopping).is_pending());
+    for asked in [Resume, Take, GiveBack] {
+        control::request(&s.machines, "a1", Some(asked));
+        assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Running);
+        ensure_network(dir, &m, "a1", true);
+        assert!(s.machines.net.get("a1").is_none(), "{asked:?}");
+    }
+    drop(held);
+    assert_eq!(stopping.await.unwrap(), MachineState::Stopped);
+}
+
+/// A start that waits for a removal finds that the agent has no machine any more.
+#[tokio::test]
+async fn a_start_that_waited_for_a_removal_makes_nothing() {
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    for by_agent in [false, true] {
+        let held = s.machines.changing.lock().await;
+        let removing = destroy(dir, &m, "a1");
+        tokio::pin!(removing);
+        assert!(futures::poll!(&mut removing).is_pending());
+        let mut events = |_| {};
+        let starting = start_as(dir, &m, "a1", &mut events, by_agent);
+        tokio::pin!(starting);
+        // The person's waits for its turn; the agent's is refused on arrival.
+        let early = futures::poll!(&mut starting);
+        assert_eq!(early.is_ready(), by_agent);
+        drop(held);
+        let (removed, started) = match early {
+            std::task::Poll::Ready(started) => (removing.await, started),
+            std::task::Poll::Pending => tokio::join!(removing, starting),
+        };
+        assert_eq!(removed.unwrap(), MachineState::None);
+        let failed = matches!(
+            started.unwrap(),
+            MachineStart::Done {
+                state: MachineState::Error { .. }
+            }
+        );
+        assert!(failed, "{by_agent}");
+        assert!(s.fake.containers.lock().unwrap().is_empty(), "{by_agent}");
+        assert_eq!(find(dir, "a1").unwrap().machine, None);
+        create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    }
+}
+
+/// The agent asks to start its machine before the person's stop, while it is under way, and after
+/// the start began to wait: the machine stays stopped. Asked for after the stop is over, it starts.
+#[tokio::test]
+async fn a_start_that_waited_for_a_stop_leaves_the_machine_stopped() {
+    let s = Setup::new(Fake::new());
+    let (dir, m) = (s.dir.path(), s.manager());
+    add(dir, "a1", "Ana");
+    create(dir, &m, "a1", &mut |_| {}).await.unwrap();
+    let running = MachineStart::Done {
+        state: MachineState::Running,
+    };
+    for start_first in [true, false] {
+        // From stopped, each time after the first.
+        let begun = start_as(dir, &m, "a1", &mut |_| {}, true).await.unwrap();
+        assert_eq!(begun, running, "{start_first}");
+        let starts = s.fake.calls_to("start").len();
+        let held = s.machines.changing.lock().await;
+        let mut events = |_| {};
+        let starting = start_as(dir, &m, "a1", &mut events, true);
+        let stopping = stop(dir, &m, "a1");
+        tokio::pin!(starting, stopping);
+        let started = if start_first {
+            assert!(futures::poll!(&mut starting).is_pending());
+            assert!(futures::poll!(&mut stopping).is_pending());
+            drop(held);
+            let (started, stopped) = tokio::join!(starting, stopping);
+            assert_eq!(stopped.unwrap(), MachineState::Stopped);
+            started
+        } else {
+            assert!(futures::poll!(&mut stopping).is_pending());
+            let early = futures::poll!(&mut starting);
+            drop(held);
+            assert_eq!(stopping.await.unwrap(), MachineState::Stopped);
+            match early {
+                std::task::Poll::Ready(started) => started,
+                std::task::Poll::Pending => starting.await,
+            }
+        };
+        let refused = matches!(
+            started.unwrap(),
+            MachineStart::Done {
+                state: MachineState::Error { .. }
+            }
+        );
+        assert!(refused, "{start_first}");
+        assert_eq!(s.fake.calls_to("start").len(), starts, "{start_first}");
+        assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Stopped);
+    }
+    // A whole stop between the start's arrival and its turn.
+    let held = s.machines.changing.lock().await;
+    let mut events = |_| {};
+    let starting = start_as(dir, &m, "a1", &mut events, true);
+    tokio::pin!(starting);
+    assert!(futures::poll!(&mut starting).is_pending());
+    s.machines.controls.ending("a1").done();
+    drop(held);
+    assert_ne!(starting.await.unwrap(), running);
+    assert_eq!(status(dir, &m, "a1").await.unwrap(), MachineState::Stopped);
 }

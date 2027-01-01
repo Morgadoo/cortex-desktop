@@ -4,9 +4,11 @@
 use std::iter::Peekable;
 use std::str::Chars;
 
+use crate::read_only::Word;
+
 /// `None` where the shell puts something else in the place of a part of the text, or gives a part
 /// of it to a program or a name: an expansion, a here-document, a function.
-pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
+pub(super) fn commands(text: &str) -> Option<Vec<Vec<Word>>> {
     let mut commands = Vec::new();
     let mut open = Open::default();
     let mut chars = text.chars().peekable();
@@ -31,7 +33,7 @@ pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
                 }
             }
             '<' | '>' => {
-                let number = |w: &String| w.chars().all(|c| c.is_ascii_digit());
+                let number = |w: &Word| w.text.chars().all(|c| c.is_ascii_digit());
                 if open.word.as_ref().is_some_and(number) {
                     open.word = None;
                 }
@@ -51,14 +53,18 @@ pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
             // One without its pair is a letter.
             '\'' if chars.clone().any(|c| c == '\'') => {
                 let quoted = chars.by_ref().take_while(|c| *c != '\'');
-                open.word.get_or_insert_default().extend(quoted);
+                open.word.get_or_insert_default().text.extend(quoted);
             }
             '"' if chars.clone().any(|c| c == '"') => open.quoted(&mut chars)?,
             '\\' => open.escaped(&mut chars),
             '#' if open.word.is_none() && !cfg!(windows) => {
                 while chars.next_if(|c| *c != '\n').is_some() {}
             }
-            c => open.push(c),
+            c => {
+                open.push(c);
+                let word = open.word.get_or_insert_default();
+                word.pattern |= matches!(c, '*' | '?' | '[' | '~');
+            }
         }
     }
     open.end(&mut commands);
@@ -68,15 +74,15 @@ pub(super) fn commands(text: &str) -> Option<Vec<Vec<String>>> {
 /// The command being read.
 #[derive(Default)]
 struct Open {
-    words: Vec<String>,
-    word: Option<String>,
+    words: Vec<Word>,
+    word: Option<Word>,
     /// The next word is where a redirection goes.
     target: bool,
 }
 
 impl Open {
     fn push(&mut self, c: char) {
-        self.word.get_or_insert_default().push(c);
+        self.word.get_or_insert_default().text.push(c);
     }
 
     fn end_word(&mut self) {
@@ -87,7 +93,7 @@ impl Open {
         }
     }
 
-    fn end(&mut self, commands: &mut Vec<Vec<String>>) {
+    fn end(&mut self, commands: &mut Vec<Vec<Word>>) {
         self.end_word();
         let words = std::mem::take(self).words;
         if !words.is_empty() {

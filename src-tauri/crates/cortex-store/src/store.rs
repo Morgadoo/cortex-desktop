@@ -8,6 +8,7 @@ pub mod assignment;
 pub mod chat_groups;
 pub mod seen;
 use crate::error::StoreError;
+use crate::references::References;
 use crate::settings_file::{self, Storage};
 use std::path::{Path, PathBuf};
 
@@ -59,6 +60,18 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
         log::warn!("ignoring {e}");
         None
     })
+}
+
+/// The files of `dir` that each hold one record, in no particular order; none when it cannot be
+/// read. While a record is saved, a copy of it stands beside it under another ending, and stays
+/// after a crash: a list that read it would show the record twice.
+pub fn record_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
 }
 
 // Chats and durable run results must use the same execution vocabulary.
@@ -185,6 +198,10 @@ pub struct Conversation {
     /// refuse a thought it did not finish.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cut_thoughts: Vec<(usize, CutThought)>,
+    /// Replies the engine went on after, by message index: once an answer follows in the same turn,
+    /// what they said is an earlier version of it ([`Part::Draft`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drafts: Vec<(usize, ())>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -226,6 +243,9 @@ pub struct Conversation {
     /// (R5.10): its history may quote it, so it stays on this computer from then on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confidential: bool,
+    /// What the tools gave the text of, which its history holds.
+    #[serde(default, skip_serializing_if = "References::is_empty")]
+    pub tools_read: References,
     /// What was last read or saved of what a person can change ([`seen`]).
     #[serde(skip)]
     pub seen: seen::Seen,
@@ -364,6 +384,7 @@ impl Conversation {
             times: Vec::new(),
             thought: Vec::new(),
             cut_thoughts: Vec::new(),
+            drafts: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,
@@ -380,6 +401,7 @@ impl Conversation {
             card: None,
             share_with_project: true,
             confidential: false,
+            tools_read: References::default(),
             seen: Default::default(),
         }
     }
@@ -459,12 +481,20 @@ pub fn save_chat_defaults(config_dir: &Path, params: ChatParams) -> Result<ChatP
 }
 
 pub fn load_conversation(config_dir: &Path, id: &str) -> Result<Conversation, StoreError> {
-    let chat: Conversation =
-        read_json(&conversation_path(config_dir, id)?).ok_or_else(|| StoreError::NotFound {
-            kind: "conversation",
-            id: id.to_string(),
-        })?;
-    seen::saw(&chat);
+    find_conversation(config_dir, id)?.ok_or_else(|| StoreError::NotFound {
+        kind: "conversation",
+        id: id.to_string(),
+    })
+}
+
+/// The conversation `id`; `None` only when there is none. One that cannot be read is an error: it
+/// may be confidential.
+pub fn find_conversation(config_dir: &Path, id: &str) -> Result<Option<Conversation>, StoreError> {
+    let path = conversation_path(config_dir, id)?;
+    let chat: Option<Conversation> = settings_file::read_json(&path, Storage::Sealed)?;
+    if let Some(chat) = &chat {
+        seen::saw(chat);
+    }
     Ok(chat)
 }
 
@@ -770,5 +800,7 @@ pub use workplace::*;
 
 #[cfg(test)]
 mod cut_thought_tests;
+#[cfg(test)]
+mod draft_tests;
 #[cfg(test)]
 mod tests;

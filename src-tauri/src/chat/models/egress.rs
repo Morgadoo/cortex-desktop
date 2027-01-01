@@ -1,8 +1,9 @@
 //! The egress gate: the one place that decides whether a connection may leave this computer.
 //!
-//! Privado promises that nothing leaves the computer. Every file that opens connections asks
-//! this gate first, for the destination it is about to reach and what the connection is for
-//! ([`Purpose`]); `scripts/check-network.py` fails when a listed client file never does. With
+//! Privado promises that nothing leaves the computer. What leaves over HTTP goes with a [`Pass`]
+//! ([`send`]), which asks this gate before each request and each redirect, for the destination it
+//! is about to reach and what the connection is for ([`Purpose`]); `scripts/check-network.py` fails
+//! when a file makes an HTTP client of its own, or opens another connection and never asks. With
 //! Privado off everything the person set up goes through. With Privado on, only this computer
 //! (loopback) is reachable, with two exceptions the person can see:
 //!
@@ -19,7 +20,15 @@ use std::path::Path;
 
 use crate::chat::error::ChatError;
 
+pub(crate) mod key;
 pub(crate) mod receipt;
+pub(crate) mod send;
+
+pub(crate) use key::{check_key, Key};
+pub(crate) use send::{
+    on_another_thread, only_here, only_while, refusal, refused, rig_reason, Client, Failed,
+    Guarded, Pass, Request, CONTENT_STAYS,
+};
 
 /// What a connection is for. Closed: a new kind of connection is a new variant, with its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +61,8 @@ pub enum Purpose {
     SkillDownload,
     /// Downloading a program a tool runs (the animation renderer).
     ProgramDownload,
+    /// Asking a package registry, or fetching a package from it, for an isolated command.
+    Packages,
     /// Downloading a container image, or building one from what it downloads (Podman does it).
     ContainerImage,
     /// Downloading a built-in model or its runtime: allowed in Privado (it sends nothing of the
@@ -79,6 +90,7 @@ impl Purpose {
             Purpose::Webhook => "webhook",
             Purpose::SkillDownload => "skill-download",
             Purpose::ProgramDownload => "program-download",
+            Purpose::Packages => "packages",
             Purpose::ContainerImage => "container-image",
             Purpose::ModelDownload => "model-download",
             Purpose::AutomaticUpdate => "update",
@@ -109,6 +121,7 @@ impl Purpose {
             Purpose::ProgramDownload => {
                 "the program this tool needs would be downloaded from outside this computer"
             }
+            Purpose::Packages => "the package would be fetched from outside this computer",
             Purpose::ContainerImage => {
                 "the container image would be downloaded from outside this computer"
             }
@@ -161,7 +174,7 @@ impl From<Blocked> for String {
 }
 
 /// The decision, from Privado's state, the web search setting, the purpose and the address.
-pub fn decide(private: bool, web_search: bool, purpose: Purpose, url: &str) -> Result<(), Blocked> {
+fn decide(private: bool, web_search: bool, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     if !private
         || purpose == Purpose::ModelDownload
         || (purpose == Purpose::WebSearch && web_search)
@@ -183,10 +196,23 @@ pub fn on_this_computer(url: &str) -> bool {
 }
 
 /// Asks the gate for a connection to `url` for `purpose`, with the settings in `config_dir`. Ones
-/// that cannot be read count as Privado on (`providers::load`).
-pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
+/// that cannot be read count as Privado on (`providers::load`). Only for a [`Pass`], which everyone
+/// else asks: this does not know whether what would be sent is confidential.
+pub(super) fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Blocked> {
     let profiles = crate::chat::providers::load(config_dir).profiles;
-    let result = decide(profiles.private, profiles.private_web_search, purpose, url);
+    decide_and_log(
+        (profiles.private, profiles.private_web_search),
+        purpose,
+        url,
+    )
+}
+
+fn decide_and_log(
+    (private, web_search): (bool, bool),
+    purpose: Purpose,
+    url: &str,
+) -> Result<(), Blocked> {
+    let result = decide(private, web_search, purpose, url);
     if result.is_err() {
         log::info!(
             "Privado kept a {} connection on this computer",
@@ -194,6 +220,31 @@ pub fn check_in(config_dir: &Path, purpose: Purpose, url: &str) -> Result<(), Bl
         );
     }
     result
+}
+
+/// [`check_in`] for one that asks often, as for each piece a relay passes on: the settings are read
+/// again when their file changed. Ones that could not be read are read each time.
+fn watching(
+    config_dir: &Path,
+    purpose: Purpose,
+) -> impl Fn(&str) -> Result<(), Blocked> + Send + Sync + 'static {
+    let dir = crate::chat::providers::live_folder(config_dir).to_path_buf();
+    let read = std::sync::Mutex::new(None);
+    move |url| {
+        let now = cortex_store::file_cache::stamp(&crate::chat::providers::file_path(&dir));
+        let mut read = read.lock().unwrap_or_else(|e| e.into_inner());
+        let switches = match *read {
+            Some((then, switches)) if now == Some(then) => switches,
+            _ => {
+                let profiles = crate::chat::providers::load(&dir).profiles;
+                let switches = (profiles.private, profiles.private_web_search);
+                let whole = now.filter(|_| !crate::chat::providers::unreadable(&dir));
+                *read = whole.map(|stamp| (stamp, switches));
+                switches
+            }
+        };
+        decide_and_log(switches, purpose, url)
+    }
 }
 
 /// Whether Privado is on, for code that hands the connection to another program.
@@ -204,7 +255,7 @@ pub(crate) fn private_in(config_dir: &Path) -> bool {
 /// [`check_in`] for code that has no config folder at hand: the app's own, found as Tauri finds
 /// it. Without one (no home folder) nothing is set up, so Privado is off. Tests never read the
 /// real one: they ask with a folder of their own ([`private_folder`], [`in_folder`]).
-pub fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
+fn check(purpose: Purpose, url: &str) -> Result<(), Blocked> {
     match folder() {
         Some(dir) => check_in(&dir, purpose, url),
         None => Ok(()),
@@ -225,33 +276,6 @@ fn folder() -> Option<std::path::PathBuf> {
     return FOLDER.with_borrow(Clone::clone);
     #[cfg(not(test))]
     crate::reporting::early_config_dir()
-}
-
-/// Follows a request's redirects, asking the gate for each address they lead to. Only for reading
-/// something public: a request that carries a key or the person's words keeps to its own origin
-/// (`support::http::client`).
-pub(crate) fn redirects(purpose: Purpose) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(
-        move |attempt| match check(purpose, attempt.url().as_str()) {
-            Err(blocked) => attempt.error(blocked),
-            Ok(()) if attempt.previous().len() > crate::support::http::MAX_REDIRECTS => {
-                attempt.error("too many redirects")
-            }
-            Ok(()) => attempt.follow(),
-        },
-    )
-}
-
-/// What a failed request says: the refusal, when it was the gate that refused a redirect.
-pub(crate) fn reason(error: &reqwest::Error) -> String {
-    let mut cause = std::error::Error::source(error);
-    while let Some(inner) = cause {
-        if let Some(blocked) = inner.downcast_ref::<Blocked>() {
-            return blocked.message();
-        }
-        cause = inner.source();
-    }
-    error.to_string()
 }
 
 #[cfg(test)]
@@ -316,6 +340,7 @@ mod tests {
             Purpose::Webhook,
             Purpose::SkillDownload,
             Purpose::ProgramDownload,
+            Purpose::Packages,
             Purpose::ContainerImage,
             Purpose::AutomaticUpdate,
         ] {
@@ -387,5 +412,33 @@ mod tests {
             dir.path(),
             "openai/gpt-5-nano"
         ));
+    }
+
+    /// The plain file of a backup, put back where the others are encrypted: refused, not off.
+    #[test]
+    fn settings_that_wait_for_the_person_count_as_the_stricter_ones() {
+        use crate::chat::{at_rest, privacy};
+        if !crate::chat::audit::isolated(
+            "settings_that_wait_for_the_person_count_as_the_stricter_ones",
+        ) {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        at_rest::enable_with(dir, [5; 32]).unwrap();
+        assert!(!private_in(dir) && !privacy::load(dir).enabled);
+        std::fs::write(
+            dir.join("chat/providers.json"),
+            r#"{"profiles":{"private":true}}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("chat/privacy.json"), r#"{"enabled":true}"#).unwrap();
+        assert!(private_in(dir));
+        assert!(check_in(dir, Purpose::Model, REMOTE).is_err());
+        assert!(privacy::load(dir).enabled && privacy::new_artifacts(dir).stays_here());
+        let paths = ["chat/providers.json", "chat/privacy.json"].map(String::from);
+        assert_eq!(at_rest::accept(dir, &paths), Ok(2));
+        assert!(private_in(dir) && privacy::load(dir).enabled);
+        assert!(!privacy::new_artifacts(dir).stays_here());
     }
 }

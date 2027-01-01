@@ -26,6 +26,7 @@ import { readAloudButton } from './speech';
 import { openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { linkProjectCitations, markDecision } from './decision-actions';
+import { keepRuns, savedReply } from './snippet-runs';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
 import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
@@ -339,7 +340,7 @@ export function editButton(turn: Turn, conversationId: string, text: string): HT
     if (!el) return;
     const area = h('textarea', { class: 'input textarea edit-area', rows: 3 });
     // Attached files stay attached; only the message itself is edited.
-    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>)/g;
+    const attachedPattern = /\n*(?:<attachment name="[^"]*">[\s\S]*?<\/attachment>|<(?:artifact|chat) id="[A-Za-z0-9_-]{1,80}"(?: title="[^"]*")?\s*\/>|<document library="[^"]*" id="[^"]*" title="[^"]*"\/>)/g;
     const attached = (text.match(attachedPattern) ?? []).join('');
     area.value = text.replace(attachedPattern, '').trim();
     const full = () => `${area.value.trim()}${attached}`;
@@ -422,6 +423,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
 export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
   const durations = isLast ? stepDurations.get(conversation.id) : undefined;
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index) }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
+  keepRuns(el, savedReply(conversation, turn), turn.at);
   numberLibraryCitations(el, turn.parts);
   linkChatCitations(el, turn.parts);
   linkNotes(el, turn.parts, conversation.projectId);
@@ -638,7 +640,7 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
           const row = more.closest('.turn-actions');
           let speaker = row?.querySelector<HTMLElement>('.read-aloud-promoted') ?? null;
           if (!speaker) {
-            speaker = readAloudButton(textOf(turn.parts));
+            speaker = readAloudButton(textOf(turn.parts), conversation.id);
             speaker.classList.add('read-aloud-promoted');
             more.after(speaker);
           }

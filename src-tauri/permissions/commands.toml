@@ -87,6 +87,7 @@ commands.allow = [
   "chat_app_window_open",
   "chat_app_window_settled",
   "chat_artifact_opened",
+  "chat_calculate_sheet",
   "chat_create_from_template",
   "chat_delete_artifact",
   "chat_gallery",
@@ -311,6 +312,7 @@ commands.allow = [
   "chat_preview_instructions",
   "chat_project_assign",
   "chat_record_draft",
+  "chat_replace_skill",
   "chat_restore_skill",
   "chat_restore_version",
   "chat_revoke_tool",
@@ -389,6 +391,13 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "allow-chat-commands-packages-commands"
+description = "The code packages that the repositories of Código use, compared on this computer (V1.8). (src/chat/commands/packages_commands.rs)"
+commands.allow = [
+  "chat_packages_report",
+]
+
+[[permission]]
 identifier = "allow-chat-commands-project-folder-commands"
 description = "A project's plain-text copy and its source folders (R4.6) (src/chat/commands/project_folder_commands.rs)"
 commands.allow = [
@@ -442,6 +451,7 @@ commands.allow = [
   "chat_set_local_device",
   "chat_set_model_price",
   "chat_set_model_profiles",
+  "chat_set_private",
   "chat_set_profile_model",
   "chat_set_review_model",
   "chat_test_model",
@@ -492,6 +502,7 @@ commands.allow = [
   "chat_encryption_status",
   "chat_extraction",
   "chat_grants",
+  "chat_open_sync_kept",
   "chat_save_api_server",
   "chat_save_discord",
   "chat_save_slack",
@@ -511,6 +522,7 @@ commands.allow = [
   "chat_trash",
   "chat_ui_languages",
   "chat_unlock_data",
+  "chat_use_plain_files",
   "chat_vector_store_preview",
 ]
 
@@ -553,6 +565,7 @@ identifier = "allow-chat-commands-tools-commands"
 description = "Tools (src/chat/commands/tools_commands.rs)"
 commands.allow = [
   "chat_add_openapi_server",
+  "chat_approve_script_tool",
   "chat_computer_settings",
   "chat_containers_set_preference",
   "chat_containers_status",

@@ -27,6 +27,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+mod importing;
+pub(crate) use importing::*;
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
@@ -160,10 +163,13 @@ fn load_state(config_dir: &Path) -> SkillState {
     SKILLS_FILE.load(config_dir)
 }
 
+/// Characters of a skill's name.
+const MAX_NAME: usize = 64;
+
 /// Names are folder names and tool arguments: lowercase letters, digits and hyphens.
 pub(in crate::chat::automation) fn valid_name(name: &str) -> bool {
     !name.is_empty()
-        && name.len() <= 64
+        && name.len() <= MAX_NAME
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -233,9 +239,19 @@ pub(in crate::chat::automation) fn render(name: &str, description: &str, body: &
     )
 }
 
+const STARTS_OFF: &str = "enabled: false\n";
+
+/// Whether a `SKILL.md` says that the skill starts off. This goes with the skill to every computer;
+/// what the person chose on one (`chat/skills.json`, not synced) wins there.
+fn starts_off(text: &str) -> bool {
+    let front = text.trim_start().split("\n---").next().unwrap_or_default();
+    let mut keys = front.lines().filter_map(|line| line.split_once(':'));
+    keys.any(|(key, value)| key.trim_end() == "enabled" && value.trim() == "false")
+}
+
 pub fn list(config_dir: &Path) -> Vec<Skill> {
     let state = load_state(config_dir);
-    let enabled = |name: &str| state.enabled.get(name).copied().unwrap_or(true);
+    let enabled = |name: &str, off: bool| state.enabled.get(name).copied().unwrap_or(!off);
     let mut skills: Vec<Skill> = Vec::new();
     if let Ok(entries) = std::fs::read_dir(skills_dir(config_dir)) {
         for entry in entries.filter_map(Result::ok) {
@@ -251,7 +267,7 @@ pub fn list(config_dir: &Path) -> Vec<Skill> {
             }
             let files = supporting_files(&entry.path());
             skills.push(Skill {
-                enabled: enabled(&name),
+                enabled: enabled(&name, starts_off(&text)),
                 name,
                 description,
                 body,
@@ -266,7 +282,7 @@ pub fn list(config_dir: &Path) -> Vec<Skill> {
             // A user skill of the same name replaces the built-in one.
             if !skills.iter().any(|s| s.name == name) {
                 skills.push(Skill {
-                    enabled: enabled(&name),
+                    enabled: enabled(&name, false),
                     name,
                     description,
                     body,
@@ -293,15 +309,8 @@ pub(crate) fn save(
     save_from(config_dir, name, description, body, &SkillSource::Person)
 }
 
-/// Saves a skill, and records it in the artifact store with where it came from (R8.25; only its
-/// first save sets that).
-pub(crate) fn save_from(
-    config_dir: &Path,
-    name: &str,
-    description: &str,
-    body: &str,
-    from: &SkillSource,
-) -> Result<(), ChatError> {
+/// Whether a skill can be saved with this name and description.
+fn check(name: &str, description: &str) -> Result<(), ChatError> {
     if !valid_name(name) {
         return Err(ChatError::Invalid(
             "A skill name uses lowercase letters, digits and hyphens, like `weekly-report`.".into(),
@@ -312,11 +321,27 @@ pub(crate) fn save_from(
             "Describe when the assistant should use this skill.".into(),
         ));
     }
+    Ok(())
+}
+
+/// Saves a skill, and records it in the artifact store with where it came from (R8.25; only its
+/// first save sets that).
+pub(crate) fn save_from(
+    config_dir: &Path,
+    name: &str,
+    description: &str,
+    body: &str,
+    from: &SkillSource,
+) -> Result<(), ChatError> {
+    check(name, description)?;
     let dir = skills_dir(config_dir).join(name);
     std::fs::create_dir_all(&dir).map_err(ChatError::internal)?;
-    let next = render(name, description, body);
+    let mut next = render(name, description, body);
     // The version being replaced is kept, so any earlier one can come back.
     if let Ok(previous) = crate::chat::at_rest::read_to_string(dir.join("SKILL.md")) {
+        if starts_off(&previous) {
+            next = next.replacen("---\n", &format!("---\n{STARTS_OFF}"), 1);
+        }
         if previous != next {
             let history = dir.join("history");
             std::fs::create_dir_all(&history).map_err(ChatError::internal)?;
@@ -428,40 +453,6 @@ pub(crate) fn set_enabled(config_dir: &Path, name: &str, enabled: bool) -> Resul
     Ok(())
 }
 
-/// Imports a `SKILL.md`, or a folder holding one with its supporting files.
-pub(crate) fn import(config_dir: &Path, source: &Path) -> Result<String, ChatError> {
-    let file = if source.is_dir() {
-        source.join("SKILL.md")
-    } else {
-        source.to_path_buf()
-    };
-    let text = crate::chat::at_rest::read_to_string(&file)
-        .map_err(|e| ChatError::Invalid(format!("could not read {file:?}: {e}")))?;
-    let (name, description, body) = parse(&text).ok_or_else(|| {
-        ChatError::Invalid(
-            "That file has no `---` front matter with a name and description.".into(),
-        )
-    })?;
-    let from = source
-        .file_name()
-        .map_or_else(|| name.clone(), |f| f.to_string_lossy().into_owned());
-    save_from(
-        config_dir,
-        &name,
-        &description,
-        &body,
-        &SkillSource::File(from),
-    )?;
-    if source.is_dir() {
-        for rel in supporting_files(source) {
-            if let Ok(bytes) = std::fs::read(source.join(&rel)) {
-                add_file(config_dir, &name, &rel, &bytes)?;
-            }
-        }
-    }
-    Ok(name)
-}
-
 /// Supporting files per skill, and the size of each.
 const MAX_FILES: usize = 200;
 const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
@@ -526,16 +517,9 @@ fn user_skill_dir(config_dir: &Path, name: &str) -> Result<PathBuf, ChatError> {
     Ok(dir)
 }
 
-/// Adds or replaces a supporting file.
-pub(in crate::chat) fn add_file(
-    config_dir: &Path,
-    name: &str,
-    rel: &str,
-    bytes: &[u8],
-) -> Result<(), ChatError> {
-    let dir = user_skill_dir(config_dir, name)?;
-    let rel = rel.replace('\\', "/");
-    if !file_path_ok(&rel) {
+/// Whether a skill can hold this file.
+fn check_file(rel: &str, bytes: &[u8]) -> Result<(), ChatError> {
+    if !file_path_ok(rel) {
         return Err(ChatError::Invalid(format!(
             "{rel} cannot be a skill file's name."
         )));
@@ -546,6 +530,19 @@ pub(in crate::chat) fn add_file(
             MAX_FILE_BYTES / 1024 / 1024
         )));
     }
+    Ok(())
+}
+
+/// Adds or replaces a supporting file.
+pub(in crate::chat) fn add_file(
+    config_dir: &Path,
+    name: &str,
+    rel: &str,
+    bytes: &[u8],
+) -> Result<(), ChatError> {
+    let dir = user_skill_dir(config_dir, name)?;
+    let rel = rel.replace('\\', "/");
+    check_file(&rel, bytes)?;
     let files = supporting_files(&dir);
     if files.len() >= MAX_FILES && !files.contains(&rel) {
         return Err(ChatError::Invalid(format!(
@@ -619,112 +616,6 @@ pub(crate) fn loaded(skill: &Skill) -> String {
         }
     }
     out
-}
-
-/// Where to fetch a skill's `SKILL.md` from a link to it: a GitHub folder or file (tree, blob or
-/// raw), a repository with the skill at its root, or any `https` link to a Markdown file.
-pub(in crate::chat::automation) fn skill_sources(link: &str) -> Result<Vec<String>, ChatError> {
-    let link = link.trim().trim_end_matches('/');
-    let url = url::Url::parse(link)
-        .map_err(|_| "That is not a link.".to_string())
-        .map_err(ChatError::Invalid)?;
-    if url.scheme() != "https" {
-        return Err(ChatError::Invalid("Use an https link.".into()));
-    }
-    let parts: Vec<&str> = url
-        .path()
-        .trim_matches('/')
-        .split('/')
-        .filter(|p| !p.is_empty())
-        .collect();
-    let skill_md = |base: String| {
-        if base.to_lowercase().ends_with(".md") {
-            base
-        } else {
-            format!("{base}/SKILL.md")
-        }
-    };
-    match url.host_str() {
-        Some("github.com") => match parts.as_slice() {
-            [owner, repo] => Ok(["HEAD", "main", "master"]
-                .iter()
-                .map(|r| format!("https://raw.githubusercontent.com/{owner}/{repo}/{r}/SKILL.md"))
-                .collect()),
-            [owner, repo, "tree" | "blob", reference, rest @ ..] => Ok(vec![skill_md(format!(
-                "https://raw.githubusercontent.com/{owner}/{repo}/{reference}/{}",
-                rest.join("/")
-            ))]),
-            _ => Err(ChatError::Invalid(
-                "Link to the skill's folder or its SKILL.md on GitHub.".into(),
-            )),
-        },
-        Some("raw.githubusercontent.com") => Ok(vec![skill_md(link.to_string())]),
-        Some(_) if link.to_lowercase().ends_with(".md") => Ok(vec![link.to_string()]),
-        _ => Err(ChatError::Invalid(
-            "Link to a SKILL.md file, or to a skill's folder on GitHub.".into(),
-        )),
-    }
-}
-
-/// The client a skill is downloaded with: the gate is asked for each address it is sent on to.
-fn client() -> Result<reqwest::Client, ChatError> {
-    let policy = crate::chat::egress::redirects(crate::chat::egress::Purpose::SkillDownload);
-    crate::support::http::following(std::time::Duration::from_secs(20), policy)
-        .map_err(ChatError::Invalid)
-}
-
-/// Downloads a skill from a link and saves it; returns its name. Only the instructions come
-/// along: scripts and other files in the skill's folder are not downloaded.
-pub(in crate::chat) async fn import_from_link(
-    config_dir: &Path,
-    link: &str,
-) -> Result<String, ChatError> {
-    crate::chat::egress::check_in(
-        config_dir,
-        crate::chat::egress::Purpose::SkillDownload,
-        link,
-    )?;
-    let client = client()?;
-    let mut last = String::from("No SKILL.md was found there.");
-    for source in skill_sources(link)? {
-        crate::chat::egress::check_in(
-            config_dir,
-            crate::chat::egress::Purpose::SkillDownload,
-            &source,
-        )?;
-        let response = match client.get(&source).send().await {
-            Ok(r) => r,
-            Err(e) => {
-                last = crate::chat::egress::reason(&e);
-                continue;
-            }
-        };
-        if !response.status().is_success() {
-            last = format!("{source} answered {}.", response.status());
-            continue;
-        }
-        let bytes = response.bytes().await.map_err(ChatError::internal)?;
-        if bytes.len() > 512 * 1024 {
-            return Err(ChatError::Invalid(
-                "That file is too large for a skill.".into(),
-            ));
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        let (name, description, body) = parse(&text).ok_or_else(|| {
-            ChatError::Invalid(
-                "That file has no `---` front matter with a name and description.".into(),
-            )
-        })?;
-        save_from(
-            config_dir,
-            &name,
-            &description,
-            &body,
-            &SkillSource::Link(link.to_string()),
-        )?;
-        return Ok(name);
-    }
-    Err(ChatError::Invalid(last))
 }
 
 /// The part of the system prompt that lists the enabled skills.
@@ -896,74 +787,6 @@ mod file_tests {
             read_file(dir.path(), "brand-voice", "refs/tone.md").unwrap(),
             "Warm, short."
         );
-    }
-}
-
-#[cfg(test)]
-mod link_tests {
-    use super::*;
-
-    /// Neither the link nor where it leads is reached outside this computer with Privado on.
-    #[tokio::test]
-    async fn a_skill_is_not_downloaded_from_elsewhere_with_privado_on() {
-        use crate::chat::egress;
-        use axum::http::{header::LOCATION, StatusCode};
-        let serve = |app: axum::Router| async move {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let port = listener.local_addr().unwrap().port();
-            tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-            port
-        };
-        let got = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let seen = got.clone();
-        let other = serve(axum::Router::new().fallback(move || async move {
-            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }))
-        .await;
-        // `0.0.0.0` is this computer's too, and counts as another machine.
-        let moved = move || async move {
-            let to = [(LOCATION, format!("http://0.0.0.0:{other}/SKILL.md"))];
-            (StatusCode::FOUND, to)
-        };
-        let start = serve(axum::Router::new().fallback(moved)).await;
-        let link = format!("http://127.0.0.1:{start}/SKILL.md");
-        let dir = tempfile::tempdir().unwrap();
-        let _here = egress::in_folder(dir.path());
-        let get = || async { client().unwrap().get(&link).send().await };
-        assert!(get().await.is_ok());
-        egress::set_private(dir.path(), true);
-        let blocked = "[privado-blocked:skill-download]";
-        assert!(egress::reason(&get().await.unwrap_err()).starts_with(blocked));
-        assert_eq!(got.load(std::sync::atomic::Ordering::SeqCst), 1);
-        let link = "https://github.com/anthropics/skills/tree/main/pdf";
-        let why = import_from_link(dir.path(), link).await.unwrap_err();
-        assert!(why.to_string().starts_with(blocked), "{why}");
-    }
-
-    #[test]
-    fn links_point_at_the_skill_file() {
-        assert_eq!(
-            skill_sources("https://github.com/anthropics/skills/tree/main/document-skills/pdf").unwrap(),
-            ["https://raw.githubusercontent.com/anthropics/skills/main/document-skills/pdf/SKILL.md"]
-        );
-        assert_eq!(
-            skill_sources("https://github.com/acme/tools/blob/v2/skills/report/SKILL.md").unwrap(),
-            ["https://raw.githubusercontent.com/acme/tools/v2/skills/report/SKILL.md"]
-        );
-        assert_eq!(
-            skill_sources("https://github.com/acme/my-skill/")
-                .unwrap()
-                .len(),
-            3,
-            "a repository is tried at HEAD, main and master"
-        );
-        assert_eq!(
-            skill_sources("https://example.com/skills/x.md").unwrap(),
-            ["https://example.com/skills/x.md"]
-        );
-        assert!(skill_sources("http://github.com/a/b").is_err());
-        assert!(skill_sources("https://example.com/page").is_err());
-        assert!(skill_sources("not a link").is_err());
     }
 }
 

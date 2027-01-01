@@ -9,6 +9,8 @@ test('only the destination host is displayed, including remote overrides of loca
   assert.equal(remoteProvider(provider), 'Provider · example.org');
   assert.equal(remoteHost('http://localhost:9000/path'), null);
   assert.equal(remoteHost('builtin'), null);
+  assert.equal(remoteHost('http://localhost.:9000/path'), 'localhost', 'Rust counts it as elsewhere');
+  assert.equal(remoteHost('http://127.0.0.2:9000/path'), null);
   provider.settings.baseUrl = null;
   assert.equal(remoteProvider(provider), null);
   provider.local = false;

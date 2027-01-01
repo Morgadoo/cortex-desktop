@@ -50,8 +50,14 @@ pub(super) async fn refresh_card(host: &dyn Host, id: &str) -> Option<String> {
     if !keeps_card(&dir, &conversation) {
         return None;
     }
+    // Nor is one that refers to such content summarised.
+    let stays = routing::chat_stays(host, &dir, &conversation);
+    if stays.stays() {
+        return None;
+    }
     let reference = card_model(&dir, &conversation).await;
-    refresh_with(host, &dir, &conversation, reference)
+    let refresh = refresh_with(host, &dir, &conversation, reference);
+    crate::chat::egress::only_while(move || !stays.stays(), refresh)
         .await
         .then(|| conversation.project_id.clone())
         .flatten()
@@ -79,6 +85,7 @@ pub(super) async fn ask_model(
         },
         Err(_) => reference.to_string(),
     };
+    let filtered = (host.config_dir()).is_ok_and(|dir| privacy::applies(&dir, &reference, None));
     let model = match host.connect_model(&reference).await {
         Ok(m) => m,
         Err(e) => {
@@ -90,7 +97,7 @@ pub(super) async fn ask_model(
     let mut request = crate::chat::connect::as_errand(&reference, request);
     let mut redactions = privacy::Redactions::default();
     if let Ok(dir) = host.config_dir() {
-        redactions = privacy::filter(&dir, &reference, &mut request);
+        redactions = privacy::filter(&dir, &reference, &mut request, filtered);
         crate::chat::connect::record_egress(&dir, what, "", None, &reference, &request, Vec::new());
     }
     match tokio::time::timeout(std::time::Duration::from_secs(secs), model.call(request)).await {

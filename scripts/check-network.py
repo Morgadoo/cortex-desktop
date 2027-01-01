@@ -11,7 +11,11 @@ check keeps the list of what can leave honest. It fails when:
   - a listed file never asks the egress gate (`egress::`, src-tauri/src/chat/models/egress.rs),
     which is where Privado keeps everything on this computer. A file that cannot or need not ask
     it says why on its line, after a `|` (it reaches only this computer, or another file asks
-    the gate for it).
+    the gate for it), or
+  - Rust code makes an HTTP client or opens a connection of its own instead of sending with a
+    `Pass` (src-tauri/src/chat/models/egress/send.rs), which asks the gate before each request and
+    each redirect and keeps a key at its server. The few files that must, say why on their line,
+    after a `>`.
 
 Comments, test modules, test files and held-out test sets (`*-heldout.json`) do not count: they
 never run in the app. Hosts reserved
@@ -61,7 +65,8 @@ CLIENT = re.compile(
     r"|connect_async|tokio_tungstenite|\bTcpStream::connect|\bUdpSocket::bind"
     r"|\blookup_host\(|\bto_socket_addrs\(|\bupdater_builder\("
     r"|\bnew WebSocket\(|\bnew EventSource\(|\bsendBeacon\("
-    r"|\bsupport::http::(?:client|following|browser_client|direct_client|rig_client)\("
+    # What sends with a pass: requests, WebSockets and rig's clients.
+    r"|\bPass::(?:new|app|here_or|by)\(|\bonly_here\(|\.pass\(&?(?:config_)?dir\)"
     # Starting the person's browser on a page (toolkit/webpage.rs).
     r"|\bfind_browser\("
     # A package runner, which downloads a program and runs it: npx and its kind by name alone, and
@@ -70,8 +75,20 @@ CLIENT = re.compile(
     r"|\b(?:locate|find_program|resolve|Command::new)\([^\"\n]*\"(?:npm|pnpm|yarn|uv|pip3?)\""
 )
 
-# A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`).
-GATE = re.compile(r"\begress::(?:check|check_in|on_this_computer|decide|receipt::(?:Operation|vector))\b")
+# A client or a connection made outside a pass. A name with another import is found by its crate.
+OWN = re.compile(
+    r"\breqwest::(?:Client|ClientBuilder|get|blocking)\b|\breqwest::\{[^}]*\bClient"
+    r"|\bClient(?:Builder)?::(?:new|builder)\(|\brig_reqwest\b|\bconfig_from_env\(|\bfrom_env\(\)"
+    r"|\bconnect_async|\bclient_async|\bTcpStream::connect|\bUdpSocket::bind|\bbuilder_dangerous\("
+    r"|\bhttp::(?:client|build|model_client|connect|asking)\(|\bupdater_builder\("
+)
+
+# A call to the egress gate (`crate::chat::egress::check…`, `egress::on_this_computer`), or a pass,
+# which asks it by itself.
+GATE = re.compile(
+    r"\begress::(?:check|check_in|on_this_computer|decide|receipt::(?:Operation|vector))\b"
+    r"|\bPass::(?:new|app|here_or|by)\(|\bonly_here\(|\bpass\.connect\("
+)
 
 NEVER_DESTINATIONS = [
     "localhost", "*.localhost", "127.*", "0.0.0.0", "[::1]", "[::]",
@@ -135,8 +152,9 @@ def files():
 
 
 def scan():
-    """({host: [where]}, {file that opens connections}, {file that asks the egress gate})."""
-    hosts, clients, gated = {}, set(), set()
+    """({host: [where]}, {file that opens connections}, {file that asks the egress gate},
+    {Rust file that makes a client or a connection of its own: where})."""
+    hosts, clients, gated, own = {}, set(), set(), {}
     for path, rel in files():
         code = without_tests(path.read_text(errors="replace"), path.suffix)
         if GATE.search(code):
@@ -151,11 +169,14 @@ def scan():
                 if not host or "{" in host:
                     continue
                 hosts.setdefault(host, []).append(f"{rel}:{number}")
-            if not in_comment(line, len(line)) and CLIENT.search(line):
-                c = CLIENT.search(line)
-                if not in_comment(line, c.start()):
-                    clients.add(str(rel))
-    return hosts, clients, gated
+            made = path.suffix == ".rs" and OWN.search(line)
+            if made and not in_comment(line, made.start()):
+                own.setdefault(str(rel), f"{rel}:{number}")
+                clients.add(str(rel))
+            c = CLIENT.search(line)
+            if c and not in_comment(line, c.start()):
+                clients.add(str(rel))
+    return hosts, clients, gated, own
 
 
 def rows():
@@ -192,7 +213,7 @@ def listed(host, patterns):
 
 
 def main():
-    hosts, clients, gated = scan()
+    hosts, clients, gated, own = scan()
     if "--list" in sys.argv:
         for host in sorted(hosts):
             print(f"{host}\t{hosts[host][0]}\t({len(hosts[host])})")
@@ -204,17 +225,24 @@ def main():
         if listed(host, NEVER_DESTINATIONS) or listed(host, patterns):
             continue
         problems.append(f"{host} ({where[0]}) is not in docs/network.md")
-    # `path` or `path | why it does not ask the gate`.
-    known, exempt = set(), set()
+    # `path`, `path | why it does not ask the gate` or `path > why it connects by itself`.
+    known, exempt, alone = set(), set(), set()
     for line in CLIENTS.read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue
-        path, bar, why = line.partition("|")
+        path, bar, why = re.match(r"([^|>]*)([|>]?)(.*)", line).groups()
         known.add(path.strip())
         if bar:
             if not why.strip():
-                problems.append(f"{path.strip()}: the reason after `|` is empty")
-            exempt.add(path.strip())
+                problems.append(f"{path.strip()}: the reason after `{bar}` is empty")
+            (exempt if bar == "|" else alone).add(path.strip())
+    for path in sorted(set(own) - exempt - alone):
+        problems.append(
+            f"{own[path]} makes a client or a connection of its own: send with a pass "
+            "(crate::chat::egress::Pass)"
+        )
+    for path in sorted(alone - set(own)):
+        problems.append(f"{path} makes no connection of its own now: drop the `>` reason on its line")
     for path in sorted(clients - known):
         problems.append(f"{path} opens connections but is not in {CLIENTS.relative_to(ROOT)}")
     for path in sorted(known - clients):
@@ -230,7 +258,8 @@ def main():
         return 1
     print(
         f"check-network: {len(hosts)} hosts and {len(clients)} client files, all in the "
-        f"inventory ({len(rows())} rows); {len(clients - exempt)} ask the egress gate"
+        f"inventory ({len(rows())} rows); {len(clients - exempt)} ask the egress gate, "
+        f"{len(own)} of the files connect by themselves, each with its reason"
     )
     return 0
 

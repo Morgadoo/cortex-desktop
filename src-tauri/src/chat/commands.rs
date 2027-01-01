@@ -36,6 +36,8 @@ mod mcp_apps_commands;
 pub(crate) use mcp_apps_commands::*;
 mod decision_commands;
 pub(crate) use decision_commands::*;
+mod packages_commands;
+pub(crate) use packages_commands::*;
 mod notebook_commands;
 pub(crate) use notebook_commands::*;
 mod project_task_commands;
@@ -73,6 +75,9 @@ fn secrets() -> Result<crate::tools::auth::Secrets, String> {
 
 /// Only for provider key operations: never forward the platform diagnostic to the window.
 fn provider_key_error(error: String) -> &'static str {
+    if error == crate::chat::egress::key::NO_ENCRYPTION {
+        return "key-needs-https";
+    }
     keychain_code(crate::chat::at_rest::keychain_reason(&error))
 }
 
@@ -198,6 +203,8 @@ pub enum SpeechOut {
         text: String,
         rate: f32,
         voice: String,
+        /// Only by a voice that works on this computer.
+        here: bool,
     },
     /// Only a service the person has not chosen for voice could read it: the page uses the
     /// computer's voice, or asks before anything is sent.
@@ -214,6 +221,8 @@ pub enum SpeechOut {
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
     pub attachment_destination: Option<String>,
+    /// The speech stays here, and the service chosen is elsewhere: the model here hears it.
+    pub stays: bool,
     pub settings: crate::chat::audio::AudioSettings,
     /// What the `provider` engines resolve to now.
     pub provider_speech_model: Option<String>,
@@ -346,6 +355,7 @@ pub async fn chat_add_library_folder(
     };
     let folder = path.into_path().map_err(|e| e.to_string())?;
     let dir = config_dir(&app)?;
+    let _alone = app.state::<ChatState>().syncing(&id).await;
     tokio::task::spawn_blocking(move || crate::chat::libraries::add_folder(&dir, &id, &folder))
         .await
         .map_err(|e| e.to_string())?
@@ -430,7 +440,12 @@ fn copy_dir(
             std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
         } else if entry.file_type().is_file() {
             // Exports leave the app's folder in the clear, even when it is encrypted.
-            let data = crate::chat::at_rest::read(entry.path()).map_err(|e| e.to_string())?;
+            // One that waits for the person is theirs too: it goes along as it is.
+            let data = match crate::chat::at_rest::waits(entry.path()) {
+                Ok(true) => std::fs::read(entry.path()),
+                _ => crate::chat::at_rest::read(entry.path()),
+            }
+            .map_err(|e| e.to_string())?;
             std::fs::write(&dest, data).map_err(|e| e.to_string())?;
         }
     }
@@ -481,6 +496,8 @@ fn conversation_markdown(
                 store::Part::Image { .. } => text.push_str("_[image]_\n\n"),
                 store::Part::Reasoning { .. } => {}
                 store::Part::Notice { text: t } => text.push_str(&format!("> {t}\n\n")),
+                // The answer that follows it says it whole.
+                store::Part::Draft { .. } => {}
             }
         }
     }
@@ -581,6 +598,8 @@ pub(crate) fn setup(app: &tauri::App) {
     });
 }
 
+#[cfg(test)]
+mod errand_tests;
 #[cfg(test)]
 pub(crate) mod testing;
 #[cfg(test)]

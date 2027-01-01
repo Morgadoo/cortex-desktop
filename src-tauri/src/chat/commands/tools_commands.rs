@@ -174,10 +174,15 @@ pub async fn chat_set_openapi_key(
 ) -> Result<Vec<crate::chat::openapi::Server>, String> {
     let dir = config_dir(&app)?;
     let server = crate::chat::openapi::for_key(&dir, &id, &base_url)?;
-    secrets()?
-        .store(&crate::chat::openapi::secret_name(&server.id), key.trim())
-        .await?;
-    crate::chat::openapi::update(&dir, &server.id, None, Some(true)).map_err(String::from)
+    let name = crate::chat::openapi::secret_name(&server.id);
+    crate::chat::egress::Key::store(&secrets()?, &name, &key, &base_url).await?;
+    match crate::chat::openapi::key_kept(&dir, &server.id, &base_url) {
+        Ok(servers) => Ok(servers),
+        Err(e) => {
+            let _ = secrets()?.delete(&name).await;
+            Err(e.into())
+        }
+    }
 }
 
 #[tauri::command]
@@ -196,7 +201,9 @@ pub fn chat_toggle_openapi_server(
     id: String,
     enabled: bool,
 ) -> Result<Vec<crate::chat::openapi::Server>, String> {
-    crate::chat::openapi::update(&config_dir(&app)?, &id, Some(enabled), None).map_err(String::from)
+    let off = app.state::<ChatState>().part::<crate::chat::openapi::Off>();
+    off.turn(&config_dir(&app)?, &id, enabled)
+        .map_err(String::from)
 }
 
 #[tauri::command]
@@ -244,6 +251,18 @@ pub async fn chat_write_script_tool(
         .map_err(String::from)
 }
 
+/// Approves again a script tool that waits for it, as the list showed it (`seen`).
+#[tauri::command]
+pub(crate) async fn chat_approve_script_tool(
+    app: AppHandle,
+    name: String,
+    seen: String,
+) -> Result<(), String> {
+    crate::chat::script_tools::approve_again(&config_dir(&app)?, &name, &seen)
+        .await
+        .map_err(String::from)
+}
+
 /// Retires a script tool: no longer offered until it is promoted again.
 #[tauri::command]
 pub fn chat_retire_script_tool(app: AppHandle, name: String) -> Result<(), String> {
@@ -251,8 +270,8 @@ pub fn chat_retire_script_tool(app: AppHandle, name: String) -> Result<(), Strin
 }
 
 #[tauri::command]
-pub fn chat_get_privacy(app: AppHandle) -> Result<crate::chat::privacy::PrivacySettings, String> {
-    Ok(crate::chat::privacy::load(&config_dir(&app)?))
+pub fn chat_get_privacy(app: AppHandle) -> Result<crate::chat::privacy::PrivacyView, String> {
+    Ok(crate::chat::privacy::view(&config_dir(&app)?))
 }
 
 #[tauri::command]
