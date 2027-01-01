@@ -325,16 +325,16 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     let item = shared.item(MEMORIES);
     let id = item.file_stem().unwrap().to_string_lossy();
     let names = [
+        format!("{id} (1).cortex"),
         format!("{id} (conflicted copy 2026-12-31).cortex"),
         format!("{id}.sync-conflict-20261231-101500-ABCDEFG.cortex"),
     ];
-    for name in &names {
+    // From the middle: some disks list files as they were made, others the newest first.
+    for name in names[1..].iter().chain(&names[..1]) {
         std::fs::write(item.with_file_name(name), &of_b).unwrap();
     }
     write(&a, CHAT, "[1]");
-    let mut extra = shared.sync(&a).extra;
-    extra.sort();
-    assert_eq!(extra, names);
+    assert_eq!(shared.sync(&a).extra, names);
     let report = shared.sync(&b);
     assert_eq!(report.kept.len(), 1, "both versions are here: {report:?}");
     assert_eq!(text(b.path(), &report.kept[0]).unwrap(), "[\"b\"]");
@@ -346,7 +346,7 @@ fn a_file_with_another_name_is_left_and_the_rest_syncs() {
     shared.put_back(newer, &shared.copy(MEMORIES));
     shared.edit(newer, |item| item["path"] = newer.into());
     let report = shared.sync(&a);
-    assert_eq!(report.extra.len(), 2, "{report:?}");
+    assert_eq!(report.extra.len(), 3, "{report:?}");
     assert!(shared.item(newer).exists() && text(a.path(), newer).is_none());
     // One in the place of another item still stops it: that item is not missing.
     std::fs::copy(&item, shared.item(CHAT)).unwrap();

@@ -233,3 +233,23 @@ async fn no_other_edition_is_asked_once_private_is_on() {
     assert!(found.await.is_none());
     assert_eq!(asked, 1);
 }
+
+#[test]
+fn the_wait_holds_after_a_start_with_encryption_on() {
+    use crate::chat::at_rest;
+    if !crate::chat::audit::isolated("the_wait_holds_after_a_start_with_encryption_on") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let key = at_rest::new_key();
+    at_rest::enable_with(dir.path(), key).unwrap();
+    // As an earlier Cortex wrote it.
+    let path = QUIET.path(dir.path());
+    std::fs::write(&path, r#"{"until":41}"#).unwrap();
+    at_rest::unlock(dir.path().to_owned(), Some(key));
+    assert_eq!(QUIET.load(dir.path()).until, 41);
+    QUIET.save(dir.path(), &Quiet { until: 42 }).unwrap();
+    assert!(std::fs::read(&path).unwrap().starts_with(at_rest::MAGIC));
+    at_rest::unlock(dir.path().to_owned(), Some(key));
+    assert_eq!(QUIET.load(dir.path()).until, 42);
+}

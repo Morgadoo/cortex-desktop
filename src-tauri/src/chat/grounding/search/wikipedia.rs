@@ -30,7 +30,7 @@ struct Quiet {
     until: u64,
 }
 
-const QUIET: SettingsFile<Quiet> = SettingsFile::plain("chat/wikipedia-wait.json");
+const QUIET: SettingsFile<Quiet> = SettingsFile::sealed("chat/wikipedia-wait.json");
 
 fn now() -> u64 {
     SystemTime::now()

@@ -24,6 +24,10 @@ pub enum State {
     Open,
     /// Newer data: left untouched, the app does not start on it.
     Refused(String),
+    /// Data from before v1 that could not be set aside: left untouched too.
+    NotMoved(String),
+    /// The folder could not be marked with its version: nothing is saved in it.
+    NotMarked(String),
     /// A migration failed; the folder was put back (`restored`) or not.
     Failed {
         reason: String,
@@ -62,9 +66,18 @@ fn policy(debug: bool, choice: Option<&str>) -> BeforeV1 {
     }
 }
 
+/// Readies the folder and, only when the app may start on it, opens it with its key (`unlock`).
+pub fn start(dir: &Path, unlock: impl FnOnce()) -> Startup {
+    let (prepared, notes) = prepare(dir);
+    if prepared.is_ready() {
+        unlock();
+    }
+    finish(dir, prepared, notes)
+}
+
 /// First, before the key is read or anything opens a file in the folder. Returns what it did
 /// and what to say about it.
-pub fn prepare(dir: &Path) -> (Prepared, Vec<(Level, String)>) {
+fn prepare(dir: &Path) -> (Prepared, Vec<(Level, String)>) {
     let choice = std::env::var(CHOICE).ok();
     let prepared = core::prepare(
         dir,
@@ -101,6 +114,10 @@ pub fn prepare(dir: &Path) -> (Prepared, Vec<(Level, String)>) {
                  tried again at the next start"
             ),
         )),
+        Prepared::NotMarked(e) => Some((
+            Level::Error,
+            format!("the version of the data folder could not be written: {e}"),
+        )),
         Prepared::Refused(why) => Some((
             Level::Error,
             format!("the data folder was written by a newer Cortex: {why}"),
@@ -114,6 +131,8 @@ pub fn prepare(dir: &Path) -> (Prepared, Vec<(Level, String)>) {
 pub fn finish(dir: &Path, prepared: Prepared, mut notes: Vec<(Level, String)>) -> Startup {
     let state = match prepared {
         Prepared::Refused(why) => State::Refused(why),
+        Prepared::NotMoved(why) => State::NotMoved(why),
+        Prepared::NotMarked(why) => State::NotMarked(why),
         // The steps read encrypted files: they wait for the start that has the key. Until then
         // nothing is written, and the window says that the data is locked.
         Prepared::Marked(_) if crate::chat::at_rest::is_locked(dir) => State::Open,
@@ -155,7 +174,7 @@ pub fn finish(dir: &Path, prepared: Prepared, mut notes: Vec<(Level, String)>) -
                 }
             }
         }
-        _ => State::Open,
+        Prepared::New | Prepared::SetAside(_) | Prepared::Kept | Prepared::Adopted => State::Open,
     };
     for (_, text) in &notes {
         eprintln!("cortex: {text}");
@@ -169,13 +188,25 @@ pub fn show_blocked(app: &App, startup: &Startup) {
     let dir = get_config_dir(app.handle()).ok();
     let ui_text = dir
         .as_deref()
-        .map(crate::chat::ui_language::shown_text)
+        .map(crate::chat::ui_language::text_before_data)
         .map(|t| Box::new(t) as Box<dyn Fn(&str) -> String>)
         .unwrap_or_else(|| Box::new(|s: &str| s.to_string()));
+    let with_cause = |body: String, why: &str| {
+        let folder = dir.as_deref().unwrap_or(Path::new("")).display();
+        format!("{body}\n\n{folder}\n{why}")
+    };
     let (title, body) = match &startup.state {
         State::Refused(_) => (
             ui_text("Cortex can’t open your data"),
             ui_text("Your data was saved by a newer version of Cortex. This version can’t read it, so it left it untouched. Install the latest version of Cortex to continue."),
+        ),
+        State::NotMoved(why) => (
+            ui_text("Cortex couldn’t set your old data aside"),
+            with_cause(ui_text("Your data is from an early version of Cortex, which this one can’t read. Cortex keeps it by giving its folder another name, and that failed, so it didn’t start. Your data is still there. Close other programs that use this folder, check that you can change the folder it is in, and open Cortex again."), why),
+        ),
+        State::NotMarked(why) => (
+            ui_text("Cortex couldn’t prepare its folder"),
+            with_cause(ui_text("Cortex couldn’t write in the folder where it keeps your data, so it didn’t start and saved nothing. Check that the disk has free space and that you can change this folder, and open Cortex again."), why),
         ),
         State::Failed { restored: true, .. } => (
             ui_text("Cortex couldn’t update your data"),
@@ -272,6 +303,36 @@ mod tests {
             finish(&dir, prepared, notes).state,
             State::Refused(_)
         ));
+    }
+
+    #[test]
+    fn only_a_folder_that_is_ready_is_opened_with_its_key() {
+        use std::cell::Cell;
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("data");
+        let opened = Cell::new(0);
+        let go = || start(&dir, || opened.set(opened.get() + 1)).state;
+        assert_eq!((go(), opened.get()), (State::Open, 1));
+        assert_eq!((go(), opened.get()), (State::Open, 2));
+        let mut newer = core::current_versions();
+        newer.insert(core::Format::Settings, 99);
+        core::write_manifest(&dir, &core::Manifest::new(&newer, "9.0.0")).unwrap();
+        assert!(matches!(go(), State::Refused(_)));
+        assert_eq!(opened.get(), 2);
+        // Where the folder should be there is a file: it cannot be marked.
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::write(&dir, "").unwrap();
+        assert!(!matches!(go(), State::Open));
+        assert_eq!(opened.get(), 2);
+        for (prepared, state) in [
+            (Prepared::NotMoved("x".into()), State::NotMoved("x".into())),
+            (
+                Prepared::NotMarked("x".into()),
+                State::NotMarked("x".into()),
+            ),
+        ] {
+            assert_eq!(finish(&dir, prepared, Vec::new()).state, state);
+        }
     }
 
     #[test]
