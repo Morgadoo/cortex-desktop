@@ -7,12 +7,14 @@
 //! tools, the user edits them on the Knowledge page, and answers cite the pages they used.
 
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::{self, Entry, EntryClass, List};
 use crate::support::settings_file::SettingsFile;
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use super::references::CHAT;
 use crate::chat::retrieval::tokens;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -28,6 +30,36 @@ pub struct Page {
     #[serde(default)]
     pub sources: Vec<String>,
     pub updated_at: DateTime<Utc>,
+    #[serde(flatten)]
+    pub class: EntryClass,
+}
+
+impl Page {
+    /// Its sources without the chats it came from, which only count for who may read it.
+    pub(crate) fn named_sources(&self) -> Vec<&str> {
+        let all = self.sources.iter().map(String::as_str);
+        all.filter(|s| !CHAT.is_match(s)).collect()
+    }
+}
+
+impl Entry for Page {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn class(&self) -> &EntryClass {
+        &self.class
+    }
+    fn class_mut(&mut self) -> &mut EntryClass {
+        &mut self.class
+    }
+    fn text(&self) -> String {
+        format!("{}\n{}", self.title, self.body)
+    }
+    /// Among its sources, as references: an earlier Cortex keeps them when it saves the page.
+    fn chats(&self) -> Vec<&str> {
+        let all = self.sources.iter().filter_map(|s| CHAT.captures(s)?.get(1));
+        all.map(|id| id.as_str()).collect()
+    }
 }
 
 /// Pages kept at most.
@@ -38,25 +70,28 @@ pub const MAX_BODY: usize = 20_000;
 const RECALL_PAGES: usize = 3;
 const RECALL_CHARS: usize = 3_000;
 
-const KNOWLEDGE_FILE: SettingsFile<Vec<Page>> = SettingsFile::sealed("chat/knowledge.json");
-
-pub(crate) fn load(config_dir: &Path) -> Vec<Page> {
-    KNOWLEDGE_FILE.load(config_dir)
+impl List for Vec<Page> {
+    type Item = Page;
+    const OPEN: SettingsFile<Self> = SettingsFile::sealed("chat/knowledge.json");
+    const KEPT: SettingsFile<Self> =
+        SettingsFile::sealed("chat/canvases/confidential-knowledge.json");
+    const VERSIONS: (&'static str, &'static str) = ("knowledge", "pages");
+    fn items(&mut self) -> &mut Vec<Page> {
+        self
+    }
 }
 
+pub(crate) fn load(config_dir: &Path) -> Vec<Page> {
+    kept_here::load(config_dir)
+}
+
+#[cfg(test)]
 pub(crate) fn save_all(config_dir: &Path, pages: &[Page]) -> Result<(), ChatError> {
-    // The pages as they were stay restorable.
-    crate::chat::versions::keep(
-        config_dir,
-        "knowledge",
-        "pages",
-        &load(config_dir),
-        &pages.to_vec(),
-    )?;
-    KNOWLEDGE_FILE
-        .save(config_dir, pages)
-        .map_err(String::from)
-        .map_err(ChatError::Invalid)
+    let put = |now: &mut Vec<Page>| {
+        *now = pages.to_vec();
+        Ok(())
+    };
+    kept_here::change(config_dir, put).map(drop)
 }
 
 /// Finds a page by id, id prefix (8+ characters) or exact title (any case).
@@ -87,10 +122,21 @@ pub fn write(
         return Err(ChatError::Invalid("A knowledge page needs a title.".into()));
     }
     let body: String = crate::support::text::clip(body.trim(), MAX_BODY);
-    let mut pages = load(config_dir);
+    let put = |pages: &mut Vec<Page>| put(pages, id, title, body, author, sources);
+    Ok(kept_here::change(config_dir, put)?.1)
+}
+
+fn put(
+    pages: &mut Vec<Page>,
+    id: Option<&str>,
+    title: String,
+    body: String,
+    author: &str,
+    sources: &[String],
+) -> Result<Page, ChatError> {
     let existing = id
-        .and_then(|i| find(&pages, i).map(|p| p.id.clone()))
-        .or_else(|| find(&pages, &title).map(|p| p.id.clone()));
+        .and_then(|i| find(pages, i).map(|p| p.id.clone()))
+        .or_else(|| find(pages, &title).map(|p| p.id.clone()));
     let page = match existing.and_then(|id| pages.iter_mut().find(|p| p.id == id)) {
         Some(page) => {
             page.title = title;
@@ -121,20 +167,21 @@ pub fn write(
                     .filter(|s| !s.is_empty())
                     .collect(),
                 updated_at: Utc::now(),
+                class: EntryClass::default(),
             };
             pages.push(page.clone());
             page
         }
     };
-    save_all(config_dir, &pages)?;
     Ok(page)
 }
 
 pub(crate) fn delete(config_dir: &Path, id: &str) -> Result<Vec<Page>, ChatError> {
-    let mut pages = load(config_dir);
-    pages.retain(|p| p.id != id);
-    save_all(config_dir, &pages)?;
-    Ok(pages)
+    let remove = |pages: &mut Vec<Page>| {
+        pages.retain(|p| p.id != id);
+        Ok(())
+    };
+    Ok(kept_here::change(config_dir, remove)?.0)
 }
 
 /// Pages ranked by BM25 against `query`, best first, with their scores; the title counts twice.

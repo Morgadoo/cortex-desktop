@@ -72,21 +72,18 @@ pub(crate) fn apply(
 ) -> Result<String, ChatError> {
     match change {
         Change::Memory { fact } => {
-            let mut memories = crate::chat::memory::load(config_dir);
+            let memories = crate::chat::memory::load(config_dir);
             // The same write-time filter as `remember`: sensitive data stays out.
             if let Some(reason) = crate::chat::memory::refuse_sensitive(&memories, fact) {
                 return Err(ChatError::Invalid(reason));
             }
-            let saved = crate::chat::memory::add_filed(
-                &mut memories,
-                fact,
-                "assistant",
-                crate::chat::memory::Filing {
-                    conversation: Some(conversation.to_string()),
-                    ..Default::default()
-                },
-            )?;
-            crate::chat::memory::save(config_dir, &memories)?;
+            let filing = crate::chat::memory::Filing {
+                conversation: Some(conversation.to_string()),
+                ..Default::default()
+            };
+            let (_, saved) = crate::chat::kept_here::change(config_dir, |memories| {
+                crate::chat::memory::add_filed(memories, fact, "assistant", filing)
+            })?;
             Ok(format!("Remembered: {}", saved.text))
         }
         Change::Skill {
