@@ -2,6 +2,7 @@
 //! under an agent also leaves its report in the artifact store (R6.8, `run_results`).
 
 use super::*;
+use crate::chat::calendar;
 use crate::chat::scheduled_runs::{ScheduledRun, ScheduledRuns};
 use crate::tools::registry::ToolRegistry;
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -211,17 +212,48 @@ fn missing_connection(
         .map(|connection| tasks::RunProblem::MissingConnection { connection })
 }
 
-fn connected(app: &AppHandle, dir: &std::path::Path, connection: agents::Connection) -> bool {
+/// Leaves in `schedule_task` only the connections there are now, so that no new routine waits for
+/// one the person does not have. Saved routines are not read here.
+pub(super) fn offer_connected(
+    offered: &mut [ChatTool],
+    registry: &ToolRegistry,
+    calendars: &calendar::Settings,
+) {
+    let schedule = offered
+        .iter_mut()
+        .find(|t| t.name == builtins::SCHEDULE_TASK);
+    let listed = schedule.and_then(|t| {
+        t.parameters
+            .pointer_mut("/properties/connections/items/enum")?
+            .as_array_mut()
+    });
+    if let Some(listed) = listed {
+        listed.retain(|c| {
+            serde_json::from_value(c.clone()).is_ok_and(|c| connected(registry, calendars, c))
+        });
+    }
+}
+
+fn connected(
+    registry: &ToolRegistry,
+    calendars: &calendar::Settings,
+    connection: agents::Connection,
+) -> bool {
     use agents::Connection;
     let id = match connection {
-        Connection::Calendar => return !crate::chat::calendar::load(dir).calendars.is_empty(),
+        Connection::Calendar => return !calendars.calendars.is_empty(),
         Connection::Email => "email",
         Connection::Files => "filesystem",
         Connection::Web => return true,
     };
-    app.state::<crate::tools::registry::ToolRegistry>()
+    registry
         .get_manifest(id)
         .is_some_and(|m| m.enabled && matches!(m.readiness, crate::tools::auth::Readiness::Ready))
+}
+
+fn connected_now(app: &AppHandle, dir: &std::path::Path, connection: agents::Connection) -> bool {
+    let calendars = calendar::load(dir);
+    connected(&app.state::<ToolRegistry>(), &calendars, connection)
 }
 
 /// The parts of a turn that a routine's webhook follows; nothing for any other turn.
@@ -319,7 +351,7 @@ async fn run_registered(
     let logged = log_run(&config_dir, &task, agent.as_ref(), trigger);
     let prompt = tasks::run_prompt(&task);
     let machine = agent.as_ref().is_some_and(|a| a.machine.is_some());
-    let has = |c| connected(&app, &config_dir, c);
+    let has = |c| connected_now(&app, &config_dir, c);
     if let Some(problem) = missing_connection(&task.connections, machine, has) {
         not_connected(&app, &config_dir, &task, problem, &logged);
         return;
@@ -904,6 +936,39 @@ mod tests {
         // The web needs no setting up, and an agent with its own computer has its own files.
         assert_eq!(missing_connection(&[Web], false, |_| false), None);
         assert_eq!(missing_connection(&[Files], true, |_| false), None);
+    }
+
+    /// A new routine is offered what is connected now; what a saved one names stays as it was.
+    #[test]
+    fn only_what_is_connected_is_offered_to_a_new_routine() {
+        use crate::tools::registry::testing::FakeConnector;
+        let dir = tempfile::tempdir().unwrap();
+        let none = calendar::load(dir.path());
+        let listed = |registry: &ToolRegistry| {
+            let mut offered = builtins::definitions(&Default::default(), dir.path());
+            offer_connected(&mut offered, registry, &none);
+            let schedule = offered.iter().find(|t| t.name == builtins::SCHEDULE_TASK);
+            schedule.unwrap().parameters["properties"]["connections"]["items"]["enum"].clone()
+        };
+        let registry = ToolRegistry::default();
+        assert_eq!(listed(&registry), serde_json::json!(["web"]));
+        registry.register(FakeConnector::new("email").blocked("sign in"));
+        registry.register(FakeConnector::new("filesystem"));
+        assert_eq!(listed(&registry), serde_json::json!(["files", "web"]));
+        registry.register(FakeConnector::new("email"));
+        assert_eq!(
+            listed(&registry),
+            serde_json::json!(["email", "files", "web"])
+        );
+        // The saved routine still reads, and still says what it waits for.
+        let saved: Vec<agents::Connection> =
+            serde_json::from_value(serde_json::json!(["calendar"])).unwrap();
+        let problem = missing_connection(&saved, false, |c| connected(&registry, &none, c));
+        let connection = agents::Connection::Calendar;
+        assert_eq!(
+            problem,
+            Some(tasks::RunProblem::MissingConnection { connection })
+        );
     }
 
     #[test]
