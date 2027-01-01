@@ -81,6 +81,6 @@ pub(crate) fn mark_temporary(config_dir: &Path, conversation: &str) {
     }
 }
 
-pub(super) fn is_temporary(config_dir: &Path, conversation: &str) -> bool {
+pub(crate) fn is_temporary(config_dir: &Path, conversation: &str) -> bool {
     crate::chat::store::valid_id(conversation) && marker(config_dir, conversation).exists()
 }

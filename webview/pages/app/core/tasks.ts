@@ -316,6 +316,8 @@ const REFUSALS: Record<string, string> = {
   'bad-minutes': 'The reminder is too far away.',
   'no-change': 'No changes were specified.',
   'no-proposals': 'No tasks were specified.',
+  'unread': 'The task list cannot be read, so it was left as it is.',
+  'stays-here': 'This task list is confidential: only a model on this computer can read it.',
 };
 
 /** The sentence for a refused change, for the person; `null` when `message` is not one. */

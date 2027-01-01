@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use super::{err, ok, text_arg, Outcome};
 use super::{ADD_TODO, COMPLETE_TODO, DELETE_TODO, LIST_TODOS, PROPOSE_TODOS, UPDATE_TODO};
+use crate::chat::artifact_gate::Gate;
 use crate::chat::artifacts::ArtifactStore;
 use crate::chat::error::ChatError;
 use crate::chat::project_tasks::stored::{self, Author, Owner};
@@ -102,8 +103,9 @@ impl Call<'_> {
 }
 
 /// Runs the task tool `name`. The list is the one `_project` names (the person's own when it is
-/// absent), as the engine set it.
-pub(super) fn todo(config_dir: &Path, name: &str, args: &Value) -> Outcome {
+/// absent), as the engine set it. Each answer says what the list holds, so `gate` is asked first
+/// (R5.10); that of an addition says only what the model wrote.
+pub(super) fn todo(config_dir: &Path, name: &str, args: &Value, gate: &Gate) -> Outcome {
     let projects = store::load_projects(config_dir);
     let owner = match Owner::named(&projects, &text_arg(args, "_project")) {
         Ok(owner) => owner,
@@ -123,6 +125,13 @@ pub(super) fn todo(config_dir: &Path, name: &str, args: &Value) -> Outcome {
         model: chat.and_then(|c| c.model),
     };
     let artifacts = ArtifactStore::local(config_dir);
+    if let Ok(Some(e)) = stored::find_whole(&artifacts, call.owner.id()) {
+        let id = e.id.to_string();
+        let may = || gate.pass_artifact(&id, &e.title, e.classification, ());
+        if name != ADD_TODO && may().is_none() {
+            return err(ChatError::from(Refusal::StaysHere).to_string());
+        }
+    }
     let now = Utc::now();
     let result = match name {
         LIST_TODOS => list(&artifacts, &call, args),
