@@ -54,7 +54,8 @@ export class StreamText {
    */
   constructor(
     private readonly wake: () => void,
-    private readonly seen = 0
+    private readonly seen = 0,
+    private readonly sources?: () => ReadonlySet<string>
   ) {
     this.pacer = new RevealPacer(seen);
   }
@@ -108,7 +109,7 @@ export class StreamText {
       const last = keep + i === next.length - 1;
       const source = tail && last ? healMarkdown(block) : block;
       if (last) this.healed = source !== block;
-      const nodes = [...markdown(source, { openFence: tail && last && isOpenFence(block), fold: true }).childNodes];
+      const nodes = [...markdown(source, { openFence: tail && last && isOpenFence(block), fold: true, sources: this.sources }).childNodes];
       this.starts.push(nodes[0] ?? null);
       added.push(...nodes);
     });

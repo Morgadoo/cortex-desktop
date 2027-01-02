@@ -159,7 +159,7 @@ export function openSourcesPanel(sources: Source[]) {
           const snippet = h('p', { class: 'source-snippet' }, s.snippet);
           const title = h('strong', { class: 'source-title' }, s.title);
           // A title that is only the site's name ("RTP"), or no description: the page's own, fetched once.
-          if (!s.snippet || s.title.trim().split(/\s+/).length <= 3) {
+          if (s.page && (!s.snippet || s.title.trim().split(/\s+/).length <= 3)) {
             void previewFor(s.url).then((p) => {
               if (p?.title && s.title.trim().split(/\s+/).length <= 3) title.textContent = p.title;
               if (p?.description && !s.snippet) snippet.textContent = p.description;
@@ -195,7 +195,7 @@ export function openSourcesPanel(sources: Source[]) {
           const entry = h(
             'a',
             { class: `source-entry${s.cited ? '' : ' found'}`, href: s.url, target: '_blank', rel: 'noopener noreferrer' },
-            h('div', { class: 'source-site' }, siteIcon(s.url), h('span', { class: 'grow' }, host(s.url)), read, full, save),
+            h('div', { class: 'source-site' }, siteIcon(s.url, s.site), h('span', { class: 'grow' }, host(s.url)), read, full, save),
             title,
             snippet
           );
