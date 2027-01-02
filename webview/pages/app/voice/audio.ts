@@ -13,7 +13,8 @@ export interface SttSettings {
   servicePort: number;
   hexPort: number;
   hasHexKey: boolean;
-  engine: 'provider' | 'builtin' | 'openai' | 'hex-http' | 'elevenlabs' | 'off';
+  engine: 'provider' | 'builtin' | 'mistral' | 'openai' | 'hex-http' | 'elevenlabs' | 'off';
+  mistralModel?: string;
   baseUrl: string;
   model: string;
   language: string;
@@ -22,7 +23,9 @@ export interface SttSettings {
 }
 
 export interface TtsSettings {
-  engine: 'provider' | 'openai' | 'xai' | 'elevenlabs' | 'browser' | 'off';
+  engine: 'provider' | 'mistral' | 'openai' | 'xai' | 'elevenlabs' | 'browser' | 'off';
+  mistralModel?: string;
+  mistralVoice?: string;
   baseUrl: string;
   model: string;
   voice: string;
@@ -37,6 +40,8 @@ export interface TtsSettings {
 }
 
 export interface AudioView {
+  mistralTranscription?: string[];
+  mistralSpeech?: string[];
   attachmentDestination: string | null;
   stays: boolean;
   settings: { stt: SttSettings; tts: TtsSettings };
@@ -157,11 +162,11 @@ function askVoice(to: string): Promise<boolean> {
 export class NoVoiceHere extends Error {}
 
 /** `chat`: whose text it is. Without one the text counts as confidential, and only this computer reads it. */
-export async function speakText(text: string, chat: string | null, signal?: AbortSignal, started?: () => void): Promise<Playback> {
+export async function speakText(text: string, chat: string | null, signal?: AbortSignal, started?: () => void, manual = false): Promise<Playback> {
   let out: SpeechOut;
   let failed = false;
   try {
-    out = await invoke<SpeechOut>('chat_speak', { text, chat, uiLanguage: interfaceLanguage() });
+    out = await invoke<SpeechOut>('chat_speak', { text, chat, uiLanguage: interfaceLanguage(), manual });
   } catch (e) {
     signal?.throwIfAborted();
     if (!('speechSynthesis' in window)) throw new Error(recordRefusal(e) ?? 'The voice service did not answer. Settings → Voice chooses another voice.');

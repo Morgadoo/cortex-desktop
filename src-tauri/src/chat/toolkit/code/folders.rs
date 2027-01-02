@@ -152,10 +152,21 @@ pub(crate) enum Admission {
 /// is there, or why that folder is not to be used now. Links are not followed: only the person's
 /// choice makes a link lead somewhere ([`AllowedFolder::within`]).
 fn inside(code_folders: &[AllowedFolder], dir: &Path) -> Result<Option<AllowedFolder>, Refused> {
-    let mut refused = None;
     let stored = AllowedFolder::stored(dir);
-    // The closest first, whose own mark is then kept. What another one around it allows stays
-    // allowed when the closest is refused.
+    // An exact choice, also by its chosen name, answers for itself before any enclosing folder.
+    let exact = |path: &Path| path == dir || path == stored.path;
+    if let Some(folder) = code_folders
+        .iter()
+        .find(|folder| exact(&folder.path) || folder.chosen.as_deref().is_some_and(exact))
+    {
+        return match folder.check() {
+            Ok(()) => Ok(Some(folder.clone())),
+            Err(Refused::Missing) => Ok(None),
+            Err(why) => Err(why),
+        };
+    }
+    // For ordinary descendants, any enclosing approval may still grant access.
+    let mut refused = None;
     let mut folders: Vec<&AllowedFolder> = code_folders.iter().collect();
     folders.sort_by_key(|folder| std::cmp::Reverse(folder.path.components().count()));
     for folder in folders {
@@ -163,10 +174,7 @@ fn inside(code_folders: &[AllowedFolder], dir: &Path) -> Result<Option<AllowedFo
         let Some(path) = within else {
             continue;
         };
-        let found = AllowedFolder {
-            mark: folder.mark.filter(|_| path == folder.path),
-            ..path.into()
-        };
+        let found = AllowedFolder::from(path);
         match folder.check().and_then(|()| found.check()) {
             Ok(()) => return Ok(Some(found)),
             Err(Refused::Missing) => {}
@@ -195,16 +203,16 @@ pub(crate) fn main_checkout(dir: &Path) -> Option<PathBuf> {
     linked(&source, dir).then_some(source)
 }
 
-/// Why `dir`, a chat's folder as it was kept, is not to be used now although it was allowed: a
-/// link or another folder is in its place, or it is off. For a code task's worktree, the same of
-/// its repository.
-pub(crate) fn refused(code_folders: &[AllowedFolder], dir: &str) -> Option<Refused> {
-    let dir = Path::new(dir);
-    match inside(code_folders, dir) {
-        Err(why) => Some(why),
-        Ok(Some(_)) => None,
-        Ok(None) => inside(code_folders, &source_of(dir)?).err(),
+/// Keep the folder's decision. A worktree outside the approved folders also inherits a
+/// refusal of its repository, but still needs its own worktree checks for admission.
+fn lookup(code_folders: &[AllowedFolder], dir: &Path) -> Result<Option<AllowedFolder>, Refused> {
+    let folder = inside(code_folders, dir)?;
+    if folder.is_none() {
+        if let Some(source) = source_of(dir) {
+            inside(code_folders, &source)?;
+        }
     }
+    Ok(folder)
 }
 
 /// Whether a Code chat may work in `dir`, a chat's folder as it was kept.
@@ -213,14 +221,12 @@ pub(crate) fn admission(code_folders: &[AllowedFolder], dir: &str) -> Admission 
     if dir.trim().is_empty() || crate::tools::connectors::sanitize_user_path(dir).is_err() {
         return Admission::Unknown;
     }
-    match inside(code_folders, named) {
+    match lookup(code_folders, named) {
         Ok(Some(folder)) if folder.path.is_dir() && outside_git(&folder.path).is_ok() => {
             return Admission::Admitted(folder, RootOrigin::ChatFolder)
         }
-        _ => {}
-    }
-    if let Some(why) = refused(code_folders, dir) {
-        return Admission::Refused(why);
+        Err(why) => return Admission::Refused(why),
+        Ok(_) => {}
     }
     // A worktree is in the app's own data, which can itself be behind a link of the person's: git
     // says that it is this repository's, wherever it really is.
@@ -248,12 +254,9 @@ pub(crate) fn admitted(code_folders: &[AllowedFolder], dir: &str) -> Option<Root
 /// `dir`, a chat's folder as it was kept, for the app itself to work in: its real place. A folder
 /// that was never approved is taken as it is, as ever.
 pub(crate) fn usable(code_folders: &[AllowedFolder], dir: &str) -> Result<String, ChatError> {
-    match inside(code_folders, Path::new(dir)) {
+    match lookup(code_folders, Path::new(dir)) {
         Ok(Some(folder)) => Ok(folder.path.to_string_lossy().into_owned()),
-        Ok(None) => match refused(code_folders, dir) {
-            Some(why) => Err(ChatError::Invalid(why.to_string())),
-            None => Ok(dir.to_string()),
-        },
+        Ok(None) => Ok(dir.to_string()),
         Err(why) => Err(ChatError::Invalid(why.to_string())),
     }
 }
@@ -350,6 +353,30 @@ pub(crate) fn remove_from_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exact_approval_takes_precedence_without_blocking_ordinary_descendants() {
+        let base = tempfile::tempdir().unwrap();
+        let outer = AllowedFolder::choose(base.path()).unwrap();
+        let inner = outer.path.join("project");
+        let child = inner.join("src");
+        std::fs::create_dir_all(&child).unwrap();
+        let mut approvals = [outer, AllowedFolder::choose(&inner).unwrap()];
+        let alias = approvals[0].path.join("chosen");
+        approvals[1].chosen = Some(alias.clone());
+        let dir = inner.to_str().unwrap();
+        assert_eq!(inside(&approvals, &alias), Ok(Some(approvals[1].clone())));
+        approvals[1].waiting = true;
+        assert!(matches!(
+            admission(&approvals, dir),
+            Admission::Refused(Refused::Waiting)
+        ));
+        assert!(usable(&approvals, dir).is_err());
+        assert_eq!(
+            admitted(&approvals, child.to_str().unwrap()),
+            Some(RootOrigin::ChatFolder)
+        );
+    }
 
     #[test]
     fn an_unpicked_folder_is_refused() {

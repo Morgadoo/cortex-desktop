@@ -178,12 +178,13 @@ export const api = {
   /** The same without starting again, for when only the artifacts are locked. */
   retryStorage: () => call<void>('chat_retry_storage'),
   providers: () => call<Provider[]>('chat_list_providers'),
-  saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
+  saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean; refreshModels?: boolean; useCheckedModels?: boolean }) =>
+    call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
   setDefaultModel: (reference: string) => call<void>('chat_set_default_model', { reference }),
   testModel: (reference: string) => call<string>('chat_test_model', { reference }),
   /** Asks a provider whether it accepts a key, without saving it or spending tokens. */
-  checkProviderKey: (vendor: string, apiKey: string) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey }),
+  checkProviderKey: (vendor: string, apiKey: string, baseUrl?: string | null) => call<KeyCheck>('chat_check_provider_key', { vendor, apiKey, baseUrl }),
   modelProfiles: () => call<ProfilesView>('chat_model_profiles'),
   /** The Private switch: changes nothing else, and answers once the sessions elsewhere are closed. */
   setPrivate: (on: boolean) => call<void>('chat_set_private', { on }),

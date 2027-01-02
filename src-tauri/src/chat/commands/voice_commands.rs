@@ -16,6 +16,7 @@ pub async fn chat_speak<R: tauri::Runtime>(
     text: String,
     chat: Option<String>,
     ui_language: Option<String>,
+    manual: Option<bool>,
 ) -> Result<SpeechOut, String> {
     use base64::Engine as _;
     let dir = config_dir(&app)?;
@@ -37,6 +38,14 @@ pub async fn chat_speak<R: tauri::Runtime>(
             text: prose,
             rate: settings.speed,
             voice: settings.voice,
+        });
+    }
+    if settings.engine == "mistral" && manual != Some(true) {
+        return Ok(SpeechOut::Browser {
+            text: prose,
+            rate: settings.speed,
+            voice: String::new(),
+            here: true,
         });
     }
     let speaking = crate::chat::audio::speak(&dir, &prose, &settings, ui_language.as_deref());
@@ -84,6 +93,8 @@ pub fn chat_audio_settings<R: tauri::Runtime>(
     let settings = crate::chat::audio::load(&dir);
     let elsewhere = crate::chat::audio::attachment_destination(&settings.stt, &file);
     Ok(AudioView {
+        mistral_transcription: crate::chat::audio::mistral::models(&file, false),
+        mistral_speech: crate::chat::audio::mistral::models(&file, true),
         stays: stays && elsewhere.is_some(),
         attachment_destination: elsewhere.filter(|_| !stays),
         settings,
@@ -167,6 +178,11 @@ pub async fn chat_audio_voices(
     engine: String,
     base_url: String,
 ) -> Result<Vec<(String, String)>, String> {
+    if engine == "mistral" {
+        return crate::chat::audio::mistral::voices(&config_dir(&app)?)
+            .await
+            .map_err(String::from);
+    }
     if engine == "elevenlabs" {
         return crate::chat::audio::elevenlabs_voices(
             &config_dir(&app)?,
@@ -280,6 +296,28 @@ mod speak_tests {
     use super::super::testing::{call, window};
     use super::*;
     use serde_json::json;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn automatic_reading_never_dispatches_to_mistral() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        crate::chat::at_rest::hold(dir, crate::chat::at_rest::new_key());
+        let mut settings = crate::chat::audio::load(dir);
+        settings.tts.engine = "mistral".into();
+        crate::chat::audio::save(dir, &settings).unwrap();
+        let (app, window) = window(dir, tauri::generate_handler![super::chat_speak]);
+        app.manage(ChatState::default());
+        for manual in [None, Some(false)] {
+            let result = call(
+                &window,
+                "chat_speak",
+                json!({"text":VOICE_TEST, "manual":manual}),
+            )
+            .unwrap();
+            assert_eq!(result["kind"], "browser");
+            assert_eq!(result["here"], true);
+        }
+    }
 
     /// The voice service may be asked to read the text of an open chat and the settings' own sentence,
     /// and nothing of a chat that is confidential, refers to what is, or is not known. Asked through

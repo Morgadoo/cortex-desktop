@@ -1,7 +1,8 @@
 //! The providers that are set up, and the models of those on this computer.
 
 use super::{
-    is_ready, provider_models, ModelView, ProviderInfo, ProviderSettings, ProvidersFile, PROVIDERS,
+    custom_model, default_base_url, is_ready, naming, ollama_models, openai_compatible_models,
+    ModelView, ProviderInfo, ProviderSettings, ProvidersFile, PROVIDERS,
 };
 use crate::chat::profiles;
 use futures::future::join_all;
@@ -34,4 +35,38 @@ pub(in crate::chat::models) async fn local_provider_models(file: &ProvidersFile)
         .filter(|(p, _)| profiles::runs_here(file, &format!("{}/any", p.vendor)))
         .map(|(provider, settings)| provider_models(provider, settings));
     join_all(asked).await.concat()
+}
+
+/// The models one ready local provider offers. A local server's own listing replaces the catalog's,
+/// which names models the user may not have pulled; the ids the user typed are added.
+pub(super) async fn provider_models(
+    provider: &ProviderInfo,
+    settings: &ProviderSettings,
+) -> Vec<ModelView> {
+    let base = || {
+        settings
+            .base_url
+            .clone()
+            .or_else(|| default_base_url(provider.vendor))
+            .unwrap_or_default()
+    };
+    let mut models: Vec<ModelView> = if provider.vendor == "ollama" {
+        ollama_models(&base())
+            .await
+            .iter()
+            .map(|id| custom_model(provider.vendor, id))
+            .collect()
+    } else {
+        openai_compatible_models(&base())
+            .await
+            .iter()
+            .map(|id| custom_model(provider.vendor, id))
+            .collect()
+    };
+    for id in &settings.custom_models {
+        if !models.iter().any(|m| &m.id == id) {
+            models.push(custom_model(provider.vendor, id));
+        }
+    }
+    naming::by_server(models, provider.vendor, settings)
 }

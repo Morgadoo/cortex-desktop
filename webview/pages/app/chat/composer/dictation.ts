@@ -22,7 +22,7 @@ import { audioApi, audioSettings } from '../../voice/audio';
 import { textOf } from '../transcript';
 import { send } from '../send';
 import { h } from '../../ui/h';
-import { finishDictation, streams } from './finish-dictation';
+import { finishDictation, mistralDictation, streams } from './finish-dictation';
 import { dictatedText } from './dictated-text';
 import { hear, keepUnheard, speechPlace } from './hear';
 import { Composer } from './composer';
@@ -225,6 +225,7 @@ const methods = {
         return this.endLive();
       }
       this.recorder = recording;
+      if (engine === 'mistral' && view.attachmentDestination) mistralDictation.set(recording, view.attachmentDestination);
       if (stream) streams.set(recording, stream);
       this.startLive(recording, input, !stream && (this.localDictation || liveCapable(engine, baseUrl)));
       this.renderBar();

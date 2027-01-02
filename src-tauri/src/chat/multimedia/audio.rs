@@ -4,6 +4,7 @@
 //!
 //! Engines:
 //! - `provider`: the chat providers already set up (rig's OpenAI, Groq or xAI models).
+//! - `mistral`: explicit dictation, approved attachments and manual reading with the chat key.
 //! - `openai`: any OpenAI-compatible server, through rig's OpenAI-shaped models: OpenAI, Groq,
 //!   or a local one (Speaches, LocalAI, Kokoro-FastAPI, faster-whisper-server…).
 //! - `xai`: xAI's text-to-speech, through rig's xAI dialect.
@@ -16,7 +17,7 @@
 
 use crate::chat::egress::{self, Key, Pass, Purpose};
 use crate::chat::error::ChatError;
-use crate::chat::successors::{self, on_this_computer};
+use crate::chat::successors::on_this_computer;
 use crate::support::settings_file::SettingsFile;
 use address::speech_address;
 pub(in crate::chat) use address::{stt_address, tts_address};
@@ -33,9 +34,14 @@ use serde_json::{json, Value};
 pub const STT_SECRET: &str = "audio-stt";
 pub const HEX_SECRET: &str = "audio-hex-http";
 mod address;
+mod defaults;
+use defaults::{
+    is_openai, replace_removed_stt_engine, replace_retired, replace_retired_stt, stt_model_for,
+};
 mod stays;
 pub(in crate::chat) use stays::{refused, unheard};
 mod hex_http;
+pub(in crate::chat) mod mistral;
 pub const TTS_SECRET: &str = "audio-tts";
 const ELEVENLABS: &str = "https://api.elevenlabs.io";
 
@@ -51,7 +57,8 @@ pub struct SttSettings {
     pub service_idle: u32,
     pub hex_port: u16,
     pub has_hex_key: bool,
-    /// `provider`, `builtin`, `openai`, `hex-http`, `elevenlabs` or `off`.
+    pub mistral_model: String,
+    /// `provider`, `builtin`, `mistral`, `openai`, `hex-http`, `elevenlabs` or `off`.
     pub engine: String,
     /// For `openai`: the server's base URL, ending in `/v1`.
     pub base_url: String,
@@ -68,6 +75,7 @@ impl Default for SttSettings {
     fn default() -> Self {
         Self {
             engine: "builtin".into(),
+            mistral_model: String::new(),
             device: Default::default(),
             service: false,
             service_login: false,
@@ -89,7 +97,9 @@ impl Default for SttSettings {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TtsSettings {
-    /// `provider`, `openai`, `xai`, `elevenlabs`, `browser` or `off`.
+    pub mistral_model: String,
+    pub mistral_voice: String,
+    /// `provider`, `mistral`, `openai`, `xai`, `elevenlabs`, `browser` or `off`.
     pub engine: String,
     pub base_url: String,
     pub model: String,
@@ -112,6 +122,8 @@ impl Default for TtsSettings {
     fn default() -> Self {
         Self {
             engine: "provider".into(),
+            mistral_model: String::new(),
+            mistral_voice: String::new(),
             base_url: String::new(),
             model: String::new(),
             voice: String::new(),
@@ -139,63 +151,8 @@ pub(crate) fn load(config_dir: &Path) -> AudioSettings {
     replace_removed_stt_engine(&mut settings.stt);
     replace_retired(&mut settings.tts);
     replace_retired_stt(&mut settings.stt);
+    manual_only(&mut settings);
     settings
-}
-
-/// A saved engine the app no longer has (`hex`, the Hex dictation app, removed in R8.2) reads as
-/// the built-in Whisper, which Hex itself fell back to, so speech stays on this computer rather
-/// than going to a cloud engine the user did not choose. The file changes only at the next save.
-fn replace_removed_stt_engine(stt: &mut SttSettings) {
-    if stt.engine == "hex" {
-        stt.engine = "builtin".into();
-        stt.model.clear();
-    }
-}
-
-/// A saved model OpenAI retires on 2027-01-06 becomes its successor, so reading aloud keeps
-/// working and the next save writes the new name. Not on a server on this computer, where
-/// `tts-1` is an alias of the local model (Kokoro-FastAPI, Speaches, LocalAI).
-fn replace_retired(tts: &mut TtsSettings) {
-    if tts.engine == "openai"
-        && crate::chat::realtime_speech::is_retired(&tts.model)
-        && !on_this_computer(&tts.base_url)
-    {
-        tts.model = crate::chat::realtime_speech::DEFAULT_MODEL.into();
-    }
-}
-
-/// The same for speech-to-text: a saved model OpenAI retires on 2027-02-26 becomes
-/// `gpt-transcribe`, except on a server on this computer, where `whisper-1` is an alias of the
-/// local model (Speaches, LocalAI, faster-whisper-server).
-fn replace_retired_stt(stt: &mut SttSettings) {
-    if stt.engine == "openai"
-        && successors::is_retired_transcription(&stt.model)
-        && !on_this_computer(&stt.base_url)
-    {
-        stt.model = successors::TRANSCRIBE_MODEL.into();
-    }
-}
-
-/// The speech-to-text model for the `openai` engine. Filled in only at OpenAI's own address; on
-/// a server on this computer an unset model stays `whisper-1`, the alias local servers answer
-/// to; anywhere else the person names it, since each server serves its own models.
-fn stt_model_for(settings: &SttSettings) -> Option<String> {
-    if !settings.model.is_empty() {
-        Some(settings.model.clone())
-    } else if is_openai(&settings.base_url) {
-        Some(successors::TRANSCRIBE_MODEL.into())
-    } else if on_this_computer(&settings.base_url) {
-        Some("whisper-1".into())
-    } else {
-        None
-    }
-}
-
-/// Whether `url` is OpenAI's own API, where an unset model may be filled in.
-fn is_openai(url: &str) -> bool {
-    let url = url.trim();
-    url.strip_prefix("https://api.openai.com")
-        .is_some_and(|after| after.is_empty() || after.starts_with('/'))
 }
 
 pub(crate) fn save(config_dir: &Path, settings: &AudioSettings) -> Result<(), ChatError> {
@@ -215,9 +172,20 @@ pub(in crate::chat) fn live_capable(stt: &SttSettings) -> bool {
     }
 }
 
+fn manual_only(s: &mut AudioSettings) {
+    if s.stt.engine == "mistral" {
+        s.stt.auto_send = false;
+    }
+    if s.tts.engine == "mistral" {
+        s.tts.auto_play = false;
+    }
+}
+
 /// Settings cleaned before saving: known engines, a speed in range, trimmed fields.
 pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
+    manual_only(&mut s);
     if ![
+        "mistral",
         "provider",
         "builtin",
         "openai",
@@ -229,8 +197,16 @@ pub(crate) fn normalize(mut s: AudioSettings) -> AudioSettings {
     {
         s.stt.engine = "provider".into();
     }
-    if !["provider", "openai", "xai", "elevenlabs", "browser", "off"]
-        .contains(&s.tts.engine.as_str())
+    if ![
+        "provider",
+        "mistral",
+        "openai",
+        "xai",
+        "elevenlabs",
+        "browser",
+        "off",
+    ]
+    .contains(&s.tts.engine.as_str())
     {
         s.tts.engine = "provider".into();
     }
@@ -355,6 +331,7 @@ pub(in crate::chat) async fn speak(
             ))
         }
         "browser" => return Ok(None),
+        "mistral" => mistral::speak(config_dir, settings, text).await?,
         "provider" => {
             if let Some(to) = unasked_voice(config_dir, settings) {
                 return Err(ChatError::Invalid(format!(
@@ -528,7 +505,12 @@ pub(in crate::chat) fn attachment_destination(
     stt: &SttSettings,
     file: &crate::chat::providers::ProvidersFile,
 ) -> Option<String> {
-    let (label, address) = if stt.engine == "provider" {
+    let (label, address) = if stt.engine == "mistral" {
+        (
+            format!("mistral/{}", stt.mistral_model),
+            mistral::ROOT.to_owned(),
+        )
+    } else if stt.engine == "provider" {
         let model = crate::chat::media::speech_model(file)?;
         let (vendor, _) = crate::chat::providers::split_reference(&model)?;
         let base = super::media::destination(file, vendor);
@@ -558,7 +540,7 @@ pub(in crate::chat) async fn transcribe(
     live: bool,
     attachment: Option<&str>,
 ) -> Result<String, ChatError> {
-    let file = if settings.engine == "provider" {
+    let file = if matches!(settings.engine.as_str(), "provider" | "mistral") {
         crate::chat::providers::load(config_dir)
     } else {
         Default::default()
@@ -581,6 +563,10 @@ pub(in crate::chat) async fn transcribe(
         crate::chat::egress::receipt::Operation::Transcribe,
     )?;
     match settings.engine.as_str() {
+        "mistral" if !live && attachment.is_some() => {
+            mistral::transcribe(config_dir, &file, settings, audio, file_name).await
+        }
+        "mistral" => Err(mistral::failure()),
         "off" => Err(ChatError::Invalid(
             "Voice input is off in Settings → Voice.".into(),
         )),
@@ -684,8 +670,14 @@ pub(in crate::chat) async fn dictate(
         ..settings.clone()
     };
     let local = || builtin(dir, audio.clone(), &fallback, live, history);
-    if local_only || (live && !live_capable(settings)) {
+    if local_only
+        || (live && !live_capable(settings))
+        || (settings.engine == "mistral" && attachment.is_none())
+    {
         return local().await;
+    }
+    if settings.engine == "mistral" {
+        return transcribe(dir, audio, file, settings, live, attachment).await;
     }
     let result = transcribe(dir, audio.clone(), file, settings, live, attachment).await;
     recover(result, local).await

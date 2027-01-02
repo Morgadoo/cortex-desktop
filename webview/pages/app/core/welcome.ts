@@ -100,10 +100,11 @@ export function finishWelcome() {
 }
 
 /** Why a key was not saved: no key, a failed check or a local save failure. */
-export type ConnectFailure = Exclude<KeyCheck, 'valid'> | 'empty' | ProviderSaveFailure;
+export type ConnectFailure = Exclude<KeyCheck, 'valid'> | 'empty' | 'private' | ProviderSaveFailure;
 export type ConnectResult = { ok: true } | { ok: false; reason: ConnectFailure };
 
 export interface ConnectDeps {
+  current?(): boolean;
   /** Asks the provider about the key (chat_check_provider_key); saves nothing. */
   check(vendor: string, key: string): Promise<KeyCheck>;
   /** Saves the key and enables the provider (chat_save_provider). */
@@ -116,7 +117,7 @@ export interface ConnectDeps {
  * chats then went to the provider's default one.
  */
 export function serviceSave(vendor: string, key: string, kept: ProviderView['settings'] | undefined) {
-  return { vendor, enabled: true, apiKey: key, baseUrl: kept?.baseUrl ?? null, customModels: kept?.customModels ?? [] };
+  return { vendor, enabled: true, apiKey: key, baseUrl: kept?.baseUrl ?? null, customModels: kept?.customModels ?? [], ...(vendor === 'mistral' ? { useCheckedModels: true } : {}) };
 }
 
 /** Checks `key` with `vendor` and saves it only when the provider accepts it. */
@@ -129,6 +130,8 @@ export async function connectService(deps: ConnectDeps, vendor: string, key: str
   } catch {
     return { ok: false, reason: 'failed' };
   }
+  if (deps.current && !deps.current()) return { ok: false, reason: 'failed' };
+  if (answer === 'unsupported' && vendor === 'mistral') return { ok: false, reason: 'private' };
   if (answer !== 'valid') return { ok: false, reason: answer };
   try {
     await deps.save(vendor, trimmed);
@@ -141,12 +144,16 @@ export async function connectService(deps: ConnectDeps, vendor: string, key: str
 /** What the welcome says for each reason a key was not saved. */
 export const CONNECT_MESSAGE: Record<ConnectFailure, string> = {
   ...PROVIDER_SAVE_MESSAGE,
+  private: 'Blocked by Private: this model server is outside this computer.',
   empty: 'Paste the key first.',
   refused: 'The service refused this key. Check that you copied all of it, or create a new one.',
   unreachable: 'Could not reach the service. Check your internet connection and try again.',
   failed: 'The service answered with an error. Try again in a moment, or set it up later in Settings.',
   unsupported: 'This service’s key cannot be checked here; set it up in Settings → Model.',
 };
+
+export const NO_MISTRAL_CHAT = 'Key saved. Mistral listed no models that support both chat and tools.';
+export const MISTRAL_UNAVAILABLE = 'This Mistral model is unavailable for chat. Choose another model in Settings.';
 
 /** The home screen's first suggestion for each place. */
 export const PLACE_SUGGESTION: Record<Place, string> = {

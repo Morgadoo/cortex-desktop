@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chat::last_calls::LastCalls;
+use crate::chat::providers::mistral::{self, Discovery};
 
 #[tauri::command]
 pub fn chat_list_providers(
@@ -51,7 +52,8 @@ pub async fn chat_save_provider(
         .await
         .map_err(keychain_code)?;
     let vendor = provider.vendor.clone();
-    let file = save_provider(&dir, &secrets()?, provider).await?;
+    let discovery = app.state::<ChatState>().part::<Discovery>();
+    let file = save_provider(&discovery, &dir, &secrets()?, provider).await?;
     app.state::<ChatState>().part::<LastCalls>().forget(&vendor);
     providers::views(&file)
         .into_iter()
@@ -62,6 +64,7 @@ pub async fn chat_save_provider(
 /// Keeps the key of `provider` for the address it now has, then the rest of its settings. A key that
 /// was given for another server is not kept, and the provider asks for one.
 async fn save_provider(
+    discovery: &Discovery,
     dir: &std::path::Path,
     secrets: &crate::tools::auth::Secrets,
     provider: SaveProvider,
@@ -70,12 +73,62 @@ async fn save_provider(
         .base_url
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
-    let saved = providers::load(dir).providers.remove(&provider.vendor);
-    let saved = saved.unwrap_or_default();
+    let before = providers::load(dir);
+    let saved = before
+        .providers
+        .get(&provider.vendor)
+        .cloned()
+        .unwrap_or_default();
     let next = providers::ProviderSettings {
         base_url: address.clone(),
         ..saved.clone()
     };
+    let mistral = provider.vendor == "mistral";
+    let typed = provider
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+    let discovered = if mistral && provider.use_checked_models {
+        Some(
+            mistral::checked(discovery, dir, &before, &next, typed.ok_or("failed")?)
+                .ok_or("failed")?,
+        )
+    } else if mistral && provider.refresh_models && !provider.clear_key {
+        if typed.is_none() && !mistral::same_root(&saved, &next) {
+            return Err("refused".into());
+        }
+        Some(
+            mistral::discover(dir, &next, typed, secrets)
+                .await
+                .map_err(|reason| {
+                    use crate::chat::key_check::KeyCheck;
+                    match reason {
+                        KeyCheck::Unsupported => "private",
+                        KeyCheck::Refused => "refused",
+                        KeyCheck::Unreachable => "unreachable",
+                        _ => "failed",
+                    }
+                })?,
+        )
+    } else {
+        None
+    };
+    // Let a key removal or replacement complete while a refresh is waiting for the server.
+    let _guard = if mistral {
+        Some(discovery.saving.lock().await)
+    } else {
+        None
+    };
+    if mistral && discovered.is_some() {
+        let current = providers::load(dir);
+        if current.profiles.private {
+            return Err("private".into());
+        }
+        if current.mistral_generation != before.mistral_generation {
+            return Err("failed".into());
+        }
+    }
     let has_key = crate::chat::egress::Key::settle(
         secrets,
         &providers::secret_name(&provider.vendor),
@@ -102,6 +155,12 @@ async fn save_provider(
         entry.enabled = provider.enabled;
         entry.custom_models = models;
         file.set_provider_address(&provider.vendor, address);
+        if mistral {
+            file.mistral_generation = Some(uuid::Uuid::new_v4().to_string());
+            if discovered.is_some() || typed.is_some() || !has_key {
+                file.mistral_inventory = discovered;
+            }
+        }
         file.clone()
     });
     Ok(file?)
@@ -113,11 +172,26 @@ pub async fn chat_check_provider_key(
     app: AppHandle,
     vendor: String,
     api_key: String,
+    base_url: Option<String>,
 ) -> Result<crate::chat::key_check::KeyCheck, String> {
     if providers::info(&vendor).is_none() {
         return Err(format!("unknown provider `{vendor}`"));
     }
-    let file = providers::load(&config_dir(&app)?);
+    let dir = config_dir(&app)?;
+    let file = providers::load(&dir);
+    if vendor == "mistral" {
+        // The key was pasted for the destination shown when Setup opened.
+        if file
+            .providers
+            .get(&vendor)
+            .and_then(|s| s.base_url.as_deref())
+            != base_url.as_deref()
+        {
+            return Ok(crate::chat::key_check::KeyCheck::Failed);
+        }
+        let discovery = app.state::<ChatState>().part::<Discovery>();
+        return Ok(mistral::check(&discovery, &dir, &file, &api_key, &secrets()?).await);
+    }
     let base_url = file.providers.get(&vendor).and_then(|s| s.base_url.clone());
     Ok(crate::chat::key_check::check(&vendor, &api_key, base_url.as_deref()).await)
 }
@@ -163,8 +237,14 @@ pub async fn chat_list_models(app: AppHandle) -> Result<ModelList, String> {
     }) {
         models.extend(profiles);
     }
-    let default_model =
-        crate::chat::profiles::default_model(file.default_model.as_deref(), &models);
+    let default_model = match file.default_model.as_deref() {
+        Some(saved)
+            if saved.starts_with("mistral/") && providers::mistral::inventory(&file).is_some() =>
+        {
+            Some(saved.to_owned())
+        }
+        saved => crate::chat::profiles::default_model(saved, &models),
+    };
     Ok(ModelList {
         models,
         default_model,
@@ -545,6 +625,78 @@ mod tests {
         serde_json::from_value(given).unwrap()
     }
 
+    #[tokio::test]
+    async fn mistral_check_is_one_get_and_saved_discovery_survives_offline() {
+        use crate::chat::{egress, key_check::KeyCheck};
+        let discovery = Discovery::default();
+        use axum::response::{IntoResponse, Redirect};
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        let secrets = InMemorySecrets::with(&[]);
+        let (tx, mut calls) = tokio::sync::mpsc::unbounded_channel();
+        let app = axum::Router::new().fallback(move |req: axum::extract::Request| async move {
+            tx.send(req.uri().path().to_owned()).unwrap();
+            assert_eq!(req.method(), axum::http::Method::GET);
+            assert_eq!(req.headers()["authorization"], "Bearer fresh");
+            match req.uri().path() {
+                "/team/v1/models" => {
+                    r#"{"data":[{"id":"voice","capabilities":{"audio_speech":true}}]}"#
+                        .into_response()
+                }
+                "/redirect/v1/models" => Redirect::temporary("/team/v1/models").into_response(),
+                _ => "invalid".into_response(),
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let make = |path: &str, key| {
+            let mut p = given(&format!("{base}/{path}/v1/"), key);
+            p.vendor = "mistral".into();
+            p
+        };
+        let file = save_provider(&discovery, dir, &secrets, make("team", None))
+            .await
+            .unwrap();
+        egress::set_private(dir, true);
+        assert_eq!(
+            mistral::check(&discovery, dir, &file, "fresh", &secrets).await,
+            KeyCheck::Unsupported
+        );
+        egress::set_private(dir, false);
+        assert_eq!(
+            mistral::check(&discovery, dir, &file, "fresh", &secrets).await,
+            KeyCheck::Valid
+        );
+        let mut setup = make("team", Some("fresh"));
+        setup.use_checked_models = true;
+        save_provider(&discovery, dir, &secrets, setup)
+            .await
+            .unwrap();
+        assert_eq!(calls.try_recv().unwrap(), "/team/v1/models");
+        for path in ["redirect", "invalid"] {
+            let mut p = make(path, Some("fresh"));
+            p.refresh_models = true;
+            assert!(save_provider(&discovery, dir, &secrets, p).await.is_err());
+            assert_eq!(calls.try_recv().unwrap(), format!("/{path}/v1/models"));
+        }
+        assert!(calls.try_recv().is_err());
+        server.abort();
+        let _ = server.await;
+        let mut refresh = make("team", None);
+        refresh.refresh_models = true;
+        assert!(save_provider(&discovery, dir, &secrets, refresh)
+            .await
+            .is_err());
+        let file = providers::load(dir);
+        assert!(mistral::inventory(&file).unwrap().models[0].supports("audio_speech"));
+        assert!(!file.providers.contains_key("openai"));
+        let replaced = save_provider(&discovery, dir, &secrets, make("team", Some("other")))
+            .await
+            .unwrap();
+        assert!(mistral::inventory(&replaced).is_none());
+    }
+
     /// The key the provider would use, at the address its saved settings have.
     async fn key(dir: &std::path::Path, secrets: &crate::tools::auth::Secrets) -> Option<String> {
         let settings = providers::load(dir).providers.remove("openai")?;
@@ -562,7 +714,8 @@ mod tests {
         let dir = dir.path();
         let secrets = InMemorySecrets::with(&[]);
         let (ours, theirs) = ("https://ours.example/v1", "https://theirs.example/v1");
-        let save = |address, key| save_provider(dir, &secrets, given(address, key));
+        let discovery = Discovery::default();
+        let save = |address, key| save_provider(&discovery, dir, &secrets, given(address, key));
         save(ours, Some("sk-ours")).await.unwrap();
         assert_eq!(key(dir, &secrets).await.as_deref(), Some("sk-ours"));
         // Saving something else keeps it, also at another path of the same server.
@@ -584,7 +737,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let secrets = InMemorySecrets::with(&[]);
-        let save = |address, key| save_provider(dir, &secrets, given(address, key));
+        let discovery = Discovery::default();
+        let save = |address, key| save_provider(&discovery, dir, &secrets, given(address, key));
         save("https://ours.example/v1", Some("sk-ours"))
             .await
             .unwrap();

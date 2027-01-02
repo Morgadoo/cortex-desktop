@@ -14,8 +14,8 @@ export function speechPlace({ conversationId, textarea, quote, attachments }: Co
   return { chat: composerDestination(conversationId), project: state.view.kind === 'home' ? (state.view.projectId ?? null) : null, text: [quote, textarea.value, ...refers].join('\n') };
 }
 
-export async function hear(place: ReturnType<typeof speechPlace>, audio: Blob, localOnly = false): Promise<string> {
-  return invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly, place });
+export async function hear(place: ReturnType<typeof speechPlace>, audio: Blob, localOnly = false, approved?: string): Promise<string> {
+  return invoke<string>('chat_transcribe', { audio: await blobToBase64(audio), mime: audio.type, localOnly, place, approved });
 }
 
 /** Offers a speech model when none is here; nothing is downloaded without a yes. */

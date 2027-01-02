@@ -28,10 +28,19 @@ pub async fn connect_model(
     if reference.starts_with("local/") {
         return crate::chat::local_models::connect(reference).await;
     }
-    let (vendor, _) = providers::split_reference(reference)
+    let (vendor, id) = providers::split_reference(reference)
         .ok_or_else(|| format!("`{reference}` is not a model reference"))
         .map_err(ChatError::Invalid)?;
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
+    if vendor == "mistral"
+        && (!settings.enabled
+            || providers::mistral::specialist(id)
+            || providers::mistral::inventory(&file).is_some_and(|i| !i.eligible(id)))
+    {
+        return Err(ChatError::Invalid(
+            "This Mistral model is unavailable for chat. Choose another model in Settings.".into(),
+        ));
+    }
     let key = providers::key_of(vendor, &settings).await?;
     let here = crate::chat::profiles::runs_here(&file, reference);
     let dir = config_dir.to_path_buf();
