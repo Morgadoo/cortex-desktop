@@ -777,7 +777,7 @@
  "Export as Markdown": "Exportar como Markdown",
  "Export as image": "Exportar como imagen",
  "Export diagnostics": "Exportar diagnósticos",
- "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries. Shared links and their pages are left out.": "Exporta cada chat como Markdown, además de una copia de tus proyectos, agentes, tareas, conocimiento, habilidades y bibliotecas. Los enlaces compartidos y sus páginas quedan fuera.",
+ "Export every chat as Markdown, with a copy of your projects, agents, tasks, knowledge, skills and libraries, and of the backups and the trash. Not included: shared links and their pages, the sign-ins in your agents’ browsers, the message box’s history, what is in your system’s keychain, your connections, some settings, downloaded models and restore points. The copy is not encrypted: keep it somewhere safe.": "Exporta cada chat como Markdown, con una copia de tus proyectos, agentes, tareas, conocimiento, habilidades y bibliotecas, y de las copias de seguridad y la papelera. No incluye: los enlaces compartidos y sus páginas, los accesos guardados en los navegadores de tus agentes, el historial del cuadro de mensaje, lo que hay en el llavero del sistema, tus conexiones, algunos ajustes, los modelos descargados ni los puntos de restauración. La copia no está cifrada: guárdala en un lugar seguro.",
  "Export this chat as Markdown": "Exportar este chat como Markdown",
  "Extra models": "Modelos adicionales",
  "Fact": "Dato",

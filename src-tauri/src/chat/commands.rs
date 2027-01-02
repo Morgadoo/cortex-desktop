@@ -414,11 +414,14 @@ async fn api_server_view(app: &AppHandle) -> Result<ApiServerView, String> {
 
 /// The app's data for an export, in `out`. The copies that restore points keep of the person's own
 /// files stay: those files are theirs already, and an export is not sealed. So do the shared pages
-/// and their links, which open them for whoever has the export.
+/// with their links and the sign-ins of the agents' browsers, which work for whoever has them, and
+/// the messages typed before, which the chats have.
 fn export_data(dir: &std::path::Path, out: &std::path::Path) -> Result<(), String> {
     let stays = [
         dir.join(super::folder_points::ROOT),
         crate::chat::share::dir(dir),
+        store::chat_dir(dir).join("browser-profiles"),
+        store::chat_dir(dir).join("message-box"),
     ];
     let skills = crate::chat::skills::skills_dir(dir);
     copy_dir(&store::chat_dir(dir), &out.join("chat"), &stays)?;
@@ -681,7 +684,7 @@ mod tests {
     }
 
     #[test]
-    fn an_export_leaves_the_restore_points_and_the_shared_links() {
+    fn an_export_leaves_what_it_says_it_does_not_hold() {
         let dir = tempfile::tempdir().unwrap();
         let (data, out) = (dir.path().join("data"), dir.path().join("out"));
         for file in [
@@ -690,11 +693,16 @@ mod tests {
             "chat/restore-points/f/copies/c",
             "chat/shares/shares.json",
             "chat/shares/0123456789abcdef0123456789abcdef.html",
+            "chat/message-box/history.json",
+            "chat/browser-profiles/a1/Default/Cookies",
+            "chat/browser-profiles/assistant.privado/Default/Login Data",
             "skills/s/SKILL.md",
         ] {
             std::fs::create_dir_all(data.join(file).parent().unwrap()).unwrap();
             std::fs::write(data.join(file), "x").unwrap();
         }
+        // The backups go along: they have none of these.
+        crate::chat::backup::daily(&data);
         export_data(&data, &out).unwrap();
         for file in [
             "chat/settings.json",
@@ -703,8 +711,26 @@ mod tests {
         ] {
             assert!(out.join(file).exists(), "{file}");
         }
-        for left in ["chat/restore-points", "chat/shares"] {
+        for left in [
+            "chat/restore-points",
+            "chat/shares",
+            "chat/browser-profiles",
+            "chat/message-box",
+        ] {
             assert!(!out.join(left).exists(), "{left}");
+        }
+        let files = walkdir::WalkDir::new(&out).into_iter().flatten();
+        let files: Vec<_> = files.map(|f| f.path().display().to_string()).collect();
+        let has = |name: &str| files.iter().any(|f| f.contains(name));
+        assert!(has("state/settings.json"), "{files:?}");
+        for name in [
+            "shares",
+            "0123456789abcdef",
+            "Cookies",
+            "Login Data",
+            "history.json",
+        ] {
+            assert!(!has(name), "{name}: {files:?}");
         }
     }
 
