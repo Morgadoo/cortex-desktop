@@ -89,16 +89,24 @@ impl Inventory {
         use crate::chat::profiles::Profile::*;
         let families = match profile {
             Fast => [
+                "mistral-5-nano",
+                "mistral-5-0-nano",
                 "ministral-8b",
                 "ministral-3-8b",
+                "mistral-5-flash",
+                "mistral-5-0-flash",
                 "mistral-small",
                 "ministral-3b",
                 "ministral-14b",
                 "mistral-large",
             ],
             Balanced => [
+                "mistral-5-flash",
+                "mistral-5-0-flash",
                 "mistral-small",
                 "mistral-large",
+                "mistral-5-nano",
+                "mistral-5-0-nano",
                 "ministral-8b",
                 "ministral-3-8b",
                 "ministral-14b",
@@ -107,10 +115,14 @@ impl Inventory {
             Smart => [
                 "mistral-large",
                 "mistral-small",
+                "mistral-5-flash",
+                "mistral-5-0-flash",
                 "ministral-14b",
                 "ministral-8b",
                 "ministral-3-8b",
                 "ministral-3b",
+                "mistral-5-nano",
+                "mistral-5-0-nano",
             ],
         };
         self.models
@@ -120,9 +132,10 @@ impl Inventory {
             .filter_map(|name| {
                 let rank = families.iter().position(|&family| {
                     name == family
-                        || name
-                            .strip_prefix(family)
-                            .is_some_and(|s| s.starts_with('-'))
+                        || (!family.starts_with("mistral-5-")
+                            && name
+                                .strip_prefix(family)
+                                .is_some_and(|s| s.starts_with('-')))
                 })?;
                 Some((rank, !name.ends_with("-latest"), name))
             })
@@ -162,9 +175,18 @@ fn parse(bytes: &[u8], root: String) -> Result<Inventory, KeyCheck> {
             continue;
         }
         let status = row["status"].as_str().unwrap_or_default();
-        if ["archived", "internal", "deprecated", "retired"]
-            .iter()
-            .any(|&s| status == s || row[s] == true)
+        if [
+            "archived",
+            "internal",
+            "deprecated",
+            "retired",
+            "unavailable",
+            "disabled",
+        ]
+        .iter()
+        .any(|&s| status == s || row[s] == true)
+            || row["available"] == false
+            || row["enabled"] == false
             || row["deprecation"].is_object()
             || row["deprecation"].is_string()
         {
@@ -192,8 +214,11 @@ fn parse(bytes: &[u8], root: String) -> Result<Inventory, KeyCheck> {
             context: row["max_context_length"]
                 .as_u64()
                 .and_then(|n| n.try_into().ok()),
-            preview: matches!(status, "preview" | "beta" | "labs")
-                || row["preview"] == true
+            preview: matches!(
+                status,
+                "preview" | "public-preview" | "public_preview" | "beta" | "labs"
+            ) || row["preview"] == true
+                || row["is_preview"] == true
                 || row["type"] == "fine-tuned",
         });
     }
@@ -339,6 +364,91 @@ pub(in crate::chat) fn checked(
 mod tests {
     use super::*;
     use crate::chat::profiles::{pick_cloud, Profile::*};
+
+    #[test]
+    fn mistral_five_prefers_short_ids_then_declared_or_versioned_names() {
+        use serde_json::json;
+        let chat = json!({"completion_chat":true,"function_calling":true});
+        let mut file = ProvidersFile::default();
+        let settings = file.providers.entry(VENDOR.into()).or_default();
+        settings.has_key = true;
+        settings.enabled = true;
+        let base = root(settings);
+        for suffix in ["5", "5-0"] {
+            let nano = format!("mistral-{suffix}-nano");
+            let flash = format!("mistral-{suffix}-flash");
+            let mut rows = vec![
+                json!({"id":"mistral-large-latest","capabilities":chat}),
+                json!({"id":"mistral-small-latest","capabilities":chat}),
+                json!({"id":"ministral-8b-latest","capabilities":chat}),
+                json!({"id":"mistral-5-0-nano","aliases":[nano],"capabilities":chat}),
+                json!({"id":flash,"aliases":["mistral-5-0-flash"],"capabilities":chat}),
+            ];
+            for _ in 0..2 {
+                rows.reverse();
+                let bytes = serde_json::to_vec(&json!({"data": rows})).unwrap();
+                file.mistral_inventory = Some(parse(&bytes, base.clone()).unwrap());
+                let views = super::super::cloud_provider_models(&file, VENDOR);
+                for (p, id) in [
+                    (Fast, nano.as_str()),
+                    (Balanced, flash.as_str()),
+                    (Smart, "mistral-large-latest"),
+                ] {
+                    assert_eq!(
+                        pick_cloud(p, &file, VENDOR, &views),
+                        Some(format!("mistral/{id}"))
+                    );
+                }
+                let pinned = file.profiles.cloud.entry(VENDOR.into()).or_default();
+                pinned.balanced = Some("mistral-small-latest".into());
+                assert_eq!(
+                    pick_cloud(Balanced, &file, VENDOR, &views).as_deref(),
+                    Some("mistral/mistral-small-latest")
+                );
+                file.profiles.cloud.clear();
+            }
+        }
+    }
+
+    #[test]
+    fn mistral_five_never_auto_picks_preview_unavailable_or_incomplete_models() {
+        use serde_json::json;
+        let chat = json!({"completion_chat":true,"function_calling":true});
+        for flags in [
+            json!({"preview":true}),
+            json!({"status":"preview"}),
+            json!({"available":false}),
+            json!({"enabled":false}),
+            json!({"archived":true}),
+            json!({"capabilities":{"completion_chat":true}}),
+            json!({"capabilities":{"completion_chat":false,"function_calling":true}}),
+            json!({"capabilities":{"completion_chat":true,"function_calling":false}}),
+        ] {
+            let mut rows = vec![
+                json!({"id":"mistral-small-latest","capabilities":chat}),
+                json!({"id":"ministral-8b-latest","capabilities":chat}),
+            ];
+            for family in ["nano", "flash"] {
+                let mut row = json!({"id":format!("mistral-5-{family}"),"aliases":[format!("mistral-5-0-{family}")],"capabilities":chat});
+                row.as_object_mut()
+                    .unwrap()
+                    .extend(flags.as_object().unwrap().clone());
+                rows.push(row);
+            }
+            let bytes = serde_json::to_vec(&json!({"data":rows})).unwrap();
+            let list = parse(&bytes, String::new()).unwrap();
+            assert_eq!(
+                list.automatic(Fast).as_deref(),
+                Some("mistral/ministral-8b-latest"),
+                "{flags}"
+            );
+            assert_eq!(
+                list.automatic(Balanced).as_deref(),
+                Some("mistral/mistral-small-latest"),
+                "{flags}"
+            );
+        }
+    }
 
     #[test]
     fn account_models_drive_profiles_without_overwriting_manual_ids() {
