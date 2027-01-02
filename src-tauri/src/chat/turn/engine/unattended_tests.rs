@@ -17,6 +17,16 @@ use cortex_artifacts::RunTrigger;
 
 const MODEL: &str = "mock/main";
 
+/// Saves the routine "t1" with "Allow changes" as given, as every run of the app's has one.
+pub(super) fn save_routine(host: &TestHost, allow_changes: bool) {
+    let routine = serde_json::from_value(json!({
+        "id": "t1", "title": "Brief", "prompt": "Brief me", "allowChanges": allow_changes,
+        "frequency": { "kind": "daily", "time": "08:00" }, "createdAt": "2026-12-23T08:00:00Z",
+    }))
+    .unwrap();
+    crate::chat::tasks::save(host.dir.path(), routine).unwrap();
+}
+
 /// A host whose chat "chat-1" is a scheduled run (pausing when `pauses`), under an agent that
 /// asks before `remember`, its model serving `turns`.
 fn scheduled_agent_chat(
@@ -73,6 +83,7 @@ async fn an_ask_first_tool_waits_for_approval_in_a_pausing_run() {
             ],
         );
         *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Once;
+        save_routine(&host, true);
         let mut asked = request("Brief me", ApprovalMode::Autonomous);
         asked.agent_id = Some("careful".into());
         run(&host, &asked).await.unwrap();

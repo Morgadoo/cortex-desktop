@@ -43,6 +43,9 @@
 
 ### Fixed
 
+- When the answer to a call is lost, Cortex no longer makes the call again for a server you added by hand, even if that server says the tool only reads. The step fails, and the assistant is told that it may have taken effect and to check first.
+- Sync has limits: 25 MB for each file, as before, and now 4 GB for everything in the sync folder. When something there is larger, nothing is changed or deleted, and Settings says why.
+- The local API checks the key before it reads a request, and says when a request is too large.
 - Cortex's own log says what kind of error a model service gave, with the service's short message, and no longer the whole answer, which could repeat what you wrote. For a hook it says which one and how it ended, and not what it printed.
 - "Export all data" leaves out your shared links with their pages, the sign-ins in your agents’ browsers, and the history of the message box. Whoever had the export could use the first two. Settings says what the export holds and what it leaves out.
 - The icon beside a link in a reply, and the preview when the pointer rests on it, are fetched only for what the reply really used, such as its search results and the pages it read. Any other link shows a letter and its address, and nothing is contacted. Addresses of your computer and your network are refused, and nothing is fetched through a proxy of the system. Sources no longer lists links that the model only wrote, also in chats you already have.
@@ -210,6 +213,8 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - Automatic asks less for work inside the folder you gave the chat, and always asks before it sends a message or data, publishes, pays or deletes something it cannot put back. Where the work cannot be isolated, one card covers that chat; take it back in Settings → Privacy & permissions.
 - After that yes, once the chat reads something from outside, such as a web page or a message, the next command on this computer asks once more and says why. A website you allowed for a chat does the same, and its own pages do not count.
 - A routine with "Allow changes" no longer publishes work or changes a connected service by itself. Its result says what it did not do. Choose "Pause and notify me" to approve it while it runs.
+- A tool you set to "Ask" in Connections now asks every time, in Automatic too. Turning off "Always allow" for a group sets each tool in it to "Ask", also those that only read. Choose "Allow" for the ones that need not ask.
+- Save your routines once if they open a web page named in their instructions: open the routine, check the instructions and press Save. Until then, after a run has read something private and something others wrote, it asks before it opens that page, or leaves it out if the routine is set to refuse. The result then says so. The same goes for a routine the assistant made for you.
 - Routines and messengers have a new switch, "Send messages and act on websites". It is off until you turn it on, and "Allow changes" no longer sends anything by itself. With it on, a run still stops before a payment, and before sending something after it has read a page, an email or a document from outside. If a routine of yours sent messages until now, Cortex asks you once, on its row and under Needs you, and holds its messages until you answer.
 - In Telegram, with both approval settings on, a chat you started there asks you there before it sends something, and shows the whole message.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.

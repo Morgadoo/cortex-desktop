@@ -213,6 +213,7 @@ async fn an_animation_in_a_pausing_run_asks_instead_of_refusing() {
                 keep_awake: false,
             }));
             runs.attach("t1", CHAT);
+            super::unattended_tests::save_routine(&host, mode == ApprovalMode::Autonomous);
             run(&host, &request("Animate it", mode)).await.unwrap();
             let (reasons, made, text) = outcome(&host);
             let asks = mode == ApprovalMode::Unattended || !sandboxed;

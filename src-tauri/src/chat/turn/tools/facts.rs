@@ -762,7 +762,7 @@ pub(super) fn grant_key(call: &Call<'_>, now: &Current, place: Place) -> String 
 /// Whether the chat holds a yes to its agent's "ask first" for the call's tool where it runs.
 fn kept_for_agent(call: &Call<'_>, now: &Current, place: Place) -> bool {
     let (tool, pin) = (as_connector(call.tool), pin(call));
-    let keys = [&tool.name, task_commands::agent_key(&tool, place)];
+    let keys = [tool.name.clone(), task_commands::agent_key(&tool, place)];
     has_pin(call, &pin) && (keys.iter()).any(|key| now.granted_as(key, pin.as_deref(), false))
 }
 
