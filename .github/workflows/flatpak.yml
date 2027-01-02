@@ -73,6 +73,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release-package-list.sh src-tauri/package-list.gz
+      - name: The licences of every library
+        run: node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
       - name: The helper of the package store
         run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
       # The Flatpak updates through Flatpak, so the build has no updater packages or signing.

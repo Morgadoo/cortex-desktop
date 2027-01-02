@@ -128,6 +128,7 @@ The file to hand over comes from the release workflow. To build one here, for th
 ```sh
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
+node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
 scripts/build-package-relay.sh src-tauri/cortex-package-relay
 APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json --config src-tauri/tauri.relay.conf.json
 # CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
@@ -260,6 +261,19 @@ another keychain.
   (`CORTEX_RELEASES_REPO`), so a fork with its own key publishes and updates on its own.
 - **Testing an update.** Run a build with `CORTEX_UPDATE_MANIFEST_URL` set to any manifest to
   see what it would offer.
+
+## The licences of the libraries
+
+Each Linux package carries `third-party-licences.txt`, which `scripts/third-party-licences.mjs` makes before
+the build: every Rust and npm library in it, with its version, licence and text. It is in
+`/usr/share/doc/cortex/` in the `.deb` and the AppImage, in `/usr/share/licenses/cortex/` in the `.rpm`, and
+in `/app/share/licenses/io.github.morgadoo.cortex-desktop/` in the Flatpak.
+
+A library with no licence text stops the script, in the pull request first (CI's webview job). Look for the
+text in the library's own repository, put it in `scripts/licences/`, and write the exception with its reason
+in `scripts/licences/list.json`. That file also names what no lock file does: what `sherpa-onnx` and
+`llama.cpp` contain, and the Rust standard library. The script stops when one of these three changes
+version: see what the new one contains, and update the file.
 
 ## Dependency advisories we cannot fix yet
 
