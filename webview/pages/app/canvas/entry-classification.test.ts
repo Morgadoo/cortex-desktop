@@ -70,7 +70,7 @@ test("a project's view has the control, says what the mark does, and marks what 
     const marks = new Marks('p', kind, () => void drawn++);
     assert.equal(marks.control(), null);
     // Before the first save there is nothing to classify.
-    marked = { id: null, classification: 'internal', byChat: [] };
+    marked = { id: null, classification: 'confidential', byChat: [] };
     await marks.read();
     assert.equal(marks.control(), null);
     marked = { id: 'one', classification: 'confidential', byChat: ['Pay'] };
