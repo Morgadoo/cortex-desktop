@@ -21,7 +21,7 @@ from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from common import Journey, click_css, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
+from common import Journey, answered, click_css, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
 
 PROJECT = "Lisbon trip"
@@ -77,28 +77,19 @@ def _():
     asked = lambda what: any(c["user"].startswith(what) for c in model_calls()[first:])
     until(lambda: asked("Write a title") and asked("Suggest three"), "the title and the next questions")
     before = len(model_calls())
-    js('''
-        const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
-        window.speechCalls = 0;
-        api.invoke = function(command, ...args) {
-            if (command === 'chat_transcribe' || command === 'chat_read_video') {
-                window.speechCalls++;
-                return Promise.reject('Unexpected transcription');
-            }
-            return invoke.call(api, command, ...args);
-        };
-        window.restoreInvoke = () => { api.invoke = invoke; };
-        const drop = file => {
-            const event = new Event('drop', {bubbles:true, cancelable:true});
-            Object.defineProperty(event, 'dataTransfer', {value:{types:['Files'], files:[file]}});
-            document.querySelector('.composer').dispatchEvent(event);
-        };
-        drop(new File(['synthetic'], 'sample.wav', {type:'audio/wav'}));
-        const slow = new File(['synthetic'], 'late.txt');
-        slow.text = () => new Promise(resolve => { window.finishRead = resolve; });
-        drop(slow);
-    ''')
-    try:
+    refused = {'error': 'Unexpected transcription'}
+    with answered(d, {'chat_transcribe': refused, 'chat_read_video': refused}) as calls:
+        js('''
+            const drop = file => {
+                const event = new Event('drop', {bubbles:true, cancelable:true});
+                Object.defineProperty(event, 'dataTransfer', {value:{types:['Files'], files:[file]}});
+                document.querySelector('.composer').dispatchEvent(event);
+            };
+            drop(new File(['synthetic'], 'sample.wav', {type:'audio/wav'}));
+            const slow = new File(['synthetic'], 'late.txt');
+            slow.text = () => new Promise(resolve => { window.finishRead = resolve; });
+            drop(slow);
+        ''')
         until(lambda: 'Transcript on send' in text_of(d, '.attachment-details'), 'the audio receipt')
         assert text_of(d, '.attachment-recipient')
         js("document.querySelector('.composer .chip-x').click()")
@@ -106,10 +97,8 @@ def _():
         until(lambda: not js("return !!document.querySelector('.turn-user')"), 'the new chat')
         js("window.finishRead('synthetic')")
         assert not js("return !!document.querySelector('.attachment-details')")
-        assert js('return window.speechCalls') == 0
+        assert calls() == []
         assert not model_calls()[before:]
-    finally:
-        js('window.restoreInvoke()')
     return 'removed audio, no transcription, no attachment in the new chat'
 
 
