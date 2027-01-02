@@ -6,10 +6,13 @@ use super::{norm, same_heading, Notebook, NotebookText, Proposal, Record};
 use crate::chat::kept_here::Chats;
 
 /// Letters of a line by which it is known in another section: fewer say nothing, as "Nothing yet".
-const KNOWN_BY: usize = 16;
+pub(crate) const KNOWN_BY: usize = 16;
 
-/// What `text` says by its letters: all of it, and each of its lines. A link says its name.
-fn said(text: &str) -> (String, HashSet<String>) {
+/// What a text says by its letters: all of it, and each of its lines.
+pub(crate) type Said = (String, HashSet<String>);
+
+/// What `text` says. A link says its name.
+pub(crate) fn said(text: &str) -> Said {
     let mut plain = text.to_string();
     for link in cortex_vault::parse(text).links.into_iter().rev() {
         let name = link.alias.filter(|a| !a.is_empty()).unwrap_or(link.target);

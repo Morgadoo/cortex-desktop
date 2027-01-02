@@ -58,7 +58,7 @@ struct IndexFile {
     candidates: candidates::Candidates,
     #[serde(skip)]
     dirty: bool,
-    /// What [`kept`] keeps: no words of a chat.
+    /// What [`kept`] keeps, in memory only.
     #[serde(skip)]
     kept: std::sync::Arc<crate::file_cache::FileCache>,
 }

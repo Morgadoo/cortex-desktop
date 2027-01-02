@@ -15,7 +15,7 @@
 //! Each section Cortex wrote remembers the chats it was built from, so [`retract`] can drop the
 //! sections built only from chats that no longer share (R4.4, design D4 of `decision-log`).
 
-mod origins;
+pub(crate) mod origins;
 pub mod stored;
 
 use std::collections::{BTreeMap, BTreeSet};

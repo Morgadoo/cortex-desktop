@@ -3,6 +3,7 @@
 use super::super::{fingerprint, Record};
 use super::{version_text, ArtifactStore, ChatError, Envelope, Notebook};
 use crate::chat::{grounding::notes, store};
+use crate::support::settings_file::{read_json, Storage};
 use cortex_vault::Vault;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17,6 +18,9 @@ struct Page {
     heading: Option<String>,
     path: String,
     hash: String,
+    /// The chats that changed it with the notes tools.
+    #[serde(default)]
+    chats: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -40,11 +44,11 @@ fn config(store: &ArtifactStore) -> Option<&Path> {
     (ArtifactStore::local(dir).root() == store.root()).then_some(dir)
 }
 
-fn marker(dir: &Path, root: &Path, envelope: &Envelope) -> PathBuf {
+fn marker(dir: &Path, root: &Path, id: &impl std::fmt::Display) -> PathBuf {
     let key = Sha256::digest(root.as_os_str().as_encoded_bytes());
     store::chat_dir(dir)
         .join("project-notes")
-        .join(format!("{}-{key:x}.migrated.json", envelope.id))
+        .join(format!("{id}-{key:x}.migrated.json"))
 }
 
 /// Project search ranks these separately, after applying the artifact gate.
@@ -52,12 +56,60 @@ pub(crate) fn managed_paths(dir: &Path, project: &str, root: &Path) -> HashSet<S
     let Some(envelope) = super::find(&ArtifactStore::local(dir), project) else {
         return HashSet::new();
     };
-    let path = marker(dir, root, &envelope);
-    [path.with_extension("pending"), path]
-        .into_iter()
-        .filter_map(|path| store::read_json::<Published>(&path))
-        .flat_map(|plan| plan.pages.into_iter().map(|page| page.path))
-        .collect()
+    let pages = pages(dir, root, &envelope).unwrap_or_default();
+    pages.into_iter().map(|(_, path, _)| path).collect()
+}
+
+/// Whether pages of the notebook `id` were published in the folder `root`.
+pub(crate) fn has_pages(dir: &Path, root: &Path, id: &str) -> bool {
+    let path = marker(dir, root, &id);
+    path.with_extension("pending").exists() || path.exists()
+}
+
+/// The pages of `envelope` in the folder `root`: the heading, the place and the chats that changed it.
+pub(crate) fn pages(
+    dir: &Path,
+    root: &Path,
+    envelope: &Envelope,
+) -> Result<Vec<(String, String, Vec<String>)>, ChatError> {
+    let path = marker(dir, root, &envelope.id);
+    cortex_store::index::kept(dir, &format!("pages {}", path.display()), || {
+        let mut all = Vec::new();
+        for path in [&path.with_extension("pending"), &path] {
+            let plan = read_json::<Published>(path, Storage::Sealed)?.unwrap_or_default();
+            let pages = plan.pages.into_iter();
+            all.extend(pages.map(|p| (p.heading.unwrap_or_default(), p.path, p.chats)));
+        }
+        Ok(all)
+    })
+}
+
+/// Notes that `chat` is about to change the page at `path`, whose section then comes from it too. Before
+/// the write, so a write that fails errs to the closed side; an error when the pages cannot be read, for
+/// then the page would not follow the chat.
+pub(crate) fn changed_by(dir: &Path, root: &Path, path: &str, chat: &str) -> Result<(), ChatError> {
+    let store = ArtifactStore::local(dir);
+    for envelope in store.list() {
+        let origin = envelope.provenance.origin.as_ref();
+        let project = origin.and_then(|o| o.project_id.as_ref());
+        let Some(project) = project.filter(|_| has_pages(dir, root, &envelope.id.to_string()))
+        else {
+            continue;
+        };
+        // With the lock that a new version is published under, which ends what is pending.
+        let _grant = lock(&store, project.as_str());
+        let marker = marker(dir, root, &envelope.id);
+        if marker.with_extension("pending").exists() {
+            return Err(conflict());
+        }
+        let mut plan = read_json::<Published>(&marker, Storage::Sealed)?.unwrap_or_default();
+        let page = plan.pages.iter_mut().find(|p| p.path == path);
+        if let Some(page) = page.filter(|p| !p.chats.iter().any(|c| c == chat)) {
+            page.chats.push(chat.to_string());
+            store::write_json(&marker, &plan)?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn lock(
@@ -93,7 +145,7 @@ fn open_book(dir: &Path, root: &Path, envelope: &Envelope) -> Result<Book, ChatE
         return Err(conflict());
     }
     let vault = Vault::open(root, dir).map_err(ChatError::internal)?;
-    let marker = marker(dir, root, envelope);
+    let marker = marker(dir, root, &envelope.id);
     let published = if marker.try_exists().map_err(ChatError::internal)? {
         store::read_json(&marker).ok_or_else(conflict)?
     } else {
@@ -235,8 +287,8 @@ impl Book {
                 .iter()
                 .position(|p| p.heading == heading)
                 .map(|i| old.remove(i));
-            let (path, hash) = if let Some(p) = previous {
-                (p.path, p.hash)
+            let (path, hash, chats) = if let Some(p) = previous {
+                (p.path, p.hash, p.chats)
             } else {
                 let name = stem(heading.as_deref().unwrap_or("Caderno"));
                 let mut path = format!("Caderno/{name}.md");
@@ -254,12 +306,13 @@ impl Book {
                     number += 1;
                     path = format!("Caderno/{name} ({number}).md");
                 }
-                (path, String::new())
+                (path, String::new(), Vec::new())
             };
             pages.push(Page {
                 heading,
                 path,
                 hash,
+                chats,
             });
             texts.push(body);
         }
@@ -374,8 +427,17 @@ pub(super) fn live(
     }
     transfer_authorship(&markdown, record, &book.published.pages);
     let now = book.current()?;
-    record.trace(&markdown, &now);
+    trace(&markdown, &now, record, &book.published.pages);
     Ok(now)
+}
+
+/// Where the sections came from, after what was done in the folder since `before` was published.
+fn trace(before: &str, now: &str, record: &mut Record, pages: &[Page]) {
+    for page in pages {
+        let heading = page.heading.as_deref().unwrap_or_default();
+        record.came_from(heading, page.chats.iter().cloned());
+    }
+    record.trace(before, now);
 }
 
 fn transfer_authorship(markdown: &str, record: &mut Record, pages: &[Page]) {
@@ -425,7 +487,7 @@ pub(crate) fn import_edits(dir: &Path, project: &str, root: &Path) -> Result<(),
     }
     if changed && text != markdown {
         transfer_authorship(&markdown, &mut record, pages);
-        record.trace(&markdown, &text);
+        trace(&markdown, &text, &mut record, pages);
         let (source, files) = super::files(&text, &record)?;
         store.save(
             &envelope.id,
