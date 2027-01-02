@@ -127,7 +127,6 @@ version starts the app but never sees its page, so every step says that the app 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
-export LDAI_RUNTIME_FILE=$(scripts/fetch-appimage-tools.sh)
 scripts/fetch-sherpa-libs.sh && export SHERPA_ONNX_ARCHIVE_DIR="$PWD/src-tauri/target/prebuilt"
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
