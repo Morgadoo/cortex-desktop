@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use cortex_packages::answer::Announced;
 use cortex_packages::lockfile::Committed;
 use cortex_packages::ranges::Ask;
 use cortex_packages::rules::outside;
@@ -12,6 +13,7 @@ use cortex_packages::Ecosystem;
 use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
 
 use super::super::committed::committed;
+use super::super::kept::{self, Choice};
 use super::super::names::MOST_MISSING;
 use super::super::question::{Question, ONLY_A_PERSON};
 use super::needed::{needed, LeftOut};
@@ -44,6 +46,22 @@ pub(super) const MISSING: &str = "this command asked for 5 packages that do not 
 /// What one command reads, hashes, filters and writes at a time.
 const OWN_WORK: usize = 2;
 
+/// What the project of a command already had, and what a person allowed in it.
+#[derive(Default)]
+pub(super) struct Had {
+    pub(super) committed: Arc<Committed>,
+    allowed: Vec<Choice>,
+}
+
+impl Had {
+    pub(super) fn has(&self, (ecosystem, name): (Ecosystem, &str), file: &Announced) -> bool {
+        let of = (ecosystem, name);
+        let mut allowed = self.allowed.iter();
+        (self.committed).has(ecosystem, name, &file.version, &file.checksum)
+            || allowed.any(|choice| choice.is_for(of, file))
+    }
+}
+
 /// What the store keeps in mind of one command.
 pub(in super::super) struct Visit {
     /// Whether a request for it may leave: by Privado, and by what its chat was given.
@@ -51,7 +69,8 @@ pub(in super::super) struct Visit {
     /// The key of the project it is of, made from the folder that the app opened.
     pub(in super::super) project: String,
     /// Where it runs, and what its project already had.
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
+    pub(super) config_dir: PathBuf,
     had: OnceCell<Arc<Committed>>,
     pub(super) large: Arc<Semaphore>,
     pub(super) work: Arc<Semaphore>,
@@ -85,6 +104,7 @@ impl Visit {
         Self {
             project,
             folder: folder.to_path_buf(),
+            config_dir: config_dir.to_path_buf(),
             had: OnceCell::new(),
             pass: Pass::new(config_dir, Purpose::Packages).for_this_work(),
             large: Arc::new(Semaphore::new(1)),
@@ -114,16 +134,21 @@ impl Visit {
         }
     }
 
-    /// What the last commit of its project has, read when the first package is asked for.
-    pub(super) async fn had(&self, store: &Store) -> Result<Arc<Committed>, No> {
+    /// What the last commit of its project has, read when the first package is asked for, and what
+    /// a person allowed there, read each time: one that is taken back counts from the next request.
+    pub(super) async fn had(&self, store: &Store) -> Result<Had, No> {
         let folder = self.folder.clone();
         let read = || store.apart(self, move |_| Arc::new(committed(&folder)));
-        self.had.get_or_try_init(read).await.cloned()
+        let committed = self.had.get_or_try_init(read).await.cloned()?;
+        let (config_dir, project) = (self.config_dir.clone(), self.project.clone());
+        let allowed = store.apart(self, move |_| kept::allowed(&config_dir, &project));
+        let allowed = allowed.await?;
+        Ok(Had { committed, allowed })
     }
 
     pub(super) fn ask(&self, question: Question) {
         let mut said = self.said_mut();
-        if said.asked.len() < MOST_SAID && !said.asked.contains(&question) {
+        if said.asked.len() < MOST_LEFT && !said.asked.contains(&question) {
             said.asked.push(question);
         }
     }
@@ -161,6 +186,18 @@ impl Visit {
             return Vec::new();
         }
         needed(&left, wanted, &self.folder, output)
+    }
+
+    /// What a person can be asked after the command failed: what it seems to need, and then what
+    /// its tools asked for.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "the chat asks with it in the next step")
+    )]
+    pub(in super::super) fn questions(&self, needed: &[Question]) -> Vec<Question> {
+        let asked = self.said_mut().asked.clone();
+        let asked = asked.into_iter().filter(|q| !needed.contains(q));
+        needed.iter().cloned().chain(asked).collect()
     }
 
     /// What the pass's refusal means here.
@@ -204,7 +241,7 @@ impl Visit {
         let left_out = said.left_out.iter().filter(|_| failed);
         let mut all: Vec<String> = said.refused.iter().chain(left_out).cloned().collect();
         let asked = said.asked.iter().filter(|q| !needed.contains(q));
-        all.extend(asked.map(Question::sentence));
+        all.extend(asked.take(MOST_SAID).map(Question::sentence));
         let left = said.left.iter().map(|left| &left.newest);
         let left = left.filter(|q| failed && needed.is_empty() && !said.asked.contains(q));
         let left: Vec<String> = left.chain(needed).map(Question::about).collect();

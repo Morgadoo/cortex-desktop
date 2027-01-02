@@ -132,8 +132,13 @@ pub async fn chat_read_article(
         .map_err(String::from)
 }
 
-/// A site's icon as a `data:` URL, for sources and citations; `None` when it has none.
+/// A site's icon as a `data:` URL, for sources and citations; `None` when it has none. Only a
+/// `source` of the reply is asked for it: for another site, only an icon already kept here.
 #[tauri::command]
-pub async fn chat_favicon(app: AppHandle, host: String) -> Result<Option<String>, String> {
-    Ok(crate::chat::favicon::get(&config_dir(&app)?, &host).await)
+pub async fn chat_favicon(
+    app: AppHandle,
+    host: String,
+    source: bool,
+) -> Result<Option<String>, String> {
+    Ok(crate::chat::favicon::get(&config_dir(&app)?, &host, source).await)
 }

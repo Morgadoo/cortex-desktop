@@ -33,11 +33,17 @@ export function hostOf(url: string): string {
   }
 }
 
-function iconFor(host: string): Promise<string | null> {
-  let pending = icons.get(host);
+/** The page at `url`, however its address ends. */
+export function pageOf(url: string): string {
+  return (URL.canParse(url) ? new URL(url).href : url).replace(/#.*$/, '').replace(/\/$/, '');
+}
+
+function iconFor(host: string, source: boolean): Promise<string | null> {
+  const key = `${source} ${host}`;
+  let pending = icons.get(key);
   if (!pending) {
-    pending = invoke<string | null>('chat_favicon', { host }).catch(() => null);
-    icons.set(host, pending);
+    pending = invoke<string | null>('chat_favicon', { host, source }).catch(() => null);
+    icons.set(key, pending);
   }
   return pending;
 }
@@ -55,12 +61,13 @@ export function previewFor(url: string): Promise<LinkPreview | null> {
   return pending;
 }
 
-/** The site's icon: its first letter at once, replaced by the favicon when it arrives. In
- * Privado no icon is fetched, so the letter stays: a neutral placeholder. */
-export function siteIcon(url: string, cls = 'site-icon'): HTMLElement {
+/** The site's icon: its first letter at once, replaced by the favicon when it arrives. Only a
+ * `source` of the reply (`chat/source-sites.ts`) is asked for it; for another site, and in Privado,
+ * the letter stays unless the icon is kept here already. */
+export function siteIcon(url: string, source: boolean, cls = 'site-icon'): HTMLElement {
   const host = hostOf(url);
   const el = h('span', { class: cls, title: host }, host.charAt(0).toUpperCase());
-  void iconFor(host).then((src) => {
+  void iconFor(host, source).then((src) => {
     if (src) el.replaceChildren(h('img', { src, alt: '', draggable: false }));
   });
   return el;
@@ -74,8 +81,9 @@ function hideCard() {
   card = null;
 }
 
-/** The hover card of a citation: site, copy, preview image, title and description. */
-function showCard(anchor: HTMLAnchorElement) {
+/** The hover card of a citation: site, copy, preview image, title and description. A page that is no
+ * source of the reply is not read: its address could carry what the model knows. */
+function showCard(anchor: HTMLAnchorElement, source: boolean, page: boolean) {
   window.clearTimeout(hideTimer);
   hideCard();
   // The reply may have re-rendered while the pointer rested: no card for a link that is gone.
@@ -87,11 +95,11 @@ function showCard(anchor: HTMLAnchorElement) {
     void navigator.clipboard.writeText(url);
     toast('Link copied.');
   });
-  const body = h('div', { class: 'cite-card-body' }, h('div', { class: 'status-line' }, activity('loading')));
+  const body = h('div', { class: 'cite-card-body' }, page ? h('div', { class: 'status-line' }, activity('loading')) : h('p', { class: 'cite-card-text', dir: 'ltr' }, url));
   card = h(
     'div',
     { class: 'cite-card' },
-    h('div', { class: 'cite-card-head' }, siteIcon(url), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'cite-card-site' }, hostOf(url)), h('span', { class: 'spacer' }), copy),
+    h('div', { class: 'cite-card-head' }, siteIcon(url, source), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'cite-card-site' }, hostOf(url)), h('span', { class: 'spacer' }), copy),
     body
   );
   card.addEventListener('mouseenter', () => window.clearTimeout(hideTimer));
@@ -103,6 +111,12 @@ function showCard(anchor: HTMLAnchorElement) {
   const below = rect.bottom + 8;
   card.style.top = `${below}px`;
   const shown = card;
+  // Open upwards when the card would leave the window.
+  const fit = () => {
+    const height = shown.getBoundingClientRect().height;
+    if (below + height > pageBottom() - 8) shown.style.top = `${Math.max(8, rect.top - height - 8)}px`;
+  };
+  if (!page) return fit();
   void previewFor(url).then((p) => {
     if (card !== shown) return;
     const sentence = held.get(url);
@@ -120,9 +134,7 @@ function showCard(anchor: HTMLAnchorElement) {
       h('strong', { class: 'cite-card-title' }, p?.title || anchor.textContent || hostOf(url)),
       ...(p?.description ? [h('p', { class: 'cite-card-text' }, p.description)] : [])
     );
-    // Open upwards when the card would leave the window.
-    const height = shown.getBoundingClientRect().height;
-    if (below + height > pageBottom() - 8) shown.style.top = `${Math.max(8, rect.top - height - 8)}px`;
+    fit();
   });
 }
 
@@ -132,15 +144,19 @@ document.addEventListener('mousedown', (e) => {
   if (card && !card.contains(e.target as Node)) hideCard();
 });
 
-/** Gives citation links in `root` their favicon and hover card. */
-export function decorateCitations(root: ParentNode) {
+/** Gives citation links in `root` their favicon and hover card. `sources`: the sites and pages the reply got. */
+export function decorateCitations(root: ParentNode, sources?: () => ReadonlySet<string>) {
+  let sites: ReadonlySet<string> | undefined;
   for (const a of root.querySelectorAll<HTMLAnchorElement>('a.cite[href^="http"]')) {
     if (a.dataset.decorated) continue;
     a.dataset.decorated = '1';
-    a.prepend(siteIcon(a.href, 'cite-icon'));
+    sites ??= sources?.() ?? new Set();
+    const source = sites.has(hostOf(a.href));
+    const page = sites.has(pageOf(a.href));
+    a.prepend(siteIcon(a.href, source, 'cite-icon'));
     a.addEventListener('mouseenter', () => {
       window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => showCard(a), 250);
+      hideTimer = window.setTimeout(() => showCard(a, source, page), 250);
     });
     a.addEventListener('mouseleave', () => {
       window.clearTimeout(hideTimer);

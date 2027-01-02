@@ -23,6 +23,7 @@
 #   message-bar  a press, the focus and a menu of the message box survive a drawing, and each button
 #               acts on the chat, model, project and Private shown now
 #   window-keys  Tab and Shift+Tab stay in the window that is open; fields of code and addresses in Arabic
+#   message-buttons  a press, the focus and a menu of the buttons under a message survive a drawing
 #   chat-list   a press, the focus, a menu and a drag in the list of chats survive a drawing
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
@@ -80,6 +81,8 @@
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   code-packages    what is known against the packages each repository uses, with no connection;
 #               the page's states, its line on a project's page, and a task that waits for a yes
+#   usage-context    the window "Usage and context" on made-up chats: its numbers, its states, a low
+#               and a narrow window, the keyboard, Portuguese and Arabic
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -128,8 +131,8 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points first-use"
-    "first-run compatible image-endpoint message-bar chat-list window-keys own-tools one-app app-check live-runs code-offline turn-limit projects startup"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points usage-context first-use"
+    "first-run compatible image-endpoint message-bar message-buttons chat-list window-keys own-tools one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -159,7 +162,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|message-bar|chat-list|window-keys|own-tools|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|message-bar|message-buttons|chat-list|window-keys|own-tools|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|usage-context|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -427,6 +430,13 @@ if wants message-bar; then
     start_driver
     python3 "$here/message_bar.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver message-bar
+fi
+if wants message-buttons; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/message_buttons.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver message-buttons
 fi
 if wants chat-list; then
     start_mock
@@ -773,6 +783,14 @@ if wants folder-points; then
     start_driver
     python3 "$here/folder_points.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver folder-points
+fi
+if wants usage-context; then
+    start_mock
+    profile mock
+    python3 "$here/usage_context.py" "$OUT" prepare
+    start_driver
+    python3 "$here/usage_context.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver usage-context
 fi
 if wants turn-limit; then
     start_mock

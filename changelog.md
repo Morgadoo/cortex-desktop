@@ -43,6 +43,8 @@
 
 ### Fixed
 
+- The icon beside a link in a reply, and the preview when the pointer rests on it, are fetched only for what the reply really used, such as its search results and the pages it read. Any other link shows a letter and its address, and nothing is contacted. Addresses of your computer and your network are refused, and nothing is fetched through a proxy of the system. Sources no longer lists links that the model only wrote, also in chats you already have.
+- In Automatic, the reviewer model that you chose also reads what you wrote earlier in the chat, so a condition such as “ask me before you delete anything” still counts later and after Continue. Only your own words count. Settings say what it reads.
 - When you stop a reply, or Cortex closes in the middle of one, each step says what is known: finished, not started, or perhaps done in part. The assistant is told the same, so it keeps what was finished and checks before it does the rest again.
 - What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
 - The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.
@@ -178,6 +180,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- “Usage and context” answers first how full a chat is and what it cost. Under that, a bar shows what your next message carries, in a few groups in everyday words that open to the exact parts. It says when older messages are summed up, and when a model's size or price is not known.
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
 - When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.
