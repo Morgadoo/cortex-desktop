@@ -20,6 +20,7 @@ use tokio::sync::watch;
 use std::sync::Arc;
 
 use cortex_kernel::agent_loop::{Reply, Steps};
+use cortex_kernel::provider_error::cleaned;
 
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation, Instructions, Project};
@@ -127,9 +128,12 @@ async fn one_turn(
     let outcome = result.map(|end| end == Finish::Cancelled);
     // Taken after every turn, and before another can start, so nothing is left for the next.
     let failed = host.chat_state().part::<FailedModels>().take(&id);
-    // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
+    // A provider's raw error (status, JSON) becomes what it means, also in the log.
     let outcome = outcome.map_err(|raw| {
-        warn!("chat turn failed: {raw}");
+        match raw.to_string().starts_with(NOT_SENT) {
+            true => warn!("chat turn failed: a before_send hook refused the message"),
+            false => warn!("chat turn failed: {}", cleaned(&raw)),
+        }
         let ui_text = |text: &str| {
             host.config_dir().map_or_else(
                 |_| text.to_owned(),
@@ -598,7 +602,7 @@ async fn prepare_conversation(
                 workdir.as_deref().map(std::path::Path::new),
             )
             .await
-            .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+            .map_err(|reason| ChatError::Invalid(format!("{NOT_SENT}{reason}")))?;
         }
     }
 
@@ -713,6 +717,9 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+/// Before a hook's reason; the page looks for it too (`live-turn.ts`).
+const NOT_SENT: &str = "Not sent. ";
+
 mod attached;
 mod attempt_check;
 mod cards;
@@ -812,6 +819,8 @@ mod language_tests;
 mod lean_tools_tests;
 #[cfg(test)]
 mod local_model_tests;
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod look_tests;
 #[cfg(test)]

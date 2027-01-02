@@ -64,7 +64,10 @@ impl TurnSteps<'_> {
         let response = match finished {
             Ok(response) => response,
             Err(e) => {
-                warn!("chat turn: a question beside the chat got no answer: {e}");
+                warn!(
+                    "chat turn: a question beside the chat got no answer: {}",
+                    cleaned(&e)
+                );
                 return None;
             }
         };

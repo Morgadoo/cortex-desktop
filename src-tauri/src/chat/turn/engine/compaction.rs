@@ -147,7 +147,7 @@ pub(super) async fn compact_if_needed(
         failed => {
             let why = match failed {
                 Ok(Ok(_)) => "the model wrote nothing".to_string(),
-                Ok(Err(e)) => e,
+                Ok(Err(e)) => cleaned(&e),
                 Err(_) => format!("no reply in {wait} s"),
             };
             warn!("compaction failed ({why}); continuing with tool-result clearing only");

@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- Cortex's own log says what kind of error a model service gave, with the service's short message, and no longer the whole answer, which could repeat what you wrote. For a hook it says which one and how it ended, and not what it printed.
 - When you stop a reply, or Cortex closes in the middle of one, each step says what is known: finished, not started, or perhaps done in part. The assistant is told the same, so it keeps what was finished and checks before it does the rest again.
 - What you are writing in the answer to a question stays when the chat is drawn again. A long message that you unfolded, “Show everything” on a card that asks for approval, and the keyboard on a button of a message or a card stay too.
 - The box for editing a message or an answer stays open when the chat is drawn again, for example when follow-ups arrive. What you wrote, the cursor and the keyboard stay there. If the message was changed or deleted meanwhile, what you wrote goes to the message box.

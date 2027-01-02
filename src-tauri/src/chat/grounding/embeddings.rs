@@ -741,7 +741,10 @@ pub(in crate::chat::grounding) async fn search_kept(
                 fuse(&[meaning, keyword], pool)
             }
             Err(e) => {
-                log::warn!("semantic search failed, keyword search only: {e}");
+                log::warn!(
+                    "semantic search failed, keyword search only: {}",
+                    cortex_kernel::provider_error::cleaned(&e)
+                );
                 note = Some(format!(
                     "Semantic search could not run ({e}); these are keyword matches."
                 ));
@@ -777,7 +780,10 @@ pub(in crate::chat::grounding) async fn search_kept(
         Ok(order) if open.len() == candidates.len() => (rerank::apply(&candidates, order), note),
         Ok(order) => (rerank::apply_around(candidates, &open, order, k), note),
         Err(e) => {
-            log::warn!("reranking failed: {e}");
+            log::warn!(
+                "reranking failed: {}",
+                cortex_kernel::provider_error::cleaned(&e)
+            );
             note.get_or_insert_with(|| {
                 format!("Reranking could not run ({e}); these are in search order.")
             });

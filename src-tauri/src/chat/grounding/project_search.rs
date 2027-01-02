@@ -496,7 +496,10 @@ async fn rerank_here(
     match embeddings::rerank_order(None, &reranker, query, &texts, RESULTS).await {
         Ok(order) => order.into_iter().map(|(i, _)| pool[i]).collect(),
         Err(e) => {
-            log::warn!("project reranking failed: {e}");
+            log::warn!(
+                "project reranking failed: {}",
+                cortex_kernel::provider_error::cleaned(&e)
+            );
             note.get_or_insert_with(|| format!("Reranking could not run ({e})."));
             ranked
         }
@@ -549,7 +552,10 @@ async fn search_via(
             // Meaning first, as in the libraries: it settles ties of common words.
             Ok(meaning) => fuse_ranks(&[meaning, keyword]),
             Err(e) => {
-                log::warn!("project semantic search failed, keyword search only: {e}");
+                log::warn!(
+                    "project semantic search failed, keyword search only: {}",
+                    cortex_kernel::provider_error::cleaned(&e)
+                );
                 note = Some(format!(
                     "Semantic search could not run ({e}); the chats' results are keyword matches."
                 ));
