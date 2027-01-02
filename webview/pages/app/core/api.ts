@@ -219,9 +219,11 @@ export const api = {
     folders?: string[];
     /** The texts that the app's own buttons attached, each with where it comes from (`chat/carried.ts`). */
     carried?: { text: string; chats: string[]; outside: boolean }[];
+    /** The person wrote it (`chat/own-words.ts`). */
+    own?: boolean;
     // The interface language goes with every message, for the chat's title (R2.17).
   }) => {
-    const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, edited: request.edited, storageChecked });
+    const send = (storageChecked: boolean) => call<void>('chat_send', { request: { ...request, uiLanguage: interfaceLanguage() }, edited: request.edited, storageChecked, own: request.own });
     try {
       await send(false);
     } catch (e) {
@@ -238,7 +240,7 @@ export const api = {
   updateConversation: (update: { id: string; title?: string; pinned?: boolean; unread?: boolean; projectId?: string | null; rating?: [Shown, number]; archived?: boolean; tags?: string[]; shareWithProject?: boolean }) =>
     call<void>('chat_set_conversation', { update }),
   selectVersion: (id: string, from: number, index: number) => call<void>('chat_select_version', { id, from, index }),
-  steer: (conversationId: string, text: string) => call<boolean>('chat_steer', { conversationId, text }),
+  steer: (conversationId: string, text: string, own: boolean) => call<boolean>('chat_steer', { conversationId, text, own }),
   tryNow: (conversationId: string) => call<boolean>('chat_try_now', { conversationId }),
   commitChanges: (conversationId: string, message: string) => call<string>('chat_code_commit', { conversationId, message }),
   importConversations: () => call<{ imported: number; skipped: number; source: string } | null>('chat_import_conversations'),

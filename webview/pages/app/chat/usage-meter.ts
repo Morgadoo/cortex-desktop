@@ -1,6 +1,6 @@
 import type { UsageTotals } from '../core/api';
 import { h } from '../ui/h';
-import { showContext } from './chat-settings';
+import { showContext } from './context-view';
 import { chatUsage } from './usage';
 
 /** Tokens, cost and how full the model's window is, for the conversation header. */

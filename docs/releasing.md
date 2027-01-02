@@ -1,8 +1,11 @@
 # Releasing Cortex
 
-Releases are GitHub releases of this repository. A tag push builds the app for macOS, Windows and
-Linux, signs the update packages, and publishes them with the manifest the app's updater reads.
-Installed copies find the new version on their own.
+Releases are GitHub releases of this repository. A tag push builds the app for Linux, signs the
+update packages, and publishes them with the manifest the app's updater reads. Installed copies find
+the new version on their own, except the Flatpak.
+
+macOS and Windows are built and published too only when the repository variable
+`RELEASE_ALL_PLATFORMS` is `true` (**Settings → Secrets and variables → Actions → Variables**).
 
 ## Channels
 
@@ -36,16 +39,21 @@ copies can no longer take updates.
    npx tauri signer generate -w ~/.tauri/cortex.key
    ```
 
-2. In the repository's **Settings → Secrets and variables → Actions**, add:
+2. In the repository's **Settings → Environments**, make the environment `release` with yourself as a
+   required reviewer and only tags `v*` allowed, and add to it:
    - the secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of `~/.tauri/cortex.key`;
-   - the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password;
-   - the variable `UPDATER_PUBKEY`: the contents of `~/.tauri/cortex.key.pub`.
+   - the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password.
+
+   Not as secrets of the repository, which every workflow can read. In **Secrets and variables →
+   Actions → Variables**, add `UPDATER_PUBKEY`: the contents of `~/.tauri/cortex.key.pub`.
 
 3. Put the same public key in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, so builds
    made outside the release workflow trust your releases too. (Release builds get it from
    `UPDATER_PUBKEY` either way.)
 
-The release workflow stops at its first step, with a message, until the key and secrets exist.
+The release workflow stops at its first job, with a message, until the variable and an environment
+that waits for a reviewer exist. It cannot see there whether the key is in it: without the key it stops
+after the approval, with nothing published.
 
 ## Making a release
 
@@ -69,17 +77,26 @@ release whose version did not change is one no installed copy would take.
 
 `.github/workflows/release.yml` then:
 
-1. checks the version and opens a **draft** release with notes generated from the merged pull
-   requests;
-2. builds macOS (Apple silicon and Intel), Windows and Linux, and uploads the installers, the
-   signed update packages and `latest.json` to the draft, and builds the Flatpak
-   (`.github/workflows/flatpak.yml`);
-3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
-   has a pre-release part (`-beta.1`, `-rc.1`);
-4. attaches `Cortex.flatpak` to it, and copies its `latest.json` to `preview.json` on the
-   `updater` release.
+1. checks the version and the setup;
+2. builds Linux, and macOS (Apple silicon and Intel) and Windows if asked, and the Flatpak
+   (`.github/workflows/flatpak.yml`), with no key and no right to write to the repository;
+3. **waits for your approval**, once: in the run, **Review deployments → `release` → Approve and
+   deploy**. Then the job `sign`, which compiles nothing, signs the packages for this version, writes
+   `latest.json` with `scripts/release-manifest.mjs`, and stops if a signature in it does not name this
+   version, which every installed copy would refuse (`scripts/check-update-signatures.mjs`);
+4. publishes everything as one release, with notes generated from the merged pull requests: GitHub's
+   latest when it is stable, a pre-release when the version has a pre-release part (`-beta.1`, `-rc.1`);
+5. copies its `latest.json` to `preview.json` on the `updater` release.
 
-Nothing reaches users until step 3, so a failed build leaves only a draft to delete.
+Nothing reaches users until step 4, and a build that fails or is not approved leaves no release.
+
+The signing in a job of its own has not run on GitHub yet. On macOS the workflow also makes the update's
+archive (`.app.tar.gz`) itself, and nobody has tried an update from it: prove one before you publish macOS.
+
+A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
+`scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
+programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
+than the one it pins. Every action is named by its full commit, which `scripts/test_workflows.py` checks.
 
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech
@@ -184,8 +201,9 @@ another keychain.
 - **Windows installers.** A stable release has an NSIS installer (`setup.exe`, the one the
   updater uses) and an MSI. A pre-release has only the NSIS installer, since an MSI's version
   cannot carry a pre-release part such as `-beta.2`.
-- **A failed build.** A re-run builds the same commit with the same workflow, so after a fix,
-  delete the draft release and tag the next version (`0.6.0-beta.3`).
+- **A failed build.** A re-run builds the same commit with the same workflow, so after a fix, tag the
+  next version (`0.6.0-beta.3`). If only the last job failed after it made the release, delete that
+  release, not its tag, and re-run the job: it refuses to add to a release that exists.
 - **`llama-server` in the packages (R5.12).** Every package carries the pinned `llama-server`
   of llama.cpp (decision B6), so a fresh install runs Privado's built-in models with no
   download. Before `tauri build`, the workflow runs

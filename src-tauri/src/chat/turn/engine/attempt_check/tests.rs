@@ -549,7 +549,7 @@ async fn a_message_stops_the_check_which_runs_again_after_the_next_answer() {
         assert!(f
             .host
             .state
-            .steer(&f.task.conversations[0], "Also the title".into()));
+            .steer(&f.task.conversations[0], "Also the title".into(), true));
     })
     .await;
     assert_eq!((f.checks(), f.outcome()), (2, Some(CheckOutcome::Passed)));

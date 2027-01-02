@@ -353,6 +353,37 @@ async fn of_two_commands_neither_can_use_the_way_of_the_other() {
     }
 }
 
+/// As without the store: no way, no variable, no word, and nothing looked at in the project.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_package_protection_off_commands_are_as_without_it() {
+    let Some(relay) = relay() else { return };
+    let line = "env | grep -ic -e proxy -e cortex; ls /run/cortex-packages 2>&1 | wc -l; \
+                echo 'No matching version found for left@^9.'; exit 3";
+    for (name, backends) in backends() {
+        let registry = registry();
+        let app = app(|base| Some(registry.shop(base, relay.clone())));
+        let without = self::app(|_| None);
+        let of = |app: &App| app.connector.places.as_ref().unwrap().config_dir.clone();
+        let on = app.run(&backends, line).await;
+        crate::chat::packages::stand_in::switch(&of(&app), false);
+        let off = app.run(&backends, line).await;
+        let none = without.run(&backends, line).await;
+        assert_ne!(on["stdout"], off["stdout"], "{name}");
+        assert_eq!(off["stdout"], none["stdout"], "{name}");
+        assert!(!notice(&off).contains("ackage"), "{name}: {off}");
+        assert_eq!(registry.asked(), [""; 0]);
+        assert_eq!(app.runtime(), [""; 0].map(PathBuf::from));
+        if name == "bubblewrap" {
+            let scope = task_scope(app.tree.path(), Network::Off);
+            let places = app.connector.places.as_ref().unwrap();
+            let (config, cache) = (&places.config_dir, &places.cache_dir);
+            let shop = places.packages.as_deref();
+            let isolated = in_task_sandbox(&scope, config, cache, "true", &[], shop);
+            assert!(isolated.unwrap().unwrap().words.is_none());
+        }
+    }
+}
+
 /// The store as its proxy would close every other site to a command that has a network.
 #[tokio::test]
 async fn a_container_with_a_network_is_given_no_way() {

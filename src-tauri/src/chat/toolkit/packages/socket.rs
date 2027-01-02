@@ -38,6 +38,7 @@ use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsAcceptor;
 
 use super::authority::Authority;
+use super::kept;
 use super::serve::{No, Served, Store, Visit};
 
 /// Connections of one command at once; `uv` opens some 50. More wait for one to end.
@@ -116,6 +117,11 @@ impl Words {
 const FOLDER: &str = "cortex-packages-";
 
 impl Shop {
+    /// Off: commands start as if there were none.
+    pub(crate) fn is_on(&self) -> bool {
+        kept::STATE.load(&self.config_dir).is_on()
+    }
+
     /// A way for one command in `folder`, which is of `project`, asked for in the work of its chat.
     /// Without one, which is told, the command still runs.
     pub(crate) fn way(&self, folder: &Path, project: String) -> (Option<Way>, Words) {

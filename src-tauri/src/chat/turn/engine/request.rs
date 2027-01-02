@@ -171,6 +171,9 @@ pub struct TurnRequest {
     /// The texts that the app's own buttons put in this message.
     #[serde(default)]
     pub carried: Vec<Carried>,
+    /// The person wrote this message. Only `chat_send` sets it: no request that is read brings it.
+    #[serde(skip)]
+    pub own: bool,
     /// Connector ids to offer; all enabled ones when absent.
     #[serde(default)]
     pub connectors: Option<Vec<String>>,
@@ -251,6 +254,13 @@ impl TurnRequest {
     /// An image alone is a new prompt, even before user_message supplies its question.
     pub(super) fn has_prompt(&self) -> bool {
         !self.images.is_empty() || !self.text.trim().is_empty()
+    }
+
+    /// The window says whether the person wrote the message. What a project hands to an agent is the
+    /// project's, and a review's message also holds the diff.
+    pub(in crate::chat) fn written_by_person(&mut self, own: Option<bool>) {
+        let handed = self.project_task_id.is_some() || self.project_review.is_some();
+        self.own = own == Some(true) && !handed;
     }
 
     /// Counts for the chat what the message brings from outside, itself or through other chats:
