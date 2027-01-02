@@ -1,12 +1,17 @@
 /** The classification of a memory: what counts, what the control says, and what it changes. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { byTag, installFakeDom } from '../../../testing/fake-dom';
 
 installFakeDom();
 const sent: unknown[] = [];
 let marked: unknown;
-const invoke = async (name: string, args: unknown) => (name === 'chat_project_marks' ? marked : void sent.push([name, args]));
+const invoke = async (name: string, args: unknown) => {
+  if (name !== 'chat_project_marks') return void sent.push([name, args]);
+  if (marked instanceof Error) throw marked;
+  return marked;
+};
 Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout, addEventListener: () => undefined } });
 const { Marks, entryClassification, entryMenu, entryNow, pageAttachment } = await import('./classification');
 
@@ -91,4 +96,25 @@ test("a project's view has the control, says what the mark does, and marks what 
     assert.equal(marks.badge('Pay'), null);
   }
   assert.equal(drawn, 3);
+});
+
+test('marks that cannot be read are said, and leave none of the earlier ones', async () => {
+  const marks = new Marks('p', 'decision', () => undefined);
+  assert.equal(marks.unread(), null);
+  const good = { id: 'one', classification: 'confidential', byChat: ['Pay'] };
+  for (const [now, badge] of [
+    [good, true],
+    [new Error('cannot be read'), false],
+    [good, true],
+  ] as const) {
+    marked = now;
+    await marks.read();
+    assert.equal(!!marks.badge('Pay'), badge);
+    assert.equal(!!marks.control(), badge);
+    assert.equal(marks.byChat.length, badge ? 1 : 0);
+    assert.equal(marks.unread()?.textContent ?? '', badge ? '' : 'Cortex could not check what is confidential here.');
+  }
+  for (const view of ['notebook', 'decisions', 'tasks']) {
+    assert.match(readFileSync(`webview/pages/app/pages/project-${view}.ts`, 'utf8'), /marks\.unread\(\)/, view);
+  }
 });

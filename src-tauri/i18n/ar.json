@@ -6046,5 +6046,6 @@
  "At {0} of that, Cortex sums up the older part of the chat.": "عند {0} من ذلك، يلخّص Cortex الجزء الأقدم من المحادثة.",
  "The older part is summed up from here: {0}": "يُلخَّص الجزء الأقدم ابتداءً من هنا: {0}",
  "This chat is quite full, and your next message does not make Cortex sum up its older part. If a reply fails for lack of room, start a new chat.": "هذه المحادثة ممتلئة إلى حد كبير، ورسالتك التالية لن تجعل Cortex يلخّص جزأها الأقدم. إذا فشل رد لعدم وجود مساحة، فابدأ محادثة جديدة.",
- "This chat is past {0} of what the model can read at once, so Cortex sums up its older part before it answers your next message. The latest messages stay as they are.": "تجاوزت هذه المحادثة {0} مما يستطيع النموذج قراءته في المرة الواحدة، لذا يلخّص Cortex جزأها الأقدم قبل أن يرد على رسالتك التالية. تبقى أحدث الرسائل كما هي."
+ "This chat is past {0} of what the model can read at once, so Cortex sums up its older part before it answers your next message. The latest messages stay as they are.": "تجاوزت هذه المحادثة {0} مما يستطيع النموذج قراءته في المرة الواحدة، لذا يلخّص Cortex جزأها الأقدم قبل أن يرد على رسالتك التالية. تبقى أحدث الرسائل كما هي.",
+ "Cortex could not check what is confidential here.": "تعذّر على Cortex التحقق مما هو سري هنا."
 }

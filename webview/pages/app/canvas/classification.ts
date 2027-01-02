@@ -138,6 +138,7 @@ const MARK_HINT = {
 /** The marks of a project's notebook, decisions or tasks in their view, as they were last read. */
 export class Marks {
   private now: ProjectMarks | undefined;
+  private failed = false;
 
   constructor(
     private readonly projectId: string,
@@ -147,6 +148,12 @@ export class Marks {
 
   async read(): Promise<void> {
     this.now = await callQuiet<ProjectMarks>('chat_project_marks', { projectId: this.projectId, kind: this.kind });
+    this.failed = !this.now;
+  }
+
+  /** The line that says the marks could not be read: without it, what has no badge looks open. */
+  unread(): HTMLElement | null {
+    return this.failed ? h('div', { class: 'project-note', role: 'note' }, icon('shield', 16), h('span', {}, 'Cortex could not check what is confidential here.')) : null;
   }
 
   /** The control of the whole; nothing before its first save. */

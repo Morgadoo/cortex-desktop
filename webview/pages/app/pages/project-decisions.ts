@@ -245,6 +245,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
       el,
       rules,
       h('div', { class: 'notebook-bar' }, h('h3', {}, 'Decisions'), marks.control()),
+      marks.unread(),
       h('p', { class: 'muted project-intro' }, 'What this project decided. Every chat in the project follows the decisions in force.'),
       adder,
       review,

@@ -1513,6 +1513,7 @@
  "Cortex closed before the answer began.",
  "Cortex closed before this answer finished",
  "Cortex comes with a skill named “{0}”. The imported one takes its place until you delete it.",
+ "Cortex could not check what is confidential here.",
  "Cortex could not find a default keychain. In your system’s password manager, create or choose a keychain, set it as the default, unlock it and try again.",
  "Cortex could not finish that",
  "Cortex could not finish the reset. “Retry later” closes Cortex and tries again at the next start. “Cancel reset” opens Cortex without trying again; what was already removed stays removed.",

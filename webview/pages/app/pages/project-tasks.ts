@@ -302,6 +302,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
       el,
       nextStep(g),
       h('div', { class: 'ptask-add' }, input, marks.control()),
+      marks.unread(),
       review,
       nothing ? h('p', { class: 'muted ptask-empty' }, opts.empty) : null,
       remaining.length

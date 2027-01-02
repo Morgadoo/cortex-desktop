@@ -6046,5 +6046,6 @@
  "At {0} of that, Cortex sums up the older part of the chat.": "Al {0} de esa cantidad, Cortex resume la parte más antigua del chat.",
  "The older part is summed up from here: {0}": "La parte más antigua se resume a partir de aquí: {0}",
  "This chat is quite full, and your next message does not make Cortex sum up its older part. If a reply fails for lack of room, start a new chat.": "Este chat está bastante lleno, y tu próximo mensaje no hará que Cortex resuma la parte más antigua. Si una respuesta falla por falta de espacio, empieza un chat nuevo.",
- "This chat is past {0} of what the model can read at once, so Cortex sums up its older part before it answers your next message. The latest messages stay as they are.": "Este chat ya ha pasado del {0} de lo que el modelo puede leer de una vez, así que Cortex resume la parte más antigua antes de responder a tu próximo mensaje. Los mensajes más recientes se quedan como están."
+ "This chat is past {0} of what the model can read at once, so Cortex sums up its older part before it answers your next message. The latest messages stay as they are.": "Este chat ya ha pasado del {0} de lo que el modelo puede leer de una vez, así que Cortex resume la parte más antigua antes de responder a tu próximo mensaje. Los mensajes más recientes se quedan como están.",
+ "Cortex could not check what is confidential here.": "Cortex no pudo comprobar qué es confidencial aquí."
 }

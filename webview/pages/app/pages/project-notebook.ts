@@ -309,6 +309,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
           button({ variant: 'secondary', size: 'sm', icon: 'edit', label: 'Edit', onClick: startEdit })
         )
       ),
+      marks.unread(),
       h('p', { class: 'muted notebook-note' }, 'Cortex keeps this notebook from the chats that share with the project. Sections you write or change are yours: Cortex does not change them.'),
       body(current.markdown, current.yours, marks.byChat)
     );
