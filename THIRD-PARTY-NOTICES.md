@@ -1,6 +1,6 @@
 # Third-party notices
 
-Cortex Desktop includes or downloads the following software, under its own licence.
+Cortex Desktop includes or downloads the following software, under its own licence. The Linux packages also carry `third-party-licences.txt`, with every Rust and npm library in them ([docs/releasing.md](docs/releasing.md#the-licences-of-the-libraries)).
 
 ## llmfit
 

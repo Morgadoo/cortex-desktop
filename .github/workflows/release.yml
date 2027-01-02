@@ -138,6 +138,9 @@ jobs:
         with:
           name: package-list
           path: src-tauri
+      - name: The licences of every library
+        if: runner.os == 'Linux'
+        run: node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
       - name: The helper of the package store
         if: runner.os == 'Linux'
         run: scripts/build-package-relay.sh src-tauri/cortex-package-relay

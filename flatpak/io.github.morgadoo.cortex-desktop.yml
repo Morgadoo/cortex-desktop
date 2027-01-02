@@ -81,3 +81,4 @@ modules:
       # resources, where Flatpak keeps licences.
       - install -Dm644 deb/usr/lib/cortex/LICENSE /app/share/licenses/io.github.morgadoo.cortex-desktop/LICENSE
       - install -Dm644 deb/usr/lib/cortex/NOTICE /app/share/licenses/io.github.morgadoo.cortex-desktop/NOTICE
+      - install -Dm644 deb/usr/share/doc/cortex/third-party-licences.txt /app/share/licenses/io.github.morgadoo.cortex-desktop/third-party-licences.txt

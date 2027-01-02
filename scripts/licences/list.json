@@ -1,0 +1,681 @@
+{
+  "versions": {
+    "sherpa-onnx": "2.0.4",
+    "llama.cpp": "b13382",
+    "Rust": "1.100.0"
+  },
+  "extras": [
+    {
+      "name": "sherpa-onnx",
+      "version": "2.0.4",
+      "licence": "Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "Eigen (in sherpa-onnx)",
+      "version": "5.0.1",
+      "licence": "MPL-2.0 AND BSD-3-Clause",
+      "texts": [
+        "eigen-MPL2",
+        "eigen-BSD"
+      ]
+    },
+    {
+      "name": "hclust-cpp (in sherpa-onnx)",
+      "version": "2026-02-25",
+      "licence": "BSD-2-Clause",
+      "texts": [
+        "hclust-cpp"
+      ]
+    },
+    {
+      "name": "kaldi-decoder (in sherpa-onnx)",
+      "version": "0.6.5",
+      "licence": "Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "kaldi-hmm-gmm (in sherpa-onnx)",
+      "version": "1.4.0",
+      "licence": "Apache-2.0",
+      "texts": [
+        "kaldi-hmm-gmm"
+      ]
+    },
+    {
+      "name": "kaldi-native-fbank (in sherpa-onnx)",
+      "version": "1.23.3",
+      "licence": "Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "kaldi_native_io (in sherpa-onnx)",
+      "version": "1.23.2",
+      "licence": "Apache-2.0",
+      "texts": [
+        "kaldi-hmm-gmm"
+      ]
+    },
+    {
+      "name": "kaldifst (in sherpa-onnx)",
+      "version": "1.9.2",
+      "licence": "Apache-2.0",
+      "texts": [
+        "kaldi-hmm-gmm"
+      ]
+    },
+    {
+      "name": "kissfft (in sherpa-onnx)",
+      "version": "febd4cae",
+      "licence": "BSD-3-Clause",
+      "texts": [
+        "kissfft-COPYING",
+        "kissfft-BSD"
+      ]
+    },
+    {
+      "name": "nlohmann/json (in sherpa-onnx)",
+      "version": "3.12.0",
+      "licence": "MIT",
+      "texts": [
+        "nlohmann-json"
+      ]
+    },
+    {
+      "name": "ONNX Runtime (in sherpa-onnx)",
+      "version": "1.28.2",
+      "licence": "MIT, and those of what it contains",
+      "texts": [
+        "onnxruntime",
+        "onnxruntime-third-party"
+      ]
+    },
+    {
+      "name": "OpenFst (in sherpa-onnx)",
+      "version": "1.8.5-2026-11-21",
+      "licence": "Apache-2.0",
+      "texts": [
+        "openfst",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "PortAudio (in sherpa-onnx)",
+      "version": "19.7.0",
+      "licence": "MIT",
+      "texts": [
+        "portaudio"
+      ]
+    },
+    {
+      "name": "simple-sentencepiece (in sherpa-onnx)",
+      "version": "0.7",
+      "licence": "Apache-2.0",
+      "texts": [
+        "simple-sentencepiece"
+      ]
+    },
+    {
+      "name": "utf8proc (in sherpa-onnx)",
+      "version": "2.12.0",
+      "licence": "MIT AND Unicode-DFS-2015",
+      "texts": [
+        "utf8proc"
+      ]
+    },
+    {
+      "name": "llama.cpp, with llama-server",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama.cpp"
+      ]
+    },
+    {
+      "name": "cpp-httplib (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-cpp-httplib"
+      ]
+    },
+    {
+      "name": "miniaudio (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Unlicense OR MIT-0",
+      "texts": [
+        "llama-miniaudio"
+      ]
+    },
+    {
+      "name": "nlohmann/json (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-jsonhpp"
+      ]
+    },
+    {
+      "name": "Shaderc and SPIRV-Tools (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Apache-2.0, and those of what they contain",
+      "texts": [
+        "llama-shaderc"
+      ]
+    },
+    {
+      "name": "subprocess.h (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Unlicense",
+      "texts": [
+        "llama-subprocess"
+      ]
+    },
+    {
+      "name": "Wuffs (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT AND Apache-2.0",
+      "texts": [
+        "llama-wuffs"
+      ]
+    },
+    {
+      "name": "hash code (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT, BSD-2-Clause and public domain",
+      "texts": [
+        "llama-rotate-bits",
+        "llama-xxhash",
+        "llama-sha256"
+      ]
+    },
+    {
+      "name": "llama-brand, in the page (in llama.cpp)",
+      "version": "0.1.0",
+      "licence": "CC-BY-NC-4.0 with a further permission, AND MIT AND OFL-1.1",
+      "texts": [
+        "llama-brand-usage",
+        "llama-brand-CC-BY-NC",
+        "llama-brand-css",
+        "llama-brand-OFL"
+      ]
+    },
+    {
+      "name": "big-integer, in the page (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Unlicense",
+      "texts": [
+        "llama-ui-big-integer"
+      ]
+    },
+    {
+      "name": "decimal.js, in the page (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui-decimal.js"
+      ]
+    },
+    {
+      "name": "nerdamer-prime, in the page (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-ui-nerdamer-prime"
+      ]
+    },
+    {
+      "name": "Rust standard library",
+      "version": "1.100.0",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        "rust-std",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "GNU C Library, in cortex-package-relay",
+      "version": "of the system that built it",
+      "licence": "LGPL-2.1-or-later",
+      "texts": [
+        "LGPL-2.1"
+      ]
+    }
+  ],
+  "exceptions": {
+    "alloc-stdlib": {
+      "declares": "BSD-3-Clause",
+      "texts": [
+        "alloc-stdlib"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "arborium": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "arborium-MIT"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the tag v2.18.2."
+    },
+    "arborium-bash": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-bash"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-c": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-cpp": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-css": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-css"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-go": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-highlight": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "arborium-MIT"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the tag v2.18.2."
+    },
+    "arborium-html": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-javascript": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-jsdoc": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-jsdoc"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-json": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-c"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-markdown": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-markdown",
+        "Apache-2.0"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names. Its queries say that they come from nvim-treesitter, which is under the Apache one."
+    },
+    "arborium-python": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-python"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-rust": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-rust"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, from the main branch: the commit that repository names is gone."
+    },
+    "arborium-sql": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-sql"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-theme": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "arborium-MIT"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the tag v2.18.2."
+    },
+    "arborium-toml": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-toml"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-typescript": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-bash"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "arborium-yaml": {
+      "declares": "MIT",
+      "texts": [
+        "arborium-MIT",
+        "grammar-yaml"
+      ],
+      "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
+    },
+    "boa_ast": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "boa_engine": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "boa_gc": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "boa_interner": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "boa_parser": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "boa_string": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "candle-nn": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "candle"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "candle-transformers": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "candle"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "cranelift-assembler-x64": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "cranelift-bitset": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "dlopen2": {
+      "declares": "MIT",
+      "texts": [
+        "dlopen2"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "docx-rs": {
+      "declares": "MIT",
+      "texts": [
+        "docx-rs"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "fastdom": {
+      "declares": "MIT",
+      "texts": [
+        "fastdom"
+      ],
+      "why": "The package has the text only in its README, from which this was copied."
+    },
+    "fxhash": {
+      "declares": "Apache-2.0/MIT",
+      "texts": [
+        "Apache-2.0"
+      ],
+      "why": "Neither the crate nor its repository has a licence file. Its authors declare these licences in Cargo.toml, so this is the standard text of the Apache one."
+    },
+    "fxprof-processed-profile": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "fxprof"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "imap-proto": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "imap-proto"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "ittapi": {
+      "declares": "GPL-2.0-only OR BSD-3-Clause",
+      "texts": [
+        "ittapi"
+      ],
+      "why": "The crate leaves the file out. This is the BSD one that ittapi-sys, of the same repository and version, brings."
+    },
+    "khroma": {
+      "declares": null,
+      "licence": "MIT",
+      "why": "package.json names no licence. The package brings the MIT text, and its README says MIT."
+    },
+    "libappindicator-sys": {
+      "declares": "Apache-2.0 OR MIT",
+      "texts": [
+        "libappindicator"
+      ],
+      "why": "The crate leaves the file out. This is the one that libappindicator, of the same repository and version, brings."
+    },
+    "mac": {
+      "declares": "MIT/Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ],
+      "why": "Neither the crate nor its repository has a licence file. Its authors declare these licences in Cargo.toml, so this is the standard text of the Apache one."
+    },
+    "mj-context-menu": {
+      "declares": "Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ],
+      "why": "The package leaves the file out. Its repository has the standard text of the same licence."
+    },
+    "pulley-interpreter": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "pulp-wasm-simd-flag": {
+      "declares": "MIT",
+      "texts": [
+        "pulp"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "rig-http": {
+      "declares": "MIT",
+      "texts": [
+        "rig"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "rig-reqwest": {
+      "declares": "MIT",
+      "texts": [
+        "rig"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "scraper": {
+      "declares": "ISC",
+      "texts": [
+        "scraper"
+      ],
+      "why": "The file in the crate holds only the path of another. This is the one of its repository, at the commit it was published from."
+    },
+    "selectors": {
+      "declares": "MPL-2.0",
+      "texts": [
+        "MPL-2.0"
+      ],
+      "why": "The crate leaves the file out. Its source files name the Mozilla Public License 2.0, whose text this is."
+    },
+    "siphasher": {
+      "declares": "MIT/Apache-2.0",
+      "texts": [
+        "siphasher"
+      ],
+      "why": "Version 1.0.3 brings only a few lines that name the two licences. This is the MIT one that version 1.0.5 brings."
+    },
+    "small_btree": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "sse-stream": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "sse-stream"
+      ],
+      "why": "Version 0.2.4 was published without the file. Its authors added this one to the repository on 22 July 2026."
+    },
+    "stop-token": {
+      "declares": "MIT OR Apache-2.0",
+      "texts": [
+        "Apache-2.0"
+      ],
+      "why": "Neither the crate nor its repository has a licence file. Its authors declare these licences in Cargo.toml, so this is the standard text of the Apache one."
+    },
+    "strictdom": {
+      "declares": "MIT",
+      "texts": [
+        "strictdom"
+      ],
+      "why": "The package has the text only in its README, from which this was copied."
+    },
+    "tag_ptr": {
+      "declares": "Unlicense OR MIT",
+      "texts": [
+        "boa"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "wasmtime-internal-component-util": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "wasmtime-internal-core": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "wasmtime-internal-jit-debug": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "wasmtime-internal-jit-icache-coherence": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "wasmtime-wasi-io": {
+      "declares": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "wasmtime"
+      ],
+      "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "whisper-rs-sys": {
+      "declares": "Unlicense",
+      "texts": [
+        "whisper-rs"
+      ],
+      "why": "The crate brings only the text of whisper.cpp, which it contains. This is the one of its own repository, at the commit it was published from."
+    }
+  }
+}
