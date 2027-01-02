@@ -163,7 +163,7 @@ async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<
 }
 
 /// The preview of a web page, from the cache or the page, which is never one of this computer or its
-/// network.
+/// network. The window asks only for a source of the reply (`chat/source-sites.ts`).
 pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     let parsed = url::Url::parse(url)
         .map_err(|_| "Not a web address.".to_string())

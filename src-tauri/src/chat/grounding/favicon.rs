@@ -3,8 +3,8 @@
 //! The page may only load images from itself (its CSP), so the app fetches a site's icon once,
 //! keeps it in `chat/favicons/`, and hands it to the page as a `data:` URL. The site's own
 //! `/favicon.ico` comes first, then the icon its home page declares. A site without one is
-//! remembered for a week so it is not asked again on every render. None is asked for on this
-//! computer or its network.
+//! remembered for a week so it is not asked again on every render. Only a site that a reply got
+//! something from is asked, and never one on this computer or its network.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -136,9 +136,9 @@ async fn fetch(pass: &crate::chat::egress::Pass, origin: &str) -> Option<String>
     fetch_image(&client, target.as_str()).await
 }
 
-/// The site's icon as a `data:` URL, from the cache or the site;
+/// The site's icon as a `data:` URL, from the cache or, for a `source` of the reply, the site;
 /// `None` when it has none, or when it is not cached and the site may not be asked.
-pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
+pub async fn get(config_dir: &Path, host: &str, source: bool) -> Option<String> {
     let host = host.trim().trim_start_matches("www.").to_ascii_lowercase();
     if !valid_host(&host) {
         return None;
@@ -158,10 +158,10 @@ pub async fn get(config_dir: &Path, host: &str) -> Option<String> {
             return None;
         }
     }
-    // Privado: no request to the site, and no miss cached; the window keeps the neutral letter.
+    // No source, or Privado: no request to the site, and no miss cached; the window keeps the neutral letter.
     let pass = crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::SiteIcon)
         .outside();
-    if pass.check(&format!("https://{host}/")).is_err() {
+    if !source || pass.check(&format!("https://{host}/")).is_err() {
         return None;
     }
     // The bare domain first; many sites answer only on www.
@@ -187,7 +187,7 @@ mod tests {
     #[tokio::test]
     async fn privado_fetches_no_site_icon() {
         let dir = crate::chat::egress::private_folder(true);
-        assert_eq!(get(dir.path(), "example.org").await, None);
+        assert_eq!(get(dir.path(), "example.org", true).await, None);
         assert!(!cache_path(dir.path(), "example.org").exists());
     }
 
@@ -213,6 +213,19 @@ mod tests {
 
     fn icons(dir: &Path) -> Pass {
         Pass::new(dir, Purpose::SiteIcon)
+    }
+
+    #[tokio::test]
+    async fn a_site_that_is_no_source_is_not_asked_and_shows_what_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        // The tests end if one looks up a name elsewhere (`support/stays_here_tests.rs`).
+        assert_eq!(get(dir.path(), "example.org", false).await, None);
+        let path = cache_path(dir.path(), "example.org");
+        assert!(!path.exists());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        crate::chat::at_rest::write(&path, "data:image/png;base64,AAAA").unwrap();
+        let kept = get(dir.path(), "www.example.org", false).await;
+        assert_eq!(kept.as_deref(), Some("data:image/png;base64,AAAA"));
     }
 
     /// The proxy comes from the environment, so the requests are made by a program of their own.
@@ -244,7 +257,7 @@ mod tests {
         let url = "https://example.org/a";
         let client = icons(dir.path()).browser(url, Duration::from_secs(5));
         assert!(client.unwrap().get(url).send().await.is_err());
-        assert_eq!(get(dir.path(), "example.org").await, None);
+        assert_eq!(get(dir.path(), "example.org", true).await, None);
         assert!(!cache_path(dir.path(), "example.org").exists());
         assert!(crate::chat::preview::get(dir.path(), url).await.is_err());
     }
@@ -263,7 +276,7 @@ mod tests {
             assert!(pass.check(&format!("https://{address}/")).is_err());
         }
         assert!(pass.check("https://example.org/").is_ok());
-        assert_eq!(get(dir.path(), "192.168.1.1").await, None);
+        assert_eq!(get(dir.path(), "192.168.1.1", true).await, None);
         assert!(!cache_path(dir.path(), "192.168.1.1").exists());
     }
 
@@ -325,10 +338,11 @@ mod tests {
             .build()
             .unwrap();
         // A fresh miss answers from the cache without going to the network.
-        assert_eq!(rt.block_on(get(dir.path(), "example.com")), None);
+        assert_eq!(rt.block_on(get(dir.path(), "example.com", true)), None);
         crate::chat::at_rest::write(&path, "data:image/png;base64,AAAA").unwrap();
         assert_eq!(
-            rt.block_on(get(dir.path(), "www.EXAMPLE.com")).as_deref(),
+            rt.block_on(get(dir.path(), "www.EXAMPLE.com", true))
+                .as_deref(),
             Some("data:image/png;base64,AAAA")
         );
     }

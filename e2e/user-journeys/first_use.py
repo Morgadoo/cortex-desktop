@@ -63,6 +63,13 @@ def seed():
     ]
     chat = dict(schema=2, id=CHAT, title='Serra mais alta', createdAt=now, updatedAt=now, messages=messages, times=[[0, now]])
     (home / f'{CHAT}.json').write_text(json.dumps(chat))
+    links = [
+        said('user', 'Onde leio sobre serras?'),
+        *search('c', 'serras', found, False),
+        said('assistant', 'Lê [Serras](https://example.org/serras) ou [Outro](https://outro.example/serras).'),
+    ]
+    chat.update(id='links-chat', title='Leituras', messages=links)
+    (home / 'links-chat.json').write_text(json.dumps(chat))
 
 
 seed()
@@ -129,6 +136,39 @@ def _():
     assert js("return !!document.querySelector('.chat .search-quiet button')")
     assert not js("return !!document.querySelector('.chat .sources-chip')"), 'unused pages listed as sources'
     return line
+
+
+@j.step('A link outside the sources of a reply looks the same, and only a source is asked for its icon and preview')
+def _():
+    js('''const api = window.__TAURI_INTERNALS__, invoke = api.invoke;
+        window.iconsAsked = {};
+        window.pagesRead = [];
+        api.invoke = (command, args, ...rest) => {
+            if (command === 'chat_link_preview') {
+                window.pagesRead.push(args.url);
+                return Promise.resolve({title: 'Serras', description: 'Serra alta.', image: null});
+            }
+            if (command !== 'chat_favicon') return invoke.call(api, command, args, ...rest);
+            window.iconsAsked[args.host] = args.source;
+            return Promise.resolve(null);
+        };
+        window.restoreInvoke = () => { api.invoke = invoke; };''')
+    try:
+        until(lambda: js("const l = [...document.querySelectorAll('.sidebar .conv-title')].find((t) => t.textContent === 'Leituras'); if (l) l.click(); return !!l"), 'the chat in the list')
+        links = until(lambda: js("const all = [...document.querySelectorAll('.chat a.cite')]; return all.length === 2 && all.map((a) => [a.getAttribute('href'), a.querySelector('.cite-icon').textContent])"), 'both links')
+        assert links == [['https://example.org/serras', 'E'], ['https://outro.example/serras', 'O']], links
+        asked = js('return window.iconsAsked')
+        assert asked == {'example.org': True, 'outro.example': False}, asked
+        for name, shown in (('outro', 'https://outro.example/serras'), ('example', 'Serra alta.')):
+            link = d.find_element(By.CSS_SELECTOR, f'.chat a.cite[href*="{name}"]')
+            ActionChains(d).move_to_element(link).perform()
+            until(lambda: shown in text_of(d, '.cite-card'), 'the card of ' + name, 10)
+            j.shot('link-' + name)
+        read = js('return window.pagesRead')
+        assert read == ['https://example.org/serras'], read
+    finally:
+        js('window.restoreInvoke()')
+    return str(asked)
 
 
 def badges():

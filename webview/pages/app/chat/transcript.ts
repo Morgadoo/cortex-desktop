@@ -33,6 +33,7 @@ import { isShowCall, renderWidget, showStandsAlone, widgetText } from './widgets
 import { translate } from '../core/i18n';
 import { CORRECTED_NOTICE } from './route-reason';
 import { fromWikipedia } from './search-notice';
+import { sourceSites } from './source-sites';
 import { renderTrial, trialTime } from './trial-view';
 
 /**
@@ -584,8 +585,8 @@ export const BACKEND_NOTICES = [
 ] as const;
 
 /** One part shown on its own. A text part is drawn whole; the live turn draws its text block by block. */
-export function renderStandalone(part: Part, live: boolean, conversationId: string): HTMLElement {
-  if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(hidePseudoCalls(part.text), { fold: true }));
+export function renderStandalone(part: Part, live: boolean, conversationId: string, sources?: () => ReadonlySet<string>): HTMLElement {
+  if (part.kind === 'text') return h('div', { class: 'markdown' }, markdown(hidePseudoCalls(part.text), { fold: true, sources }));
   if (part.kind === 'notice') {
     if (/^(Allowed|Blocked) automatically: /.test(part.text)) {
       return h('span', { class: part.text.startsWith('Blocked') ? 'step-badge' : 'step-badge auto-allowed' }, icon('shield', 14), part.text);
@@ -652,7 +653,7 @@ export function renderGroup(parts: Part[], indices: number[], live: boolean, key
       const stepLive = isTail && index === newest;
       // A group that is only a thought: its title names it, so the thought shows without a second one (D8).
       if (p.kind === 'reasoning' && members.length === 1) timeline.append(h('div', { class: 'step-content reasoning-text' }, p.text.trim()));
-      else if (p.kind === 'draft') timeline.append(renderDraft(p.text, `${groupKey}:${index}`));
+      else if (p.kind === 'draft') timeline.append(renderDraft(p.text, `${groupKey}:${index}`, () => sourceSites(parts)));
       else if (p.kind === 'reasoning') timeline.append(renderReasoning(p.text, stepLive, durations[index] ?? p.ms, `${groupKey}:${index}`));
       j += 1;
       continue;
@@ -716,7 +717,7 @@ export function renderParts(parts: Part[], live: boolean, key: string, durations
   const segments = live || showAdvanced.get() ? segmentParts(parts) : collapseActivity(segmentParts(parts));
   return segments.map((segment) => {
     if (segment.kind === 'group') return renderGroup(parts, segment.indices, live, key, groups++, durations);
-    const el = renderStandalone(parts[segment.index]!, live, conversationId);
+    const el = renderStandalone(parts[segment.index]!, live, conversationId, () => sourceSites(parts));
     const part = parts[segment.index]!;
     if (live && segment.index === parts.length - 1 && part.kind === 'text') el.classList.add('streaming');
     if (!live && part.kind === 'text') keepTicks(el, part, conversationId, Number(key.split(':')[1]));
