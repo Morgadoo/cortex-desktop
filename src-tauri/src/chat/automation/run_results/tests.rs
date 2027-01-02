@@ -461,7 +461,7 @@ fn the_report_says_what_the_run_left_out() {
     let dir = tempfile::tempdir().unwrap();
     let (agent, task) = (agent(false), task("t1"));
     let messages = turn("bash__run", json!({"command": "ls"}), "ok", "Published.");
-    let problem = crate::chat::tasks::with_left_out(None, &[StepLeftOut::Publish]);
+    let problem = crate::chat::tasks::with_left_out(None, &[StepLeftOut::Publish], &[]);
     let run = Run {
         left_out: &[StepLeftOut::Publish],
         problem: problem.as_ref(),

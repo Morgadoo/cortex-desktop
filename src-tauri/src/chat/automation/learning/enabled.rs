@@ -71,6 +71,7 @@ pub(in crate::chat::automation) fn review_task(config_dir: &Path) -> crate::chat
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,
