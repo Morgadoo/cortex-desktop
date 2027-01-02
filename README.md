@@ -176,8 +176,8 @@ the system keyring, or come from the provider's usual environment variable (`OPE
 
 ## Install
 
-Cortex 1 is for **Linux**: a `.deb` and an `.rpm` (Ubuntu 24.04+, Fedora 40+), an AppImage, and a Flatpak
-for any distribution. Every package includes `llama-server`, so Private works without a network right after
+Cortex 1 is for **Linux**: a `.deb` and an `.rpm` (Ubuntu 24.04+, Fedora 40+), an AppImage
+(Ubuntu 24.04+, Debian 13+, Fedora 40+, or another with glibc 2.39), and a Flatpak for any distribution. Every package includes `llama-server`, so Private works without a network right after
 installing. Windows and macOS builds are not signed yet; they will come later.
 
 The Flatpak does not update by itself. For a new version, download `Cortex.flatpak` from the

@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use semver::Version;
+use tauri::utils::{config::BundleType, platform::bundle_type};
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -16,6 +17,11 @@ const RELEASES_REPO: &str = match option_env!("CORTEX_RELEASES_REPO") {
     Some(repo) => repo,
     None => "Morgadoo/cortex-desktop",
 };
+
+/// What the manifest calls the AppImage (`scripts/release-manifest.mjs`). The copies from before v1 ask
+/// for `linux-x86_64-appimage` and would replace themselves with one that needs glibc 2.39, also where
+/// it does not open. When a newer glibc is needed again, the name changes again.
+const APPIMAGE_TARGET: &str = "linux-x86_64-appimage-glibc2.39";
 
 /// Which releases this installation follows (Settings → Updates).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -117,6 +123,9 @@ async fn check(app: &AppHandle) -> Result<Option<(Update, bool)>, String> {
     builder = builder
         .endpoints(vec![parsed])
         .map_err(|e| format!("Invalid update endpoint {url}: {e}"))?;
+    if bundle_type() == Some(BundleType::AppImage) {
+        builder = builder.target(APPIMAGE_TARGET);
+    }
 
     let update = builder
         .build()

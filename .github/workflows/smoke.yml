@@ -155,7 +155,10 @@ jobs:
         shell: bash
         env:
           CORTEX_RELEASES_REPO: ${{ github.repository }}
-        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--no-bundle' || '' }}
+      - name: The AppImage, with the WebKit that Debian maintains
+        if: runner.os == 'Linux'
+        run: scripts/bundle-appimage.sh --config src-tauri/tauri.smoke.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
       - name: The installers and their sizes
         shell: bash
         run: |
@@ -170,23 +173,11 @@ jobs:
             done
           } | tee installers/sizes.md >> "$GITHUB_STEP_SUMMARY"
       # A WebKitWebDriver of another version starts the app and never sees its page, so the one of
-      # the WebKit inside the package goes with it, with the ICU that newer systems do not have.
+      # the WebKit inside the package goes with it (scripts/bundle-appimage.sh).
       - name: The driver of the package's WebKit, and the checksums
         if: runner.os == 'Linux'
         run: |
-          version=$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)
-          mkdir -p driver/lib && cd driver
-          apt-get download "webkit2gtk-driver=$version"
-          dpkg -x webkit2gtk-driver_*.deb unpacked
-          mv unpacked/usr/bin/WebKitWebDriver lib/
-          cp -L /usr/lib/x86_64-linux-gnu/libicu{data,uc,i18n}.so.70 lib/
-          rm -r unpacked webkit2gtk-driver_*.deb
-          echo "$version" > VERSION
-          printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$(readlink -f "$0")")/lib' \
-            'LD_LIBRARY_PATH="$lib" exec "$lib/WebKitWebDriver" "$@"' > WebKitWebDriver
-          chmod +x WebKitWebDriver
-          ./WebKitWebDriver --help > /dev/null
-          cd .. && tar -czf installers/webdriver.tar.gz -C driver .
+          cp src-tauri/target/${{ matrix.target }}/release/bundle/appimage/webdriver.tar.gz installers/
           cd installers && sha256sum ./*.AppImage webdriver.tar.gz | tee SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

@@ -53,7 +53,7 @@ test('every update is signed for its version and linked to its own release', () 
   const guard = (offered) => spawnSync(process.execPath, [join(root, 'scripts/check-update-signatures.mjs'), join(folder, 'latest.json'), offered], { encoding: 'utf8' });
   assert.equal(guard(version).status, 0, guard(version).stderr);
   assert.equal(guard('0.7.0').status, 1);
-  assert.deepEqual(Object.keys(platforms).sort(), ['darwin-aarch64', 'darwin-aarch64-app', 'linux-x86_64', 'linux-x86_64-appimage', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64', 'windows-x86_64-nsis']);
+  assert.deepEqual(Object.keys(platforms).sort(), ['darwin-aarch64', 'darwin-aarch64-app', 'linux-x86_64-appimage-glibc2.39', 'linux-x86_64-deb', 'linux-x86_64-rpm', 'windows-x86_64', 'windows-x86_64-nsis']);
   const raw = Buffer.from(lines(pubkey('app'))[1], 'base64').subarray(10);
   const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: raw.toString('base64url') }, format: 'jwk' });
   for (const { signature, url } of Object.values(platforms)) {

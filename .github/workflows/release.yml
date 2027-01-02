@@ -74,7 +74,7 @@ jobs:
         env:
           ALL: ${{ vars.RELEASE_ALL_PLATFORMS }}
         run: |
-          # The oldest supported Ubuntu, so the AppImage and packages run on older systems too.
+          # An older Ubuntu than the packages need, so that the program asks for no newer glibc.
           linux='{"name":"Linux","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}'
           others='{"name":"macOS Apple silicon","os":"macos-latest","target":"aarch64-apple-darwin"},
             {"name":"macOS Intel","os":"macos-latest","target":"x86_64-apple-darwin"},
@@ -128,11 +128,6 @@ jobs:
         run: |
           scripts/fetch-sherpa-libs.sh ${{ matrix.target }}
           echo "SHERPA_ONNX_ARCHIVE_DIR=$GITHUB_WORKSPACE/src-tauri/target/prebuilt" >> "$GITHUB_ENV"
-      - name: The programs that make the AppImage, checked
-        if: runner.os == 'Linux'
-        run: |
-          runtime=$(scripts/fetch-appimage-tools.sh)
-          echo "LDAI_RUNTIME_FILE=$runtime" >> "$GITHUB_ENV"
       - name: The list of reported packages
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -165,7 +160,10 @@ jobs:
         env:
           # The updater reads releases from this repository, so a fork's builds follow the fork.
           CORTEX_RELEASES_REPO: ${{ github.repository }}
-        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--bundles deb,rpm' || '' }}
+      - name: The AppImage, with the WebKit that Debian maintains
+        if: runner.os == 'Linux'
+        run: scripts/bundle-appimage.sh --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
       - name: Gather them
         shell: bash
         env:
