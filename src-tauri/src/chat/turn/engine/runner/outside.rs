@@ -35,6 +35,14 @@ impl Runner<'_> {
         };
     }
 
+    /// Records that the model read what a background command printed, which anyone can have
+    /// written, as the output of `run` is recorded.
+    pub(in crate::chat::turn::engine) fn read_from_shell(&self) {
+        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
+        let registry = self.host.registry();
+        registry.record_exposure("bash", "run", chat, None);
+    }
+
     /// Counts what `outcome` of the engine's tool `name` brought. The browser's pages are counted
     /// where they are recorded. `origin`: the call whose saved output `read_tool_output` reads.
     pub(super) fn count_outside(

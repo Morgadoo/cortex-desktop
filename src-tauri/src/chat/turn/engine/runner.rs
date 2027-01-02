@@ -495,14 +495,6 @@ impl Runner<'_> {
         Ok(admitted)
     }
 
-    /// Records that the model read what a background command printed, which anyone can have
-    /// written, as the output of `run` is recorded.
-    pub(super) fn read_from_shell(&self) {
-        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
-        let registry = self.host.registry();
-        registry.record_exposure("bash", "run", chat, None);
-    }
-
     /// [`Runner::admitted`] for a call whose card shows more than its arguments: `card` makes it,
     /// once the call is known to need one. Returns what the person saw.
     pub(super) async fn admitted_with(
