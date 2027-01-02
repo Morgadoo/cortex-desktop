@@ -62,6 +62,7 @@ Paths in the last column are relative to [the app](../webview/pages/app/). Use t
 - No two lines of a list are alike. `modelOptions` from [model-list.ts](../webview/pages/app/core/model-list.ts) adds the version, or the id, to the models that share a name.
 - Call this computer “this computer”, not by its address (`isThisComputer` in `core/remote-services.ts`). The address is for advanced options.
 - A list to choose from is a `select.input`, which draws the app's own arrow (`--select-arrow`). Do not restyle one per page.
+- A bar split into parts is `partsBar` ([parts-bar.ts](../webview/pages/app/ui/parts-bar.ts)): a row under it has each part's words, value and share, so nothing depends on its colours (`--part-1` to `--part-6`). A thing keeps its colour whatever the order. Use at most six parts, and let the exact ones open inside them. Example: `chat/context-view.ts`.
 - Use the existing icon set and motion helpers. Check reduced motion and opaque as well as glass surfaces. Animation must not be the only indication that work finished. Preserve the layout when motion is disabled.
 
 ## What a reply shows
