@@ -460,6 +460,8 @@ async fn read_a_message(s: &Setup, text: &str, worker: bool) {
     };
     s.host.registry.register(Answers(id, tool, text.into()));
     s.host.registry.set_connector_enabled(id, true);
+    // After a command's output a new address asks, in a worker too; `reading_tests` has that.
+    s.host.registry.always_allow(id, tool);
     let url = json!({ "url": "https://example.invalid" });
     let said = s.turn(&format!("{id}__{tool}"), url, worker).await;
     assert!(said.contains(&text[..4]), "{said}");
@@ -753,4 +755,27 @@ async fn a_yes_is_checked_before_it_keeps_anything() {
         grants::list(s.host.dir.path()).is_empty(),
         "nothing is kept"
     );
+}
+
+/// The Shell set to "Ask" asks for each command, isolated or left running too.
+#[tokio::test]
+async fn the_shell_set_to_ask_asks_for_each_command() {
+    use crate::tools::connector_state::ToolPolicy;
+    for (surface, tool) in [
+        (Chat, RUN),
+        (Folder, RUN),
+        (Folder, terminal::START),
+        (Routine, RUN),
+    ] {
+        let s = setup(surface);
+        let registry = &s.host.registry;
+        registry.set_tool_policy("bash", "run", ToolPolicy::Ask);
+        for _ in 0..2 {
+            s.command(tool, "touch made", false).await;
+        }
+        assert!(!s.folder.join("made").exists(), "{surface:?} {tool}");
+        // Nobody is there for the routine, so it is refused without a card.
+        let cards = if surface == Routine { 0 } else { 2 };
+        assert_eq!(s.cards(), cards, "{surface:?} {tool}");
+    }
 }

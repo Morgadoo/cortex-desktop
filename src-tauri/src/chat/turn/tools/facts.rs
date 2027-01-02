@@ -668,7 +668,7 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     [
         (stated, Raised::Stated),
         (call.repository, Raised::Repository),
-        (more(), Raised::AskMore),
+        (chosen_to_ask(call) || more(), Raised::AskMore),
         (
             call.unsaved.is_some(),
             Raised::NoRestorePoint(call.unsaved.unwrap_or(NoPoint::Failed)),
@@ -681,6 +681,22 @@ pub(super) fn raised(call: &Call<'_>, now: &Current, place: Place, effect: Effec
     .into_iter()
     .filter_map(|(asks, raised)| asks.then_some(raised))
     .collect()
+}
+
+/// Whether the person set the call's tool to "Ask" in Connections. A command left running is one of
+/// the Shell's, which has the choice.
+fn chosen_to_ask(call: &Call<'_>) -> bool {
+    let (connector, tool) = match runs_command(call.tool) {
+        true => ("bash", "run"),
+        false => match call.tool.connector_id.as_deref() {
+            Some(connector) => (
+                super::gate_id(connector, call.target),
+                call.tool.tool_name.as_str(),
+            ),
+            None => return false,
+        },
+    };
+    call.host.registry().chosen_to_ask(connector, tool)
 }
 
 /// Whether the chat holds a yes for the call's tool where it runs. One for every command covers the

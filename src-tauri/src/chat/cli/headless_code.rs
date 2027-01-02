@@ -205,6 +205,7 @@ impl crate::tools::registry::ApprovalGate for ContainerGate {
         _input: &serde_json::Value,
         _reason: Option<&cortex_tools::exposure::ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> crate::tools::registry::ApprovalDecision {
         crate::tools::registry::ApprovalDecision::Once
     }
@@ -819,7 +820,7 @@ mod tests {
         let gate = ContainerGate;
         use crate::tools::registry::ApprovalGate as _;
         assert_eq!(
-            gate.request("bash", "run", &input, None, None).await,
+            gate.request("bash", "run", &input, None, None, false).await,
             crate::tools::registry::ApprovalDecision::Once
         );
     }

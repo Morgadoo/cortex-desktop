@@ -9,6 +9,7 @@ use futures::future::BoxFuture;
 mod background;
 mod outside;
 mod private;
+pub(super) use outside::IN_A_DOCUMENT;
 use private::PRIVATE_NOTES;
 pub(super) use private::READ_CONFIDENTIAL;
 #[cfg(test)]
@@ -415,7 +416,9 @@ impl Runner<'_> {
         let target = self.screen_target();
         let call = self.call(tool, input, &target);
         let opinions = self.opinions(&tool.name, input);
-        let done = tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
+        let mut done =
+            tools::execute(&call, self.scope, opinions, self.reads.as_ref(), false).await;
+        self.say_where_else(&mut done);
         self.note_private(tool, input, &done);
         done
     }
@@ -464,28 +467,32 @@ impl Runner<'_> {
             ..self.call(tool, input, &target)
         };
         let opinions = self.opinions(name, input);
-        // A command left running meets the check for untrusted content as the Shell's do.
-        let command = name == terminal::START;
+        // A command left running meets the check for untrusted content as the Shell's do, and a
+        // page the engine opens as the browser connector's.
+        let gate = match name {
+            terminal::START => Some(("bash", "run")),
+            crate::chat::webpage::BROWSER_VIEW => Some(("browser", "navigate")),
+            _ => None,
+        };
+        let context = crate::tools::registry::CallContext {
+            conversation: Some(self.id),
+            whole: true,
+            ..Default::default()
+        };
+        let registry = self.host.registry();
         let untrusted = |scope: &crate::tools::session_scope::SessionScope| {
             let context = crate::tools::registry::CallContext {
-                conversation: Some(self.id),
-                whole: true,
                 scope: Some(scope),
-                ..Default::default()
+                ..context
             };
-            let registry = self.host.registry();
-            let reason = || registry.untrusted_reason("bash", "run", None, input, &context);
-            command.then(reason).flatten()
+            let (connector, tool) = gate?;
+            registry.untrusted_reason(connector, tool, None, input, &context)
         };
-        tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await
-    }
-
-    /// Records that the model read what a background command printed, which anyone can have
-    /// written, as the output of `run` is recorded.
-    pub(super) fn read_from_shell(&self) {
-        let chat = cortex_tools::exposure::Scope::of(None, Some(self.id));
-        let registry = self.host.registry();
-        registry.record_exposure("bash", "run", chat, None);
+        let admitted = tools::admit(&call, self.scope, Some(opinions), &untrusted, None).await?;
+        if let (Some(("browser", tool)), false) = (gate, admitted.asked) {
+            registry.count_page(tool, input, &context);
+        }
+        Ok(admitted)
     }
 
     /// [`Runner::admitted`] for a call whose card shows more than its arguments: `card` makes it,
@@ -687,7 +694,8 @@ impl Runner<'_> {
         let (attached, from_library) = attached::read(attached, self.config_dir, self.gate);
         if from_library {
             // As when the model reads the document itself.
-            self.host.registry().record_outside(self.id, None);
+            let registry = self.host.registry();
+            registry.record_found(self.id, cortex_tools::exposure::FOUND_SHARED, None);
         }
         sandbox::run_in(
             &self.bench(),

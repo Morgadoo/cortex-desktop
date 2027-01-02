@@ -57,6 +57,10 @@ pub struct CallContext<'a> {
     /// The tool's [`pin`](ToolRegistry::pin) when the caller let the call through; the registry
     /// reads its own otherwise.
     pub pin: Option<&'a str>,
+    /// Nobody can answer a card: a call that would ask is refused at once.
+    pub nobody: bool,
+    /// The turn has read confidential content, which the saved chat may not say yet.
+    pub confidential: bool,
 }
 
 pub struct ToolRegistry {
