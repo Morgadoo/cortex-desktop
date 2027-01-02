@@ -2,8 +2,8 @@
 
 ## 1. Rust audio and commands
 
-- [ ] 1.1 Connect origin-bound provider inventory and manual consent gates. Assert zero fake requests for Private, changed origins, wake and automatic calls.
-- [ ] 1.2 Implement preset pagination, multipart transcription and speech. Test two pages, token cycles, binary and JSON MP3, invalid and oversized responses using fixtures.
+- [x] 1.1 Connect origin-bound provider inventory and manual consent gates. Assert zero fake requests for Private, changed origins, wake and automatic calls.
+- [x] 1.2 Implement preset pagination, multipart transcription and speech. Test two pages, token cycles, binary and JSON MP3, invalid and oversized responses using fixtures.
 
 ## 2. Voice settings
 

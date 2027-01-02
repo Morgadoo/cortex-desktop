@@ -221,6 +221,8 @@ pub enum SpeechOut {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioView {
+    pub mistral_transcription: Vec<String>,
+    pub mistral_speech: Vec<String>,
     pub attachment_destination: Option<String>,
     /// The speech stays here, and the service chosen is elsewhere: the model here hears it.
     pub stays: bool,
