@@ -446,7 +446,8 @@ impl Store {
         let (store, key, checksum) = (self.clone(), FileKey::of(asked), checksum.clone());
         let (only_metadata, project) = (asked.only_metadata, visit.project.clone());
         let kept = self.apart(visit, move |is_left| {
-            let kept = store.files.open(&key, &checksum, Utc::now(), is_left)?;
+            let is_over = || is_left.load(Ordering::Relaxed);
+            let kept = store.files.open(&key, &checksum, Utc::now(), &is_over)?;
             let mut wanted = HashSet::new();
             if let (true, Kept::Whole { file, .. }) = (only_metadata, &kept) {
                 let (mut file, mut text) = (file, Vec::new());

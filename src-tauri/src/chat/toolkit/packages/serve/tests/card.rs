@@ -3,7 +3,7 @@
 use super::super::super::kept::STATE;
 use super::super::super::question::{Question, Why};
 use super::super::super::stand_in::switch;
-use super::super::card::{Card, MOST_LISTED};
+use super::super::card::{Card, MOST_FILES, MOST_LISTED};
 use super::*;
 use serde_json::json;
 
@@ -261,16 +261,158 @@ async fn a_new_package_says_when_it_was_first_published_and_what_it_needs_comes_
 }
 
 #[tokio::test]
-async fn a_folder_cannot_turn_the_card_round() {
+async fn a_folder_cannot_turn_the_card_round_nor_hide_a_part_of_its_name() {
     let world = world();
-    let folder = world.folder.path().join("a\u{202e}b\u{2067}c\u{200f}\nd");
+    let folder = world.folder.path().join("a\u{202e}b\u{200b}c\u{200f}\nd");
     std::fs::create_dir(&folder).unwrap();
     let world = World {
         visit: Visit::new(world.folder.path(), "p".into(), &folder),
         ..world
     };
     let shown = card_of_left(&world).await.shown();
-    assert_eq!(shown["project"], "a\u{fffd}b\u{fffd}c\u{fffd}\u{fffd}d");
-    let folder = shown["folder"].as_str().unwrap();
-    assert!(folder.ends_with("a\u{fffd}b\u{fffd}c\u{fffd}\u{fffd}d"));
+    let written = "a[U+202E]b[U+200B]c[U+200F][U+000A]d";
+    assert_eq!(shown["project"], written);
+    assert!(shown["folder"].as_str().unwrap().ends_with(written));
+}
+
+/// 1.2.0 of `left` is in the store, as project `q` was given it, and project `p` is not.
+async fn stored() -> World {
+    let world = world();
+    let q = World {
+        visit: Visit::new(world.folder.path(), "q".into(), world.folder.path()),
+        ..world
+    };
+    let card = card_of_left(&q).await;
+    keep(&q, &card);
+    assert_eq!(q.get(WAITING).await.unwrap(), GOOD);
+    World {
+        visit: Visit::new(q.folder.path(), "p".into(), q.folder.path()),
+        ..q
+    }
+}
+
+/// A yes lets in nothing that was not checked: when the store cannot tell on the card that the bytes
+/// changed, it is told when the file is asked for.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_cannot_be_looked_at_can_be_allowed_and_is_refused_when_it_is_served() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = |path: &PathBuf, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    for is_damaged in [true, false] {
+        let world = stored().await;
+        let file = world.files().remove(0);
+        announce(&world, "left", BAD);
+        world.forget_answers();
+        mode(&file, 0o644);
+        if is_damaged {
+            std::fs::write(&file, "damaged").unwrap();
+        } else {
+            mode(&file, 0);
+        }
+        let card = card_of_left(&world).await;
+        assert_eq!(keep(&world, &card), ["left 1.2.0"]);
+        mode(&file, 0o444);
+        let got = world.get(WAITING).await;
+        assert!(matches!(got, Err(No::Refused(_))), "{is_damaged} {got:?}");
+    }
+}
+
+/// A large file that is being hashed is left when the time is over, and then counts as not seen.
+#[tokio::test]
+async fn hashing_for_a_card_stops_inside_a_file() {
+    let world = stored().await;
+    announce(&world, "left", BAD);
+    world.forget_answers();
+    let _ = world.get(WAITING).await;
+    let question = world.visit.questions(&[]).remove(0);
+    let (had, folder) = (Had::default(), world.folder.path());
+    let listed = |is_over: &dyn Fn() -> bool| {
+        let listed = world.store.listed(&question, (&had, folder), is_over);
+        listed.is_some()
+    };
+    assert!(!listed(&|| false));
+    // Over after the file was opened.
+    let looked = std::cell::Cell::new(0);
+    assert!(listed(&|| looked.replace(looked.get() + 1) > 0));
+    assert_eq!(looked.get(), 2);
+}
+
+/// The reply was stopped before the work began: then no file is opened for it.
+#[test]
+fn nothing_is_hashed_for_a_card_that_nobody_waits_for() {
+    use futures::FutureExt as _;
+    use tokio::task::spawn_blocking;
+    /// Holds the only thread for such work, once it gets there, until it is told to go on.
+    fn hold() -> (
+        std::sync::mpsc::Sender<()>,
+        tokio::sync::oneshot::Receiver<()>,
+    ) {
+        let (go_on, goes_on) = std::sync::mpsc::channel();
+        let (begins, began) = tokio::sync::oneshot::channel();
+        spawn_blocking(move || {
+            let _ = begins.send(());
+            goes_on.recv().unwrap();
+        });
+        (go_on, began)
+    }
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    // One after the other.
+    let runtime = runtime.enable_all().max_blocking_threads(1).build();
+    runtime.unwrap().block_on(async {
+        let world = stored().await;
+        let _ = world.get(WAITING).await;
+        let file = world.files().remove(0);
+        let used = || std::fs::metadata(&file).unwrap().modified().unwrap();
+        let before = used();
+        for is_left in [true, false] {
+            let questions = world.visit.questions(&[]);
+            let mut card = Box::pin(world.store.card(&world.visit, questions));
+            // What was allowed is read after the first of these, and the card's own work is done after
+            // the second: nothing depends on which thread is faster.
+            let (first, _) = hold();
+            assert!((&mut card).now_or_never().is_none());
+            let (second, began) = hold();
+            first.send(()).unwrap();
+            began.await.unwrap();
+            assert!((&mut card).now_or_never().is_none());
+            if is_left {
+                drop(card);
+                second.send(()).unwrap();
+                spawn_blocking(|| ()).await.unwrap();
+            } else {
+                second.send(()).unwrap();
+                assert!(card.await.is_some());
+            }
+            assert_eq!(used() == before, is_left);
+        }
+    });
+}
+
+/// A version with very many files would make a yes too large to keep.
+#[tokio::test]
+async fn a_version_with_too_many_files_is_on_no_card() {
+    for (count, is_listed) in [(MOST_FILES, true), (MOST_FILES + 1, false)] {
+        let world = World::new();
+        let at = (Utc::now() - chrono::TimeDelta::days(1)).to_rfc3339();
+        let file = |n: usize| {
+            let name = format!("wide-1.0-py3-none-p{n}.whl");
+            let folder = "a".repeat(60);
+            let url = format!("https://files.pythonhosted.org/packages/ab/cd/{folder}/{name}");
+            let hashes = json!({"sha256": "b".repeat(64)});
+            json!({"filename": name, "url": url, "hashes": hashes, "upload-time": at})
+        };
+        let files: Vec<_> = (0..count).map(file).collect();
+        let text = json!({"name": "wide", "versions": ["1.0"], "files": files});
+        let has = Has::Bytes(text.to_string().into_bytes());
+        world.registry.put("https://pypi.org/simple/wide/", has);
+        let asked = asked("GET", "pypi.org", "/simple/wide/").unwrap();
+        let no = world.store.serve(asked, &world.visit).await;
+        let Err(No::Ask(question)) = no else {
+            panic!("it was not asked about")
+        };
+        let card = world.store.card(&world.visit, vec![question]).await;
+        assert_eq!(card.is_some(), is_listed, "{count}");
+    }
 }
