@@ -4,7 +4,7 @@
 //! may leave, and is asked again before a redirect is followed. Each client is made for an address:
 //! what is on this computer is never asked through a proxy.
 
-use reqwest::redirect::Policy;
+use reqwest::{redirect::Policy, Response};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -50,6 +50,18 @@ pub(crate) fn client(
         None => builder.connect_timeout(CONNECT_LIMIT),
     };
     build(url, builder)
+}
+
+/// The body of `response`, of which no more than the first `most` bytes are read.
+pub(crate) async fn read_up_to(mut response: Response, most: usize) -> reqwest::Result<Vec<u8>> {
+    let mut body = Vec::new();
+    while body.len() < most {
+        let Some(chunk) = response.chunk().await? else {
+            break;
+        };
+        body.extend_from_slice(&chunk[..chunk.len().min(most - body.len())]);
+    }
+    Ok(body)
 }
 
 /// The client every call to a model at `url` is sent with: a limit on connecting and none on the

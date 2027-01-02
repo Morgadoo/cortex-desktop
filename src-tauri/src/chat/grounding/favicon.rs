@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 use base64::Engine as _;
 
 use crate::chat::store::chat_dir;
+use crate::support::http::read_up_to;
 
 /// Largest icon kept.
 const MAX_ICON_BYTES: usize = 200 * 1024;
@@ -104,7 +105,7 @@ async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let bytes = response.bytes().await.ok()?;
+    let bytes = read_up_to(response, MAX_ICON_BYTES + 1).await.ok()?;
     if bytes.is_empty() || bytes.len() > MAX_ICON_BYTES {
         return None;
     }
@@ -125,8 +126,8 @@ async fn fetch(pass: &crate::chat::egress::Pass, host: &str) -> Option<String> {
     let base = url::Url::parse(&format!("https://{host}/")).ok()?;
     let response = client.get(&base).send().await.ok()?;
     let page_url = response.url().clone();
-    let bytes = response.bytes().await.ok()?;
-    let html = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_PAGE_BYTES)]).into_owned();
+    let bytes = read_up_to(response, MAX_PAGE_BYTES).await.ok()?;
+    let html = String::from_utf8_lossy(&bytes);
     let link = icon_link(&html)?;
     let target = page_url.join(&link).ok()?;
     if target.scheme() != "https" && target.scheme() != "http" {

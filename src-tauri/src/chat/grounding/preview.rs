@@ -13,6 +13,7 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::store::{chat_dir, write_json};
+use crate::support::http::read_up_to;
 
 const MAX_PAGE_BYTES: usize = 512 * 1024;
 const MAX_IMAGE_BYTES: usize = 1_500 * 1024;
@@ -139,7 +140,7 @@ async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let bytes = response.bytes().await.ok()?;
+    let bytes = read_up_to(response, MAX_IMAGE_BYTES + 1).await.ok()?;
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return None;
     }
@@ -189,8 +190,9 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     let client = pass.browser(url, Duration::from_secs(8))?;
     let response = client.get(&parsed).send().await?;
     let page_url = response.url().clone();
-    let bytes = response.bytes().await.map_err(ChatError::internal)?;
-    let html = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_PAGE_BYTES)]).into_owned();
+    let bytes = read_up_to(response, MAX_PAGE_BYTES).await;
+    let bytes = bytes.map_err(ChatError::internal)?;
+    let html = String::from_utf8_lossy(&bytes);
     let (title, description, image, published) = parse(&html);
     let image = match image.and_then(|i| page_url.join(&i).ok()) {
         Some(src) if src.scheme() == "https" || src.scheme() == "http" => {
