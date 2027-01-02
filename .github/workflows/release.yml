@@ -1,7 +1,8 @@
 name: Release
 
-# Builds Cortex for macOS, Windows and Linux when a version tag is pushed, and publishes it as a
-# GitHub release with signed update packages and the updater's latest.json. See docs/releasing.md.
+# Builds Cortex when a version tag is pushed, and publishes it as a GitHub release with signed update
+# packages and the updater's latest.json. See docs/releasing.md. Linux only, unless the repository
+# variable RELEASE_ALL_PLATFORMS is `true`.
 #
 #   v0.6.0          a stable release: GitHub's "latest", which the Stable channel follows
 #   v0.6.0-beta.1   a preview: a pre-release, which only the Preview channel follows
@@ -30,10 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.release.outputs.id }}
+      matrix: ${{ steps.systems.outputs.matrix }}
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: The tag matches the version in every file
         id: version
         run: |
@@ -50,6 +52,18 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${tag}\nprerelease=${tag.includes("-")}\n`);
           '
+      - name: Which systems
+        id: systems
+        env:
+          ALL: ${{ vars.RELEASE_ALL_PLATFORMS }}
+        run: |
+          # The oldest supported Ubuntu, so the AppImage and packages run on older systems too.
+          linux='{"name":"Linux","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}'
+          others='{"name":"macOS Apple silicon","os":"macos-latest","target":"aarch64-apple-darwin"},
+            {"name":"macOS Intel","os":"macos-latest","target":"x86_64-apple-darwin"},
+            {"name":"Windows","os":"windows-latest","target":"x86_64-pc-windows-msvc"}'
+          [ "$ALL" = true ] && linux="$linux,$others"
+          echo "matrix={\"include\":[${linux//$'\n'/}]}" >> "$GITHUB_OUTPUT"
       - name: The signing key is set up
         env:
           PUBKEY: ${{ vars.UPDATER_PUBKEY }}
@@ -84,25 +98,11 @@ jobs:
     needs: [prepare, package-list]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: macOS Apple silicon
-            os: macos-latest
-            target: aarch64-apple-darwin
-          - name: macOS Intel
-            os: macos-latest
-            target: x86_64-apple-darwin
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - name: Linux
-            # The oldest supported Ubuntu, so the AppImage and packages run on older systems too.
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Free disk space
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
@@ -117,11 +117,8 @@ jobs:
         run: |
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
-      - uses: actions/setup-node@v4
+      # No Rust cache: a release holds only what this run downloaded and checked.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -133,8 +130,18 @@ jobs:
       - name: llama-server for the packages
         shell: bash
         run: node scripts/fetch-llama-server.mjs --target ${{ matrix.target }}
+      - name: The speech libraries, checked
+        shell: bash
+        run: |
+          scripts/fetch-sherpa-libs.sh ${{ matrix.target }}
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$GITHUB_WORKSPACE/src-tauri/target/prebuilt" >> "$GITHUB_ENV"
+      - name: The programs that make the AppImage, checked
+        if: runner.os == 'Linux'
+        run: |
+          runtime=$(scripts/fetch-appimage-tools.sh)
+          echo "LDAI_RUNTIME_FILE=$runtime" >> "$GITHUB_ENV"
       - name: The list of reported packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: package-list
           path: src-tauri
@@ -160,7 +167,7 @@ jobs:
             }
             fs.writeFileSync("src-tauri/tauri.release.conf.json", JSON.stringify(conf, null, 2));
           '
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -185,6 +192,20 @@ jobs:
     needs: [prepare, build, flatpak]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Get the updater's manifest from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ needs.prepare.outputs.release_id }}
+        run: |
+          # By the draft's id: after a second run, two drafts can have the same tag.
+          url=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100" --jq '.[] | select(.name == "latest.json").url')
+          mkdir channel
+          gh api -H "Accept: application/octet-stream" "${url:?The draft has no latest.json}" > channel/latest.json
+      - name: Every update is signed for this version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: node scripts/check-update-signatures.mjs channel/latest.json "$VERSION"
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -194,7 +215,7 @@ jobs:
           # A stable release becomes GitHub's "latest", which is the Stable channel.
           if [ "$PRERELEASE" = true ]; then latest=false; else latest=true; fi
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest="$latest" > /dev/null
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: flatpak
       - name: Attach the Flatpak
@@ -202,7 +223,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" Cortex.flatpak --repo "$GITHUB_REPOSITORY" --clobber
       # A later release falls back on it when OSV's files cannot be fetched.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: package-list
       - name: Attach the list of reported packages
@@ -213,8 +234,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir channel
-          mv channel/latest.json channel/preview.json
+          # Its links go through GitHub's "latest", which is never a preview: name this release instead.
+          sed "s#/releases/latest/download/#/releases/download/$GITHUB_REF_NAME/#g" channel/latest.json > channel/preview.json
           if ! gh release view updater --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create updater --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
               --target "$GITHUB_SHA" --title "Update channels" \

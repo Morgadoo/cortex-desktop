@@ -202,6 +202,10 @@ pub struct Conversation {
     /// what they said is an earlier version of it ([`Part::Draft`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<(usize, ())>,
+    /// The messages that the person wrote in the app, by index, and whether for a model on this
+    /// computer. Any other may be a routine's, a messenger's, another agent's, or an older one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_words: Vec<(usize, bool)>,
     /// Notices shown inline before the message at that index.
     #[serde(default)]
     pub notices: Vec<(usize, String)>,
@@ -385,6 +389,7 @@ impl Conversation {
             thought: Vec::new(),
             cut_thoughts: Vec::new(),
             drafts: Vec::new(),
+            own_words: Vec::new(),
             notices: Vec::new(),
             limit_stop: None,
             unanswered: None,
@@ -757,43 +762,15 @@ pub fn save_projects(config_dir: &Path, projects: &[Project]) -> Result<(), Stor
     write_json(&projects_path(config_dir), &projects)
 }
 
-/// The user's standing instructions: a tone preset and free text.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(export))]
-pub struct Instructions {
-    pub tone: String,
-    pub custom: String,
-    /// How the assistant should call the user.
-    pub name: String,
-}
-
-fn instructions_path(config_dir: &Path) -> PathBuf {
-    chat_dir(config_dir).join("instructions.json")
-}
-
-pub fn load_instructions(config_dir: &Path) -> Instructions {
-    read_json(&instructions_path(config_dir)).unwrap_or_default()
-}
-
-pub fn save_instructions(config_dir: &Path, instructions: &Instructions) -> Result<(), StoreError> {
-    crate::versions::keep(
-        config_dir,
-        "instructions",
-        "user",
-        &load_instructions(config_dir),
-        instructions,
-    )?;
-    write_json(&instructions_path(config_dir), instructions)
-}
-
 mod deletion;
 mod editing;
+mod instructions;
 mod rendering;
 mod views;
 mod workplace;
 pub use deletion::*;
 pub use editing::*;
+pub use instructions::*;
 pub use rendering::*;
 pub use views::*;
 pub use workplace::*;
