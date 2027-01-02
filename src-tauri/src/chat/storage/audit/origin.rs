@@ -78,30 +78,48 @@ pub(crate) fn mark_temporary(config_dir: &Path, conversation: &str) {
     }
     let path = marker(config_dir, conversation);
     let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
-    if let Err(e) = made.and_then(|()| std::fs::write(path, b"")) {
+    if let Err(e) = made.and_then(|()| std::fs::write(path, SETTLED)) {
         log::warn!("could not mark a temporary chat: {e}");
     }
 }
 
+/// What a mark says once it is known to be right. Earlier versions left theirs empty, also those that
+/// their workers gave to ordinary chats.
+const SETTLED: &[u8] = b"1";
+
 /// Takes back the marks that workers of earlier versions gave to ordinary chats. A temporary chat is
-/// marked before its first entry, so one with an entry from before its mark never was. Where that
-/// cannot be told, the mark stays: a chat that the person kept was temporary.
+/// marked before its first entry, so one with an entry from before its mark never was. Any other mark
+/// stays, since a chat that the person kept was temporary, and is not looked at again: that reads the
+/// whole log. One that this version made is never looked at.
 pub(crate) fn unmark_ordinary(config_dir: &Path) {
     use crate::chat::store::may_summarize_results;
+    let doubtful = |chat: &String| {
+        let mark = std::fs::read(marker(config_dir, chat));
+        mark.is_ok_and(|mark| mark.is_empty())
+            && may_summarize_results(config_dir, chat) == Some(true)
+    };
     let marks = std::fs::read_dir(super::dir(config_dir).join("temporary"));
     let names = marks.into_iter().flatten().flatten();
-    let mut chats: Vec<String> = names
-        .filter_map(|mark| mark.file_name().into_string().ok())
-        .filter(|chat| may_summarize_results(config_dir, chat) == Some(true))
-        .collect();
+    let chats = names.filter_map(|mark| mark.file_name().into_string().ok());
+    let chats: Vec<String> = chats.filter(doubtful).collect();
     if chats.is_empty() {
         return;
     }
     let log = super::entries(config_dir, None);
-    chats.retain(|chat| log.iter().any(|e| e.conversation == *chat && !e.temporary));
-    for chat in chats {
-        if let Err(e) = std::fs::remove_file(marker(config_dir, &chat)) {
-            log::warn!("could not take back the mark of a chat: {e}");
+    if log.is_empty() {
+        // Nothing was kept, or it cannot be read now.
+        return;
+    }
+    // Asked again: reading the log takes time.
+    for chat in chats.iter().filter(|chat| doubtful(chat)) {
+        let path = marker(config_dir, chat);
+        let ordinary = log.iter().any(|e| e.conversation == *chat && !e.temporary);
+        let done = match ordinary {
+            true => std::fs::remove_file(path),
+            false => std::fs::write(path, SETTLED),
+        };
+        if let Err(e) = done {
+            log::warn!("could not settle the mark of a chat: {e}");
         }
     }
 }
