@@ -285,6 +285,10 @@ release of Cortex: a serious advisory for `webkit2gtk` in Debian asks for a new 
   Debian lists one of its files as "GPL-1+", which allows Cortex's GPL-3.0. H.264, AAC, VP8 and VP9 are not
   there, so the app converts such a video with the system's `ffmpeg`. The system voice needs the system's
   Flite. The step `package` of the proof above plays and records a sound.
+- **The system's programs.** Cortex starts the system's git, Python, `ffmpeg` and browser, which stop when they
+  are given the image's libraries. So the AppImage sets no `LD_LIBRARY_PATH`: each of its files finds the
+  libraries by its own path, which `scripts/bundle-appimage.sh` writes and checks. GTK's and GStreamer's
+  variables stay, as WebKit needs them, except for what opens a file or a link (`scripts/appimage-xdg-open.sh`).
 - **NVIDIA.** Not tried. For a blank or closing window, Tauri's documentation gives
   `__NV_DISABLE_EXPLICIT_SYNC=1` for Wayland first, then `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 

@@ -40,8 +40,28 @@ done
 sed -i "/^set -e$/r $OLDPWD/scripts/appimage-old-system.sh" ./*.AppDir/AppRun
 # WebKit plays and records through GStreamer. The plugins are the image's own (tauri.appimage.conf.json), so
 # the program that looks at them is too, and what it found is kept apart from what the system's apps keep.
-sed -i '/^exec /i export GST_PLUGIN_SCANNER_1_0="$this_dir/usr/lib/gstreamer-1.0/gst-plugin-scanner" GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/io.github.morgadoo.cortex-desktop/gstreamer.bin"' ./*.AppDir/AppRun
-grep -q '^export GST_PLUGIN_SCANNER' ./*.AppDir/AppRun
+sed -i '/^exec /i export GST_PLUGIN_SYSTEM_PATH_1_0="$this_dir/usr/lib/gstreamer-1.0" GST_PLUGIN_SCANNER_1_0="$this_dir/usr/lib/gstreamer-1.0/gst-plugin-scanner" GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/io.github.morgadoo.cortex-desktop/gstreamer.bin"' ./*.AppDir/AppRun
+# AppRun.wrapped gives LD_LIBRARY_PATH, PYTHONHOME and more to all that Cortex starts, and the system's git,
+# curl, ffmpeg, Python and browser then stop. Each file finds the image's libraries by its own path instead:
+# those beside each other in usr/lib do already, and a program's (RPATH) also serves the system's libraries.
+(cd ./*.AppDir && find usr -type f ! -path 'usr/lib/*.so*' -o -type f -path 'usr/lib/*/*.so*' | while read -r file; do
+  patchelf --print-rpath "$file" > /dev/null 2>&1 || continue
+  kind=--force-rpath; case $file in *.so*) kind= ;; esac
+  patchelf $kind --set-rpath "\$ORIGIN:\$ORIGIN/$(realpath --relative-to="$(dirname "$file")" usr/lib)" "$file"
+done
+# linuxdeploy's second copies of llama.cpp's libraries take no room while they are the same.
+for file in usr/lib/cortex/llama.cpp/*.so*; do [ ! -e "usr/lib/${file##*/}" ] || cp "$file" usr/lib/; done)
+for file in ./*.AppDir/usr/bin/* $(find ./*.AppDir/usr/lib -name 'WebKit*Process' -o -name gst-plugin-scanner -o -name llama-server); do
+  ldd "$file" | while read -r name _ path _; do
+    case $path in /lib/* | /usr/lib/*) [ ! -e "$(echo ./*.AppDir)/usr/lib/$name" ] || { echo "bundle-appimage: $file takes $name from the system" >&2; exit 1; } ;; esac
+  done
+done
+install -D "$OLDPWD/scripts/appimage-xdg-open.sh" "$(echo ./*.AppDir)/usr/lib/cortex/bin/xdg-open"
+sed -i -e '/^source /i export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"' \
+  -e 's#^exec .*#export PATH="$this_dir/usr/lib/cortex/bin:$PATH"\ncd "$this_dir/usr"\nexec "$this_dir/usr/bin/cortex-desktop" "$@"#' ./*.AppDir/AppRun
+grep -q '^exec "$this_dir/usr/bin/cortex-desktop"' ./*.AppDir/AppRun
+rm ./*.AppDir/AppRun.wrapped
+grep -q '^export GST_PLUGIN_SYSTEM_PATH_1_0' ./*.AppDir/AppRun
 grep -q 'glibc 2.39' ./*.AppDir/AppRun
 "$OLDPWD/scripts/appimage-licences.sh" ./*.AppDir
 rm "$image"
@@ -50,8 +70,9 @@ OUTPUT="$image" "$XDG_CACHE_HOME/tauri/linuxdeploy-plugin-appimage.AppImage" --a
 mkdir -p driver/lib
 cp -L /usr/bin/WebKitWebDriver "$lib"/libicu{data,uc,i18n}.so.76 "$lib/libatomic.so.1" driver/lib/
 dpkg-query -W -f='${Version}\n' libwebkit2gtk-4.1-0 | tee driver/VERSION
-printf '%s\n' '#!/bin/sh' 'lib=$(dirname "$(readlink -f "$0")")/lib' \
-  'LD_LIBRARY_PATH="$lib" exec "$lib/WebKitWebDriver" "$@"' > driver/WebKitWebDriver
+# By its own path as well: the app under test would inherit the variable.
+patchelf --force-rpath --set-rpath '$ORIGIN' driver/lib/WebKitWebDriver
+printf '%s\n' '#!/bin/sh' 'exec "$(dirname "$(readlink -f "$0")")/lib/WebKitWebDriver" "$@"' > driver/WebKitWebDriver
 chmod +x driver/WebKitWebDriver
 driver/WebKitWebDriver --help > /dev/null
 tar -czf webdriver.tar.gz -C driver .
