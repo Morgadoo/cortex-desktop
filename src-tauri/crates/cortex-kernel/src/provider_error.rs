@@ -236,6 +236,19 @@ pub fn answer_error(text: &str) -> String {
     said(status, reason.unwrap_or(UNKNOWN), &detail)
 }
 
+/// `error` for the log and the error card: what it means with the service's own message, without
+/// the rest of its answer, which can repeat the request.
+pub fn cleaned(error: &impl std::fmt::Display) -> String {
+    let text = error.to_string();
+    if text.contains("ProviderResponseError") {
+        answer_error(&text)
+    } else if text.contains("status ") {
+        short_error(&text)
+    } else {
+        scrub(&text)
+    }
+}
+
 /// What runs a model on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Here {

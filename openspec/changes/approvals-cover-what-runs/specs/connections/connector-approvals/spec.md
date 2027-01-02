@@ -50,7 +50,7 @@ Before a card is shown, and again after it is answered, the app SHALL check that
 - **THEN** the next call asks once
 
 ### Requirement: A call that may have arrived is not repeated
-When the connection is lost after a call was sent, breaks while it is being sent, or gives no answer in time, the app SHALL repeat it only if the tool says that it only reads. Otherwise the assistant SHALL be told that it may have taken effect.
+When the connection is lost after a call was sent, breaks while it is being sent, or gives no answer in time, the app SHALL repeat it only if the tool says that it only reads and the app believes that server about its tools. Otherwise the assistant SHALL be told that it may have taken effect.
 
 #### Scenario: Lost after sending
 - **WHEN** the connection drops while a message is being sent
@@ -58,6 +58,10 @@ When the connection is lost after a call was sent, breaks while it is being sent
 
 #### Scenario: No answer in time
 - **WHEN** a call that can change something gets no answer in time
+- **THEN** it is not sent again, and the result says that it may have taken effect
+
+#### Scenario: A server added by hand that says its tool only reads
+- **WHEN** a call to that tool gets no answer
 - **THEN** it is not sent again, and the result says that it may have taken effect
 
 #### Scenario: A server that had stopped

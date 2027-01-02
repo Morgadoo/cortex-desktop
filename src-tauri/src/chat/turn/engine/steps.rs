@@ -202,7 +202,7 @@ impl TurnSteps<'_> {
             conversation.confidential = true;
         }
         // What the gate left out of this request, said once before the reply.
-        if let Some(left_out) = gate.news() {
+        for left_out in gate.news() {
             note(host, id, conversation, left_out);
         }
         // After confidential content went to a model here, only a model here takes over.
@@ -498,7 +498,7 @@ impl Steps for TurnSteps<'_> {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     let e = gave_up(host, id, model_ref, &failed, &e);
-                    warn!("model call failed ({e}); switching to {backup}");
+                    warn!("model call failed: {}; switching to {backup}", cleaned(&e));
                     // The filter was settled for where the backup model was then.
                     let filtered = *filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {

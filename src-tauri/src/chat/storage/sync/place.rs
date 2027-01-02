@@ -5,8 +5,26 @@ use std::collections::BTreeSet;
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 
-use super::{sha256, Report, MAX_FILE};
+use super::{is_item_name, sha256, Report};
 use crate::support::folder::{is_link, Entry, Folder};
+
+/// Larger files are left out (attachments live inside conversations already).
+pub(super) const MAX_FILE: u64 = 25 * 1024 * 1024;
+/// The largest item: such a file in base64, and room for what the item says of it.
+pub(super) const MAX_ITEM: u64 = MAX_FILE / 3 * 4 + 1024 * 1024;
+/// All the items together, which a sync holds in memory.
+pub(super) const MAX_ITEMS: u64 = 4 * 1024 * 1024 * 1024;
+/// Said in Settings, which lists both (`SYNC_LIMITS` in `settings/profile.ts`).
+pub(super) const TOO_LARGE: &str = "This file in the sync folder is too large, so nothing was synced. Nothing was changed or deleted. It may be damaged: your sync service may have an earlier version.";
+pub(super) const TOO_MUCH: &str = "The sync folder holds more than 4 GB, which is more than Cortex can sync. Nothing was changed or deleted. To go on, remove what you no longer need on each computer and choose an empty sync folder.";
+
+/// Whether the items among `entries` are more than a sync takes, by their sizes.
+pub(super) fn too_much(entries: &[io::Result<std::fs::DirEntry>]) -> bool {
+    let items = (entries.iter().flatten())
+        .filter(|entry| is_item_name(&entry.file_name().to_string_lossy()));
+    let sizes = items.filter_map(|entry| entry.metadata().ok().map(|m| m.len()));
+    sizes.sum::<u64>() > MAX_ITEMS
+}
 
 pub(super) struct Place(Folder);
 
@@ -20,15 +38,18 @@ impl Place {
         &self.0
     }
 
-    /// What the file at `path` holds.
-    pub(super) fn read(&self, path: &str) -> io::Result<Vec<u8>> {
+    /// What the file at `path` holds; `FileTooLarge` when that is more than `most`.
+    pub(super) fn read(&self, path: &str, most: u64) -> io::Result<Vec<u8>> {
         let held = self.0.hold(Path::new(path))?;
         if !held.is_file() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let mut bytes = Vec::new();
-        held.read()?.read_to_end(&mut bytes)?;
-        Ok(bytes)
+        held.read()?.take(most + 1).read_to_end(&mut bytes)?;
+        match bytes.len() as u64 > most {
+            true => Err(io::ErrorKind::FileTooLarge.into()),
+            false => Ok(bytes),
+        }
     }
 
     /// Fails unless the file at `path` still holds what has the hash `expected`, or is still not
@@ -39,7 +60,8 @@ impl Place {
             (Err(e), None) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             (Err(e), _) => Err(e),
             (Ok(held), Some(hash))
-                if held.metadata()?.len() <= MAX_FILE && sha256(&self.read(path)?) == hash =>
+                if held.metadata()?.len() <= MAX_FILE
+                    && sha256(&self.read(path, MAX_FILE)?) == hash =>
             {
                 Ok(())
             }

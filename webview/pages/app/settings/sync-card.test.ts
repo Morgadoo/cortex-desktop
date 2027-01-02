@@ -42,6 +42,16 @@ test('what did not sync and other files say why', async () => {
   assert.ok(!/did not sync|not one of/.test((await drawn({})).textContent!));
 });
 
+test('a limit that stopped the sync is said in the language of the window', async () => {
+  const one = 'This file in the sync folder is too large, so nothing was synced. Nothing was changed or deleted. It may be damaged: your sync service may have an earlier version.';
+  const all = 'The sync folder holds more than 4 GB, which is more than Cortex can sync. Nothing was changed or deleted. To go on, remove what you no longer need on each computer and choose an empty sync folder.';
+  const card = await drawn({ lastErrors: [`0a1b.cortex: ${one}`, all] });
+  const spans = byTag(card, 'span').filter((s) => [one, all].includes(s.textContent!));
+  assert.equal(spans.length, 2);
+  assert.ok(spans.every((s) => !s.className.includes('no-translate')));
+  assert.ok(byTag(card, 'span').some((s) => s.textContent === '0a1b.cortex: ' && s.className.includes('no-translate')));
+});
+
 test('an artifact that holds back deletions is named', async () => {
   const card = await drawn({ lastUnread: ['Plan'] });
   assert.match(card.textContent!, /could not read all of 1 artifact: Plan\. Until it can/);

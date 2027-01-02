@@ -553,3 +553,25 @@ fn a_run_that_was_taken_up_again_and_finished_is_no_longer_listed_as_interrupted
     write_run(&folder, &again).unwrap();
     assert_eq!(listed(), Vec::new());
 }
+
+/// A temporary chat that was left and is confidential leaves its id; while that cannot be written, it
+/// stays.
+#[test]
+fn a_temporary_chat_that_was_left_leaves_its_id() {
+    use crate::chat::{kept_here::Chats, store};
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    for (id, confidential) in [("secret", true), ("open", false)] {
+        let mut chat = store::Conversation::new(id.into(), None, None);
+        (chat.temporary, chat.confidential) = (true, confidential);
+        store::save_conversation(dir, &chat).unwrap();
+    }
+    let list = dir.join("chat/canvases/confidential-chats.json");
+    std::fs::create_dir_all(&list).unwrap();
+    purge_temporary(dir);
+    assert!(!store::is_gone(dir, "secret"));
+    std::fs::remove_dir(&list).unwrap();
+    purge_temporary(dir);
+    assert!(store::is_gone(dir, "secret") && store::is_gone(dir, "open"));
+    assert!(Chats::now(dir).stay(["secret"]) && !Chats::now(dir).stay(["open"]));
+}

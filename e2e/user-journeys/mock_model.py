@@ -98,6 +98,8 @@ What it answers, decided by markers in the conversation so a journey can ask for
   one-line reply;
 - `[mock:letter]` in the last user message: a call that sends the email of LETTER, then a one-line
   reply; `[mock:letter after WORDS]` looks for WORDS in the library first;
+- `[mock:open URL after WORDS]` in the last user message: looks for WORDS in the library, opens URL,
+  then a one-line reply;
 - `[mock:agent NAME]` in the last user message: a `message_agent` call that writes to the agent NAME,
   then a one-line reply;
 - `[mock:half]` in the last user message: a sentence streamed at once and then silence, as when a
@@ -256,6 +258,7 @@ LIBRARY_REPLY = "I looked in the library."
 WEBSITE_REPLY = "I tried that on the website."
 LETTER = {"to": "ana@example.org", "subject": "Garden hours", "body": "The garden opens at nine."}
 LETTER_REPLY = "That is all for the letter."
+OPEN_REPLY = "That is all about the page."
 AGENT_REPLY = "I heard back from the other agent."
 ANIMATION = {
     "engine": "html",
@@ -577,6 +580,11 @@ def decide(body, raw):
         steps.append(("mcp-post__send_email", LETTER))
         step = answers(body)
         return ("tool", steps[step]) if step < len(steps) else ("text", LETTER_REPLY)
+    page = re.search(r"\[mock:open (\S+) after (.*?)\]", last_user(body))
+    if page and body.get("stream"):
+        steps = [("search_library", {"query": page[2]}), ("browser__fetch", {"url": page[1]})]
+        step = answers(body)
+        return ("tool", steps[step]) if step < len(steps) else ("text", OPEN_REPLY)
     agent = re.search(r"\[mock:agent (.+?)\]", last_user(body))
     if agent and body.get("stream"):
         call = ("message_agent", {"agent": agent[1], "message": "Which day suits you?"})

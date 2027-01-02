@@ -42,6 +42,9 @@ __pycache__/
 # The list of reported packages, made for each release by scripts/release-package-list.sh
 src-tauri/package-list.gz
 
+# The licences of every library, made for each package by scripts/third-party-licences.mjs
+src-tauri/third-party-licences.txt
+
 # The helper of the package store, built by scripts/build-package-relay.sh
 src-tauri/cortex-package-relay
 

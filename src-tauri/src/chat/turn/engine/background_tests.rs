@@ -170,6 +170,7 @@ async fn background_commands_ask_in_a_pausing_run() {
             keep_awake: false,
         });
         scheduled.attach("t1", &chat);
+        super::unattended_tests::save_routine(&host, mode == ApprovalMode::Autonomous);
         *host.answer.lock().unwrap() = ApprovalDecision::Once;
         run(&host, &in_task(&chat, &tree, mode)).await.unwrap();
         let case = format!("{command} pauses={pauses} {mode:?}");

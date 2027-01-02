@@ -47,9 +47,9 @@ Package tools do not speak HTTP over a Unix socket. A small static helper, mount
 
 The keeper that ends a command also closes its socket.
 
-**The helper in the packages.** It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step (`scripts/build-package-relay.sh`) builds it before the app, and it travels as `package-list.gz` does, as a resource. It is named in a file of its own, `tauri.relay.conf.json`, because `tauri.packages.conf.json` is also used on macOS and Windows, where there is no helper:
+**The helper in the packages.** The packages do not carry it until the store is turned on (4.8), as nothing in a release build would start it. It is a second program of the crate, `cortex-package-relay`, linked with `-C target-feature=+crt-static`. That needs no new target and no new toolchain: the pinned compiler and the `libc.a` that `build-essential` already brings to the release runners made one on Ubuntu 22.04, and it ran in bubblewrap and in a container **[tried]**. One more step (`scripts/build-package-relay.sh`) builds it before the app, and it will travel as `package-list.gz` does, as a resource. It is named in a file of its own, `tauri.relay.conf.json`, because `tauri.packages.conf.json` is also used on macOS and Windows, where there is no helper:
 
-| Package | Where the helper is |
+| Package | Where the helper will be |
 |---|---|
 | deb, rpm | `/usr/lib/cortex/` |
 | AppImage | the same folder inside its image |

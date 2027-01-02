@@ -18,7 +18,8 @@ const CHANGED: &str = "the server changed what it says about this tool, or no lo
 #[derive(Clone, Copy)]
 pub(super) struct Sending<'a> {
     pub(super) pin: Option<&'a str>,
-    /// The tool says that it only reads, so a call that may have arrived can be sent again.
+    /// The tool only reads, by the word of a server that the app vouches for, so a call that may
+    /// have arrived can be sent again.
     pub(super) repeatable: bool,
     pub(super) read_only: bool,
 }
@@ -147,7 +148,7 @@ impl ToolRegistry {
             && input.get("format").and_then(Value::as_str) == Some("file");
         let sending = Sending {
             pin: pin.as_deref(),
-            repeatable: tool.is_some_and(|tool| tool.read_only == Some(true)),
+            repeatable: connector.vetted() && tool.is_some_and(|t| t.read_only == Some(true)),
             read_only,
         };
         let result = self
