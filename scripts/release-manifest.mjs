@@ -12,7 +12,8 @@ import { join } from 'node:path';
 
 /** What the updater calls each package: its system, and how it was installed. */
 const NAMES = [
-  [/_amd64\.AppImage$/, () => ['linux-x86_64', 'linux-x86_64-appimage']],
+  // Not the names that copies from before v1 ask for: theirs may be a system where this one does not open (updater.rs).
+  [/_amd64\.AppImage$/, () => ['linux-x86_64-appimage-glibc2.39']],
   [/_amd64\.deb$/, () => ['linux-x86_64-deb']],
   [/\.x86_64\.rpm$/, () => ['linux-x86_64-rpm']],
   [/_(aarch64|x86_64)\.app\.tar\.gz$/, (arch) => [`darwin-${arch}`, `darwin-${arch}-app`]],
@@ -34,7 +35,7 @@ export function manifest(folder, version, repository, pubkey) {
     const url = `https://github.com/${repository}/releases/download/v${version}/${file}`;
     for (const name of names(pattern.exec(file)[1])) platforms[name] = { signature, url };
   }
-  if (!platforms['linux-x86_64']) throw new Error('release-manifest: there is no AppImage to update to');
+  if (!platforms['linux-x86_64-appimage-glibc2.39']) throw new Error('release-manifest: there is no AppImage to update to');
   return { version, pub_date: new Date().toISOString(), platforms };
 }
 

@@ -17,7 +17,7 @@
 # another one every step says that the app did not start. CORTEX_SMOKE_DRIVER names the
 # webdriver.tar.gz that CI builds beside the AppImage; without it, this system's driver is used.
 #
-# Needs what e2e/user-journeys/run.sh needs. Ports from CORTEX_SMOKE_PORT (default 4681, two) and
+# Needs what e2e/user-journeys/run.sh needs, and pulseaudio, for a speaker and a microphone of the run's own. Ports from CORTEX_SMOKE_PORT (default 4681, two) and
 # CORTEX_SUITE_PORT, displays from CORTEX_SMOKE_DISPLAY (default 240) and CORTEX_SUITE_DISPLAY.
 # CORTEX_SMOKE_MODEL, a small GGUF, adds the part "local": no model, then an answer from that one, in
 # a network namespace with nothing but this computer. CORTEX_SMOKE_STEPS picks the parts (default

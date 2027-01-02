@@ -38,7 +38,9 @@
 #   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
-#             drawn, an old data folder kept, a newer one refused; only by name
+#             drawn, a sound played and recorded (needs pulseaudio; never this computer's microphone),
+#             the system's programs started without the AppImage's libraries,
+#             an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
 #   reset       "Reset and restart…" clears the connections; encrypted chats and artifacts still open two
@@ -210,10 +212,11 @@ fi
 : > "$OUT/summary.txt"
 
 # What this run starts or makes, stopped and removed on the way out.
-driver="" secrets="" watch="" mock="" homes=()
+driver="" secrets="" watch="" mock="" sound="" homes=()
 cleanup() {
     stop_driver
     if [ -n "$mock" ]; then kill "$mock" 2>/dev/null || true; fi
+    if [ -n "$sound" ]; then kill "$sound" 2>/dev/null || true; fi
     stop_secrets
     for dir in "${homes[@]}"; do rm -rf "$dir"; done
 }
@@ -350,6 +353,19 @@ profile() {
             [ -z "${CORTEX_TEST_KEY:-}" ] || save_key openai "$CORTEX_TEST_KEY"
             cp "$CORTEX_TEST_PROVIDERS" "$dir/chat/providers.json" ;;
     esac
+}
+
+# A sound server of the run's own, whose microphone is what its one speaker plays. The address is given
+# also when it does not start, so that the app never opens the microphone of the person who runs this.
+own_sound() {
+    local dir
+    dir=$(mktemp -d)
+    homes+=("$dir")
+    export PULSE_SERVER="unix:$dir/sound"
+    HOME="$dir" XDG_RUNTIME_DIR="$dir" pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
+        -L "module-native-protocol-unix socket=$dir/sound auth-anonymous=1" -L "module-null-sink sink_name=speaker" \
+        -L "module-remap-source source_name=microphone master=speaker.monitor" > "$OUT/sound.log" 2>&1 &
+    sound=$!
 }
 
 # The app draws on the virtual display: X11 even when the session around it is Wayland (else the
@@ -582,6 +598,9 @@ if [ "$which" = package ]; then
     # which leaves an old folder alone, and a release build ignores it.
     start_mock
     profile mock
+    # The stand-ins of checks.py for two programs of the system.
+    export PATH="$HOME/bin:$PATH"
+    own_sound
     for visit in draw older newer back reset kept-1 kept-2; do
         # The reset starts from a profile with a service set up: the one before was left clean.
         [ "$visit" = reset ] && profile mock

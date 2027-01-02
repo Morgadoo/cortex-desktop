@@ -111,8 +111,8 @@ and one from a newer version refused. It writes `OUT/result.md` with the file, i
 commit, how it was built (`CORTEX_SMOKE_BUILT`) and every step, and it installs nothing. It needs
 what the user journeys need.
 
-A local AppImage is linked against this computer's (or the container's) glibc, newer than the oldest
-system supported, so it proves the procedure only. CI builds a candidate on the release's own Linux
+The program of a local AppImage is linked against this computer's glibc, which may be newer than the
+oldest system supported, so it proves the procedure only. CI builds a candidate on the release's own Linux
 runner, with the same scripts, and publishes nothing (it has no update signature):
 
 ```sh
@@ -121,21 +121,22 @@ gh run download <run> -n installers-linux -D /tmp/candidate   # the AppImage, we
 CORTEX_SMOKE_DRIVER=/tmp/candidate/webdriver.tar.gz CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="CI run <run>" e2e/package-smoke/run.sh /tmp/candidate/cortex_*.AppImage /tmp/proof-appimage
 ```
 
-The driver matters: the package brings the WebKit of Ubuntu 22.04, and a `WebKitWebDriver` of another
+The driver matters: the package brings the WebKit of Debian 13, and a `WebKitWebDriver` of another
 version starts the app but never sees its page, so every step says that the app did not start.
 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
-export LDAI_RUNTIME_FILE=$(scripts/fetch-appimage-tools.sh)
 scripts/fetch-sherpa-libs.sh && export SHERPA_ONNX_ARCHIVE_DIR="$PWD/src-tauri/target/prebuilt"
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
 node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
-APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=true npx tauri build --bundles appimage --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+npx tauri build --no-bundle --target x86_64-unknown-linux-gnu --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
+# In a Debian 13 container; CONTAINER=podman uses that in place of Docker.
+scripts/bundle-appimage.sh --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
 # CORTEX_SMOKE_MODEL adds the no-model and local-answer steps, with the network cut off: the small
 # GGUF .github/workflows/smoke.yml pins.
-CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
+CORTEX_SMOKE_MODEL=/tmp/model.gguf CORTEX_SMOKE_BUILT="local build" e2e/package-smoke/run.sh src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/cortex_*.AppImage /tmp/proof-appimage
 ```
 
 For a Flatpak, `PACKAGE` is the `.flatpak` from CI, installed in an installation made for the proof
@@ -265,6 +266,34 @@ another keychain.
 - **Testing an update.** Run a build with `CORTEX_UPDATE_MANIFEST_URL` set to any manifest to
   see what it would offer.
 
+## The WebKit of the AppImage
+
+The `.deb` and the `.rpm` use the system's WebKit, and the Flatpak that of the GNOME runtime. The AppImage
+brings its own, from the system it is bundled on. The program is compiled on Ubuntu 22.04, whose WebKit has
+had no security fixes since January 2026, so `scripts/bundle-appimage.sh` bundles it in a Debian 13
+container, with the packages that Debian has on that day. It stops when it cannot read Debian's security
+updates, or when the WebKit in the AppImage is not the one Debian gave. That WebKit changes only with a
+release of Cortex: a serious advisory for `webkit2gtk` in Debian asks for a new one.
+
+- **The oldest system** is one with glibc 2.39: Ubuntu 24.04, Debian 13, Fedora 40. On an older one the
+  AppImage says so and closes (`scripts/appimage-old-system.sh`).
+- **Updates.** The manifest names the AppImage `linux-x86_64-appimage-glibc2.39`. The AppImages from before
+  v1 look for another name, so they are offered nothing, on any system, and v1 is downloaded by hand. When a
+  newer glibc is needed, change the name again, in `updater.rs` and `release-manifest.mjs`.
+- **Sound.** WebKit plays and records through GStreamer, whose plugins Tauri leaves out: without them a
+  sound closes the page and no microphone opens. `src-tauri/tauri.appimage.conf.json` names the ones that
+  Cortex needs, all under the LGPL: WAV, MP3, Ogg (Opus, Vorbis, Theora) and FLAC, and PulseAudio, which
+  PipeWire also answers. PulseAudio's library brings LAME, without which there is no sound and no microphone:
+  Debian lists one of its files as "GPL-1+", which allows Cortex's GPL-3.0. H.264, AAC, VP8 and VP9 are not
+  there, so the app converts such a video with the system's `ffmpeg`. The system voice needs the system's
+  Flite. The step `package` of the proof above plays and records a sound.
+- **The system's programs.** Cortex starts the system's git, Python, `ffmpeg` and browser, which stop when they
+  are given the image's libraries. So the AppImage sets no `LD_LIBRARY_PATH`: each of its files finds the
+  libraries by its own path, which `scripts/bundle-appimage.sh` writes and checks. GTK's and GStreamer's
+  variables stay, as WebKit needs them, except for what opens a file or a link (`scripts/appimage-xdg-open.sh`).
+- **NVIDIA.** Not tried. For a blank or closing window, Tauri's documentation gives
+  `__NV_DISABLE_EXPLICIT_SYNC=1` for Wayland first, then `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+
 ## The licences of the libraries
 
 Each Linux package carries `third-party-licences.txt`, which `scripts/third-party-licences.mjs` makes before
@@ -295,6 +324,11 @@ compares it with the lock file: change the address when you update one.
 another llama.cpp, build `ui/apps/chat` at that tag as its `ui-build.yml` does, compare the result with the
 page in `libllama-server-impl.so`, and take the packages from the modules the bundler puts in each file. Its
 lock file names more than the page has. The styles and what a package carries inside it need a look of their own.
+
+The AppImage also brings libraries of Debian. `scripts/appimage-licences.sh` puts in it the copyright file of
+every Debian package that a file of it comes from, in `usr/share/doc/<package>/`, and the licence texts that
+these point to, in `usr/share/common-licenses/`. It asks Debian's own database who owns each file, and stops
+the build when a file has no owner or a package has no copyright file.
 
 ## Dependency advisories we cannot fix yet
 

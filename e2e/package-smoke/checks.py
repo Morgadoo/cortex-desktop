@@ -5,13 +5,17 @@ encrypted chat is still read two starts after the reset in Settings.
     python3 checks.py OUT draw|older-setup|older|newer|back|reset|kept-1|kept-2
 
 run.sh (journey `package`) runs the phases in this order on one profile."""
+import base64
 import hashlib
+import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
+import wave
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "user-journeys"))
 
@@ -115,6 +119,88 @@ def kept(j, d, start):
         until(lambda: SAID in text_of(d, ".turn-user") and ANSWER in text_of(d, ".turn-assistant .markdown"), "both sides of the chat", 20)
 
 
+# In place of a program of the system: notes what it was given, and whether the system's Python runs so.
+TOLD = """#!/bin/sh
+env > "$HOME/told-by-$(basename "$0")"
+python3 -c 'import encodings' 2>> "$HOME/told-by-$(basename "$0")" && echo PYTHON-RUNS >> "$HOME/told-by-$(basename "$0")"
+"""
+
+
+def programs(j, d):
+    """The image's libraries and modules are for Cortex: the system's own programs stop with them."""
+    home = pathlib.Path(os.environ["HOME"])
+    for name in ("ffmpeg", "xdg-open"):
+        (home / "bin").mkdir(exist_ok=True)
+        (home / "bin" / name).write_text(TOLD)
+        (home / "bin" / name).chmod(0o755)
+
+    def told(name, command):
+        folder = CONFIG / "chat/sandbox/programs"
+        folder.mkdir(parents=True)
+        (folder / "clip.mp4").write_text("no video")
+        try:
+            # The stand-in makes no picture, so the app may say that it failed.
+            d.execute_script("window.__TAURI__.core.invoke(arguments[0], { conversationId: 'programs', path: 'clip.mp4' }).catch(() => {});", command)
+            time.sleep(1)
+            return until(lambda: (home / f"told-by-{name}").read_text().splitlines(), f"{name} to be started", 20)
+        finally:
+            (folder / "clip.mp4").unlink()
+            folder.rmdir()
+
+    @j.step("a program of the system that Cortex starts gets none of the image's libraries, and Python runs")
+    def _():
+        lines = told("ffmpeg", "chat_video_poster")
+        given = [line for line in lines if line.startswith(("LD_LIBRARY_PATH=", "PYTHONHOME=", "PYTHONPATH=", "PERLLIB=", "QT_PLUGIN_PATH="))]
+        assert not given and "PYTHON-RUNS" in lines, [line[:160] for line in given] or lines[-3:]
+
+    @j.step("what opens a file gets nothing of the image")
+    def _():
+        lines = told("xdg-open", "chat_open_workspace_file")
+        given = [line for line in lines if re.search(r"/(appimage_extracted_|\.mount_)", line) and not line.startswith(("PWD=", "OLDPWD="))]
+        assert not given and "PYTHON-RUNS" in lines, [line[:160] for line in given] or lines[-3:]
+
+
+def sound(j, d):
+    """Last of its start: without GStreamer's plugins WebKit closes the page, and the session with it."""
+    def said(script, *args):
+        d.execute_script("window.said = ''; const say = (what) => { window.said = String(what); };" + script, *args)
+        return until(lambda: d.execute_script("return window.said"), "an answer, in a page that is still open", 20)
+
+    @j.step("the microphone opens and hears a sound that the page plays")
+    def _():
+        # run.sh's own sound server, where the microphone hears the speaker.
+        heard = said("""(async () => {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const context = new AudioContext(), ear = context.createAnalyser(), tone = context.createOscillator();
+            context.createMediaStreamSource(stream).connect(ear);
+            tone.connect(context.destination);
+            tone.start();
+            const samples = new Float32Array(ear.fftSize);
+            for (let i = 0; i < 100; i++) {
+                await new Promise((next) => setTimeout(next, 100));
+                ear.getFloatTimeDomainData(samples);
+                if (Math.max(...samples) > 0.1) break;
+            }
+            stream.getTracks().forEach((track) => track.stop());
+            await context.close();
+            say(Math.max(...samples) > 0.1 ? 'heard' : 'silence');
+        })().catch(say);""")
+        assert heard == "heard", f"{heard} (sound.log says whether pulseaudio started)"
+
+    @j.step("a short sound is played to its end, and the page stays open")
+    def _():
+        tone = io.BytesIO()
+        with wave.open(tone, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(8000)
+            out.writeframes(bytes(8000))
+        end = said("""const sound = new Audio('data:audio/wav;base64,' + arguments[0]);
+            sound.onended = () => say('ended');
+            sound.play().catch(say);""", base64.b64encode(tone.getvalue()).decode())
+        assert end == "ended", end
+
+
 def older_setup():
     """Makes the profile look as a build before v1 left it: the same files and no manifest."""
     MANIFEST.unlink()
@@ -185,7 +271,7 @@ else:
     if PHASE.startswith("kept-"):
         kept(journey, d, {"kept-1": "one start", "kept-2": "two starts"}[PHASE])
     else:
-        {"draw": draw, "older": older, "back": back, "reset": reset}[PHASE](journey, d)
+        {"draw": lambda *on: (draw(*on), *([] if os.environ.get("CORTEX_FLATPAK_DIR") else [programs(*on)]), sound(*on)), "older": older, "back": back, "reset": reset}[PHASE](journey, d)
     # The restarted app is not the session of the driver any more: run.sh ends it with the driver.
     if PHASE != "reset":
         d.quit()

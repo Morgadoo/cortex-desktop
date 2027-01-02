@@ -222,7 +222,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - In Telegram, with both approval settings on, a chat you started there asks you there before it sends something, and shows the whole message.
 - Renamed the app from Lumo Desktop to Cortex Desktop, with the bundle identifier `io.github.morgadoo.cortex-desktop`. Data saved by Lumo Desktop is not carried over.
 - The email connection's id is now `email`; an email account set up before must be set up again.
-- Every package (`.deb`, `.rpm`, AppImage, Windows, macOS) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.
+- Every package (`.deb`, `.rpm`, AppImage) now includes the pinned `llama-server`, as the Flatpak did, so built-in models run with no download after installing. The packages are bigger by about 25 MB.
 - Encrypted and synced files use Cortex markers (`CRTXREST1`, `CRTXSYNC1`, `.cortex` sync files); files written with the old markers are not read.
 
 ### Removed
