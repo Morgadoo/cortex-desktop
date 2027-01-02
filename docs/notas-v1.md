@@ -2,7 +2,7 @@
 
 Podes começar com uma pergunta: «Vou passar dois dias em Lisboa. O que levo na mala?» Se quiseres guardar a resposta, pede ao Cortex que faça um documento. Mais tarde, abre **Biblioteca → Artefactos** para voltar à lista, mesmo que já não te lembres do nome da conversa.
 
-<!-- MINIMUM SYSTEM -->
+**Onde funciona:** a versão 1 é para Linux. O AppImage e o `.deb` precisam do Ubuntu 24.04 ou mais recente; o AppImage abre também no Debian 13 e no Fedora 40, ou mais recentes. O `.rpm` é para o Fedora 40 ou mais recente. Num sistema mais antigo, como o Ubuntu 22.04, o Debian 12 ou o openSUSE Leap 15.6, usa o Flatpak. Se tens um AppImage da versão de teste, ele não se atualiza sozinho para esta: descarrega o novo.
 
 ## Se usaste a versão de teste
 
@@ -48,6 +48,7 @@ Um **chat temporário** não fica no histórico, mas também pode deixar resulta
 - **Modelo revisor:** se escolheres um na nuvem, no modo Automático ele recebe a tua última mensagem, com os ficheiros, e os passos que vão correr, mesmo quando o chat usa um modelo no teu computador. Com o Privado ligado, não recebe nada.
 - **Pacotes de código:** a página mostra o que se sabe contra o que os teus repositórios usam, segundo uma lista que pode estar desatualizada. Não haver nada comunicado não quer dizer que um pacote seja de confiança. A proteção que trava pacotes na instalação não está nesta versão.
 - **Flatpak:** não se atualiza sozinho. Para mudares de versão, descarrega o novo `Cortex.flatpak` e instala-o por cima; os teus dados ficam. Os comandos ainda não correm isolados: o Cortex pergunta primeiro e, se permitires, chegam à tua pasta pessoal e à Internet. O Código não funciona nesta forma de instalação.
+- **AppImage:** alguns leitores de vídeo podem não abrir quando os chamas no painel **Terminal** do Cortex. Abre-os a partir do teu sistema. Abrir ficheiros e ligações a partir do Cortex funciona.
 - **Sincronização:** um ficheiro com mais de 25 MB não é sincronizado. Acima de 4 GB na pasta, para tudo, sem mudar nem apagar nada: remove em cada computador o que já não precisas e escolhe em todos a mesma pasta nova e vazia. Um item danificado e demasiado grande para tudo, sem mudar nada: repõe, no teu serviço de sincronização, uma versão anterior do ficheiro que as Definições indicam.
 - **Resposta perdida:** se a ligação a uma ferramenta falhar a meio, o passo aparece como **Falhou**, mas pode ter tido efeito. Confirma antes de repetir.
 
