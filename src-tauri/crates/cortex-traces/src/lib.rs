@@ -593,22 +593,27 @@ mod tests {
         let root = std::env::var_os("CORTEX_PERF_DIR").expect("a folder on a real disk");
         let dir = tempfile::tempdir_in(root).unwrap();
         start_run(dir.path(), "r1", "chat-1", None, "mock/m");
-        let mut ms: Vec<f64> = (0..1000)
+        let timed = |work: &dyn Fn()| {
+            let started = std::time::Instant::now();
+            work();
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+        let (mut ms, mut steps): (Vec<f64>, Vec<f64>) = (0..1000)
             .map(|i| {
                 let tool = format!("tool_{}", i % 20);
-                let started = std::time::Instant::now();
-                tool_call(dir.path(), "r1", &tool, 10, true);
-                started.elapsed().as_secs_f64() * 1000.0
+                let call = timed(&|| tool_call(dir.path(), "r1", &tool, 10, true));
+                (call, timed(&|| step_tools(dir.path(), "r1", 10, 5)))
             })
-            .collect();
+            .unzip();
         ms.sort_by(f64::total_cmp);
+        steps.sort_by(f64::total_cmp);
         let rows = with(dir.path(), |c| {
             c.query_row("SELECT COUNT(*) FROM tool_calls", [], |r| r.get(0))
         });
         assert_eq!(rows, Some(1000));
         println!(
             "{}",
-            serde_json::json!({ "calls": 1000, "p50": ms[499], "p95": ms[949], "max": ms[999], "sum": ms.iter().sum::<f64>() })
+            serde_json::json!({ "calls": 1000, "p50": ms[499], "p95": ms[949], "max": ms[999], "sum": ms.iter().sum::<f64>(), "step_p50": steps[499], "step_p95": steps[949], "step_max": steps[999] })
         );
     }
 
