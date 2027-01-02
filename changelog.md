@@ -178,6 +178,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 - “Always allow” for a tool the assistant wrote is for the version you gave it to. A new version that can use the network or write files asks again, and so does one allowed before this update, once.
 - A tool you approve can be used in the same reply. The assistant was told that it did not exist until your next message.
 - On Linux, only your own account can open the folders where Cortex keeps its settings and its data.
+- “Delete all” in Memories says what stays: earlier versions, in Versions, and your pages.
 
 ### Changed
 
