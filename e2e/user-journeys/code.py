@@ -159,6 +159,16 @@ def _():
     palette("Show advanced options")
     assert "code" in nav(), nav()
     open_code_home()
+    assert js("return document.querySelector('.code-home-head .btn-secondary')?.textContent.trim()") == "Import sessions"
+    assert js("return document.querySelector('.code-tasks .code-home-actions .btn-primary')?.textContent.trim()") == "Add a repository"
+    assert not qs(".code-tasks .project-repository"), "an empty repository list has nothing to filter"
+    assert qs(".code-home-quick .folder-pick"), "missing folder picker"
+    if MODEL:
+        assert qs(".code-home-quick .composer"), "missing folder chat composer"
+    else:
+        # The offline profile has no model. HomeView replaces the composer once models load.
+        assert wait_for(lambda: qs(".code-home-quick .home-setup .btn-primary"), 10), "missing model setup action"
+        assert not qs(".code-home-quick .composer"), "folder chat cannot send without a model"
     return f"Code entry before: {before}; after: True"
 
 
@@ -166,6 +176,8 @@ def _():
 def _():
     click(f"Add {world.REPO.name}")
     assert wait_for(lambda: js("return [...document.querySelectorAll('.code-repo strong')].some((s) => s.textContent === arguments[0])", world.REPO.name), 10)
+    assert qs(".code-tasks .project-repository")
+    assert js("return document.querySelector('.code-home-actions .btn-primary')?.textContent.trim()") == "New task"
     return js("return document.querySelector('.code-repo-head').innerText.replace(/\\n/g, ' ')")
 
 

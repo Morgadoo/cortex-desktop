@@ -134,7 +134,7 @@ fn system_theme(app: &AppHandle) -> Theme {
 /// The portal's `org.freedesktop.appearance` `color-scheme`; `None` without a session bus or
 /// portal. Short timeout: it runs on the event loop when the theme changes.
 #[cfg(target_os = "linux")]
-fn portal_color_scheme() -> Option<u32> {
+pub(crate) fn portal_color_scheme() -> Option<u32> {
     use dbus::arg::Variant;
     use dbus::blocking::Connection;
     use std::time::Duration;

@@ -83,11 +83,8 @@ export async function archiveTask(task: CodeTask): Promise<boolean> {
   }
 }
 
-/**
- * The list, filled in once the repositories and tasks have loaded; `refresh` loads them again and
- * `onLoaded` runs after each load (the Code home's actions follow the repositories).
- */
-export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; refresh: () => Promise<void> } {
+/** Refresh the section's actions and list together, including after adding the first repository. */
+export function codeTasks(startTask: (anchor: HTMLElement) => void): { el: HTMLElement; refresh: () => Promise<void> } {
   const el = h('section', { class: 'code-tasks' });
   const refresh = async () => {
     const [repos, tasks, statuses, settings] = await Promise.all([call<Repo[]>('chat_repo_list'), call<CodeTask[]>('chat_task_list', {}), call<CodeTaskStatus[]>('chat_task_states'), api.appSettings().catch(() => null)]).catch(
@@ -101,12 +98,15 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
     changed();
     const known = new Set(repos.map((r) => r.path));
     const approved = (settings?.code_folders ?? []).filter((dir) => !known.has(dir));
+    const add = button({ variant: repos.length ? 'secondary' : 'primary', icon: 'folder', label: 'Add a repository', onClick: () => void pickRepository(refresh) });
+    const task = button({ variant: 'primary', icon: 'plus', label: 'New task', title: 'A task works on a branch of its own, in its own folder', onClick: () => startTask(task) });
+    const scope = listScope();
     clear(
       el,
       h('h2', { class: 'code-tasks-title' }, 'Repositories and tasks'),
-      repos.length ? null : h('div', { class: 'code-task-empty' }, icon('folder', 22), button({ variant: 'primary', icon: 'plus', label: 'Add a repository', onClick: () => void pickRepository(refresh) })),
-      projectFilter(),
-      grouped(repos, 'repoIds', listScope()).map(([p, items]) =>
+      h('div', { class: 'code-home-actions' }, add, repos.length ? task : null),
+      repos.length || scope ? projectFilter() : null,
+      grouped(repos, 'repoIds', scope).map(([p, items]) =>
         h(
           'section',
           {},
@@ -127,7 +127,6 @@ export function codeTasks(onLoaded: () => void = () => {}): { el: HTMLElement; r
         approved.map((dir) => button({ size: 'sm', icon: 'plus', label: `Add ${lastName(dir)}`, title: dir, onClick: () => void addRepository(dir, refresh) }))
       )
     );
-    onLoaded();
     el.dispatchEvent(new Event('list-ready', { bubbles: true }));
   };
   void refresh();
@@ -254,7 +253,7 @@ function repoSection(repo: Repo, tasks: CodeTask[], refresh: () => Promise<void>
         const items = tasks.map((task) => taskRow(task, refresh, expanded.has(task.id), confidential.has(task.id)));
         return key === 'done' ? h('details', { class: 'code-group', 'data-key': 'done', open: expanded.has('done') }, h('summary', {}, heading), items) : h('section', { class: 'code-group' }, h('h3', {}, heading), items);
       }),
-      rows.length ? null : h('div', { class: 'code-task-empty' }, icon('checklist', 20), button({ size: 'sm', icon: 'plus', label: 'New task', onClick: start }))
+      rows.length ? null : h('div', { class: 'code-task-empty' }, button({ size: 'sm', icon: 'plus', label: 'New task', onClick: start }))
     );
   };
   draw(tasks);

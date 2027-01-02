@@ -15,7 +15,7 @@ use crate::tools::{self, registry::ToolRegistry};
 use crate::{account, chat, data_folder, main_window, quick_ask, reset, tray, updater, webview};
 use cortex_store::data_folder::Prepared;
 
-pub fn run() {
+pub fn run(#[cfg(target_os = "linux")] appimage_dark: Option<bool>) {
     let startup = before_any_window();
     tauri::Builder::default()
         .invoke_handler(|invoke| {
@@ -57,10 +57,38 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(move |app| setup(app, &startup))
+        .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            if let Some(dark) = appimage_dark {
+                setup_appimage_theme(app, dark)?;
+            }
+            setup(app, &startup)
+        })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(on_event);
+}
+
+/// Keep AppRun's bundled theme, but let Tao change its variant through GtkSettings.
+/// With a portal, Tao already reads and watches the desktop preference. Without
+/// one, its `set_theme(None)` means light, and WebKit reports the *app's* current
+/// variant. Keep the launch preference independent of both for a return to System.
+#[cfg(target_os = "linux")]
+fn setup_appimage_theme(app: &App, dark: bool) -> tauri::Result<()> {
+    use gtk::prelude::GtkSettingsExt;
+
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_theme_name(Some("Adwaita"));
+        settings.set_gtk_application_prefer_dark_theme(dark);
+    }
+    if tray::portal_color_scheme().is_none() {
+        app.handle().plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("appimage-theme")
+                .js_init_script(format!("window.cortexSystemDark = {dark};"))
+                .build(),
+        )?;
+    }
+    Ok(())
 }
 
 /// What runs before Tauri: the data folder's format, unlocking data, and the command-line

@@ -2,6 +2,10 @@
 
 - **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
 
+- **`gtk-theme`** `[~]`: na AppImage, a barra de título do GTK acompanha o tema do Cortex. Sem o portal, «Sistema» recupera o tema recebido no arranque. Testes isolados em Rust, na interface e com GTK e WebKitGTK no Xvfb. Faltam a compilação, o ensaio da AppImage instalada, a CI, a revisão e a fusão.
+
+- **`fix/code-layout` `[~]`**: a importação fica no cabeçalho de Código e as ações dos repositórios junto à lista. O filtro aparece quando há repositórios ou um filtro ativo. Verificado em WebKitGTK com dados fictícios. Na CI de #429, o teste exigia a caixa de mensagem mesmo sem modelo. O percurso sem modelo verifica agora a ação de configuração. Faltam repetir a CI, rever e fundir.
+
 - **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026
