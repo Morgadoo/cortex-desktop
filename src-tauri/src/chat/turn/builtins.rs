@@ -16,19 +16,9 @@ pub(in crate::chat::turn) async fn rules_check(
     approved: Vec<crate::tools::allowed_folder::AllowedFolder>,
     gate: &crate::chat::artifact_gate::Gate,
 ) -> Outcome {
-    match crate::chat::grounding::project_rules::check(dir.into(), id.into(), approved).await {
-        Ok(rows) => gate
-            .pass(
-                "Project rules",
-                cortex_artifacts::Classification::Internal,
-                rows,
-            )
-            .map_or_else(
-                || err("Project rules unavailable."),
-                |rows| ok(json!(rows).to_string()),
-            ),
-        Err(e) => err(e),
-    }
+    use crate::chat::grounding::project_rules;
+    let rows = project_rules::check_for(dir.into(), id.into(), approved, gate).await;
+    rows.map_or_else(err, |rows| ok(json!(rows).to_string()))
 }
 
 fn ok(text: impl Into<String>) -> Outcome {

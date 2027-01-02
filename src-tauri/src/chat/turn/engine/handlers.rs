@@ -251,13 +251,15 @@ async fn note_call(r: &Runner<'_>, name: &str, arguments: &Value) -> tools::Outc
             source,
             name,
             arguments,
+            (r.gate, r.id),
         )
         .await
         {
             return tools::Outcome::ok(value.to_string());
         }
     }
-    tools::Outcome::err("Note unavailable or changed. Read the current revision before editing.")
+    let changed = "Note unavailable or changed. Read the current revision before editing.";
+    tools::Outcome::err(r.gate.unread().unwrap_or(changed))
 }
 
 /// What the card of a new skill shows: the skill, a reviewer's verdict and, with eval suites,

@@ -185,6 +185,7 @@ fn propose_decisions(
         return;
     };
     let now = chrono::Utc::now();
+    let chats = crate::chat::kept_here::Chats::now(config_dir);
     let added = decisions
         .iter()
         .filter_map(|d| {
@@ -193,7 +194,7 @@ fn propose_decisions(
                 title: conversation.title.clone(),
                 message: d.messages.first().copied(),
             };
-            log.propose(&d.text, Some(source), model.clone(), now)
+            log.propose_beside(&chats, &d.text, Some(source), model.clone(), now)
         })
         .count();
     // Nothing new (all known, declined or waiting already): no version.
