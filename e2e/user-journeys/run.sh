@@ -39,6 +39,7 @@
 #   one-app     only one app runs in a chat, and a redrawn reply keeps it as it is
 #   package   what only a packaged build can show (../package-smoke/run.sh): an app and a diagram
 #             drawn, a sound played and recorded (needs pulseaudio; never this computer's microphone),
+#             the system's programs started without the AppImage's libraries,
 #             an old data folder kept, a newer one refused; only by name
 #   package-isolation  what a package's commands can reach and whether they ask first; by name
 #   app-storage an app keeps what it saved after Cortex is closed, alone, until cleared
@@ -597,6 +598,8 @@ if [ "$which" = package ]; then
     # which leaves an old folder alone, and a release build ignores it.
     start_mock
     profile mock
+    # The stand-ins of checks.py for two programs of the system.
+    export PATH="$HOME/bin:$PATH"
     own_sound
     for visit in draw older newer back reset kept-1 kept-2; do
         # The reset starts from a profile with a service set up: the one before was left clean.
