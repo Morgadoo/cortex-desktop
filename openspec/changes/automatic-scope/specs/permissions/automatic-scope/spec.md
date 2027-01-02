@@ -68,6 +68,21 @@ The app SHALL work out a call's effect from the tool, its arguments and the actu
 - **WHEN** a server the person added by hand marks a tool as read-only and the chat has not allowed that tool
 - **THEN** the call asks
 
+### Requirement: A tool set to ask asks
+A tool that the person set to "Ask" in Connections SHALL ask before each call in every mode, on one card that offers no "Always allow". What a tool declares for itself SHALL NOT count as that choice.
+
+#### Scenario: A reading tool in Automatic
+- **WHEN** the person set a tool that only reads to "Ask" and a chat in Automatic calls it twice
+- **THEN** one card asks before each call, also after the chat has read content from outside
+
+#### Scenario: The Shell
+- **WHEN** the person set the Shell to "Ask" and the assistant runs a command, isolated or left running
+- **THEN** a card asks
+
+#### Scenario: Nobody there
+- **WHEN** a routine set to refuse calls such a tool
+- **THEN** the call is refused without a card, and the result says that it did not do a step that always asks first
+
 ### Requirement: Unknown facts fail closed
 A call whose effect the app does not know SHALL ask. A grant or setting that cannot be read SHALL count as not granted. A yes to isolated commands SHALL NOT cover a command on this computer, in any mode. A command decided as isolated SHALL run isolated or not at all.
 
