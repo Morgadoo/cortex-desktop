@@ -646,26 +646,33 @@ impl Runner<'_> {
 
     /// Whether that reviewer asks for a card about one change, and why the card says so.
     async fn auto_check(&self, tool: &str, arguments: &Value) -> Option<Raised> {
-        let request = store::load_conversation(self.config_dir, self.id)
-            .ok()
-            .and_then(|conversation| {
-                store::last_prompt(&conversation)
-                    .and_then(|i| conversation.messages.get(i))
-                    .map(crate::chat::context::message_text)
-            })
-            .unwrap_or_default();
-        let prompt = tools::auto_check_prompt(&request, tool, arguments);
-        let mut answer = handlers::independent_answer(self, &prompt).await;
-        // A model that thinks can spend the whole reply on that.
-        if answer.as_deref() == Some("") {
-            answer = handlers::independent_answer(self, &prompt).await;
+        // Without the chat nobody knows what was asked, or forbidden.
+        let Ok(chat) = store::load_conversation(self.config_dir, self.id) else {
+            return Some(Raised::NoClearAnswer);
+        };
+        let asked = earlier::Asked::of(&chat);
+        // What was allowed earlier may be taken back by now: then it has to do without, too.
+        let tries = 1 + usize::from(asked.unseen);
+        for words in [true, false].into_iter().take(tries) {
+            let prompt = |model: &str, filter: Option<&mut privacy::Redactions>| {
+                let reader = crate::chat::artifact_gate::reader_of(self.config_dir, model);
+                let (request, mut earlier) = asked.for_reader(reader, filter);
+                earlier.retain(|_| words);
+                tools::auto_check_prompt(&request, &earlier, tool, arguments)
+            };
+            let mut answer = handlers::answer_to(self, prompt).await;
+            // A model that thinks can spend the whole reply on that.
+            if answer.as_deref() == Some("") {
+                answer = handlers::answer_to(self, prompt).await;
+            }
+            // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
+            match tools::auto_check_verdict(&answer.unwrap_or_default()) {
+                Some(asks) if asks == NO_CLEAR_ANSWER => return Some(Raised::NoClearAnswer),
+                Some(_) => return Some(Raised::Reviewer),
+                None => {}
+            }
         }
-        let asks = tools::auto_check_verdict(&answer.unwrap_or_default())?;
-        // Its words stay out of the card: a model wrote them, perhaps about text someone else wrote.
-        Some(match asks == NO_CLEAR_ANSWER {
-            true => Raised::NoClearAnswer,
-            false => Raised::Reviewer,
-        })
+        None
     }
 
     /// Runs code once the gate lets it.

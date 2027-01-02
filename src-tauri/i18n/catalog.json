@@ -2431,6 +2431,7 @@
  "In a separate folder with its own branch",
  "In an agent’s machine, a send, a submit or a payment waits this long with Cancel, and its target is marked on the screen.",
  "In Automatic mode, ask before running commands without a sandbox and editing files in tasks where no sandbox is available.",
+ "In Automatic, the model you choose here also reads the steps about to run and what you wrote in the chat, with the files of your latest message. A cloud model gets this also when the chat uses a model on this computer, except your earlier messages.",
  "In force",
  "In Forgejo, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.",
  "In Gitea, open Settings → Applications and generate an access token with the permissions the assistant should have. It is kept in the system keychain.",

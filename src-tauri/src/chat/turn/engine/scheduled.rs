@@ -533,6 +533,7 @@ fn run_request(
         workdir: None,
         folders: Vec::new(),
         carried: Vec::new(),
+        own: false,
         connectors: None,
         project_review: None,
         project_task_id: None,
