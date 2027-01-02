@@ -279,6 +279,58 @@ def _():
     return "still two messages"
 
 
+class Page(BaseHTTPRequestHandler):
+    """A page of this journey's own, and how often it was opened."""
+    visits = []
+
+    def do_GET(self):  # noqa: N802
+        self.visits.append(self.path)
+        said = b"The garden opens at nine."
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(said)))
+        self.end_headers()
+        self.wfile.write(said)
+
+    def log_message(self, *_):
+        pass
+
+
+@j.step("a routine opens the page of its instructions once the person saved it in the editor, unchanged")
+def _():
+    site = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    name, title = "page", "Garden page"
+    asks = f"[mock:open http://127.0.0.1:{site.server_port}/hours after garden hours] Read the page."
+    # Saved as anything but the editor saves it.
+    invoke(d, "chat_save_task", {"task": {
+        "id": name, "title": title, "prompt": asks, "frequency": {"kind": "once", "date": "2099-01-01", "time": "08:00"},
+        "enabled": True, "allowChanges": False, "policy": {"onApproval": "refuse"}, "createdAt": "2027-01-02T08:00:00Z"}})
+    row = "[...document.querySelectorAll('.task-row')].find((r) => r.textContent.includes(arguments[0]))"
+    end = run(name)
+    assert end["problem"]["step"] == "pageNotSaved" and not Page.visits, (end, Page.visits)
+    page("Activity", "Activity")
+    until(lambda: "Open the routine, check its instructions and save it." in text_of(d, ".activity-groups"), "what to do, in Activity", 10)
+    page("Routines", "Routines")
+    until(lambda: js(f"return !!{row}", title), "the routine", 10)
+    js(f"{row}.click()", title)
+    until(lambda: js("return !!document.querySelector('.task-editor')"), "the editor", 10)
+    click_text(d, "Save", ".task-editor")
+    until(lambda: not js("return !!document.querySelector('.task-editor')"), "the editor to close", 10)
+    until(lambda: routine(name).get("savedByPerson"), "the mark", 10)
+    assert routine(name)["prompt"] == asks
+    end = run(name)
+    assert end["status"] == "ok" and not end.get("problem") and Page.visits == ["/hours"], (end, Page.visits)
+    until(lambda: js(f"return !!{row}", title), "the routine", 10)
+    js(f"{row}.querySelector('input.switch').click()", title)
+    until(lambda: not routine(name)["enabled"], "the routine to pause", 10)
+    assert routine(name).get("savedByPerson"), "pausing it took the mark away"
+    invoke(d, "chat_delete_task", {"id": name})
+    site.shutdown()
+    page("Activity", "Activity")  # The next step opens the list anew.
+    return "refused with what to do, then opened; the list's switch keeps the mark"
+
+
 @j.step("Always ask before sending turns every such switch off, and keeps what was chosen")
 def _():
     settings = invoke(d, "get_app_settings")
