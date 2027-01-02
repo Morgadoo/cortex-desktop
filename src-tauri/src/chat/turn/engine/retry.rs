@@ -255,7 +255,8 @@ impl<'a> RetryNotice<'a> {
         since: Option<i64>,
     ) {
         warn!(
-            "model call failed ({error}); retrying in {}s",
+            "model call failed: {}; retrying in {}s",
+            cleaned(error),
             wait.as_secs()
         );
         self.told = true;

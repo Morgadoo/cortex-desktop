@@ -191,15 +191,11 @@ pub(in crate::chat::turn) async fn before_tool(
             } else {
                 ran.output
             };
-            log::info!("a before_tool hook blocked {tool}: {reason}");
+            log::info!("a before_tool hook blocked {tool} (exit code 2)");
             return Some(reason);
         }
         if ran.code != Some(0) {
-            log::warn!(
-                "a before_tool hook for {tool} failed ({:?}): {}",
-                ran.code,
-                ran.output
-            );
+            log::warn!("a before_tool hook for {tool} failed ({:?})", ran.code);
         }
     }
     None
@@ -245,7 +241,7 @@ pub(in crate::chat::turn) async fn turn_end(
     {
         let ran = run_command(&hook.command, &event, workdir).await;
         if ran.code != Some(0) {
-            log::warn!("a turn_end hook failed ({:?}): {}", ran.code, ran.output);
+            log::warn!("a turn_end hook failed ({:?})", ran.code);
         }
     }
 }
@@ -326,7 +322,7 @@ pub(in crate::chat::turn) async fn shape_text(
                 }))
             }
             code => {
-                log::warn!("a {event} hook failed ({code:?}): {}", ran.output);
+                log::warn!("a {event} hook failed ({code:?})");
                 if hook.stop_on_failure {
                     return Err(Refused(format!(
                         "The hook `{}` failed: {}",

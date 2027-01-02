@@ -76,7 +76,7 @@ pub(in crate::chat::integrations) fn qr_svg(text: &str) -> String {
     }
 }
 
-fn dir(config_dir: &Path) -> PathBuf {
+pub(in crate::chat) fn dir(config_dir: &Path) -> PathBuf {
     config_dir.join("chat").join("shares")
 }
 

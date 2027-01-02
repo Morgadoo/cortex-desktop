@@ -413,26 +413,33 @@ async fn api_server_view(app: &AppHandle) -> Result<ApiServerView, String> {
 }
 
 /// The app's data for an export, in `out`. The copies that restore points keep of the person's own
-/// files stay: those files are theirs already, and an export is not sealed.
+/// files stay: those files are theirs already, and an export is not sealed. So do the shared pages
+/// with their links and the sign-ins of the agents' browsers, which work for whoever has them, and
+/// the messages typed before, which the chats have.
 fn export_data(dir: &std::path::Path, out: &std::path::Path) -> Result<(), String> {
-    let stays = dir.join(super::folder_points::ROOT);
+    let stays = [
+        dir.join(super::folder_points::ROOT),
+        crate::chat::share::dir(dir),
+        store::chat_dir(dir).join("browser-profiles"),
+        store::chat_dir(dir).join("message-box"),
+    ];
     let skills = crate::chat::skills::skills_dir(dir);
     copy_dir(&store::chat_dir(dir), &out.join("chat"), &stays)?;
     copy_dir(&skills, &out.join("skills"), &stays)
 }
 
-/// Copies the folder `from`, but for `stays` in it.
+/// Copies the folder `from`, but for what `stays`.
 fn copy_dir(
     from: &std::path::Path,
     to: &std::path::Path,
-    stays: &std::path::Path,
+    stays: &[std::path::PathBuf],
 ) -> Result<(), String> {
     if !from.exists() {
         return Ok(());
     }
     for entry in walkdir::WalkDir::new(from)
         .into_iter()
-        .filter_entry(|entry| entry.path() != stays)
+        .filter_entry(|entry| !stays.iter().any(|one| one == entry.path()))
         .filter_map(Result::ok)
     {
         let rel = entry.path().strip_prefix(from).map_err(|e| e.to_string())?;
@@ -677,18 +684,25 @@ mod tests {
     }
 
     #[test]
-    fn an_export_leaves_the_restore_points() {
+    fn an_export_leaves_what_it_says_it_does_not_hold() {
         let dir = tempfile::tempdir().unwrap();
         let (data, out) = (dir.path().join("data"), dir.path().join("out"));
         for file in [
             "chat/settings.json",
             "chat/conversations/a.json",
             "chat/restore-points/f/copies/c",
+            "chat/shares/shares.json",
+            "chat/shares/0123456789abcdef0123456789abcdef.html",
+            "chat/message-box/history.json",
+            "chat/browser-profiles/a1/Default/Cookies",
+            "chat/browser-profiles/assistant.privado/Default/Login Data",
             "skills/s/SKILL.md",
         ] {
             std::fs::create_dir_all(data.join(file).parent().unwrap()).unwrap();
             std::fs::write(data.join(file), "x").unwrap();
         }
+        // The backups go along: they have none of these.
+        crate::chat::backup::daily(&data);
         export_data(&data, &out).unwrap();
         for file in [
             "chat/settings.json",
@@ -697,7 +711,27 @@ mod tests {
         ] {
             assert!(out.join(file).exists(), "{file}");
         }
-        assert!(!out.join("chat/restore-points").exists());
+        for left in [
+            "chat/restore-points",
+            "chat/shares",
+            "chat/browser-profiles",
+            "chat/message-box",
+        ] {
+            assert!(!out.join(left).exists(), "{left}");
+        }
+        let files = walkdir::WalkDir::new(&out).into_iter().flatten();
+        let files: Vec<_> = files.map(|f| f.path().display().to_string()).collect();
+        let has = |name: &str| files.iter().any(|f| f.contains(name));
+        assert!(has("state/settings.json"), "{files:?}");
+        for name in [
+            "shares",
+            "0123456789abcdef",
+            "Cookies",
+            "Login Data",
+            "history.json",
+        ] {
+            assert!(!has(name), "{name}: {files:?}");
+        }
     }
 
     #[test]
