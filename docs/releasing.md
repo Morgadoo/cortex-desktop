@@ -275,8 +275,13 @@ in `/app/share/licenses/io.github.morgadoo.cortex-desktop/` in the Flatpak.
 A library with no licence text stops the script, in the pull request first (CI's webview job). Look for the
 text in the library's own repository, put it in `scripts/licences/`, and write the exception with its reason
 in `scripts/licences/list.json`. That file also names what no lock file does: what `sherpa-onnx` and
-`llama.cpp` contain, and the Rust standard library. The script stops when one of these three changes
-version: see what the new one contains, and update the file.
+`llama.cpp` contain, and the Rust standard library of the app and of `js-runtime.wasm`. The script stops when
+one of these changes version: see what the new one contains, and update the file.
+
+`js-runtime.wasm` also holds what Rust links for its target: `wasi-libc`, `compiler_builtins`, `wasip2` and
+`wit-bindgen`. With another Rust, build it with `-Clink-arg=-Map=<file>`, which changes none of its bytes, and
+compare that list with the map. The commit of `wasi-libc` is in the `VERSION` of the wasi-sdk that Rust's own
+build names (`src/ci/docker/host-x86_64/dist-various-2/Dockerfile`).
 
 ## Dependency advisories we cannot fix yet
 

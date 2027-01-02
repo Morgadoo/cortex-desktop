@@ -84,6 +84,7 @@ if (import.meta.main) {
     'sherpa-onnx': app.find(({ name }) => name === 'sherpa-onnx-sys')?.version,
     'llama.cpp': read('src-tauri/src/chat/models/local_models/llama-release.json').tag,
     Rust: /channel = "(.*)"/.exec(readFileSync(join(root, 'src-tauri/rust-toolchain.toml'), 'utf8'))[1],
+    'Rust of js-runtime.wasm': /^RUST=(.*)$/m.exec(readFileSync(join(root, 'scripts/build-js-runtime.sh'), 'utf8'))[1],
   };
   for (const [name, version] of Object.entries(versions)) if (now[name] !== version) throw new Error(`${name} is now ${now[name]}: see what it contains and update scripts/licences/list.json`);
   const libraries = [...app, ...script, ...npmPackages(read('package-lock.json'), root)];

@@ -231,6 +231,8 @@ def _():
     invoke(d, "chat_run_task", {"id": OLD})
     waiting = until(lambda: routine()["needsYou"], "the run to wait", 60)
     assert waiting["tool"].endswith("send_email") and letters() == [], (waiting, letters())
+    # The app waits a moment before the page has drawn it.
+    until(lambda: js("return !!document.querySelector('.activity-row.approval')"), "the row of the waiting run", 20)
     js("[...document.querySelectorAll('.activity-row.approval')].pop().click()")
     until(lambda: LETTER["to"] in text_of(d, ".approval-card"), "the card", 20)
     shot("card")

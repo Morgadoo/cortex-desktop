@@ -232,7 +232,7 @@ it through a temporary file. Moving a file between sealed and plain is a data mi
 | `src-tauri/i18n/{ar,de,es,fr,pt}.json` | `scripts/translate_ui.py` | a Rust test: every catalog string translated |
 | `src-tauri/dist/vendor/{mermaid,marp}.js` (gitignored, under `dist/`) | `scripts/build-webview.mjs`, from the pinned `mermaid` and `@marp-team/marp-core` packages | the build fails if one is missing or imports from a URL |
 | `src-tauri/gen/schemas/` (gitignored, not committed) | `tauri-build`, on every build | no |
-| `src-tauri/crates/cortex-sandbox/wasm/js-runtime.wasm` | `scripts/build-js-runtime.sh` | no |
+| `src-tauri/crates/cortex-sandbox/wasm/js-runtime.wasm` | `scripts/build-js-runtime.sh`, with the compiler that it names | `scripts/test_private_paths.py`: no home path in it. No job builds it again |
 | `src-tauri/icons/` | `npm run icons:desktop` | no |
 | `scripts/check-layers-allow.txt` | `scripts/check-layers.py --write` (empty now; keep it so) | `check-layers.py` |
 

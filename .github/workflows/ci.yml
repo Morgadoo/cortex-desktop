@@ -66,6 +66,8 @@ jobs:
         run: python3 -B scripts/test_script_modes.py
       - name: The workflows run what is pinned, and their verdict counts every job
         run: python3 -B scripts/test_workflows.py
+      - name: No binary holds the path of a home folder
+        run: python3 -B scripts/test_private_paths.py
       - name: Sort the changed files
         id: sort
         env:
