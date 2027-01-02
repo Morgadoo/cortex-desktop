@@ -439,3 +439,74 @@ async fn a_routine_that_may_not_write_its_file_saves_a_document() {
         );
     }
 }
+
+/// The refusal names the document only where the run can make one. Without an agent the canvas is
+/// left to be looked for, and the request after the refusal brings it.
+#[tokio::test]
+async fn the_refusal_of_a_file_names_only_what_the_run_can_use() {
+    for (has_agent, tools, asks, can) in [
+        (false, vec![], vec![], true),
+        (true, vec![], vec![], true),
+        (true, vec!["browser", "filesystem"], vec![], false),
+        (true, vec![], vec!["canvas"], false),
+    ] {
+        let mut w = world(Chat).await;
+        w.routine(false);
+        let dir = w.s.host.dir.path();
+        let owned = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+        let mut agent = agents::templates().remove(0);
+        (agent.id, agent.model) = ("ana".into(), Some(MODEL.into()));
+        (agent.tools, agent.ask_tools) = (owned(&tools), owned(&asks));
+        agents::save(dir, agent).unwrap();
+        let mut chat = store::load_conversation(dir, CHAT).unwrap();
+        chat.agent_id = has_agent.then(|| "ana".into());
+        store::save_conversation(dir, &chat).unwrap();
+
+        let steps = [w.open("/one"), w.file("filesystem__fs_write", "news.txt")];
+        let mut turns: Vec<_> = steps.into_iter().map(|(t, i)| calls(t, i)).collect();
+        turns.extend((0..4).map(|_| says("The file was not written.")));
+        let model = MockCompletionModel::from_stream_turns(turns);
+        w.s.host.model(MODEL, model.clone().erase());
+        run(&w.s.host, &w.s.asked).await.unwrap();
+        let ends = super::super::turn_tests::tool_ends(&w.s.host);
+        let told = &ends[1].0;
+        assert!(told.contains("nobody is watching"), "{told}");
+        assert_eq!(told.contains("`canvas`"), can, "{tools:?} {asks:?}: {told}");
+        assert_eq!(told.contains("in your answer, and say"), !can, "{told}");
+        if can {
+            let sent = |request: usize| {
+                let tools = &model.requests()[request].tools;
+                tools.iter().any(|t| t.name.to_string() == builtins::CANVAS)
+            };
+            assert_eq!((sent(1), sent(2)), (has_agent, true), "before, after");
+        }
+    }
+}
+
+/// A move has no text to save, so the run is told to leave the files and say so.
+#[tokio::test]
+async fn a_routine_that_may_not_move_files_says_which() {
+    let mut w = world(Chat).await;
+    w.routine(false);
+    let (from, to) = (w.s.folder.join("list.txt"), w.s.folder.join("old.txt"));
+    let moves = json!({ "moves": [{ "from": from, "to": to }] });
+    let text = json!({ "kind": "document", "title": "List", "content": "a" });
+    let steps = vec![
+        w.open("/one"),
+        ("filesystem__fs_move", moves),
+        (builtins::CANVAS, text),
+    ];
+    let ends = w.make(steps, false).await;
+    assert!(ends[1].1 && !ends[2].1 && from.exists(), "{ends:?}");
+    assert!(
+        ends[1].0.contains("Leave the files as they are"),
+        "{ends:?}"
+    );
+    assert!(!ends[1].0.contains("canvas"), "{ends:?}");
+    let left_out = w.s.host.state.part::<ScheduledRuns>().left_out("routine");
+    let chat = store::load_conversation(w.s.host.dir.path(), CHAT).unwrap();
+    let steps = problem_of(&chat.messages, true, false);
+    let step = StepLeftOut::AfterReading;
+    let problem = with_left_out(steps, &left_out, &chat.messages);
+    assert_eq!(problem, Some(RunProblem::LeftOut { step, failed: true }));
+}

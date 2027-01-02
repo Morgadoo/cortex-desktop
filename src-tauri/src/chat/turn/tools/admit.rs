@@ -20,7 +20,7 @@ use super::facts::{self, Call};
 use super::{approval_risk, code_auto, pushes, task_commands, ApprovalMode, ChatTool, Outcome};
 use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
-use crate::chat::scheduled_runs::StepLeftOut;
+use crate::chat::scheduled_runs::{StepLeftOut, FILE_NOT_WRITTEN};
 use crate::chat::turn::scope::current::{current, Current};
 use crate::chat::{agents, grants, sandbox, store};
 use crate::tools::error::ToolError;
@@ -612,24 +612,27 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
 }
 
 /// What the model is told of a call that the untrusted-content gate asked about and nobody
-/// approved. A run nobody watches says so in its result.
-/// The text of a file is not lost with it: a document of Cortex needs no approval.
+/// approved. A run nobody watches says so in its result. The runner adds where the text of a file
+/// can go instead; a move or a delete has none.
 pub(super) fn declined_after_reading(call: &Call<'_>, why: Option<&ApprovalReason>) -> Outcome {
     if !call.mode.unattended() || call.host.waits_for_approval(call.chat) {
         return Outcome::err("tool call not approved");
     }
-    if why.is_some_and(|why| why.kind == "untrusted_write") {
-        call.host
-            .leaves_out(call.chat, StepLeftOut::FileAfterReading);
-        return Outcome::err(
-            "This call was not made: the chat has read content from outside, so changing a file \
-             needs the user's approval, and nobody is watching this run to give it. Do not lose the \
-             work: a document in Cortex needs no approval. Save the text there with the `canvas` \
-             tool, with `kind` \"document\", and say in your answer that the file was not written \
-             and the title of the document that has the text.",
-        );
+    let file = why.is_some_and(|why| why.kind == "untrusted_write");
+    if file && matches!(call.tool.tool_name.as_str(), "fs_write" | "fs_edit") {
+        let step = StepLeftOut::FileAfterReading;
+        call.host.leaves_out(call.chat, step);
+        return Outcome::err(FILE_NOT_WRITTEN);
     }
     call.host.leaves_out(call.chat, StepLeftOut::AfterReading);
+    if file {
+        return Outcome::err(
+            "This call was not made: the chat has read content from outside, so moving or deleting \
+             files needs the user's approval, and nobody is watching this run to give it. Leave \
+             the files as they are, and say in your answer which ones you would have moved or \
+             deleted, and where to.",
+        );
+    }
     Outcome::err(
         "This call was not made: the chat has read content from outside, and nobody is watching \
          this run to approve it. Describe what you would have run instead.",

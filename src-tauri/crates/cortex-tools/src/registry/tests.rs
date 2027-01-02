@@ -2244,3 +2244,20 @@ fn a_card_about_what_was_read_keeps_nothing_and_needs_somebody() {
     assert_eq!(*told.0.lock().unwrap(), [(true, true), (true, false)]);
     assert!(registry.saved_tool_policy("browser", "fetch").is_none());
 }
+
+/// Each message between two agents passes on what was read, and is kept only when it is news.
+#[test]
+fn what_is_passed_on_again_is_not_saved_again() {
+    let registry = browsing();
+    let host = Arc::new(SavingHost::default());
+    registry.set_host(host.clone());
+    registry.record_found("a", crate::exposure::FOUND_SHARED, None);
+    let saved = || {
+        registry.continue_exposure("a", "b");
+        host.0.lock().unwrap().take().is_some()
+    };
+    assert!(saved());
+    assert!(!saved() && !saved());
+    registry.record_found("a", crate::exposure::FOUND_WEB, None);
+    assert!(saved());
+}

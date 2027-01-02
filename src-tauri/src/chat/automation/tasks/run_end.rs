@@ -15,11 +15,11 @@
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use rig_core::completion::message::{AssistantContent, Message, UserContent};
+use rig_core::completion::message::{AssistantContent, Message, ToolResultContent, UserContent};
 use serde::{Deserialize, Serialize};
 
 use super::{load, store, Task, TaskStatus};
-use crate::chat::scheduled_runs::StepLeftOut;
+use crate::chat::scheduled_runs::{StepLeftOut, FILE_NOT_WRITTEN};
 
 /// How many runs a task remembers.
 const KEPT: usize = 20;
@@ -87,16 +87,17 @@ pub(in crate::chat) fn problem_of(
     if !answered {
         return Some(RunProblem::NoAnswer);
     }
-    let failed = failed_steps(messages, |_, _| false);
-    (!failed.is_empty()).then(|| RunProblem::StepsFailed {
-        count: u32::try_from(failed.len()).unwrap_or(u32::MAX),
+    let failed = failed_steps(messages, false);
+    (failed > 0).then(|| RunProblem::StepsFailed {
+        count: u32::try_from(failed).unwrap_or(u32::MAX),
     })
 }
 
-/// Failed calls by tool, in order; a later success of the same tool clears them, as does one of a
-/// tool that did the same work: `instead(failed, done)`.
-fn failed_steps(messages: &[Message], instead: impl Fn(&str, &str) -> bool) -> Vec<String> {
-    let mut failed: Vec<String> = Vec::new();
+/// How many calls failed and were not done again: a later success of the same tool clears them.
+/// With `documents`, one of the canvas also clears a file that was not written for want of a yes,
+/// and no other failure of a file's.
+fn failed_steps(messages: &[Message], documents: bool) -> usize {
+    let mut failed: Vec<(String, bool)> = Vec::new();
     for message in messages {
         let Message::User { content } = message else {
             continue;
@@ -107,13 +108,17 @@ fn failed_steps(messages: &[Message], instead: impl Fn(&str, &str) -> bool) -> V
             };
             let name = result.name.to_string();
             if result.is_error {
-                failed.push(name);
+                let not_written = result.content.iter().any(
+                    |c| matches!(c, ToolResultContent::Text(t) if t.text.starts_with(FILE_NOT_WRITTEN)),
+                );
+                failed.push((name, documents && not_written));
             } else {
-                failed.retain(|n| *n != name && !instead(n, &name));
+                let document = name == crate::chat::tool_names::CANVAS;
+                failed.retain(|(n, not_written)| *n != name && !(document && *not_written));
             }
         }
     }
-    failed
+    failed.len()
 }
 
 /// `problem`, or what the run `left_out` when that explains more: a step that failed because
@@ -130,10 +135,7 @@ pub(in crate::chat) fn with_left_out(
         None => step.outward(),
         // The text it could not write to a file is in a document.
         Some(RunProblem::StepsFailed { .. }) if step == StepLeftOut::FileAfterReading => {
-            let document = |failed: &str, done: &str| {
-                failed.starts_with("filesystem__") && done == crate::chat::tool_names::CANVAS
-            };
-            !failed_steps(messages, document).is_empty()
+            failed_steps(messages, true) > 0
         }
         Some(RunProblem::StepsFailed { .. }) => true,
         other => return other,
@@ -321,7 +323,6 @@ pub(in crate::chat) fn report_status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rig_core::completion::message::ToolResultContent;
     use rig_core::message::AssistantMessage;
     use serde_json::json;
 
@@ -351,6 +352,51 @@ mod tests {
             status_of(problem_of(&messages, true, false).as_ref()),
             TaskStatus::Failed
         );
+    }
+
+    /// A document has the text of a file that was not written for want of a yes. It stands in for
+    /// no move, and for no file that failed for another reason.
+    #[test]
+    fn a_document_stands_in_only_for_a_file_that_nobody_could_approve() {
+        let failed = |tool: &str, told: &str| {
+            let mut step = step("1", tool, true);
+            let Some(Message::User { content }) = step.last_mut() else {
+                unreachable!()
+            };
+            let Some(UserContent::ToolResult(result)) = content.iter_mut().next() else {
+                unreachable!()
+            };
+            result.content = vec![ToolResultContent::text(told)];
+            step
+        };
+        let refused = format!("{FILE_NOT_WRITTEN} Save it in a document.");
+        let not_written = || failed("filesystem__fs_write", &refused);
+        let document = || step("2", "canvas", false);
+        let moved = failed("filesystem__fs_move", "This call was not made.");
+        let disk = failed("filesystem__fs_write", "No space left on device");
+        let file = StepLeftOut::FileAfterReading;
+        let after = StepLeftOut::AfterReading;
+        for (messages, left_out, expected) in [
+            (vec![not_written(), document()], vec![file], false),
+            (vec![not_written()], vec![file], true),
+            (vec![document(), not_written()], vec![file], true),
+            (vec![moved.clone(), document()], vec![after], true),
+            (
+                vec![moved, not_written(), document()],
+                vec![after, file],
+                true,
+            ),
+            (vec![disk, not_written(), document()], vec![file], true),
+        ] {
+            let messages = messages.concat();
+            let steps = problem_of(&messages, true, false);
+            let Some(RunProblem::LeftOut { failed, .. }) =
+                with_left_out(steps, &left_out, &messages)
+            else {
+                panic!("{left_out:?}")
+            };
+            assert_eq!(failed, expected, "{messages:?}");
+        }
     }
 
     #[test]

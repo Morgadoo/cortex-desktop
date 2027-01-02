@@ -523,11 +523,8 @@ impl ToolRegistry {
             return;
         }
         self.change_exposure(conversation, |exposure| {
-            if before.outside.seen() > 0 {
-                exposure.outside.read(None);
-            }
-            exposure.merge(before);
-            true
+            let read = before.outside.seen() > 0 && exposure.outside.read(None);
+            exposure.merge(before) || read
         });
     }
 

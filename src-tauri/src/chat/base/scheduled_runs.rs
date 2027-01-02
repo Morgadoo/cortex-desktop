@@ -104,6 +104,12 @@ pub enum StepLeftOut {
     Unclear,
 }
 
+/// How the model is told of a file that was not written for [`StepLeftOut::FileAfterReading`]. The
+/// end of the run knows by these words which failed step a document can stand in for.
+pub(crate) const FILE_NOT_WRITTEN: &str = "The file was not written: the chat has read content \
+    from outside, so a change to a file needs the user's approval, and nobody is watching this run \
+    to give it.";
+
 impl StepLeftOut {
     /// Whether the run was to reach something outside this computer, which no other step of it
     /// can have done instead.

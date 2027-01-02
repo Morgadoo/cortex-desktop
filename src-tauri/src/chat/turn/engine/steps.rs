@@ -749,6 +749,14 @@ fn track_loaded_tools(
             }
         }
     }
+    // The refusal of a file names the canvas, which a lean request leaves to be looked for.
+    let canvas = builtins::CANVAS.to_string();
+    if outcome.is_error
+        && outcome.text.ends_with(super::runner::IN_A_DOCUMENT)
+        && !conversation.loaded_tools.contains(&canvas)
+    {
+        conversation.loaded_tools.push(canvas);
+    }
     if call.function.name.as_str() == handlers::UNLOAD_TOOLS && !outcome.is_error {
         // Unloaded tools leave the next request; find_tools brings them back.
         if let Ok(gone) = serde_json::from_str::<Value>(&outcome.text) {

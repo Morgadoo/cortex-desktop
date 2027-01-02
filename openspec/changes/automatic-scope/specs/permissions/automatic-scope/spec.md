@@ -250,11 +250,15 @@ Where nobody can answer, a call that would ask, whichever check asks, SHALL be r
 
 #### Scenario: A file after a page, with nobody there
 - **WHEN** a routine set to refuse and continue reads a page and then writes a file
-- **THEN** no card appears, the file is not written, and the assistant is told to save the text as a document in Cortex and to name it in its answer
+- **THEN** no card appears, the file is not written, and the assistant is told to save the text as a document in Cortex and to name it in its answer, or to put the text in its answer where it may not make a document
 
 #### Scenario: How that run ends
 - **WHEN** the routine saved the document
 - **THEN** the run counts as finished, and its result says that the file was not changed; without the document it counts as failed
+
+#### Scenario: A move after a page, with nobody there
+- **WHEN** that routine wants to move or delete files and then saves a document
+- **THEN** the files stay, the assistant is told to say which ones it would have changed, and the run counts as failed
 
 #### Scenario: Paying in a routine that does not pause
 - **WHEN** a routine with "Allow changes" that is set to refuse and continue calls a tool that pays or publishes
