@@ -77,8 +77,9 @@ release whose version did not change is one no installed copy would take.
 2. builds Linux, and macOS (Apple silicon and Intel) and Windows if asked, and uploads the
    installers, the signed update packages and `latest.json` to the draft, and builds the Flatpak
    (`.github/workflows/flatpak.yml`);
-3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
-   has a pre-release part (`-beta.1`, `-rc.1`);
+3. stops if a signature in `latest.json` does not name this version, which every installed copy would
+   refuse (`scripts/check-update-signatures.mjs`), then publishes it, as GitHub's latest release when it
+   is stable, as a pre-release when the version has a pre-release part (`-beta.1`, `-rc.1`);
 4. attaches `Cortex.flatpak` to it, and copies its `latest.json` to `preview.json` on the
    `updater` release, with links that name this release.
 
