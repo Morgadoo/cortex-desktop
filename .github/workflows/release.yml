@@ -1,8 +1,12 @@
 name: Release
 
-# Builds Cortex when a version tag is pushed, and publishes it as a GitHub release with signed update
-# packages and the updater's latest.json. See docs/releasing.md. Linux only, unless the repository
-# variable RELEASE_ALL_PLATFORMS is `true`.
+# Builds Cortex when a version tag is pushed, signs it, and publishes it as a GitHub release with the
+# updater's latest.json. See docs/releasing.md. Linux only, unless the repository variable
+# RELEASE_ALL_PLATFORMS is `true`.
+#
+# The key that signs updates is a secret of the environment `release`, which waits for a person. One job
+# uses it, `sign`, so a release asks once. It compiles nothing and runs only Tauri's own signer, and what
+# compiles has neither the key nor a token that can write.
 #
 #   v0.6.0          a stable release: GitHub's "latest", which the Stable channel follows
 #   v0.6.0-beta.1   a preview: a pre-release, which only the Preview channel follows
@@ -19,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -27,10 +31,12 @@ env:
 
 jobs:
   prepare:
-    name: Check the version and open a draft release
+    name: Check the version and the setup
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # to look at the environment
     outputs:
-      release_id: ${{ steps.release.outputs.id }}
       matrix: ${{ steps.systems.outputs.matrix }}
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
@@ -52,6 +58,17 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${tag}\nprerelease=${tag.includes("-")}\n`);
           '
+      # An environment that does not exist is made on first use, and asks nobody.
+      - name: The signing waits for a person
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '.protection_rules[].type' || true)
+          if [ -z "$PUBKEY" ] || ! grep -qx required_reviewers <<< "$rules"; then
+            echo "::error::Set the variable UPDATER_PUBKEY, and the environment \"release\" with a required reviewer, first (docs/releasing.md)."
+            exit 1
+          fi
       - name: Which systems
         id: systems
         env:
@@ -64,30 +81,6 @@ jobs:
             {"name":"Windows","os":"windows-latest","target":"x86_64-pc-windows-msvc"}'
           [ "$ALL" = true ] && linux="$linux,$others"
           echo "matrix={\"include\":[${linux//$'\n'/}]}" >> "$GITHUB_OUTPUT"
-      - name: The signing key is set up
-        env:
-          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
-          PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if [ -z "$PUBKEY" ] || [ -z "$PRIVATE_KEY" ]; then
-            echo "::error::Set the UPDATER_PUBKEY variable and the TAURI_SIGNING_PRIVATE_KEY secret first (docs/releasing.md)."
-            exit 1
-          fi
-      - name: Draft release
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
-            -f tag_name="$GITHUB_REF_NAME" \
-            -f name="Cortex $VERSION" \
-            -F draft=true \
-            -F prerelease="$PRERELEASE" \
-            -F generate_release_notes=true \
-            --jq .id)
-          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   package-list:
     needs: prepare
@@ -148,8 +141,8 @@ jobs:
       - name: The helper of the package store
         if: runner.os == 'Linux'
         run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
-      # The repository's release settings on top of tauri.conf.json: update packages on, its own
-      # update signing key, and no code-signing identity of the original project's.
+      # The repository's release settings on top of tauri.conf.json: its own update signing key, and no
+      # code-signing identity of the original project's.
       # A pre-release on Windows makes only the NSIS installer (which the updater uses): an MSI's
       # version cannot carry a pre-release part such as -beta.2.
       - name: Release configuration
@@ -167,78 +160,107 @@ jobs:
             }
             fs.writeFileSync("src-tauri/tauri.release.conf.json", JSON.stringify(conf, null, 2));
           '
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+      - name: Build the packages
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # The updater reads releases from this repository, so a fork's builds follow the fork.
           CORTEX_RELEASES_REPO: ${{ github.repository }}
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
+      - name: Gather them
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir packages && cd "src-tauri/target/$TARGET/release/bundle"
+          # What the updater takes on macOS is the app itself, in an archive. Not tried on macOS yet.
+          if [ -d macos ]; then COPYFILE_DISABLE=1 tar -czf "$GITHUB_WORKSPACE/packages/Cortex_${TARGET%%-*}.app.tar.gz" -C macos Cortex.app; fi
+          find . -maxdepth 2 -type f \( -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.exe' -o -name '*.msi' \) -exec cp {} "$GITHUB_WORKSPACE/packages/" \;
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          releaseId: ${{ needs.prepare.outputs.release_id }}
-          args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
-          includeUpdaterJson: true
-          updaterJsonPreferNsis: true
+          name: packages-${{ matrix.target }}
+          path: packages
+          if-no-files-found: error
 
-  # The Flatpak (flatpak.yml), attached to the release by the publish job.
+  # The Flatpak (flatpak.yml), attached to the release by `publish`.
   flatpak:
     needs: [prepare, package-list]
     uses: ./.github/workflows/flatpak.yml
     with:
       package_list_made: true
 
-  publish:
-    name: Publish and update the channels
+  sign:
+    name: Sign the packages
     needs: [prepare, build, flatpak]
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Get the updater's manifest from the draft
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+      - name: Sign, for this version
         env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ needs.prepare.outputs.release_id }}
-        run: |
-          # By the draft's id: after a second run, two drafts can have the same tag.
-          url=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets?per_page=100" --jq '.[] | select(.name == "latest.json").url')
-          mkdir channel
-          gh api -H "Accept: application/octet-stream" "${url:?The draft has no latest.json}" > channel/latest.json
-      - name: Every update is signed for this version
-        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: node scripts/check-update-signatures.mjs channel/latest.json "$VERSION"
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The environment \"release\" has no secret TAURI_SIGNING_PRIVATE_KEY (docs/releasing.md). Nothing was published."
+            exit 1
+          fi
+          for file in packages/*; do
+            case "$file" in *.dmg) ;; *) node_modules/.bin/tauri signer sign --app-version "$VERSION" "$file" > /dev/null ;; esac
+          done
+      - name: The updater's manifest
+        env:
+          UPDATER_PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node scripts/release-manifest.mjs packages "$VERSION" "$GITHUB_REPOSITORY"
+          node scripts/check-update-signatures.mjs packages/latest.json "$VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed
+          path: packages
+
+  publish:
+    name: Publish and update the channels
+    needs: [prepare, sign]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The signed packages, the Flatpak, and the list of reported packages, on which a later release
+      # falls back when OSV's files cannot be fetched.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: '{signed,flatpak,package-list}'
+          path: release
+          merge-multiple: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          ID: ${{ needs.prepare.outputs.release_id }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           # A stable release becomes GitHub's "latest", which is the Stable channel.
-          if [ "$PRERELEASE" = true ]; then latest=false; else latest=true; fi
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -f make_latest="$latest" > /dev/null
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: flatpak
-      - name: Attach the Flatpak
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" Cortex.flatpak --repo "$GITHUB_REPOSITORY" --clobber
-      # A later release falls back on it when OSV's files cannot be fetched.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: package-list
-      - name: Attach the list of reported packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" package-list.gz --repo "$GITHUB_REPOSITORY" --clobber
+          if [ "$PRERELEASE" = true ]; then kind=(--prerelease --latest=false); else kind=(--latest); fi
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Cortex $VERSION" --generate-notes "${kind[@]}"
       - name: Point the Preview channel at this release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Its links go through GitHub's "latest", which is never a preview: name this release instead.
-          sed "s#/releases/latest/download/#/releases/download/$GITHUB_REF_NAME/#g" channel/latest.json > channel/preview.json
+          cp release/latest.json preview.json
           if ! gh release view updater --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create updater --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
               --target "$GITHUB_SHA" --title "Update channels" \
               --notes "Not a release. Holds preview.json, which the Preview update channel reads; every release replaces it."
           fi
-          gh release upload updater channel/preview.json --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload updater preview.json --repo "$GITHUB_REPOSITORY" --clobber

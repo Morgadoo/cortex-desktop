@@ -56,6 +56,16 @@ class Workflows(unittest.TestCase):
         wrong = [u for u in uses if not re.search(r"uses: (\./|[\w./-]+@[0-9a-f]{40} # \S)", u[1])]
         self.assertEqual(wrong, [], "name the action's full commit, with its version in a comment")
 
+    def test_the_signing_key_is_only_in_the_job_that_waits_for_a_person(self):
+        holders = []
+        for f in WORKFLOWS:
+            for name, job in re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n|  #.*\n)+)", f.read_text().split("\njobs:\n")[1] + "\n", re.M):
+                if "secrets.TAURI_SIGNING" in job or "secrets: inherit" in job:
+                    holders.append((f.name, name))
+                    self.assertIn("\n    environment: release\n", "\n" + job)
+                    self.assertNotRegex(job, r"cargo |tauri build|npm run|contents: write")
+        self.assertEqual(holders, [("release.yml", "sign")])
+
     def test_all_checks_waits_for_every_job_and_always_runs(self):
         job = CI.split("\n  all-checks:\n")[1]
         self.assertEqual(re.search(r"needs: \[(.*)\]", job)[1].split(", "), [j for j in JOBS if j != "all-checks"])
