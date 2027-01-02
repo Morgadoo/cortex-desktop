@@ -171,21 +171,37 @@ async function audioForm() {
     );
   };
   const ttsBody = h('div', { class: 'audio-fields' });
+  const engines = (options: [string, string][], current: string): [string, string][] => (showAdvanced.get() || current === 'mistral' ? [...options, ['mistral', 'Mistral']] : options);
+  const mistralModel = (part: typeof s.stt | typeof s.tts, models: string[] = []) => {
+    const saved = part.mistralModel ?? '';
+    const choices: [string, string][] = models.map((id) => [id, id]);
+    if (!saved || !models.includes(saved)) choices.unshift([saved, saved ? `${saved} · ${translate('Unavailable') ?? 'Unavailable'}` : 'Choose a model']);
+    return field(
+      part === s.stt ? 'Speech-to-text model' : 'Read-aloud model',
+      select(choices, saved, (id) => (part.mistralModel = id)),
+      !models.length ? 'Check your Mistral connection and voice settings.' : part === s.stt ? 'Manual dictation sends recordings to Mistral. Review the text before sending.' : 'Read aloud and voice tests send text to Mistral.'
+    );
+  };
   const renderStt = () =>
     clear(
       sttBody,
       field('Microphone', microphoneSelect()),
       field(
         'Transcribed by',
-        select(showAdvanced.get() || s.stt.engine === 'hex-http' ? [...STT_ENGINES, ['hex-http', 'Hex (local)']] : STT_ENGINES, s.stt.engine, (v) => {
+        select(engines(showAdvanced.get() || s.stt.engine === 'hex-http' ? [...STT_ENGINES, ['hex-http', 'Hex (local)']] : STT_ENGINES, s.stt.engine), s.stt.engine, (v) => {
           keys.sttKey = '';
           keys.clearSttKey = false;
           if (v === 'hex-http' && !['pt', 'en'].includes(s.stt.language)) s.stt.language = '';
           s.stt.engine = v as typeof s.stt.engine;
+          if (v === 'mistral') {
+            s.stt.autoSend = false;
+            s.stt.mistralModel ||= view.mistralTranscription?.[0] ?? '';
+          }
           if (v === 'builtin' && !/^(whisper-|parakeet-|qwen3-asr-)/.test(s.stt.model)) s.stt.model = '';
           renderStt();
         })
       ),
+      s.stt.engine === 'mistral' ? mistralModel(s.stt, view.mistralTranscription) : null,
       s.stt.engine === 'builtin'
         ? hasFeature('local-models')
           ? speechChoice(s.stt)
@@ -249,7 +265,7 @@ async function audioForm() {
             )
           )
         : null,
-      s.stt.engine !== 'off'
+      s.stt.engine !== 'off' && s.stt.engine !== 'mistral'
         ? row(
             'Send automatically after dictation',
             '',
@@ -260,7 +276,37 @@ async function audioForm() {
       s.stt.engine === 'builtin' ? serviceOptions() : null
     );
   const voiceList = h('datalist', { id: 'tts-voices' });
+  let presets: [string, string][] | undefined;
+  const presetField = () => {
+    const id = s.tts.mistralVoice ?? '';
+    const options = [...(presets ?? [])];
+    if (!options.some(([value]) => value === id)) options.unshift([id, id ? (presets ? `${id} · ${translate('Unavailable') ?? 'Unavailable'}` : id) : 'Choose a preset voice']);
+    const picker = select(options, id, (v) => (s.tts.mistralVoice = v));
+    picker.disabled = !presets?.length;
+    const load = button({
+      label: 'Load Mistral voices',
+      disabled: !view.mistralSpeech?.length,
+      onClick: async () => {
+        load.disabled = true;
+        try {
+          const voices = await audioApi.voices('mistral', '');
+          if (s.tts.engine !== 'mistral' || !load.isConnected) return;
+          if (!voices.length) throw new Error();
+          presets = voices.map(([value, name]) => [value, value === 'voice_480' ? 'Gabriela — Portuguese (region unspecified)' : name]);
+          renderTts();
+          ttsBody.querySelector<HTMLSelectElement>('select[data-presets]')?.focus();
+        } catch {
+          toast('Check your Mistral connection and voice settings.', 'error');
+        } finally {
+          load.disabled = false;
+        }
+      },
+    });
+    picker.dataset.presets = '';
+    return h('div', {}, field('Voice', picker), load);
+  };
   const loadVoices = async () => {
+    if (s.tts.engine === 'mistral') return;
     const voices =
       s.tts.engine === 'browser' && 'speechSynthesis' in window
         ? speechSynthesis.getVoices().map((v) => [v.name, `${v.name} (${v.lang})`] as [string, string])
@@ -290,12 +336,19 @@ async function audioForm() {
       ttsBody,
       field(
         'Read by',
-        select(TTS_ENGINES, s.tts.engine, (v) => {
+        select(engines(TTS_ENGINES, s.tts.engine), s.tts.engine, (v) => {
+          keys.ttsKey = '';
+          keys.clearTtsKey = false;
           s.tts.engine = v as typeof s.tts.engine;
+          if (v === 'mistral') {
+            s.tts.autoPlay = false;
+            s.tts.mistralModel ||= view.mistralSpeech?.[0] ?? '';
+          }
           renderTts();
           void loadVoices();
         })
       ),
+      s.tts.engine === 'mistral' ? mistralModel(s.tts, view.mistralSpeech) : null,
       s.tts.engine === 'provider'
         ? h(
             'p',
@@ -328,9 +381,9 @@ async function audioForm() {
             text(s.tts.model, s.tts.engine === 'elevenlabs' ? 'eleven_multilingual_v2' : s.tts.engine === 'xai' ? 'grok-tts' : 'Voice model, e.g. kokoro', (v) => (s.tts.model = v))
           )
         : null,
-      s.tts.engine !== 'off' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,
-      s.tts.engine !== 'off' && s.tts.engine !== 'xai' ? field('Speed', h('div', { class: 'speed-row' }, speed, speedLabel)) : null,
-      s.tts.engine !== 'off'
+      s.tts.engine === 'mistral' ? presetField() : s.tts.engine !== 'off' ? field('Voice', h('div', {}, voiceInput, voiceList)) : null,
+      !['off', 'xai', 'mistral'].includes(s.tts.engine) ? field('Speed', h('div', { class: 'speed-row' }, speed, speedLabel)) : null,
+      s.tts.engine !== 'off' && s.tts.engine !== 'mistral'
         ? h(
             'div',
             { class: 'setting-row' },
@@ -367,7 +420,7 @@ async function audioForm() {
     onClick: async () => {
       try {
         await reported(persist(), providerSaveMessage);
-        await reported(speakText('Hello! This is how answers will sound.', null));
+        await reported(speakText('Hello! This is how answers will sound.', null, undefined, undefined, true));
       } catch {
         // Already shown.
       }
@@ -466,7 +519,7 @@ function wakeWordCard(): HTMLElement {
     changed({ phrase: phrase.value.trim() || 'Hey Cortex' });
     toast('Saved.');
   });
-  const local = audioSettings?.stt.engine === 'builtin' || (audioSettings?.stt.engine === 'openai' && /localhost|127\.0\.0\.1|\[::1\]/.test(audioSettings.stt.baseUrl ?? ''));
+  const local = audioSettings?.stt.engine === 'builtin' || audioSettings?.stt.engine === 'mistral' || (audioSettings?.stt.engine === 'openai' && /localhost|127\.0\.0\.1|\[::1\]/.test(audioSettings.stt.baseUrl ?? ''));
   return card(
     h('h3', {}, 'Wake word'),
     h(
