@@ -2,3 +2,14 @@
 # whisper-rs-sys ships bindings for its bundled whisper.cpp. Use them on builders
 # without libclang, including the CPU-only development toolbox.
 WHISPER_DONT_GENERATE_BINDINGS = "1"
+
+# whisper-rs-sys forwards GGML_* to CMake. Never tune the bundled CPU backend
+# for the builder: even buffer discovery can then require AVX-512. Turning off
+# NATIVE alone enables the six x86 extensions below by default in ggml.
+GGML_NATIVE = "OFF"
+GGML_SSE42 = "OFF"
+GGML_AVX = "OFF"
+GGML_AVX2 = "OFF"
+GGML_BMI2 = "OFF"
+GGML_FMA = "OFF"
+GGML_F16C = "OFF"

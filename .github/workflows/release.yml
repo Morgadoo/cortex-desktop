@@ -161,6 +161,9 @@ jobs:
           # The updater reads releases from this repository, so a fork's builds follow the fork.
           CORTEX_RELEASES_REPO: ${{ github.repository }}
         run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--bundles deb,rpm' || '' }}
+      - name: Check the speech engine CPU baseline
+        if: runner.os == 'Linux'
+        run: bash scripts/check-whisper-cpu.sh src-tauri/target/${{ matrix.target }}/release
       - name: The AppImage, with the WebKit that Debian maintains
         if: runner.os == 'Linux'
         run: scripts/bundle-appimage.sh --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
