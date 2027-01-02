@@ -105,7 +105,7 @@ export function newChatFolders(): string[] {
   return folders;
 }
 
-export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void, carried: Carried[] = []) {
+export async function send(text: string, conversationId: string | null, images: { mediaType: string; data: string }[] = [], onSending?: (id: string) => void, onProvisional?: (id: string) => void, carried: Carried[] = [], own = false) {
   const origin = state.view;
   const approval = approvalNow(conversationId);
   if (!state.model && !state.modelsLoaded && !state.models.length) {
@@ -126,7 +126,7 @@ export async function send(text: string, conversationId: string | null, images: 
   }
   const code = !conversationId && state.view.kind === 'home' && state.view.code;
   if (code && !state.workdir) return false;
-  if (comparing(conversationId)) return sendComparison(text, images, carried, onSending);
+  if (comparing(conversationId)) return sendComparison(text, images, carried, own, onSending);
   const selected = chosenModel();
   const turn = { ...nextTurn(conversationId), approval };
   const { projectId, agentId, workdir, temporary, model: answer } = turn;
@@ -201,6 +201,7 @@ export async function send(text: string, conversationId: string | null, images: 
         text,
         ...turn,
         carried,
+        own,
         model: answer,
         images,
       })
@@ -217,7 +218,7 @@ export async function send(text: string, conversationId: string | null, images: 
     submissions.reject(id);
     return rollback();
   }
-  return true;
+  return id;
 }
 
 /**
@@ -300,13 +301,13 @@ export function setCompareModels(models: string[]) {
 }
 
 /** Sends one prompt to every compared model, each in a temporary conversation of its own. */
-async function sendComparison(text: string, images: { mediaType: string; data: string }[], carried: Carried[], onSending?: (id: string) => void) {
+async function sendComparison(text: string, images: { mediaType: string; data: string }[], carried: Carried[], own: boolean, onSending?: (id: string) => void) {
   const projectId = state.view.kind === 'home' ? (state.view.projectId ?? null) : null;
   const columns = compareModels.map((model) => ({ id: newId(), model }));
   navigate({ kind: 'compare', prompt: text, columns });
   // Keep the comparison on screen, but read just the first column aloud.
   onSending?.(columns[0]!.id);
-  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images, carried })));
+  const results = await Promise.allSettled(columns.map((c) => api.send({ conversationId: c.id, text, model: c.model, speed: state.speed, approval: approvalNow(null), projectId, temporary: true, images, carried, own })));
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed) toast(String(failed.reason), 'error');
   return onSending ? results[0]?.status === 'fulfilled' : results.some((r) => r.status === 'fulfilled');

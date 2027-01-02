@@ -8,6 +8,7 @@ import { call, reported } from '../core/call';
 import { asShown, onShown } from './shown';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { pressed } from '../ui/kept-row';
 import { popover, toast } from '../ui/overlay';
 import { PROFILE_LABEL } from '../core/profiles';
 import { routeView, type RouteView } from './route-reason';
@@ -30,7 +31,7 @@ export function routePill(conversation: Conversation, turn: Turn, advanced: bool
           view.corrected ? h('span', { class: 'route-profile route-corrected', title: 'Should have used' }, PROFILE_LABEL[view.corrected]) : null
         )
       : h('button', { class: 'icon-btn small route-info', title: 'Why this model?', 'aria-label': 'Why this model?', 'aria-haspopup': 'dialog' }, icon('info', 15));
-  button.addEventListener('click', () => openReason(button, conversation, turn, view, onChange));
+  button.onclick = (e) => openReason(pressed(e), conversation, turn, view, onChange);
   return button;
 }
 

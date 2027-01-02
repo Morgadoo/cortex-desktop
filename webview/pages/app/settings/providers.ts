@@ -111,6 +111,11 @@ export async function reviewModelCard(): Promise<HTMLElement> {
         ? "Before you approve a tool the assistant wrote or a change it proposes, another model reviews it and its verdict is on the card. A different model from the chat's is a more independent reviewer."
         : "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review."
     ),
+    h(
+      'p',
+      { class: 'muted' },
+      'In Automatic, the model you choose here also reads the steps about to run and what you wrote in the chat, with the files of your latest message. A cloud model gets this also when the chat uses a model on this computer, except your earlier messages.'
+    ),
     select
   );
 }

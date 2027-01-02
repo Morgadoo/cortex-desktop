@@ -532,7 +532,7 @@ pub(crate) async fn dial(_dir: &std::path::Path) -> std::io::Result<tokio::net::
 /// This computer's own addresses (every interface's), so the proxy never reaches its services
 /// even through a public address.
 #[cfg(target_os = "linux")]
-fn own_addresses() -> Vec<IpAddr> {
+pub(crate) fn own_addresses() -> Vec<IpAddr> {
     let mut out = Vec::new();
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: `getifaddrs` fills `list` with a linked list it allocates; each node is read while
@@ -565,7 +565,7 @@ fn own_addresses() -> Vec<IpAddr> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn own_addresses() -> Vec<IpAddr> {
+pub(crate) fn own_addresses() -> Vec<IpAddr> {
     Vec::new()
 }
 

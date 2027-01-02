@@ -24,10 +24,10 @@ import { workflowPrompt } from '../../pages/workflows';
 import type { ApprovalMode, Part, Speed, Workflow } from '../../core/api';
 import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
-import { callQuiet, invoke, reported } from '../../core/call';
+import { invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
-import { draftAttachments, draftKey, drafts, prepareFiles, recoverDraft, saveDraft, saveDraftSoon, temporaryChats } from '../drafts';
-import { countSkillUse, rememberPrompt } from '../history';
+import { draftAttachments, draftKey, drafts, isGiven, prepareFiles, recoverDraft, rememberTyped, saveDraft, saveDraftSoon, temporaryChats, wasTyped } from '../drafts';
+import { countSkillUse, rememberFiles, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
 import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
@@ -360,7 +360,7 @@ export class Composer {
     const here = this.draftKey === id;
     const all = [text, here ? this.textarea.value : drafts()[id]].filter(Boolean).join('\n');
     if (here) this.setText(all);
-    saveDraft(id, all);
+    saveDraft(id, all, !wasTyped(text));
   }
 
   expanded = false;
@@ -426,6 +426,7 @@ export class Composer {
       // instead, and go one by one once the task ends. Both are kept until then (`queue.ts`).
       const text = this.textarea.value.trim();
       if (!text || !this.conversationId) return;
+      if (!isGiven(key)) rememberTyped(text);
       if (queue) {
         setQueue(this.conversationId, [...(queued.get(this.conversationId) ?? []), text]);
         this.textarea.value = '';
@@ -435,7 +436,7 @@ export class Composer {
         return;
       }
       const id = this.conversationId;
-      const joined = steer(id, text);
+      const joined = steer(id, text, wasTyped(text));
       this.textarea.value = '';
       this.autosize();
       this.renderBar();
@@ -553,15 +554,16 @@ export class Composer {
     window.clearTimeout(this.suggestionTimer);
     const unsent = this.textarea.value;
     const unsentFiles = this.attachments;
+    const own = !!typed && !this.workflow && !isGiven(key);
     this.textarea.value = '';
     this.attachments = [];
     saveDraft(key, '');
     this.renderChips();
     this.renderBar();
     let provisional: string | undefined;
-    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), carriedBy(files));
+    const ok = await send(text.trim(), destination, images, undefined, (id) => (provisional = id), carriedBy(files), own);
     if (!ok) {
-      recoverDraft(key, unsent, unsentFiles, this, provisional);
+      recoverDraft(key, unsent, unsentFiles, this, provisional, !own);
       if (this.draftKey !== key) return;
       this.autosize();
       this.renderChips();
@@ -570,9 +572,9 @@ export class Composer {
     if (ok) {
       // Nothing of a temporary chat goes to the prompt history or the recent files.
       const temporary = temporaryChats.has(destination ?? provisional ?? '');
-      if (typed && !temporary) rememberPrompt(typed);
-      const recent = files.filter((a) => a.file && !temporary).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
-      if (recent.length) void callQuiet('chat_remember_files', { files: recent });
+      // Nor what several models are asked at once: those chats are temporary, and have no id here.
+      if (typed && typeof ok === 'string' && !temporaryChats.has(ok)) void rememberPrompt(typed, ok);
+      if (!temporary) rememberFiles(files);
       if (this.attachments.length || this.textarea.value) return;
       if (this.draftKey !== key && (this.draftKey !== provisional || destination || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
       this.historyIndex = -1;
