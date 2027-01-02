@@ -46,7 +46,7 @@ import { popover, toast } from '../ui/overlay';
 import { applyEvent, changed, navigate, replyPending, state } from '../core/state';
 import { openProject } from '../core/project-page';
 import { trigger } from '../ui/ui';
-import { showContext } from './chat-settings';
+import { showContext } from './context-view';
 import { showAdvanced, showDisclaimer } from '../core/prefs';
 import { visible } from './simple-mode';
 import { codeHeader, crumbLabels } from './code-header';
