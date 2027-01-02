@@ -149,7 +149,7 @@ What a chat, its workers and an agent it exchanges messages with have read SHALL
 - **THEN** what it read adds no card
 
 ### Requirement: Known addresses open without a card
-The address of a search result, one that the person typed in the chat and one in the instructions of its routine SHALL open without a card, up to a limit that a chat and its workers share. Any other new address SHALL ask as the requirement above says.
+The address of a search result, one that the person typed in the chat and one in the instructions that the person saved in its routine's editor SHALL open without a card, up to a limit that a chat and its workers share. Any other new address SHALL ask as the requirement above says.
 
 #### Scenario: A result of the search
 - **WHEN** that chat opens an address that the search gave as a result
@@ -158,6 +158,10 @@ The address of a search result, one that the person typed in the chat and one in
 #### Scenario: An address that the person gave
 - **WHEN** a routine with nobody there reads the calendar and opens the page named in its instructions, or a chat opens an address that the person typed in it
 - **THEN** it opens without a card, and the same address with anything added to it does not
+
+#### Scenario: Instructions that the person did not save
+- **WHEN** the assistant made the routine, its instructions changed outside the editor, or it is from before the app kept who saved them, and a run that refuses opens the page they name
+- **THEN** the page is refused, and the result says to open the routine, check its instructions and save it
 
 #### Scenario: An address from elsewhere in a message
 - **WHEN** the address was only in an earlier version of an edited message, or in a quote, a file, the input of a run, a message of another agent or what the app writes in front of the person's words

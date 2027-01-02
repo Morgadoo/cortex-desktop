@@ -91,6 +91,8 @@ pub enum StepLeftOut {
     #[serde(alias = "sendWithoutChanges")]
     SendNotAllowed,
     Service,
+    /// Open a page that its instructions name, which the person did not save in the editor.
+    PageNotSaved,
     /// A step that could send what the run had read from outside.
     AfterReading,
     /// A change to a file, after reading from outside; the text may be in a document instead.
@@ -129,6 +131,7 @@ impl StepLeftOut {
             Self::Service => ui_text("It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Delete => ui_text("It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::AfterReading => ui_text("It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs."),
+            Self::PageNotSaved => ui_text("It did not open a page that its instructions name, because you have not saved them yourself. Open the routine, check its instructions and save it."),
             Self::FileAfterReading => ui_text("It did not change a file, because it had read pages or messages and nobody was there to approve it. If it saved the text as a document in Cortex, its answer says which. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Protected => ui_text("It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs."),
             Self::Website => ui_text("It did not act on a website: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it."),
@@ -147,7 +150,7 @@ impl StepLeftOut {
             Self::SendNotAllowed => ui_text("Cortex did not send something: you did not allow that from here. In Cortex, open Connections and turn on “Send messages and act on websites” for this messenger."),
             Self::Website => ui_text("Cortex did not act on a website: you did not allow that from here. In Cortex, open Connections and turn on “Send messages and act on websites” for this messenger."),
             Self::Changes => ui_text("Cortex did not change files or run a command: you did not allow that from here. In Cortex, open Connections and turn on “Allow changes” for this messenger."),
-            Self::AfterReading | Self::FileAfterReading => ui_text("Cortex did not do a step, because this chat has read content from outside, such as a web page or a message. Send {0} to start a chat that has read nothing, or ask for it in Cortex.").replace("{0}", fresh),
+            Self::PageNotSaved | Self::AfterReading | Self::FileAfterReading => ui_text("Cortex did not do a step, because this chat has read content from outside, such as a web page or a message. Send {0} to start a chat that has read nothing, or ask for it in Cortex.").replace("{0}", fresh),
             Self::Send => ui_text("Cortex did not send something or act on a website: you chose to be asked every time. Ask for it in Cortex, where you can approve it."),
             Self::WebsitePayment => ui_text("Cortex stopped before a payment on a website. Do that step yourself."),
             Self::Publish | Self::Pay | Self::Service | Self::Delete | Self::Protected | Self::Isolation | Self::AskFirst | Self::Unclear => ui_text("Cortex did not do a step that asks you first. Ask for it in Cortex, where you can approve it."),

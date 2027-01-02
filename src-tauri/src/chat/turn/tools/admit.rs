@@ -12,7 +12,7 @@ use cortex_kernel::approval::decide::{
 };
 use cortex_kernel::approval::{Level, RiskLevel};
 use cortex_tools::exposure::outside::{COMPUTER, SEND};
-use cortex_tools::exposure::ApprovalReason;
+use cortex_tools::exposure::{opens_named, ApprovalReason};
 use futures::future::BoxFuture;
 use serde_json::Value;
 
@@ -21,7 +21,8 @@ use super::{approval_risk, code_auto, pushes, task_commands, ApprovalMode, ChatT
 use crate::chat::approval::Why;
 use crate::chat::models::decisor::Decisor;
 use crate::chat::scheduled_runs::{StepLeftOut, FILE_NOT_WRITTEN};
-use crate::chat::turn::scope::current::{current, Current};
+use crate::chat::turn::scope::current::{current, instructions, Current};
+use crate::chat::webpage::BROWSER_VIEW;
 use crate::chat::{agents, grants, sandbox, store};
 use crate::tools::error::ToolError;
 use crate::tools::registry::ApprovalDecision;
@@ -624,7 +625,11 @@ pub(super) fn declined_after_reading(call: &Call<'_>, why: Option<&ApprovalReaso
         call.host.leaves_out(call.chat, step);
         return Outcome::err(FILE_NOT_WRITTEN);
     }
-    call.host.leaves_out(call.chat, StepLeftOut::AfterReading);
+    let step = match names_page(call) {
+        true => StepLeftOut::PageNotSaved,
+        false => StepLeftOut::AfterReading,
+    };
+    call.host.leaves_out(call.chat, step);
     if file {
         return Outcome::err(
             "This call was not made: the chat has read content from outside, so moving or deleting \
@@ -637,6 +642,19 @@ pub(super) fn declined_after_reading(call: &Call<'_>, why: Option<&ApprovalReaso
         "This call was not made: the chat has read content from outside, and nobody is watching \
          this run to approve it. Describe what you would have run instead.",
     )
+}
+
+/// Whether the call opens a page that its routine's instructions name, which the person did not save.
+fn names_page(call: &Call<'_>) -> bool {
+    let tool = match (call.tool.connector_id.as_deref(), &*call.tool.name) {
+        (Some("browser"), _) => call.tool.tool_name.as_str(),
+        (None, BROWSER_VIEW) => "navigate",
+        _ => return false,
+    };
+    let given = instructions(call.host, call.dir, call.chat);
+    given
+        .iter()
+        .any(|(text, own)| !own && opens_named(tool, call.input, text))
 }
 
 /// What the model is told of a tool that the person set to ask, where nobody can answer.

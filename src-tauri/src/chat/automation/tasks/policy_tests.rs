@@ -21,6 +21,7 @@ fn task(frequency: Frequency) -> Task {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections: Vec::new(),
         created_at: Utc::now(),
         last_run: None,

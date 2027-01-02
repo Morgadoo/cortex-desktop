@@ -134,6 +134,7 @@ const LEFT_OUT: Record<StepLeftOut, string> = {
   sendNotAllowed: 'It did not send something: this routine may not do that by itself. Turn on “Send messages and act on websites” in the routine to let it.',
   service: 'It did not change a connected service: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
   delete: 'It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.',
+  pageNotSaved: 'It did not open a page that its instructions name, because you have not saved them yourself. Open the routine, check its instructions and save it.',
   afterReading: 'It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.',
   fileAfterReading:
     'It did not change a file, because it had read pages or messages and nobody was there to approve it. If it saved the text as a document in Cortex, its answer says which. Choose “Pause and notify me” in the routine to approve it while it runs.',

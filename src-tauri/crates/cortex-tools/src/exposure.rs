@@ -272,6 +272,13 @@ fn plain_get_url(connector_id: &str, tool_name: &str, input: &Value) -> Option<S
         .and_then(normalize)
 }
 
+/// Whether the call only opens an address that `text` names.
+pub fn opens_named(tool_name: &str, input: &Value, text: &str) -> bool {
+    let mut named = Vec::new();
+    urls_in(text, &mut named);
+    plain_get_url("browser", tool_name, input).is_some_and(|url| named.contains(&url))
+}
+
 fn destination(connector_id: &str, input: &Value) -> Option<String> {
     (connector_id == "browser")
         .then(|| input.get("url").and_then(Value::as_str))

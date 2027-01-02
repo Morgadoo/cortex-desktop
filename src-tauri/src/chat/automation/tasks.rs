@@ -111,6 +111,11 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub act_outside_asked: Option<bool>,
+    /// The person saved these instructions in the routine's editor, so an address in them is the
+    /// person's. Only [`save_from_editor`] sets it: what a task given to [`save`] says is not read.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", ts(as = "Option<bool>", optional))]
+    pub saved_by_person: bool,
     /// What a run cannot do anything without: it does not start while one of these is not
     /// connected. Chosen by the person or the assistant, never read from the routine's words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -338,8 +343,18 @@ pub(crate) fn check_watched_folder(
     Ok(())
 }
 
-/// Saves a task, validating it and computing its next run.
-pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatError> {
+/// Saves a task, validating it and computing its next run. Instructions that changed are no longer
+/// the person's.
+pub(crate) fn save(config_dir: &Path, task: Task) -> Result<Vec<Task>, ChatError> {
+    save_as(config_dir, task, false)
+}
+
+/// Saves a task as the person left it in the routine's editor.
+pub(crate) fn save_from_editor(config_dir: &Path, task: Task) -> Result<Vec<Task>, ChatError> {
+    save_as(config_dir, task, true)
+}
+
+fn save_as(config_dir: &Path, mut task: Task, by_person: bool) -> Result<Vec<Task>, ChatError> {
     if !valid_id(&task.id) {
         return Err(ChatError::Invalid("invalid task id".into()));
     }
@@ -376,6 +391,8 @@ pub(crate) fn save(config_dir: &Path, mut task: Task) -> Result<Vec<Task>, ChatE
         return Err(ChatError::Invalid("That time has already passed.".into()));
     }
     let mut tasks = load(config_dir);
+    let same = |t: &Task| t.id == task.id && t.saved_by_person && t.prompt == task.prompt;
+    task.saved_by_person = by_person || tasks.iter().any(same);
     match tasks.iter_mut().find(|t| t.id == task.id) {
         Some(existing) => {
             // The task as it was stays restorable, like the rest of what can act on its own.

@@ -94,6 +94,10 @@ matter of the skill's `SKILL.md`, which is synced, makes it start off. The skill
 aside carries that line, so it starts off on every computer, and turning it on counts on that one. A
 Cortex from before this line ignores it.
 
+A routine in `chat/tasks.json` may have `savedByPerson`, true while its instructions are as the person
+saved them in the editor. A file without it does not say, which counts as not saved there, so it needs
+no step. Cortex from before this line ignores it.
+
 A tool in `chat/script-tools/` may have `unchecked`: earlier tests that no signature vouches for. A file
 without it has none, so it needs no step.
 

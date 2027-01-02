@@ -2529,6 +2529,7 @@
  "It did not delete something: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.",
  "It did not do a step that always asks first. Choose “Pause and notify me” in the routine to approve it while it runs.",
  "It did not do a step that asks first once the run has read outside content. Choose “Pause and notify me” in the routine to approve it while it runs.",
+ "It did not open a page that its instructions name, because you have not saved them yourself. Open the routine, check its instructions and save it.",
  "It did not pay or buy anything: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.",
  "It did not publish your work: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.",
  "It did not run a command on this computer without isolation: a routine may not do that by itself. Choose “Pause and notify me” in the routine to approve it while it runs.",

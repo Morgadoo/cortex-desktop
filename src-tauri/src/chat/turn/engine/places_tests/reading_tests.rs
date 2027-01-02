@@ -203,14 +203,20 @@ impl World {
         let mut chat = store::load_conversation(dir, CHAT).unwrap();
         chat.task_id = Some("routine".into());
         store::save_conversation(dir, &chat).unwrap();
+        self.starts("routine", CHAT, pauses);
+    }
+
+    /// A run of routine `id` begins in `chat`.
+    fn starts(&mut self, id: &str, chat: &str, pauses: bool) {
         let runs = self.s.host.state.part::<ScheduledRuns>();
         assert!(runs.begin(ScheduledRun {
-            task_id: "routine".into(),
+            task_id: id.into(),
             title: "Work".into(),
             wait: pauses.then(|| std::time::Duration::from_secs(3600)),
             keep_awake: false,
         }));
-        runs.attach("routine", CHAT);
+        runs.attach(id, chat);
+        self.s.asked.conversation_id = chat.into();
         self.s.asked.approval = ApprovalMode::Autonomous;
     }
 }
@@ -521,24 +527,22 @@ async fn a_routine_that_may_not_move_files_says_which() {
 /// added to that address counts, nor an address that only the text of this run has.
 #[tokio::test]
 async fn a_routine_opens_the_page_named_in_its_instructions() {
-    for (path, follow_up, opens) in [
-        ("/named?day=1", false, true),
-        ("/named/more?day=1", false, false),
-        ("/named?day=1&more=2", false, false),
-        ("/from-the-feed", false, false),
-        ("/named?day=1", true, false),
+    for (path, opens) in [
+        ("/named?day=1", true),
+        ("/named/more?day=1", false),
+        ("/named?day=1&more=2", false),
+        ("/from-the-feed", false),
     ] {
         let mut w = world(Chat).await;
         w.routine(false);
         let dir = w.s.host.dir.path();
         let mut routine = crate::chat::tasks::load(dir).remove(0);
         routine.prompt = format!("Read my calendar and open {}/named?day=1.", w.site);
-        routine.reply_in = follow_up.then(|| CHAT.into());
-        crate::chat::tasks::save(dir, routine.clone()).unwrap();
+        crate::chat::tasks::save_from_editor(dir, routine.clone()).unwrap();
         let text = format!("{}\n\nNew: {}/from-the-feed", routine.prompt, w.site);
         let ends = w.says(&text, vec![calendar(), w.open(path)], false).await;
         assert!(!ends[0].1, "{ends:?}");
-        assert_eq!(!ends[1].1, opens, "{path} {follow_up}: {ends:?}");
+        assert_eq!(!ends[1].1, opens, "{path}: {ends:?}");
         assert_eq!(w.visits.load(Ordering::SeqCst), usize::from(opens));
         assert_eq!(w.all_cards(), 0);
     }
@@ -588,4 +592,47 @@ async fn an_edited_message_counts_as_it_reads_now() {
     let steps = vec![calendar(), w.open("/second"), w.open("/first")];
     let ends = w.says(&text, steps, false).await;
     assert_eq!(w.all_cards(), 1, "{ends:?}");
+}
+
+/// The assistant reads a page and makes a routine, or a follow-up in the chat, for an address that
+/// it found there. Its run is refused that page and its result says what to do; once the person
+/// saves the routine in the editor, it opens.
+#[tokio::test]
+async fn a_routine_that_the_assistant_made_needs_the_person_to_save_it() {
+    use crate::chat::tasks;
+    for in_this_chat in [false, true] {
+        let mut w = world(Chat).await;
+        let dir = w.s.host.dir.path().to_path_buf();
+        let plan = json!({
+            "title": "News", "prompt": format!("Open {}/linked/one", w.site),
+            "frequency": "daily", "time": "09:00", "in_this_chat": in_this_chat,
+        });
+        let ends = w
+            .make(vec![w.open("/one"), (builtins::SCHEDULE_TASK, plan)], false)
+            .await;
+        assert!(!ends[1].1, "{ends:?}");
+        let routine = tasks::load(&dir).remove(0);
+        assert_eq!(routine.reply_in.is_some(), in_this_chat);
+        for saved in [false, true] {
+            if saved {
+                tasks::save_from_editor(&dir, routine.clone()).unwrap();
+            }
+            let id = format!("run-{saved}");
+            let mut chat = Conversation::new(id.clone(), None, None);
+            chat.task_id = (!in_this_chat).then(|| routine.id.clone());
+            store::save_conversation(&dir, &chat).unwrap();
+            w.starts(&routine.id, &id, false);
+            let steps = vec![calendar(), w.open("/linked/one")];
+            let ends = w.says(&routine.prompt, steps, false).await;
+            assert_eq!(!ends[1].1, saved, "{in_this_chat}: {ends:?}");
+            let runs = w.s.host.state.part::<ScheduledRuns>();
+            let expected: &[_] = if saved {
+                &[]
+            } else {
+                &[StepLeftOut::PageNotSaved]
+            };
+            assert_eq!(runs.left_out(&routine.id), expected);
+            runs.end(&routine.id);
+        }
+    }
 }

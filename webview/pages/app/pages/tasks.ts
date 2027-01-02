@@ -189,7 +189,7 @@ export function editTask(existing: Task | null, onSaved: (tasks: Task[]) => void
                           : { kind: 'weekly', days: [...days].sort(), time: t };
       try {
         onSaved(
-          await api.saveTask({
+          await api.saveEditedTask({
             id: existing?.id ?? newId(),
             title: title.value.trim(),
             prompt: prompt.value.trim(),
