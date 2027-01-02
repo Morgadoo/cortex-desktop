@@ -8,11 +8,11 @@
  * window theme is what the tray icon follows to match the taskbar or menu bar.
  */
 import { invoke } from '../core/call';
-import type { Theme } from './stored-theme';
+import { appImageSystemTheme, type Theme } from './stored-theme';
 
 /** The window theme for a chosen theme; `null` lets the window follow the OS. */
 export function windowTheme(theme: Theme): 'light' | 'dark' | null {
-  return theme === 'system' ? null : theme;
+  return theme === 'system' ? appImageSystemTheme() : theme;
 }
 
 /**

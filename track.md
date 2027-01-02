@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **`gtk-theme`** `[~]`: na AppImage, a barra de título do GTK acompanha o tema do Cortex. Sem o portal, «Sistema» recupera o tema recebido no arranque. Testes isolados em Rust, na interface e com GTK e WebKitGTK no Xvfb. Faltam a compilação, o ensaio da AppImage instalada, a CI, a revisão e a fusão.
+
 - **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026
