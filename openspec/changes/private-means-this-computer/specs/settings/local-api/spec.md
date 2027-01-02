@@ -19,6 +19,17 @@ A completion asked for through the local API, in any format or with the MCP tool
 - **WHEN** another app's request leaves for a model elsewhere
 - **THEN** the activity log has a line that says another app asked, without the text
 
+### Requirement: A request is let in before its body is read
+The local API SHALL check the key before it reads anything of a request's body. It SHALL take a body of at most 2 MB, and say so when one is larger.
+
+#### Scenario: Without the key
+- **WHEN** a request with a wrong key announces a body that has not arrived
+- **THEN** it is refused at once
+
+#### Scenario: A large body
+- **WHEN** a request with the key has a body of more than 2 MB
+- **THEN** the answer is status 413 and says that the body is too large
+
 ### Requirement: A library search by name searches that library only
 When another app names a library that is not found or cannot be read, the search SHALL be refused, and SHALL NOT be made in the other libraries.
 

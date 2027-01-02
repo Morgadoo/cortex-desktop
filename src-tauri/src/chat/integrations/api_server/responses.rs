@@ -44,16 +44,12 @@ pub(in crate::chat::integrations) fn chat_body_of_responses(body: &ResponsesBody
 
 pub(super) async fn responses(
     State(ctx): State<Ctx>,
-    headers: HeaderMap,
     body: Result<Json<ResponsesBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let started = std::time::Instant::now();
     let log = ctx.log.clone();
     let model_name = body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
     let response = async {
-        if !authorized(&headers, &ctx.token) {
-            return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-        }
         let Ok(Json(body)) = body else {
             return error(StatusCode::BAD_REQUEST, "The body must be JSON with `model` and `input`.");
         };
