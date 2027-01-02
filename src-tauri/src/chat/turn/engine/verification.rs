@@ -25,6 +25,7 @@ pub(crate) async fn assessed_turn(
     cancel: watch::Receiver<bool>,
 ) -> Result<Finish, ChatError> {
     let run = uuid::Uuid::new_v4().to_string();
+    let began = tokio::time::Instant::now();
     let outcome = traced_turn(host, request, cancel, &run).await;
     saving::ended(host, &request.conversation_id).await;
     if let Ok(dir) = host.config_dir() {
@@ -35,9 +36,26 @@ pub(crate) async fn assessed_turn(
             Ok(Finish::Stopped | Finish::Limited(_)) => "stopped",
             Err(_) => "error",
         };
-        crate::chat::traces::end_run(&dir, &run, ending);
+        let took = began.elapsed().as_millis() as u64;
+        crate::chat::traces::end_run(&dir, &run, ending, Some(took));
     }
     outcome
+}
+
+/// Opens the turn's run, under the one whose tool started it: a worker's.
+pub(super) fn start_trace(
+    config_dir: &Path,
+    run: &str,
+    request: &TurnRequest,
+    agent: Option<&agents::Agent>,
+) {
+    use crate::chat::traces;
+    let agent = agent.map(|a| a.id.as_str());
+    let chat = &request.conversation_id;
+    traces::start_run(config_dir, run, chat, agent, &request.model);
+    if let Some(parent) = crate::chat::audit::run().filter(|parent| !parent.is_empty()) {
+        traces::started_by(config_dir, run, &parent);
+    }
 }
 
 pub(super) fn finish(

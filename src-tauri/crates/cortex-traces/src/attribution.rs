@@ -47,17 +47,15 @@ pub fn loaded(config_dir: &Path, kind: &str, ids: &[String]) {
 
 /// Records that an artifact was used (a tool called, a skill opened).
 pub fn used(config_dir: &Path, kind: &str, id: &str) {
-    used_at(config_dir, kind, id, now());
+    with(config_dir, |c| count_use(c, kind, id, now()));
 }
 
-pub(super) fn used_at(config_dir: &Path, kind: &str, id: &str, at: i64) {
-    with(config_dir, |c| {
-        ensure(c, kind, id)?;
-        c.execute(
-            "UPDATE artifacts SET used = used + 1, last_used = MAX(COALESCE(last_used, 0), ?3) WHERE kind = ?1 AND id = ?2",
-            params![kind, id, at],
-        )
-    });
+pub(super) fn count_use(c: &Connection, kind: &str, id: &str, at: i64) -> rusqlite::Result<usize> {
+    ensure(c, kind, id)?;
+    c.execute(
+        "UPDATE artifacts SET used = used + 1, last_used = MAX(COALESCE(last_used, 0), ?3) WHERE kind = ?1 AND id = ?2",
+        params![kind, id, at],
+    )
 }
 
 /// The user's rating of an answer: 1 good, -1 bad, 0 withdrawn. Kept per answer, so changing a
@@ -166,10 +164,18 @@ pub fn in_front(config_dir: &Path, run: &str, items: &[(&str, &str, bool)]) {
 /// Attribution: records that an artifact was put in front of the model in `run` (`used` false)
 /// or used in it (`used` true). A use also counts as having been there.
 pub fn attribute(config_dir: &Path, run: &str, kind: &str, id: &str, used: bool) {
-    with(config_dir, |c| {
-        c.execute(
-            "INSERT INTO run_artifacts (run, kind, id, used) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (run, kind, id) DO UPDATE SET used = MAX(used, excluded.used)",
-            params![run, kind, id, used],
-        )
-    });
+    with(config_dir, |c| attributed(c, run, kind, id, used));
+}
+
+pub(super) fn attributed(
+    c: &Connection,
+    run: &str,
+    kind: &str,
+    id: &str,
+    used: bool,
+) -> rusqlite::Result<usize> {
+    c.execute(
+        "INSERT INTO run_artifacts (run, kind, id, used) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (run, kind, id) DO UPDATE SET used = MAX(used, excluded.used)",
+        params![run, kind, id, used],
+    )
 }

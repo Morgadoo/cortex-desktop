@@ -173,9 +173,8 @@ pub(super) async fn blocked(
             .collect::<Vec<_>>()
             .join(" ");
     }
-    let said = host
-        .approve(&domain_tool(), &card_input(&pending), &Default::default())
-        .await;
+    let (tool, input, why) = (domain_tool(), card_input(&pending), Default::default());
+    let said = cortex_tools::progress::waits(host.approve(&tool, &input, &why)).await;
     let mut notes = Vec::new();
     for domain in pending {
         let allowed = match said {

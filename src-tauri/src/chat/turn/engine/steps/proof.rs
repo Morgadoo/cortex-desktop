@@ -221,8 +221,14 @@ impl TurnSteps<'_> {
             programs.push_str(code.unwrap_or_default());
             programs.push('\n');
             arguments.insert("timeout_seconds".into(), PROGRAM_SECS.into());
-            let ran = self.run_batch(std::slice::from_ref(&call), true);
-            let outcome = tokio::time::timeout_at(until, ran).await.ok()?.pop()?;
+            let check = cortex_tools::progress::Progress::default();
+            let mut ran = Box::pin(check.of(self.run_batch(std::slice::from_ref(&call), true)));
+            let Ok(mut ended) = tokio::time::timeout_at(until, &mut ran).await else {
+                check.gives_up();
+                return None;
+            };
+            drop(ran);
+            let outcome = ended.pop()?;
             let text = clip(report(&outcome.text)?, PRINTED);
             printed.push_str(&text);
             printed.push('\n');

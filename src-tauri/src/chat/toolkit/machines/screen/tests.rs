@@ -199,8 +199,11 @@ async fn the_agent_waits_while_the_person_holds_its_machine_and_is_told() {
         assert_eq!(xdotools(&setup), 0, "nothing ran while the person held it");
         controls.request("a1", ControlRequest::GiveBack);
     };
-    let (result, ()) = tokio::join!(run(&manager, "a1", &screens, "c", &click), person);
+    let call = cortex_tools::progress::Progress::default();
+    let held = call.of(run(&manager, "a1", &screens, "c", &click));
+    let (result, ()) = tokio::join!(held, person);
     assert_eq!(result.unwrap_err().to_string(), TOOK_OVER);
+    assert_eq!(call.took().waited.as_secs(), 120, "not time of the tool");
     assert_eq!(xdotools(&setup), 0, "old coordinates are not used");
     // The next action runs.
     run(&manager, "a1", &screens, "c", &click).await.unwrap();
@@ -254,8 +257,12 @@ async fn an_irreversible_action_waits_the_review_pause_and_can_be_cancelled() {
 
     // Not cancelled: it runs once the pause is over.
     let started = tokio::time::Instant::now();
-    run(&manager, "a1", &screens, "c", &submit).await.unwrap();
+    let call = cortex_tools::progress::Progress::default();
+    call.of(run(&manager, "a1", &screens, "c", &submit))
+        .await
+        .unwrap();
     assert!(started.elapsed() >= Duration::from_secs(3));
+    assert!(call.took().waited >= Duration::from_secs(3));
     assert_eq!(xdotools(&setup), 1);
     // A reversible click does not wait.
     let started = tokio::time::Instant::now();
