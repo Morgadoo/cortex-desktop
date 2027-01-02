@@ -21,20 +21,24 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
+use cortex_artifacts::Classification;
 use cortex_retrieval::{fuse_ranks, tokens, Corpus};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::kept_notes::KeptNotes;
 use crate::chat::decision_log::retraction::{source_keys, Retracted};
 use crate::chat::decision_log::{stored, Log};
 use crate::chat::embeddings::local::{LocalServer, Sidecars};
 use crate::chat::embeddings::{self, space, EmbeddingSettings};
 use crate::chat::error::ChatError;
+use crate::chat::kept_here::Chats;
 use crate::chat::store::{chat_dir, read_json, write_json, Project, ShareMode};
 use crate::support::text::clip;
 
 mod excerpt;
 use excerpt::{excerpt, excerpt_limit};
+pub(crate) use passed_on::{note_cite, notes};
 
 /// Results a search returns.
 const RESULTS: usize = 8;
@@ -496,7 +500,10 @@ async fn rerank_here(
     match embeddings::rerank_order(None, &reranker, query, &texts, RESULTS).await {
         Ok(order) => order.into_iter().map(|(i, _)| pool[i]).collect(),
         Err(e) => {
-            log::warn!("project reranking failed: {e}");
+            log::warn!(
+                "project reranking failed: {}",
+                cortex_kernel::provider_error::cleaned(&e)
+            );
             note.get_or_insert_with(|| format!("Reranking could not run ({e})."));
             ranked
         }
@@ -529,8 +536,10 @@ async fn search_via(
         Log::default()
     });
     let unshared = cortex_store::index::project_unshared(config_dir, &project.id, except);
-    let mut retracted = Retracted::of(unshared, Some(&log));
     let mut notebook = notebook_text(config_dir, project, gate);
+    let chats_now = Chats::now(config_dir);
+    let apart = (!gate.admits(Classification::Confidential)).then_some(&chats_now);
+    let (mut retracted, _) = Retracted::open(unshared, Some(&mut log), notebook.as_mut(), apart);
     let rows = if notebook.is_some() && !retracted.is_empty() {
         cortex_store::index::project_cards(config_dir, &project.id, except)
     } else {
@@ -549,7 +558,10 @@ async fn search_via(
             // Meaning first, as in the libraries: it settles ties of common words.
             Ok(meaning) => fuse_ranks(&[meaning, keyword]),
             Err(e) => {
-                log::warn!("project semantic search failed, keyword search only: {e}");
+                log::warn!(
+                    "project semantic search failed, keyword search only: {}",
+                    cortex_kernel::provider_error::cleaned(&e)
+                );
                 note = Some(format!(
                     "Semantic search could not run ({e}); the chats' results are keyword matches."
                 ));
@@ -586,6 +598,7 @@ async fn search_via(
         }
     }
     let written_from = notebook.as_ref().map(|n| n.written_from());
+    let record = (notebook.as_ref()).map_or_else(Default::default, |n| n.record.clone());
     let notes = notebook.map(notebook_docs).unwrap_or_default();
     let first = docs.len();
     let notebook: Vec<usize> = keyword_rank(&notes, query)
@@ -614,12 +627,17 @@ async fn search_via(
     }
     // One list per source, so each weighs the same.
     let mut attached = Vec::new();
-    if let Some((grant, session)) = super::notes::grant(config_dir, &project.id)
-        .and_then(|g| g.open(config_dir).map(|s| (g, s)))
-    {
+    let folder = super::notes::grant(config_dir, &project.id).and_then(|g| {
+        let kept = KeptNotes::now(config_dir, &g.root);
+        g.open(config_dir).map(|s| (g, s, kept))
+    });
+    if let Some((grant, session, kept)) = &folder {
         let managed =
             super::project_notebook::stored::managed_paths(config_dir, &project.id, &grant.root);
-        for hit in note_hits(local, config_dir, &session, query, &managed, keywords_only).await {
+        // Notebook context goes through classification and source retraction above.
+        let may = |p: &str, text: &str| !managed.contains(p) && kept.may(gate, p, text);
+        let notes = note_docs(session, may);
+        for hit in note_hits(local, config_dir, session, query, notes, keywords_only).await {
             attached.push(docs.len());
             docs.push(Doc {
                 origin: hit.origin,
@@ -645,15 +663,12 @@ async fn search_via(
             text: excerpt(&docs[i].text, query),
         })
         .collect();
+    passed_on::mark(&found, &record, &log, &chats_now, gate);
+    if let Some((_, session, kept)) = &folder {
+        kept.gave_all(gate, session, found.iter().filter_map(|f| f.origin.note()));
+    }
     passed_on::name_chats(&found, &written_from.unwrap_or_default(), gate);
     (found, note)
-}
-
-pub(super) fn note_cite(source: &str, path: &str, line: usize) -> String {
-    format!(
-        "[note:{}]",
-        &text_hash(&format!("{source}:{path}:{line}"))[..12]
-    )
 }
 
 /// Keep a short matching passage for local relevance checks, without starting an embedder.
@@ -662,7 +677,7 @@ pub(crate) fn note_locations(
     query: &str,
 ) -> Vec<(String, String, usize, String, String)> {
     // The personal vault belongs to no project, so no notebook copies are managed in it.
-    let docs = note_docs(session, &std::collections::HashSet::new());
+    let docs = note_docs(session, |_, _| true);
     keyword_rank(&docs, query)
         .into_iter()
         .take(RESULTS)
@@ -687,23 +702,25 @@ pub(crate) fn note_locations(
         .collect()
 }
 
-fn note_docs(
+/// The blocks of the notes that `may` names by their place and text.
+pub(crate) fn note_docs(
     session: &super::notes::Session,
-    managed: &std::collections::HashSet<String>,
+    may: impl Fn(&str, &str) -> bool,
 ) -> Vec<Doc> {
     let Ok(vault) = session.vault.lock() else {
         return Vec::new();
     };
     let mut docs = Vec::new();
     for (path, entry) in vault.files() {
-        // Notebook context goes through classification and source retraction above.
         if entry.note.is_none()
-            || managed.contains(path)
             || (path.starts_with("Caderno/History/") && path.ends_with(".history.md"))
         {
             continue;
         }
         let Ok(note) = vault.read(path) else { continue };
+        if !may(path, &note.text) {
+            continue;
+        }
         let mut block = String::new();
         let mut start = 1;
         for (i, line) in note.text.lines().chain(std::iter::once("")).enumerate() {
@@ -736,19 +753,14 @@ fn note_docs(
     docs
 }
 
-pub(crate) async fn notes(dir: &Path, session: &super::notes::Session, query: &str) -> Vec<Found> {
-    note_hits(&Sidecars, dir, session, query, &Default::default(), false).await
-}
-
 async fn note_hits(
     local: &dyn LocalServer,
     dir: &Path,
     session: &super::notes::Session,
     query: &str,
-    managed: &std::collections::HashSet<String>,
+    docs: Vec<Doc>,
     keywords_only: bool,
 ) -> Vec<Found> {
-    let docs = note_docs(session, managed);
     if docs.is_empty() {
         return Vec::new();
     }
@@ -782,5 +794,7 @@ async fn note_hits(
         .collect()
 }
 
+#[cfg(test)]
+mod perf_tests;
 #[cfg(test)]
 mod tests;

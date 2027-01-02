@@ -38,13 +38,12 @@ pub(in crate::chat::integrations) fn chat_body_of(body: &MessagesBody) -> ChatBo
 
 pub(super) async fn messages(
     State(ctx): State<Ctx>,
-    headers: HeaderMap,
     body: Result<Json<MessagesBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let started = std::time::Instant::now();
     let model = body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
     let log = ctx.log.clone();
-    let response = messages_inner(ctx, headers, body).await;
+    let response = messages_inner(ctx, body).await;
     record(&log, "messages", &model, response.status(), started);
     response
 }
@@ -55,15 +54,8 @@ pub(super) fn anthropic_error(status: StatusCode, message: &str) -> Response {
 
 pub(super) async fn messages_inner(
     ctx: Ctx,
-    headers: HeaderMap,
     body: Result<Json<MessagesBody>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return anthropic_error(
-            StatusCode::UNAUTHORIZED,
-            "Missing or wrong API key (x-api-key or bearer token).",
-        );
-    }
     let Ok(Json(body)) = body else {
         return anthropic_error(
             StatusCode::BAD_REQUEST,

@@ -611,6 +611,10 @@ async fn a_chat_a_task_was_delegated_in_follows_the_list() {
     use cortex_artifacts::Classification::{Confidential, Internal};
     let host = Arc::new(TestHost::new());
     let (_, task) = clients_list(&host);
+    let clients = store::load_projects(host.dir.path()).remove(0);
+    by_hand(&host, Owner::Project(&clients), |list| {
+        list.came_from(&task, Some("wrote-it"))
+    });
     let role = agents::templates().remove(0);
     let mut turn = request(SECRET, ApprovalMode::Ask);
     turn.model = CLOUD.into();
@@ -625,7 +629,8 @@ async fn a_chat_a_task_was_delegated_in_follows_the_list() {
         harness: "Cortex".into(),
     };
     turn.project_agent = Some((origin, role));
-    let model = MockCompletionModel::from_stream_turns(vec![says("Done."), says("Again.")]);
+    let model =
+        MockCompletionModel::from_stream_turns(vec![says("Done."), says("Again."), says("More.")]);
     host.model(CLOUD, model.clone().erase());
     run(&host, &turn).await.unwrap();
     assert_eq!(model.requests().len(), 1);
@@ -634,4 +639,9 @@ async fn a_chat_a_task_was_delegated_in_follows_the_list() {
     assert!(!next_is_sent(&host, &turn, &model).await);
     classify(&host, &list, Internal);
     assert!(next_is_sent(&host, &turn, &model).await);
+    // And the chat that the task came from.
+    let mut wrote = Conversation::new("wrote-it".into(), Some("clients".into()), None);
+    wrote.confidential = true;
+    store::save_conversation(host.dir.path(), &wrote).unwrap();
+    assert!(!next_is_sent(&host, &turn, &model).await);
 }

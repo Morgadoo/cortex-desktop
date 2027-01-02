@@ -40,7 +40,7 @@
 .nav-link, .conv-link { border-radius: var(--radius-md); color: var(--text-secondary); }
 .nav-link:hover, .conv-link:hover { background: var(--bg-hover); color: var(--text); }
 .nav-link.active, .conv-link.active { background: var(--bg-active); color: var(--text); }
-.sidebar { border-right: 1px solid var(--border); }
+.sidebar { border-inline-end: 1px solid var(--border); }
 
 /* Cards, menus and dialogs: hairline borders on the raised surface; menus are frosted. */
 .card { background: var(--bg-elevated); border-color: var(--border); border-radius: var(--radius-lg); }

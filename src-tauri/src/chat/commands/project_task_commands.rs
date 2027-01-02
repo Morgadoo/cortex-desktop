@@ -78,9 +78,7 @@ pub(crate) fn chat_add_task(
                     "This project source is no longer available.".into(),
                 ));
             }
-            if let Some(task) = list.tasks.iter_mut().find(|t| t.id == id) {
-                task.decision_id = Some(key);
-            }
+            list.made_from(&id, log.get(&key));
         }
         Ok(())
     })

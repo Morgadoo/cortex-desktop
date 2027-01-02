@@ -68,6 +68,13 @@ The app SHALL work out a call's effect from the tool, its arguments and the actu
 - **WHEN** a server the person added by hand marks a tool as read-only and the chat has not allowed that tool
 - **THEN** the call asks
 
+### Requirement: A yes to an agent's code stays small
+"Always allow" on a card that only the agent's "ask first" list brought, about isolated code, SHALL be kept for that chat and for isolated code, and SHALL NOT turn on "Run code without asking" for every chat.
+
+#### Scenario: Two runs of code
+- **WHEN** an agent that asks before running code runs it twice in Automatic and the person chose "Always allow" the first time
+- **THEN** only the first asks, the setting for every chat stays off, and code that nothing isolates still asks
+
 ### Requirement: A tool set to ask asks
 A tool that the person set to "Ask" in Connections SHALL ask before each call in every mode, on one card that offers no "Always allow". What a tool declares for itself SHALL NOT count as that choice.
 
@@ -309,6 +316,17 @@ Where nobody can answer, a call that would ask, whichever check asks, SHALL be r
 #### Scenario: Code run from the command line without isolation
 - **WHEN** `-p --code` runs on this computer without a sandbox and without `--ask`
 - **THEN** its commands are refused with that reason
+
+### Requirement: A deleted routine changes nothing more
+When a routine is deleted while it runs, its run and that run's workers SHALL make no change from the next call on, as when "Allow changes" is turned off. A run whose routine is still saved, such as a one-time routine that is over as it starts, SHALL keep what its routine allows.
+
+#### Scenario: Deleted between two changes
+- **WHEN** a routine with "Allow changes" writes a file, is deleted, and its run wants to write another
+- **THEN** the second file is not written
+
+#### Scenario: The file of routines is being replaced
+- **WHEN** that file cannot be read for a moment while a run makes a call
+- **THEN** it is read again, and the routine does not count as deleted
 
 ### Requirement: A routine does not publish by itself
 "Allow changes" SHALL NOT let a routine publish work or change a connected service by itself; a yes on the card of a routine that pauses does. When a routine leaves out a call because nobody could approve it, its result SHALL say in plain words what was not done and what the person can do.

@@ -15,8 +15,10 @@
 //! Each section Cortex wrote remembers the chats it was built from, so [`retract`] can drop the
 //! sections built only from chats that no longer share (R4.4, design D4 of `decision-log`).
 
+pub(crate) mod origins;
 pub mod stored;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
 use chrono::{DateTime, Utc};
@@ -118,6 +120,12 @@ impl Notebook {
         text
     }
 
+    /// Each text with its heading, which is empty for the preamble.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = (&str, &str)> {
+        let sections = (self.sections.iter()).map(|s| (s.heading.as_str(), s.body.as_str()));
+        [("", self.preamble.as_str())].into_iter().chain(sections)
+    }
+
     fn find(&self, heading: &str) -> Option<&Section> {
         self.sections
             .iter()
@@ -133,14 +141,14 @@ fn render_section(s: &Section) -> String {
     }
 }
 
+/// A heading whatever its case and spacing.
+fn norm(heading: &str) -> String {
+    let words: Vec<_> = heading.split_whitespace().collect();
+    words.join(" ").to_lowercase()
+}
+
 /// Headings are the same when they read the same, whatever their case and spacing.
 pub(crate) fn same_heading(a: &str, b: &str) -> bool {
-    let norm = |s: &str| {
-        s.split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
-    };
     norm(a) == norm(b)
 }
 
@@ -177,6 +185,10 @@ pub struct Record {
     pub cortex: Vec<Written>,
     pub dismissed: Vec<String>,
     pub consolidated_at: Option<DateTime<Utc>>,
+    /// The chats that a section came from, by its heading ([`norm`]; empty for the preamble), where
+    /// `cortex` does not say: the person changed it, deleted it or took it from another one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub origins: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Record {
@@ -199,6 +211,10 @@ impl Record {
         for w in &self.cortex {
             if notebook.find(&w.heading).is_none() && !out.is_dismissed(&w.heading) {
                 out.dismissed.push(w.heading.clone());
+            }
+            // `merge` keeps in `cortex` only what still is.
+            if !(notebook.find(&w.heading)).is_some_and(|s| self.is_cortex(s)) {
+                out.came_from(&w.heading, w.sources.clone());
             }
         }
         let extra = out.dismissed.len().saturating_sub(MAX_DISMISSED);
@@ -336,6 +352,8 @@ pub(crate) fn retract(
     }
     let mut next = record.clone();
     next.cortex.retain(|w| notebook.find(&w.heading).is_some());
+    let gone = |h: &String| !notebook.parts().any(|(now, _)| norm(now) == *h);
+    (next.origins).retain(|h, _| !gone(h) || record.is_dismissed(h));
     Some((notebook.render(), next))
 }
 
@@ -677,6 +695,8 @@ pub struct ProjectContext {
     pub notebook: Option<String>,
     pub cards: Option<String>,
     pub used: ContextInUse,
+    /// Decisions and sections that are confidential, which a model here is told of.
+    pub apart: usize,
 }
 
 impl ProjectContext {
@@ -728,6 +748,7 @@ pub(crate) fn project_context(
             notebook: None,
             cards: None,
             used,
+            apart: 0,
         };
     }
     let decisions = decisions.and_then(|log| {
@@ -771,6 +792,7 @@ pub(crate) fn project_context(
         notebook: notebook_text.map(|(t, _)| t),
         cards,
         used,
+        apart: 0,
     }
 }
 

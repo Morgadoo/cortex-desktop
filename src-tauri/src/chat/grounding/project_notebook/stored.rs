@@ -4,7 +4,7 @@
 //! every version and seals them (R2.11), so the history needs nothing of its own.
 
 mod vault;
-pub(crate) use vault::{import_edits, managed_paths};
+pub(crate) use vault::{changed_by, has_pages, import_edits, managed_paths, pages};
 
 use chrono::{DateTime, Utc};
 use cortex_artifacts::{
@@ -326,9 +326,11 @@ pub(crate) fn save_by_person(
     project: &Project,
     markdown: &str,
 ) -> Result<Option<Envelope>, ChatError> {
-    let record = load(store, &project.id)?
-        .map(|h| h.record)
-        .unwrap_or_default();
+    let mut record = Record::default();
+    if let Some(head) = load(store, &project.id)? {
+        record = head.record;
+        record.trace(&head.markdown, markdown);
+    }
     save(store, project, markdown, &record, Author::Person, "Edited")
 }
 
@@ -357,7 +359,7 @@ pub(crate) fn view(head: &Head) -> View {
     }
 }
 
-fn version_files(
+pub(crate) fn version_files(
     store: &ArtifactStore,
     envelope: &Envelope,
     number: usize,

@@ -82,6 +82,17 @@ A file in the sync folder that Cortex did not name SHALL be left alone and named
 - **WHEN** another device added messages to a chat that is answering here
 - **THEN** after the reply both devices have the messages of both
 
+### Requirement: What sync reads has a limit
+Sync SHALL read an item only up to the size that the largest synced file needs, and items only up to 4 GB together. When one item or all of them are larger, it SHALL send, take and delete nothing, and Settings SHALL say why in the person's language. Files that Cortex did not name SHALL NOT count.
+
+#### Scenario: The largest file
+- **WHEN** a file of 25 MB is synced
+- **THEN** it arrives whole on the other device
+
+#### Scenario: An item is too large
+- **WHEN** an item in the shared folder is larger than any that Cortex makes
+- **THEN** no file is taken for deleted on any device, and after the item is put right the sync goes on
+
 ### Requirement: Sync stays in its folders
 Sync SHALL read, write and delete only files that are in the shared folder and in Cortex's data folder. It SHALL NOT follow a link that is in the place of one of those files or folders.
 

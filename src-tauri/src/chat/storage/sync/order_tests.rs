@@ -757,3 +757,79 @@ fn deleted_messages_go_on_the_other_device_unless_it_went_on() {
         }
     }
 }
+
+const NOTES: &str = "skills/trip/notes.txt";
+
+#[test]
+fn the_largest_file_that_syncs_still_arrives() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[]), device(&[]));
+    let largest = "x".repeat(MAX_FILE as usize);
+    write(&a, NOTES, &largest);
+    assert_eq!(shared.sync(&a).sent, 1);
+    assert_eq!(shared.sync(&b).received, 1);
+    assert!(text(b.path(), NOTES).is_some_and(|got| got == largest));
+}
+
+/// Neither the one that is too large nor the others are sent, taken or deleted, on any device.
+#[test]
+fn an_item_that_is_too_large_is_said_and_nothing_changes() {
+    let shared = Shared::new();
+    let (a, b) = (device(&[(NOTES, "packed"), (MEMORIES, "[]")]), device(&[]));
+    shared.sync(&a);
+    shared.sync(&b);
+    let item = shared.item(NOTES);
+    let good = shared.copy(NOTES);
+    let file = std::fs::File::options().write(true).open(&item).unwrap();
+    file.set_len(MAX_ITEM + 1).unwrap();
+    write(&a, MEMORIES, "[1]");
+    delete(&b, NOTES);
+    let before = shared.copy(MEMORIES);
+    for dir in [&a, &b] {
+        let report = sync_once(dir.path(), &shared.place(), &shared.key());
+        let name = item_name(&shared.key(), NOTES);
+        assert_eq!(report.errors, [format!("{name}: {TOO_LARGE}")]);
+        assert_eq!((report.sent, report.received, report.deleted), (0, 0, 0));
+        assert_eq!(item.metadata().unwrap().len(), MAX_ITEM + 1);
+        assert_eq!(shared.copy(MEMORIES), before);
+    }
+    assert_eq!(text(a.path(), NOTES).as_deref(), Some("packed"));
+    // Once it is whole again, all goes on as it would have.
+    shared.put_back(NOTES, &good);
+    assert_eq!(shared.sync(&a).sent, 1);
+    assert_eq!(shared.sync(&b).deleted, 1);
+    assert_eq!(text(b.path(), MEMORIES).as_deref(), Some("[1]"));
+}
+
+/// The files have a size and hold nothing.
+#[cfg(unix)]
+#[test]
+fn all_the_items_together_have_a_limit_and_other_files_do_not_count() {
+    let shared = Shared::new();
+    let a = device(&[(NOTES, "packed")]);
+    shared.sync(&a);
+    let sized = |name: String, size: u64| {
+        let file = std::fs::File::create(shared.item(NOTES).with_file_name(name)).unwrap();
+        file.set_len(size).unwrap();
+    };
+    sized("copy of an item.cortex".into(), 2 * place::MAX_ITEMS);
+    assert_eq!(shared.sync(&a).extra.len(), 1);
+    for n in 0..=place::MAX_ITEMS / MAX_ITEM {
+        sized(format!("{n:040x}.cortex"), MAX_ITEM);
+    }
+    write(&a, NOTES, "unpacked");
+    let before = shared.copy(NOTES);
+    let report = sync_once(a.path(), &shared.place(), &shared.key());
+    assert_eq!(report.errors, [TOO_MUCH]);
+    assert_eq!((report.sent, report.received, report.deleted), (0, 0, 0));
+    assert_eq!(shared.copy(NOTES), before);
+}
+
+/// Settings says both in the person's language.
+#[test]
+fn the_limits_are_listed_in_settings() {
+    let page = include_str!("../../../../../webview/pages/app/settings/profile.ts");
+    for said in [TOO_LARGE, TOO_MUCH] {
+        assert!(page.contains(&format!("'{said}'")), "{said}");
+    }
+}

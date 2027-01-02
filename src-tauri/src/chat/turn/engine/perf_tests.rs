@@ -185,8 +185,9 @@ fn parse(line: &str) -> Option<Prepared> {
     })
 }
 
-/// Keeps the `turn prepared` lines with the thread that logged them. A scripted turn under
-/// `#[tokio::test]` prepares on the test's own thread, so each test reads only its own lines.
+/// Keeps the `turn prepared` lines and a turn's warnings with the thread that logged them. A
+/// scripted turn under `#[tokio::test]` runs on the test's own thread, so each test reads only
+/// its own lines.
 pub(super) struct Capture(Mutex<Vec<(ThreadId, String)>>);
 
 impl log::Log for Capture {
@@ -196,7 +197,10 @@ impl log::Log for Capture {
 
     fn log(&self, record: &log::Record) {
         let text = record.args().to_string();
-        if text.starts_with("turn prepared in ") {
+        let of_a_turn = record.target().starts_with("cortex_lib::chat::turn");
+        if text.starts_with("turn prepared in ")
+            || (of_a_turn && record.level() <= log::Level::Info)
+        {
             self.0
                 .lock()
                 .unwrap()
@@ -216,16 +220,19 @@ pub(super) fn capture() -> &'static Capture {
     capture
 }
 
+/// What this thread has logged so far, of what is kept.
+pub(super) fn logged_here() -> Vec<String> {
+    let me = std::thread::current().id();
+    let lines = capture().0.lock().unwrap();
+    let mine = lines.iter().filter(|(thread, _)| *thread == me);
+    mine.map(|(_, line)| line.clone()).collect()
+}
+
 /// This thread's `turn prepared` lines so far, parsed.
 pub(super) fn prepared_here() -> Vec<Prepared> {
-    let me = std::thread::current().id();
-    capture()
-        .0
-        .lock()
-        .unwrap()
+    logged_here()
         .iter()
-        .filter(|(thread, _)| *thread == me)
-        .filter_map(|(_, line)| parse(line))
+        .filter_map(|line| parse(line))
         .collect()
 }
 
@@ -367,4 +374,105 @@ async fn perf_baseline_turn() {
         "tools": measured.last().unwrap().tools,
     });
     println!("{report}");
+}
+
+/// 200 decisions and 30 notebook sections from 100 chats of the project, which hold nothing else.
+/// `mixed`: of every ten chats two are in the trash, one is gone, and two refer to an artifact.
+fn seed_entries(dir: &Path, mixed: bool) {
+    use crate::chat::artifacts::ArtifactStore;
+    use crate::chat::decision_log::{self, Log, Source};
+    use crate::chat::project_notebook::{fingerprint, stored, Record, Written};
+    let chat = |n: usize| format!("entry-chat-{}", n % 100);
+    for n in 0..100 {
+        let mut c = Conversation::new(chat(n), Some(PROJECT.into()), Some(MODEL.into()));
+        c.title = format!("Entry chat {n}");
+        let mut said = filler(n, 600);
+        if mixed && n % 10 < 2 {
+            let plan = canvas::write(dir, "elsewhere", None, Some("Plan"), "x", "user").unwrap();
+            said.push_str(&format!(r#" <artifact id="{}" title="Plan"/>"#, plan.id));
+        }
+        c.messages.push(Message::user(said));
+        store::save_conversation(dir, &c).unwrap();
+        if mixed && (2..5).contains(&(n % 10)) {
+            store::delete_conversation(dir, &chat(n)).unwrap();
+        }
+        if mixed && n % 10 == 4 {
+            crate::chat::backup::delete_forever(dir, Some(&chat(n))).unwrap();
+        }
+    }
+    let project = store::load_projects(dir).remove(0);
+    let artifacts = ArtifactStore::local(dir);
+    let mut log = Log::default();
+    for n in 0..200 {
+        let source = Source {
+            chat: chat(n),
+            title: format!("Entry chat {n}"),
+            message: Some(0),
+        };
+        let text = format!("Decision {n}: {}", filler(n, 80));
+        log.add(&text, Some(source), Utc::now()).unwrap();
+    }
+    let person = decision_log::stored::Author::Person;
+    decision_log::stored::save(&artifacts, &project, &log, person, "Test").unwrap();
+    let (mut markdown, mut record) = (String::new(), Record::default());
+    for n in 0..30 {
+        let body = filler(n + 1, 400).trim().to_string();
+        markdown.push_str(&format!("## Section {n}\n\n{body}\n\n"));
+        record.cortex.push(Written {
+            heading: format!("Section {n}"),
+            fingerprint: fingerprint(&body),
+            sources: (0..4).map(|k| chat(n * 4 + k)).collect(),
+        });
+    }
+    let by = stored::Author::Cortex { model: None };
+    stored::save(&artifacts, &project, &markdown, &record, by, "Test").unwrap();
+}
+
+/// The chats that the entries came from are asked about in every turn, without reading a file again:
+/// those in the trash, that are gone, or that refer to an artifact too.
+#[tokio::test]
+async fn a_later_turn_reads_no_file_for_the_entries() {
+    capture();
+    let host = host_answering(6);
+    let fixture = seed_profile(host.dir.path());
+    seed_entries(host.dir.path(), true);
+    let request = turn_request("Where does it stand?", Some(&fixture.project));
+    for _ in 0..3 {
+        run_turn(&host, &request).await;
+    }
+    let lines = prepared_here();
+    assert!(lines[0].reads > 0 && lines[2].reads == 0, "{lines:?}");
+}
+
+/// What the entries of a project cost a turn: one JSON line for each case of [`seed_entries`].
+#[tokio::test]
+#[ignore = "a measurement: run it with --release (docs/performance.md)"]
+async fn perf_baseline_project_entries() {
+    capture();
+    for case in ["none", "all there", "mixed"] {
+        let host = host_answering(2 * (1 + MEASURED_TURNS));
+        let fixture = seed_profile(host.dir.path());
+        if case != "none" {
+            seed_entries(host.dir.path(), case == "mixed");
+        }
+        let request = turn_request("Where does it stand?", Some(&fixture.project));
+        let before = prepared_here().len();
+        for _ in 0..=MEASURED_TURNS {
+            run_turn(&host, &request).await;
+        }
+        let lines = prepared_here().split_off(before);
+        let (first, measured) = lines.split_first().unwrap();
+        let ms: Vec<f64> = measured.iter().map(|p| p.ms).collect();
+        let reads: Vec<u64> = measured.iter().map(|p| p.reads).collect();
+        let report = serde_json::json!({
+            "case": case,
+            "p50_ms": percentile(&ms, 0.5),
+            "p95_ms": percentile(&ms, 0.95),
+            "first_ms": first.ms,
+            "first_reads": first.reads,
+            "later_reads": reads,
+            "prompt_chars": measured.last().unwrap().prompt_chars,
+        });
+        println!("{report}");
+    }
 }

@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use cortex_artifacts::Classification;
 use cortex_store::references::References;
@@ -156,6 +156,9 @@ pub(crate) struct Gate {
     withheld: Mutex<Vec<String>>,
     /// How many of `withheld` [`Self::news`] already said.
     said: Mutex<usize>,
+    /// Why notes were kept back that nothing says are confidential, and whether [`Self::news`] said it.
+    unread: OnceLock<String>,
+    unread_said: OnceLock<()>,
     read_confidential: Arc<AtomicBool>,
     /// What the chat holds or refers to is confidential, or cannot be read.
     question_stays: Arc<AtomicBool>,
@@ -176,6 +179,8 @@ impl Gate {
             reader,
             withheld: Mutex::new(Vec::new()),
             said: Mutex::new(0),
+            unread: OnceLock::new(),
+            unread_said: OnceLock::new(),
             read_confidential: Arc::default(),
             question_stays: Arc::default(),
             passed: Mutex::new(Vec::new()),
@@ -377,18 +382,31 @@ impl Gate {
             .clone()
     }
 
-    /// The one sentence saying what was left out, or `None` when nothing was.
-    pub(crate) fn sentence(&self) -> Option<String> {
-        left_out(&self.withheld())
+    /// Notes were kept back because something cannot be read: `why` is said to the model and the person.
+    pub(crate) fn cannot_read(&self, why: &str) {
+        self.unread.get_or_init(|| why.to_string());
     }
 
-    /// The sentence for what was kept back since the last call, so a turn says it once.
-    pub(crate) fn news(&self) -> Option<String> {
+    pub(crate) fn unread(&self) -> Option<&str> {
+        self.unread.get().map(String::as_str)
+    }
+
+    /// What was left out and why, or `None` when nothing was.
+    pub(crate) fn sentence(&self) -> Option<String> {
+        let all = left_out(&self.withheld()).into_iter();
+        let all: Vec<_> = all.chain(self.unread().map(str::to_string)).collect();
+        (!all.is_empty()).then(|| all.join(" "))
+    }
+
+    /// The sentences for what was kept back since the last call, so a turn says each once.
+    pub(crate) fn news(&self) -> Vec<String> {
         let withheld = self.withheld();
         let mut said = self.said.lock().unwrap_or_else(|e| e.into_inner());
-        let new = withheld.get(*said..).unwrap_or_default();
+        let new = left_out(withheld.get(*said..).unwrap_or_default());
         *said = withheld.len();
-        left_out(new)
+        let unread = self.unread.get().cloned();
+        let unread = unread.filter(|_| self.unread_said.set(()).is_ok());
+        new.into_iter().chain(unread).collect()
     }
 
     /// Whether a fallback model may take over this reader's request: after confidential content

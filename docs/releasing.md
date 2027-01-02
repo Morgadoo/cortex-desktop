@@ -96,7 +96,8 @@ archive (`.app.tar.gz`) itself, and nobody has tried an update from it: prove on
 A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
 `scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
 programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
-than the one it pins. Every action is named by its full commit, which `scripts/test_workflows.py` checks.
+than the one it pins. The candidates of `smoke.yml` are built the same way. `scripts/test_workflows.py`
+checks that, and that every action is named by its full commit.
 
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech
@@ -126,6 +127,8 @@ version starts the app but never sees its page, so every step says that the app 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
+export LDAI_RUNTIME_FILE=$(scripts/fetch-appimage-tools.sh)
+scripts/fetch-sherpa-libs.sh && export SHERPA_ONNX_ARCHIVE_DIR="$PWD/src-tauri/target/prebuilt"
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
 node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
@@ -298,8 +301,26 @@ in `/app/share/licenses/io.github.morgadoo.cortex-desktop/` in the Flatpak.
 A library with no licence text stops the script, in the pull request first (CI's webview job). Look for the
 text in the library's own repository, put it in `scripts/licences/`, and write the exception with its reason
 in `scripts/licences/list.json`. That file also names what no lock file does: what `sherpa-onnx` and
-`llama.cpp` contain, and the Rust standard library. The script stops when one of these three changes
-version: see what the new one contains, and update the file.
+`llama.cpp` contain, and the Rust standard library of the app and of `js-runtime.wasm`. The script stops when
+one of these changes version: see what the new one contains, and update the file.
+
+`js-runtime.wasm` also holds what Rust links for its target: `wasi-libc`, `compiler_builtins`, `wasip2` and
+`wit-bindgen`. With another Rust, build it with `-Clink-arg=-Map=<file>`, which changes none of its bytes, and
+compare that list with the map. The commit of `wasi-libc` is in the `VERSION` of the wasi-sdk that Rust's own
+build names (`src/ci/docker/host-x86_64/dist-various-2/Dockerfile`).
+
+The app's own program holds C code that its crates bring. Some notices stand only at the top of those files: the
+list has them for `ring`, `aws-lc-sys`, `esaxx-rs` and `whisper-rs-sys`, and names SQLite and the Vulkan headers
+(`scripts/linux-release-deps.sh`). The script does not stop when one of these changes version, unless its
+licence changes too: look at its files again when you update it.
+
+`THIRD-PARTY-NOTICES.md` says where the source of each MPL-2.0 library is, by its exact version. No check
+compares it with the lock file: change the address when you update one.
+
+`llama-server` holds a web page, which Cortex does not serve, and the list names the npm packages in it. With
+another llama.cpp, build `ui/apps/chat` at that tag as its `ui-build.yml` does, compare the result with the
+page in `libllama-server-impl.so`, and take the packages from the modules the bundler puts in each file. Its
+lock file names more than the page has. The styles and what a package carries inside it need a look of their own.
 
 The AppImage also brings libraries of Debian. `scripts/appimage-licences.sh` puts in it the copyright file of
 every Debian package that a file of it comes from, in `usr/share/doc/<package>/`, and the licence texts that

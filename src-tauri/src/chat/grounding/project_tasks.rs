@@ -13,7 +13,7 @@ pub mod stored;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::chat::decision_log::same_text;
+use crate::chat::decision_log::{same_text, Decision};
 use crate::chat::error::ChatError;
 use crate::support::text::clip;
 
@@ -114,6 +114,18 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub decision_id: Option<String>,
+    /// The chats beside `source` that changed it, or that its decision came from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
+    pub chats: Vec<String>,
+}
+
+impl Task {
+    /// The chats it came from.
+    pub(crate) fn from(&self) -> impl Iterator<Item = &str> + Clone {
+        let source = self.source.iter().map(|s| s.chat.as_str());
+        source.chain(self.chats.iter().map(String::as_str))
+    }
 }
 
 /// What a new task or proposal carries besides its title.
@@ -342,6 +354,7 @@ impl List {
         let id = self.new_id();
         self.tasks.push(Task {
             decision_id: None,
+            chats: Vec::new(),
             id: id.clone(),
             title,
             note: clip(details.note.trim(), NOTE_CHARS),
@@ -490,6 +503,23 @@ impl List {
         }
         task.changed_at = now;
         Ok(())
+    }
+
+    /// Notes `chat` among those that the task `id` came from.
+    pub(crate) fn came_from(&mut self, id: &str, chat: Option<&str>) {
+        let known = |t: &Task| t.from().any(|known| Some(known) == chat);
+        let task = (self.tasks.iter_mut()).find(|t| t.id == id && !known(t));
+        if let Some((task, chat)) = task.zip(chat) {
+            task.chats.push(chat.to_string());
+        }
+    }
+
+    /// The task `id` was made from `decision`, and follows the chat which that came from.
+    pub(crate) fn made_from(&mut self, id: &str, decision: Option<&Decision>) {
+        self.came_from(id, decision.and_then(|d| d.chat()));
+        if let Some(task) = self.tasks.iter_mut().find(|t| t.id == id) {
+            task.decision_id = decision.map(|d| d.id.clone());
+        }
     }
 
     /// Takes a task out of the list and returns it, so the removal can be undone.

@@ -48,10 +48,7 @@ pub(super) fn tool_text(text: impl Into<String>, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text.into() }], "isError": is_error })
 }
 
-pub(super) async fn mcp_no_stream(State(ctx): State<Ctx>, headers: HeaderMap) -> Response {
-    if !authorized(&headers, &ctx.token) {
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
+pub(super) async fn mcp_no_stream() -> Response {
     // No server-initiated messages: every answer comes back on its POST.
     (
         StatusCode::METHOD_NOT_ALLOWED,
@@ -62,14 +59,9 @@ pub(super) async fn mcp_no_stream(State(ctx): State<Ctx>, headers: HeaderMap) ->
 
 pub(super) async fn mcp(
     State(ctx): State<Ctx>,
-    headers: HeaderMap,
     body: Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let started = std::time::Instant::now();
-    if !authorized(&headers, &ctx.token) {
-        record(&ctx.log, "mcp", "", StatusCode::UNAUTHORIZED, started);
-        return error(StatusCode::UNAUTHORIZED, "Missing or wrong bearer token.");
-    }
     let Ok(Json(message)) = body else {
         return (
             StatusCode::BAD_REQUEST,

@@ -6,7 +6,7 @@
 //! Debug builds never move a folder: the owner's own profile was made by them and has no
 //! manifest. They log what a release would do; `CORTEX_PRE_V1=move` or `adopt` chooses.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cortex_store::data_folder::{self as core, BeforeV1, DataNotice, Prepared};
 use log::Level;
@@ -53,6 +53,35 @@ impl Startup {
             log::log!(*level, "{text}");
         }
     }
+
+    /// Closes Cortex's own `folders` to other accounts, before the log and the window write there.
+    /// What fails is for the log, which the person may share: no path is in it.
+    pub fn close_folders(&mut self, folders: [&Option<PathBuf>; 2]) {
+        let said = |e| format!("a folder of Cortex may still be open to other accounts: {e}");
+        let closed = folders.into_iter().flatten().map(|dir| only_for_owner(dir));
+        (self.notes).extend(closed.filter_map(|done| Some((Level::Warn, said(done.err()?)))));
+    }
+}
+
+/// Takes from `folder` what other accounts may do there, and adds nothing. It is made where it is
+/// missing. A link, or the folder of another account, stays as it is.
+#[cfg(target_os = "linux")]
+fn only_for_owner(folder: &Path) -> std::io::Result<()> {
+    use rustix::fs::{fchmod, fstat, open, Mode, OFlags};
+    std::fs::create_dir_all(folder)?;
+    // What is looked at is what changes, also when a link takes its place meanwhile.
+    let held = open(folder, OFlags::NOFOLLOW | OFlags::DIRECTORY, Mode::empty())?;
+    let found = fstat(&held)?;
+    if found.st_uid != rustix::process::geteuid().as_raw() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(fchmod(&held, Mode::from_raw_mode(found.st_mode & 0o7700))?)
+}
+
+/// macOS keeps both inside `~/Library`, and Windows inside the profile, which are the person's own.
+#[cfg(not(target_os = "linux"))]
+fn only_for_owner(_: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 /// What to do with a folder from before v1: release builds always set it aside, debug builds
@@ -68,6 +97,8 @@ fn policy(debug: bool, choice: Option<&str>) -> BeforeV1 {
 
 /// Readies the folder and, only when the app may start on it, opens it with its key (`unlock`).
 pub fn start(dir: &Path, unlock: impl FnOnce()) -> Startup {
+    // Before it may be set aside; [`Startup::close_folders`] closes the one that takes its place.
+    let _ = only_for_owner(dir);
     let (prepared, notes) = prepare(dir);
     if prepared.is_ready() {
         unlock();
@@ -333,6 +364,78 @@ mod tests {
         ] {
             assert_eq!(finish(&dir, prepared, Vec::new()).state, state);
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn other_accounts_lose_what_they_could_do_and_nobody_gains() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let mode = |dir: &Path| dir.metadata().unwrap().permissions().mode() & 0o7777;
+        for (before, after) in [
+            (0o755, 0o700),
+            (0o777, 0o700),
+            (0o555, 0o500),
+            (0o700, 0o700),
+            (0o500, 0o500),
+        ] {
+            let dir = root.path().join(format!("{before:o}"));
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("file"), "").unwrap();
+            let file = mode(&dir.join("file"));
+            std::fs::set_permissions(&dir, PermissionsExt::from_mode(before)).unwrap();
+            only_for_owner(&dir).unwrap();
+            assert_eq!(mode(&dir), after, "{before:o}");
+            assert_eq!(
+                mode(&dir.join("file")),
+                file,
+                "what is inside is not touched"
+            );
+        }
+        // A first start: the folder is closed from its beginning, and the one above is not touched.
+        let above = root.path().join("above");
+        std::fs::create_dir(&above).unwrap();
+        std::fs::set_permissions(&above, PermissionsExt::from_mode(0o755)).unwrap();
+        only_for_owner(&above.join("new")).unwrap();
+        assert_eq!((mode(&above), mode(&above.join("new"))), (0o755, 0o700));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_link_and_the_folder_of_another_account_stay_as_they_are() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let (dir, link) = (root.path().join("elsewhere"), root.path().join("link"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, PermissionsExt::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        assert!(only_for_owner(&link).is_err());
+        let mode = dir.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o755);
+        if !rustix::process::geteuid().is_root() {
+            let refused = only_for_owner(Path::new("/usr")).unwrap_err();
+            assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+            assert_eq!(
+                refused.raw_os_error(),
+                None,
+                "the system was not asked to change it"
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_folder_that_cannot_be_closed_is_said_without_its_path_and_cortex_starts() {
+        let root = tempfile::tempdir().unwrap();
+        let (dir, local) = (root.path().join("data"), root.path().join("local"));
+        std::fs::write(&local, "").unwrap();
+        let mut startup = start(&dir, || ());
+        startup.close_folders([&Some(dir), &Some(local)]);
+        assert!(startup.is_open());
+        assert_eq!(startup.notes.len(), 1, "{:?}", startup.notes);
+        let (level, said) = &startup.notes[0];
+        assert_eq!(*level, Level::Warn);
+        assert!(!said.contains(root.path().to_str().unwrap()), "{said}");
     }
 
     #[test]

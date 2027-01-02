@@ -678,3 +678,72 @@ fn a_chat_kept_here_is_sent_only_to_an_embedding_model_here() {
     // The built-in models count as here.
     assert!(embeds_here(&EmbeddingSettings::default()));
 }
+
+/// The text of a note goes to no embedding service elsewhere, confidential or not, by the notes tool and
+/// by the project's search; and what a reader may not have is not embedded for it on this computer either.
+#[tokio::test]
+async fn no_note_is_embedded_elsewhere_nor_for_who_may_not_read_it() {
+    use crate::chat::embeddings::retrieval_tests::{harrier, Fake};
+    use crate::chat::grounding::notes;
+    if !crate::chat::audit::isolated("no_note_is_embedded_elsewhere_nor_for_who_may_not_read_it") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    // The record of what is sent needs it: without it nothing would leave at all.
+    crate::chat::at_rest::hold(dir, crate::chat::at_rest::new_key());
+    setup(dir);
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("Open.md"), "The QUARTZ pond").unwrap();
+    std::fs::write(root.path().join("Kept.md"), "The ZIRCON salary").unwrap();
+    let root = root.path().canonicalize().unwrap();
+    notes::attach(dir, "p", Some(root)).unwrap();
+    let session = notes::grant(dir, "p").unwrap().open(dir).unwrap();
+    let fake = Fake::start(true).await;
+    let gate = || Gate::new(Reader::Cloud);
+    let open = || note_docs(&session, |path, _| path != "Kept.md");
+    // An address that counts as another machine.
+    let far = EmbeddingSettings {
+        enabled: true,
+        base_url: fake.url.replace("127.0.0.1", "0.0.0.0"),
+        ..EmbeddingSettings::default()
+    };
+    assert!(!embeds_here(&far));
+    embeddings::save(dir, &far).unwrap();
+    search_via(&fake, dir, &project("p"), ME, "pond salary", &gate()).await;
+    let sent = fake.inputs.lock().unwrap().join(" ");
+    assert!(
+        sent.contains("900 euros"),
+        "the service gets the chats: {sent}"
+    );
+    assert!(
+        !sent.contains("QUARTZ") && !sent.contains("ZIRCON"),
+        "{sent}"
+    );
+    let found = note_hits(&fake, dir, &session, "pond", open(), false).await;
+    assert_eq!(found.len(), 1, "by its words");
+    let sent = fake.inputs.lock().unwrap().join(" ");
+    assert!(
+        !sent.contains("QUARTZ") && !sent.contains("ZIRCON"),
+        "{sent}"
+    );
+    // On this computer: the vectors are kept by a hash, with none of the words.
+    harrier(dir, "");
+    note_hits(&fake, dir, &session, "pond", open(), false).await;
+    let sent = fake.inputs.lock().unwrap().join(" ");
+    assert!(
+        sent.contains("QUARTZ") && !sent.contains("ZIRCON"),
+        "{sent}"
+    );
+    let all = || note_docs(&session, |_, _| true);
+    let kept = || {
+        let file = cache_path(dir, &format!("notes-{}", session.id));
+        crate::chat::at_rest::read_to_string(file).unwrap()
+    };
+    note_hits(&fake, dir, &session, "pond", all(), false).await;
+    let hash = text_hash("The ZIRCON salary");
+    assert!(kept().contains(&hash) && !kept().contains("ZIRCON"));
+    // The next search for a reader that may not have it drops its vector too.
+    note_hits(&fake, dir, &session, "pond", open(), false).await;
+    assert!(!kept().contains(&hash));
+}
