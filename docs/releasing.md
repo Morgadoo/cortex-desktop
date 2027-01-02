@@ -283,6 +283,11 @@ one of these changes version: see what the new one contains, and update the file
 compare that list with the map. The commit of `wasi-libc` is in the `VERSION` of the wasi-sdk that Rust's own
 build names (`src/ci/docker/host-x86_64/dist-various-2/Dockerfile`).
 
+The app's own program holds C code that its crates bring. Some notices stand only at the top of those files: the
+list has them for `ring`, `aws-lc-sys`, `esaxx-rs` and `whisper-rs-sys`, and names SQLite and the Vulkan headers
+(`scripts/linux-release-deps.sh`). The script does not stop when one of these changes version, unless its
+licence changes too: look at its files again when you update it.
+
 ## Dependency advisories we cannot fix yet
 
 Check this list before a release, and remove a row once its alert closes. The workflow "Dependencies"

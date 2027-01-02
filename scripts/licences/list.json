@@ -234,9 +234,70 @@
     {
       "name": "Rust standard library",
       "version": "1.100.0",
-      "licence": "MIT OR Apache-2.0",
+      "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
         "rust-std",
+        "Apache-2.0",
+        "rust-std-unicode"
+      ]
+    },
+    {
+      "name": "compiler_builtins (in the Rust standard library)",
+      "version": "0.1.160",
+      "licence": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+      "texts": [
+        "compiler-builtins"
+      ]
+    },
+    {
+      "name": "addr2line (in the Rust standard library)",
+      "version": "0.27.1",
+      "licence": "Apache-2.0 OR MIT",
+      "texts": [
+        "addr2line-MIT",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "gimli (in the Rust standard library)",
+      "version": "0.34.0",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        "gimli-MIT",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "miniz_oxide (in the Rust standard library)",
+      "version": "0.9.1",
+      "licence": "MIT OR Zlib OR Apache-2.0",
+      "texts": [
+        "miniz_oxide-MIT"
+      ]
+    },
+    {
+      "name": "object (in the Rust standard library)",
+      "version": "0.39.1",
+      "licence": "Apache-2.0 OR MIT",
+      "texts": [
+        "object-MIT",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "SQLite (in libsqlite3-sys)",
+      "version": "3.54.1",
+      "licence": "public domain",
+      "texts": [
+        "sqlite"
+      ]
+    },
+    {
+      "name": "Vulkan-Headers (in whisper-rs-sys)",
+      "version": "1.4.313.0",
+      "licence": "Apache-2.0",
+      "texts": [
+        "vulkan-headers",
         "Apache-2.0"
       ]
     },
@@ -448,6 +509,14 @@
       ],
       "why": "The crate leaves the files out. These are the one of its repository, at the tag v2.18.2, and the one of the grammar it contains, at the commit that repository names."
     },
+    "aws-lc-sys": {
+      "declares": "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)",
+      "texts": [
+        "aws-lc-sources",
+        "aws-lc-jitterentropy"
+      ],
+      "why": "The crate brings the licence of AWS-LC, but not that of its Jitter Entropy library, which comes from AWS-LC at the tag v5.7.0, nor in one place the notices at the top of its files. These are those of version 0.45.0."
+    },
     "boa_ast": {
       "declares": "Unlicense OR MIT",
       "texts": [
@@ -531,6 +600,13 @@
         "docx-rs"
       ],
       "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "esaxx-rs": {
+      "declares": "Apache-2.0",
+      "texts": [
+        "esaxx"
+      ],
+      "why": "Its code follows that of esaxx and sais-lite, whose notices stand only at the top of the files. These are those of version 0.1.10."
     },
     "fastdom": {
       "declares": "MIT",
@@ -620,6 +696,13 @@
         "rig"
       ],
       "why": "The crate leaves the file out. This is the one of its repository, at the commit it was published from."
+    },
+    "ring": {
+      "declares": "Apache-2.0 AND ISC",
+      "texts": [
+        "ring-sources"
+      ],
+      "why": "Its licence says that the notices of each file are at its top. These are those of version 0.17.14."
     },
     "scraper": {
       "declares": "ISC",
@@ -715,9 +798,10 @@
     "whisper-rs-sys": {
       "declares": "Unlicense",
       "texts": [
-        "whisper-rs"
+        "whisper-rs",
+        "yarn"
       ],
-      "why": "The crate brings only the text of whisper.cpp, which it contains. This is the one of its own repository, at the commit it was published from."
+      "why": "The crate brings only the text of whisper.cpp, which it contains. These are the one of its own repository, at the commit it was published from, and the one of YaRN, from which a part of its ggml comes."
     }
   }
 }
