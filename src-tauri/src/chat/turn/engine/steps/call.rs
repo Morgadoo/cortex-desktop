@@ -261,3 +261,35 @@ pub(super) fn reply_of(
         .unwrap_or_else(|| response.tool_calls().cloned().collect());
     (message, calls)
 }
+
+/// Puts `call` through the personal-data filter when it was turned on after the call was made.
+pub(super) fn filter_from_now(
+    config_dir: &std::path::Path,
+    model_ref: &str,
+    call: &mut CompletionRequest,
+    redactions: &mut privacy::Redactions,
+    filter: &mut bool,
+) {
+    if !*filter && privacy::applies(config_dir, model_ref, None) {
+        *redactions = privacy::filter(config_dir, model_ref, call, true);
+        *filter = true;
+    }
+}
+
+/// The tool calls in an assistant message; `None` for any other message.
+pub(super) fn calls_in(message: &Message) -> Option<Vec<ToolCall>> {
+    let Message::Assistant(a) = message else {
+        return None;
+    };
+    Some(
+        a.content
+            .iter()
+            .filter_map(|c| match c {
+                rig_core::completion::message::AssistantContent::ToolCall(call) => {
+                    Some(call.clone())
+                }
+                _ => None,
+            })
+            .collect(),
+    )
+}

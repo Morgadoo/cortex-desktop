@@ -9,11 +9,13 @@ use futures::future::BoxFuture;
 mod background;
 mod outside;
 mod private;
+mod question;
 pub(super) use outside::IN_A_DOCUMENT;
 use private::PRIVATE_NOTES;
 pub(super) use private::READ_CONFIDENTIAL;
 #[cfg(test)]
 pub(super) use private::{PRIVATE_IMAGE, PRIVATE_OFFLINE};
+pub(super) use question::ask_user;
 
 // Read-only connectors can still transmit their arguments. Admit only engine handlers
 // with local inputs/outputs; delegation separately checks the actual worker model.
@@ -759,49 +761,5 @@ impl Runner<'_> {
         };
         let input = tools::from_run_code(arguments).map_err(|e| tools::Outcome::err(e.to_string()));
         Some(input.map(|input| (run, self.placed(&run.name, input))))
-    }
-}
-
-/// Puts the model's question to the user and waits for the answer.
-pub(super) async fn ask_user(
-    host: &dyn Host,
-    id: &str,
-    call: &ToolCall,
-    cancel: &mut watch::Receiver<bool>,
-) -> tools::Outcome {
-    let arguments = Value::Object(call.function.arguments.clone());
-    let call_id = call.id.to_string();
-    let question = arguments
-        .get("question")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let options = arguments
-        .get("options")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(Value::as_str)
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
-    let state = host.chat_state();
-    let answer = state.ask(&call_id);
-    host.emit(ChatEvent::Question {
-        conversation_id: id.into(),
-        call_id: call_id.clone(),
-        question,
-        options,
-    });
-    tokio::select! {
-        _ = cancelled(cancel) => {
-            state.forget_question(&call_id);
-            tools::Outcome::err(stopped::NOT_ANSWERED)
-        }
-        answer = answer => match answer {
-            Ok(text) => tools::Outcome { text, is_error: false },
-            Err(_) => tools::Outcome::err("The user dismissed the question."),
-        }
     }
 }

@@ -296,13 +296,23 @@ pub(in crate::chat) async fn run(
     // Another currency cannot join the sum.
     let dollars = cost.filter(|c| c.currency == "USD").map(|c| c.amount);
     crate::chat::traces::reported(config_dir, run, outcome.reported.tokens, dollars);
-    let cancelled = outcome.stop == "cancelled";
+    finish_reply(config_dir, &mut conversation, &text, &name, &outcome.stop)
+}
+
+fn finish_reply(
+    config_dir: &Path,
+    conversation: &mut Conversation,
+    text: &str,
+    name: &str,
+    stop: &str,
+) -> Result<bool, ChatError> {
+    let cancelled = stop == "cancelled";
     if !cancelled && text.trim().is_empty() {
         // ACP stop reasons are arbitrary child output, including on login-only turns.
         warn!("{name} gave no answer.");
         return Err(ChatError::Invalid(format!("{name} gave no answer.")));
     }
-    keep_text(config_dir, &mut conversation, &text)?;
+    keep_text(config_dir, conversation, text)?;
     Ok(cancelled)
 }
 

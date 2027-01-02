@@ -196,6 +196,23 @@ impl ApprovalGate for Slow {
 #[tokio::test(start_paused = true)]
 async fn the_registry_s_own_card_is_a_wait_too() {
     let (host, _) = host_with(vec![calls("echo__look", json!({})), says("Read.")]);
+    super::stopped_tests::declared_ask(&host);
+    host.registry.set_approval_gate(Arc::new(Slow));
+    run(&host, &request("Look", ApprovalMode::Ask))
+        .await
+        .unwrap();
+    assert!(host.approvals.lock().unwrap().is_empty(), "only that one");
+    let call = &traced(&host)[0].tool_calls[0];
+    assert_eq!(ended(call), ("ok", None, Some(0), 300));
+}
+
+#[tokio::test(start_paused = true)]
+async fn choosing_ask_moves_the_wait_to_the_first_gate() {
+    let host = asked(
+        vec![calls("echo__look", json!({})), says("Read.")],
+        300,
+        ApprovalDecision::Once,
+    );
     super::stopped_tests::desk(&host, true, &[]);
     host.registry
         .set_tool_policy("echo", "look", ToolPolicy::Ask);
@@ -203,7 +220,7 @@ async fn the_registry_s_own_card_is_a_wait_too() {
     run(&host, &request("Look", ApprovalMode::Ask))
         .await
         .unwrap();
-    assert!(host.approvals.lock().unwrap().is_empty(), "only that one");
+    assert_eq!(host.approvals.lock().unwrap().len(), 1);
     let call = &traced(&host)[0].tool_calls[0];
     assert_eq!(ended(call), ("ok", None, Some(0), 300));
 }
