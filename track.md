@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
+
 ## Agora — 22/12/2026
 
 - **`performance-page`** `[~]` (R2.17): a página Desempenho mostra o tempo e o custo dos pedidos locais, as falhas e os passos. Mantém à parte os chats ativos este mês, por modelo e agente. Faltam a CI e a fusão.

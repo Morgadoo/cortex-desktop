@@ -2,6 +2,7 @@
 //! chat, the ones worth choosing first, and the one to choose when that is clear.
 
 use cortex_kernel::catalog::catalog;
+use rig_core::catalog::{Catalog, ModelSpec};
 use serde::{Deserialize, Serialize};
 
 /// One entry of a `/models` listing. Services add fields of their own; only these are read.
@@ -120,12 +121,24 @@ fn for_code(id: &str) -> bool {
         })
 }
 
-/// Whether the bundled catalog has the model, by its name without the service's prefix.
-fn well_known(id: &str) -> bool {
-    let name = id.rsplit('/').next().unwrap_or(id);
-    catalog()
+/// A maker prefix can be part of the catalog ID or just an alias added by a gateway.
+fn eligible_models<'a>(catalog: &'a Catalog, id: &'a str) -> impl Iterator<Item = &'a ModelSpec> {
+    // Resolve before filtering: even an ineligible exact ID rules out a gateway alias.
+    let name = match id.rsplit_once('/') {
+        Some((_, bare)) if !catalog.iter().any(|s| s.id == id) => bare,
+        _ => id,
+    };
+    catalog
         .iter()
-        .any(|spec| !spec.deprecated && spec.tools && spec.id == name)
+        .filter(move |s| s.id == name && !s.deprecated && s.tools)
+}
+
+fn well_known(id: &str) -> bool {
+    eligible_models(catalog(), id).next().is_some()
+}
+
+fn output_price(catalog: &Catalog, id: &str) -> Option<f64> {
+    eligible_models(catalog, id).find_map(|s| s.pricing.as_ref().map(|p| p.output))
 }
 
 /// Of the chat models the bundled catalog prices, the middle one (the cheaper of two).
@@ -134,13 +147,7 @@ fn middle_price(entries: &[Entry]) -> Option<String> {
         .iter()
         .filter(|e| !for_code(&e.id))
         .filter_map(|e| {
-            let name = e.id.rsplit('/').next().unwrap_or(&e.id);
-            let price = catalog()
-                .iter()
-                .find(|s| !s.deprecated && s.tools && s.id == name && s.pricing.is_some())?
-                .pricing
-                .as_ref()?
-                .output;
+            let price = output_price(catalog(), &e.id)?;
             Some((price, e.id.as_str()))
         })
         .collect();
@@ -260,6 +267,70 @@ mod tests {
                 "codestral-2508"
             ]
         );
+    }
+
+    fn model(provider: &str, id: &str, price: Option<f64>) -> ModelSpec {
+        use rig_core::{catalog::Pricing, providers::registry::ProviderId};
+        let mut spec = ModelSpec::new(ProviderId::catalog(provider).unwrap(), id);
+        spec.tools = true;
+        spec.pricing = price.map(|p| Pricing::new(0.0, p));
+        spec
+    }
+
+    fn test_catalog(specs: impl IntoIterator<Item = ModelSpec>) -> Catalog {
+        let mut catalog = Catalog::default();
+        for spec in specs {
+            catalog.insert(spec);
+        }
+        catalog
+    }
+
+    #[test]
+    fn a_qualified_catalog_price_wins_over_the_bare_price_and_aliases_still_work() {
+        let specs = test_catalog([
+            model("openai", "chat", Some(1.0)),
+            model("openai", "maker/chat", Some(3.0)),
+            model("openai", "maker/pro", Some(5.0)),
+        ]);
+        let price = |id| output_price(&specs, id);
+        assert_eq!(price("maker/chat"), Some(3.0));
+        assert_eq!(price("maker/pro"), Some(5.0));
+        assert_eq!(price("gateway/chat"), Some(1.0));
+        assert_eq!(price("chat"), Some(1.0));
+        assert_eq!(price("other/pro"), None);
+    }
+
+    #[test]
+    fn exact_entries_never_borrow_eligibility_or_price_from_a_bare_name() {
+        let mut deprecated = model("openai", "old/chat", Some(2.0));
+        deprecated.deprecated = true;
+        let mut no_tools = model("openai", "plain/chat", Some(3.0));
+        no_tools.tools = false;
+        let specs = test_catalog([
+            model("openai", "chat", Some(1.0)),
+            model("openai", "new/chat", None),
+            deprecated,
+            no_tools,
+        ]);
+        assert!(eligible_models(&specs, "new/chat").next().is_some());
+        assert_eq!(output_price(&specs, "new/chat"), None);
+        for id in ["old/chat", "plain/chat"] {
+            assert!(eligible_models(&specs, id).next().is_none());
+            assert_eq!(output_price(&specs, id), None);
+        }
+    }
+
+    #[test]
+    fn every_provider_with_the_exact_id_can_supply_an_eligible_price() {
+        let mut old = model("openai", "maker/chat", Some(1.0));
+        old.deprecated = true;
+        let specs = test_catalog([
+            old,
+            model("anthropic", "maker/chat", None),
+            model("openrouter", "maker/chat", Some(4.0)),
+        ]);
+        assert_eq!(eligible_models(&specs, "maker/chat").count(), 2);
+        assert_eq!(output_price(&specs, "maker/chat"), Some(4.0));
     }
 
     #[test]
