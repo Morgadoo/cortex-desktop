@@ -97,7 +97,8 @@ a.project-source-name:focus-visible, .project-source-button:focus-visible { outl
 .decision-superseded .decision-text, .decision-withdrawn .decision-text { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .decision-status { margin-inline-start: 8px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-secondary); background: var(--bg-active); border-radius: var(--radius-sm); padding: 1px 6px; text-decoration: none; display: inline-block; }
 .decision-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
-.decision-meta .cite-chat, .review-meta .cite-chat { border: 0; font-family: inherit; cursor: pointer; }
+.decision-main > .btn { align-self: flex-start; }
+.decision-meta .cite-chat, .review-meta .cite-chat { display: inline-flex; align-items: center; gap: 4px; border: 0; font-family: inherit; cursor: pointer; }
 .decision-meta .cite-chat:hover, .review-meta .cite-chat:hover { background: var(--accent-soft); color: var(--text); }
 .decision-newer { align-self: flex-start; font-size: var(--fs-sm); }
 .decision-actions { flex: none; display: flex; gap: 4px; }
