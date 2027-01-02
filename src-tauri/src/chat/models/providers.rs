@@ -14,6 +14,7 @@ use std::time::Duration;
 mod compatible;
 mod editing;
 mod keys;
+pub(in crate::chat) mod mistral;
 mod naming;
 mod ready;
 mod window;
@@ -161,6 +162,10 @@ pub struct ProviderSettings {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProvidersFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mistral_inventory: Option<mistral::Inventory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mistral_generation: Option<String>,
     pub providers: BTreeMap<String, ProviderSettings>,
     /// `vendor/model` the composer starts on.
     pub default_model: Option<String>,
@@ -256,6 +261,12 @@ pub(in crate::chat) fn api_root(vendor: &str, address: Option<&str>) -> Option<u
 impl ProvidersFile {
     pub(in crate::chat) fn set_provider_address(&mut self, vendor: &str, address: Option<String>) {
         let entry = self.providers.entry(vendor.to_owned()).or_default();
+        if vendor == "mistral"
+            && api_root(vendor, entry.base_url.as_deref()) != api_root(vendor, address.as_deref())
+        {
+            self.mistral_inventory = None;
+            self.mistral_generation = Some(uuid::Uuid::new_v4().to_string());
+        }
         if self
             .image_model
             .as_deref()
@@ -325,6 +336,9 @@ pub struct ProviderView {
     pub checks_key: bool,
     // How the last call to it ended; none before any since Cortex started. `views` does not know.
     pub last_call: Option<crate::chat::last_calls::LastCall>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub discovered_at: Option<String>,
 }
 
 /// The endpoint rig sends to when no base URL is set.
@@ -381,6 +395,11 @@ pub(in crate::chat) fn views(file: &ProvidersFile) -> Vec<ProviderView> {
                 ready: is_ready(p.vendor, &settings),
                 checks_key: crate::chat::key_check::can_check(p.vendor),
                 last_call: None,
+                discovered_at: if p.vendor == "mistral" {
+                    mistral::inventory(file).map(|i| i.at.clone())
+                } else {
+                    None
+                },
                 settings,
             }
         })
@@ -680,12 +699,20 @@ pub(in crate::chat::models) fn cloud_provider_models(
     file: &ProvidersFile,
     vendor: &str,
 ) -> Vec<ModelView> {
+    if vendor == "mistral" {
+        if let Some(inventory) = mistral::inventory(file) {
+            return inventory.views();
+        }
+    }
     let mut models = catalog_models(vendor);
     let settings = file.providers.get(vendor).cloned().unwrap_or_default();
     for id in &settings.custom_models {
         if !models.iter().any(|m| &m.id == id) {
             models.push(custom_model(vendor, id));
         }
+    }
+    if vendor == "mistral" {
+        models.retain(|m| !mistral::specialist(&m.id));
     }
     naming::by_server(models, vendor, &settings)
 }
@@ -721,7 +748,13 @@ pub(in crate::chat) async fn models(file: &ProvidersFile) -> Vec<ModelView> {
         is_ready(provider.vendor, settings).then_some((provider, settings))
     });
     // Asked together: each server on this computer may take its two seconds to answer.
-    let asked = ready.map(|(provider, settings)| provider_models(provider, settings));
+    let asked = ready.map(|(provider, settings)| async move {
+        if provider.local {
+            provider_models(provider, settings).await
+        } else {
+            cloud_provider_models(file, provider.vendor)
+        }
+    });
     let mut out = join_all(asked).await.concat();
     // Coding agent programs installed on this computer.
     out.extend(crate::chat::agent_cli::installed());

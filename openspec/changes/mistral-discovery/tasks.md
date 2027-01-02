@@ -2,8 +2,8 @@
 
 ## 1. Discovery and selection
 
-- [ ] 1.1 Add sealed inventory and verification; test one GET, redirect refusal, private mode, invalidation and offline reuse with a fake endpoint.
-- [ ] 1.2 Share eligibility between profiles, picker and engine; test aliases, pins and specialist-only results.
+- [x] 1.1 Add sealed inventory and verification; test one GET, redirect refusal, private mode, invalidation and offline reuse with a fake endpoint.
+- [x] 1.2 Share eligibility between profiles, picker and engine; test aliases, pins and specialist-only results.
 
 ## 2. Setup and Settings
 

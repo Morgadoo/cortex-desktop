@@ -2146,7 +2146,7 @@ ready: boolean,
 /**
  * A pasted key can be checked without spending tokens (the welcome offers only these).
  */
-checksKey: boolean, lastCall: LastCall | null, };
+checksKey: boolean, lastCall: LastCall | null, discoveredAt?: string, };
 
 export type Reconciled = { taskId: string, change: Reconciliation, };
 

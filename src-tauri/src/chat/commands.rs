@@ -94,6 +94,10 @@ fn keychain_code(reason: crate::chat::at_rest::LockReason) -> &'static str {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveProvider {
+    #[serde(default)]
+    pub refresh_models: bool,
+    #[serde(default)]
+    pub use_checked_models: bool,
     pub vendor: String,
     pub enabled: bool,
     #[serde(default)]
