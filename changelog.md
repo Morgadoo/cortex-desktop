@@ -43,6 +43,7 @@
 
 ### Fixed
 
+- When the answer to a call is lost, Cortex no longer makes the call again for a server you added by hand, even if that server says the tool only reads. The step fails, and the assistant is told that it may have taken effect and to check first.
 - Cortex's own log says what kind of error a model service gave, with the service's short message, and no longer the whole answer, which could repeat what you wrote. For a hook it says which one and how it ended, and not what it printed.
 - "Export all data" leaves out your shared links with their pages, the sign-ins in your agents’ browsers, and the history of the message box. Whoever had the export could use the first two. Settings says what the export holds and what it leaves out.
 - The icon beside a link in a reply, and the preview when the pointer rests on it, are fetched only for what the reply really used, such as its search results and the pages it read. Any other link shows a letter and its address, and nothing is contacted. Addresses of your computer and your network are refused, and nothing is fetched through a proxy of the system. Sources no longer lists links that the model only wrote, also in chats you already have.
