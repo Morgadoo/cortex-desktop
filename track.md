@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **#425 `[~]`**: a sugestão de modelos compatíveis procura primeiro o identificador completo no catálogo e só depois o nome sem prefixo. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
+
 ## Agora — 22/12/2026
 
 - **`usage-and-context-is-clear`** `[~]` (R8): a janela «Utilização e contexto» responde primeiro até que ponto o chat está cheio e quanto custou. Por baixo, uma barra mostra o que a próxima mensagem leva, em grupos de palavras simples que abrem para as partes exatas. A marca da barra vem do motor: 60 % num modelo de 200 000 tokens, 19 % num de um milhão, nenhuma quando não há nada mais antigo para resumir. Percurso `usage-context`. Falta o Clippy, a bateria completa em Rust, a CI e a fusão.

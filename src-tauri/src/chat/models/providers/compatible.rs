@@ -120,12 +120,18 @@ fn for_code(id: &str) -> bool {
         })
 }
 
-/// Whether the bundled catalog has the model, by its name without the service's prefix.
+/// A maker prefix can be part of the catalog ID or just an alias added by a gateway.
+fn lookup<T>(id: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
+    find(id).or_else(|| find(id.rsplit_once('/')?.1))
+}
+
 fn well_known(id: &str) -> bool {
-    let name = id.rsplit('/').next().unwrap_or(id);
-    catalog()
-        .iter()
-        .any(|spec| !spec.deprecated && spec.tools && spec.id == name)
+    lookup(id, |name| {
+        catalog()
+            .iter()
+            .find(|spec| !spec.deprecated && spec.tools && spec.id == name)
+    })
+    .is_some()
 }
 
 /// Of the chat models the bundled catalog prices, the middle one (the cheaper of two).
@@ -134,13 +140,14 @@ fn middle_price(entries: &[Entry]) -> Option<String> {
         .iter()
         .filter(|e| !for_code(&e.id))
         .filter_map(|e| {
-            let name = e.id.rsplit('/').next().unwrap_or(&e.id);
-            let price = catalog()
-                .iter()
-                .find(|s| !s.deprecated && s.tools && s.id == name && s.pricing.is_some())?
-                .pricing
-                .as_ref()?
-                .output;
+            let price = lookup(&e.id, |name| {
+                catalog()
+                    .iter()
+                    .find(|s| !s.deprecated && s.tools && s.id == name && s.pricing.is_some())?
+                    .pricing
+                    .as_ref()
+                    .map(|p| p.output)
+            })?;
             Some((price, e.id.as_str()))
         })
         .collect();
@@ -260,6 +267,18 @@ mod tests {
                 "codestral-2508"
             ]
         );
+    }
+
+    #[test]
+    fn a_qualified_catalog_price_wins_over_the_bare_price_and_aliases_still_work() {
+        let prices =
+            std::collections::HashMap::from([("chat", 1), ("maker/chat", 3), ("maker/pro", 5)]);
+        let price = |id| lookup(id, |name| prices.get(name).copied());
+        assert_eq!(price("maker/chat"), Some(3));
+        assert_eq!(price("maker/pro"), Some(5));
+        assert_eq!(price("gateway/chat"), Some(1));
+        assert_eq!(price("chat"), Some(1));
+        assert_eq!(price("other/pro"), None);
     }
 
     #[test]
