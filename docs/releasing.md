@@ -288,6 +288,9 @@ list has them for `ring`, `aws-lc-sys`, `esaxx-rs` and `whisper-rs-sys`, and nam
 (`scripts/linux-release-deps.sh`). The script does not stop when one of these changes version, unless its
 licence changes too: look at its files again when you update it.
 
+`THIRD-PARTY-NOTICES.md` says where the source of each MPL-2.0 library is, by its exact version. No check
+compares it with the lock file: change the address when you update one.
+
 ## Dependency advisories we cannot fix yet
 
 Check this list before a release, and remove a row once its alert closes. The workflow "Dependencies"

@@ -135,7 +135,8 @@
       "version": "b13382",
       "licence": "MIT",
       "texts": [
-        "llama.cpp"
+        "llama.cpp",
+        "llama-sgemm"
       ]
     },
     {
@@ -194,6 +195,71 @@
         "llama-rotate-bits",
         "llama-xxhash",
         "llama-sha256"
+      ]
+    },
+    {
+      "name": "Arm Optimized Routines (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT OR Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "llama-arm-routines"
+      ]
+    },
+    {
+      "name": "base64.hpp (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Unlicense",
+      "texts": [
+        "llama-base64"
+      ]
+    },
+    {
+      "name": "FP16 (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-FP16"
+      ]
+    },
+    {
+      "name": "ggllm.cpp (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "llama-ggllm"
+      ]
+    },
+    {
+      "name": "Pillow (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT-CMU",
+      "texts": [
+        "llama-pillow"
+      ]
+    },
+    {
+      "name": "Unicode tables (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Unicode-3.0",
+      "texts": [
+        "rust-std-unicode"
+      ]
+    },
+    {
+      "name": "Vulkan-Headers (in llama.cpp)",
+      "version": "b13382",
+      "licence": "Apache-2.0",
+      "texts": [
+        "vulkan-headers",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "YaRN (in llama.cpp)",
+      "version": "b13382",
+      "licence": "MIT",
+      "texts": [
+        "yarn"
       ]
     },
     {

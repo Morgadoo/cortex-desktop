@@ -163,6 +163,18 @@ with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 vendor/pako: MIT License, Copyright (C) 2014-2016 by Vitaly Puzrin
 ```
 
+## Libraries under the Mozilla Public License 2.0
+
+Cortex's program also contains these libraries, unmodified. Each address gives the source of the exact version used; those of crates.io are `.crate` files, which are `.tar.gz` archives. The MPL-2.0 text is at https://mozilla.org/MPL/2.0/.
+
+| Library | Version | Source |
+|---|---|---|
+| `cssparser` | 0.34.0 | https://crates.io/api/v1/crates/cssparser/0.34.0/download |
+| `selectors` | 0.26.0 | https://crates.io/api/v1/crates/selectors/0.26.0/download |
+| `dtoa-short` | 0.3.5 | https://crates.io/api/v1/crates/dtoa-short/0.3.5/download |
+| `option-ext` | 0.2.0 | https://crates.io/api/v1/crates/option-ext/0.2.0/download |
+| Eigen, in sherpa-onnx's own code | 5.0.1 | https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz |
+
 ## Chart.js
 
 Mini apps can draw charts with [Chart.js](https://www.chartjs.org) 4.6.3, bundled from the npm package `chart.js` (pinned in `package.json`) into `vendor/chart.js` by `scripts/build-webview.mjs` and served by the app at `/_vendor/chart.js`, so apps work offline. It includes `@kurkle/color` 0.6.6, under the MIT licence.
