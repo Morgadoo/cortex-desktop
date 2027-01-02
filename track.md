@@ -1,5 +1,7 @@
 # Acompanhamento
 
+- **`mistral-voice` `[~]`**: proposta R7 para ditado e leitura com a ligação da Mistral. Faltam a revisão, a integração com o inventário de modelos, a implementação, os testes e a fusão.
+
 - **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
 
 - **`gtk-theme`** `[~]`: na AppImage, a barra de título do GTK acompanha o tema do Cortex. Sem o portal, «Sistema» recupera o tema recebido no arranque. Testes isolados em Rust, na interface e com GTK e WebKitGTK no Xvfb. Faltam a compilação, o ensaio da AppImage instalada, a CI, a revisão e a fusão.
