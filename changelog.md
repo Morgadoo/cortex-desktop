@@ -159,6 +159,8 @@
 - A click on a button of the message box or of the bar above the chat no longer gets lost when a reply starts or ends at that moment, and the keyboard stays on the button. If Send turns into Stop under your finger, or Stop into Send, nothing happens.
 - The same goes for the list of chats, its menus and the rest of the sidebar. A long list is also drawn again much faster.
 - In the window to edit a tool, the test input reads from left to right in Arabic too, and "Testing…" is in your language.
+- Tab and Shift+Tab stay in the window that is open, also past a folded section, and go through a menu that is open over it.
+- In Arabic, code, addresses and commands in a field read from left to right. A tool's name and description follow the language they are written in.
 - "Always allow" keeps nothing if you turned the connection or the tool off before you answered.
 - Setup now points to Settings → Model. New routines have a Create button and keep webhook setup in advanced options. Existing destinations stay visible when you edit a routine.
 - The line under an answer no longer says that only Wikipedia was used when the answer also read other pages; it says what the search looked in.
@@ -176,6 +178,7 @@ See the [release notes in Portuguese](docs/notas-v1.md).
 
 ### Changed
 
+- “Usage and context” answers first how full a chat is and what it cost. Under that, a bar shows what your next message carries, in a few groups in everyday words that open to the exact parts. It says when older messages are summed up, and when a model's size or price is not known.
 - Before a command runs, Cortex reads the whole of it, as the shell does, to decide whether it has to ask you.
 - When the assistant wants to push, the card says which address the work goes to, or that Cortex cannot tell. If the address changes while the card waits, nothing is pushed.
 - **Sync between devices: update Cortex on all your devices.** The first sync after updating can leave two versions of something that changed on another device meanwhile: the later one is in use, and Settings → Profile says where the other is. Until every device is updated, something you delete on one with the older Cortex comes back.

@@ -186,9 +186,9 @@ The checksum in the lockfile has to be one that the registry announces now. When
 - *Facts.* The lockfile is read once for each command, from the last commit of the main checkout, when the first package is asked for. Git is not let fetch for it: in a partial clone a lockfile that is not on this computer gives nothing.
 - *A question is a value of its own:* the project, the package, the version and why, with the day on which a wait ends. Until the cards exist (4.5) it is a refusal, whose sentence says that a person has to allow it and that this cannot be done yet.
 - *Asked at once:* when nothing of a package can be shown, and when a tool asks for the file of a version that waits or of a new package.
-- *After a command that failed:* the store never sees the range that a tool looks for, so it does not know that only a waiting version fitted. It knows that the command failed and which versions it left out. For each package it keeps the newest one left out as a question, a pre-release only when nothing else was left out. The result names them, and does not say that waiting was the cause, as a command can fail for another reason. The cards offer them after the command, which is not held up. A command that ended well hears nothing of them.
+- *After a command that failed:* the request of a tool does not say which range it looks for, so the store does not know that only a waiting version fitted (D17 finds it out for the card). It knows that the command failed and which versions it left out. For each package it keeps the newest one left out as a question, a pre-release only when nothing else was left out. The result names them, and does not say that waiting was the cause, as a command can fail for another reason. The cards offer them after the command, which is not held up. A command that ended well hears nothing of them.
 
-**Asking.** The request waits while the card is open, up to the tool's own limit. After that the command fails with a sentence for the assistant, and a later answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
+**Asking.** The request is refused, and one card asks when the command has ended (D17). The answer applies to the next try. A run with nobody to answer is refused and says why. "Use in this project" allows one version in one project. All choices are listed and can be taken back.
 
 The first use of the store ever asks once whether Cortex may fetch packages. Until a yes, only stored packages are served.
 
@@ -252,9 +252,9 @@ Turning scripts off removes code that runs on installation. It does not remove t
 An API that answers "is this package safe?" would learn what a person uses. So the list is local, from OSV's public files for npm, PyPI and crates.io. Measured on 30 December 2026: 270 MB to download, 238,542 malicious records, 27 MB as a compact database, about 2.4 MB compressed. That was the malicious records alone, without their words.
 
 - **In the app:** each release carries the compact list, so watching works before any connection. `scripts/build-package-list.py` makes it, and `THIRD-PARTY-NOTICES.md` names the sources and their licences. One job of the release makes it once, with vulnerabilities (3.5 MB), and every package of that release carries the same file. If OSV's files cannot be fetched, or give a list far too short, the job takes the one of the last release and says so. The list is never committed.
-- **Updates:** `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
+- **Updates:** see D18, which replaces this and the next point. First it was thought that each app would do it: `modified_id.csv` is sorted by date, so the app reads only its start and fetches the records changed since last time. The three had 580 in the week measured, which included Christmas. Everyone fetches the same records, so the request says nothing about the person.
 - **After a long gap** (more than 30 days or 5,000 records) the app offers the full download and says its size.
-- **Until V1.11 the list changes only with a new release of Cortex.** A package reported after that is not refused, unless another rule stops it. The page says how old the list is.
+- **Until D18 is built the list changes only with a new release of Cortex.** A package reported after that is not refused, unless another rule stops it. The page says how old the list is.
 - **When:** once a day while the app is open, only after the person allowed the store or pressed "Update the list". It uses `Purpose::PackageReports`. Privado stops it, and the page shows the list's age.
 
 Version ranges are compared with each ecosystem's own rules. A record that cannot be understood counts as "not known", never as "fine".
@@ -404,6 +404,121 @@ Until the space is managed (6.3) nothing is removed when the files reach their l
 - *A body that was not read could be taken for a request:* the HTTP library closes the connection unless it read all of it, and a test sends seven forms of it.
 - *Never using the system's proxy:* the app's other connections use it, and in some companies nothing else reaches the internet. TLS is still checked with the system's authorities.
 - *A certificate that lasts a year:* it is made again at each start of the app.
+
+### D17. Package protection: the name, the questions and the switch
+
+**The name.** What a person or the assistant reads is "Package protection" ("Proteção de pacotes"). "The store" says nothing to a person, and could be taken for a shop. The name says what it does and does not promise that a package is safe, so no text says "safe packages". "Code packages" stays the name of the page. In the code it stays the store: renaming it there would change much and help nobody.
+
+**One card for each command, after it.** A command collects its questions while it runs. When it has ended there is one card with all of them, and the command's result waits for the answer. After a yes the result tells the assistant to run the command again, and that the first run may already have changed something. Holding each request open instead would give one card for each package, and the tools stop waiting after a while. A command left running in the background has no card: its result says to run it in the ordinary way.
+
+**What the card lists.** More is left out than a project needs:
+
+| Ten public projects, without their lockfile, on 1 January 2027 | Packages with a version left out | Needed: nothing older fits | Cards, when the card lists what is needed | Cards, one package at a time |
+|---|---|---|---|---|
+| npm, miroslavpejic85/mirotalkwebrtc | 41 | 9 | 2 | up to 9 |
+| npm, permacommons/lib.reviews | 55 | 2 | 1 | up to 2 |
+| The other eight | 6 to 470 each | 0 | 0 | 0 |
+
+Besides these, two projects pass the 140 new names (D8), one card each, and one of them, tryoutlayr/outlayr, has two packages under 30 days old, one card more. So no project has more than two, and with the lockfile committed none has any. This was worked out from lockfiles and dates of publication, not from installs. For 32 requirements of one Rust project the range was not known, and an older version was taken to fit.
+
+The tools name only the first package that stops them. So the store finds out what is needed from what is asked for:
+
+- *Where the ranges come from:* the project's own files (`package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`) as they are in the folder, and the dependencies of the versions that were shown. They only choose what the card lists, and let nothing in, so it does no harm that the assistant can edit them.
+- *These files can come from anyone.* They are read only after a command that failed and had something left out, where they hold up no connection. Nothing is run to read them, and no link is followed. How many folders, files, bytes and values are read has a limit, and so has the work of comparing. What is over a limit or cannot be read is a range that is not understood.
+- *Time and memory.* Finding and reading the files starts nothing new after one second, and comparing stops after another; the search and one file are not interrupted. Measured in a release build on one computer, with other work going on, with the largest files, 256 KB of output, 400,000 versions of Python and 200 ranges: at most 4.0 seconds for all of it together. With as many packages as the largest of the ten projects, comparing took a hundredth of a second. At most 400,000 versions are kept for a command: 22 MB when they are short, 67 MB when each has the 128 characters that a version may have. Looking takes up to 198 MB more for a moment. Past 400,000 only the name of a package is kept, and only the tool's word says that it is needed.
+- *What is listed:* a package that was left out, where a range takes a version that waits and none that was shown. Of those the newest is offered. An early version of Python that was shown does not count as one that fits, as pip may take it and uv does not.
+- *What is said of it* is no more than Cortex knows: that none of the versions that were shown fits, and that the command may have failed for another reason. The range can be of a package version that the tool would not have picked.
+- *What the tool printed* can hold text of a package. It only chooses among the versions that this command was not shown, and nothing else of it is repeated.
+- *A range is read as its tool reads it.* The tests compare with what npm, pip, uv, Poetry and Cargo took for 150 ranges. Four of npm and Poetry, which no project that was looked at has (`1.*.3`, `<*`, `01.2.0`, `>=1.*`), are not understood here, so a package could be missing from the card until its tool names it. In the other direction, `>=1.2, <2` counts whole, where npm passes over its first half, and what only Poetry writes (`^1.2`) is read in any file of Python: a package could be one too many.
+- *A range that is not understood* counts only when the tool's own output names the package.
+- *pip* stops at the first package, so several that wait are found one after the other. `uv pip install` asks about all at once (tried), so the result suggests it where pip failed for this and uv is there.
+
+**An answer is for what was shown.** The card shows the project, and of each package the name, the version and why it asks. It lists at most 20 packages and says how many more there are; a yes does not let those in, and the next card asks about them. The answer belongs to that one card: another command or chat that asks for the same version at the same time has a card of its own, and an answer to one is never applied to the other. The two refusals are asked when the card is made and again when the answer is kept, so a version that is reported is never on a card, and one that is reported meanwhile is not kept. What is kept has the checksum too. Other bytes, another version or another project ask again. `decide` stays as it is: a version that a person allowed counts as one that the project already had (rule 3), which comes after the two refusals, so no yes lets in what is reported or changed. Nothing is kept when protection was turned off while the card waited, also when it is on again. A yes to more new names gives the project another 140 for that day, or another 20 of those that do not exist.
+
+**Names on the card are text from others.** Control characters and those that change the direction of a text are not shown, each name is kept apart from the direction of the sentence around it, and a long one is cut in the middle with the whole name within reach.
+
+**The cards.**
+
+| Asks about | What it says | Recommended |
+|---|---|---|
+| The first use ever | That the work needs code which others published, that Cortex fetches it from npm, PyPI and crates.io and checks it first, and that those sites see which packages are asked for | Allow |
+| Versions that wait | For which project, each package with the day on which its wait ends, and that harmful versions are often found in their first days | Not now |
+| A new package | The same list, with "published for the first time 12 days ago", or that nobody says when | Not now |
+| Many new names | That the project asked today about many packages that none of its files name, and the last of them; when it is the limit of names that do not exist, that many of them do not | Not now |
+
+They use the approval card and its states. "Always allow" is not offered. From a messenger the answer is given in the app, as the list is not in the message.
+
+**Nobody to answer.** A run that pauses for approval waits as for its other cards. Any other is refused, and its result says which packages were left out and why.
+
+**Settings.** A section "Package protection": the switch, what was allowed by project with a button to take each back, and, under advanced options, the checksum. Taking one back counts from the next request. Off, commands start as if there were no store, as today. One sentence says what that means: "While it is off, commands cannot fetch packages in isolation, and Cortex checks none of those that are installed in another way."
+
+**What is kept** is in `state.json`, which nothing has written so far: the switch and when it last changed, and for each yes the project's key and folder, the package, the version, the checksum and when. A choice has the project's key and not a repository's id, as a chat's folder need not be one of the repositories.
+
+**The limits of D8 again, now that asking is one click.** 140 stays. With 100, one project of the ten would have three cards, and 275 bytes a day would fit instead of 390. New is a limit for each project of 20 names a day that do not exist. Then a person is asked, and a yes gives another 20; with nobody to answer it is refused, with the reason. That takes the larger way out from 22 KB a day to about 3 KB for each yes. The ten projects together had two such names.
+
+### D18. Updating the list every day
+
+This replaces, in D10, that each app fetches the changed records from OSV. Here one file is the same for everyone, made once and signed, and an app can check it without trusting who delivers it.
+
+**Making it.** A workflow runs once a day from `master`, in two jobs:
+
+1. *Make*, without any secret: `scripts/build-package-list.py`, with read access only. It fails, and nothing is published, when OSV's files cannot be fetched, when there are fewer than 200,000 reports, or when there are fewer than nine tenths of those in the last list. It does not fall back to the list of a release, which would be older.
+2. *Sign and publish*: gets the file of the first job, checks it again, signs it and uploads it. It runs no code but the repository's own script and `minisign` from Ubuntu's archive. Only this job can write to the releases.
+
+Actions are pinned to a commit. No pull request or push starts it. The key is a secret of an environment that only `master` may use, so a run from another branch does not get it, and a fork has no secrets. GitHub stops scheduled workflows in a public repository after 60 days without activity; the age on the page then shows it.
+
+**Publishing.** A release of its own, `package-list`, marked as a pre-release so that it never becomes the "latest" that the app's updater follows. The list has its date in its name and is uploaded first. The signature is the last to be replaced, and its signed comment says which file it is for, with the layout, the date and the size. So an app that looks in between finds the old pair or none, never a mixed one. The last seven lists stay.
+
+**In the app.**
+
+- It fetches the signature first, at most 4 KB. When the date in it is not newer than that of the present list, it stops there. Otherwise it fetches the list, at most 16 MB, and 128 MB unpacked.
+- It keeps the list only when the signature is right, the layout is known, all of it is there, and its date is the signed one and newer than the present one. An older list with a good signature is refused. So is one dated more than a day ahead.
+- The file is replaced whole or not at all. After any failure the present list stays, and the page says its age as today.
+- *When:* once a day while the app is open and package protection is on, or when the person presses "Update the list". It asks the gate with `Purpose::PackageReports`; Private stops it. Every app asks for the same address, so the request says nothing of the person's packages. GitHub sees that a Cortex asked, as with the app's own updates.
+- *Without a public key in the app* nothing of this runs, and the button is not there.
+
+**After an update.** The store takes the new list at once. It already asks the list each time it serves a stored file, so one that is now reported is no longer served. The repositories are then compared again on this computer. Hoje shows one line when a version that a project uses is reported as harmful, with the way to the page. The page says what is known, as today. Known vulnerabilities appear on the page only.
+
+**Without ENISA's file** the list is published without the marks of what is used in attacks: new reports of harmful packages matter more than the order of the others. The page then shows no such mark until the next list that has them.
+
+**The key.** The owner makes it; it is not the release key, and no agent makes, sees or asks for it. Tests make one of their own.
+
+- *Lost:* the owner makes another, and the next release of Cortex carries its public half. Until a person updates, the list they have stays and its age shows.
+- *Stolen:* the secret is removed and replaced in the same way. A thief would also need to write to the project's releases to reach an app. What a false list can do is hide reports or block good packages; it cannot run anything. Versions of Cortex from before the change go on trusting the stolen key until they are updated.
+
+**Size:** about 220 lines of Rust, 50 in the window and 90 for the workflow and its script, without tests: 360, and 380 at most. The line in Hoje is part of it.
+
+### D19. Updates (part F)
+
+Agreed in outline. No code of it is written before C, D, U and E are done.
+
+**What a person sees,** on "Code packages", in each project: what its own packages could be updated to, in this order.
+
+1. *Corrects something known.* Also for a package that another one brought.
+2. *Small update:* the first number stays, or for 0.x the second one. For Python the first number, as its versions promise less, and the page says so.
+3. *Large update, which may break things.*
+
+The newest version that is at least 7 days old is offered. One that is reported is never offered. A younger one is named with the day on which its wait ends. When it corrects something known, it can be taken now with the person's yes (D7), which is kept as any other (D17).
+
+**One button for one update, and one for all the small ones of a project.** Each opens the dialog of a Code task, as "Update it…" does today: `replacement()` writes the request, from names and versions that were checked, never from a registry's text. The task works in its own copy, installs through the protection, runs the project's tests and shows the result and the changes. Nothing is merged, committed to the person's branch or pushed. When the tests fail the task says so, and the project was never touched. A project without tests is told that nothing checked the update.
+
+**Looking by itself,** once a day, is off until the person turns it on, for a reason that the switch says: "Asking npm, PyPI and crates.io for newer versions tells them which packages your projects use." A button looks once. Corrections need no request: the list on this computer names the version. It asks the gate with a `Purpose` of its own, has its row in `docs/network.md`, and does not ask with Private on or without internet. Answers go to `meta/` and are used again (D5). No file of the project is run to find updates.
+
+**What it uses that exists:** the readers of lockfiles, `Version`, the kept answers, Code tasks, and the reader of ranges of D17, which says whether an update fits what the project asks for or its file changes too. New are the order, the daily look and the rows of the page.
+
+**What it overlaps with.** D14 and 6.1: the same rows, each with one next step. 5.4: the same button, so it is done here and leaves package 5. Package 5's updates of the list are D18.
+
+**Size:** two pull requests. F1, seeing them: about 190 lines of Rust and 110 in the window. F2, the tasks and the daily look: about 120 and 70. The daily look is part of F2.
+
+**Three ideas from DevGuard,** weighed, and all three left for after version 1. Only the ideas and the behaviour of DevGuard and Renovate were looked at; both are AGPL-3.0, and no code or text of theirs is used.
+
+| Idea | What it gives | Cost, about | Recommendation |
+|---|---|---|---|
+| "This does not affect me", with a reason, kept and shown | The page can say "All good" again, and keeps why. Never for a harmful version; for one project, one report and one version, so a new report asks again | 70 Rust, 60 window | First after version 1. A warning that cannot be closed teaches people to pass over all of them |
+| A project's packages as a CycloneDX file | A standard list for a customer or another scanner. Most people here will not need it | 120 Rust, 15 window | After version 1, when somebody asks for it |
+| How likely an attack is (EPSS) | An order among vulnerabilities that nobody has seen used yet | 40 in the script, 20 Rust, a new layout of the list; its size was not measured | No for now. The lists of ENISA and CISA say what has happened, and a probability is hard to explain in plain words |
+
+Outside version 1: scanning containers, infrastructure files, licences or the person's own code, and compliance reports.
 
 ## Approval and sandbox
 

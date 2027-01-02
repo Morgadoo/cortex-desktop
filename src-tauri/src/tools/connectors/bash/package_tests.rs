@@ -165,6 +165,49 @@ async fn a_background_command_has_a_way_too() {
     assert_eq!(app.runtime(), [""; 0].map(PathBuf::from));
 }
 
+/// What is told of a version that waits follows what the command printed, and nothing is told when it
+/// ended well.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_printed_says_which_version_it_needs_only_when_it_failed() {
+    let Some(relay) = relay() else { return };
+    let about = "https://registry.npmjs.org/left";
+    let said = "No matching version found for left@~1.2.";
+    for (name, backends) in backends() {
+        let registry = registry();
+        let aged = [("1.0.0", 400), ("1.2.0", 1), ("2.0.0", 1)];
+        let aged = aged.map(|(version, days)| (version, &b"x"[..], Some(days)));
+        registry.announce_aged("left", &aged);
+        let app = app(|base| Some(registry.shop(base, relay.clone())));
+        for code in [0, 3] {
+            let line = format!("curl -sSf {about} -o got && echo '{said}'; exit {code}");
+            let out = app.run(&backends, &line).await;
+            assert_eq!(out["exit_code"], code, "{name}: {out}");
+            let mut told = vec![notice(&out).to_owned()];
+            if name == "bubblewrap" {
+                let scope = task_scope(app.tree.path(), Network::Off);
+                let places = app.connector.places.as_ref().unwrap();
+                let (config, cache) = (&places.config_dir, &places.cache_dir);
+                let shop = places.packages.as_deref();
+                let isolated = in_task_sandbox(&scope, config, cache, &line, &[], shop);
+                let terminals = Arc::new(crate::chat::terminal::Terminals::default());
+                let isolated = isolated.unwrap().unwrap();
+                let id = terminals.start_isolated("chat", &line, isolated).unwrap();
+                let view = || terminals.get(&id).unwrap();
+                let running = crate::chat::terminal::CommandStatus::Running;
+                assert!(soon(|| view().status != running).await);
+                told.push(view().output);
+            }
+            for told in told {
+                let names = told.contains("\"left 1.2.0\"") && told.contains("none that fits");
+                assert_eq!(names, code != 0, "{name}, {code}: {told}");
+                assert!(!told.contains("left 2.0.0"), "{name}, {code}: {told}");
+                let is_said = told.contains("were not shown these versions");
+                assert_eq!(is_said, code != 0, "{name}, {code}: {told}");
+            }
+        }
+    }
+}
+
 /// Privado, and a chat with confidential content: `run` and a background command have a way, and
 /// nothing is fetched by it.
 #[tokio::test(flavor = "multi_thread")]
@@ -230,7 +273,13 @@ async fn without_a_way_the_command_runs_and_that_is_said_once() {
                 let shop = places.packages.as_deref();
                 let isolated = in_task_sandbox(&scope, config, cache, "true", &[], shop);
                 assert_eq!(
-                    isolated.unwrap().unwrap().words.unwrap().told(true),
+                    isolated
+                        .unwrap()
+                        .unwrap()
+                        .words
+                        .unwrap()
+                        .told(Some(String::new()))
+                        .await,
                     [""; 0]
                 );
             }

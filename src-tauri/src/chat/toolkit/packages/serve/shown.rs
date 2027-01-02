@@ -2,20 +2,23 @@
 
 use std::collections::HashSet;
 
+use chrono::Utc;
 use cortex_packages::answer::Announced;
 use cortex_packages::files::FileKey;
 use cortex_packages::lockfile::Committed;
+use cortex_packages::ranges::Ask;
 use cortex_packages::request::AskedFile;
-use cortex_packages::rules::{outside, Bytes, Decision};
+use cortex_packages::rules::{outside, Bytes, Decision, NEW};
 use cortex_packages::Version;
 
 use super::super::question::{Question, Why};
+use super::needed::LeftOut;
 use super::visit::{MOST_NAMED, MOST_SAID};
 use super::{Known, No, Source, Store};
 
-/// The answer as a tool is shown it, what to say of what is not in it, and the newest version that
-/// only a person can allow.
-type Shown = (Vec<u8>, Vec<String>, Option<Question>);
+/// The answer as a tool is shown it, what to say of what is not in it, the versions that only a
+/// person can allow, and what those that are in it ask for.
+type Shown = (Vec<u8>, Vec<String>, Option<LeftOut>, HashSet<Ask>);
 
 impl Store {
     /// What a tool of `project`, which already had `had`, is shown.
@@ -35,7 +38,7 @@ impl Store {
         answer.only_metadata_of(|file| is_here(file, true));
         let (mut left_out, mut named) = (Vec::new(), Vec::new());
         let (mut in_it, mut asks, mut not_here) = (HashSet::new(), Vec::new(), false);
-        let mut files = Vec::new();
+        let (mut files, mut recent) = (Vec::new(), Vec::new());
         let first = answer.first_published();
         let shown = answer.without(|file| {
             let version = &file.version;
@@ -56,6 +59,9 @@ impl Store {
                 in_it.insert(version.clone());
             }
             files.push(is_shown);
+            // What an older one asks for was already there when it was published.
+            let lately = |at| Utc::now() - at < NEW;
+            recent.push(is_shown && file.published.is_none_or(lately));
             is_shown
         });
         if let (Source::Stored(why), true) = (known.from, not_here) {
@@ -77,13 +83,14 @@ impl Store {
             version: Some(version.clone()),
             why: why.clone(),
         });
-        if in_it.is_empty() {
-            if let Some(question) = newest {
-                return Err(No::Ask(question));
-            }
-        }
+        let left = newest.map(|newest| LeftOut {
+            newest,
+            waiting: asks,
+            shown: in_it.into_iter().collect(),
+        });
         let needed = answer.needed(&files);
-        self.names_of(project, |names| names.bring(ecosystem, needed));
+        self.names_of(project, |names| names.bring(ecosystem, &needed));
+        let wanted = answer.needed(&recent);
         // These are the registry's words and no version that is understood: only what can be one.
         let plain = |v: &&String| {
             v.len() <= 40
@@ -100,6 +107,6 @@ impl Store {
                 outside(&old.join(", "))
             ));
         }
-        Ok((shown, left_out, newest))
+        Ok((shown, left_out, left, wanted))
     }
 }
