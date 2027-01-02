@@ -178,7 +178,8 @@ export const api = {
   /** The same without starting again, for when only the artifacts are locked. */
   retryStorage: () => call<void>('chat_retry_storage'),
   providers: () => call<Provider[]>('chat_list_providers'),
-  saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean }) => call<Provider>('chat_save_provider', { provider }),
+  saveProvider: (provider: { vendor: string; enabled: boolean; baseUrl?: string | null; customModels?: string[]; apiKey?: string; clearKey?: boolean; refreshModels?: boolean; useCheckedModels?: boolean }) =>
+    call<Provider>('chat_save_provider', { provider }),
   models: () => call<{ models: Model[]; defaultModel: string | null }>('chat_list_models'),
   setDefaultModel: (reference: string) => call<void>('chat_set_default_model', { reference }),
   testModel: (reference: string) => call<string>('chat_test_model', { reference }),

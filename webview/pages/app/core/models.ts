@@ -21,7 +21,7 @@ export async function reloadModels() {
   state.models = models;
   state.modelsLoaded = true;
   state.defaultModel = defaultModel;
-  if (!state.model || !models.some((m) => m.reference === state.model)) state.model = defaultModel;
+  if (!state.model || (!state.model.startsWith('mistral/') && !models.some((m) => m.reference === state.model))) state.model = defaultModel;
   changed();
 }
 

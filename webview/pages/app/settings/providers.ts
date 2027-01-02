@@ -23,7 +23,8 @@ import { decisorModelCard, localDeviceCard, localModelChoices } from './this-com
 import { codeLinkCard } from './code-link';
 import { call, invoke, reported, shown } from '../core/call';
 import type { CardContext, Cards, Drawn } from './card';
-import { timeLabel } from '../core/clock';
+import { sentLabel, timeLabel } from '../core/clock';
+import { CONNECT_MESSAGE, MISTRAL_UNAVAILABLE, NO_MISTRAL_CHAT } from '../core/welcome';
 import { plural } from '../core/plural';
 import { PRIVATE_CHANGED } from '../chat/composer/private-badge';
 import { PRIVATE_CHAT } from '../chat/route-reason';
@@ -192,7 +193,8 @@ export async function profilesCard(providers: Provider[]): Promise<HTMLElement> 
           const auto = automatic.find((c) => c.profile === p)?.reference ?? '';
           const input = h('input', { class: 'input', list: listId, value: chosen[p] ?? '', placeholder: prefix && auto.startsWith(prefix) ? auto.slice(prefix.length) : auto });
           input.addEventListener('change', () => onSave({ ...chosen, [p]: input.value.trim() || null }));
-          return row(PROFILE_LABEL[p], PROFILE_PROMISE[p], input);
+          const missing = prefix === 'mistral/' && chosen[p] && !models.some((m) => m.id === chosen[p]);
+          return row(PROFILE_LABEL[p], missing ? MISTRAL_UNAVAILABLE : PROFILE_PROMISE[p], input);
         }),
       ];
     };
@@ -340,7 +342,14 @@ export function providerCard(provider: Provider): HTMLElement {
   const enabled = switchInput(provider.settings.enabled || !provider.settings.hasKey, () => {});
   const result = h('p', { class: 'hint', 'aria-live': 'polite' }, provider.lastCall?.why ?? '');
 
-  const save = async (clearKey = false) => {
+  const mistral = provider.vendor === 'mistral';
+  const last = h('p', { class: 'hint' });
+  const showDiscovery = () => {
+    last.hidden = !provider.discoveredAt;
+    last.textContent = provider.discoveredAt ? `Models last checked: ${sentLabel(provider.discoveredAt)}` : '';
+  };
+  showDiscovery();
+  const save = async (clearKey = false, refreshModels = false) => {
     let saved: Provider;
     try {
       saved = await api.saveProvider({
@@ -348,23 +357,32 @@ export function providerCard(provider: Provider): HTMLElement {
         enabled: enabled.checked,
         baseUrl: baseUrl.value,
         customModels: modelIds(models.value),
-        apiKey: key.value || undefined,
+        apiKey: clearKey ? undefined : key.value || undefined,
+        refreshModels,
         clearKey,
       });
     } catch (error) {
-      result.textContent = providerSaveMessage(error);
+      const code = String(error).replace(/^Error:\s*/, '');
+      result.textContent = refreshModels && (code === 'private' || code === 'refused' || code === 'unreachable' || code === 'failed') ? CONNECT_MESSAGE[code] : providerSaveMessage(error);
       result.classList.add('error-text');
       return;
     }
     result.classList.remove('error-text');
     const keyless = keyLeft(provider.settings.hasKey && !clearKey, saved.settings.hasKey);
+    delete provider.discoveredAt;
     Object.assign(provider, saved);
+    showDiscovery();
+    remove.hidden = !saved.settings.hasKey;
     key.value = '';
     key.placeholder = saved.settings.hasKey ? '•••••••• saved in keychain' : 'API key';
     showStatus();
     if (keyless) toast(keyless);
     try {
       await reloadModels();
+      if (saved.ready && saved.discoveredAt && !state.models.some((m) => m.vendor === 'mistral')) {
+        result.textContent = NO_MISTRAL_CHAT;
+        return;
+      }
       result.textContent = saved.ready ? plural(state.models.filter((m) => m.vendor === provider.vendor).length, { one: 'Saved. {0} model available.', other: 'Saved. {0} models available.' }) : 'Saved.';
     } catch {
       result.textContent = MODEL_REFRESH_FAILED;
@@ -372,7 +390,31 @@ export function providerCard(provider: Provider): HTMLElement {
     }
   };
 
-  // Next to the status, which says how it ended: the only call Settings ever makes, when pressed.
+  const remove = button({ label: 'Remove key', variant: 'danger', onClick: () => void submit(true) });
+  remove.hidden = !provider.settings.hasKey;
+  const primary = button({ label: 'Save', variant: 'primary', onClick: () => void submit(false, mistral && !!key.value.trim() && enabled.checked) });
+  const refresh = button({ label: 'Refresh models', onClick: () => void submit(false, true) });
+  const syncActions = () => {
+    if (!mistral) return;
+    const verify = !!key.value.trim() && enabled.checked;
+    primary.textContent = verify ? 'Check key and save' : 'Save';
+    refresh.hidden = verify || !provider.settings.hasKey || !enabled.checked || !provider.settings.enabled || baseUrl.value.trim() !== (provider.settings.baseUrl ?? '') || models.value !== provider.settings.customModels.join(', ');
+  };
+  const submit = async (clearKey: boolean, discover = false) => {
+    const controls = [key, baseUrl, models, enabled, primary, remove, refresh];
+    for (const control of controls) control.disabled = true;
+    if (discover) result.textContent = 'Checking the key…';
+    try {
+      await save(clearKey, discover);
+    } finally {
+      for (const control of controls) control.disabled = false;
+      syncActions();
+    }
+  };
+  for (const control of [key, baseUrl, models, enabled]) control.addEventListener('input', syncActions);
+  refresh.hidden = !provider.settings.hasKey || !provider.settings.enabled;
+
+  // Test is a separate, explicit generation.
   test.addEventListener('click', async (e) => {
     // Inside the summary: the click is not for opening the card.
     e.preventDefault();
@@ -412,13 +454,9 @@ export function providerCard(provider: Provider): HTMLElement {
       baseUrl,
       h('p', { class: 'hint' }, provider.local ? 'Where the server listens.' : 'Leave empty for the official endpoint; set it for a proxy or a compatible gateway.'),
       compatible ? modelDiscovery(baseUrl, key, models) : [h('label', { class: 'field-label' }, 'Extra models'), models],
+      mistral ? last : null,
       result,
-      h(
-        'div',
-        { class: 'card-actions' },
-        provider.settings.hasKey ? h('button', { class: 'btn btn-danger', on: { click: () => void save(true) } }, 'Remove key') : null,
-        h('button', { class: 'btn btn-primary', on: { click: () => void save() } }, 'Save')
-      )
+      h('div', { class: 'card-actions' }, remove, mistral ? refresh : null, primary)
     )
   );
   return details;

@@ -7,8 +7,8 @@
 
 ## 2. Setup and Settings
 
-- [ ] 2.1 Connect explicit verification and refresh; test stale results and errors in the webview suite.
-- [ ] 2.2 Translate new messages into pt, es, fr, de and ar and run the catalogue and i18n checks.
+- [x] 2.1 Connect explicit verification and refresh; test stale results and errors in the webview suite.
+- [x] 2.2 Translate new messages into pt, es, fr, de and ar and run the catalogue and i18n checks.
 
 ## 3. Integration
 

@@ -1,6 +1,6 @@
 # Acompanhamento
 
-- **`mistral-discovery` `[~]`**: proposta para a descoberta explícita dos modelos da conta e seleção por perfil. Faltam revisão, implementação, testes com servidor simulado e verificações de integração.
+- **`mistral-discovery` `[~]`**: verificação explícita da chave, atualização e inventário por conta para os perfis e o chat. Passaram os 1 302 testes da interface, a verificação de tipos, as traduções e as camadas. Testes Rust com servidor simulado escritos; falta executá-los após a preparação das bibliotecas de voz, verificar a aplicação nos três sistemas, rever e fundir.
 
 - **Correção `portable-cpu`** `[~]`: a AppImage de #427 usava AVX-512 ao inicializar o motor de voz num computador sem essas instruções. A compilação do ggml deixa de depender do processador do servidor. Falta verificar a nova AppImage nesse computador, a CI e a fusão.
 

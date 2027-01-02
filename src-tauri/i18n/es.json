@@ -1,4 +1,9 @@
 {
+ "Check key and save": "Verificar clave y guardar",
+ "Key saved. Mistral listed no models that support both chat and tools.": "Clave guardada. Mistral no indicó ningún modelo compatible con el chat y las herramientas a la vez.",
+ "Models last checked: {0}": "Última comprobación de los modelos: {0}",
+ "Refresh models": "Actualizar modelos",
+ "This Mistral model is unavailable for chat. Choose another model in Settings.": "Este modelo de Mistral no está disponible para el chat. Elige otro modelo en Ajustes.",
  "Tried to save an artifact": "Intentó guardar un artefacto",
  "Tried to save an artifact {0} times": "{0, plural, one {Intentó guardar un artefacto} many {Intentó guardar un artefacto # veces} other {Intentó guardar un artefacto # veces}}",
  "I could not save the artifact.": "No pude guardar el artefacto.",
