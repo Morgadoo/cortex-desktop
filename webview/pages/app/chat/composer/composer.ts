@@ -24,10 +24,10 @@ import { workflowPrompt } from '../../pages/workflows';
 import type { ApprovalMode, Part, Speed, Workflow } from '../../core/api';
 import { externalModel, harnessButton } from '../task-agent';
 import { trigger } from '../../ui/ui';
-import { callQuiet, invoke, reported } from '../../core/call';
+import { invoke, reported } from '../../core/call';
 import { PROFILE_LABEL, profileOf } from '../../core/profiles';
 import { draftAttachments, draftKey, drafts, isGiven, prepareFiles, recoverDraft, rememberTyped, saveDraft, saveDraftSoon, temporaryChats, wasTyped } from '../drafts';
-import { countSkillUse, rememberPrompt } from '../history';
+import { countSkillUse, rememberFiles, rememberPrompt } from '../history';
 import { queued, setQueue } from '../queue';
 import { steer } from '../steer';
 import { attachmentRecipient, imageDirective, send, setCompareModels, wrote } from '../send';
@@ -574,8 +574,7 @@ export class Composer {
       const temporary = temporaryChats.has(destination ?? provisional ?? '');
       // Nor what several models are asked at once: those chats are temporary, and have no id here.
       if (typed && typeof ok === 'string' && !temporaryChats.has(ok)) void rememberPrompt(typed, ok);
-      const recent = files.filter((a) => a.file && !temporary).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
-      if (recent.length) void callQuiet('chat_remember_files', { files: recent });
+      if (!temporary) rememberFiles(files);
       if (this.attachments.length || this.textarea.value) return;
       if (this.draftKey !== key && (this.draftKey !== provisional || destination || key.startsWith('agent:') || this.draftKey.startsWith('agent:'))) return;
       this.historyIndex = -1;

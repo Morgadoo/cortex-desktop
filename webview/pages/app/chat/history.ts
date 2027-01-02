@@ -1,6 +1,7 @@
 /** What the composer learns from use: earlier messages, which the program keeps, and skill counts on this device. */
-import { invoke, reported } from '../core/call';
+import { callQuiet, invoke, reported } from '../core/call';
 import { json, textPref } from '../core/prefs';
+import type { Attachment } from './composer/composer';
 
 /** Where an earlier Cortex kept the messages, readable by who opens this window's storage. */
 const old = textPref('cortex.promptHistory');
@@ -52,6 +53,12 @@ export async function clearHistory() {
   await reported(invoke('chat_clear_typed'));
   [saved, waiting] = [[], []];
   old.set(null);
+}
+
+/** Keeps the files attached to a sent message for the "+" menu. */
+export function rememberFiles(files: Attachment[]) {
+  const recent = files.filter((a) => a.file).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
+  if (recent.length) void callQuiet('chat_remember_files', { files: recent });
 }
 
 export function skillUses(): Record<string, number> {
