@@ -1,6 +1,7 @@
 {
  "Tried to save an artifact": "حاول حفظ عنصر",
- "Also not encrypted: your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.": "ولا تُشفَّر أيضًا: إعداداتك واتصالاتك، وفهرس مجلد ملاحظاتك بما فيه من عناوين وخصائص، والنسخ المأخوذة قبل التحديث، وحالات التقييم وعمليات التشغيل في اليوم الأخير التي كانت موجودة قبل تفعيل هذا الخيار.",
+ "Also not encrypted: what you typed and have not sent yet (drafts, queued messages and comments on changes), your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.": "ولا تُشفَّر أيضًا: ما كتبته ولم ترسله بعد (المسودات والرسائل في قائمة الانتظار والتعليقات على التغييرات)، وإعداداتك واتصالاتك، وفهرس مجلد ملاحظاتك بما فيه من عناوين وخصائص، والنسخ المأخوذة قبل التحديث، وحالات التقييم وعمليات التشغيل في اليوم الأخير التي كانت موجودة قبل تفعيل هذا الخيار.",
+ "The messages you typed are no longer offered in the message box, also if you put the chats back.": "لن تُعرض الرسائل التي كتبتها في مربع الرسالة بعد الآن، حتى لو استعدت المحادثات.",
  "Tried to save an artifact {0} times": "{0, plural, zero {لم يحاول حفظ أي عنصر} one {حاول حفظ عنصر} two {حاول حفظ عنصر مرتين} few {حاول حفظ عنصر # مرات} many {حاول حفظ عنصر # مرة} other {حاول حفظ عنصر # مرة}}",
  "I could not save the artifact.": "لم أتمكن من حفظ العنصر.",
  "Stopped because it was repeating itself; Continue resumes.": "توقفت بسبب تكرار الإجراء نفسه. اختر «متابعة» للاستئناف.",

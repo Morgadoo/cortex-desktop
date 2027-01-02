@@ -199,6 +199,7 @@ commands.allow = [
   "chat_assign_project",
   "chat_bookmark",
   "chat_cancel",
+  "chat_clear_typed",
   "chat_context_breakdown",
   "chat_conversation_text",
   "chat_correct_route",
@@ -230,6 +231,7 @@ commands.allow = [
   "chat_steer",
   "chat_suggest_card",
   "chat_try_now",
+  "chat_typed",
   "chat_widget_state",
 ]
 

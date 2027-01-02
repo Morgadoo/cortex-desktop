@@ -89,7 +89,7 @@ export function encryptionCard(): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        'Also not encrypted: your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.'
+        'Also not encrypted: what you typed and have not sent yet (drafts, queued messages and comments on changes), your settings and connections, the index of your notes folder with its headings and properties, copies made before an update, and the eval cases and runs of the last day that were there before you turned this on.'
       ),
       row(
         'Encrypt data',

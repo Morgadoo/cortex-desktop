@@ -173,12 +173,20 @@ pub(crate) fn settle_or_log(dir: &Path) -> bool {
 /// wait for the next start otherwise.
 pub(crate) fn daily(dir: &Path) {
     crate::chat::backup::daily_and(dir, settle_or_log(dir));
+    if let Err(e) = super::typed::forget(dir, &[]) {
+        log::warn!("the typed messages of deleted chats are forgotten later: {e}");
+    }
 }
 
 /// Deletes the chat `id`, or all in the trash, for good: not before what came from them is settled.
 pub(crate) fn delete_chats_forever(dir: &Path, id: Option<&str>) -> Result<(), ChatError> {
     settle(dir)?;
-    Ok(crate::chat::backup::delete_forever(dir, id)?)
+    let binned = crate::chat::backup::list_trash(dir);
+    let binned: Vec<String> = binned.into_iter().map(|chat| chat.id).collect();
+    let deleted = crate::chat::backup::delete_forever(dir, id);
+    // Also when only some of them went. What fails here is done at a later start.
+    let forgotten = super::typed::forget(dir, &binned);
+    Ok(deleted?).and(forgotten)
 }
 
 /// Puts back an earlier version, whose entries keep the class that they have now, or had last: not

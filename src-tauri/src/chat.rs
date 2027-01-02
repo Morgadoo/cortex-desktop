@@ -41,7 +41,7 @@ pub use grounding::{
     project_notebook, project_search, project_sources, project_tasks, reader, retrieval, search,
     search_all, self_test,
 };
-use grounding::{favicon, kept_here, preview, references};
+use grounding::{favicon, kept_here, preview, references, typed};
 pub mod toolkit;
 pub use toolkit::{
     canvas, canvas_edits, code, computer, document_export, gallery, machines, office_import,
