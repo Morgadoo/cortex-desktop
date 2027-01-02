@@ -69,15 +69,40 @@ fn marker(config_dir: &Path, conversation: &str) -> PathBuf {
     super::dir(config_dir).join("temporary").join(chat)
 }
 
-/// Nothing said in `conversation` is written to the log from here on.
+/// Nothing said in `conversation` is written to the log from here on. A worker's own chat is always
+/// temporary: only the chat it works for says whether its words are kept.
 pub(crate) fn mark_temporary(config_dir: &Path, conversation: &str) {
-    if !crate::chat::store::valid_id(conversation) {
+    use crate::chat::store::{owner_chat, valid_id};
+    if !valid_id(conversation) || owner_chat(conversation) != conversation {
         return;
     }
     let path = marker(config_dir, conversation);
     let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
     if let Err(e) = made.and_then(|()| std::fs::write(path, b"")) {
         log::warn!("could not mark a temporary chat: {e}");
+    }
+}
+
+/// Takes back the marks that workers of earlier versions gave to ordinary chats. A temporary chat is
+/// marked before its first entry, so one with an entry from before its mark never was. Where that
+/// cannot be told, the mark stays: a chat that the person kept was temporary.
+pub(crate) fn unmark_ordinary(config_dir: &Path) {
+    use crate::chat::store::may_summarize_results;
+    let marks = std::fs::read_dir(super::dir(config_dir).join("temporary"));
+    let names = marks.into_iter().flatten().flatten();
+    let mut chats: Vec<String> = names
+        .filter_map(|mark| mark.file_name().into_string().ok())
+        .filter(|chat| may_summarize_results(config_dir, chat) == Some(true))
+        .collect();
+    if chats.is_empty() {
+        return;
+    }
+    let log = super::entries(config_dir, None);
+    chats.retain(|chat| log.iter().any(|e| e.conversation == *chat && !e.temporary));
+    for chat in chats {
+        if let Err(e) = std::fs::remove_file(marker(config_dir, &chat)) {
+            log::warn!("could not take back the mark of a chat: {e}");
+        }
     }
 }
 

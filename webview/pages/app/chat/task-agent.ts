@@ -81,7 +81,7 @@ export function harnessButton(id: string | null, running: boolean, redraw: () =>
   const current = task?.agent ?? externalModel(state.model);
   const button = trigger({ label: current ? agentName(current) : 'Cortex', title: 'Run by', popup: 'dialog', class: 'model-btn harness-btn' });
   button.disabled = running;
-  button.addEventListener('click', () => void changeAgent(task, id).then(redraw));
+  button.onclick = () => void changeAgent(task, id).then(redraw);
   return button;
 }
 

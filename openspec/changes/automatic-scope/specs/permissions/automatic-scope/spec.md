@@ -68,6 +68,21 @@ The app SHALL work out a call's effect from the tool, its arguments and the actu
 - **WHEN** a server the person added by hand marks a tool as read-only and the chat has not allowed that tool
 - **THEN** the call asks
 
+### Requirement: A tool set to ask asks
+A tool that the person set to "Ask" in Connections SHALL ask before each call in every mode, on one card that offers no "Always allow". What a tool declares for itself SHALL NOT count as that choice.
+
+#### Scenario: A reading tool in Automatic
+- **WHEN** the person set a tool that only reads to "Ask" and a chat in Automatic calls it twice
+- **THEN** one card asks before each call, also after the chat has read content from outside
+
+#### Scenario: The Shell
+- **WHEN** the person set the Shell to "Ask" and the assistant runs a command, isolated or left running
+- **THEN** a card asks
+
+#### Scenario: Nobody there
+- **WHEN** a routine set to refuse calls such a tool
+- **THEN** the call is refused without a card, and the result says that it did not do a step that always asks first
+
 ### Requirement: Unknown facts fail closed
 A call whose effect the app does not know SHALL ask. A grant or setting that cannot be read SHALL count as not granted. A yes to isolated commands SHALL NOT cover a command on this computer, in any mode. A command decided as isolated SHALL run isolated or not at all.
 
@@ -128,6 +143,44 @@ When a chat reads content from outside after the person let it run commands on t
 #### Scenario: A routine
 - **WHEN** a routine in a Code folder reads a feed and then runs a command on this computer that its chat was allowed
 - **THEN** one that pauses asks, and one that refuses and continues leaves the command out and says so in its result
+
+### Requirement: What a chat has read follows it
+What a chat, its workers and an agent it exchanges messages with have read SHALL count for each of them from the next call on, and SHALL never be taken away by it. After private data and others' words, opening a new address SHALL ask, also when the words came from a web search, a video, the calendar or a library, and whatever tool opens it.
+
+#### Scenario: Through a worker
+- **WHEN** a chat has read mail and its worker opens an address that neither has seen
+- **THEN** a card asks in that chat, and "needs you" names and opens it
+
+#### Scenario: Back from a worker or another agent
+- **WHEN** a worker or the other agent has read mail, and the chat then opens a new address
+- **THEN** a card asks
+
+#### Scenario: The engine's own tools
+- **WHEN** a chat reads the calendar or a library, or a file and a web search, and then opens a new address
+- **THEN** a card asks, also when the page opens in the person's browser
+
+#### Scenario: A summary in a file
+- **WHEN** a chat that may change a folder searches the web or reads the calendar and writes a file there
+- **THEN** what it read adds no card
+
+### Requirement: Known addresses open without a card
+The address of a search result, one that the person typed in the chat and one in the instructions that the person saved in its routine's editor SHALL open without a card, up to a limit that a chat and its workers share. Any other new address SHALL ask as the requirement above says.
+
+#### Scenario: A result of the search
+- **WHEN** that chat opens an address that the search gave as a result
+- **THEN** no card asks, unless the address holds the words of the query as a parameter
+
+#### Scenario: An address that the person gave
+- **WHEN** a routine with nobody there reads the calendar and opens the page named in its instructions, or a chat opens an address that the person typed in it
+- **THEN** it opens without a card, and the same address with anything added to it does not
+
+#### Scenario: Instructions that the person did not save
+- **WHEN** the assistant made the routine, its instructions changed outside the editor, or it is from before the app kept who saved them, and a run that refuses opens the page they name
+- **THEN** the page is refused, and the result says to open the routine, check its instructions and save it
+
+#### Scenario: An address from elsewhere in a message
+- **WHEN** the address was only in an earlier version of an edited message, or in a quote, a file, the input of a run, a message of another agent or what the app writes in front of the person's words
+- **THEN** it does not count as typed
 
 ### Requirement: An allowed website asks once more after reading elsewhere
 When a chat reads content from outside after the person let it act on a website, or on websites from an agent's machine, its next step there SHALL ask once more, and the card SHALL say why in plain words. What that website or machine itself shows SHALL NOT count. A yes SHALL cover the next steps there until the chat reads from somewhere else again.
@@ -223,7 +276,19 @@ The app SHALL read folders, grants and agent rules again before each call, and a
 - **THEN** the call is refused
 
 ### Requirement: Nobody there means no
-Where nobody can answer, a call that would ask SHALL be refused, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL ask whatever a chat would ask, except what "Allow changes" covers, and its card SHALL wait, for its workers too. A yes to a call that asks every time SHALL NOT be kept for the next call or run. Without an answer in time the call SHALL be refused and the routine's result SHALL say so.
+Where nobody can answer, a call that would ask, whichever check asks, SHALL be refused at once and without a card, and the model SHALL be told that nobody could approve it. A routine set to pause SHALL ask whatever a chat would ask, except what "Allow changes" covers, and its card SHALL wait, for its workers too. A yes to a call that asks every time SHALL NOT be kept for the next call or run. Without an answer in time the call SHALL be refused and the routine's result SHALL say so.
+
+#### Scenario: A file after a page, with nobody there
+- **WHEN** a routine set to refuse and continue reads a page and then writes a file
+- **THEN** no card appears, the file is not written, and the assistant is told to save the text as a document in Cortex and to name it in its answer, or to put the text in its answer where it may not make a document
+
+#### Scenario: How that run ends
+- **WHEN** the routine saved the document
+- **THEN** the run counts as finished, and its result says that the file was not changed; without the document it counts as failed
+
+#### Scenario: A move after a page, with nobody there
+- **WHEN** that routine wants to move or delete files and then saves a document
+- **THEN** the files stay, the assistant is told to say which ones it would have changed, and the run counts as failed
 
 #### Scenario: Paying in a routine that does not pause
 - **WHEN** a routine with "Allow changes" that is set to refuse and continue calls a tool that pays or publishes

@@ -153,11 +153,11 @@ async fn a_tool_gets_a_checked_file_and_the_names_are_gone_by_then() {
     let mode = |file: &str| folder.join(file).metadata().unwrap().mode() & 0o777;
     let modes = [mode(""), mode(SOCKET), mode(RELAY)];
     assert_eq!(modes, [0o700, 0o600, 0o555]);
-    assert_eq!(command.words.told(true), [UNREACHED]);
+    assert_eq!(command.words.told(Some(String::new())).await, [UNREACHED]);
     let said = command.say(&last(FILE)).await;
     assert!(said.ends_with("what was published"), "{said}");
     assert!(said.contains("content-length: 18\r\n"), "{said}");
-    assert!(command.words.told(true).is_empty() && !folder.exists());
+    assert!(command.words.told(Some(String::new())).await.is_empty() && !folder.exists());
     // The tools' next connections find it all the same.
     assert_eq!(statuses(&command.say(&last("/left")).await), ["200"]);
 }
@@ -183,7 +183,7 @@ async fn only_the_registries_are_connected_to() {
         assert!(head.starts_with("HTTP/1.1 403 "), "{host}: {head}");
         assert!(rest(&mut tool).await.contains("only the registries of npm"));
     }
-    let told = command.words.told(false).join("\n");
+    let told = command.words.told(None).await.join("\n");
     assert!(told.contains("asked for \"example.com\""), "{told}");
     assert!(!told.contains("secret"), "{told}");
     // It is no proxy for plain requests, and nothing may follow before its answer.
@@ -215,12 +215,12 @@ async fn each_request_of_a_connection_is_judged_by_itself() {
         assert_eq!(body == GOOD, status == "200");
     }
     drop(tool);
-    let told = command.words.told(false).join("\n");
+    let told = command.words.told(None).await.join("\n");
     assert!(told.contains("\"left 1.1.0\""), "{told}");
     // It is told of what this command asked for, and no other's.
     let other = world.command();
     other.say(&last(FILE)).await;
-    assert_eq!(other.words.told(true), [""; 0]);
+    assert_eq!(other.words.told(Some(String::new())).await, [""; 0]);
     world.registry.asked();
 
     // All sent at once, with each kind of refusal between two good ones.

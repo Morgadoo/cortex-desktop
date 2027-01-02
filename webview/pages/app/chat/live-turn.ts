@@ -22,6 +22,7 @@ import { planKey } from './plan-state';
 import { LiveThinking, updateThinkingText } from './live-thinking';
 import { RetryNotice } from './retry-notice';
 import { partKey } from './stream-blocks';
+import { sourceSites } from './source-sites';
 import { StreamText } from './stream-text';
 import { keepRuns } from './snippet-runs';
 import { stepTool } from '../canvas/canvas-state';
@@ -159,7 +160,8 @@ export class LiveTurnView {
         const id = ['text', segment.index].join(':');
         let slot = previous?.key === id ? previous : undefined;
         if (!slot) {
-          const text = new StreamText(() => changed({ live: this.conversationId }), this.seen[segment.index]);
+          const sources = () => sourceSites(live.parts);
+          const text = new StreamText(() => changed({ live: this.conversationId }), this.seen[segment.index], sources);
           slot = { key: id, node: text.el, text };
           this.place(n, slot);
         }

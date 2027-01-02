@@ -158,6 +158,11 @@ pub(super) fn describe(offered: &mut [ChatTool]) {
     }
 }
 
+/// `text` without the note of the message box.
+pub(super) fn without_note(text: &str) -> String {
+    NOTE.replace_all(text, "").into_owned()
+}
+
 /// `text` with its note as the model gets it: without the ids, which are for the app, and, when
 /// `files` reach the programs of this turn, with where they are.
 pub(super) fn fill_note(text: &str, files: Option<&[File]>) -> String {

@@ -101,6 +101,14 @@ impl TurnState<'_> {
             .or_insert_with(|| context::context_window(reference))
     }
 
+    /// Whether [`Self::context_window`] is the model's own size, and not the one assumed for a
+    /// model nobody sizes.
+    pub(crate) fn knows_window(&self, reference: &str) -> bool {
+        local_models::is_built_in(reference)
+            || self.own_window(reference).is_some()
+            || providers::listed_window(reference).is_some()
+    }
+
     /// The value `load` makes from this folder, reused while every file it read, and every
     /// folder in `folders` it lists, is unchanged.
     fn get<T: Send + Sync + 'static>(

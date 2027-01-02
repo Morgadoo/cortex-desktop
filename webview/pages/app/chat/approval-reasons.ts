@@ -98,6 +98,9 @@ export const READ_ELSEWHERE =
 export const READ_THEN_ACTS =
   'You let it send messages and act on websites by itself. Since then it read content from outside, such as a web page or a message. Check what this step sends, and where. If you allow it, the next ones run without asking until it reads something from outside again.';
 
+/** A push whose address is not certain (`Why::pushes`, empty). */
+export const UNCLEAR_PUSH = 'Cortex cannot tell where this command sends the work. Check the command.';
+
 /** The sentence of a card that asks because of what the chat read after the person's yes (`Reason::ReadOutside`, `Reason::ReadElsewhere`, `Reason::ReadThenActs`). */
 const readSince = (request: Pick<ApprovalRequest, 'reason'>): string | undefined =>
   ({
@@ -147,7 +150,7 @@ function readLine(read: { kind: string; sources: string[] }, asks: boolean): Rea
  * chat's approval mode also answers the untrusted-content gate, so it says when the chat has read
  * content from outside (`untrusted`); the gate's own card has what was read as its main reason.
  */
-export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted' | 'also' | 'chat' | 'once_only' | 'sites'>): ReasonLine[] {
+export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted' | 'also' | 'chat' | 'once_only' | 'sites' | 'pushes'>): ReasonLine[] {
   const lines: ReasonLine[] = [];
   const add = (line: ReasonLine | null) => line && lines.push(line);
   const reason = request.reason;
@@ -159,6 +162,7 @@ export function reasonLines(request: Pick<ApprovalRequest, 'reason' | 'untrusted
   else if (reason?.kind === 'task') lines.push({ style: 'note', text: TASK_SANDBOX });
   else if (reason) add(readLine(reason, true));
   for (const other of request.also ?? []) lines.push({ style: 'risk', text: `Also: ${shown(other)}.` });
+  if (request.pushes?.length === 0) lines.push({ style: 'risk', text: UNCLEAR_PUSH });
   // Said already where it is the reason itself.
   if (request.untrusted && (!since || request.once_only)) add(readLine(request.untrusted, false));
   add(websiteLine(request));

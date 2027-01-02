@@ -20,6 +20,7 @@ use tokio::sync::watch;
 use std::sync::Arc;
 
 use cortex_kernel::agent_loop::{Reply, Steps};
+use cortex_kernel::provider_error::cleaned;
 
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation, Instructions, Project};
@@ -57,6 +58,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             conversation.ratings.retain(|(i, _)| *i <= index);
             conversation.cut_thoughts.retain(|(i, _)| *i <= index);
             conversation.drafts.retain(|(i, _)| *i <= index);
+            conversation.own_words.retain(|(i, _)| *i <= index);
             true
         }
         None => false,
@@ -127,9 +129,12 @@ async fn one_turn(
     let outcome = result.map(|end| end == Finish::Cancelled);
     // Taken after every turn, and before another can start, so nothing is left for the next.
     let failed = host.chat_state().part::<FailedModels>().take(&id);
-    // A provider's raw error (status, JSON) becomes what it means; the log keeps it all.
+    // A provider's raw error (status, JSON) becomes what it means, also in the log.
     let outcome = outcome.map_err(|raw| {
-        warn!("chat turn failed: {raw}");
+        match raw.to_string().starts_with(NOT_SENT) {
+            true => warn!("chat turn failed: a before_send hook refused the message"),
+            false => warn!("chat turn failed: {}", cleaned(&raw)),
+        }
         let ui_text = |text: &str| {
             host.config_dir().map_or_else(
                 |_| text.to_owned(),
@@ -598,7 +603,7 @@ async fn prepare_conversation(
                 workdir.as_deref().map(std::path::Path::new),
             )
             .await
-            .map_err(|reason| ChatError::Invalid(format!("Not sent. {reason}")))?;
+            .map_err(|reason| ChatError::Invalid(format!("{NOT_SENT}{reason}")))?;
         }
     }
 
@@ -614,7 +619,11 @@ async fn prepare_conversation(
     }
     let agent = turn_agent(&config_dir, &mut conversation, request);
     record_run_start(&mut conversation, request, agent.as_ref());
+    let own = earlier::is_own(&conversation, request, &text);
     apply_request(&mut conversation, request, &text)?;
+    if own {
+        earlier::mark_own(&config_dir, &mut conversation);
+    }
     // A new chat is told apart in the sidebar while its first answer runs: its first message
     // stands in as the title until the model's title replaces it when the answer ends.
     let named = !titles::prepare_title(&mut conversation);
@@ -680,10 +689,6 @@ fn record_signal(config_dir: &std::path::Path, request: &TurnRequest) {
     }
 }
 
-fn cancelled_outcome() -> tools::Outcome {
-    tools::Outcome::err("Cancelled by the user.")
-}
-
 /// Attribution: what this run had in front of it: the skills listed, the tools offered, the
 /// facts listed and the knowledge pages recalled in full. A tool called, a page read and a skill
 /// opened are marked used as they happen, so a good or bad run can be traced to what it had and
@@ -717,11 +722,15 @@ pub(crate) fn notify(app: &AppHandle, title: &str, body: &str) {
     }
 }
 
+/// Before a hook's reason; the page looks for it too (`live-turn.ts`).
+const NOT_SENT: &str = "Not sent. ";
+
 mod attached;
 mod attempt_check;
 mod cards;
 mod compaction;
 mod cut_call;
+pub(in crate::chat) mod earlier;
 mod finish;
 mod fold;
 mod handlers;
@@ -752,6 +761,7 @@ pub(in crate::chat) use saving::go_without;
 mod scheduled;
 mod set_to_work;
 mod steps;
+pub(in crate::chat) mod stopped;
 mod time;
 mod titles;
 mod tool_output;
@@ -760,6 +770,7 @@ mod verification;
 mod widen;
 mod widget_gate;
 mod written;
+pub(in crate::chat) use compaction::summarizes_past;
 use compaction::*;
 use finish::{keep_end, name_unanswered};
 pub use outage::Waits;
@@ -802,6 +813,8 @@ mod cut_thought_tests;
 #[cfg(test)]
 mod decision_tests;
 #[cfg(test)]
+mod earlier_tests;
+#[cfg(test)]
 mod entry_tests;
 #[cfg(test)]
 mod filter_tests;
@@ -815,6 +828,8 @@ mod language_tests;
 mod lean_tools_tests;
 #[cfg(test)]
 mod local_model_tests;
+#[cfg(test)]
+mod log_tests;
 #[cfg(test)]
 mod look_tests;
 #[cfg(test)]
@@ -857,6 +872,8 @@ mod sending_after_reading_tests;
 mod sending_tests;
 #[cfg(test)]
 mod sheet_tests;
+#[cfg(test)]
+mod stopped_tests;
 #[cfg(test)]
 mod stuck_tests;
 #[cfg(test)]

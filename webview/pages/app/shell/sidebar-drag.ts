@@ -13,15 +13,21 @@ export function sidebarOrder(group: string) {
   const pref = json<string[]>(`cortex.sidebar.${group}`, () => []);
   const saved = pref.get();
   let order = Array.isArray(saved) ? saved : [];
+  let last: string[] = [];
   return {
+    group,
     manual: () => order.length > 0,
+    /** What was sorted last, in its order: a row stays for many drawings, and a drop goes by this one. */
+    ids: () => last,
     save(ids: string[]) {
       order = ids;
       pref.set(ids);
     },
     sort<T extends { id: string }>(items: T[]) {
       const rank = new Map(order.map((id, i) => [id, i]));
-      return [...items].sort((a, b) => (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1));
+      const sorted = [...items].sort((a, b) => (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1));
+      last = sorted.map((item) => item.id);
+      return sorted;
     },
   };
 }
@@ -33,20 +39,21 @@ export function navigationOrder() {
   const bottom = sidebarOrder('bottom');
 
   function group<T extends string>(order: ReturnType<typeof sidebarOrder>, defaults: readonly T[]) {
+    let shown: T[] = [];
     return (visible: readonly T[], button: (id: T) => HTMLElement, redraw: () => void) => {
       // Keep hidden Code in the saved sequence, but skip it for keyboard moves.
       const ids = order.sort(defaults.map((id) => ({ id }))).map(({ id }) => id);
-      const shown = ids.filter((id) => visible.includes(id));
-      return shown.map((id, index) => {
-        const row = draggable(button(id), { id, order }, ids, redraw);
+      shown = ids.filter((id) => visible.includes(id));
+      return shown.map((id) => {
+        const row = draggable(button(id), { id, order }, redraw);
         row.addEventListener('keydown', (e) => {
           if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
           e.preventDefault();
           e.stopPropagation();
           const down = e.key === 'ArrowDown';
-          const target = shown[index + (down ? 1 : -1)];
+          const target = shown[shown.indexOf(id) + (down ? 1 : -1)];
           if (!target) return;
-          order.save(moved(ids, id, target, down));
+          order.save(moved(order.ids(), id, target, down));
           redraw();
         });
         return row;
@@ -91,7 +98,7 @@ export function projectTarget(row: HTMLElement, project: string, move: (chat: st
   });
 }
 
-export function draggable(row: HTMLElement, item: Source, ids: string[], redraw: () => void): HTMLElement {
+export function draggable(row: HTMLElement, item: Source, redraw: () => void): HTMLElement {
   row.draggable = true;
   row.addEventListener('dragstart', (e) => {
     if (!e.dataTransfer) return;
@@ -114,7 +121,7 @@ export function draggable(row: HTMLElement, item: Source, ids: string[], redraw:
     if (source?.order !== item.order || source.id === item.id) return;
     e.preventDefault();
     clear();
-    item.order.save(moved(ids, source.id, item.id, after(e)));
+    item.order.save(moved(item.order.ids(), source.id, item.id, after(e)));
     finish();
     redraw();
   });

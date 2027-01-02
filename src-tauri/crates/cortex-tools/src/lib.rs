@@ -19,6 +19,7 @@ pub mod error;
 pub mod exposure;
 pub mod hidden_text;
 pub mod oauth;
+pub mod progress;
 pub mod registry;
 pub mod result_reader;
 pub mod result_store;

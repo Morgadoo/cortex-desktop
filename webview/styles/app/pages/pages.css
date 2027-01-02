@@ -6,7 +6,7 @@
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 .page-header h1 { margin: 0 0 4px; font-size: var(--fs-3xl); letter-spacing: -0.02em; }
 .page-header p { margin: 0; }
-.page-actions { display: flex; gap: 8px; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .toolbar { display: flex; gap: 10px; }
 .search-wrap { flex: 1; display: flex; align-items: center; gap: 10px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 0 14px; color: var(--text-muted); }
 :root[data-theme="dark"] .search-wrap { background: var(--bg-input); }

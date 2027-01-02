@@ -94,7 +94,7 @@ pub(super) fn opening(
         return Ok(None);
     }
     let programs = attached::reach_programs(&offered, request, &scope, &dir);
-    let messages = carried(
+    let mut messages = carried(
         &mut conversation,
         request,
         window,
@@ -103,6 +103,7 @@ pub(super) fn opening(
         &[],
         programs,
     );
+    stopped::close(&mut messages, host.registry());
     let Some((prompt, history)) = messages.split_last() else {
         return Ok(None);
     };

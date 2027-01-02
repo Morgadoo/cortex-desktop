@@ -100,7 +100,7 @@ export async function openApiCard(): Promise<HTMLElement> {
     );
   render(await invoke<OpenApiServer[]>('chat_openapi_servers'));
   const name = h('input', { class: 'input', placeholder: 'Name (optional; the spec’s title otherwise)' });
-  const url = h('input', { class: 'input', placeholder: 'https://api.example.com/openapi.json' });
+  const url = h('input', { class: 'input', dir: 'ltr', placeholder: 'https://api.example.com/openapi.json' });
   const needsKey = h('input', { type: 'checkbox' });
   const add = h('button', { class: 'btn btn-primary' }, 'Add API');
   add.addEventListener('click', async () => {
@@ -138,7 +138,7 @@ export async function openApiCard(): Promise<HTMLElement> {
 export function mcpCard(added: () => void): HTMLElement {
   const name = h('input', { class: 'input', placeholder: 'Name, e.g. GitHub' });
   const kind = h('select', { class: 'input' }, h('option', { value: 'http' }, 'Remote server (URL)'), h('option', { value: 'stdio' }, 'Local command'));
-  const target = h('input', { class: 'input', placeholder: 'https://example.com/mcp' });
+  const target = h('input', { class: 'input', dir: 'ltr', placeholder: 'https://example.com/mcp' });
   const auth = h('select', { class: 'input' }, h('option', { value: 'none' }, 'No authentication'), h('option', { value: 'oauth' }, 'OAuth sign-in'));
   const authRow = h('div', {}, h('label', { class: 'field-label' }, 'Authentication'), auth);
   kind.addEventListener('change', () => {

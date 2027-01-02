@@ -18,7 +18,8 @@ import { icon } from '../ui/icons';
 import { projectIcon } from '../ui/project-icon';
 import { repoLabel } from '../core/repo-label';
 import { archivedChatsLink } from './chat-list';
-import { conversationLink, sectionHeading } from './nav';
+import { chatRow, sectionHeading } from './nav';
+import { Rows } from '../ui/kept-row';
 import { activity } from '../ui/activity';
 
 /** Folded repositories, remembered on this device. */
@@ -33,7 +34,7 @@ function toggleFolded(repoId: string) {
   changed();
 }
 
-function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
+function taskRow(task: CodeTask, confidential: boolean): Parameters<Rows['append']> {
   const first = taskConversation(task, activityOf(task, state.taskStatus));
   const others = task.conversations.filter((id) => id !== first);
   const title = confidential ? 'A confidential chat' : task.title;
@@ -43,8 +44,9 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
     'div',
     {
       class: `conv-link nested code-task-row${open ? ' active' : ''}`,
+      'data-row': task.id,
       title: confidential ? title : `${title}\n${task.branch}`,
-      on: { click: () => first && navigate({ kind: 'chat', id: first }) },
+      onclick: () => first && navigate({ kind: 'chat', id: first }),
     },
     h('span', { class: `conv-title${confidential ? ' app-text' : ' no-translate'}`, dir: 'auto', title }, title),
     // The badge already says "Working" with its pulse; a chat of the task running before the
@@ -55,12 +57,12 @@ function taskRow(task: CodeTask, confidential: boolean): HTMLElement[] {
   // The task's other chats (another agent, a chat started in its worktree) sit under it.
   const extra = others.map((id) => {
     const c = state.conversations.find((s) => s.id === id);
-    return c && !c.archived ? conversationLink(c.id, c.confidential ? 'A confidential chat' : c.title, c.pinned, true) : null;
+    return c && !c.archived ? chatRow(c, { nested: true, title: c.confidential ? 'A confidential chat' : c.title }) : null;
   });
-  return [row, ...extra.filter((e): e is HTMLElement => e !== null)];
+  return [row, ...extra.filter((e) => e !== null)];
 }
 
-function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<string>): HTMLElement[] {
+function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<string>): Parameters<Rows['append']> {
   const { repo, active, archived } = group;
   const label = repoLabel(repo, state.projects, state.repos);
   const count = active.length;
@@ -83,9 +85,9 @@ function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<
     { class: `icon-btn tiny code-repo-board${boardOpen ? ' active' : ''}`, title: 'Task board', 'aria-label': 'Task board', 'aria-current': boardOpen ? 'page' : undefined, on: { click: () => navigate({ kind: 'board', repoId: repo.id }) } },
     icon('columns', 14)
   );
-  const head = h('div', { class: 'code-repo-line' }, fold, board);
+  const head = h('div', { class: 'code-repo-line', 'data-row': repo.id }, fold, board);
   if (folded) return [head];
-  const out: HTMLElement[] = [head];
+  const out: Parameters<Rows['append']> = [head];
   for (const task of active) out.push(...taskRow(task, confidential.has(task.id)));
   if (!active.length) out.push(h('p', { class: 'sidebar-empty nested' }, 'No active tasks.'));
   if (archived.length) {
@@ -95,6 +97,7 @@ function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<
         'button',
         {
           class: 'nav-link sub code-archived-row',
+          'data-row': ['archived', repo.id].join(),
           'aria-expanded': showing ? 'true' : 'false',
           on: {
             click: () => {
@@ -113,9 +116,10 @@ function repoGroup(group: RepoGroup, folded: boolean, confidential: ReadonlySet<
 }
 
 /** The Code pillar's list under the navigation. */
-export function renderCodeList(): HTMLElement {
+export function renderCodeList(): Rows {
   const newSession = h('button', { class: 'icon-btn tiny', title: 'New Code chat', on: { click: () => navigate({ kind: 'home', code: true }) } }, icon('plus', 15));
-  const section = h('div', { class: 'sidebar-section code-list' }, sectionHeading('Tasks', newSession));
+  const section = new Rows();
+  section.append(sectionHeading('Tasks', newSession));
   const packages = state.view.kind === 'page' && state.view.page === 'packages';
   // Only once there is a repository: without one the page has nothing to say.
   if (state.repos.length)
@@ -141,7 +145,7 @@ export function renderCodeList(): HTMLElement {
   }
   if (loose.length && matchesScope(null, listScope())) {
     section.append(h('div', { class: 'sidebar-date' }, 'No repository'));
-    for (const c of loose) section.append(conversationLink(c.id, c.title, c.pinned));
+    for (const c of loose) section.append(chatRow(c));
   }
   const archivedChats = archivedChatsLink();
   if (archivedChats) section.append(archivedChats);

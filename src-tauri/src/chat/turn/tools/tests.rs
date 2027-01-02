@@ -49,6 +49,7 @@ fn a_command_s_known_risks_are_named() {
     }
     let prompt = auto_check_prompt(
         "fix the typo",
+        &[],
         "filesystem__fs_write",
         &json!({ "path": "a.md" }),
     );

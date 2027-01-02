@@ -1,6 +1,6 @@
 import type { UsageTotals } from '../core/api';
 import { h } from '../ui/h';
-import { showContext } from './chat-settings';
+import { showContext } from './context-view';
 import { chatUsage } from './usage';
 
 /** Tokens, cost and how full the model's window is, for the conversation header. */
@@ -11,7 +11,7 @@ export function usageMeter(id: string, live: { usage: UsageTotals; window: numbe
   const { label, cost } = chatUsage(usage);
   return h(
     'button',
-    { class: 'usage-meter', title: 'Usage and context', on: { click: () => void showContext(id) } },
+    { class: 'usage-meter', title: 'Usage and context', onclick: () => void showContext(id) },
     pct !== null ? h('span', { class: 'ring', style: { '--pct': String(pct) } }) : null,
     h('span', {}, label),
     cost ? h('span', { class: 'no-translate' }, cost) : null

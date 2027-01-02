@@ -478,11 +478,21 @@ fn what_the_shown_versions_need_is_named() {
              \"features\":{{}},\"yanked\":false}}\n"
         )
     };
-    let text = line("1.0.0", r#"{"name":"a"},{"name":"b","package":"real-b"}"#)
-        + &line("1.1.0", r#"{"name":"c"}"#);
+    let text = line(
+        "1.0.0",
+        r#"{"name":"a","req":"^1"},{"name":"b","package":"real-b","req":"2"}"#,
+    ) + &line("1.1.0", r#"{"name":"c","req":"1"}"#);
     let answer = read(Ecosystem::CratesIo, "left", &text);
-    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<HashSet<_>>();
-    assert_eq!(answer.needed(&[true, false]), names(&["a", "real-b"]));
+    let asks = |asks: &[(&str, &str)]| {
+        let owned = asks
+            .iter()
+            .map(|(name, range)| (name.to_string(), range.to_string()));
+        owned.collect::<HashSet<_>>()
+    };
+    assert_eq!(
+        answer.needed(&[true, false]),
+        asks(&[("a", "^1"), ("real-b", "2")])
+    );
 
     let entry = |version: &str, more: &str| {
         let at = format!("https://registry.npmjs.org/left/-/left-{version}.tgz");
@@ -499,9 +509,18 @@ fn what_the_shown_versions_need_is_named() {
     let text = format!(r#"{{"name":"left","versions":{{{one},{two}}}}}"#);
     let answer = read(Ecosystem::Npm, "left", &text);
     let needed = answer.needed(&[true, false]);
-    assert_eq!(needed, names(&["a", "@s/b", "c", "d", "e"]));
+    assert_eq!(
+        needed,
+        asks(&[
+            ("a", "1"),
+            ("@s/b", "^1"),
+            ("c", "*"),
+            ("d", "1"),
+            ("e", "1")
+        ])
+    );
 
     let metadata = "Name: left\nRequires-Dist: a.b (>=1)\nRequires-Dist: c[x]>=2; extra == 'y'\n\
                     \nRequires-Dist: in-the-text\n";
-    assert_eq!(required(metadata), names(&["a.b", "c"]));
+    assert_eq!(required(metadata), asks(&[("a.b", ">=1"), ("c", ">=2")]));
 }

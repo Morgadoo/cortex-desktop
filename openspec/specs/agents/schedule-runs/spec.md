@@ -99,11 +99,15 @@ An advanced per-task option, off by default, SHALL keep the computer from sleepi
 - **THEN** its runs do not hold any sleep inhibitor
 
 ### Requirement: Run only the saved work
-Manual and automatic runs SHALL execute the task without scheduling another routine and stop before model use when a connection chosen as needed by the routine is missing. The person or the assistant SHALL be who chooses it; the words of the routine SHALL NOT stop a run.
+Manual and automatic runs SHALL execute the task without scheduling another routine and stop before model use when a connection chosen as needed by the routine is missing. The person or the assistant SHALL be who chooses it; the words of the routine SHALL NOT stop a run. The assistant SHALL be offered only the connections there are when it makes the routine; one that a saved routine names SHALL stay.
 
 #### Scenario: Missing email
 - **WHEN** a routine was given email as a connection it needs and no account is set up
 - **THEN** it stops and offers a Connect action
+
+#### Scenario: A new routine without an email account
+- **WHEN** the assistant schedules a routine and no email account is connected
+- **THEN** `schedule_task` does not list email among the connections it can choose
 
 #### Scenario: A service only named
 - **WHEN** a routine says not to send emails, or was saved before connections could be chosen

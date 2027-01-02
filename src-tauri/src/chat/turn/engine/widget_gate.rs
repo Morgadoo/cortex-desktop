@@ -57,13 +57,9 @@ pub(super) fn shown_widget(
     conversation: &mut store::Conversation,
     call: &ToolCall,
     outcome: tools::Outcome,
-    cancelled: bool,
 ) -> (tools::Outcome, Option<store::WidgetRecord>) {
     if call.function.name.as_str() != builtins::SHOW || outcome.is_error {
         return (outcome, None);
-    }
-    if cancelled {
-        return (cancelled_outcome(), None);
     }
     if crate::chat::widgets::answer_is_full(conversation) {
         return (

@@ -7,7 +7,7 @@ import { h } from '../ui/h';
 import { icon } from '../ui/icons';
 import { activity } from '../ui/activity';
 import { showAdvanced } from '../core/prefs';
-import { parseRunReport, runEnd, streams, wasStopped, type RunReport } from './run-report';
+import { parseRunReport, runEnd, streams, stoppedAs, wasStopped, type RunReport } from './run-report';
 import { searchReasons } from './search-notice';
 import { argumentHint } from './tool-labels';
 
@@ -75,13 +75,14 @@ export function runOutput(report: RunReport, failed: boolean): HTMLElement | nul
 export function renderCommand(part: Extract<Part, { kind: 'tool' }>, running: boolean, open: boolean): HTMLElement {
   const report = parseRunReport(part.output);
   const failed = !running && callFailed(part);
+  const stopped = stoppedAs(part);
   const command = argumentHint({ command: part.arguments.command, script: part.arguments.script });
   const body = running
     ? null
     : report
       ? (runOutput(report, failed) ?? h('p', { class: 'run-note muted app-text' }, 'It printed nothing.'))
       : // What the tool said instead of a report: refused, stopped or out of time.
-        h('div', { class: 'run-streams' }, wasStopped(part) ? h('p', { class: 'run-note muted app-text' }, 'Stopped before it finished') : (ownWords(part.output ?? '') ?? h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? '')));
+        h('div', { class: 'run-streams' }, stopped ? h('p', { class: 'run-note muted app-text' }, stopped.note) : (ownWords(part.output ?? '') ?? h('pre', { class: failed ? 'run-stderr' : '' }, part.output ?? '')));
   return h(
     'div',
     { class: `run-card${failed ? ' failed' : ''}` },

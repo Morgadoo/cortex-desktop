@@ -14,7 +14,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -156,13 +156,13 @@ impl Files {
     }
 
     /// The file, when it is here and still what it was; `checksum` is what the registry announces
-    /// for it now. Its last use becomes `now`. It ends early when nobody waits for it any more.
+    /// for it now. Its last use becomes `now`. Reading it ends with an error once `is_over`.
     pub fn open(
         &self,
         key: &FileKey,
         checksum: &Checksum,
         now: DateTime<Utc>,
-        is_left: &AtomicBool,
+        is_over: &dyn Fn() -> bool,
     ) -> io::Result<Kept> {
         let first = self.folder(&["first"])?.join(key.hashed() + ".json");
         let Some(first) = read_first(&first, key)? else {
@@ -181,7 +181,7 @@ impl Files {
         let mut size = 0;
         let mut block = vec![0; 1 << 18];
         loop {
-            if is_left.load(Ordering::Relaxed) {
+            if is_over() {
                 return Err(io::Error::other("nobody waits for it"));
             }
             match file.read(&mut block) {

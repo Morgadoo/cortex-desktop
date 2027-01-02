@@ -49,11 +49,15 @@ mod socket {
             match *self {}
         }
 
+        pub(crate) fn is_on(&self) -> bool {
+            match *self {}
+        }
+
         pub(crate) fn folder(&self) -> &Path {
             match *self {}
         }
 
-        pub(crate) fn told(&self, _failed: bool) -> Vec<String> {
+        pub(crate) async fn told(&self, _failed: Option<String>) -> Vec<String> {
             match *self {}
         }
     }

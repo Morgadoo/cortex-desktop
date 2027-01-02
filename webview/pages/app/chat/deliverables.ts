@@ -27,7 +27,7 @@ const REFUSED: Record<Refusal, string> = {
 function askPath(proposed: string, repo: string | null): Promise<string | null> {
   let result: string | null = null;
   return modal((close) => {
-    const input = h('input', { class: 'input no-translate', value: proposed, placeholder: 'docs/name.md', 'aria-label': 'Path in the repository', spellcheck: 'false' });
+    const input = h('input', { class: 'input no-translate', dir: 'ltr', value: proposed, placeholder: 'docs/name.md', 'aria-label': 'Path in the repository', spellcheck: 'false' });
     const submit = () => {
       result = input.value.trim() || null;
       close();

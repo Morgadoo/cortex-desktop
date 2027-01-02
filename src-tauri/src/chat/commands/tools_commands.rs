@@ -245,7 +245,7 @@ pub fn chat_script_tools(
 pub async fn chat_write_script_tool(
     app: AppHandle,
     tool: crate::chat::script_tools::Written,
-) -> Result<String, String> {
+) -> Result<crate::chat::script_tools::Tested, String> {
     crate::chat::script_tools::write(&config_dir(&app)?, tool)
         .await
         .map_err(String::from)

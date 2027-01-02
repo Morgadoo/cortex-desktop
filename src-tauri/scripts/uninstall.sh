@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Uninstall Cortex Desktop from macOS.
+# Uninstall Cortex Desktop from macOS. On Linux, uninstall-linux.sh beside it takes over.
 # Removes the app bundle, user data, and optionally Keychain credentials.
 
 set -euo pipefail
+
+[[ "$(uname -s)" != "Linux" ]] || exec "$(dirname "$0")/uninstall-linux.sh" "$@"
 
 BUNDLE_ID="io.github.morgadoo.cortex-desktop"
 APP_NAME="Cortex"
@@ -162,7 +164,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-	log "This script only supports macOS."
+	log "This script only supports macOS and Linux."
 	exit 1
 fi
 

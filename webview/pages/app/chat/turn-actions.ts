@@ -5,12 +5,13 @@ import { failureCard, limitCard, resumeCard } from './resume-card';
 import { conversationPng } from './chatimage';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
+import { pressed } from '../ui/kept-row';
 import { markdown } from '../ui/markdown';
 import { confirmDialog, modal, popover, promptText, toast } from '../ui/overlay';
 import { sentLabel } from '../core/clock';
 import { approvalNow, changed, navigate, state } from '../core/state';
 import { lineDiff } from '../canvas/changes';
-import { hostOf, siteIcon } from '../ui/favicon';
+import { hostOf, pageOf, siteIcon } from '../ui/favicon';
 import { bytesToBase64 } from '../core/format';
 import { iconButton, modalHeader } from '../ui/ui';
 import { showAdvanced } from '../core/prefs';
@@ -21,18 +22,20 @@ import { readyModel } from './ready-model';
 import { viewCache } from './views';
 import { asShown, CHAT_CHANGED, onDeleted, onShown } from './shown';
 import { COST_UNKNOWN, replyCost } from './usage';
-import { showContext } from './chat-settings';
+import { showContext } from './context-view';
 import { refreshConversations, regenerate, modelLabel } from './send';
 import { readAloudButton } from './speech';
 import { openAnswerActions } from './answer-actions';
 import { citedChats, resolveChat, type CitationTarget } from './chat-citations';
 import { linkProjectCitations, markDecision } from './decision-actions';
 import { closeEdit, editable, edits } from './open-edits';
+import { drawActions, withActions } from './kept-actions';
 import { keepRuns, savedReply } from './snippet-runs';
 import { host, resultRows, stepDurations, textOf, renderParts } from './transcript';
 import { routePill } from './route-pill';
 import { failedSearches, nothingRead, onlyWikipedia, searchNotice } from './search-notice';
 import { linkNotes } from './note-actions';
+import { sourceSites } from './source-sites';
 import { scrollBehavior, showCopied } from '../ui/motion';
 import { dateTime } from '../core/locale';
 
@@ -56,10 +59,7 @@ export function bookmarkButton(turn: Turn, conversationId: string, size = 16): H
   const on = isBookmarked(turn, conversationId);
   const button = h('button', { class: `icon-btn small${on ? ' active' : ''}`, title: on ? 'Remove bookmark' : 'Bookmark' }, icon('bookmark', size));
   button.addEventListener('click', async () => {
-    const next = await toggleBookmark(turn, conversationId);
-    if (next === null) return;
-    button.classList.toggle('active', next);
-    button.title = next ? 'Remove bookmark' : 'Bookmark';
+    if ((await toggleBookmark(turn, conversationId)) !== null) drawActions(button);
   });
   return button;
 }
@@ -270,7 +270,7 @@ function openTranslate(anchor: HTMLElement, turn: Turn, conversationId: string) 
       clear(
         box,
         h('div', { class: 'translation-head' }, icon('globe', 14), language, h('span', { class: 'spacer' }), h('button', { class: 'link-btn', on: { click: () => box.remove() } }, 'Hide')),
-        h('div', { class: 'markdown' }, markdown(text))
+        h('div', { class: 'markdown' }, markdown(text, { sources: () => sourceSites(turn.parts) }))
       );
     } catch {
       box.remove();
@@ -431,7 +431,7 @@ export function renderUnanswered(conversation: Conversation, running: boolean): 
   return resumeCard(conversation.id, 'No answer to this message', why, 'Answer now', undefined, 'notice');
 }
 
-export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null): HTMLElement {
+export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLast: boolean, running: boolean, branch: HTMLElement | null = null, last?: HTMLElement): HTMLElement {
   const durations = isLast ? stepDurations.get(conversation.id) : undefined;
   const el = h('div', { class: 'turn turn-assistant', 'data-index': String(turn.index), 'data-turn': `${turn.index} ${turn.time}` }, ...renderParts(turn.parts, false, `${conversation.id}:${turn.index}`, durations));
   keepRuns(el, savedReply(conversation, turn), turn.at);
@@ -455,14 +455,14 @@ export function renderAssistantTurn(conversation: Conversation, turn: Turn, isLa
   else if (stopped && conversation.unanswered?.how !== 'failed' && newestWork(turn.parts)?.kind === 'tool')
     el.append(resumeCard(conversation.id, 'This reply stopped before it finished', 'Continue picks up from the work already done.', 'Continue', undefined, 'notice'));
   // A thought alone is no answer to copy or rate: the card under it offers one.
-  if ((!isLast || !running) && newestWork(turn.parts)) {
+  const answered = (!isLast || !running) && newestWork(turn.parts);
+  if (answered) {
     const notice = searchNotice(turn.parts);
     if (notice) el.append(notice);
     const sources = renderSources(sourcesOf(turn.parts), onlyWikipedia(turn.parts));
     if (sources) el.append(sources);
-    el.append(renderActions(conversation, turn, isLast, branch));
   }
-  return el;
+  return withActions(last, el, turn, 'turn-actions', (row) => (answered ? answerControls(conversation, turn, isLast, branch, row) : null));
 }
 
 export interface Source {
@@ -471,12 +471,16 @@ export interface Source {
   snippet: string;
   /** Linked in the answer or read; false for search results it did not use (Onyx's "found"). */
   cited: boolean;
+  /** The reply got something from its site, and from this very page: what may be asked for the icon and the preview. */
+  site: boolean;
+  page: boolean;
 }
 
-/** What an answer drew on: the pages it links to, then any it opened; search hits when it cites none. */
+/** What an answer drew on: the pages it links to that a tool gave it, then any it opened; search hits when it cites none. */
 export function sourcesOf(parts: Part[]): Source[] {
   if (nothingRead(parts)) return [];
   const found = new Map<string, Source>();
+  const sites = sourceSites(parts);
   // What the searches said about each page, for the Sources panel.
   const snippets = new Map<string, { title: string; snippet: string }>();
   for (const part of parts) {
@@ -494,15 +498,17 @@ export function sourcesOf(parts: Part[]): Source[] {
     if (/(^|\.)(duckduckgo\.com|bing\.com|search\.brave\.com)$/.test(hostOf(url)) || /google\.[a-z.]+\/search/.test(url)) return;
     const key = url.replace(/\/$/, '');
     const known = snippets.get(key);
-    if (!found.has(key)) found.set(key, { url, title: known?.title || title || host(url), snippet: known?.snippet ?? '', cited });
+    if (!found.has(key)) found.set(key, { url, title: known?.title || title || host(url), snippet: known?.snippet ?? '', cited, site: sites.has(hostOf(url)), page: sites.has(pageOf(url)) });
   };
+  // A worker's report and a connector name pages too; those are listed, and not asked for anything.
+  const given = (url: string) => sites.has(pageOf(url)) || parts.some((p) => p.kind === 'tool' && !p.isError && p.output?.includes(url));
   for (const part of parts) {
     if (part.kind === 'text') {
-      for (const m of part.text.matchAll(/\[([^\]]{1,120})\]\((https?:[^)\s]+)\)/g)) add(m[2]!, m[1]!);
+      for (const m of part.text.matchAll(/\[([^\]]{1,120})\]\((https?:[^)\s]+)\)/g)) if (given(m[2]!)) add(m[2]!, m[1]!);
     }
   }
   for (const part of parts) {
-    if (part.kind === 'tool' && part.name.startsWith('browser__') && typeof part.arguments.url === 'string') {
+    if (part.kind === 'tool' && part.name.startsWith('browser__') && !part.isError && typeof part.arguments.url === 'string') {
       add(part.arguments.url, resultRows(part)?.rows[0]?.title ?? '');
     }
   }
@@ -531,7 +537,7 @@ function renderSources(all: Source[], wikipedia: boolean): HTMLElement | null {
     h(
       'span',
       { class: 'source-dots' },
-      distinct.slice(0, 3).map((s) => siteIcon(s.url, 'source-dot'))
+      distinct.slice(0, 3).map((s) => siteIcon(s.url, s.site, 'source-dot'))
     )
   );
   chip.addEventListener('click', () => openSourcesPanel(all));
@@ -554,7 +560,7 @@ async function saveVideoNote(turn: Turn) {
   else toast('This note changed on disk.', 'error');
 }
 
-function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, branch: HTMLElement | null = null): HTMLElement {
+function answerControls(conversation: Conversation, turn: Turn, isLast: boolean, branch: HTMLElement | null, row: HTMLElement) {
   const rate = (value: number) => async () => {
     const next = turn.rating === value ? 0 : value;
     turn.rating = next;
@@ -568,7 +574,7 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     }
   };
   const copy = h('button', { class: 'icon-btn small', title: 'Copy' }, icon('copy', 16));
-  copy.addEventListener('click', () => {
+  copy.onclick = (e) => {
     // Formatted for Office and mail apps, plain Markdown for editors (LibreChat's rich copy).
     const text = textOf(turn.parts);
     const html = h('div', {}, markdown(text)).innerHTML;
@@ -579,28 +585,30 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
     void rich.catch(() => navigator.clipboard.writeText(text));
     // Copying an answer says it was useful; it goes into the run trace as a signal.
     void callQuiet('chat_signal', { id: conversation.id, index: turn.index, kind: 'copied' });
-    showCopied(copy, 16);
-  });
+    showCopied(pressed(e), 16);
+  };
   const model = turn.route?.model ?? turn.model ?? conversation.model;
   const cost = replyCost(conversation.usage, state.usageBeforeTurn.get(conversation.id));
   // A price nobody knows says nothing under every reply: simple mode leaves it to the details behind it.
   const priced = cost.price !== COST_UNKNOWN || showAdvanced.get();
-  const actions = h(
-    'div',
-    { class: 'turn-actions' },
+  // Put in the row by ⋯: it stays, as it is what stops the reading.
+  const speaker = row.querySelector<HTMLElement>('.read-aloud-promoted');
+  return {
     branch,
     copy,
-    isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null,
-    h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', on: { click: rate(1) } }, icon('thumbUp', 16)),
-    h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', on: { click: rate(-1) } }, icon('thumbDown', 16)),
-    moreActionsButton(conversation, turn, isLast),
+    again: isLast ? h('button', { class: 'icon-btn small', title: 'Regenerate', on: { click: () => void regenerate(conversation.id) } }, icon('retry', 16)) : null,
+    good: h('button', { class: `icon-btn small${turn.rating > 0 ? ' active-good' : ''}`, title: 'Good reply', onclick: rate(1) }, icon('thumbUp', 16)),
+    bad: h('button', { class: `icon-btn small${turn.rating < 0 ? ' active-bad' : ''}`, title: 'Bad reply', onclick: rate(-1) }, icon('thumbDown', 16)),
+    more: moreActionsButton(conversation, turn, isLast),
+    speaker: speaker && { fields: [speaker], make: () => speaker },
     // Why Automático chose this reply's model (R5.8): quiet in simple mode.
-    routePill(conversation, turn, showAdvanced.get(), () => {
+    route: routePill(conversation, turn, showAdvanced.get(), () => {
       changed();
       viewCache.chat?.refresh(false);
     }),
-    h('span', { class: 'spacer' }),
-    isLast
+    spacer: h('span', { class: 'spacer' }),
+    // By its model, as the label follows the name of the one it was made with.
+    [['price', model].join()]: isLast
       ? h(
           'button',
           { class: 'link-btn reply-price', title: 'Usage and context', on: { click: () => void showContext(conversation.id) } },
@@ -610,9 +618,8 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
           icon('info', 14)
         )
       : null,
-    h('span', { class: 'turn-time' }, sentLabel(turn.time))
-  );
-  return actions;
+    time: h('span', { class: 'turn-time' }, sentLabel(turn.time)),
+  };
 }
 
 /**
@@ -620,8 +627,9 @@ function renderActions(conversation: Conversation, turn: Turn, isLast: boolean, 
  * open a menu open it here; read aloud puts its button in the row, where it is stopped.
  */
 function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boolean): HTMLElement {
-  const more = h('button', { class: 'icon-btn small', title: 'More actions', 'aria-haspopup': 'menu' }, icon('more', 16));
-  more.addEventListener('click', () => {
+  const button = h('button', { class: 'icon-btn small', title: 'More actions', 'aria-haspopup': 'menu' }, icon('more', 16));
+  button.onclick = (e) => {
+    const more = pressed(e);
     const entry = (ic: string, label: string, run: () => void) =>
       h(
         'button',
@@ -669,8 +677,8 @@ function moreActionsButton(conversation: Conversation, turn: Turn, isLast: boole
       'below',
       { focus: true }
     );
-  });
-  return more;
+  };
+  return button;
 }
 
 /** ‹ 2 / 3 ›: earlier answers to the last prompt, kept when it was regenerated. */
@@ -683,11 +691,14 @@ export function versionSwitcher(conversationId: string, versions: { from: number
       // Already shown.
     }
   };
-  const prev = iconButton({ icon: 'back', title: 'Previous answer', size: 'xs', onClick: go(versions.current - 1) });
-  const next = iconButton({ icon: 'forward', title: 'Next answer', size: 'xs', onClick: go(versions.current + 1) });
+  const prev = iconButton({ icon: 'back', title: 'Previous answer', size: 'xs' });
+  const next = iconButton({ icon: 'forward', title: 'Next answer', size: 'xs' });
+  prev.onclick = go(versions.current - 1);
+  next.onclick = go(versions.current + 1);
   prev.disabled = versions.current === 0;
   next.disabled = versions.current >= versions.total - 1;
-  const compare = iconButton({ icon: 'columns', title: 'Compare two versions', size: 'xs', onClick: () => void compareVersions(conversationId, versions.from, versions.current) });
+  const compare = iconButton({ icon: 'columns', title: 'Compare two versions', size: 'xs' });
+  compare.onclick = () => void compareVersions(conversationId, versions.from, versions.current);
   return h(
     'span',
     { class: 'versions', title: versions.kind === 'prompt' ? 'Versions of this message and what followed' : 'Answers to this message' },

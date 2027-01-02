@@ -47,6 +47,7 @@ fn card(request_id: &str) -> Card {
         isolated: false,
         more_in_app: false,
         notes: Vec::new(),
+        pushes: None,
         unsaid: false,
         asked: None,
     }
@@ -328,5 +329,15 @@ fn a_card_never_holds_the_arguments_and_a_confidential_chat_holds_nothing() {
     );
     assert!(closed.confidential);
     assert_eq!((closed.task, closed.action.as_str()), (None, ""));
+    // Nor whether it pushes, and where.
+    for to in [vec!["https://h.invalid/x.git".to_string()], Vec::new()] {
+        let why = Why {
+            pushes: Some(to),
+            ..why.clone()
+        };
+        let (dir_of, call) = (Some(dir.path()), tool("run"));
+        let card = Card::of(dir_of, "approval-1", &call, &input, &why, Some("c1"));
+        assert_eq!(card.pushes, None);
+    }
     assert_eq!(closed.agent.as_deref(), Some("Researcher"));
 }

@@ -19,14 +19,16 @@ import { renderCodeList } from './code-list';
 import { renderProjects } from './projects';
 import { navConditions, newChat, openPillar, sidebar } from './nav';
 import { openSearchMode } from '../chat/searchmode';
-import { clear, h } from '../ui/h';
+import { h } from '../ui/h';
+import { KeptRow, Rows } from '../ui/kept-row';
+import { indicatorStyle } from '../ui/activity';
 import { icon } from '../ui/icons';
 import { openSettings } from '../settings/index';
 import { changed, navigate, state } from '../core/state';
 import { openLibrary } from '../core/library';
 import { openConnections } from '../core/connections';
 import { openSearch } from './search';
-import { conversationLink, sectionHeading } from './nav';
+import { chatRow, sectionHeading } from './nav';
 import { needsYouNow } from '../pages/activity';
 import { needsYouTitle } from '../core/work-state';
 import { outsideWorking } from '../pages/activity-model';
@@ -51,7 +53,7 @@ function navigationMenu(e: MouseEvent) {
 // ---------------------------------------------------------------------------------------------
 // Sidebar
 
-/** `nav` names the entry, so the focus finds it again after the sidebar is redrawn; `count`, when above 0, is its badge. */
+/** `nav` names the entry, which stays while the sidebar is drawn again; `count`, when above 0, is its badge. */
 function navItem(ic: string, label: string, active: boolean, onClick: () => void, nav?: string, count = 0): HTMLElement {
   return h('button', { class: `nav-link${active ? ' active' : ''}`, 'aria-current': active ? 'page' : undefined, 'data-nav': nav, on: { click: onClick } }, icon(ic, 18), h('span', { class: 'nav-label' }, label), needsYouBadge(count));
 }
@@ -138,29 +140,27 @@ sidebar.addEventListener(
   'click',
   (e) => {
     const row = (e.target as Element).closest<HTMLElement>('[data-chat-id]');
-    if (row && rendered && state.pillar === 'chat') positions.set(rendered, { top: sidebar.querySelector('.sidebar-scroll')?.scrollTop ?? 0, chat: row.dataset.chatId });
+    if (row && rendered && state.pillar === 'chat') positions.set(rendered, { top: scroll.scrollTop, chat: row.dataset.chatId });
   },
   true
 );
+/** What is in the sidebar stays while it is drawn again: a reply that starts or ends draws it many times in a moment. */
+const parts = new KeptRow(sidebar);
+const scroll = h('div', { class: 'sidebar-scroll' });
+let list = new KeptRow(scroll);
+let listed = '';
+
 export function renderSidebar() {
-  const scroll = sidebar.querySelector('.sidebar-scroll');
   const same = rendered === state.view;
   const saved = positions.get(state.view);
-  const top = same ? scroll?.scrollTop : saved?.top;
   rendered = state.view;
-  // The sidebar is drawn anew on each change: an entry chosen from the keyboard keeps the focus.
-  const focused = document.activeElement instanceof HTMLElement && sidebar.contains(document.activeElement) ? (document.activeElement.dataset.nav ?? null) : null;
   draw();
-  const next = sidebar.querySelector('.sidebar-scroll');
-  if (next && top !== undefined) next.scrollTop = top;
-  if (!same && saved?.chat) {
-    const title = sidebar.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(saved.chat)}"] .chat-link-title`);
-    if (title) {
-      title.focus({ preventScroll: true });
-      return;
-    }
-  }
-  if (focused && !sidebar.contains(document.activeElement)) sidebar.querySelector<HTMLElement>(`[data-nav="${focused}"]`)?.focus();
+  if (same) return;
+  scroll.scrollTop = saved?.top ?? 0;
+  // On another page only an entry of the navigation keeps the keyboard: from a chat's row it goes on to the message box.
+  const at = document.activeElement as HTMLElement | null;
+  if (at && sidebar.contains(at) && !at.dataset.nav) at.blur();
+  if (saved?.chat) sidebar.querySelector<HTMLElement>(`[data-chat-id="${CSS.escape(saved.chat)}"] .chat-link-title`)?.focus({ preventScroll: true });
 }
 
 function draw() {
@@ -215,19 +215,28 @@ function draw() {
   nav.append(entry('plus', 'New Chat', false, newChat, 'new'), ...order.pillars(entries.pillars, (p) => entry(PILLAR_ENTRY[p].icon, PILLAR_ENTRY[p].label, pillarActive(p), () => openPillar(p), p), renderSidebar));
   hubs.append(...order.bottom(entries.bottom, (b) => entry(BOTTOM_ENTRY[b].icon, BOTTOM_ENTRY[b].label, bottomActive[b], BOTTOM_ENTRY[b].open, b), renderSidebar));
   if (state.sidebarCollapsed) {
-    clear(sidebar, top, nav, h('span', { class: 'spacer' }), hubs);
+    parts.update({ top, nav, spacer: h('span', { class: 'spacer' }), hubs });
+    listed = '';
     return;
   }
 
-  const list = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled'), isPage('activity'), needs) : renderConversations();
-  const scroll = h('div', { class: 'sidebar-scroll' }, list);
-  clear(sidebar, top, nav, scroll, hubs, renderFooter());
+  // Another list is made anew, and so are loaders of another kind or that stopped off the page.
+  const wanted = [state.pillar, indicatorStyle()].join();
+  if (listed !== wanted) {
+    listed = wanted;
+    list = new KeptRow(h('div', { class: `sidebar-section${state.pillar === 'code' ? ' code-list' : ''}` }));
+    scroll.replaceChildren(list.el);
+  }
+  const rows = state.pillar === 'projects' ? renderProjects() : state.pillar === 'code' ? renderCodeList() : state.pillar === 'agents' ? renderAgents(isPage('scheduled'), isPage('activity'), needs) : renderConversations();
+  list.update(rows.controls);
+  parts.update({ top, nav, scroll: { fields: [], make: () => scroll }, hubs, foot: renderFooter() });
 }
 
 /** The Agents pillar's list: Activity with its count, Scheduled, and the agents in their organisation, each with its latest runs. */
-function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: number): HTMLElement {
+function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: number): Rows {
   const add = h('button', { class: 'icon-btn tiny', title: 'New agent', on: { click: () => void newAgent() } }, icon('plus', 15));
-  const section = h('div', { class: 'sidebar-section' }, sectionHeading('Agents', add));
+  const section = new Rows();
+  section.append(sectionHeading('Agents', add));
   const activity = navItem('checklist', 'Activity', activityActive, () => navigate({ kind: 'page', page: 'activity' }), undefined, needs);
   // Runs started outside the window (R6.25) work there too: a quiet count beside the entry.
   const outside = showOutsideRuns.get() ? outsideWorking(state.liveRuns, Date.now()) : 0;
@@ -244,13 +253,13 @@ function renderAgents(scheduledActive: boolean, activityActive: boolean, needs: 
       section.append(
         h(
           'div',
-          { class: `conv-link project${active ? ' active' : ''}`, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
+          { class: `conv-link project${active ? ' active' : ''}`, 'data-row': agent.id, on: { ...agentDrop(agent.id), click: () => navigate({ kind: 'agent', id: agent.id }) } },
           avatar(agent),
           h('span', { class: 'conv-title' }, ...agentName(agent)),
           unread ? h('span', { class: 'unread-dot' }) : null
         )
       );
-      for (const c of runs.slice(0, 4)) section.append(conversationLink(c.id, c.title, c.pinned, true));
+      for (const c of runs.slice(0, 4)) section.append(chatRow(c, { nested: true }));
     }
   }
   return section;

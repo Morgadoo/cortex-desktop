@@ -25,6 +25,7 @@ import { hasChatModel } from '../core/welcome';
 import { clear, h } from '../ui/h';
 import { button, switchInput } from '../ui/ui';
 import { icon } from '../ui/icons';
+import { isTab, trapTab } from '../ui/overlay';
 import { activity } from '../ui/activity';
 
 const PLACE_TEXT: Record<Place, [string, string]> = {
@@ -102,20 +103,7 @@ export function openWelcome(from: Step = 'place') {
       e.preventDefault();
       e.stopPropagation();
       back();
-    } else if (e.key === 'Tab') {
-      // Focus stays inside the welcome.
-      const items = [...box.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) return;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
+    } else if (isTab(e)) trapTab(box, e);
   };
   document.addEventListener('keydown', onKey, true);
 

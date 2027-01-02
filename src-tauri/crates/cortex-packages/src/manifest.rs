@@ -7,7 +7,7 @@ use crate::name::Ecosystem;
 use crate::tree::{self, Node};
 
 /// The largest manifest read. The largest found in public projects has 1.1 MB.
-const LARGEST: usize = 4 << 20;
+pub const LARGEST: usize = 4 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ManifestKind {

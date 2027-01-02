@@ -286,6 +286,7 @@ fn bash_description(roots: &[String]) -> String {
     format!(
         "Run a shell command on this device. {}\n\
          Use `workdir` to choose a starting directory under an allowed root; defaults to the first allowed root. \
+         Give `git push` a command of its own, with `workdir` instead of `cd`. \
          Returns exit code, stdout, and stderr. A command is stopped after {} seconds unless \
          `timeout` gives it longer (milliseconds, up to {MAX_TIMEOUT_MS}): give a build, an \
          install or a test suite the time it needs.",
@@ -733,14 +734,17 @@ impl BashConnector {
             }
         }
         let ran = ran?;
-        let (status, _, stderr) = &ran;
+        let (status, stdout, stderr) = &ran;
         if prepared.isolation != isolation::Isolation::None
             && isolation::found_another(status.code(), stderr)
         {
             return Err(refused(&roots[0], Refused::Replaced));
         }
         if let Some(words) = &prepared.words {
-            prepared.notices.extend(words.told(!status.success()));
+            let output = || [&stdout[..], b"\n", stderr].concat();
+            let failed = (!status.success()).then(output);
+            let failed = failed.map(|output| String::from_utf8_lossy(&output).into_owned());
+            prepared.notices.extend(words.told(failed).await);
         }
         let mut out = report(&call, &cwd, ran);
         out["isolation"] = prepared.isolation.as_str().into();
@@ -894,6 +898,19 @@ mod tests {
         let text = bash_description(&["/work".to_string()]);
         assert!(text.contains("stopped after 120 seconds"), "{text}");
         assert!(text.contains("up to 1800000"), "{text}");
+    }
+
+    /// Both tools say it: with the Shell off, a chat has only the one for background commands.
+    #[test]
+    fn a_push_is_asked_for_in_a_command_of_its_own() {
+        let started = crate::chat::terminal::definitions(true).remove(0);
+        for text in [
+            bash_description(&["/work".to_string()]),
+            started.description,
+        ] {
+            let said = "Give `git push` a command of its own";
+            assert!(text.contains(said), "{text}");
+        }
     }
 
     #[test]

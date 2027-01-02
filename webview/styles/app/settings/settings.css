@@ -70,7 +70,8 @@ details[open] > .settings-more-line small { display: none; }
 /* The whole path: what is allowed is the folder at its end. */
 .root-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
 .root-text .root-path { flex: none; white-space: normal; }
-.root-path { flex: 1; font: var(--fs-sm) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A path reads from left to right in every language, on the side where the text beside it begins. */
+.root-path { direction: ltr; unicode-bidi: isolate; text-align: match-parent; flex: 1; font: var(--fs-sm) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-options { display: flex; gap: 12px; margin-top: 10px; }
 .theme-option { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); font-weight: var(--fw-semibold); }
 .theme-option.active { border-color: var(--accent); background: var(--accent-soft); }

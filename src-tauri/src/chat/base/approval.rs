@@ -51,6 +51,9 @@ pub(crate) struct Why {
     pub chat: bool,
     /// The websites that "Always allow" would let the chat use; none for any other card.
     pub sites: Vec<String>,
+    /// The addresses that the command pushes to, without credentials; none where Cortex cannot
+    /// tell, and `None` for what does not push (change `push-card-says-where`).
+    pub pushes: Option<Vec<String>>,
     /// The call asks every time, so the card offers no "Always allow": nothing could keep it (a
     /// code task's background command on this computer; change `sandboxed-background`, D5).
     pub once_only: bool,
@@ -96,6 +99,13 @@ impl Why {
         if self.chat {
             parts.push(WITHOUT_ISOLATION.into());
         }
+        parts.extend(self.pushes.as_ref().map(|to| match to.is_empty() {
+            true => "Cortex cannot tell where it sends the work".into(),
+            false => format!(
+                "it pushes to {}",
+                to.join(", ").replace('\t', "large files: ")
+            ),
+        }));
         if self.once_only {
             parts.push(ONCE_ONLY.into());
         }
@@ -175,6 +185,7 @@ pub(crate) fn shown(tool: &ChatTool, input: &Value, why: &Why) -> Value {
         "also": why.reasons.get(1..).unwrap_or_default(),
         "chat": why.chat,
         "sites": why.sites,
+        "pushes": why.pushes,
         // Not always the agent of the chat that shows the card: another can work for it.
         "agent": why.agent,
     })
@@ -830,6 +841,7 @@ mod tests {
             isolated: false,
             more_in_app: false,
             notes: Vec::new(),
+            pushes: None,
             unsaid: false,
             asked: None,
         });

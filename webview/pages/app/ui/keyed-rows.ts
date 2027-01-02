@@ -12,7 +12,7 @@ export class KeyedRows {
       const same = old && fields.length === old.fields.length && fields.every((value, i) => value === old.fields[i]);
       const entry = same ? old : { fields, node: render() };
       if (active && old?.node.contains(active)) {
-        restore = active === old.node ? entry.node : entry.node.querySelector('button');
+        restore = entry.node.contains(active) ? (active as HTMLElement) : active === old.node ? entry.node : entry.node.querySelector('button');
       }
       next.set(key, entry);
     }

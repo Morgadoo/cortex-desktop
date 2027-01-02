@@ -84,7 +84,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
       ['Mistral', 'https://api.mistral.ai/v1', 'mistral-embed'],
     ] as [string, string, string][]
   ).filter(([, url, m]) => url !== 'builtin' || builtinModelOffered(m));
-  const baseUrl = h('input', { class: 'input', value: current.baseUrl, placeholder: 'http://localhost:11434/v1, or builtin' });
+  const baseUrl = h('input', { class: 'input', dir: 'ltr', value: current.baseUrl, placeholder: 'http://localhost:11434/v1, or builtin' });
   const model = h('input', { class: 'input', value: current.model, placeholder: 'nomic-embed-text' });
   const key = h('input', { class: 'input', type: 'password', placeholder: current.hasKey ? 'Saved in the keychain' : 'Not needed for local servers' });
   const presets = h(
@@ -107,7 +107,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
     )
   );
   // Reranking: a model that orders the found passages by how well they answer the question.
-  const rerankUrl = h('input', { class: 'input', value: current.rerankUrl ?? '', placeholder: 'Off. For example http://localhost:8080/v1' });
+  const rerankUrl = h('input', { class: 'input', dir: 'ltr', value: current.rerankUrl ?? '', placeholder: 'Off. For example http://localhost:8080/v1' });
   const rerankModel = h('input', { class: 'input', value: current.rerankModel ?? '', placeholder: 'bge-reranker-v2-m3' });
   const rerankKey = h('input', { class: 'input', type: 'password', placeholder: current.hasRerankKey ? 'Saved in the keychain' : 'Not needed for local servers' });
   const RERANKERS: [string, string, string][] = [
@@ -139,7 +139,7 @@ export async function embeddingCard(): Promise<HTMLElement> {
   // Where vectors are searched: here, or a Qdrant server.
   const store = h('select', { class: 'input' }, h('option', { value: 'local' }, 'This computer (no setup)'), h('option', { value: 'qdrant' }, 'Qdrant'));
   store.value = current.vectorStore === 'qdrant' ? 'qdrant' : 'local';
-  const qdrantUrl = h('input', { class: 'input', value: current.qdrantUrl ?? '', placeholder: 'http://localhost:6333' });
+  const qdrantUrl = h('input', { class: 'input', dir: 'ltr', value: current.qdrantUrl ?? '', placeholder: 'http://localhost:6333' });
   const qdrantKey = h('input', { class: 'input', type: 'password', placeholder: current.hasQdrantKey ? 'Saved in the keychain' : 'Only for Qdrant Cloud or a server with a key' });
   const qdrantStatus = h('small', { class: 'muted' });
   // Privado keeps a Qdrant elsewhere from being used: said under its address.
@@ -415,7 +415,7 @@ export async function extractionCard(): Promise<HTMLElement> {
       ['docling', 'Docling'],
     ].map(([v, l]) => h('option', { value: v, selected: (now.engine || 'builtin') === v }, l))
   );
-  const url = h('input', { class: 'input', value: now.url, placeholder: 'http://localhost:9998 (Tika) or http://localhost:5001 (Docling)' });
+  const url = h('input', { class: 'input', dir: 'ltr', value: now.url, placeholder: 'http://localhost:9998 (Tika) or http://localhost:5001 (Docling)' });
   const sync = () => {
     url.disabled = engine.value === 'builtin';
   };
@@ -452,7 +452,7 @@ export async function mediaCard(): Promise<HTMLElement> {
   const withVideo = hasFeature('media-extra');
   let savedChoice = media.savedImageModel ?? '';
   const image = h('input', { class: 'input', value: savedChoice, placeholder: media.imageModel ?? 'Image model, e.g. xai/grok-imagine-image' });
-  const server = h('input', { class: 'input', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
+  const server = h('input', { class: 'input', dir: 'ltr', value: media.imageServer ?? '', placeholder: 'http://127.0.0.1:7860' });
   const video = h('input', { class: 'input', value: media.videoModel ?? '', placeholder: 'Video model, e.g. xai/grok-imagine-video' });
   const showImageChoice = (saved: MediaModels, submitted: string) => {
     savedChoice = saved.savedImageModel ?? '';

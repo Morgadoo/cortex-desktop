@@ -21,10 +21,12 @@ import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
+import { refreshHistory } from '../chat/history';
 import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
+import { give } from '../chat/drafts';
 import { restoreWaiting, settleWaiting, turnEnded } from '../chat/turn-end';
 import { errorText, providerError } from '../chat/error-text';
 import { clear, h } from '../ui/h';
@@ -305,7 +307,7 @@ async function takeLink(modelsReady?: Promise<void>) {
       );
     else toast(`The link asks for ${link.model}, which is not set up here; using ${state.model ?? 'your default'}.`);
   }
-  composer.setText(link.prompt);
+  give(composer, link.prompt);
   composer.renderBar();
   setTimeout(() => composer.focus());
   if (link.prompt) toast('Opened from a link. Check the message, then send it.');
@@ -703,6 +705,9 @@ async function start() {
     .catch(() => undefined);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
+  void refreshHistory();
+  // Another window, or a chat deleted there, can have changed it.
+  window.addEventListener('focus', () => void refreshHistory());
   // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
   if (performance.now() - splashAt < 250) splash.remove();
   else leave(splash);

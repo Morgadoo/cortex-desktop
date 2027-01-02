@@ -10,6 +10,7 @@ import { modal, popover, toast } from '../ui/overlay';
 import { button, iconButton, modalHeader } from '../ui/ui';
 import { json } from '../core/prefs';
 import { composer } from './composer/current';
+import { give } from './drafts';
 import { textOf } from './transcript';
 
 interface AnswerAction {
@@ -104,7 +105,7 @@ export function openAnswerActions(anchor: HTMLElement, turn: Turn, isLast: boole
     const withAnswer = a.prompt.includes('{{answer}}');
     const prompt = withAnswer ? a.prompt.split('{{answer}}').join(answer) : a.prompt;
     if (!isLast && !withAnswer) composer.setQuote(answer.length > 1500 ? `${answer.slice(0, 1500)}…` : answer);
-    composer.setText(prompt);
+    give(composer, prompt);
     void composer.submit();
   };
   const close = popover(

@@ -14,8 +14,8 @@ pub struct ChatState {
     running: Mutex<HashMap<String, watch::Sender<bool>>>,
     /// `ask_user` call id → where the user's answer goes.
     questions: Mutex<HashMap<String, oneshot::Sender<String>>>,
-    /// Conversation id → messages the user sent while its turn was running.
-    steering: Mutex<HashMap<String, Vec<String>>>,
+    /// Conversation id → messages sent while its turn was running, and whether the person wrote each.
+    steering: Mutex<HashMap<String, Vec<(String, bool)>>>,
     /// Conversation id → what its running turn has streamed so far, so a window that opens (or
     /// reloads) during the turn shows it all, not only what comes next.
     replay: Mutex<HashMap<String, Vec<serde_json::Value>>>,
@@ -111,7 +111,7 @@ impl ChatState {
     }
 
     /// Queues guidance for a running turn; false when nothing is running.
-    pub(crate) fn steer(&self, conversation: &str, text: String) -> bool {
+    pub(crate) fn steer(&self, conversation: &str, text: String, own: bool) -> bool {
         // Held until the text is in, so that the end of the turn cannot come in between.
         let running = Self::lock(&self.running);
         if !running.contains_key(conversation) {
@@ -120,12 +120,12 @@ impl ChatState {
         Self::lock(&self.steering)
             .entry(conversation.to_string())
             .or_default()
-            .push(text);
+            .push((text, own));
         true
     }
 
     /// The guidance waiting for a turn, removed from the queue.
-    pub(super) fn take_steering(&self, conversation: &str) -> Vec<String> {
+    pub(super) fn take_steering(&self, conversation: &str) -> Vec<(String, bool)> {
         Self::lock(&self.steering)
             .remove(conversation)
             .unwrap_or_default()
@@ -298,18 +298,24 @@ mod tests {
     #[test]
     fn guidance_waits_for_a_running_turn() {
         let state = ChatState::default();
-        assert!(!state.steer("c", "ignored".into()), "nothing is running");
+        assert!(
+            !state.steer("c", "ignored".into(), true),
+            "nothing is running"
+        );
         let _rx = state.begin("c").unwrap();
-        assert!(state.steer("c", "focus on the EU".into()));
-        assert!(state.steer("c", "and keep it short".into()));
+        assert!(state.steer("c", "focus on the EU".into(), true));
+        assert!(state.steer("c", "and keep it short".into(), false));
         assert!(state.has_steering("c"));
         assert_eq!(
             state.take_steering("c"),
-            ["focus on the EU", "and keep it short"]
+            [
+                ("focus on the EU".into(), true),
+                ("and keep it short".into(), false)
+            ]
         );
         assert!(!state.has_steering("c"));
         // What a turn did not take is the window's to send again, never a later turn's.
-        assert!(state.steer("c", "too late".into()));
+        assert!(state.steer("c", "too late".into(), true));
         state.finish("c");
         let _rx = state.begin("c").unwrap();
         assert!(state.take_steering("c").is_empty());

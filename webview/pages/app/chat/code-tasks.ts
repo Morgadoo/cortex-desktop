@@ -161,7 +161,7 @@ export async function newTask(repo: Repo, refresh: () => Promise<void>, initial 
           toast(`Task created on the branch ${task.branch}.`);
           // Writing what is wanted is asking for it. Its chat opens before the lists refresh,
           // which can take seconds.
-          void startTask(task, context ? `${title}\n\n${context}` : title, true);
+          void startTask(task, context ? `${title}\n\n${context}` : title, true, !initial && !context);
           await refresh();
         } catch {
           // The command already showed the error.
@@ -191,13 +191,13 @@ let askedForModel = false;
  * model, say), it stays written in that chat and the task reads Not started. With no model,
  * sending opens Settings: tasks `created` after the first only say that one is missing.
  */
-export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title, created = false) {
+export async function startTask(task: CodeTask, text = drafts()[task.conversations[0] ?? ''] || task.title, created = false, own = false) {
   const chat = task.conversations[0];
   if (!chat) return;
   const missing = noModel();
   const wait = created && missing && askedForModel;
   askedForModel ||= missing;
-  saveDraft(chat, wait ? text : '');
+  saveDraft(chat, wait ? text : '', !own);
   openCreatedTask(task);
   const box = () => document.querySelector<HTMLTextAreaElement>('textarea.composer-input');
   const fill = (value: string) => {
@@ -209,8 +209,8 @@ export async function startTask(task: CodeTask, text = drafts()[task.conversatio
   if (wait) return;
   if (box()?.value === text) fill('');
   const { send } = await import('./send');
-  if (await send(text, chat)) return;
-  saveDraft(chat, text);
+  if (await send(text, chat, [], undefined, undefined, [], own)) return;
+  saveDraft(chat, text, !own);
   if (!box()?.value) fill(text);
 }
 

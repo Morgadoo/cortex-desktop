@@ -38,6 +38,7 @@ use tokio::time::{sleep, timeout};
 use tokio_rustls::TlsAcceptor;
 
 use super::authority::Authority;
+use super::kept;
 use super::serve::{No, Served, Store, Visit};
 
 /// Connections of one command at once; `uv` opens some 50. More wait for one to end.
@@ -92,9 +93,16 @@ pub(super) const UNREACHED: &str = "Packages cannot be fetched from npm, PyPI or
     still run. Do not try to install packages again; tell the person.";
 
 impl Words {
-    pub(crate) fn told(&self, failed: bool) -> Vec<String> {
+    /// `failed` is what a command that failed printed, or the end of it; `None` for one that ended
+    /// well, for which nothing is looked for.
+    pub(crate) async fn told(&self, failed: Option<String>) -> Vec<String> {
         if self.reached.load(Ordering::Relaxed) {
-            return self.visit.said(failed);
+            let Some(output) = failed else {
+                return self.visit.said(None);
+            };
+            let visit = self.visit.clone();
+            let needed = tokio::task::spawn_blocking(move || visit.needed(&output)).await;
+            return self.visit.said(Some(&needed.unwrap_or_default()));
         }
         let mut told = self
             .unreached
@@ -109,6 +117,11 @@ impl Words {
 const FOLDER: &str = "cortex-packages-";
 
 impl Shop {
+    /// Off: commands start as if there were none.
+    pub(crate) fn is_on(&self) -> bool {
+        kept::STATE.load(&self.config_dir).is_on()
+    }
+
     /// A way for one command in `folder`, which is of `project`, asked for in the work of its chat.
     /// Without one, which is told, the command still runs.
     pub(crate) fn way(&self, folder: &Path, project: String) -> (Option<Way>, Words) {

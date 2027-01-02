@@ -162,6 +162,20 @@ fn said(card: &Card, ui_text: &dyn Fn(&str) -> String) -> String {
         OnComputer::Chat => ui_text("Cortex cannot isolate its work here. If you allow it, it can change files and run commands on this computer in this chat. You can take it back in Settings → Privacy & permissions."),
         OnComputer::AfterReading => ui_text("After you let this chat work on this computer, it read content from outside, such as a web page or a message. Check that you expected this command. If you allow it, the next ones run without asking until the chat reads something from outside again."),
     }));
+    if card.pushes.as_ref().is_some_and(Vec::is_empty) {
+        lines.push(ui_text(
+            "Cortex cannot tell where this command sends the work. Check the command.",
+        ));
+    }
+    lines.extend(
+        card.pushes
+            .iter()
+            .flatten()
+            .map(|at| match at.strip_prefix('\t') {
+                Some(at) => ui_text("Large files go to: {0}").replace("{0}", at),
+                None => ui_text("This push goes to: {0}").replace("{0}", at),
+            }),
+    );
     lines.extend(card.notes.iter().map(|note| ui_text(note)));
     lines.join("\n")
 }

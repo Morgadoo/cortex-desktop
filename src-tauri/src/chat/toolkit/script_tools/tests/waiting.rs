@@ -197,7 +197,126 @@ async fn an_approval_and_private_are_both_asked() {
 /// "Test and save" in the edit window, where the refusals send the person.
 async fn test_and_save(d: &Path, name: &str, script: &str) -> Result<String, ChatError> {
     let tool = json!({ "name": name, "description": "Mine.", "parameters": { "type": "object" }, "script": script });
+    match replacing(d, tool, None).await? {
+        Tested::On(output) => Ok(output),
+        Tested::Asks(gives) => panic!("it asks: {gives}"),
+    }
+}
+
+async fn replacing(d: &Path, mut tool: Value, yes: Option<&str>) -> Result<Tested, ChatError> {
+    tool["replace"] = json!(yes);
     write(d, serde_json::from_value(tool).unwrap()).await
+}
+
+/// A tool whose signed test gives 1, in an app that the keychain gives no key: closed and opened.
+async fn without_its_key(d: &Path, name: &str) {
+    ensure_signing_key_in(d, &InMemorySecrets::with(&[])).await;
+    approved(d, name).await;
+    close(d);
+    ensure_signing_key_in(d, &DeniedSecrets::shared()).await;
+}
+
+fn gives(name: &str, result: u8) -> Value {
+    json!({ "name": name, "description": "Mine.", "parameters": { "type": "object" }, "script": format!("function main() {{ return {result}; }}") })
+}
+
+fn expected(checks: &[Check]) -> Vec<&str> {
+    checks.iter().map(|c| c.expected.as_str()).collect()
+}
+
+/// Before, "Test and save" kept whatever the script gave now as the test, without a word.
+#[tokio::test]
+async fn a_test_that_cannot_be_checked_is_kept_and_the_person_is_asked_before_it_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    without_its_key(d, "earlier").await;
+    let asked = replacing(d, gives("earlier", 2), None).await.unwrap();
+    let asks = "{} gave 2 instead of 1";
+    assert_eq!(asked, Tested::Asks(asks.into()));
+    // Off until the person answers, with the earlier test as it was; asked again, the same.
+    let held = load(d, "earlier").unwrap();
+    assert_eq!((offered(d), held.status), (0, Status::Candidate));
+    assert_eq!(expected(&held.unchecked), ["1"]);
+    assert!(held.checks.is_empty() && views(d)[0].unchecked_test);
+    // A yes to something else is no yes to this.
+    let other = replacing(d, gives("earlier", 3), Some(asks)).await.unwrap();
+    assert_eq!(other, Tested::Asks("{} gave 3 instead of 1".into()));
+    assert_eq!(offered(d), 0);
+    let done = replacing(d, gives("earlier", 2), Some(asks)).await.unwrap();
+    assert_eq!(done, Tested::On("2".into()));
+    let now = load(d, "earlier").unwrap();
+    assert_eq!((expected(&now.checks), offered(d)), (vec!["2"], 1));
+    assert!(now.unchecked.is_empty() && !views(d)[0].unchecked_test);
+}
+
+/// A rewrite by the assistant, and the card that the person accepts, do not replace it either.
+#[tokio::test]
+async fn the_assistant_cannot_replace_a_test_that_cannot_be_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    without_its_key(d, "rewritten").await;
+    let report = create(d, "chat", &gives("rewritten", 2)).await.unwrap();
+    assert!(report.contains("gave 2 instead of 1"), "{report}");
+    let refused = promote(d, "rewritten", None).await.unwrap_err().to_string();
+    assert!(refused.contains("gave 2 instead of 1"), "{refused}");
+    assert_eq!(offered(d), 0);
+    // The same result as the earlier test, run again now: it is vouched for from here.
+    create(d, "chat", &gives("rewritten", 1)).await.unwrap();
+    promote(d, "rewritten", None).await.unwrap();
+    let tool = load(d, "rewritten").unwrap();
+    assert_eq!((expected(&tool.checks), offered(d)), (vec!["1"], 1));
+    assert!(tool.unchecked.is_empty());
+}
+
+/// What was approved again without the key keeps its test marked, and the mark is signed with the
+/// rest: a file with the mark taken off is not the one that was approved.
+#[tokio::test]
+async fn approving_again_does_not_vouch_for_the_test() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    without_its_key(d, "marked").await;
+    approve_again(d, "marked", &seen(d, "marked"))
+        .await
+        .unwrap();
+    let marked = load(d, "marked").unwrap();
+    assert!(marked.checks.is_empty() && offered(d) == 1);
+    assert_eq!(expected(&marked.unchecked), ["1"]);
+    let file = path(d, "marked").unwrap();
+    let kept = std::fs::read(&file).unwrap();
+    let edits: [fn(&mut ScriptTool); 2] = [
+        |t| t.checks = std::mem::take(&mut t.unchecked),
+        |t| t.unchecked.clear(),
+    ];
+    for edit in edits {
+        let mut changed = marked.clone();
+        edit(&mut changed);
+        std::fs::write(&file, serde_json::to_string(&changed).unwrap()).unwrap();
+        assert_eq!(offered(d), 0);
+    }
+    std::fs::write(&file, kept).unwrap();
+    assert_eq!(offered(d), 1);
+}
+
+/// Nobody is asked when the daily pass brings an earlier version back, so a test that cannot be
+/// checked does not say that the version is good: the tool goes off instead.
+#[tokio::test]
+async fn an_unchecked_test_brings_no_version_back_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    approved(d, "daily").await;
+    create(d, "", &gives("daily", 1)).await.unwrap();
+    promote(d, "daily", None).await.unwrap();
+    let mut broken = load(d, "daily").unwrap();
+    broken.script = "function main() { return 2; }".into();
+    broken.approved_hash = Some(approval_hash(&broken));
+    broken.unchecked = std::mem::take(&mut broken.checks);
+    save(d, &broken).unwrap();
+    let done = check_all(d).await;
+    assert_eq!(
+        (done.reverted.len(), done.demoted),
+        (0, vec!["daily".to_string()])
+    );
+    assert_eq!(offered(d), 0);
 }
 
 /// What the button's window shows (`String::from`): a sentence for the person, and below its mark the
@@ -247,8 +366,11 @@ async fn a_refusal_says_what_happened_in_plain_words_and_the_cause_apart() {
     plain(&changed);
 
     // What it says to do turns the tool on, and only that.
-    let unchanged = test_and_save(d, "counted", &tool.script).await;
-    assert!(unchanged.is_err());
+    let unchanged = String::from(test_and_save(d, "counted", &tool.script).await.unwrap_err());
+    let (advice, cause) = unchanged.split_once("\n[said:counted]\n").expect("apart");
+    assert!(advice.contains("no longer gives the result"), "{advice}");
+    plain(advice);
+    assert_eq!(cause, "{} gave 2 instead of 1");
     assert_eq!(offered(d), 0);
     let corrected = "function main() { return 1; }";
     test_and_save(d, "counted", corrected).await.unwrap();

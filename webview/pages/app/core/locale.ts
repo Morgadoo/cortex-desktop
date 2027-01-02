@@ -103,6 +103,13 @@ export function formatShare(ratio: number, locale = localeOf()): string {
   return kept(`${locale} %`, () => new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })).format(ratio);
 }
 
+/** A share with no decimals, for a quick look: "45%". A small one says so instead of reading as nothing. */
+export function wholeShare(ratio: number): string {
+  const locale = localeOf();
+  const format = kept(`${locale} %0`, () => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }));
+  return ratio > 0 && ratio < 0.005 ? `< ${format.format(0.01)}` : format.format(ratio);
+}
+
 /**
  * An amount of money: "$1.20", "1,20 $". US dollars, as every price here, unless an external agent
  * reported another `currency`. A cost below one cent says so instead of reading as nothing.

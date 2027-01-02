@@ -512,6 +512,13 @@ pub struct Slice {
 pub struct Breakdown {
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub window: u64,
+    /// Whether that size is the model's, and not [`DEFAULT_WINDOW`] for one nobody sizes.
+    pub window_known: bool,
+    /// The tokens past which the app sums up the chat's older part by itself, if it would.
+    #[cfg_attr(feature = "typescript", ts(type = "number | null"))]
+    pub summarizes_past: Option<u64>,
+    /// Whether that happens before the next message is answered.
+    pub summary_next: bool,
     /// What the latest request carried, as the provider measured it; 0 before the first reply.
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub measured: u64,
@@ -528,7 +535,8 @@ pub fn breakdown(
     summary: Option<&Summary>,
     cleared_upto: usize,
     measured: u64,
-    window: u64,
+    (window, window_known): (u64, bool),
+    summarizes_past: Option<u64>,
     prompt_parts: &[crate::prompt::Part],
 ) -> Breakdown {
     use rig_core::completion::message::AssistantContent;
@@ -588,6 +596,14 @@ pub fn breakdown(
             unexplained.saturating_sub(prompt),
         )
     };
+    // Instructions and tools past the mark leave no room, and nothing is summarized then. With no
+    // parts known, `rest` is more than those: it says nothing.
+    let room = prompt_parts.is_empty() || !should_compact(prompt + rest.1, window);
+    let summarizes_past = summarizes_past.filter(|_| room);
+    let carried = match measured {
+        0 => estimate_tokens(&request),
+        said => said,
+    };
     let parts = prompt_parts
         .iter()
         .map(|p| (format!("Prompt: {}", p.name), p.tokens));
@@ -612,6 +628,9 @@ pub fn breakdown(
     slices.sort_by_key(|a| std::cmp::Reverse(a.tokens));
     Breakdown {
         window,
+        window_known,
+        summarizes_past,
+        summary_next: summarizes_past.is_some_and(|past| carried > past),
         measured,
         slices,
         summarized_messages: summary.map_or(0, |s| s.upto.min(messages.len())),
@@ -1314,7 +1333,7 @@ mod tests {
             "unknown provider for model x"
         );
         // The context view: what is counted is named, and the rest is the instructions and tools.
-        let view = breakdown(&messages, None, 0, 50_000, 128_000, &[]);
+        let view = breakdown(&messages, None, 0, 50_000, (128_000, true), None, &[]);
         assert_eq!(
             view.slices[0].label,
             "Instructions, knowledge, skills and tool definitions"
@@ -1335,7 +1354,7 @@ mod tests {
                 tokens: 1_000,
             },
         ];
-        let view = breakdown(&messages, None, 0, 50_000, 128_000, &parts);
+        let view = breakdown(&messages, None, 0, 50_000, (128_000, true), None, &parts);
         assert!(view
             .slices
             .iter()
@@ -1345,7 +1364,32 @@ mod tests {
             .iter()
             .find(|s| s.label == "Tool definitions")
             .unwrap();
-        let unexplained = breakdown(&messages, None, 0, 50_000, 128_000, &[]).slices[0].tokens;
+        let unexplained =
+            breakdown(&messages, None, 0, 50_000, (128_000, true), None, &[]).slices[0].tokens;
         assert_eq!(tools.tokens, unexplained - 4_000);
+    }
+
+    #[test]
+    fn the_context_view_says_when_a_summary_comes() {
+        let parts = |tokens| {
+            [crate::prompt::Part {
+                name: "identity".into(),
+                tokens,
+            }]
+        };
+        let messages = [Message::user("One"), Message::assistant("a ".repeat(900))];
+        let view = |measured, past, identity| {
+            let window = (1_000, false);
+            let view = breakdown(&messages, None, 0, measured, window, past, &parts(identity));
+            assert!(!view.window_known);
+            (view.summarizes_past, view.summary_next)
+        };
+        assert_eq!(view(190, Some(190), 10), (Some(190), false));
+        assert_eq!(view(191, Some(190), 10), (Some(190), true));
+        assert_eq!(view(900, None, 10), (None, false));
+        // Before a reply was measured the engine counts the messages alone.
+        assert_eq!(view(0, Some(190), 10), (Some(190), true));
+        // Instructions past the mark leave no room, and the engine makes no summary then.
+        assert_eq!(view(1_900, Some(190), 700), (None, false));
     }
 }

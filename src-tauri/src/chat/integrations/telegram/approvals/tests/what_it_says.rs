@@ -445,6 +445,7 @@ async fn a_settled_message_says_what_was_asked_and_how_it_ended() {
             isolated: true,
             reasons: vec!["it sends something to other people or services"],
             notes: vec!["If you allow it, the next ones run without asking."],
+            pushes: None,
             ..card
         };
         let (s, sent) = (settings(&[7]), Sent::default());
@@ -460,5 +461,44 @@ async fn a_settled_message_says_what_was_asked_and_how_it_ended() {
             assert!(text.contains(kept), "{kept}: {text}");
         }
         assert!(text.ends_with(&settled_line(settled, &english)), "{text}");
+    }
+}
+
+/// The phone names the addresses as the card does, or says that Cortex cannot tell. More than the
+/// message has room for is for the app.
+#[tokio::test]
+async fn the_phone_says_where_a_push_goes() {
+    let unclear = "Cortex cannot tell where this command sends the work. Check the command.";
+    let long = format!("https://h.invalid/{}", "a".repeat(1000));
+    for (to, says) in [
+        (None, vec![]),
+        (Some(vec![]), vec![unclear]),
+        (
+            Some(vec!["https://h.invalid/x.git", "\thttps://f.invalid/x"]),
+            vec![
+                "This push goes to: https://h.invalid/x.git",
+                "Large files go to: https://f.invalid/x",
+            ],
+        ),
+        (Some(vec![long.as_str()]), vec![]),
+        // Each has room, and all of them do not.
+        (Some(vec![&long[..250]; 5]), vec![]),
+    ] {
+        let too_long = to.as_ref().is_some_and(|to| to.concat().len() > 1000);
+        let why = crate::chat::approval::Why {
+            pushes: to.map(|to| to.into_iter().map(str::to_string).collect()),
+            ..Default::default()
+        };
+        let (text, buttons) = on_the_phone(&call("mail", "send_email"), &why, true).await;
+        for line in [
+            "This push goes to",
+            "Large files go to",
+            "Cortex cannot tell",
+        ] {
+            let said = says.iter().any(|one| one.starts_with(line));
+            assert_eq!(text.contains(line), said, "{line} in {text}");
+        }
+        assert!(says.iter().all(|line| text.contains(line)), "{text}");
+        assert_eq!(buttons, !too_long, "{text}");
     }
 }

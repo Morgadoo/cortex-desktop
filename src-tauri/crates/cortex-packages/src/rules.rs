@@ -14,7 +14,7 @@ use crate::name::Ecosystem;
 /// How long a version waits, unless the person chose another time.
 pub const WAIT: TimeDelta = TimeDelta::days(7);
 /// A package whose first version is younger than this is new.
-const NEW: TimeDelta = TimeDelta::days(30);
+pub const NEW: TimeDelta = TimeDelta::days(30);
 
 /// What is known of a version for one project, established by the caller.
 #[derive(Clone, Debug, PartialEq, Eq)]

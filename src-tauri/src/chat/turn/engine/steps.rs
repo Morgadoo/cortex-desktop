@@ -161,6 +161,7 @@ impl TurnSteps<'_> {
         let (defer, window, filter, reasoning) = (*defer, *window, *filter, *reasoning);
         let config_dir = config_dir.as_path();
         take_steering(host, id, conversation, config_dir)?;
+        note_typed(host, conversation, config_dir);
         let sent = sent_tools(offered, defer, &conversation.loaded_tools);
         if !summaries.failed && leaves_room(window, system, sent) {
             match compact_if_needed(
@@ -189,6 +190,7 @@ impl TurnSteps<'_> {
             &notes,
             programs,
         );
+        stopped::close(&mut carried, host.registry());
         // All that other chats gave this one, in the instructions, a result or a message, is in
         // this request for the first time.
         host.registry().record_passed_on(id, gate.take_from_chats());
@@ -263,7 +265,7 @@ impl TurnSteps<'_> {
         &mut self,
         calls: &[ToolCall],
         quiet: bool,
-    ) -> Vec<Option<tools::Outcome>> {
+    ) -> Vec<tools::Outcome> {
         // What the request itself was given is not in the chat's history; what the tools read is.
         self.gate.newly_given(&mut Default::default());
         let agent = self.agent.as_ref();
@@ -496,7 +498,7 @@ impl Steps for TurnSteps<'_> {
                     // Fail over to the agent's backup model, once, and say so.
                     let backup = fallback.take().unwrap_or_default();
                     let e = gave_up(host, id, model_ref, &failed, &e);
-                    warn!("model call failed ({e}); switching to {backup}");
+                    warn!("model call failed: {}; switching to {backup}", cleaned(&e));
                     // The filter was settled for where the backup model was then.
                     let filtered = *filter || !privacy::applies(config_dir, &backup, None);
                     match host.connect_model(&backup).await {
@@ -573,7 +575,6 @@ impl Steps for TurnSteps<'_> {
         }
         let TurnSteps {
             host,
-            cancel,
             conversation,
             offered,
             config_dir,
@@ -596,12 +597,7 @@ impl Steps for TurnSteps<'_> {
         let mut results = Vec::with_capacity(calls.len());
         let mut confirmations = Vec::new();
         for (call, outcome) in calls.iter().zip(outcomes) {
-            let (outcome, widget) = super::widget_gate::shown_widget(
-                conversation,
-                call,
-                outcome.unwrap_or_else(cancelled_outcome),
-                *cancel.borrow(),
-            );
+            let (outcome, widget) = super::widget_gate::shown_widget(conversation, call, outcome);
             self.evidence.observe(call, &outcome.text);
             let name = call.function.name.as_str();
             self.pages.observe(call, &outcome);
@@ -753,6 +749,14 @@ fn track_loaded_tools(
                 }
             }
         }
+    }
+    // The refusal of a file names the canvas, which a lean request leaves to be looked for.
+    let canvas = builtins::CANVAS.to_string();
+    if outcome.is_error
+        && outcome.text.ends_with(super::runner::IN_A_DOCUMENT)
+        && !conversation.loaded_tools.contains(&canvas)
+    {
+        conversation.loaded_tools.push(canvas);
     }
     if call.function.name.as_str() == handlers::UNLOAD_TOOLS && !outcome.is_error {
         // Unloaded tools leave the next request; find_tools brings them back.

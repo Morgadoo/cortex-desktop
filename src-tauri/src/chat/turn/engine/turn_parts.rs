@@ -56,13 +56,7 @@ pub(super) fn turn_error(
     if let Some(said) = here.and_then(|here| here_error(raw, here)) {
         return said;
     }
-    if raw.contains("ProviderResponseError") {
-        crate::chat::context::answer_error(raw)
-    } else if raw.contains("status ") {
-        crate::chat::context::short_error(raw)
-    } else {
-        crate::chat::context::scrub(raw)
-    }
+    cleaned(&raw)
 }
 
 /// Scheduled work has its own identity, even when it continues a personal chat.
@@ -178,23 +172,50 @@ pub(super) fn take_steering(
     if guidance.is_empty() {
         return Ok(());
     }
-    for text in &guidance {
-        conversation.messages.push(Message::user(format!(
-            "(Sent while you were working) {text}"
-        )));
+    for (text, own) in &guidance {
+        conversation
+            .messages
+            .push(Message::user(format!("{}{text}", earlier::GUIDANCE)));
         conversation
             .times
             .push((conversation.messages.len() - 1, Utc::now()));
+        if *own {
+            earlier::mark_own(config_dir, conversation);
+        }
     }
     conversation.updated_at = Utc::now();
     store::save_conversation(config_dir, conversation)?;
-    for text in guidance {
+    for (text, _) in guidance {
         host.emit(ChatEvent::Steered {
             conversation_id: id.into(),
             text,
         });
     }
     Ok(())
+}
+
+/// The addresses that the person typed in the chat, or saved in its routine's instructions, open as
+/// those the chat has seen. What started a run can add to its text, so the saved instructions count.
+pub(super) fn note_typed(host: &Arc<dyn Host>, chat: &Conversation, config_dir: &std::path::Path) {
+    if store::owner_chat(&chat.id) != chat.id {
+        return;
+    }
+    let said = chat
+        .own_words
+        .iter()
+        .filter_map(|(i, _)| chat.messages.get(*i));
+    let mut texts: Vec<_> = said
+        .map(|m| earlier::typed(&context::message_text(m)))
+        .collect();
+    let given =
+        crate::chat::turn::scope::current::instructions(host.as_ref(), config_dir, &chat.id);
+    texts.extend(
+        given
+            .into_iter()
+            .filter(|(_, own)| *own)
+            .map(|(text, _)| text),
+    );
+    host.registry().record_typed(&chat.id, &texts);
 }
 
 /// A follow-up gets its own snapshot even though the chat retains its first one.
@@ -365,6 +386,7 @@ pub(super) fn apply_request(
         conversation.ratings.retain(|(i, _)| *i < index);
         conversation.cut_thoughts.retain(|(i, _)| *i <= index);
         conversation.drafts.retain(|(i, _)| *i < index);
+        conversation.own_words.retain(|(i, _)| *i < index);
         if conversation
             .summary
             .as_ref()
@@ -617,6 +639,7 @@ pub(super) fn tools_for_turn(
     let mut note_source = None;
     let mut offered = tools::available(registry, request.connectors.as_deref(), scope);
     offered.splice(1..1, builtins::definitions_from(&bench(host), state));
+    scheduled::offer_connected(&mut offered, registry, &state.calendars());
     offered.push(read_tool_output_tool());
     offered.extend(state.openapi_tools().iter().cloned());
     offered.extend(state.feed_tools().iter().cloned());

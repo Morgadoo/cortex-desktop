@@ -194,6 +194,43 @@ async fn each_tool_installs_through_the_store_and_again_from_what_is_stored() {
     }
 }
 
+/// Each asks for 1.2, of which there is only the version of yesterday.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_that_needs_a_version_that_waits_fails_and_that_version_is_named() {
+    let (Some(relay), true) = (relay(), crate::chat::sandbox::here_for_test()) else {
+        return;
+    };
+    let backends = only(bubblewrap().unwrap().clone());
+    for tool in &TOOLS {
+        let web = Web::new().await;
+        web.has_left();
+        let app = app(|base| Some(web.shop(base, relay.clone())));
+        if !is_here(&app, &backends, tool).await {
+            continue;
+        }
+        start_again(&app, tool);
+        for (path, text) in tool.project {
+            let text = text
+                .replace("\"^1\"", "\"^1.2\"")
+                .replace("left = \"1\"", "left = \"1.2\"");
+            let text = text.replace("[\"left\"]", "[\"left>=1.2\"]");
+            std::fs::write(app.tree.path().join(path), text).unwrap();
+        }
+        // pip has no file of a project: only what it prints says what it looked for.
+        let line = tool.command.replace("out left", "out 'left>=1.2'");
+        let out = app.run(&backends, &line).await;
+        let said = notice(&out);
+        assert_ne!(out["exit_code"], 0, "{}: {out}", tool.name);
+        assert!(said.contains("none that fits"), "{}: {out}", tool.name);
+        assert!(
+            said.contains("\"left 1.2.0\" (waits until"),
+            "{}: {out}",
+            tool.name
+        );
+        assert!(!said.contains("left 1.0.0"), "{}: {out}", tool.name);
+    }
+}
+
 /// What npm is given comes from outside the profile, and the switches of the profile are encrypted.
 #[tokio::test(flavor = "multi_thread")]
 async fn npm_installs_with_encryption_on_and_again_from_what_is_stored() {

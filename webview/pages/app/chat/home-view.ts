@@ -22,7 +22,7 @@ import { dateLine, TodayPanel } from '../pages/today';
 import { openWelcome } from '../pages/welcome';
 
 import { pickWorkdir } from './pick-workdir';
-import { saveDraft } from './drafts';
+import { give, saveDraft } from './drafts';
 import { temporaryNext, setTemporaryNext, worktree } from './send';
 import { composer } from './composer/current';
 import { codeHome } from './code-home';
@@ -31,7 +31,7 @@ import { offerConnections } from './connect-banner';
 
 /** Puts a message from Hoje (a suggestion, a reminder's example) in the box, in the interface language, as the button reads. */
 function fill(text: string) {
-  composer.setText(translate(text) ?? text);
+  give(composer, translate(text) ?? text);
   composer.focus();
 }
 
@@ -141,7 +141,7 @@ export class HomeView {
                 class: 'suggestion',
                 on: {
                   click: () => {
-                    composer.setText(text);
+                    give(composer, text);
                     void composer.submit();
                   },
                 },

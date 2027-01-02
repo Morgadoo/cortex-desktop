@@ -15,6 +15,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::authority::Authority;
 use super::choice::AWAY;
+use super::kept;
 use super::serve::{Got, No, Registry, Store, Visit};
 use super::socket::Shop;
 
@@ -93,6 +94,14 @@ impl StandIn {
         asked.into_iter().map(short).collect()
     }
 
+    /// What it says at `path` of npm.
+    pub(crate) fn text(&self, path: &str) -> String {
+        match &self.has.lock().unwrap()[&format!("{NPM}{path}")] {
+            Has::Bytes(bytes) => String::from_utf8(bytes.clone()).unwrap(),
+            _ => panic!("{path} is no text"),
+        }
+    }
+
     /// Whether it cannot be reached, as without a network.
     pub(crate) fn is_away(&self, away: bool) {
         *self.away.lock().unwrap() = away;
@@ -165,6 +174,15 @@ impl Registry for StandIn {
         };
         Ok(Got::Parts(parts))
     }
+}
+
+/// Turns package protection on or off, as a person does in Settings.
+pub(crate) fn switch(config_dir: &Path, on: bool) {
+    let at = chrono::Utc::now();
+    let changed = kept::change(config_dir, |state| {
+        state.switch = Some(kept::Switch { on, at })
+    });
+    changed.unwrap();
 }
 
 /// A list with these rows, in its order.

@@ -6,6 +6,7 @@ use serde::Deserialize;
 
 use super::{time, Announced, BadAnswer, Found, MOST};
 use crate::checksum::Checksum;
+use crate::ranges::{ask, Ask};
 use crate::request;
 
 pub(super) struct Index<'a> {
@@ -32,6 +33,7 @@ struct Need {
     name: String,
     /// The crate's own name, where `name` is another for it.
     package: Option<String>,
+    req: String,
 }
 
 pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Index<'a>, BadAnswer> {
@@ -68,11 +70,12 @@ pub(super) fn read<'a>(text: &'a str, found: &mut Found) -> Result<Index<'a>, Ba
 }
 
 impl Index<'_> {
-    pub fn needed(&self, shown: &[bool]) -> HashSet<String> {
+    pub fn needed(&self, shown: &[bool]) -> HashSet<Ask> {
         let shown = self.lines.iter().zip(shown).filter(|(_, shown)| **shown);
         let needs = shown.filter_map(|(line, _)| serde_json::from_str::<Needs>(line).ok());
         let needs = needs.flat_map(|needs| needs.deps);
-        needs.map(|n| n.package.unwrap_or(n.name)).collect()
+        let asked = |n: Need| ask(&n.package.unwrap_or(n.name), &n.req);
+        needs.map(asked).collect()
     }
 
     pub fn showing(&self, shown: &[bool]) -> String {

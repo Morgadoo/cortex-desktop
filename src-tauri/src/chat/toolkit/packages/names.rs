@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use cortex_packages::ranges::Ask;
 use cortex_packages::Ecosystem;
 use tokio::time::Instant;
 
@@ -28,9 +29,9 @@ pub(super) struct Names {
 
 impl Names {
     /// What a package that was shown or served needs.
-    pub(super) fn bring(&mut self, ecosystem: Ecosystem, names: HashSet<String>) {
+    pub(super) fn bring(&mut self, ecosystem: Ecosystem, asks: &HashSet<Ask>) {
         let room = MOST_BROUGHT.saturating_sub(self.brought.len());
-        let names = names.iter().filter_map(|name| ecosystem.normal(name));
+        let names = asks.iter().filter_map(|(name, _)| ecosystem.normal(name));
         let names = names.take(room).map(|name| (ecosystem, name));
         self.brought.extend(names);
     }

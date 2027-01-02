@@ -20,12 +20,19 @@
 #               button, by keyboard only, before and after a restart
 #   turn-limit  a cost stop across two app processes, then one explicit Continue in the same task
 #   image-endpoint  image setup, route failures, recovery and restart
+#   message-bar  a press, the focus and a menu of the message box survive a drawing, and each button
+#               acts on the chat, model, project and Private shown now
+#   window-keys  Tab and Shift+Tab stay in the window that is open; fields of code and addresses in Arabic
+#   message-buttons  a press, the focus and a menu of the buttons under a message survive a drawing
+#   chat-list   a press, the focus, a menu and a drag in the list of chats survive a drawing
 #   draft-recovery  rejected send restores both attachments and keeps later edits for retry; what
 #               was written during a reply survives its failure, Stop and a restart, unsent
 #               and work done outlives a service that goes away and Cortex closing meanwhile
 #   canvas-recovery  an artifact with no default keychain, a repair, one Continue and one version
 #   activity-gaps    with no keychain the activity log says it records nothing; with one, one entry
 #               says between which times activity is missing
+#   own-tools  a tool of the person's whose test cannot be checked: kept, marked, replaced after a yes;
+#               a path in Arabic and the buttons of a page in a narrow window
 #   chat-images   oversized paste, drop and file selection, local preview and delivery
 #   app-mouse   a game made in a chat captures the mouse after a click and gives it back on Esc
 #   app-check   an app made in a chat is tried before the turn ends, repaired, and never left worse
@@ -74,6 +81,8 @@
 #               allowed through a link, the list in Settings, and a folder with a link in its place
 #   code-packages    what is known against the packages each repository uses, with no connection;
 #               the page's states, its line on a project's page, and a task that waits for a yes
+#   usage-context    the window "Usage and context" on made-up chats: its numbers, its states, a low
+#               and a narrow window, the keyboard, Portuguese and Arabic
 #   startup     the audit fixture and offline navigation through secondary pages
 #   perf        the streaming-render measurement (docs/performance.md): a synthetic 20,000-character
 #               answer replayed three times, the median written to $OUT/perf.json
@@ -122,8 +131,8 @@ which="${1:-all}"
 # below, not of this list; startup measures time, so its block is the last and it ends its job.
 ci_shards=(
     "chat-images everyday local-day routine-versions open-run-output app-mouse app-storage reset app-downloads sheet-formulas"
-    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points first-use"
-    "first-run compatible image-endpoint one-app app-check live-runs code-offline turn-limit projects startup"
+    "draft-recovery canvas-recovery activity-gaps parallel attempt-check automatic automatic-routines private-and-keys allowed-folders code-packages folder-points usage-context first-use"
+    "first-run compatible image-endpoint message-bar message-buttons chat-list window-keys own-tools one-app app-check live-runs code-offline turn-limit projects startup"
 )
 # suite.sh runs the three suite-* parts, in a step of its own in CI.
 outside_ci="animation-card checklist multitask adapt history code perf suite-return suite-knows suite-hands package package-local package-isolation suite-real requests-real"
@@ -153,7 +162,7 @@ root=$(cd "$here/../.." && pwd)
 case "$which" in
     checklist|multitask|adapt|code|all)
         : "${CORTEX_TEST_PROVIDERS:?set CORTEX_TEST_PROVIDERS to a providers.json naming the test model}" ;;
-    first-run|compatible|draft-recovery|image-endpoint|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
+    first-run|compatible|draft-recovery|image-endpoint|message-bar|message-buttons|chat-list|window-keys|own-tools|everyday|live-runs|local-day|routine-versions|open-run-output|projects|code-offline|parallel|attempt-check|automatic|automatic-routines|private-and-keys|allowed-folders|code-packages|folder-points|usage-context|turn-limit|perf|history|chat-images|canvas-recovery|activity-gaps|animation-card|app-mouse|app-check|one-app|app-storage|reset|app-downloads|sheet-formulas|startup|suite-return|suite-knows|suite-hands|first-use|package|package-local|package-isolation) ;;
     ci|ci-[1-3]|check-shards) ;;
     suite-real|requests-real)
         : "${CORTEX_REAL_URL:?set CORTEX_REAL_URL to a running llama-server}" "${CORTEX_REAL_MODEL:?set CORTEX_REAL_MODEL to its id in the catalogue}" ;;
@@ -415,6 +424,34 @@ if wants image-endpoint; then
     python3 "$here/image_endpoint.py" "$OUT" after-restart | tee -a "$OUT/summary.txt" || status=1
     stop_driver image-endpoint
 fi
+if wants message-bar; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/message_bar.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver message-bar
+fi
+if wants message-buttons; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/message_buttons.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver message-buttons
+fi
+if wants chat-list; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/chat_list.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver chat-list
+fi
+if wants window-keys; then
+    start_mock
+    profile mock
+    start_driver
+    python3 "$here/window_keys.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver window-keys
+fi
 if wants everyday; then
     start_mock
     profile mock
@@ -463,6 +500,15 @@ if wants activity-gaps; then
     start_driver
     python3 "$here/activity_gaps.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
     stop_driver activity-gaps
+    start_secrets
+fi
+if wants own-tools; then
+    start_mock
+    profile mock-local
+    without_secrets
+    start_driver
+    python3 "$here/own_tools.py" "$OUT" | tee -a "$OUT/summary.txt" || status=1
+    stop_driver own-tools
     start_secrets
 fi
 if wants app-mouse; then
@@ -737,6 +783,14 @@ if wants folder-points; then
     start_driver
     python3 "$here/folder_points.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
     stop_driver folder-points
+fi
+if wants usage-context; then
+    start_mock
+    profile mock
+    python3 "$here/usage_context.py" "$OUT" prepare
+    start_driver
+    python3 "$here/usage_context.py" "$OUT" run | tee -a "$OUT/summary.txt" || status=1
+    stop_driver usage-context
 fi
 if wants turn-limit; then
     start_mock

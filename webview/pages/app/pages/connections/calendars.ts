@@ -74,7 +74,7 @@ async function sourcesForm(changed: (now: Sources) => void = () => undefined): P
   };
   const kind = h('select', { class: 'input select-sm' }, h('option', { value: 'calendar' }, 'Calendar'), h('option', { value: 'contacts' }, 'Contacts'));
   const name = h('input', { class: 'input', placeholder: 'Name, e.g. Work' });
-  const location = h('input', { class: 'input', placeholder: 'Private ICS link (https:// or webcal://) or a file' });
+  const location = h('input', { class: 'input', dir: 'ltr', placeholder: 'Private ICS link (https:// or webcal://) or a file' });
   const browse = button({
     variant: 'subtle',
     size: 'sm',

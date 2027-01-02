@@ -50,6 +50,7 @@ pub(super) fn request(text: &str, approval: ApprovalMode) -> TurnRequest {
         workdir: None,
         folders: Vec::new(),
         carried: Vec::new(),
+        own: false,
         connectors: None,
         project_review: None,
         project_task_id: None,
@@ -274,7 +275,7 @@ async fn guidance_sent_during_a_turn_joins_the_conversation() {
     let (host, model) = host_with(vec![says("Noted both.")]);
     let request = request("Write a haiku", ApprovalMode::Ask);
     let cancel = host.state.begin("chat-1").unwrap();
-    assert!(host.state.steer("chat-1", "about autumn".into()));
+    assert!(host.state.steer("chat-1", "about autumn".into(), true));
     let dyn_host: Arc<dyn Host> = host.clone();
     assert!(matches!(turn(&dyn_host, &request, cancel).await, Ok(false)));
     host.state.finish("chat-1");
@@ -651,7 +652,7 @@ async fn a_turn_without_an_answer_keeps_how_it_ended() {
         while retries(&host.events()).len() < 2 {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
-        assert!(host.state.steer("chat-1", "in French".into()));
+        assert!(host.state.steer("chat-1", "in French".into(), true));
     });
     let shown = host.events().into_iter().find_map(|e| match e {
         ChatEvent::Error { message, .. } => Some(message),
@@ -696,7 +697,7 @@ async fn delivered_guidance_is_already_saved() {
     let (host, _) = host_with(vec![]);
     let dyn_host: Arc<dyn Host> = host.clone();
     let _turn = host.state.begin("chat-1").unwrap();
-    assert!(host.state.steer("chat-1", "about autumn".into()));
+    assert!(host.state.steer("chat-1", "about autumn".into(), true));
     let mut chat = Conversation::new("chat-1".into(), None, None);
     chat.messages.push(Message::user("Write a haiku"));
     take_steering(&dyn_host, "chat-1", &mut chat, host.dir.path()).unwrap();

@@ -241,7 +241,7 @@ export async function fixCi(task: CodeTask): Promise<boolean> {
   if (!chat) return false;
   const failures = await invoke<CiFailures>('chat_task_ci_failures', { taskId: task.id });
   navigate({ kind: 'chat', id: chat });
-  return await send(fixCiMessage(failures), chat);
+  return !!(await send(fixCiMessage(failures), chat));
 }
 
 /** Pushes the branch's new commits, after asking. */

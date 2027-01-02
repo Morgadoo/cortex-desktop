@@ -26,9 +26,11 @@ Studio, llama.cpp or any OpenAI-compatible service.
 It is simple by default. A new person sees a few clear choices; everything else waits behind
 **Show advanced options**.
 
-**Values.** Cortex is free software (GPL-3.0) and local-first: your data lives in one folder on your
-computer, in documented formats, and needs no account or server of ours. It has no telemetry. It talks only to
-the model providers and services you set up, and to the update server unless you turn update checks off.
+**Values.** Cortex is free software (GPL-3.0) and local-first: your data lives in folders on your
+computer, in documented formats, and needs no account or server of ours. It has no telemetry. It connects to
+the model providers and services you set up, and to others only for what you use: web search (Bing, DuckDuckGo
+and Wikipedia, unless you choose an engine), the pages it reads, and models you download (Hugging Face). It
+looks for updates only if you turn that on or ask. [docs/network.md](docs/network.md) lists every connection.
 
 <p align="center">
   <img src="docs/screenshots/demo.gif" alt="Typing a question on the Today screen; the answer, a table of dinners, streams in" width="760">
@@ -43,9 +45,10 @@ answer, edit your question, or add a message while it is still working.
 **Today.** The home screen shows what needs you, what is working, the tasks due today and your active
 projects, below the message box.
 
-**Private.** Turn on Private and nothing leaves your computer: a model on this computer answers, and the
-message box names it. If no local model is ready, your message waits. Turning Private off never sends it
-for you.
+**Private.** Turn on Private and only a model on this computer answers; the message box names it. If no
+local model is ready, your message waits. Turning Private off never sends it for you. Some things can still use
+the network, when you choose them: downloading a model, web search if you allow it in Private, **Check now** for
+updates, and programs of their own that you connect ([docs/network.md](docs/network.md)).
 
 **Projects.** A project keeps the chats, tasks, notebook, decisions, files and instructions of one piece
 of work together. Tasks can have a due date and a reminder, and one of them is the next step. What one
@@ -113,9 +116,9 @@ credentials and other branches stay out of reach, and Cortex checks every commit
   OpenAPI tool servers. Their tools load only when needed.
 - **Voice:** dictation, read-aloud and a hands-free conversation, with a local or online speech service.
 - **Code interpreter:** Python, JavaScript and Bash in a sandbox, with Run buttons on code in answers.
-- **Built to last:** daily backups, a 30-day trash, import from ChatGPT and Claude, and export of
-  everything. From version 1, a stored format changes only with a tested migration
-  ([docs/data-formats.md](docs/data-formats.md)).
+- **Built to last:** daily backups, a 30-day trash, import from ChatGPT and Claude, and export of your
+  chats, projects, agents, tasks, knowledge, skills and libraries. From version 1, a stored format changes
+  only with a tested migration ([docs/data-formats.md](docs/data-formats.md)).
 - **For other programs:** a command line (below) and an optional local OpenAI-compatible API (off by
   default, this computer only, key required).
 - **Comfortable to use:** light, dark or system theme, text size, zoom, high contrast and reduced
@@ -176,6 +179,10 @@ the system keyring, or come from the provider's usual environment variable (`OPE
 Cortex 1 is for **Linux**: a `.deb` and an `.rpm` (Ubuntu 24.04+, Fedora 40+), an AppImage, and a Flatpak
 for any distribution. Every package includes `llama-server`, so Private works without a network right after
 installing. Windows and macOS builds are not signed yet; they will come later.
+
+The Flatpak does not update by itself. For a new version, download `Cortex.flatpak` from the
+[releases page](https://github.com/Morgadoo/cortex-desktop/releases) and install it over the old one, the same
+way as the first time: `flatpak install Cortex.flatpak`. Your chats and settings stay.
 
 ## Developing
 
@@ -248,8 +255,12 @@ Bundles land in `src-tauri/target/release/bundle/`. For a Flatpak, build the `.d
 
 ## Config and data storage
 
-Everything lives in `~/.config/io.github.morgadoo.cortex-desktop/`. Each chat is one JSON file under
-`chat/conversations/`; artifacts, projects, agents, backups (30 days) and the trash sit beside them.
+Your chats and settings live in `~/.config/io.github.morgadoo.cortex-desktop/`. Downloaded models and the
+working copies of code tasks are in the folder of the same name in `~/.local/share/`, and what can be made again
+is in the one in `~/.cache/`. The Flatpak keeps all three in `~/.var/app/io.github.morgadoo.cortex-desktop/`.
+
+In the first folder, each chat is one JSON file under `chat/conversations/`; artifacts, projects, agents,
+backups (30 days) and the trash sit beside them.
 `data-format.json` records the version of each stored format, and
 [docs/data-formats.md](docs/data-formats.md) describes every file.
 
@@ -268,15 +279,25 @@ To wipe **all** MCP setup for one Cortex account:
 
 ### Uninstalling
 
-To remove a local install and its data:
+First save what you want to keep: **Settings → Profile → Export all data**, and push or commit the work of code
+tasks. Then quit Cortex, and remove the app the way you installed it: `sudo apt remove cortex`,
+`sudo dnf remove cortex`, `flatpak uninstall io.github.morgadoo.cortex-desktop`, or delete the AppImage.
+
+Your data stays until you delete it. On Linux, this shows the folders and asks before it deletes them, then asks
+about the keys in your keyring:
 
 ```bash
-./src-tauri/scripts/uninstall.sh          # --dry-run to preview, --yes to skip the prompt
+./src-tauri/scripts/uninstall.sh          # --dry-run only shows what there is
 ```
+
+Without the repository, delete the folders named in [Config and data storage](#config-and-data-storage), then
+search your keyring app for `io.github.morgadoo.cortex-desktop` and delete what it finds. The containers of agents
+with a computer of their own, and their volumes, stay until you remove them with Podman or Docker; their names
+start with `cortex-agent-`.
 
 ## Releasing
 
-Tagging a version runs the release workflow, which builds, signs and publishes every package; see
+Tagging a version runs the release workflow, which builds, signs and publishes the Linux packages; see
 [docs/releasing.md](docs/releasing.md).
 
 ## License

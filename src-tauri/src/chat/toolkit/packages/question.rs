@@ -8,7 +8,6 @@ use cortex_packages::Ecosystem;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Question {
     /// The key of the project that it is for. An answer holds for no other.
-    #[allow(dead_code, reason = "the cards of task 4.5 keep the answer by it")]
     pub(super) project: String,
     pub(super) ecosystem: Ecosystem,
     pub(super) name: String,
@@ -41,6 +40,12 @@ impl Why {
 }
 
 impl Question {
+    /// Its package, by the one form of its name.
+    pub(super) fn key(&self) -> (Ecosystem, String) {
+        let name = self.ecosystem.normal(&self.name);
+        (self.ecosystem, name.unwrap_or_default())
+    }
+
     /// What it is about, and why it is left to a person.
     pub(super) fn about(&self) -> String {
         let version = self.version.iter().map(|version| format!(" {version}"));

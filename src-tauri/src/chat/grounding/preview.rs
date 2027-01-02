@@ -5,6 +5,7 @@
 //! fetched by the app and handed to the page as a `data:` URL, since the page may only load
 //! images from itself. Kept in `chat/previews/` so a source is fetched once.
 
+use crate::chat::egress::Pass;
 use crate::chat::error::ChatError;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,6 +14,7 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::store::{chat_dir, write_json};
+use crate::support::http::read_up_to;
 
 const MAX_PAGE_BYTES: usize = 512 * 1024;
 const MAX_IMAGE_BYTES: usize = 1_500 * 1024;
@@ -139,7 +141,7 @@ async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let bytes = response.bytes().await.ok()?;
+    let bytes = read_up_to(response, MAX_IMAGE_BYTES + 1).await.ok()?;
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return None;
     }
@@ -160,7 +162,8 @@ async fn fetch_image(client: &crate::chat::egress::Client, url: &str) -> Option<
     ))
 }
 
-/// The preview of a web page, from the cache or the page.
+/// The preview of a web page, from the cache or the page, which is never one of this computer or its
+/// network. The window asks only for a source of the reply (`chat/source-sites.ts`).
 pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     let parsed = url::Url::parse(url)
         .map_err(|_| "Not a web address.".to_string())
@@ -183,14 +186,19 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
     {
         return Ok(cached);
     }
-    let pass =
-        crate::chat::egress::Pass::new(config_dir, crate::chat::egress::Purpose::LinkPreview);
-    pass.check(url)?;
-    let client = pass.browser(url, Duration::from_secs(8))?;
-    let response = client.get(&parsed).send().await?;
+    let pass = Pass::new(config_dir, crate::chat::egress::Purpose::LinkPreview).outside();
+    let preview = fetch(&pass, &parsed, host).await?;
+    let _ = write_json(&path, &preview);
+    Ok(preview)
+}
+
+async fn fetch(pass: &Pass, url: &url::Url, site: String) -> Result<Preview, ChatError> {
+    let client = pass.browser(url.as_str(), Duration::from_secs(8))?;
+    let response = client.get(url).send().await?;
     let page_url = response.url().clone();
-    let bytes = response.bytes().await.map_err(ChatError::internal)?;
-    let html = String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_PAGE_BYTES)]).into_owned();
+    let bytes = read_up_to(response, MAX_PAGE_BYTES).await;
+    let bytes = bytes.map_err(ChatError::internal)?;
+    let html = String::from_utf8_lossy(&bytes);
     let (title, description, image, published) = parse(&html);
     let image = match image.and_then(|i| page_url.join(&i).ok()) {
         Some(src) if src.scheme() == "https" || src.scheme() == "http" => {
@@ -198,16 +206,14 @@ pub async fn get(config_dir: &Path, url: &str) -> Result<Preview, ChatError> {
         }
         _ => None,
     };
-    let preview = Preview {
+    Ok(Preview {
         url: url.to_string(),
-        site: host,
+        site,
         title,
         description,
         image,
         published,
-    };
-    let _ = write_json(&path, &preview);
-    Ok(preview)
+    })
 }
 
 #[cfg(test)]
@@ -223,6 +229,58 @@ mod tests {
             e.to_string().starts_with("[privado-blocked:link-preview]"),
             "{e}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_local_address_is_refused_also_after_a_redirect_and_a_page_is_read_to_the_limit() {
+        use crate::chat::egress::Purpose;
+        use axum::response::IntoResponse;
+        use std::sync::{Arc, Mutex};
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        let app = axum::Router::new().fallback(
+            move |uri: axum::http::Uri, headers: axum::http::HeaderMap| async move {
+                seen.lock().unwrap().push(uri.path().to_string());
+                let port = headers["host"].to_str().unwrap().rsplit(':').next();
+                let inside = format!("http://0.0.0.0:{}/inside", port.unwrap());
+                match uri.path() {
+                    "/away" => axum::response::Redirect::temporary(&inside).into_response(),
+                    "/image" => {
+                        format!("<title>A</title><meta property='og:image' content='{inside}'>")
+                            .into_response()
+                    }
+                    // Never ends: only a read that stops at its limit does.
+                    "/endless" => {
+                        axum::body::Body::from_stream(futures::stream::repeat_with(|| {
+                            Ok::<_, std::io::Error>("<title>B</title>".repeat(1000))
+                        }))
+                        .into_response()
+                    }
+                    _ => "<title>Inside</title>".into_response(),
+                }
+            },
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let start = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let dir = tempfile::tempdir().unwrap();
+        assert!(get(dir.path(), &format!("{start}/page")).await.is_err());
+        assert!(asked.lock().unwrap().is_empty());
+
+        // The first address stands for one elsewhere; `0.0.0.0` is this computer.
+        let pass = Pass::new(dir.path(), Purpose::LinkPreview).reaching(Arc::new(|found| {
+            found == [std::net::IpAddr::from([127, 0, 0, 1])]
+        }));
+        let read = |path: &str| {
+            let url = url::Url::parse(&format!("{start}{path}")).unwrap();
+            let pass = pass.clone();
+            async move { fetch(&pass, &url, "site".into()).await }
+        };
+        assert!(read("/away").await.is_err());
+        let page = read("/image").await.unwrap();
+        assert_eq!((page.title.as_str(), page.image), ("A", None));
+        assert_eq!(read("/endless").await.unwrap().title, "B");
+        assert_eq!(*asked.lock().unwrap(), ["/away", "/image", "/endless"]);
     }
 
     #[test]

@@ -13,7 +13,7 @@
 .cite-card-image { width: 100%; max-height: 190px; object-fit: cover; border-radius: var(--radius-md); }
 .cite-card-title { font-size: var(--fs-md); line-height: var(--lh-snug); }
 .cite-card-text, .source-snippet { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
-.cite-card-text { -webkit-line-clamp: 2; }
+.cite-card-text { -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .sources-panel { overflow: hidden; }
 .sources-title { font-size: var(--fs-lg); }
 .sources-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 6px; }

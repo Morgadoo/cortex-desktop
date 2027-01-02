@@ -77,7 +77,7 @@ export async function feedsCard(): Promise<HTMLElement> {
         : h('p', { class: 'muted small' }, 'None yet.')
     );
   };
-  const address = h('input', { class: 'input', placeholder: 'Feed address, e.g. https://github.com/owner/project/releases.atom' });
+  const address = h('input', { class: 'input', dir: 'ltr', placeholder: 'Feed address, e.g. https://github.com/owner/project/releases.atom' });
   const add = button({
     variant: 'secondary',
     icon: 'plus',

@@ -12,6 +12,7 @@ use chrono::{DateTime, Utc};
 
 use crate::checksum::Checksum;
 use crate::name::Ecosystem;
+use crate::ranges::{requirement, Ask};
 use crate::request::{self, Asked, AskedFile};
 
 mod crates;
@@ -129,9 +130,9 @@ impl<'a> Answer<'a> {
         &self.only_old_files
     }
 
-    /// The names of the packages that the files that are `shown` need. PyPI's answers say none: they
-    /// are in each file's metadata ([`required`]).
-    pub fn needed(&self, shown: &[bool]) -> HashSet<String> {
+    /// The packages that the files that are `shown` need. PyPI's answers say none: they are in each
+    /// file's metadata ([`required`]).
+    pub fn needed(&self, shown: &[bool]) -> HashSet<Ask> {
         match &self.body {
             Body::Npm(packument) => packument.needed(shown),
             Body::PyPi(_) => HashSet::new(),
@@ -204,13 +205,11 @@ impl Found<'_> {
     }
 }
 
-/// The names that the separate metadata of a Python file says it needs.
-pub fn required(metadata: &str) -> HashSet<String> {
+/// What the separate metadata of a Python file says it needs.
+pub fn required(metadata: &str) -> HashSet<Ask> {
     let head = metadata.lines().take_while(|line| !line.is_empty());
     let needs = head.filter_map(|line| line.strip_prefix("Requires-Dist:"));
-    let of_name = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
-    let name = |need: &str| need.trim().split(|c| !of_name(c)).next().map(str::to_owned);
-    needs.filter_map(name).collect()
+    needs.filter_map(requirement).collect()
 }
 
 fn time(text: &str) -> Option<DateTime<Utc>> {

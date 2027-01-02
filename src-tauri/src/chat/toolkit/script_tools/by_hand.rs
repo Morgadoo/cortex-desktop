@@ -23,6 +23,7 @@ pub(crate) struct ToolView {
     pub(crate) from_chat: bool,
     /// The network hosts it asked for.
     pub(crate) hosts: Vec<String>,
+    pub(crate) unchecked_test: bool,
     /// Approved before, and not offered until the person approves it again.
     pub(crate) waits: Option<Waiting>,
 }
@@ -55,6 +56,7 @@ pub(crate) fn views(config_dir: &Path) -> Vec<ToolView> {
                     access,
                 }
             }),
+            unchecked_test: !t.unchecked.is_empty(),
             status: t.status.as_str(),
             from_chat: t.provenance.is_some(),
             hosts: t.requested.http_hosts,
@@ -78,11 +80,21 @@ pub(crate) struct Written {
     pub(crate) test_args: Option<Value>,
     #[serde(default)]
     pub(crate) hosts: Vec<String>,
+    /// The person's yes to what [`Tested::Asks`] showed, word for word.
+    pub(crate) replace: Option<String>,
 }
 
-/// Saves a tool from the card, tests it, and turns it on when the test runs; returns what the
-/// test gave. `Err` says why it is not on (it may still be saved as a candidate).
-pub(crate) async fn write(config_dir: &Path, tool: Written) -> Result<String, ChatError> {
+/// What the tool gave, now on; or, off until the person answers, what it gives instead of an unchecked test.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Tested {
+    On(String),
+    Asks(String),
+}
+
+/// Saves a tool from the card, tests it, and turns it on when the test runs, unless there is
+/// something to ask. `Err` says why it is not on (it may still be saved as a candidate).
+pub(crate) async fn write(config_dir: &Path, tool: Written) -> Result<Tested, ChatError> {
     let name = tool.name.trim().to_string();
     let draft = json!({
         "name": name,
@@ -103,11 +115,33 @@ pub(crate) async fn write(config_dir: &Path, tool: Written) -> Result<String, Ch
             report["test"]["error"].as_str().unwrap_or("no result")
         )));
     }
+    let mut saved = load(config_dir, &name)
+        .ok_or_else(|| ChatError::Invalid("There is no tool by that name.".into()))?;
+    let cause = failing_checks(&saved.script, &saved.checks).await;
+    if !cause.is_empty() {
+        let ui_text = crate::chat::ui_language::shown_text(config_dir);
+        let advice = ui_text("The tool no longer gives the result of its test. Correct the script, or bring back an earlier one from Versions, and then choose “Test and save” again.");
+        let said = crate::chat::code::said(&name, cause.join("\n").as_bytes(), Some(&advice));
+        return Err(ChatError::Invalid(said));
+    }
+    let mut gives = Vec::new();
+    for check in std::mem::take(&mut saved.unchecked) {
+        let now = failing_checks(&saved.script, std::slice::from_ref(&check)).await;
+        if now.is_empty() {
+            saved.unchecked.push(check);
+        }
+        gives.extend(now);
+    }
+    if !gives.is_empty() {
+        let gives = gives.join("\n");
+        if tool.replace.as_ref() != Some(&gives) {
+            return Ok(Tested::Asks(gives));
+        }
+        save(config_dir, &saved)?;
+    }
     promote(config_dir, &name, None).await?;
-    Ok(report["test"]["output"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string())
+    let output = report["test"]["output"].as_str().unwrap_or_default();
+    Ok(Tested::On(output.into()))
 }
 
 #[cfg(test)]
@@ -122,6 +156,7 @@ mod tests {
             script: script.into(),
             test_args: Some(json!({ "km": 1 })),
             hosts: vec![" ".into()],
+            replace: None,
         }
     }
 
@@ -135,7 +170,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(tested, "0.62");
+        assert_eq!(tested, Tested::On("0.62".into()));
         let offered = definitions(d);
         assert_eq!(offered.len(), 1);
         assert_eq!(offered[0].name, "script__convert_units");

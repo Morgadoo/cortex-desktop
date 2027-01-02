@@ -146,6 +146,8 @@ request has merged.
 
 ## Reporting problems
 
+For a security problem, read [SECURITY.md](SECURITY.md) first: its details do not go in a public issue.
+
 Open an issue with what you did, what you expected and what happened. Settings → General →
 Updates and diagnostics → Export diagnostics saves the app's log, which usually says why.
 

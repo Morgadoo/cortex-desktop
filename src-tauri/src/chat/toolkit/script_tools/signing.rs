@@ -452,6 +452,9 @@ pub(super) fn signed_part(tool: &ScriptTool) -> Vec<u8> {
     if tool.seq > 0 {
         part["seq"] = json!(tool.seq);
     }
+    if !tool.unchecked.is_empty() {
+        part["unchecked"] = json!(tool.unchecked);
+    }
     serde_json::to_vec(&part).unwrap_or_default()
 }
 

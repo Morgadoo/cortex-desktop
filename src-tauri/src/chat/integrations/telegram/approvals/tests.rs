@@ -98,6 +98,7 @@ fn card(request_id: &str, irreversible: bool) -> Card {
         isolated: false,
         more_in_app: false,
         notes: Vec::new(),
+        pushes: None,
         unsaid: false,
         asked: None,
     }

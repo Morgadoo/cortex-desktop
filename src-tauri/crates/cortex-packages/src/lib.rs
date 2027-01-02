@@ -13,6 +13,7 @@ pub mod list;
 pub mod lockfile;
 pub mod manifest;
 pub mod name;
+pub mod ranges;
 pub mod request;
 pub mod rules;
 mod tree;

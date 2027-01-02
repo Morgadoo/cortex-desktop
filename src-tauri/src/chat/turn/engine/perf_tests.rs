@@ -185,8 +185,9 @@ fn parse(line: &str) -> Option<Prepared> {
     })
 }
 
-/// Keeps the `turn prepared` lines with the thread that logged them. A scripted turn under
-/// `#[tokio::test]` prepares on the test's own thread, so each test reads only its own lines.
+/// Keeps the `turn prepared` lines and a turn's warnings with the thread that logged them. A
+/// scripted turn under `#[tokio::test]` runs on the test's own thread, so each test reads only
+/// its own lines.
 pub(super) struct Capture(Mutex<Vec<(ThreadId, String)>>);
 
 impl log::Log for Capture {
@@ -196,7 +197,10 @@ impl log::Log for Capture {
 
     fn log(&self, record: &log::Record) {
         let text = record.args().to_string();
-        if text.starts_with("turn prepared in ") {
+        let of_a_turn = record.target().starts_with("cortex_lib::chat::turn");
+        if text.starts_with("turn prepared in ")
+            || (of_a_turn && record.level() <= log::Level::Info)
+        {
             self.0
                 .lock()
                 .unwrap()
@@ -216,16 +220,19 @@ pub(super) fn capture() -> &'static Capture {
     capture
 }
 
+/// What this thread has logged so far, of what is kept.
+pub(super) fn logged_here() -> Vec<String> {
+    let me = std::thread::current().id();
+    let lines = capture().0.lock().unwrap();
+    let mine = lines.iter().filter(|(thread, _)| *thread == me);
+    mine.map(|(_, line)| line.clone()).collect()
+}
+
 /// This thread's `turn prepared` lines so far, parsed.
 pub(super) fn prepared_here() -> Vec<Prepared> {
-    let me = std::thread::current().id();
-    capture()
-        .0
-        .lock()
-        .unwrap()
+    logged_here()
         .iter()
-        .filter(|(thread, _)| *thread == me)
-        .filter_map(|(_, line)| parse(line))
+        .filter_map(|line| parse(line))
         .collect()
 }
 

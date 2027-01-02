@@ -163,6 +163,14 @@ impl ToolRegistry {
         }
     }
 
+    /// Whether the person set the tool to ask, as its entry says: not one that asks because of what
+    /// it declares, nor an approval that lapsed.
+    pub fn chosen_to_ask(&self, connector_id: &str, tool_name: &str) -> bool {
+        let state = self.state.read().expect("state lock poisoned");
+        let tools = state.tool_policies.get(connector_id);
+        tools.and_then(|tools| tools.get(tool_name)) == Some(&ToolPolicy::Ask)
+    }
+
     pub fn clear_tool_policies(&self, connector_id: &str) {
         let mut state = self.state.write().expect("state lock poisoned");
         state.tool_policies.remove(connector_id);

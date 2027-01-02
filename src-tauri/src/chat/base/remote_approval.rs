@@ -82,6 +82,8 @@ pub(crate) struct Card {
     /// What the app's card says besides: what the chat had read, and that the next steps will not
     /// ask ([`notes`]).
     pub notes: Vec<&'static str>,
+    /// Where the command pushes to ([`Why::pushes`]); `None` for a confidential chat too.
+    pub pushes: Option<Vec<String>>,
     /// Without the call's arguments, the message would not say what a yes lets happen.
     pub unsaid: bool,
     /// Set when the turn answers a message from a messenger and may ask there.
@@ -193,7 +195,7 @@ fn whole(input: &Value) -> Option<String> {
 }
 
 /// `text` without what looks like a key and without the values of the vault that the call has.
-fn masked(text: &str) -> String {
+pub(crate) fn masked(text: &str) -> String {
     let masked = cortex_kernel::privacy::mask_secrets(text).0;
     crate::chat::vault::mask(&masked, &crate::chat::vault::current())
 }
@@ -256,6 +258,8 @@ impl Card {
             let connector = tool.connector_id.as_deref().unwrap_or("app");
             cortex_kernel::privacy::mask_secrets(&format!("{} ({connector})", tool.tool_name)).0
         };
+        // The message has room for the ordinary ones.
+        let long = why.pushes.as_ref().map(|to| to.concat().len()) > Some(1000);
         Card {
             request_id: request_id.to_string(),
             agent: why.agent.clone(),
@@ -270,9 +274,11 @@ impl Card {
             },
             isolated: why.task,
             // The app's card says what the machine may send to a site once it is allowed.
-            more_in_app: tool.tool_name == "allow_domain"
+            more_in_app: long
+                || tool.tool_name == "allow_domain"
                 || (why.untrusted.as_ref()).is_some_and(|read| read.kind == "hidden_text"),
             notes: notes(why),
+            pushes: why.pushes.clone().filter(|_| !confidential && !long),
             unsaid: unsaid(why),
             asked: None,
         }

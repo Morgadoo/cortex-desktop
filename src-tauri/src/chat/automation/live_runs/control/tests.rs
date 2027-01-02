@@ -51,7 +51,7 @@ async fn controls_apply_once_and_only_chat_queues() {
     });
     reader.poll(&rec, |_| panic!("replay"));
     assert_eq!(queue, ["/save example"]);
-    assert_eq!(state.take_steering("chat"), ["shorter"]);
+    assert_eq!(state.take_steering("chat"), [("shorter".into(), false)]);
     assert!(*cancel.borrow());
     let (events, _) = read_events(&rec.dir().join(EVENTS_FILE), 0);
     assert_eq!(events[2].event["type"], "control_refused");

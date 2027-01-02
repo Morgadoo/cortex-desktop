@@ -66,8 +66,7 @@ const RULES: &[Rule] = &[
             a.has(&["git"])
                 && (a.has(&["push", "remote", "clone", "send-email"])
                     || a.has(&["merge"]) && a.main)
-                || a.has(&["gh", "glab"]) && a.has(&["pr", "mr", "release"])
-                || a.has(&["deploy", "publish", "upload", "vercel", "netlify"])
+                || a.publishes_by_itself()
                 || a.has(&["kubectl", "terraform"]) && a.has(&["apply", "destroy"])
         },
         PUBLISHES_WORK,
@@ -126,6 +125,12 @@ struct Action {
 impl Action {
     fn has(&self, names: &[&str]) -> bool {
         self.words.iter().any(|w| names.contains(&w.as_str()))
+    }
+
+    /// Whether it names a program that publishes, other than `git`.
+    fn publishes_by_itself(&self) -> bool {
+        self.has(&["gh", "glab"]) && self.has(&["pr", "mr", "release"])
+            || self.has(&["deploy", "publish", "upload", "vercel", "netlify"])
     }
 
     fn decide(&self, fallback: Decision) -> Decision {
@@ -478,9 +483,11 @@ mod effect;
 mod executed;
 mod moves;
 mod printing;
+mod pushing;
 mod sending;
 mod this_computer;
 pub use effect::effect;
+pub use pushing::{pushes, Push};
 
 #[cfg(test)]
 mod tests {
