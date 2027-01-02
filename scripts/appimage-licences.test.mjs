@@ -44,6 +44,8 @@ test('it stops, with the name, for a file of no package, a package with no copyr
   put('image/usr/lib/libunknown.so');
   assert.match(run().stderr, /no Debian package has usr\/lib\/libunknown\.so/);
   rmSync(join(home, 'image/usr/lib/libunknown.so'));
+  // The run that stopped may have put this package's file in the image, by the order of the folder.
+  rmSync(join(home, 'image/usr/share/doc'), { recursive: true, force: true });
   rmSync(join(home, 'debian/usr/share/doc/plugins'), { recursive: true });
   assert.match(run().stderr, /plugins, which has usr\/lib\/gstreamer-1\.0\/plugin\.so, has no copyright file/);
   assert.equal(run().status, 1);
