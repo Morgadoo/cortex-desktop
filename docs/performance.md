@@ -164,6 +164,41 @@ The case without entries does nothing new, so its 0.3 ms is the noise of these r
 reads no file. Chats that are deleted or refer to an artifact cost about 1.3 ms a turn, for checking that
 their files have not changed, and 51 more files in the first turn.
 
+**With a connected folder of 2,000 notes** (`notes-and-marks-for-project-entries`), recorded on 2027-01-02
+with the command above (`perf_baseline_notes`), before and after the change. The project has 170 decisions
+and 30 notebook sections from 50 chats, which are all confidential or all open, and a notebook of 1 or 200
+versions. "First" is the first call after a start, "later" the median of the ten after it. Each number is
+the middle one of three runs, in ms.
+
+| Call | Case | Model | First, before → after | Later, before → after |
+|---|---|---|---|---|
+| `search_project` | No entries | elsewhere | 101 → 100 | 87 → 87 |
+| `search_project` | No entries | here | 91 → 87 | 90 → 90 |
+| `search_project` | Nothing confidential | elsewhere | 113 → 108 | 109 → 98 |
+| `search_project` | Nothing confidential | here | 105 → 93 | 104 → 93 |
+| `search_project` | All confidential | elsewhere | 108 → 138 | 109 → 147 |
+| `search_project` | All confidential | here | 109 → 110 | 111 → 99 |
+| `search_project` | Nothing confidential, 200 versions | elsewhere | 122 → 160 | 124 → 108 |
+| `search_project` | Nothing confidential, 200 versions | here | 119 → 146 | 123 → 104 |
+| `search_project` | All confidential, 200 versions | elsewhere | 120 → 265 | 122 → 224 |
+| `search_project` | All confidential, 200 versions | here | 207 → 162 | 176 → 125 |
+| `rules_check` | No entries | elsewhere | 16 → 24 | 14 → 30 |
+| `rules_check` | No entries | here | 13 → 29 | 14 → 25 |
+| `rules_check` | Nothing confidential | elsewhere | 14 → 29 | 14 → 27 |
+| `rules_check` | Nothing confidential | here | 13 → 27 | 13 → 27 |
+| `rules_check` | All confidential | elsewhere | 14 → 91 | 14 → 82 |
+| `rules_check` | All confidential | here | 14 → 23 | 18 → 21 |
+| `rules_check` | Nothing confidential, 200 versions | elsewhere | 23 → 75 | 22 → 37 |
+| `rules_check` | Nothing confidential, 200 versions | here | 19 → 75 | 18 → 38 |
+| `rules_check` | All confidential, 200 versions | elsewhere | 21 → 233 | 19 → 185 |
+| `rules_check` | All confidential, 200 versions | here | 18 → 76 | 17 → 38 |
+
+Other builds were running, and more of them in the runs before the change (1-minute load 16 to 20) than in
+those after it (8 to 9), so a small difference says nothing, and the rise can be larger than it looks.
+While something is confidential, every note is compared for a model elsewhere with what the saved versions
+say, also those of 200 versions. The first call after a start reads them all: 929 files instead of 125 in a
+search. A later one reads none of them again.
+
 ### Streaming render (20,000 characters, 20 per frame)
 
 The owner's profile (3 conversations, 1 project, interface in Portuguese), debug build, light

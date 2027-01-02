@@ -116,6 +116,10 @@ its heading in small letters, where `cortex` does not say: the person changed th
 text from another one. In a task list, `chats` has the chats beside `source` that changed a task, or
 that its decision came from. An earlier Cortex ignores both and drops them when it saves.
 
+In `chat/project-notes/*.migrated.json`, the pages of a notebook in a connected folder, `chats` has the chats
+that changed a page with the notes tools: its section then comes from them too. A file from before has
+none. An earlier Cortex ignores it and drops it when it publishes the notebook again.
+
 In a conversation, `toolsRead.earlier` has the ids of what messages referred to that were deleted or
 replaced since: they count for the memories, pages, sections, decisions and tasks that came from it. A Cortex from before ignores it and
 drops it when it saves the conversation.
