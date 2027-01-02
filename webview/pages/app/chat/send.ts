@@ -217,7 +217,7 @@ export async function send(text: string, conversationId: string | null, images: 
     submissions.reject(id);
     return rollback();
   }
-  return true;
+  return id;
 }
 
 /**

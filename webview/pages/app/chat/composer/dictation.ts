@@ -163,7 +163,7 @@ const methods = {
     }
     startVoiceConversation({
       hear: (audio, key = this.draftKey) => hear(speechPlace(this), audio).catch((e) => (keepUnheard(this, key, audio, e) ? null : Promise.reject(e))),
-      send: (text, bind) => send(text, composerDestination(this.conversationId), [], bind),
+      send: async (text, bind) => !!(await send(text, composerDestination(this.conversationId), [], bind)),
       answer: async (id) => {
         try {
           const c = await api.conversation(id);

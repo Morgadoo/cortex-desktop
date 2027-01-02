@@ -21,6 +21,7 @@ import { composer } from '../chat/composer/index';
 import { HomeView } from '../chat/home-view';
 import { CompareView } from '../chat/compare-view';
 import { viewCache } from '../chat/views';
+import { refreshHistory } from '../chat/history';
 import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
@@ -703,6 +704,9 @@ async function start() {
     .catch(() => undefined);
   // A manager agent changed its organization (manage_agents): the lists follow.
   void listen<null>('chat://agents-changed', () => void reloadAgents().catch(() => undefined));
+  void refreshHistory();
+  // Another window, or a chat deleted there, can have changed it.
+  window.addEventListener('focus', () => void refreshHistory());
   // Not shown yet (it waits 250 ms to fade in): gone at once rather than flashing to fade out.
   if (performance.now() - splashAt < 250) splash.remove();
   else leave(splash);

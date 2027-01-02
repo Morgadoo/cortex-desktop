@@ -570,7 +570,8 @@ export class Composer {
     if (ok) {
       // Nothing of a temporary chat goes to the prompt history or the recent files.
       const temporary = temporaryChats.has(destination ?? provisional ?? '');
-      if (typed && !temporary) rememberPrompt(typed);
+      // Nor what several models are asked at once: those chats are temporary, and have no id here.
+      if (typed && typeof ok === 'string' && !temporaryChats.has(ok)) void rememberPrompt(typed, ok);
       const recent = files.filter((a) => a.file && !temporary).map((a) => ({ name: a.name, text: a.text, image: a.image, usedAt: new Date().toISOString() }));
       if (recent.length) void callQuiet('chat_remember_files', { files: recent });
       if (this.attachments.length || this.textarea.value) return;
