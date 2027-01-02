@@ -96,7 +96,8 @@ archive (`.app.tar.gz`) itself, and nobody has tried an update from it: prove on
 A release uses no saved Rust build, and checks what the build would otherwise download unchecked:
 `scripts/fetch-sherpa-libs.sh` pins the speech libraries, and `scripts/fetch-appimage-tools.sh` the
 programs that make the AppImage. Each stops when `Cargo.lock` or `package-lock.json` has another version
-than the one it pins. Every action is named by its full commit, which `scripts/test_workflows.py` checks.
+than the one it pins. The candidates of `smoke.yml` are built the same way. `scripts/test_workflows.py`
+checks that, and that every action is named by its full commit.
 
 The Linux build installs what it needs with `scripts/linux-release-deps.sh`, which the
 "Release dependencies" workflow also runs, on the same runner image, before compiling the speech
@@ -126,6 +127,8 @@ version starts the app but never sees its page, so every step says that the app 
 The file to hand over comes from the release workflow. To build one here, for the procedure:
 
 ```sh
+export LDAI_RUNTIME_FILE=$(scripts/fetch-appimage-tools.sh)
+scripts/fetch-sherpa-libs.sh && export SHERPA_ONNX_ARCHIVE_DIR="$PWD/src-tauri/target/prebuilt"
 node scripts/fetch-llama-server.mjs --target x86_64-unknown-linux-gnu
 python3 scripts/build-package-list.py --download --out src-tauri/package-list.gz
 node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
