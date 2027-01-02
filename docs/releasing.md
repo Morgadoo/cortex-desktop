@@ -1,8 +1,11 @@
 # Releasing Cortex
 
-Releases are GitHub releases of this repository. A tag push builds the app for macOS, Windows and
-Linux, signs the update packages, and publishes them with the manifest the app's updater reads.
-Installed copies find the new version on their own.
+Releases are GitHub releases of this repository. A tag push builds the app for Linux, signs the
+update packages, and publishes them with the manifest the app's updater reads. Installed copies find
+the new version on their own, except the Flatpak.
+
+macOS and Windows are built and published too only when the repository variable
+`RELEASE_ALL_PLATFORMS` is `true` (**Settings → Secrets and variables → Actions → Variables**).
 
 ## Channels
 
@@ -71,8 +74,8 @@ release whose version did not change is one no installed copy would take.
 
 1. checks the version and opens a **draft** release with notes generated from the merged pull
    requests;
-2. builds macOS (Apple silicon and Intel), Windows and Linux, and uploads the installers, the
-   signed update packages and `latest.json` to the draft, and builds the Flatpak
+2. builds Linux, and macOS (Apple silicon and Intel) and Windows if asked, and uploads the
+   installers, the signed update packages and `latest.json` to the draft, and builds the Flatpak
    (`.github/workflows/flatpak.yml`);
 3. publishes it, as GitHub's latest release when it is stable, as a pre-release when the version
    has a pre-release part (`-beta.1`, `-rc.1`);

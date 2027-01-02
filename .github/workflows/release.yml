@@ -1,7 +1,8 @@
 name: Release
 
-# Builds Cortex for macOS, Windows and Linux when a version tag is pushed, and publishes it as a
-# GitHub release with signed update packages and the updater's latest.json. See docs/releasing.md.
+# Builds Cortex when a version tag is pushed, and publishes it as a GitHub release with signed update
+# packages and the updater's latest.json. See docs/releasing.md. Linux only, unless the repository
+# variable RELEASE_ALL_PLATFORMS is `true`.
 #
 #   v0.6.0          a stable release: GitHub's "latest", which the Stable channel follows
 #   v0.6.0-beta.1   a preview: a pre-release, which only the Preview channel follows
@@ -30,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.release.outputs.id }}
+      matrix: ${{ steps.systems.outputs.matrix }}
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
@@ -50,6 +52,18 @@ jobs:
             }
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${tag}\nprerelease=${tag.includes("-")}\n`);
           '
+      - name: Which systems
+        id: systems
+        env:
+          ALL: ${{ vars.RELEASE_ALL_PLATFORMS }}
+        run: |
+          # The oldest supported Ubuntu, so the AppImage and packages run on older systems too.
+          linux='{"name":"Linux","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu"}'
+          others='{"name":"macOS Apple silicon","os":"macos-latest","target":"aarch64-apple-darwin"},
+            {"name":"macOS Intel","os":"macos-latest","target":"x86_64-apple-darwin"},
+            {"name":"Windows","os":"windows-latest","target":"x86_64-pc-windows-msvc"}'
+          [ "$ALL" = true ] && linux="$linux,$others"
+          echo "matrix={\"include\":[${linux//$'\n'/}]}" >> "$GITHUB_OUTPUT"
       - name: The signing key is set up
         env:
           PUBKEY: ${{ vars.UPDATER_PUBKEY }}
@@ -84,21 +98,7 @@ jobs:
     needs: [prepare, package-list]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: macOS Apple silicon
-            os: macos-latest
-            target: aarch64-apple-darwin
-          - name: macOS Intel
-            os: macos-latest
-            target: x86_64-apple-darwin
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - name: Linux
-            # The oldest supported Ubuntu, so the AppImage and packages run on older systems too.
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
