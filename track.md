@@ -1,6 +1,6 @@
 # Acompanhamento
 
-- **#425 `[~]`**: a sugestão de modelos compatíveis procura primeiro o identificador completo no catálogo e só depois o nome sem prefixo. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
+- **#425 `[~]`**: a sugestão de modelos compatíveis só usa o nome sem prefixo quando o identificador completo não existe no catálogo. Verifica todos os fornecedores desse identificador antes de concluir que falta um preço. Falta correr os testes da aplicação em Rust, o Clippy e a CI, rever e fundir.
 
 ## Agora — 22/12/2026
 
