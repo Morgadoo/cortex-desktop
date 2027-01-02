@@ -185,7 +185,9 @@ In a Code folder that is not a task there is no restore point, so a delete asks 
 
 ### D4. Opinions can only raise
 
-`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
+`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", a tool that the person set to "Ask" in Connections, the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
+
+A tool set to "Ask" asks in every mode and each time, and no yes to it is kept: otherwise one "Always allow" in a chat would undo what was chosen in Connections. Only a saved "Ask" counts. What a tool declares for itself, and an approval that lapsed because its server changed the tool, stay with the registry and ask where they did. The Shell's choice covers a command left running. The registry is told that the call was asked about, so there is one card.
 
 The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters. It offers no "Always allow": what the chat read asks each time. In a chat that may work without isolation, that yes also answers this gate for a command that names no program that reaches other computers (`code_auto::names_network`). Otherwise every command with a variable or a substitution would ask again once the chat had read a command's output, which is no longer once per chat. A web request that sends asks each time, and its card says there what the chat has read.
 

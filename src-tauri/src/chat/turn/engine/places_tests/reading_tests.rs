@@ -403,9 +403,9 @@ async fn a_routine_that_refuses_shows_no_card_for_a_tool_set_to_ask() {
     let registry = &w.s.host.registry;
     registry.set_tool_policy("email", "read_message", ToolPolicy::Ask);
     let ends = w.make(vec![mail()], false).await;
-    assert_eq!(w.registry_cards(), [], "{ends:?}");
+    assert_eq!(w.all_cards(), 0, "{ends:?}");
     assert!(
-        ends[0].1 && ends[0].0.contains("set this tool to ask first"),
+        ends[0].1 && ends[0].0.contains("you chose to be asked more often"),
         "{ends:?}"
     );
     let left_out = w.s.host.state.part::<ScheduledRuns>().left_out("routine");
@@ -635,4 +635,69 @@ async fn a_routine_that_the_assistant_made_needs_the_person_to_save_it() {
             runs.end(&routine.id);
         }
     }
+}
+
+/// A tool that the person set to "Ask" asks in every mode and each time, on one card, and its yes is
+/// not kept. One that only declares it asks where it did.
+#[tokio::test]
+async fn a_tool_that_the_person_set_to_ask_asks_each_time() {
+    for mode in [
+        ApprovalMode::Auto,
+        ApprovalMode::AcceptEdits,
+        ApprovalMode::Ask,
+    ] {
+        let mut w = world(Chat).await;
+        w.s.asked.approval = mode;
+        w.s.answer(ApprovalDecision::Always);
+        w.make(vec![mail()], false).await;
+        assert_eq!(w.all_cards(), 0, "{mode:?}: nothing chosen");
+        let registry = &w.s.host.registry;
+        registry.set_tool_policy("email", "read_message", ToolPolicy::Ask);
+        for cards in [1, 2] {
+            let ends = w.make(vec![mail()], false).await;
+            assert!(!ends[0].1, "{ends:?}");
+            assert_eq!(w.s.cards(), cards, "{mode:?}");
+        }
+        assert!(w
+            .s
+            .last_reason()
+            .contains("you chose to be asked more often"));
+        assert_eq!(w.registry_cards(), [], "{mode:?}: no second card");
+        assert!(crate::chat::grants::list(w.s.host.dir.path()).is_empty());
+    }
+    // Declared by the tool, and chosen by nobody.
+    let w = world(Chat).await;
+    let mut declares = FakeConnector::new("email")
+        .listing(&["read_message"])
+        .read_only();
+    declares.declared = ToolPolicy::Ask;
+    w.s.host.registry.register(declares);
+    w.make(vec![mail()], false).await;
+    assert_eq!(w.all_cards(), 0);
+}
+
+/// The card of a tool set to "Ask" also answers what the chat has read.
+#[tokio::test]
+async fn a_tool_set_to_ask_has_one_card_after_reading_too() {
+    for worker in [false, true] {
+        let w = world(Chat).await;
+        w.make(vec![mail()], false).await;
+        let registry = &w.s.host.registry;
+        registry.set_tool_policy("browser", "fetch", ToolPolicy::Ask);
+        let ends = w.make(vec![w.open("/new")], worker).await;
+        assert_eq!(w.all_cards(), 1, "{worker}: {ends:?}");
+        assert_eq!(w.visits.load(Ordering::SeqCst), 1, "{worker}: {ends:?}");
+    }
+}
+
+/// A routine that pauses waits with that card, also with "Allow changes".
+#[tokio::test]
+async fn a_routine_that_pauses_asks_for_a_tool_set_to_ask() {
+    let mut w = world(Chat).await;
+    w.routine(true);
+    let registry = &w.s.host.registry;
+    registry.set_tool_policy("email", "read_message", ToolPolicy::Ask);
+    let ends = w.make(vec![mail()], false).await;
+    assert!(!ends[0].1, "{ends:?}");
+    assert_eq!((w.s.cards(), w.registry_cards().len()), (1, 0));
 }

@@ -2286,3 +2286,23 @@ fn typed_addresses_count_as_seen_only_as_written_and_only_there() {
     assert!(asks("a", "https://typed.example/a?b=1"), "edited away");
     assert!(!asks("a", "https://typed.example/new"));
 }
+
+/// Only an entry that says "Ask" is the person's choice: not what a tool declares, nor an approval
+/// that lapsed because the server changed the tool.
+#[test]
+fn only_a_saved_ask_is_chosen() {
+    let registry = ToolRegistry::new();
+    let mut notes = FakeConnector::new("mcp-notes").listing(&["post"]);
+    notes.declared = ToolPolicy::Ask;
+    let revision = notes.revision.clone();
+    registry.register(notes);
+    let chosen = || registry.chosen_to_ask("mcp-notes", "post");
+    assert!(!chosen(), "declared");
+    registry.set_tool_policy("mcp-notes", "post", ToolPolicy::AutoApprove);
+    *revision.lock().unwrap() = "changed".into();
+    assert!(!chosen(), "lapsed");
+    registry.set_tool_policy("mcp-notes", "post", ToolPolicy::Ask);
+    assert!(chosen());
+    registry.clear_tool_policies("mcp-notes");
+    assert!(!chosen());
+}

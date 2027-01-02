@@ -606,7 +606,8 @@ fn left_out(call: &Call<'_>, reason: Reason) -> StepLeftOut {
         Reason::ReadOutside | Reason::ReadElsewhere | Reason::ReadThenActs => {
             StepLeftOut::AfterReading
         }
-        Reason::Raised(Raised::AskFirst | Raised::AskMore) => StepLeftOut::AskFirst,
+        Reason::Raised(Raised::AskMore) => StepLeftOut::Protected,
+        Reason::Raised(Raised::AskFirst) => StepLeftOut::AskFirst,
         Reason::Unknown if !own.contains(&connector) => StepLeftOut::Service,
         Reason::Unknown | Reason::Raised(_) => StepLeftOut::Unclear,
     }
@@ -657,11 +658,11 @@ fn names_page(call: &Call<'_>) -> bool {
         .any(|(text, own)| !own && opens_named(tool, call.input, text))
 }
 
-/// What the model is told of a tool that the person set to ask, where nobody can answer.
+/// What the model is told of a tool that the registry asks about, where nobody can answer.
 pub(super) fn set_to_ask(call: &Call<'_>) -> Outcome {
     call.host.leaves_out(call.chat, StepLeftOut::Protected);
     Outcome::err(
-        "This call was not made: the user set this tool to ask first, and nobody is watching this \
+        "This call was not made: this tool asks the user first, and nobody is watching this \
          run to approve it. Describe what you would have done instead.",
     )
 }

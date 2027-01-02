@@ -322,9 +322,10 @@ async fn a_yes_after_the_connection_was_turned_off_keeps_nothing() {
             .set_tool_policy("mcp-notes", "add_note", policy);
     };
     let add = tool("mcp-notes", "add_note");
-    for (turn, why) in [
-        (connection, "This connection is off."),
-        (one_tool, "tool disabled"),
+    // A tool that the person set to "Ask" asks each time, so its yes is never kept.
+    for (turn, why, keeps) in [
+        (connection, "This connection is off.", 1),
+        (one_tool, "tool disabled", 0),
     ] {
         let host = TestHost::new();
         let notes = FakeConnector::new("mcp-notes")
@@ -346,7 +347,7 @@ async fn a_yes_after_the_connection_was_turned_off_keeps_nothing() {
         let out = call_in(&host, &add, json!({}), ApprovalMode::Ask).await;
         assert!(!out.is_error, "{}", out.text);
         assert_eq!(host.approvals.lock().unwrap().len(), 2, "{why}");
-        assert_eq!(crate::chat::grants::list(host.dir.path()).len(), 1);
+        assert_eq!(crate::chat::grants::list(host.dir.path()).len(), keeps);
     }
 }
 

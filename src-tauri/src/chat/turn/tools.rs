@@ -297,8 +297,8 @@ pub(in crate::chat::turn) async fn execute(
         confidential: call.confidential,
         ..CallContext::default()
     };
-    // The registry's per-tool policy still asks about a reading tool the person set to ask,
-    // where the approval mode asks for changes.
+    // One that the person set to ask was asked about above. The registry's per-tool policy still
+    // asks about a reading tool that declares it, where the approval mode asks for changes.
     let reads_only = admitted.facts.effect == Effect::Read && connector_id != "bash";
     let approved = admitted.asked || !reads_only || admitted.facts.mode == Mode::Auto;
     // What was decided as isolated runs isolated or not at all.

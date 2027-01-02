@@ -756,3 +756,26 @@ async fn a_yes_is_checked_before_it_keeps_anything() {
         "nothing is kept"
     );
 }
+
+/// The Shell set to "Ask" asks for each command, isolated or left running too.
+#[tokio::test]
+async fn the_shell_set_to_ask_asks_for_each_command() {
+    use crate::tools::connector_state::ToolPolicy;
+    for (surface, tool) in [
+        (Chat, RUN),
+        (Folder, RUN),
+        (Folder, terminal::START),
+        (Routine, RUN),
+    ] {
+        let s = setup(surface);
+        let registry = &s.host.registry;
+        registry.set_tool_policy("bash", "run", ToolPolicy::Ask);
+        for _ in 0..2 {
+            s.command(tool, "touch made", false).await;
+        }
+        assert!(!s.folder.join("made").exists(), "{surface:?} {tool}");
+        // Nobody is there for the routine, so it is refused without a card.
+        let cards = if surface == Routine { 0 } else { 2 };
+        assert_eq!(s.cards(), cards, "{surface:?} {tool}");
+    }
+}
