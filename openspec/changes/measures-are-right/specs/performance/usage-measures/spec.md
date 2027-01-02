@@ -23,11 +23,15 @@ The time of a request SHALL be split into the model, tools, waiting for the pers
 - **THEN** the period has that minute once and the worker's tokens once
 
 ### Requirement: Each attempt of a model is recorded by itself
-Cortex SHALL record each attempt with its own time, the wait before it, the time to its first piece and the tokens read from and written to the cache, as far as the service says them. An attempt that was stopped SHALL be recorded as stopped.
+Cortex SHALL record each attempt with its own time, the wait before it, the time to its first piece and the tokens read from and written to the cache, as far as the service says them. An attempt that the person stopped SHALL be recorded as stopped, and one that Cortex gave up on after a time as failed.
 
 #### Scenario: The service is busy twice
 - **WHEN** two attempts fail and the third answers
 - **THEN** there are three records, and the waits between them are in none of their times
+
+#### Scenario: A summary takes too long
+- **WHEN** Cortex gives up on a summary after its time limit
+- **THEN** the attempt is a failure of the kind "timeout", and not a stop
 
 ### Requirement: What is not known is said to be not known
 A value that Cortex does not know SHALL be stored and shown as not known, never as zero. A median or an average SHALL be made only of the calls whose value is known.
@@ -65,6 +69,10 @@ Cortex SHALL record here every cost that a chat counts: replies, replies that br
 #### Scenario: A program reports nothing
 - **WHEN** it reports neither money nor tokens
 - **THEN** both are not known, and not zero
+
+#### Scenario: A program is stopped
+- **WHEN** the person stops a program that had said what it used
+- **THEN** that counts once, and a program that had said nothing has tokens and cost as not known
 
 ### Requirement: The assistant reads the usual and the slow
 The usage statistics SHALL give the median and the 95th percentile of each tool beside its average, and the 95th only with enough calls. They SHALL name the most used tools and say how many more there are.

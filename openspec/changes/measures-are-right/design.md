@@ -66,6 +66,7 @@ Read at `8f1ef7247`. Paths are relative to `src-tauri/src/chat` unless they name
 | With an error, and it had not begun | `not_run`: declined, refused, or wrong before it was let through |
 | Dropped by Stop, after it began | `stopped`, never `failed` |
 | Dropped by Stop, before it began | `not_run` |
+| Dropped because Cortex waited as long as it waits (the check of an answer with a program) | `failed`, kind `timeout`, with every call made in it; `not_run` where it had not begun |
 | Behind others of its step when Stop came | No record: it was never made, and `Made` tells the model so |
 
 A stopped call still leaves no line in the activity log, as before. A written tool records its own runs in `calling.rs`, by the same rule.
@@ -87,8 +88,8 @@ New columns can all be null, and null means not known. `user_version` stays 1.
 Closed lists:
 
 - `outcome`: `ok`, `failed`, `stopped`, and for tools `not_run` (declined, refused by a rule or stopped before it was let through). A call that did not run is not a use and not a failure, but it is counted: the built-ins and the page say how many did not run, so a tool that is always refused can be seen.
-- `kind`, tools: `unavailable`, `refused`, `invalid`, `unreachable`, `failed`, from `ToolError`, and `unknown` for a tool that was not offered. The model wrote that name, so the record says `(unknown)` in its place. Where the error is only text, null.
-- `kind`, models (the `error` column of today): `busy`, `unreachable`, `broke_off`, `failed`. Old rows keep `transient`.
+- `kind`, tools: `unavailable`, `refused`, `invalid`, `unreachable`, `failed`, from `ToolError`, `timeout` when Cortex gave up on it, and `unknown` for a tool that was not offered. The model wrote that name, so the record says `(unknown)` in its place. Where the error is only text, null.
+- `kind`, models (the `error` column of today): `busy`, `unreachable`, `broke_off`, `timeout` (Cortex gave up on a summary or a question beside the chat), `failed`. Old rows keep `transient`. `stopped` is only for the person's Stop.
 - `place`: `computer`, `isolated`, `machine`, only for tools that run commands or code, change files or use a screen. For a connection it is null, as its server may be anywhere.
 
 `millis` of a tool call keeps its meaning, the whole time, so that both versions read it alike. Old rows have no `run_ms` and take no part in medians or averages. A command that ends with an exit code other than 0 is a call that worked, as today.
@@ -219,9 +220,11 @@ Every place where a chat's cost grows, and its record:
 | `account_workers` | The workers' own runs | The same, with their parent |
 | `api_server/asking.rs` (no chat) | Cost and estimate as one | `runs.cost` keeps both, as budgets of an older Cortex read it; `model_calls` has them apart |
 
+A summary or a question beside the chat that takes too long or breaks off is in no sum, neither of the chat nor here: its attempt is recorded as failed, with its time and no tokens. Only a step's reply that broke off is estimated (`count_broken`).
+
 One test takes a chat through all of them and compares `cost` and `estimated_cost` of the chat with the two sums here.
 
-**External coding agents.** What Claude Code, Codex or an ACP agent reports goes to the code task (`agent_usage`) and is shown there. It never was in a chat's usage, so the month does not include it today. O1a records each such turn as a run with its whole time and what was reported, so the month will include it from then on. An ACP session reports its sum so far, so the run gets the difference, by the same `run_cost` as the task; outside a task no earlier sum is known, and a resumed session does not happen there. Only US dollars join the sum: another currency is stored as not known. An agent with a budget that runs on such a program now has that counted.
+**External coding agents.** What Claude Code, Codex or an ACP agent reports goes to the code task (`agent_usage`) and is shown there. It never was in a chat's usage, so the month does not include it today. O1a records each such turn as a run with its whole time and what was reported, so the month will include it from then on. An ACP session reports its sum so far, so the run gets the difference, by the same `run_cost` as the task; outside a task no earlier sum is known, and a resumed session does not happen there. Only US dollars join the sum: another currency is stored as not known. An agent with a budget that runs on such a program now has that counted, once: its next turn on a model can be refused for it, and a turn on the program is not, as it never asked the budget. A program that fails, or is stopped before it says what it used, leaves its time and how it ended, with tokens and cost not known.
 
 **Chats that came by sync.** Their usage has the costs of the other device, without dates, and the month counts them whole today. This file holds only what ran on this computer, so they no longer count, and the page says "on this computer".
 
