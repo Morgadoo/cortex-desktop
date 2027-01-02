@@ -12,7 +12,7 @@ import { dialogActions, field, modalHeader } from '../ui/ui';
 
 /** One server's host, port and encryption. */
 function serverFields(label: string) {
-  const host = h('input', { class: 'input', placeholder: 'mail.example.org', autocomplete: 'off', spellcheck: 'false' });
+  const host = h('input', { class: 'input', dir: 'ltr', placeholder: 'mail.example.org', autocomplete: 'off', spellcheck: 'false' });
   const port = h('input', { class: 'input', type: 'number', min: '1', max: '65535' });
   const security = h('select', { class: 'input' }, h('option', { value: 'tls' }, 'TLS'), h('option', { value: 'start_tls' }, 'STARTTLS'));
   const set = ([hostValue, portValue, securityValue]: [string, number, Security]) => {

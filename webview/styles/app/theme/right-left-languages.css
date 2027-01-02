@@ -6,3 +6,6 @@
 [dir="rtl"] .conv-link .conv-title{text-align:right}
 /* Programs, commands and what they print are written left to right in every language. A document's own source is not one of them. */
 .step-pre:not(.canvas-source),.run-streams pre,.markdown pre,.diff,.run-command{direction:ltr;text-align:left}
+/* So are addresses and commands in a field: a mark at their start or end would go to the other side. Other plain text goes line by line, and so does what an empty field says. */
+input:is(.mono,[type="url"],[type="email"]){direction:ltr}
+.textarea.mono:not([dir]),.input::placeholder{unicode-bidi:plaintext}

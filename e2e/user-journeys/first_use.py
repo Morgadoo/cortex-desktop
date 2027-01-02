@@ -19,7 +19,7 @@ from selenium.webdriver.support.ui import Select
 
 import code_fixture as world
 from code_ui import CodeUI
-from common import Journey, click_text, connect, invoke, model_calls, skip_welcome, text_of, until, untranslated
+from common import Journey, answered, click_text, connect, invoke, model_calls, skip_welcome, text_of, until, untranslated
 
 d = connect(skip=False)
 j = Journey('first-use', sys.argv[1], d)
@@ -63,6 +63,13 @@ def seed():
     ]
     chat = dict(schema=2, id=CHAT, title='Serra mais alta', createdAt=now, updatedAt=now, messages=messages, times=[[0, now]])
     (home / f'{CHAT}.json').write_text(json.dumps(chat))
+    links = [
+        said('user', 'Onde leio sobre serras?'),
+        *search('c', 'serras', found, False),
+        said('assistant', 'Lê [Serras](https://example.org/serras) ou [Outro](https://outro.example/serras).'),
+    ]
+    chat.update(id='links-chat', title='Leituras', messages=links)
+    (home / 'links-chat.json').write_text(json.dumps(chat))
 
 
 seed()
@@ -129,6 +136,28 @@ def _():
     assert js("return !!document.querySelector('.chat .search-quiet button')")
     assert not js("return !!document.querySelector('.chat .sources-chip')"), 'unused pages listed as sources'
     return line
+
+
+@j.step('A link outside the sources of a reply looks the same, and only a source is asked for its icon and preview')
+def _():
+    page = {'title': 'Serras', 'description': 'Serra alta.', 'image': None}
+    with answered(d, {'chat_favicon': {'ok': None}, 'chat_link_preview': {'ok': page}}) as calls:
+        until(lambda: js("const l = [...document.querySelectorAll('.sidebar .conv-title')].find((t) => t.textContent === 'Leituras'); if (l) l.click(); return !!l"), 'the chat in the list')
+        links = until(lambda: js("const all = [...document.querySelectorAll('.chat a.cite')]; return all.length === 2 && all.map((a) => [a.getAttribute('href'), a.querySelector('.cite-icon').textContent])"), 'both links')
+        assert links == [['https://example.org/serras', 'E'], ['https://outro.example/serras', 'O']], links
+        icons = sorted([args['host'], args['source']] for command, args in calls() if command == 'chat_favicon')
+        assert icons == [['example.org', True], ['outro.example', False]], icons
+        card, last = lambda: text_of(d, '.cite-card .cite-card-text'), ''
+        for name, shown in (('outro', 'https://outro.example/serras'), ('example', 'Serra alta.')):
+            link = d.find_element(By.CSS_SELECTOR, f'.chat a.cite[href*="{name}"]')
+            ActionChains(d).move_to_element(link).perform()
+            until(lambda: card() not in ('', last), 'the card of ' + name, 10)
+            last = card()
+            j.shot('link-' + name)
+            read = [args['url'] for command, args in calls() if command == 'chat_link_preview']
+            assert read == ([] if name == 'outro' else ['https://example.org/serras']), read
+            assert last == shown, last
+    return f'icons: {icons}; previews: {read}'
 
 
 def badges():
