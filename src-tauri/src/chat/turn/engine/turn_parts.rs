@@ -56,13 +56,7 @@ pub(super) fn turn_error(
     if let Some(said) = here.and_then(|here| here_error(raw, here)) {
         return said;
     }
-    if raw.contains("ProviderResponseError") {
-        crate::chat::context::answer_error(raw)
-    } else if raw.contains("status ") {
-        crate::chat::context::short_error(raw)
-    } else {
-        crate::chat::context::scrub(raw)
-    }
+    cleaned(&raw)
 }
 
 /// Scheduled work has its own identity, even when it continues a personal chat.
