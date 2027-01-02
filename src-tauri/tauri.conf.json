@@ -30,6 +30,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY2RTg4OTdGREUyMjE4NgpSV1NHSWVMOWw0aHVEeEJ4Q1pkbE8va2ZZdkxhbTF3Z3lNbjlmTk0xOGZic09XNW5ZZTNYOEtlUQo=",
+      "requireSignedVersion": true,
       "endpoints": ["https://github.com/Morgadoo/cortex-desktop/releases/latest/download/latest.json"]
     },
     "deep-link": {

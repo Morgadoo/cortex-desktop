@@ -55,8 +55,31 @@ export function drafts(): Record<string, string> {
   return { ...draftsPref.get(), ...Object.fromEntries(temporaryDrafts) };
 }
 
-export function saveDraft(conversationId: string | null, text: string) {
+/**
+ * The boxes, by draft, whose text did not all come from the person: a link's, an example, a model's.
+ * However it is changed, it does not count as their words (`turn/engine/earlier.rs`) until the box
+ * was empty. Kept with the drafts, so that it holds after a restart.
+ */
+const givenPref = json<string[]>('cortex.givenDrafts', () => []);
+const given = new Set<string>();
+export const isGiven = (key: string): boolean => given.has(key) || givenPref.get().includes(key);
+
+/** Puts a text in the box that the person did not write. */
+export function give(box: { draftKey: string; setText(text: string): void }, text: string) {
+  box.setText(text);
+  saveDraft(box.draftKey, text, true);
+}
+
+/** What the person wrote while a turn ran, and waits. After a restart nobody knows who wrote it. */
+const typedWhileWaiting = new Set<string>();
+export const rememberTyped = (text: string) => typedWhileWaiting.add(text);
+export const wasTyped = (text: string): boolean => typedWhileWaiting.has(text);
+
+export function saveDraft(conversationId: string | null, text: string, byOthers = false) {
   const key = conversationId ?? 'home';
+  const marked = !!text.trim() && (byOthers || isGiven(key));
+  if (marked) given.add(key);
+  else given.delete(key);
   // In one place only: a new chat can become temporary, or stop being it, with text in the box.
   const memory = inMemory(key);
   if (memory && text.trim()) temporaryDrafts.set(key, text);
@@ -68,6 +91,7 @@ export function saveDraft(conversationId: string | null, text: string) {
     // A few dozen drafts at most; the oldest go first.
     const keys = Object.keys(all);
     for (const k of keys.slice(0, Math.max(0, keys.length - 50))) delete all[k];
+    givenPref.set([...givenPref.get().filter((k) => k !== key), ...(marked ? [key] : [])].filter((k) => k in all));
     draftsPref.set(all);
   } catch {
     // Drafts are a convenience.
@@ -93,7 +117,8 @@ export function clearDraft(key: string, active: { draftKey: string; setText(text
 
 /** A failed first send may already have moved the shared composer to a
  * provisional chat. Preserve any typing there and in the original draft. */
-export function recoverDraft(key: string, text: string, files: Attachment[], active: { draftKey: string; textarea: { value: string }; attachments: Attachment[] }, provisional?: string) {
+export function recoverDraft(key: string, text: string, files: Attachment[], active: { draftKey: string; textarea: { value: string }; attachments: Attachment[] }, provisional?: string, byOthers = false) {
+  const mixed = byOthers || (!!provisional && isGiven(provisional));
   const attached = active.draftKey === key;
   const target = attached ? active.attachments : (draftAttachments.get(key) ?? []);
   const existing = attached ? active.textarea.value : drafts()[key];
@@ -115,5 +140,5 @@ export function recoverDraft(key: string, text: string, files: Attachment[], act
   const restored = [text, later, existing].filter(Boolean).join('\n');
   if (attached) active.textarea.value = restored;
   else draftAttachments.set(key, target);
-  saveDraft(key, restored);
+  saveDraft(key, restored, mixed);
 }

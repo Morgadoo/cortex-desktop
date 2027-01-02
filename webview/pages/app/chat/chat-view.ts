@@ -261,7 +261,8 @@ export class ChatView {
   renderTranscript() {
     this.changeCount = undefined;
     this.environment = undefined;
-    this.history.renderTranscript();
+    // Around all of it: a message that stays gives up what it said while the new one is made.
+    keepingCardFocus(this.transcript, () => this.history.renderTranscript(), '.turn', 'data-turn');
   }
 
   private renderHeader() {

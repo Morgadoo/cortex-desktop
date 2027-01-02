@@ -23,6 +23,7 @@ from selenium.webdriver.common.keys import Keys
 
 from common import Journey, answered, click_css, click_text, connect, in_view_from_the_top, invoke, model_calls, pick, reply, screenshot, text_of, until
 from mock_model import AGENT_REPLY, CODE_REPLY, FIGURES_RIGHT, FIGURES_WRONG, PAGE, PAGE_REPLY, PAGE_TITLE
+from x11 import press_close, windows
 
 PROJECT = "Lisbon trip"
 TASK = "Book the flights"
@@ -1006,7 +1007,7 @@ def _():
 @j.step("two editors stay while a reply starts, runs and ends, and Escape closes only its own")
 def _():
     def drawn_again():
-        js("window.old = document.querySelector('.turn-assistant'); window.old.querySelectorAll('.turn-actions > button.icon-btn')[2].click()")
+        js("window.old = document.querySelector('.turn-assistant .markdown'); window.old.closest('.turn').querySelectorAll('.turn-actions > button.icon-btn')[2].click()")
         until(lambda: js("return !window.old.isConnected"), "the answer drawn again under its menu", 10)
 
     answer = edit("Hello from the test model", ".turn-assistant", drawn_again)
@@ -1112,7 +1113,7 @@ def _():
         until(lambda: js("return !!document.querySelector('.dialog-small .btn-danger')"), "the question", 10)
         js("document.querySelector('.dialog-small .btn-danger').click()")
 
-    main = d.current_window_handle
+    main, known = d.current_window_handle, windows()
     invoke(d, "chat_open_chat_window", {"id": chat})
     until(lambda: len(d.window_handles) > 1, "the chat's own window")
     second = [h for h in d.window_handles if h != main][-1]
@@ -1165,10 +1166,11 @@ def _():
         assert not accepted, accepted
         assert sent() == ["Third bird"], sent()
     finally:
-        if second in d.window_handles:
-            d.switch_to.window(second)
-            d.close()
         d.switch_to.window(main)
+        own = [w for w in windows() if w not in known]
+        for window in own:
+            press_close(window)
+    until(lambda: d.window_handles == [main] and not set(own) & set(windows()), "the chat's own window to close", 10)
 
 
 @j.step("a failed reply leaves the screen with its question, by the button and by selecting messages")
@@ -1253,20 +1255,23 @@ def _():
 
     js("""document.querySelector('.turn-user .fold-toggle').click();
           document.querySelector('.turn-assistant [aria-label="Bad reply"]').focus()""")
-    assert js(held) == ["1", "Bad reply"], js(held)
+    assert js(held) == ["1", "Bad reply"], f"before anything is deleted: {js(held)}"
     delete("FOLD-3")
     folded = js("return [...document.querySelectorAll('.turn-user')].map((t) => !!t.querySelector('.folded') + ' ' + t.querySelector('.fold-toggle').textContent)")
     assert folded == ["false Show less", "true Show more"], folded
-    assert js(held) == ["1", "Bad reply"], js(held)
+    assert js(held) == ["1", "Bad reply"], f"after the third message went: {js(held)}"
     delete("FOLD-2")
     # This answer is the last now, with one more button before that one.
-    assert js("return !!document.querySelector('.turn-assistant [aria-label=Regenerate]')") and js(held) == ["1", "Bad reply"], js(held)
+    assert js("return !!document.querySelector('.turn-assistant [aria-label=Regenerate]')"), "the answer that is the last now has no Regenerate"
+    assert js(held) == ["1", "Bad reply"], f"after the second message went: {js(held)}"
     send_long("FOLD-4")
     until(lambda: js("return document.querySelectorAll('.turn-assistant .turn-actions > [aria-haspopup=menu]').length") == 2, "the answer", 30)
     js("document.querySelector('.turn-user [aria-label=Copy]').focus()")
     delete("FOLD-1")
     # The next message took its place: the keyboard is not for that one.
-    assert js("return document.querySelectorAll('.turn-user').length") == 1 and js(held)[0] is None, js(held)
+    left = js("return document.querySelectorAll('.turn-user').length")
+    assert left == 1, f"{left} messages after the first one went"
+    assert js(held)[0] is None, f"after the message with the keyboard went: {js(held)}"
 
 
 d.quit()

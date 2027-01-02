@@ -57,6 +57,7 @@ fn rewind_to_last_prompt(conversation: &mut Conversation) -> bool {
             conversation.ratings.retain(|(i, _)| *i <= index);
             conversation.cut_thoughts.retain(|(i, _)| *i <= index);
             conversation.drafts.retain(|(i, _)| *i <= index);
+            conversation.own_words.retain(|(i, _)| *i <= index);
             true
         }
         None => false,
@@ -614,7 +615,11 @@ async fn prepare_conversation(
     }
     let agent = turn_agent(&config_dir, &mut conversation, request);
     record_run_start(&mut conversation, request, agent.as_ref());
+    let own = earlier::is_own(&conversation, request, &text);
     apply_request(&mut conversation, request, &text)?;
+    if own {
+        earlier::mark_own(&config_dir, &mut conversation);
+    }
     // A new chat is told apart in the sidebar while its first answer runs: its first message
     // stands in as the title until the model's title replaces it when the answer ends.
     let named = !titles::prepare_title(&mut conversation);
@@ -718,6 +723,7 @@ mod attempt_check;
 mod cards;
 mod compaction;
 mod cut_call;
+pub(in crate::chat) mod earlier;
 mod finish;
 mod fold;
 mod handlers;
@@ -799,6 +805,8 @@ pub(in crate::chat) mod classification_tests;
 mod cut_thought_tests;
 #[cfg(test)]
 mod decision_tests;
+#[cfg(test)]
+mod earlier_tests;
 #[cfg(test)]
 mod entry_tests;
 #[cfg(test)]

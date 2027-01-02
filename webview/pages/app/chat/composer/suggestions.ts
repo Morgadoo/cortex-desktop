@@ -4,6 +4,7 @@ import { autocompleteOn } from '../../core/state';
 import { clear } from '../../ui/h';
 import { modal, toast } from '../../ui/overlay';
 import { promptHistory } from '../history';
+import { give } from '../drafts';
 import { h } from '../../ui/h';
 import { icon } from '../../ui/icons';
 import { state } from '../../core/state';
@@ -23,7 +24,7 @@ const methods = {
     if (next < -1 || next >= history.length) return false;
     if (this.historyIndex === -1) this.draft = value;
     this.historyIndex = next;
-    this.setText(next === -1 ? this.draft : history[next]!);
+    give(this, next === -1 ? this.draft : history[next]!);
     return true;
   },
 
@@ -50,7 +51,7 @@ const methods = {
         conversationId: this.conversationId,
       });
       if (this.textarea.value !== before) return; // The user kept typing: leave their text.
-      this.setText(after);
+      give(this, after);
       this.beforeExtend = { before, after };
       this.focus();
       toast('Message improved. Press Ctrl+Z to undo.');
@@ -71,7 +72,7 @@ const methods = {
   acceptSuggestion(this: Composer) {
     const text = this.textarea.value + this.suggestion;
     this.clearSuggestion();
-    this.setText(text);
+    give(this, text);
     this.textarea.setSelectionRange(text.length, text.length);
     this.focus();
   },
@@ -118,7 +119,7 @@ const methods = {
                     on: {
                       click: () => {
                         close();
-                        this.setText(p);
+                        give(this, p);
                         this.focus();
                       },
                     },

@@ -9,6 +9,8 @@ use super::super::stand_in::{Has, StandIn, NPM};
 use super::visit::MOST_SAID;
 use super::*;
 
+mod allowed;
+mod card;
 mod encrypted;
 mod limits;
 mod needed;
@@ -427,10 +429,7 @@ async fn no_more_sentences_are_made_than_are_told() {
     world.registry.npm("odd", &versions);
     let odd = (Ecosystem::Npm, "odd");
     let known = world.store.known(odd, &world.visit, false).await.unwrap();
-    let (_, said, ..) = world
-        .store
-        .shown(&known, &Committed::default(), "p")
-        .unwrap();
+    let (_, said, ..) = world.store.shown(&known, &Had::default(), "p").unwrap();
     assert_eq!(said.len(), MOST_SAID);
 }
 

@@ -83,9 +83,7 @@ fn a_tool_gets_a_checked_file_and_never_sees_a_malicious_version() {
     let announced = answer.file(&good).unwrap();
     let checksum = announced.checksum_of(&good).unwrap();
     let key = FileKey::of(&good);
-    let here = files
-        .open(&key, checksum, Utc::now(), &Default::default())
-        .unwrap();
+    let here = files.open(&key, checksum, Utc::now(), &|| false).unwrap();
     assert!(matches!(here, Kept::NotHere));
     let fetched = registry(&Fetch::file(announced, false));
     let mut incoming = files
@@ -93,9 +91,7 @@ fn a_tool_gets_a_checked_file_and_never_sees_a_malicious_version() {
         .unwrap();
     incoming.write(&fetched).unwrap();
     incoming.keep().unwrap();
-    let here = files
-        .open(&key, checksum, Utc::now(), &Default::default())
-        .unwrap();
+    let here = files.open(&key, checksum, Utc::now(), &|| false).unwrap();
     assert!(matches!(here, Kept::Whole { size, .. } if size == FILE.len() as u64));
 }
 

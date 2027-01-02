@@ -25,6 +25,7 @@ import { APP_WINDOW_CHANGED } from '../canvas/app-view';
 import { ChatView } from '../chat/chat-view';
 import { RunView } from '../chat/run-view';
 import { steerDelivered } from '../chat/queue';
+import { give } from '../chat/drafts';
 import { restoreWaiting, settleWaiting, turnEnded } from '../chat/turn-end';
 import { errorText, providerError } from '../chat/error-text';
 import { clear, h } from '../ui/h';
@@ -305,7 +306,7 @@ async function takeLink(modelsReady?: Promise<void>) {
       );
     else toast(`The link asks for ${link.model}, which is not set up here; using ${state.model ?? 'your default'}.`);
   }
-  composer.setText(link.prompt);
+  give(composer, link.prompt);
   composer.renderBar();
   setTimeout(() => composer.focus());
   if (link.prompt) toast('Opened from a link. Check the message, then send it.');
