@@ -55,10 +55,11 @@ export interface CatalogueChoice {
 }
 
 /** Prefer a responsive chat model. Keep speech separate: it cannot answer a chat. */
-export function recommendations<T extends CatalogueChoice>(models: T[]): T[] {
+export function recommendations<T extends CatalogueChoice>(models: T[], preferredSpeech?: T): T[] {
   const best = (kind: string) =>
     models.filter((m) => m.kind === kind && m.fit && m.fit.verdict !== 'notAvailable').sort((a, b) => Number(b.fit!.verdict === 'runs') - Number(a.fit!.verdict === 'runs') || b.fit!.score - a.fit!.score || a.sizeMb - b.sizeMb)[0];
-  return [best('chat'), best('speech')].filter((m): m is T => m !== undefined);
+  const speech = preferredSpeech?.kind === 'speech' && preferredSpeech.fit?.verdict === 'runs' ? preferredSpeech : best('speech');
+  return [best('chat'), speech].filter((m): m is T => m !== undefined);
 }
 
 export function hasChatModel(models: { vendor: string }[]): boolean {

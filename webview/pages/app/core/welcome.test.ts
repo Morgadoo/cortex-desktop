@@ -34,6 +34,10 @@ test('welcome keeps a responsive chat and speech choice and excludes impossible 
   const fit = { verdict: 'runs' as const, measured: false, needsGb: null, score: 75, tokensPerSecond: 20, bestQuant: null };
   const chat = { kind: 'chat', sizeMb: 900, fit };
   const speech = { ...chat, kind: 'speech' };
+  const parakeet = { ...speech, id: 'parakeet-v3-int8', fit: { ...fit, score: 60 } };
+  assert.deepEqual(recommendations([speech, parakeet], parakeet), [parakeet]);
+  const unavailable = { ...parakeet, fit: { ...fit, verdict: 'notAvailable' as const } };
+  assert.deepEqual(recommendations([speech, unavailable], unavailable), [speech]);
   assert.deepEqual(recommendations([speech, { ...chat, fit: { ...fit, verdict: 'slower', score: 90 } }, chat, { ...chat, kind: 'embedding' }]), [chat, speech]);
   assert.deepEqual(
     recommendations([
