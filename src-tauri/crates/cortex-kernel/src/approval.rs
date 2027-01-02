@@ -134,12 +134,9 @@ impl Outbound {
 /// Whether a tool, by its name, sends messages or pays. The Decisor scores these as risky; with
 /// the user's "always ask" setting they ask in every mode.
 pub fn sends_or_pays(tool_name: &str) -> Option<Outbound> {
-    let name = tool_name.to_ascii_lowercase();
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let named = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let name = format!("{tool_name} {}", at_capitals(tool_name)).to_ascii_lowercase();
+    let words = name.split(|c: char| !c.is_ascii_alphanumeric());
+    let named = |list: &[&str]| words.clone().any(|w| list.contains(&w));
     if named(PAYS) {
         Some(Outbound::Pays)
     } else if named(SENDS) {
@@ -147,6 +144,21 @@ pub fn sends_or_pays(tool_name: &str) -> Option<Outbound> {
     } else {
         None
     }
+}
+
+/// `name` with a space where a new word begins with a capital: `sendSMS` and `HTTPPost` have two.
+fn at_capitals(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, c) in letters.iter().enumerate() {
+        let after = i > 0 && !letters[i - 1].is_uppercase();
+        let before = letters.get(i + 1).is_some_and(|next| next.is_lowercase());
+        if c.is_uppercase() && (after || before) {
+            out.push(' ');
+        }
+        out.push(*c);
+    }
+    out
 }
 
 /// Every string in a call's input, lowercased, whitespace squeezed.
@@ -442,6 +454,46 @@ pub fn with_decisor(base: Level, score: Option<&RiskScore>) -> Level {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A name says that it sends or pays in any of the usual styles. One that could be read both ways
+    /// counts.
+    #[test]
+    fn a_name_is_read_in_every_style() {
+        for name in [
+            "sendMessage",
+            "send_message",
+            "SendMessage",
+            "sendSMS",
+            "SENDMessage",
+            "HTTPPost",
+            "publishPost",
+            "chat2Send",
+        ] {
+            assert_eq!(sends_or_pays(name), Some(Outbound::Sends), "{name}");
+        }
+        for name in [
+            "createPayment",
+            "create_payment",
+            "checkOut",
+            "cartCheckout",
+            "PayBill",
+        ] {
+            let pays = sends_or_pays(name) == Some(Outbound::Pays);
+            assert!(pays, "{name}");
+        }
+        for name in [
+            "postgresQuery",
+            "getPosts",
+            "resendStatus",
+            "listPayments",
+            "HTTPServer",
+            "sender",
+            "displayName",
+            "",
+        ] {
+            assert_eq!(sends_or_pays(name), None, "{name}");
+        }
+    }
 
     fn tool(connector: &str, name: &str) -> ChatTool {
         ChatTool {
