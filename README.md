@@ -276,7 +276,7 @@ To remove a local install and its data:
 
 ## Releasing
 
-Tagging a version runs the release workflow, which builds, signs and publishes every package; see
+Tagging a version runs the release workflow, which builds, signs and publishes the Linux packages; see
 [docs/releasing.md](docs/releasing.md).
 
 ## License
