@@ -2,7 +2,8 @@
   "versions": {
     "sherpa-onnx": "2.0.4",
     "llama.cpp": "b13382",
-    "Rust": "1.100.0"
+    "Rust": "1.100.0",
+    "Rust of js-runtime.wasm": "1.99.0"
   },
   "extras": [
     {
@@ -233,6 +234,15 @@
     {
       "name": "Rust standard library",
       "version": "1.100.0",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        "rust-std",
+        "Apache-2.0"
+      ]
+    },
+    {
+      "name": "Rust standard library (in js-runtime.wasm)",
+      "version": "1.99.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "rust-std",
