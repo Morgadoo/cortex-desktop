@@ -78,6 +78,7 @@
  "Unload after idle minutes (0 keeps the model loaded)": "Libertar o modelo após estes minutos de inatividade (0 mantém o modelo carregado)",
  "Use from other apps: set TOKEN and send a mono 16 kHz WAV file.": "Para usares noutras aplicações, define TOKEN e envia um ficheiro WAV mono a 16 kHz.",
  "Before you approve a tool or skill the assistant wrote, you can read the review on the card. Choose a different model from the chat's for a more independent review.": "Antes de aprovares uma ferramenta ou competência criada pelo assistente, podes ler o parecer no cartão. Para uma análise mais independente, escolhe um modelo diferente do que usas no chat.",
+ "In Automatic, the model you choose here also reads the steps about to run and what you wrote in the chat, with the files of your latest message. A cloud model gets this also when the chat uses a model on this computer, except your earlier messages.": "No Automático, o modelo que escolheres aqui também lê os passos que vão correr e o que escreveste no chat, com os ficheiros da tua última mensagem. Um modelo na nuvem recebe isto também quando o chat usa um modelo neste computador, exceto as tuas mensagens anteriores.",
  "This build does not include self-improvement.": "Esta versão não inclui a auto-melhoria.",
  "Weekly knowledge review": "Revisão semanal do conhecimento",
  "An eval score dropped": "A pontuação de uma avaliação desceu",
