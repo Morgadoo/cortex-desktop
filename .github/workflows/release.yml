@@ -141,9 +141,6 @@ jobs:
       - name: The licences of every library
         if: runner.os == 'Linux'
         run: node scripts/third-party-licences.mjs src-tauri/third-party-licences.txt
-      - name: The helper of the package store
-        if: runner.os == 'Linux'
-        run: scripts/build-package-relay.sh src-tauri/cortex-package-relay
       # The repository's release settings on top of tauri.conf.json: its own update signing key, and no
       # code-signing identity of the original project's.
       # A pre-release on Windows makes only the NSIS installer (which the updater uses): an MSI's
@@ -168,7 +165,7 @@ jobs:
         env:
           # The updater reads releases from this repository, so a fork's builds follow the fork.
           CORTEX_RELEASES_REPO: ${{ github.repository }}
-        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.relay.conf.json' || '' }}
+        run: npx tauri build --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.llama.conf.json --config src-tauri/tauri.packages.conf.json
       - name: Gather them
         shell: bash
         env:

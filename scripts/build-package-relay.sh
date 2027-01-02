@@ -5,7 +5,7 @@
 #
 # It runs in any container image, so it is linked statically, with the pinned compiler and the C
 # library's `libc.a` (`libc6-dev` on Ubuntu, `glibc-static` on Fedora). `tauri.relay.conf.json` puts
-# it in the packages.
+# it in the packages, which no workflow asks for until the store is turned on (docs/releasing.md).
 set -euo pipefail
 
 out=$(realpath -m "${1:?usage: scripts/build-package-relay.sh path/to/cortex-package-relay}")

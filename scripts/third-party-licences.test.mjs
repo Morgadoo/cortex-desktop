@@ -1,6 +1,6 @@
 /** The list of licences, on made-up libraries, and that the packages carry it. */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
@@ -67,4 +67,13 @@ test('every Linux package carries the list, and each workflow that builds one ma
     const made = workflow.indexOf('third-party-licences.mjs src-tauri/third-party-licences.txt');
     assert.ok(made > 0 && made < workflow.indexOf('npx tauri build'), name);
   }
+});
+
+// Nothing in a release build starts it (task 4.8 of openspec/changes/trusted-packages brings it back).
+test('no package carries the helper of the package store, and the list does not name it', () => {
+  const makers = readdirSync(new URL('../.github/workflows/', import.meta.url)).filter((name) => read(`.github/workflows/${name}`).includes('tauri build'));
+  assert.deepEqual(makers.sort(), ['flatpak.yml', 'release.yml', 'smoke.yml']);
+  for (const file of [...makers.map((name) => `.github/workflows/${name}`), 'src-tauri/tauri.conf.json', 'src-tauri/tauri.packages.conf.json', 'src-tauri/tauri.llama.conf.json', 'scripts/licences/list.json'])
+    assert.doesNotMatch(read(file), /package-relay|tauri\.relay/, file);
+  assert.match(read('.github/workflows/release-deps.yml'), /run: scripts\/build-package-relay\.sh/);
 });
