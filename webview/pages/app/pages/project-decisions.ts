@@ -11,6 +11,7 @@ import { reported, shown } from '../core/call';
 import { activeCount, byline, groups, replacement } from '../core/decision-log';
 import { hasDecision } from '../core/project-citations';
 import { state } from '../core/state';
+import { Marks } from '../canvas/classification';
 import { openChatAt } from '../chat/turn-actions';
 import { clear, h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -118,13 +119,16 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
   let view: DecisionsView | null = null;
   let seen = state.decisions.get(ctx.projectId) ?? 0;
 
+  const marks = new Marks(ctx.projectId, 'decision', () => render());
   const set = (next: DecisionsView) => {
     view = next;
     render();
   };
   const run = async (work: Promise<DecisionsView>) => {
     try {
-      set(await reported(work));
+      const next = await reported(work);
+      await marks.read();
+      set(next);
     } catch {
       /* Already shown. */
     }
@@ -173,7 +177,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
         'div',
         { class: 'decision-main' },
         h('div', { class: 'decision-text' }, d.text, status),
-        h('div', { class: 'decision-meta muted' }, metaLine(d, d.decidedAt), sourceButton(d.source)),
+        h('div', { class: 'decision-meta muted' }, metaLine(d, d.decidedAt), sourceButton(d.source), marks.badge(d.id)),
         d.status === 'active'
           ? button({
               label: 'Create task',
@@ -212,7 +216,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
     const review = reviewBox({
       title: 'To review',
       intro: 'Cortex suggested these from the project’s chats. They count as decided only once you accept them.',
-      items: g.proposed.map((d) => ({ id: d.id, text: d.text, meta: metaLine(d, d.changedAt), source: sourceButton(d.source) })),
+      items: g.proposed.map((d) => ({ id: d.id, text: d.text, meta: metaLine(d, d.changedAt), source: h('span', { class: 'entry-classification' }, sourceButton(d.source), marks.badge(d.id)) })),
       onAccept: (item, text) => void run(api.acceptDecision(ctx.projectId, item.id, text ?? null)),
       onDecline: (item) => void run(api.declineDecision(ctx.projectId, item.id)),
     });
@@ -240,7 +244,7 @@ export function decisionsPanel(ctx: PanelContext): ProjectPanel {
     clear(
       el,
       rules,
-      h('h3', {}, 'Decisions'),
+      h('div', { class: 'notebook-bar' }, h('h3', {}, 'Decisions'), marks.control()),
       h('p', { class: 'muted project-intro' }, 'What this project decided. Every chat in the project follows the decisions in force.'),
       adder,
       review,

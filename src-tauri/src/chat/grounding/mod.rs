@@ -15,6 +15,7 @@ pub mod libraries;
 pub mod memory;
 pub(crate) mod notes;
 pub(super) mod preview;
+pub mod project_marks;
 pub mod project_notebook;
 pub(crate) mod project_rules;
 pub mod project_search;

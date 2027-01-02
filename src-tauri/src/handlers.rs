@@ -243,6 +243,7 @@ pub(crate) fn handler(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::chat::commands::chat_project_decisions,
         crate::chat::commands::chat_project_folder,
         crate::chat::commands::chat_project_library,
+        crate::chat::commands::chat_project_marks,
         crate::chat::commands::chat_project_notebook,
         crate::chat::commands::chat_project_notebook_version,
         crate::chat::commands::chat_project_notes,

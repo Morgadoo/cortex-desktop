@@ -462,6 +462,11 @@ async fn a_damaged_notebook_closes_its_own_folder_and_says_why() {
         assert!(
             why.contains("a project’s decisions") == all && why.contains("of this folder") != all
         );
+        // The window knows the sentence, and where the copy goes is what it leaves as it is.
+        let (said, rest) = why.split_once("at chat/").unwrap();
+        let pattern = format!("{said}at {{0}}{}", &rest[rest.find(", or sync").unwrap()..]);
+        let window = include_str!("../../../../../webview/pages/app/chat/route-reason.ts");
+        assert!(window.contains(&pattern), "{pattern}");
         assert_eq!(gate.news(), [why]);
         assert!(gate.news().is_empty() && gate.sentence().unwrap().contains(why));
         let found = world

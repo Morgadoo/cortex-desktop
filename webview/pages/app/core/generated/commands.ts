@@ -246,6 +246,7 @@ export type Command =
   | 'chat_project_decisions'
   | 'chat_project_folder'
   | 'chat_project_library'
+  | 'chat_project_marks'
   | 'chat_project_notebook'
   | 'chat_project_notebook_version'
   | 'chat_project_notes'

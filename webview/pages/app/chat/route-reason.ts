@@ -126,6 +126,15 @@ export const IMAGE_STAYS_ERRORS = [
 export const LEFT_OUT_NOTICES = ['Left out: “{0}” is confidential and stays on this computer, and there is no model here to read it.', 'Left out: {0} are confidential and stay on this computer, and there is no model here to read them.'];
 
 /**
+ * The same notice when a project's notebook or decisions cannot be read, so nothing says what is
+ * confidential in its folder (`grounding/kept_notes.rs`); `{0}` is where a good copy goes.
+ */
+export const UNREAD_NOTICES = [
+  'No note of this folder was read: a notebook or the decisions that belong to it cannot be read, so Cortex cannot tell what is confidential. Put a good copy back in Cortex’s data folder, at {0}, or sync with a device that has one.',
+  'No note was read: a project’s decisions cannot be read, and the file does not say which project’s, so Cortex cannot tell what is confidential in any folder. Put a good copy back in Cortex’s data folder, at {0}, or sync with a device that has one.',
+];
+
+/**
  * The notes before a reply that say how it got here (`TurnRequest::route_notes`): who sent it,
  * which agent took the chat. Each is its own notice, never joined, so each is translated by its
  * pattern.

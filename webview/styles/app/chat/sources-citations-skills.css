@@ -32,7 +32,8 @@
 .memory-row .memory-text { flex: 1; color: var(--text); }
 .memory-row .input { flex: 1; }
 .entry-classification { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.entry-classification > .classification-badge { align-self: center; }
+:is(.entry-classification, .decision-meta, .ptask-meta) > .classification-badge { align-self: center; }
+.notebook-body h2 > .classification-badge { align-self: baseline; }
 @media (max-width: 740px) {
   .memory-row { flex-wrap: wrap; row-gap: 4px; }
   .memory-row .memory-text { flex-basis: calc(100% - 40px); }

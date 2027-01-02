@@ -9,6 +9,7 @@ import {
   IMAGE_STAYS_ERRORS,
   isPrivateRefusal,
   LEFT_OUT_NOTICES,
+  UNREAD_NOTICES,
   NO_CLOUD,
   NO_LOCAL,
   NO_LOCAL_BODY,
@@ -65,7 +66,7 @@ test('every reason the backend gives has words', () => {
 
 test('every notice before a reply is translated, with its value kept', () => {
   load(pt as Record<string, string>);
-  for (const pattern of [CORRECTED_NOTICE, ...ROUTE_NOTICES, ...LEFT_OUT_NOTICES, ...STAY_HERE_ERRORS, ...IMAGE_STAYS_ERRORS, PRIVATE_CHAT, PRIVATE_CHAT_BODY, 'Use the local model', 'Turn off Private']) {
+  for (const pattern of [CORRECTED_NOTICE, ...ROUTE_NOTICES, ...LEFT_OUT_NOTICES, ...UNREAD_NOTICES, ...STAY_HERE_ERRORS, ...IMAGE_STAYS_ERRORS, PRIVATE_CHAT, PRIVATE_CHAT_BODY, 'Use the local model', 'Turn off Private']) {
     const said = pattern.replace('{0}', '“Payroll Q4”');
     const shown = translate(said);
     assert.ok(shown && shown !== said, `"${pattern}" is translated`);

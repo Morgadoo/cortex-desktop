@@ -383,6 +383,7 @@ identifier = "allow-chat-commands-notebook-commands"
 description = "A project's notebook (R4.3) (src/chat/commands/notebook_commands.rs)"
 commands.allow = [
   "chat_project_context",
+  "chat_project_marks",
   "chat_project_notebook",
   "chat_project_notebook_version",
   "chat_refresh_project_notebook",

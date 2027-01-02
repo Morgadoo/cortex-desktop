@@ -14,8 +14,8 @@
 .ptask-rows.ptask-next { display: block; background: var(--accent-soft); }
 .ptask-next-actions { display: flex; gap: 6px; }
 
-.ptask-add { display: flex; }
-.ptask-add-input { flex: 1; }
+.ptask-add { display: flex; align-items: center; gap: 8px; }
+.ptask-add-input { flex: 1; min-width: 0; }
 .ptask-empty { margin: 4px 2px; }
 
 .ptask-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; }

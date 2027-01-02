@@ -4,8 +4,8 @@
  * (the current level checked), the badge a confidential or restricted artifact carries, and the
  * one call that changes it (`chat_set_artifact_classification`, no new version).
  */
-import { call } from '../core/call';
-import type { Classification, EntryClass } from '../core/generated/ipc';
+import { call, callQuiet } from '../core/call';
+import type { ArtifactType, Classification, EntryClass, ProjectMarks } from '../core/generated/ipc';
 import { showAdvanced } from '../core/prefs';
 import { h } from '../ui/h';
 import { icon } from '../ui/icons';
@@ -36,7 +36,8 @@ export function classificationBadge(c: Classification | undefined, compact = fal
   if (!c || !staysHere(c)) return null;
   const label = CLASSIFICATION_LABEL[c];
   if (compact) return h('span', { class: `classification-badge compact level-${c}`, title: label, 'aria-label': label, role: 'img' }, icon('shield', 14));
-  return h('span', { class: `classification-badge level-${c}`, title: 'Stays on this computer' }, icon('shield', 12), h('span', {}, label));
+  // Also inside a rendered notebook, whose other text is never translated.
+  return h('span', { class: `classification-badge app-text level-${c}`, title: 'Stays on this computer' }, icon('shield', 12), h('span', { class: 'app-text' }, label));
 }
 
 /**
@@ -109,15 +110,76 @@ export function entryMenu(entry: EntryClass & { id: string }, close: () => void,
   return h('div', { class: 'menu' }, classificationItems(own, close, choose), h('p', { class: 'hint' }, said));
 }
 
-/** The badge of a memory or a knowledge page and the button that changes who may read it. */
-export function entryClassification(entry: EntryClass & { id: string }, changed: () => void): HTMLElement | null {
-  const now = entryNow(entry);
+/** The badge of `now` and the button that opens `menu`, which changes who may read it. */
+function control(now: Classification, menu: (close: () => void) => HTMLElement): HTMLElement | null {
   if (!classifies(now)) return null;
   const open = (e: MouseEvent) => {
     e.stopPropagation();
-    const menu = entryMenu(entry, () => close(), changed);
-    const close = popover(button, menu);
+    const close = popover(
+      button,
+      menu(() => close())
+    );
   };
   const button = iconButton({ icon: 'shield', title: 'Who may read it', size: 'sm', onClick: open });
   return h('span', { class: 'entry-classification' }, classificationBadge(now), button);
+}
+
+/** The badge of a memory or a knowledge page and the button that changes who may read it. */
+export function entryClassification(entry: EntryClass & { id: string }, changed: () => void): HTMLElement | null {
+  return control(entryNow(entry), (close) => entryMenu(entry, close, changed));
+}
+
+/** What the mark does beside keeping the whole on this computer. */
+const MARK_HINT = {
+  list: 'A chat that reads a confidential task list becomes confidential, and changes no more tasks.',
+  folder: 'What is in a connected folder stays there. Cortex gives a confidential note only to a model on this computer, but a Code task, a command or another program that opens the folder can read it.',
+};
+
+/** The marks of a project's notebook, decisions or tasks in their view, as they were last read. */
+export class Marks {
+  private now: ProjectMarks | undefined;
+
+  constructor(
+    private readonly projectId: string,
+    private readonly kind: Extract<ArtifactType, 'project-notebook' | 'decision' | 'task-list'>,
+    private readonly redraw: () => void
+  ) {}
+
+  async read(): Promise<void> {
+    this.now = await callQuiet<ProjectMarks>('chat_project_marks', { projectId: this.projectId, kind: this.kind });
+  }
+
+  /** The control of the whole; nothing before its first save. */
+  control(): HTMLElement | null {
+    const { id, classification } = this.now ?? {};
+    return id && classification ? control(classification, (close) => this.menu(id, classification, close)) : null;
+  }
+
+  menu(id: string, now: Classification, close: () => void): HTMLElement {
+    const choose = async (c: Classification) => {
+      if (!(await setClassification(id, c))) return;
+      await this.read();
+      this.redraw();
+    };
+    const hints = ['Confidential and Restricted stay on this computer: only a model here reads them.', this.kind === 'task-list' ? MARK_HINT.list : MARK_HINT.folder];
+    return h(
+      'div',
+      { class: 'menu' },
+      classificationItems(now, close, (c) => void choose(c)),
+      hints.map((hint) => h('p', { class: 'hint' }, hint))
+    );
+  }
+
+  /** The badge of an entry, by its heading or id, that is confidential because of its chat. */
+  badge(entry: string): HTMLElement | null {
+    if (!this.now?.byChat.includes(entry)) return null;
+    const badge = classificationBadge('confidential')!;
+    badge.title = 'Confidential because of the chat it came from';
+    return badge;
+  }
+
+  /** The entries that have a badge. */
+  get byChat(): readonly string[] {
+    return this.now?.byChat ?? [];
+  }
 }

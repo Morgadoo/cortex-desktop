@@ -6,6 +6,7 @@
  * next step, delete); the done ones folded. ↑ and ↓ move between tasks. Task text is shown as
  * plain text. A reminder only notifies: nothing here starts the assistant.
  */
+import { Marks } from '../canvas/classification';
 import { api, type ProjectTask, type TaskEdit, type TaskList } from '../core/api';
 import { reported } from '../core/call';
 import { nextRunLabel } from '../core/clock';
@@ -36,8 +37,8 @@ export interface TaskListOptions {
 const focusKey = (part: string, id: string) => [part, id].join(':');
 const detailsId = (id: string) => ['ptask-details', id].join('-');
 
-/** The muted line under a task's title: next step, due day, reminder, note. */
-function meta(task: ProjectTask, isNext: boolean): HTMLElement | null {
+/** The muted line under a task's title: next step, due day, reminder, note, and that its chat is confidential. */
+function meta(task: ProjectTask, isNext: boolean, badge: HTMLElement | null): HTMLElement | null {
   const language = interfaceLanguage();
   const late = overdue(task);
   const parts = [
@@ -53,6 +54,7 @@ function meta(task: ProjectTask, isNext: boolean): HTMLElement | null {
         )
       : null,
     task.note ? h('span', { class: 'ptask-has-note' }, icon('edit', 12), 'Note') : null,
+    badge,
   ].filter(Boolean);
   return parts.length ? h('div', { class: 'ptask-meta muted' }, parts) : null;
 }
@@ -68,6 +70,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   let showDone = false;
   let target = state.view.kind === 'project' && state.view.id === id ? state.view.taskId : undefined;
 
+  const marks = new Marks(id, 'task-list', () => render());
   const set = (next: TaskList) => {
     list = next;
     seen = state.tasks.get(id) ?? seen;
@@ -75,7 +78,9 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
   };
   const run = async (work: Promise<TaskList>): Promise<boolean> => {
     try {
-      set(await reported(work, refusalText));
+      const next = await reported(work, refusalText);
+      await marks.read();
+      set(next);
       return true;
     } catch {
       return false; // Already shown.
@@ -202,7 +207,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
     const check = h('input', { type: 'checkbox', class: 'ptask-check', checked: done, 'aria-label': done ? `Done: ${task.title}` : `Mark as done: ${task.title}`, 'data-focus': focusKey('check', task.id), 'data-nav': 'check' });
     check.addEventListener('change', () => void run(api.setTaskDone(id, task.id, check.checked)));
     const main = done
-      ? h('div', { class: 'ptask-main' }, h('span', { class: 'ptask-title' }, task.title))
+      ? h('div', { class: 'ptask-main' }, h('span', { class: 'ptask-title' }, task.title), marks.badge(task.id))
       : h(
           'button',
           {
@@ -220,7 +225,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
             },
           },
           h('span', { class: 'ptask-title' }, task.title),
-          meta(task, isNext)
+          meta(task, isNext, marks.badge(task.id))
         );
     return h('li', { class: `ptask-row${done ? ' done' : ''}${isNext ? ' next' : ''}${open ? ' open' : ''}`, 'data-task-id': task.id }, h('div', { class: 'ptask-line' }, check, main), open ? details(task, isNext) : null);
   };
@@ -265,7 +270,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
     const review = reviewBox({
       title: 'To review',
       intro: 'Cortex suggested these tasks in a chat. They enter the list only when you accept them.',
-      items: g.proposed.map((t) => ({ id: t.id, text: t.title, meta: t.due ? dueLabel(t.due, interfaceLanguage()) : undefined })),
+      items: g.proposed.map((t) => ({ id: t.id, text: t.title, meta: t.due ? dueLabel(t.due, interfaceLanguage()) : undefined, source: marks.badge(t.id) })),
       onAccept: (item, text) =>
         void (async () => {
           if (!(await run(api.reviewTasks(id, [item.id], [])))) return;
@@ -296,7 +301,7 @@ export function taskList(opts: TaskListOptions): ProjectPanel {
     clear(
       el,
       nextStep(g),
-      h('div', { class: 'ptask-add' }, input),
+      h('div', { class: 'ptask-add' }, input, marks.control()),
       review,
       nothing ? h('p', { class: 'muted ptask-empty' }, opts.empty) : null,
       remaining.length

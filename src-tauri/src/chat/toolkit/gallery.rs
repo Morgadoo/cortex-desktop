@@ -156,6 +156,12 @@ fn shown(artifact_type: ArtifactType) -> bool {
     listed(artifact_type) || artifact_type == ArtifactType::Skill
 }
 
+/// Whether the page of a project shows an artifact of this type, where it is classified.
+fn of_a_project(artifact_type: ArtifactType) -> bool {
+    use ArtifactType::{Decision, ProjectNotebook, TaskList};
+    matches!(artifact_type, ProjectNotebook | Decision | TaskList)
+}
+
 /// Types whose source is text worth an excerpt. An app's source is HTML, which says little.
 fn has_excerpt(artifact_type: ArtifactType) -> bool {
     matches!(
@@ -465,7 +471,7 @@ pub(crate) fn set_classification(
     let uuid: Uuid7 = id.parse().map_err(|_| no_artifact(id))?;
     let store = ArtifactStore::local(config_dir);
     match store.load(&uuid) {
-        Ok(e) if shown(e.artifact_type) => {}
+        Ok(e) if shown(e.artifact_type) || of_a_project(e.artifact_type) => {}
         Ok(_) | Err(StoreError::NotFound { .. }) => return Err(no_artifact(id)),
         Err(e) => return Err(e.into()),
     }

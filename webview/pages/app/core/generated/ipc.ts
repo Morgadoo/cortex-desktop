@@ -2037,6 +2037,16 @@ export type ProjectFolder = {
  */
 path: string, since: string, };
 
+export type ProjectMarks = { 
+/**
+ * The artifact; `null` before the first save.
+ */
+id: string | null, classification: Classification, 
+/**
+ * The headings or the ids of the entries that stay here because of their chats.
+ */
+byChat: Array<string>, };
+
 /**
  * Immutable origin, even after moving a chat or deleting its project.
  */

@@ -11,6 +11,7 @@ import { reported } from '../core/call';
 import { plural } from '../core/plural';
 import { citedSection } from '../core/project-citations';
 import { state } from '../core/state';
+import { Marks } from '../canvas/classification';
 import { documentEditor, type DocumentEditor } from '../canvas/document-editor';
 import { DocumentDraft } from '../canvas/editor/draft';
 import { clear, h } from '../ui/h';
@@ -65,6 +66,8 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
   let source: HTMLTextAreaElement | null = null;
   let updating = false;
   let seen = state.notebooks.get(ctx.projectId) ?? 0;
+  // Only while it is read: an editor that is drawn again starts again.
+  const marks = new Marks(ctx.projectId, 'project-notebook', () => mode.kind === 'read' && render());
 
   const closeEditor = () => {
     editor?.close();
@@ -76,6 +79,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
   const load = async () => {
     try {
       view = await reported(api.projectNotebook(ctx.projectId));
+      await marks.read();
     } catch {
       view = null;
     }
@@ -88,7 +92,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
       const target = section && section.count === headings.length ? headings[section.index] : null;
       // Markdown can add headings (e.g. Setext) or absorb them into other blocks.
       const heading = target?.cloneNode(true) as HTMLElement | undefined;
-      heading?.querySelector('.notebook-yours')?.remove();
+      heading?.querySelectorAll('.app-text').forEach((mark) => mark.remove());
       if (!target || !expected || heading?.textContent !== expected) return toast('This project source is no longer available.');
       target.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       target.classList.add('flash');
@@ -103,6 +107,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
     try {
       const next = await reported(api.refreshProjectNotebook(ctx.projectId));
       view = next;
+      await marks.read();
       if ((next?.versions.length ?? 0) === before) toast('The notebook is up to date.');
     } catch {
       /* Already shown. */
@@ -154,6 +159,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
     } catch {
       return; // Already shown; the draft stays.
     }
+    await marks.read();
     closeEditor();
     mode = { kind: 'read' };
     render();
@@ -178,6 +184,7 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
   const restore = async (number: number) => {
     try {
       view = await reported(api.restoreProjectNotebook(ctx.projectId, number, view?.markdown ?? null));
+      await marks.read();
       toast(`Version ${number} restored.`);
       mode = { kind: 'read' };
       render();
@@ -186,15 +193,24 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
     }
   };
 
-  /** The notebook rendered, with "Yours" beside the headings of the person's sections. */
-  const body = (text: string, yours: readonly string[]) => {
+  /** A heading as it is read, without its Markdown. */
+  const plain = (heading: string) => (markdown(`## ${heading}`).textContent ?? '').trim().toLowerCase();
+
+  /** The notebook rendered, with "Yours" beside the headings of the person's sections, and a badge beside what is confidential because of its chat. */
+  const body = (text: string, yours: readonly string[], byChat: readonly string[] = []) => {
     const out = h('div', { class: 'notebook-body markdown' }, markdown(text));
     const mine = new Set(yours.map((y) => y.trim().toLowerCase()));
+    const kept = new Map(byChat.map((heading) => [heading && plain(heading), heading]));
     for (const h2 of out.querySelectorAll('h2')) {
-      if (mine.has((h2.textContent ?? '').trim().toLowerCase())) {
+      const name = (h2.textContent ?? '').trim().toLowerCase();
+      const badge = marks.badge(kept.get(name) ?? '');
+      if (badge && name) h2.append(badge);
+      if (mine.has(name)) {
         h2.append(h('span', { class: 'notebook-yours app-text', title: 'You wrote or changed this section: Cortex does not change it' }, 'Yours'));
       }
     }
+    // What is before the first heading.
+    if (kept.has('')) out.prepend(marks.badge('')!);
     return out;
   };
 
@@ -287,13 +303,14 @@ export function notebookPanel(ctx: PanelContext): ProjectPanel {
         h(
           'div',
           { class: 'notebook-actions' },
+          marks.control(),
           updateButton(),
           button({ variant: 'secondary', size: 'sm', icon: 'clock', label: 'History', onClick: () => ((mode = { kind: 'history' }), render()) }),
           button({ variant: 'secondary', size: 'sm', icon: 'edit', label: 'Edit', onClick: startEdit })
         )
       ),
       h('p', { class: 'muted notebook-note' }, 'Cortex keeps this notebook from the chats that share with the project. Sections you write or change are yours: Cortex does not change them.'),
-      body(current.markdown, current.yours)
+      body(current.markdown, current.yours, marks.byChat)
     );
   };
 

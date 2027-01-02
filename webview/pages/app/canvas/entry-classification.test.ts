@@ -5,9 +5,10 @@ import { byTag, installFakeDom } from '../../../testing/fake-dom';
 
 installFakeDom();
 const sent: unknown[] = [];
-const invoke = async (name: string, args: unknown) => void sent.push([name, args]);
+let marked: unknown;
+const invoke = async (name: string, args: unknown) => (name === 'chat_project_marks' ? marked : void sent.push([name, args]));
 Object.assign(globalThis, { window: { __TAURI__: { core: { invoke } }, setTimeout, addEventListener: () => undefined } });
-const { entryClassification, entryMenu, entryNow, pageAttachment } = await import('./classification');
+const { Marks, entryClassification, entryMenu, entryNow, pageAttachment } = await import('./classification');
 
 test('a chat makes an entry confidential and never more open', () => {
   assert.equal(entryNow({ classification: null, byChat: false }), 'internal');
@@ -57,4 +58,37 @@ test('a message gets no word of a confidential page', () => {
   const kept = pageAttachment({ ...page, byChat: true });
   assert.ok(!/Pay|salary/.test(JSON.stringify(kept)));
   assert.match(kept.text, /01234567 with knowledge_read/);
+});
+
+test("a project's view has the control, says what the mark does, and marks what its chat closes", async () => {
+  let drawn = 0;
+  for (const [kind, says] of [
+    ['project-notebook', /connected folder stays there.*a Code task/],
+    ['decision', /connected folder stays there.*a Code task/],
+    ['task-list', /changes no more tasks/],
+  ] as const) {
+    const marks = new Marks('p', kind, () => void drawn++);
+    assert.equal(marks.control(), null);
+    // Before the first save there is nothing to classify.
+    marked = { id: null, classification: 'internal', byChat: [] };
+    await marks.read();
+    assert.equal(marks.control(), null);
+    marked = { id: 'one', classification: 'confidential', byChat: ['Pay'] };
+    await marks.read();
+    assert.match(marks.control()!.textContent!, /Confidential/);
+    assert.match(marks.badge('Pay')!.textContent!, /Confidential/);
+    assert.equal(marks.badge('Garden'), null);
+    const menu = marks.menu('one', 'confidential', () => undefined);
+    const hints = byTag(menu, 'p').map((p) => p.textContent);
+    assert.match(hints[0]!, /only a model here/);
+    assert.match(hints[1]!, says);
+    marked = { id: 'one', classification: 'public', byChat: [] };
+    byTag(menu, 'button')
+      .find((b) => b.textContent === 'Public')!
+      .fire('click');
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(sent.splice(0), [['chat_set_artifact_classification', { id: 'one', classification: 'public' }]]);
+    assert.equal(marks.badge('Pay'), null);
+  }
+  assert.equal(drawn, 3);
 });
