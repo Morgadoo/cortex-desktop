@@ -2,7 +2,8 @@
 # Check what whisper-rs-sys actually passed to CMake, including cached builds.
 set -eu
 shopt -s globstar nullglob
-caches=("$1"/build/whisper-rs-sys*/**/CMakeCache.txt)
+# The nested Vulkan shader generator is a build tool, not the bundled CPU engine.
+caches=("$1"/build/whisper-rs-sys*/**/out/build/CMakeCache.txt)
 if (( ! ${#caches[@]} )); then
     echo "Missing whisper-rs-sys CMake cache under $1" >&2
     exit 1
