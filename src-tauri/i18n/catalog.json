@@ -2075,7 +2075,7 @@
  "Export as Markdown",
  "Export CSV",
  "Export diagnostics",
- "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.",
+ "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries. Shared links and their pages are left out.",
  "export import backup delete history download chatgpt claude all chats clear everything",
  "Export JSON Lines",
  "Export OPML…",

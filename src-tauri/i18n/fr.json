@@ -777,7 +777,7 @@
  "Export as Markdown": "Exporter en Markdown",
  "Export as image": "Exporter en image",
  "Export diagnostics": "Exporter les diagnostics",
- "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.": "Exportez toutes les discussions en Markdown, ainsi qu'une copie de vos projets, agents, tâches, connaissances, compétences et bibliothèques.",
+ "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries. Shared links and their pages are left out.": "Exportez toutes les discussions en Markdown, ainsi qu'une copie de vos projets, agents, tâches, connaissances, compétences et bibliothèques. Les liens partagés et leurs pages sont exclus.",
  "Export this chat as Markdown": "Exporter cette discussion en Markdown",
  "Extra models": "Modèles supplémentaires",
  "Fact": "Fait",

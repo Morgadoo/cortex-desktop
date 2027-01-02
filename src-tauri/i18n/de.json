@@ -777,7 +777,7 @@
  "Export as Markdown": "Als Markdown exportieren",
  "Export as image": "Als Bild exportieren",
  "Export diagnostics": "Diagnosedaten exportieren",
- "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.": "Alle Chats als Markdown exportieren, dazu eine Kopie deiner Projekte, Agenten, Aufgaben, Wissensbestände, Fähigkeiten und Bibliotheken.",
+ "Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries. Shared links and their pages are left out.": "Alle Chats als Markdown exportieren, dazu eine Kopie deiner Projekte, Agenten, Aufgaben, Wissensbestände, Fähigkeiten und Bibliotheken. Geteilte Links und ihre Seiten werden ausgelassen.",
  "Export this chat as Markdown": "Diesen Chat als Markdown exportieren",
  "Extra models": "Zusätzliche Modelle",
  "Fact": "Fakt",

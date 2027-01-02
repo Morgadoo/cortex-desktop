@@ -304,7 +304,7 @@ function yourProfileCard(): HTMLElement {
 function yourDataCard(): HTMLElement {
   return card(
     h('h3', {}, 'Your data'),
-    h('p', { class: 'muted' }, 'Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries.'),
+    h('p', { class: 'muted' }, 'Export every chat as Markdown, plus a copy of your projects, agents, tasks, knowledge, skills and libraries. Shared links and their pages are left out.'),
     h(
       'div',
       { class: 'card-actions start' },
