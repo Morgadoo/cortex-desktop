@@ -54,6 +54,29 @@ impl Current {
     }
 }
 
+/// The instructions of the routines whose work `chat` does, the one that runs in it and the one that
+/// started it, and whether the person saved them.
+pub(in crate::chat::turn) fn instructions(
+    host: &dyn Host,
+    dir: &Path,
+    chat: &str,
+) -> Vec<(String, bool)> {
+    let owner = store::owner_chat(chat);
+    let cache = host.chat_state().part::<TurnStateCache>();
+    let state = cache.at(dir);
+    let running = host.chat_state().part::<ScheduledRuns>().task_in(owner);
+    let started = (*state.workplace(owner))
+        .as_ref()
+        .and_then(|c| c.task_id.clone());
+    let tasks = state.tasks();
+    let of_chat = tasks
+        .iter()
+        .filter(|t| [&running, &started].contains(&&Some(t.id.clone())));
+    of_chat
+        .map(|t| (t.prompt.clone(), t.saved_by_person))
+        .collect()
+}
+
 /// What `chat` may use now, within `turn`'s scope. A worker has its parent's folders, routine and
 /// grants, and its own agent. A chat that cannot be read has no folders. Every call reads this, so
 /// no program is started for it and a file that did not change is not parsed again.

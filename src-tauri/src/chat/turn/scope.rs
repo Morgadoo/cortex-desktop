@@ -159,6 +159,7 @@ mod tests {
             allow_changes: false,
             act_outside: None,
             act_outside_asked: None,
+            saved_by_person: false,
             connections: Vec::new(),
             created_at: chrono::Utc::now(),
             last_run: None,

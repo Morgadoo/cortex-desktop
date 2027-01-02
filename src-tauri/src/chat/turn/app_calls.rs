@@ -453,14 +453,20 @@ mod tests {
         // A tool the person did not set to run without asking still asks.
         host.registry
             .set_tool_policy("mcp-news", "headlines", ToolPolicy::Ask);
+        *host.answer.lock().unwrap() = crate::tools::registry::ApprovalDecision::Deny;
         assert!(refresh().await.is_err());
+        assert_eq!(
+            host.approvals.lock().unwrap().len(),
+            1,
+            "on the chat's card"
+        );
         // A confidential app's call asks even for an always-allowed tool.
         host.registry
             .set_tool_policy("mcp-news", "headlines", ToolPolicy::AutoApprove);
         let tool = host.registry.tool("mcp-news", "headlines").unwrap();
         let out = run(&host, "chat-1", "mcp-news", &tool, json!({}), true, None).await;
         assert!(out.is_error);
-        assert_eq!(host.approvals.lock().unwrap().len(), 1);
+        assert_eq!(host.approvals.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

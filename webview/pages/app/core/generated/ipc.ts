@@ -2617,7 +2617,7 @@ export type State = "ready" | "notRunning" | "notInstalled";
  * What a run did not do because it would have asked and nobody could answer: once in the run's
  * result, in the app's words. What cannot be done another way comes first.
  */
-export type StepLeftOut = "publish" | "pay" | "websitePayment" | "send" | "sendNotAllowed" | "service" | "afterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
+export type StepLeftOut = "publish" | "pay" | "websitePayment" | "send" | "sendNotAllowed" | "service" | "pageNotSaved" | "afterReading" | "fileAfterReading" | "delete" | "protected" | "website" | "isolation" | "changes" | "askFirst" | "unclear";
 
 /**
  * How the stored data is doing, for Settings.
@@ -2686,6 +2686,11 @@ actOutside?: boolean,
  * ([`Task::needs_choice`]). `None`: the app did not look yet. Only the app sets it.
  */
 actOutsideAsked?: boolean, 
+/**
+ * The person saved these instructions in the routine's editor, so an address in them is the
+ * person's. Only [`save_from_editor`] sets it: what a task given to [`save`] says is not read.
+ */
+savedByPerson?: boolean, 
 /**
  * What a run cannot do anything without: it does not start while one of these is not
  * connected. Chosen by the person or the assistant, never read from the routine's words.

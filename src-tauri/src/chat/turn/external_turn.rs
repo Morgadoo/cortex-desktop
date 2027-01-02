@@ -19,7 +19,7 @@ use crate::chat::acp::{self, AcpAgent};
 use crate::chat::agent_cli::{self, Cli};
 use crate::chat::agent_process::{self, profile, Resume, RunOutcome, RunSpec};
 use crate::chat::code::{self, CodeTask, TaskState};
-use crate::chat::engine::ChatEvent;
+use crate::chat::engine::{ChatEvent, TurnRequest};
 use crate::chat::error::ChatError;
 use crate::chat::host::Host;
 use crate::chat::store::{self, Conversation};
@@ -155,7 +155,7 @@ pub(in crate::chat) async fn run(
     host: &Arc<dyn Host>,
     config_dir: &Path,
     mut conversation: Conversation,
-    request: &crate::chat::engine::TurnRequest,
+    request: &TurnRequest,
     agent: External,
     mut cancel: watch::Receiver<bool>,
 ) -> Result<bool, ChatError> {
@@ -237,10 +237,10 @@ pub(in crate::chat) async fn run(
                     };
                     host.emit(event);
                 },
-                |params| {
-                    permit_until_cancelled(host, config_dir, &id, a, params, auth_cancel.clone())
+                |asked| {
+                    permit_until_cancelled(host, config_dir, request, a, asked, auth_cancel.clone())
                 },
-                |methods| sign_in(host, &id, &a.name, methods, auth_cancel.clone()),
+                |methods| sign_in(host, request, &a.name, methods, auth_cancel.clone()),
                 cancel.clone(),
             );
             drive_acp(drive, &mut cancel).await
@@ -412,14 +412,21 @@ impl Drop for SignInQuestion<'_> {
     }
 }
 
+/// Whether nobody can answer the program's questions in this turn.
+fn nobody(host: &Arc<dyn Host>, request: &TurnRequest) -> bool {
+    let waits = || host.waits_for_approval(&request.conversation_id);
+    !host.can_answer() || (request.approval.unattended() && !waits())
+}
+
 async fn sign_in(
     host: &Arc<dyn Host>,
-    id: &str,
+    request: &TurnRequest,
     name: &str,
     options: Vec<String>,
     mut cancel: watch::Receiver<bool>,
 ) -> Option<usize> {
-    if *cancel.borrow() {
+    let id = request.conversation_id.as_str();
+    if nobody(host, request) || *cancel.borrow() {
         return None;
     }
     let question = SignInQuestion {
@@ -446,7 +453,7 @@ async fn sign_in(
 async fn permit_until_cancelled(
     host: &Arc<dyn Host>,
     dir: &Path,
-    chat: &str,
+    request: &TurnRequest,
     agent: &AcpAgent,
     params: Value,
     mut cancel: watch::Receiver<bool>,
@@ -454,19 +461,22 @@ async fn permit_until_cancelled(
     if *cancel.borrow() {
         return ApprovalDecision::Deny;
     }
-    let decision = permit(host, dir, chat, agent, params);
+    let chat = &request.conversation_id;
+    let decision = permit(host, dir, chat, agent, params, nobody(host, request));
     agent_process::unless_cancelled(&mut cancel, decision)
         .await
         .unwrap_or(ApprovalDecision::Deny)
 }
 
-/// Asks the user about an ACP permission request, through the host's gate.
+/// Asks the user about an ACP permission request, through the host's gate; refused at once where
+/// `nobody` can answer.
 async fn permit(
     host: &Arc<dyn Host>,
     dir: &Path,
     chat: &str,
     agent: &AcpAgent,
     params: Value,
+    nobody: bool,
 ) -> ApprovalDecision {
     use crate::chat::grants;
     use sha2::{Digest, Sha256};
@@ -505,6 +515,10 @@ async fn permit(
     let key = format!("acp/{}: {} {digest:x}", agent.id, gate.name);
     if !once_only && grants::allowed(dir, chat, &key) {
         return ApprovalDecision::Always;
+    }
+    if nobody {
+        host.leaves_out(chat, crate::chat::scheduled_runs::StepLeftOut::Protected);
+        return ApprovalDecision::Deny;
     }
     let why = crate::chat::approval::Why {
         agent: Some(agent_name.to_string()),

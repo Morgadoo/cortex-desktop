@@ -127,6 +127,8 @@ jobs:
                 webview=true rust=true live=true local=true ;;
             esac
           done <<< "$files"
+          # What names a library of the packages: the window's job looks for its licence.
+          grep -qE '/Cargo\.(toml|lock)$|/rust-toolchain\.toml$|/llama-release\.json$' <<< "$files" && webview=true
           # Master always runs the live tests of what it builds.
           [ "$EVENT" = push ] && [ "$rust" = true ] && live=true
           # Any change to the app's code can break a journey.
@@ -152,6 +154,12 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build:webview
+      # Cargo only reads the lock files and fetches the crates here; it builds nothing.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master of 10 December 2026
+        with:
+          toolchain: stable
+      - name: Every library in the packages has its licence
+        run: node scripts/third-party-licences.mjs "$RUNNER_TEMP/third-party-licences.txt"
       - name: Every interface string is in the catalog
         run: npm run check:i18n
       - name: Every network destination is in docs/network.md

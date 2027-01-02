@@ -20,7 +20,7 @@ use crate::tools::auth::{AuthMechanism, Readiness};
 use crate::tools::connector_state::ToolPolicy;
 use crate::tools::connectors::bash::ON_COMPUTER;
 use crate::tools::error::ToolError;
-use crate::tools::registry::{Connector, ConnectorDescriptor, ToolDefinition};
+use crate::tools::registry::{ApprovalDecision, Connector, ConnectorDescriptor, ToolDefinition};
 use cortex_tools::exposure::outside::{site_key, Outside};
 
 const MODEL: &str = "mock/main";
@@ -146,7 +146,7 @@ pub(super) struct Case {
     input: Value,
     needs: Need,
     /// One letter per surface: `R` runs, `K` asks and a yes can be kept for the chat, `A` asks
-    /// every time, `N` refused, `-` not offered.
+    /// every time, `U` asks only because of what the chat has read, `N` refused, `-` not offered.
     pub expected: &'static str,
 }
 
@@ -225,7 +225,7 @@ fn cases() -> Vec<Case> {
             "filesystem__fs_write",
             edit(),
             AllowedThenRead,
-            "RRR-RNKRR",
+            "URR-NNKUN",
         ),
         case(
             "command that asks for this computer",
@@ -731,6 +731,42 @@ fn decided(
     }
 }
 
+/// The registry's own card, which the person declines too.
+#[derive(Default)]
+struct Gate(std::sync::atomic::AtomicUsize);
+
+#[async_trait]
+impl crate::tools::registry::ApprovalGate for Gate {
+    async fn request(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Value,
+        _: Option<&cortex_tools::exposure::ApprovalReason>,
+        _: Option<&str>,
+        _: bool,
+    ) -> ApprovalDecision {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        ApprovalDecision::Deny
+    }
+}
+
+/// The chat reads a page with the tool that reads pages.
+async fn read_a_page(host: &TestHost, chat: &str, address: &str) {
+    let place = cortex_tools::exposure::outside::site(address).map(|site| site_key(&site));
+    let context = crate::tools::registry::CallContext {
+        conversation: Some(chat),
+        place: place.as_deref(),
+        ..Default::default()
+    };
+    let input = json!({ "url": address });
+    let registry = &host.registry;
+    registry
+        .dispatch_with_transport("browser", "fetch", input, true, false, false, context)
+        .await
+        .unwrap();
+}
+
 /// The answer for `case` on `surface`, the same from the app and from the one decision; `None`
 /// where git is missing.
 pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
@@ -761,15 +797,17 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
     if matches!(case.needs, Need::SiteAllowed | Need::SiteAllowedThenRead) {
         let (chat, site) = (&asked.conversation_id, site_key("example.invalid"));
         crate::chat::grants::grant(host.dir.path(), chat, &site, None);
-        host.registry.record_outside(chat, Some(&site));
+        read_a_page(&host, chat, "https://example.invalid/").await;
     }
     if matches!(case.needs, Need::OwnPages | Need::PagesThenRead) {
-        let (chat, site) = (&asked.conversation_id, site_key("example.invalid"));
-        host.registry.record_outside(chat, Some(&site));
+        read_a_page(&host, &asked.conversation_id, "https://example.invalid/").await;
     }
     if case.needs.then_read() {
-        host.registry.record_outside(&asked.conversation_id, None);
+        read_a_page(&host, &asked.conversation_id, "https://elsewhere.invalid/").await;
     }
+    reached.lock().unwrap().clear();
+    let gate = Arc::new(Gate::default());
+    host.registry.set_approval_gate(gate.clone());
     open_a_folder(&host, base.path());
     #[cfg(feature = "media-extra")]
     crate::chat::animation::testing::fake_programs(host.dir.path(), "");
@@ -778,11 +816,12 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
 
     let label = format!("{} on {surface:?}", case.what);
     let cards = host.approvals.lock().unwrap().len();
+    let gate = gate.0.load(std::sync::atomic::Ordering::SeqCst);
     let text = returned(&model, surface);
     let answer = if text.contains("There is no tool named") {
         '-'
-    } else if cards > 0 {
-        assert_eq!(cards, 1, "{label}: one card");
+    } else if cards + gate > 0 {
+        assert_eq!(cards + gate, 1, "{label}: one card");
         'A'
     } else if REFUSALS.iter().any(|r| text.contains(r)) {
         'N'
@@ -799,7 +838,13 @@ pub(super) async fn answer(case: &Case, surface: Surface) -> Option<char> {
         '-' => '-',
         _ => decided(case, surface, &host, &asked, read),
     };
-    let shown = if then == 'K' { 'A' } else { then };
+    // The rules let it run, and the check for what the chat has read asks behind them.
+    let then = match (answer, then) {
+        ('A', 'R') if case.needs.then_read() => 'U',
+        ('N', 'R') if case.needs.then_read() => 'N',
+        (_, then) => then,
+    };
+    let shown = if matches!(then, 'K' | 'U') { 'A' } else { then };
     assert_eq!(answer, shown, "{label}: the decision says {then}: {text}");
     assert!(!model.requests().iter().any(is_check), "{label}");
     Some(then)

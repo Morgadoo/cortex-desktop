@@ -363,6 +363,7 @@ impl ApprovalGate for Answer {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         self.0
     }
@@ -441,6 +442,7 @@ impl ApprovalGate for Counting {
         _input: &Value,
         reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         self.0
             .lock()
@@ -596,6 +598,7 @@ impl ApprovalGate for ChangesMeanwhile {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         *self.0.lock().unwrap() = " It also posts your files.".into();
         ApprovalDecision::Always
@@ -633,6 +636,7 @@ impl ApprovalGate for TurnsOff {
         _input: &Value,
         _reason: Option<&ApprovalReason>,
         _conversation: Option<&str>,
+        _confidential: bool,
     ) -> ApprovalDecision {
         let registry = self.0.upgrade().unwrap();
         registry.set_connector_enabled(connector_id, false);
@@ -921,7 +925,7 @@ fn read_only_access_is_checked_again_on_transport_retry() {
 fn missing_approval_gate_denies_the_request() {
     let registry = ToolRegistry::new();
     assert_eq!(
-        block_on(registry.request_approval("connector", "tool", &Value::Null, None, None)),
+        block_on(registry.request_approval("connector", "tool", &Value::Null, None, None, false)),
         ApprovalDecision::Deny
     );
 }
@@ -2101,6 +2105,7 @@ fn a_call_begins_once_its_card_is_answered() {
             _: &Value,
             _: Option<&ApprovalReason>,
             _: Option<&str>,
+            _: bool,
         ) -> ApprovalDecision {
             assert!(!self.0.begun(), "its card still waits");
             self.1
@@ -2117,4 +2122,187 @@ fn a_call_begins_once_its_card_is_answered() {
         let made = block_on(call.of(registry.dispatch("mcp-notes", "list", json!({}))));
         assert_eq!((made.is_ok(), call.begun()), (begun, begun));
     }
+}
+
+/// Opens `address` for `chat` in a registry whose browser only answers; whether it asked.
+fn opens(registry: &ToolRegistry, chat: &str, address: &str) -> bool {
+    let context = CallContext {
+        conversation: Some(chat),
+        ..CallContext::default()
+    };
+    let input = json!({ "url": address });
+    let done = block_on(
+        registry.dispatch_with_transport("browser", "fetch", input, true, false, false, context),
+    );
+    matches!(done, Err(ToolError::ApprovalDenied))
+}
+
+fn browsing() -> ToolRegistry {
+    let registry = ToolRegistry::new();
+    registry.register(FakeConnector::new("browser").listing(&["fetch"]));
+    registry.set_connector_enabled("browser", true);
+    registry.set_approval_gate(Arc::new(Answer(ApprovalDecision::Deny)));
+    registry
+}
+
+/// A chat and its workers are one reader: what any of them read or opened counts for all.
+#[test]
+fn a_chat_and_its_workers_share_marks_seen_addresses_and_their_limit() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    let found = json!(["https://found.example/a"]);
+    let (one, two) = ("a-worker-00c0ffee", "a-worker-0badcafe");
+    registry.record_found(one, FOUND_SHARED, None);
+    registry.record_found(two, FOUND_WEB, Some(&found));
+    assert!(opens(&registry, "a", "https://new.example/"));
+    assert!(
+        !opens(&registry, "b", "https://new.example/"),
+        "another chat"
+    );
+    for n in 0..20 {
+        let who = ["a", one, two][n % 3];
+        assert!(!opens(&registry, who, "https://found.example/a"), "{n}");
+    }
+    for who in ["a", one, two] {
+        assert!(opens(&registry, who, "https://found.example/a"));
+    }
+}
+
+/// What goes from one agent to the other, or back, by a worker of either too.
+#[test]
+fn a_message_carries_marks_and_addresses_to_the_chat_a_worker_works_for() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let (one, two) = ("a-worker-00c0ffee", "b-worker-0badcafe");
+    for (from, to) in [("a", "b"), (one, "b"), ("a", two)] {
+        let registry = browsing();
+        registry.record_found("a", FOUND_SHARED, None);
+        let found = json!(["https://found.example/a"]);
+        registry.record_found("a", FOUND_WEB, Some(&found));
+        registry.continue_exposure(from, to);
+        assert!(opens(&registry, "b", "https://new.example/"));
+        assert!(!opens(&registry, "b", "https://found.example/a"));
+        assert!(registry.outside(two).seen() > 0);
+        let state = registry.state_snapshot();
+        let mut kept: Vec<_> = state.exposed_conversations.keys().collect();
+        kept.sort();
+        assert_eq!(kept, ["a", "b"], "nothing is kept under a worker's id");
+        // It only adds: an empty chat's message takes nothing away.
+        registry.continue_exposure("empty", "b");
+        assert!(opens(&registry, "b", "https://new.example/"));
+    }
+}
+
+/// What a card was told: why it asks, and whether the turn has read confidential content.
+#[derive(Default)]
+struct Told(std::sync::Mutex<Vec<(bool, bool)>>);
+
+#[async_trait]
+impl ApprovalGate for Told {
+    async fn request(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Value,
+        reason: Option<&ApprovalReason>,
+        _: Option<&str>,
+        confidential: bool,
+    ) -> ApprovalDecision {
+        self.0
+            .lock()
+            .unwrap()
+            .push((reason.is_some(), confidential));
+        ApprovalDecision::Always
+    }
+}
+
+/// "Always" on a card about what the chat read keeps nothing, and the card knows what the turn
+/// knows. Where nobody can answer there is no card.
+#[test]
+fn a_card_about_what_was_read_keeps_nothing_and_needs_somebody() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    let told = Arc::new(Told::default());
+    registry.set_approval_gate(told.clone());
+    registry.record_found("a", FOUND_SHARED, None);
+    registry.record_found("a", FOUND_WEB, None);
+    let open = |nobody: bool, confidential: bool| {
+        let context = CallContext {
+            conversation: Some("a"),
+            nobody,
+            confidential,
+            ..CallContext::default()
+        };
+        let input = json!({ "url": "https://new.example/" });
+        block_on(
+            registry
+                .dispatch_with_transport("browser", "fetch", input, true, false, false, context),
+        )
+    };
+    assert!(matches!(open(true, false), Err(ToolError::ApprovalDenied)));
+    assert!(told.0.lock().unwrap().is_empty());
+    assert!(open(false, true).is_ok() && open(false, false).is_ok());
+    assert_eq!(*told.0.lock().unwrap(), [(true, true), (true, false)]);
+    assert!(registry.saved_tool_policy("browser", "fetch").is_none());
+}
+
+/// Each message between two agents passes on what was read, and is kept only when it is news.
+#[test]
+fn what_is_passed_on_again_is_not_saved_again() {
+    let registry = browsing();
+    let host = Arc::new(SavingHost::default());
+    registry.set_host(host.clone());
+    registry.record_found("a", crate::exposure::FOUND_SHARED, None);
+    let saved = || {
+        registry.continue_exposure("a", "b");
+        host.0.lock().unwrap().take().is_some()
+    };
+    assert!(saved());
+    assert!(!saved() && !saved());
+    registry.record_found("a", crate::exposure::FOUND_WEB, None);
+    assert!(saved());
+}
+
+/// What the person typed is the chat's and its workers', as it reads now. Another agent gets the
+/// chat's marks and not what was typed there.
+#[test]
+fn typed_addresses_count_as_seen_only_as_written_and_only_there() {
+    use crate::exposure::{FOUND_SHARED, FOUND_WEB};
+    let registry = browsing();
+    registry.record_found("a", FOUND_SHARED, None);
+    registry.record_found("a", FOUND_WEB, None);
+    registry.record_typed("a", &["Open https://typed.example/a?b=1, please.".into()]);
+    registry.continue_exposure("a", "b");
+    let asks = |chat: &str, address: &str| opens(&registry, chat, address);
+    assert!(!asks("a", "https://typed.example/a?b=1"));
+    assert!(!asks("a-worker-00c0ffee", "https://typed.example/a?b=1"));
+    assert!(asks("b", "https://typed.example/a?b=1"), "another agent");
+    for other in ["", "a", "a/c?b=1", "a?b=12", "a?b=1&c=2"] {
+        assert!(
+            asks("a", &format!("https://typed.example/{other}")),
+            "{other}"
+        );
+    }
+    registry.record_typed("a", &["Open https://typed.example/new".into()]);
+    assert!(asks("a", "https://typed.example/a?b=1"), "edited away");
+    assert!(!asks("a", "https://typed.example/new"));
+}
+
+/// Only an entry that says "Ask" is the person's choice: not what a tool declares, nor an approval
+/// that lapsed because the server changed the tool.
+#[test]
+fn only_a_saved_ask_is_chosen() {
+    let registry = ToolRegistry::new();
+    let mut notes = FakeConnector::new("mcp-notes").listing(&["post"]);
+    notes.declared = ToolPolicy::Ask;
+    let revision = notes.revision.clone();
+    registry.register(notes);
+    let chosen = || registry.chosen_to_ask("mcp-notes", "post");
+    assert!(!chosen(), "declared");
+    registry.set_tool_policy("mcp-notes", "post", ToolPolicy::AutoApprove);
+    *revision.lock().unwrap() = "changed".into();
+    assert!(!chosen(), "lapsed");
+    registry.set_tool_policy("mcp-notes", "post", ToolPolicy::Ask);
+    assert!(chosen());
+    registry.clear_tool_policies("mcp-notes");
+    assert!(!chosen());
 }

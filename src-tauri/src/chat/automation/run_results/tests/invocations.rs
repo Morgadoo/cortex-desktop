@@ -408,7 +408,7 @@ fn a_run_that_left_a_step_out_ends_with_its_report_and_says_so() {
         store::save_conversation(dir, &chat).unwrap();
         crate::chat::automation::tasks::save(dir, task.clone()).unwrap();
         let messages = turn("bash__run", json!({"command": "ls"}), "ok", "Done.");
-        let problem = with_left_out(None, &[step]);
+        let problem = with_left_out(None, &[step], &[]);
         let run = Run {
             left_out: &[step],
             problem: problem.as_ref(),

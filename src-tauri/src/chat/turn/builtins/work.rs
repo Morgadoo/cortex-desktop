@@ -360,6 +360,7 @@ pub(super) fn schedule(config_dir: &Path, args: &Value) -> Outcome {
         allow_changes: false,
         act_outside: None,
         act_outside_asked: None,
+        saved_by_person: false,
         connections,
         created_at: chrono::Utc::now(),
         last_run: None,

@@ -2,6 +2,11 @@
   "bundle": {
     "resources": {
       "package-list.gz": "package-list.gz"
+    },
+    "linux": {
+      "deb": { "files": { "/usr/share/doc/cortex/third-party-licences.txt": "third-party-licences.txt" } },
+      "rpm": { "files": { "/usr/share/licenses/cortex/third-party-licences.txt": "third-party-licences.txt" } },
+      "appimage": { "files": { "/usr/share/doc/cortex/third-party-licences.txt": "third-party-licences.txt" } }
     }
   }
 }

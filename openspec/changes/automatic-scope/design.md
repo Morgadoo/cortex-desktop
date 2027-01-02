@@ -185,9 +185,11 @@ In a Code folder that is not a task there is no restore point, so a delete asks 
 
 ### D4. Opinions can only raise
 
-`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
+`raised` collects, and shows on one card: the agent's "ask first" list, "Ask more often", a tool that the person set to "Ask" in Connections, the Decisor, a reviewer model the person configured, and a machine action whose stated intent sends or pays, or which states none. The kernel's `with_decisor` property test extends to all of them.
 
-The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters and can keep "Always allow" for that gate. In a chat that may work without isolation, that yes also answers this gate for a command that names no program that reaches other computers (`code_auto::names_network`). Otherwise every command with a variable or a substitution would ask again once the chat had read a command's output, which is no longer once per chat. A web request that sends asks each time, and its card says there what the chat has read.
+A tool set to "Ask" asks in every mode and each time, and no yes to it is kept: otherwise one "Always allow" in a chat would undo what was chosen in Connections. Only a saved "Ask" counts. What a tool declares for itself, and an approval that lapsed because its server changed the tool, stay with the registry and ask where they did. The Shell's choice covers a command left running. The registry is told that the call was asked about, so there is one card.
+
+The untrusted-content gate stays in the registry, behind the decision. Its reason goes on whatever card the decision shows, and that yes answers it, so there is no second card. Where the decision shows none, the registry asks with its own card, which is also the only one that shows hidden characters. It offers no "Always allow": what the chat read asks each time. In a chat that may work without isolation, that yes also answers this gate for a command that names no program that reaches other computers (`code_auto::names_network`). Otherwise every command with a variable or a substitution would ask again once the chat had read a command's output, which is no longer once per chat. A web request that sends asks each time, and its card says there what the chat has read.
 
 The default model check before each Auto change goes away. The deterministic rules replace it, and a second model call per step costs time and gives different answers to the same call. A configured reviewer is still consulted. Its answer is read by the first word and an empty one is asked for once more. The card says whether it asked or gave no clear answer, never its own words. No answer from the Decisor leaves the rules' verdict, which no longer depends on it: an unclear command is `Code` and needs isolation or the grant.
 
@@ -216,6 +218,28 @@ A web request that sends is not such a yes. Its card shows all that the request 
 The card says it in plain words and offers "Continue" and "Decline": "Always allow" would keep nothing, since the next reading asks again.
 
 The words about the untrusted-content gate (D4) are chosen by where the content came from: web pages, mail, a connected service, or several of them. The output of the chat's own commands, and the descriptions of a connection the person added by hand, are not why a card with another reason asks, so they are named only on the card that nothing else asks for.
+
+### D4b. What the untrusted-content gate reads
+
+D4a counts readings against a yes. The registry's gate (D4) reads marks instead: whether the chat has private data, and where others' words came from. Both follow these rules:
+
+- **One reader.** Marks, seen addresses and the limit of links belong to the chat that owns the work (`store::owner_chat`), as the count already does. What a worker reads counts for its chat and for the other workers from the next call on, and the other way round. A call already let through is not stopped.
+- **Between agents.** `message_agent` copies marks and seen addresses with the message, and again with the answer. A yes is never copied. A branch of a chat gets the same.
+- **Marks are only added.** Nothing a worker, a branch or an agent does takes one away.
+- **The engine's own tools leave marks.** A web search and a video count as web pages; the calendar and a library as a shared service, which is private too. `browser_view` opens a page in the person's browser, so it meets the same question as `browser__fetch` and uses the same limit.
+- **For addresses only.** These marks answer the question about opening an address, not the one about changing a file. Counted over 44 ordinary requests, asking about files too would have put a card on the commonest of them ("search this and write me a summary in a file") wherever the file tool runs by itself.
+- **The address of a search result is seen.** The model wrote nothing of it, so opening a result asks nothing. Only the result's address counts, not one in its text or in the query. A search service can answer with a link to its own page for the query; an address with a parameter that holds only words of the query is left out.
+- **The address that the person gave is seen.** At each step the chat's own messages (`own_words`, without what the app adds) and the instructions that the person saved in its routine's editor (`savedByPerson`) are read again, so an edit counts at once and a restart loses nothing. Only the whole address as written counts. What a feed, a folder or a program adds to a run is not in the instructions. The mark is for the text saved there: any other save with another text takes it away, and what a task says of itself when it is read, sent or brought back is not believed. Without the mark the run's result says to open the routine and save it. These addresses are not passed on between agents.
+- **The card** of a worker's call is its chat's: it shows there, and "needs you" names and opens that chat.
+
+Limits, accepted:
+
+- Words from a search, a calendar, a library or a video can reach a file without the card that a page brings.
+- An address made from the query in its path, and not in a parameter, counts as seen. Comparing the words of a path would leave out ordinary results, such as an article named like the query.
+- Seen addresses live in memory. After a restart a result may ask again.
+- An address typed without `https://`, or sent from a messenger, does not count as typed. Text that the person pastes does.
+
+Kept state: a chat saved before this keeps its marks. What it read with the engine's own tools left none, so those start with the next reading; its first turn asks as it did. Marks kept under a worker's own id are never read again: that worker has ended, and the oldest entries make room for new ones. The two new names are ignored by an older Cortex, which then asks as it always did.
 
 ### D5. Scope is granted by the person and read again each time
 
@@ -266,6 +290,10 @@ Whether anybody can answer is a fact of the host (`Host::can_answer`), not of th
 For the split in the proposal, `Held.act_outside` is one fact for unattended turns. In this change it is "Allow changes is on and Always ask before sending is off", and covers `Send` and `Act`. R13.8a2 replaces that line with a permission of its own. It never covers `Publish`, `Pay`, `Delete`, `Protected` or `Unknown`. "Allow changes" promises to "write files or run commands without asking", so it also counts as `without_isolation` in the folders where the person allowed commands. It is read from the routine before each call, so switching it off stops a run at its next change.
 
 `--unattended-container` stays a named exception: the operator asked for it on the command line and the run checks that it is inside a container. It is a value the CLI passes in memory. No request from the window, setting or stored file can set it.
+
+The registry's own check, a tool that the person set to ask, and the question of an external program follow the same rule: with nobody there they are refused at once. A file after a page is the common case ("read the news and save a summary"), so that refusal tells the assistant what it can still do. A document of Cortex needs no card. The run's result says that the file was not changed; the run has failed only if the text was not saved either.
+
+A card about what the chat has read offers no "Always allow", since the next call would ask again, and it knows whether the turn has read confidential content, as the other cards do.
 
 ### D7. Every caller goes through it
 
