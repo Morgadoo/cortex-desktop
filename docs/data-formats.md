@@ -71,6 +71,9 @@ The data folder (`~/.config/io.github.morgadoo.cortex-desktop` on Linux,
 `~/Library/Application Support/…` on macOS, `%APPDATA%\…` on Windows). "Own version" is a
 version inside the files themselves, which must equal the manifest's.
 
+On Linux each start makes this folder and the one of local data (`~/.local/share/io.github.morgadoo.cortex-desktop`)
+open to their owner only (0700). A folder that is a link, or of another account, is left as it is, and the log says so.
+
 | Format | Files | Owner | Version | Own version |
 |---|---|---|---|---|
 | `settings` | `settings.json`, `accounts/<id>/settings.json`, `diagnostics.json`, `reset-pending`, `chat/dictation.json`, `chat/browser.json` | `settings.rs`, `reporting.rs`, `reset.rs`, `dictation.rs`, `inapp_browser.rs` | 1 | — |
